@@ -20,8 +20,8 @@ source "$HOOK_DIR/hook-stdin.sh"
 source "$HOOK_DIR/hook-output.sh"
 # shellcheck source=hook-git-parse.sh
 source "$HOOK_DIR/hook-git-parse.sh"
-# shellcheck source=worktree-path-lib.sh
-source "$HOOK_DIR/worktree-path-lib.sh"
+# shellcheck source=../scripts/lib/worktree-path-lib.sh
+source "$HOOK_DIR/../scripts/lib/worktree-path-lib.sh"
 # shellcheck source=../scripts/worktree-root-resolve.sh
 source "$HOOK_DIR/../scripts/worktree-root-resolve.sh"
 hook::buffer_stdin_to INPUT || exit 0
@@ -82,7 +82,6 @@ configured_root() {
   fi
   if [[ -z "$r" ]]; then
     r="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
-    # shellcheck disable=SC2016  # the single-quoted token is matched literally
     [[ "$r" == *'${user_config'* ]] && r=""
   fi
   if [[ -z "$r" && -n "${CLAUDE_PLUGIN_DATA:-}" ]]; then
@@ -118,6 +117,7 @@ check_segment() {
   return 0
 }
 
+hook::bps_user_shell_runs "$COMMAND"
 hook::bash_parse_segments "$COMMAND" check_segment
 
 exit 0

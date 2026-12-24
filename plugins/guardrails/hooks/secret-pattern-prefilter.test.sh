@@ -25,6 +25,7 @@ PINNED_PATTERNS=(
   'sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,}'
   'sk-[A-Za-z0-9]{20,}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  'sk-ant-(oat|ort)[0-9]{2}-[A-Za-z0-9_-]{80,}'
 )
 assert_eq "prefilter: SECRET_PATTERNS match the list SECRET_NEEDLES was checked against (recheck the needles, then update this list)" \
   "$(printf '%s\n' "${PINNED_PATTERNS[@]}")" "$(printf '%s\n' "${SECRET_PATTERNS[@]}")"
@@ -42,6 +43,7 @@ NEEDLE_SAMPLES=(
   "sk""-admin-ab_cd-$(printf 'f%.0s' {1..14})"
   "$OPENAI_BARE_KEY"
   "-----BEGIN RSA ""PRIVATE KEY-----"
+  "sk""-ant-oat01-$(printf 'h%.0s' {1..80})"
 )
 for i in "${!SECRET_PATTERNS[@]}"; do
   if LC_ALL=C grep -qE -- "${SECRET_PATTERNS[i]}" < <(printf '%s' "${NEEDLE_SAMPLES[i]-}"); then
@@ -124,7 +126,6 @@ ROOT_DIR="$TEST_TMPDIR/root"
 [[ "$OSTYPE" != msys* && "$OSTYPE" != cygwin* ]] || ROOT_DIR="$(cygpath -l -m "$TEST_TMPDIR")/root"
 mkdir -p "$ROOT_DIR" "$TEST_TMPDIR/home" "$TEST_TMPDIR/stub"
 for tool in grep cut; do
-  # shellcheck disable=SC2016 # DEAD_* and the arguments expand when the stub runs
   printf '%s\n' '#!/usr/bin/env bash' \
     'if [[ "${0##*/} $*" == $DEAD_FAIL && ( -z "${DEAD_ONCE-}" || ! -e "$DEAD_ONCE" ) ]]; then' \
     '  [[ -z "${DEAD_ONCE-}" ]] || : >"$DEAD_ONCE"' '  exit 139' 'fi' "exec \"$(command -v "$tool")\" \"\$@\"" >"$TEST_TMPDIR/stub/$tool"
@@ -151,7 +152,6 @@ dead_run "$DEAD_COMBINED" "$(write_json "$ROOT_DIR/sub/x.md" "${NEEDLE_SAMPLES[1
 assert_exit "Write under an allowed root: the combined grep dies → exit 0" 0 "$RC"
 assert_silent "Write under an allowed root: the combined grep dies → no notice" "$OUT"
 closed_reader() {
-  # shellcheck disable=SC2016 # the single-quoted script expands in the child bash
   env PATH="$TEST_TMPDIR/stub:$PATH" DEAD_FAIL="$1" bash -c \
     'trap "" PIPE; source "$0"; secrets::'"$2"' "$1$(head -c 262144 /dev/zero | tr "\0" b)"' \
     "$HOOK_DIR/../lib/secret-detection/secret-patterns.sh" "$3" 2>&1

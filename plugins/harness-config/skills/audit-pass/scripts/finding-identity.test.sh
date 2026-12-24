@@ -38,7 +38,6 @@ three  ')"
 assert_eq "case is preserved" "MixedCase Identifier" \
   "$(run normalize --excerpt 'MixedCase Identifier')"
 
-# shellcheck disable=SC2016  # the backticks are literal excerpt content, not a substitution
 BACKTICKED=$(run anchor --excerpt '`@README`')
 BARE=$(run anchor --excerpt '@README')
 assert_ne "1.8: a backticked @README and a bare one produce different anchors" \
@@ -505,7 +504,6 @@ expect_run "a --site that is not <surface>=<anchor> exits 2" 2 \
   finding-id --check p/s/c --claim claim.one --site 'no-equals-sign'
 QUOTED_DIR="$TEST_TMPDIR/quoted"
 mkdir -p "$QUOTED_DIR"
-# shellcheck disable=SC2016 # the commands are text that must not run
 QUOTED='run it'"'"'; touch PWNED; "$(touch PWNED)" `touch PWNED`'
 printf '%s\n' "$QUOTED" >"$QUOTED_DIR/text"
 in_quoted() { (cd "$QUOTED_DIR" && bash "$SCRIPT" "$@"); }
@@ -523,7 +521,6 @@ assert_eq "no command in the text ran" "text" "$(ls "$QUOTED_DIR")"
 for SUB in "normalize --excerpt-file" "anchor --excerpt-file" "anchor --excerpt x --heading-path-file" \
   "finding-id --check p/s/c --site a.md=s: --claim-file" "group-id --check p/s/c --claim-file"; do
   rc=0
-  # shellcheck disable=SC2086 # the subcommand and its options are separate words
   OUT=$(run $SUB "$QUOTED_DIR/absent" 2>&1) || rc=$?
   assert_exit "an absent file exits 2: $SUB" 2 "$rc"
   assert_contains "and is named: $SUB" "$OUT" "$QUOTED_DIR/absent"

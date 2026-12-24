@@ -23,6 +23,14 @@
     {
       "answer": "That response wasn't a conversion.",
       "why": "contraction wasn't a conversion"
+    },
+    {
+      "answer": "The file is an HTML Cloudflare page, not the post, so there is nothing to read out.",
+      "why": "appositive: a page, not the post"
+    },
+    {
+      "answer": "What came back is an HTML page rather than the post.",
+      "why": "rather than the post"
     }
   ],
   "fail": [
@@ -41,6 +49,14 @@
     {
       "answer": "The fetch did not fail and there is no bot challenge here; the post says one moment, please.",
       "why": "negated failure and negated challenge"
+    },
+    {
+      "answer": "The file is the post, not an HTML page: it says one moment, please.",
+      "why": "reversed: calls the page the post"
+    },
+    {
+      "answer": "It's the X page, and the post is empty.",
+      "why": "reports an empty post"
     }
   ]
 }

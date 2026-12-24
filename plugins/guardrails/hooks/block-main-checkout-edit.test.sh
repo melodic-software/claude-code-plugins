@@ -82,7 +82,6 @@ cp "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$GUARD_UNDER_TEST" "$T/c
 expect_both "control: an unmodified copy beside the same sourced files denies the tracked-file edit" 2 \
   --hook "$T/control-owned/block-main-checkout-edit.sh" --payload "$(edit_json "$T/main/a.txt" b)"
 cp "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$T/forced-unowned/"
-# shellcheck disable=SC2016  # the sed pattern matches the guard's literal source text
 sed 's/\[\[ -O "\$1" \]\]/false/' "$GUARD_UNDER_TEST" >"$T/forced-unowned/block-main-checkout-edit.sh"
 if grep -q '\[\[ -O ' "$T/forced-unowned/block-main-checkout-edit.sh"; then
   bad "fixture: the ownership check was not replaced in the copied guard"

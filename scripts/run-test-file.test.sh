@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The fixture suites hold shell source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 

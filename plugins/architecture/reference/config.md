@@ -204,7 +204,7 @@ its maintainers document the C4 syntax as stable.
 `landscape_dialect` keeps its mermaid default: it predates this decision, and the convention gives
 a landscape no key. The record behind both decisions, with its basis and recheck trigger, lives in
 the authoring-formats convention
-([Why mermaid is not offered for the system key](../../../docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key)).
+([Why mermaid is not offered for the system key](../../../lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key)).
 This document does not carry a second stamp. When that trigger fires, re-derive whether this
 key's mermaid default should change and whether `/architecture:map-landscape`'s mermaid output
 should use a dedicated landscape type instead of a `C4Context` diagram without a focal system,

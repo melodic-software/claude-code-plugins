@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Each block-cross-domain part sources this file, so the parts use what it defines.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # false-positive: read by the test parts that source this file
 
 set -uo pipefail
 

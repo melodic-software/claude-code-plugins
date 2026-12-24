@@ -27,8 +27,11 @@ assert_usage_error() {
 }
 
 copy_adapter_with_ceiling() {
-  local src="$1" dest="$2" max="$3"
+  local src="$1" dest="$2" max="$3" program
   mkdir -p "$dest"
   cp "$src"/*.sh "$dest/"
+  for program in "$src"/*.jq; do
+    [[ ! -e "$program" ]] || cp "$program" "$dest/"
+  done
   jq --argjson max "$max" '.limits.list_items_max = $max' "$src/capabilities.json" >"$dest/capabilities.json"
 }

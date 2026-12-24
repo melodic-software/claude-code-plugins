@@ -26,7 +26,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=190
+EXPECTED_CASES=192
 
 assert_line_in() {
   if grep -qxF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1" "line: $3" "$(cat "$2" 2>&1)"; fi
@@ -187,7 +187,6 @@ assert_not_contains "extract: a script rule is left out" "$out" "### rule-em-das
 assert_contains "extract: the saturation clause names the saturated decline" "$out" "reason=saturated"
 assert_contains "extract: and the cap decline" "$out" "reason=cap"
 assert_contains "extract: the U+26A0 counter-sign ruling rides along" "$out" "U+26A0"
-# shellcheck disable=SC2016  # literal backticks, not a command substitution
 assert_contains "extract: the terse rule: reason ruling rides along" "$out" 'A terse `rule: reason` line'
 assert_eq "extract: no rubric entry sits under the human-writing heading" \
   "$(printf '%s\n' "$out" | sed '1,/^## Signs of human writing/d' | grep -cE '^- (v1|residual): rubric')" 0
@@ -627,7 +626,6 @@ assert_not_contains "cues: a cue inside a generated region does not" "$(cat "$KG
 
 K4="$TEST_TMPDIR/cues-prose2"
 BT='```'
-# shellcheck disable=SC2016  # literal backticks, not a command substitution
 k4=(
   "$(printf '%sx%s is code, the seam here is prose.\n\nAnother seam paragraph.\n' "$BT" "$BT")"
   "$(printf 'Use ``seam`` as a code span, ``a ` seam`` too. Then `x` seam.\n')"
@@ -835,5 +833,11 @@ assert_exit "stale cues: merge of the rerun batch exits 0" 0 "$rc"
 assert_line_in "stale cues: an edited listed file makes cues.txt stale" "$SD/stale.md" "consistency: cues.txt stale reason=digest"
 assert_eq "stale cues: and no cue check runs" "$(grep -c '^consistency:' "$SD/stale.md")" "1"
 assert_line_in "stale cues: nor flags the rule total" "$SD/stale.md" "rule_total: rule-abstract-metaphor-jargon=1"
+
+mkdir -p "$TEST_TMPDIR/partial"
+ln -s "$FANOUT" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
+out="$(bash "$TEST_TMPDIR/partial/rubric-fanout.sh" --help 2>&1)"
+assert_exit "a copy without its awk programs refuses to run" 2 "$?"
+assert_contains "the refusal names the missing program" "$out" "cannot read $TEST_TMPDIR/partial/rubric-cues.awk"
 
 finish_cases "$EXPECTED_CASES"

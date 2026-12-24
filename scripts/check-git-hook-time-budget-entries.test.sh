@@ -7,7 +7,7 @@ unset GITHUB_ACTIONS GIT_DIR GIT_WORK_TREE GIT_CONFIG
 . "$(dirname "${BASH_SOURCE[0]}")/git-hook-time-budget-test-fixtures.sh" || exit 2
 
 RECORD_COMMIT="git diff --cached --name-only | wc -l | tr -d ' ' >'$TMP/REC/staged'"
-RECORD_PUSH="printf '%s %s\n' \"\$1\" \"\$2\" >'$TMP/REC/args'; cat >'$TMP/REC/stdin'; git rev-parse HEAD HEAD~1 >'$TMP/REC/heads'"
+RECORD_PUSH="printf '%s %s\n' \"\$1\" \"\$2\" >'$TMP/REC/args'; cat >'$TMP/REC/stdin'; git rev-parse HEAD HEAD~1 >'$TMP/REC/heads'; git remote get-url origin >'$TMP/REC/fetch-url'"
 
 r="$TMP/fast"
 make_root "$r" "${RECORD_COMMIT//REC/fast/rec}" "${RECORD_PUSH//REC/fast/rec}"
@@ -35,6 +35,11 @@ if [[ "$(cat "$r/rec/args" 2>/dev/null)" == "origin https://example.invalid/repo
   ok "the pre-push entry gets the remote name and URL"
 else
   fail "the pre-push entry args were: $(cat "$r/rec/args" 2>/dev/null)"
+fi
+if [[ "$(cat "$r/rec/fetch-url" 2>/dev/null)" == "https://example.invalid/repo.git" ]]; then
+  ok "the push clone fetches from the URL that the pre-push entry gets, so a hook can trust its tracking refs"
+else
+  fail "the fetch URL of origin in the push clone was: $(cat "$r/rec/fetch-url" 2>/dev/null)"
 fi
 mapfile -t heads <"$r/rec/heads" 2>/dev/null
 if [[ "${heads[1]:-}" == "$(g "$r" rev-parse HEAD)" && "$(cat "$r/rec/stdin" 2>/dev/null)" == "refs/heads/hook-budget-check ${heads[0]:-none} refs/heads/hook-budget-check 0000000000000000000000000000000000000000" ]]; then
@@ -64,10 +69,8 @@ else
   fail "commit-entry should find $shared_biome in the fixture: $out"
 fi
 
-# shellcheck disable=SC2016
 RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/origin/HEAD)...HEAD" | wc -l | tr -d " " >'"'$TMP/wide/rec/range'"
 r="$TMP/linked"
-# shellcheck disable=SC2016
 make_root "$r" 'touch "${0%/*}/seen-through-link"' ':'
 env -u MSYS bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 >/dev/null 2>&1
 if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
@@ -146,7 +149,6 @@ r="$TMP/ownroot"
 make_root "$r" ':' ':'
 mkdir -p "$r/scripts"
 printf '%s\n' 'pre-push:' '  jobs:' '    - name: own-root' '      run: scripts/pp.sh {1}' >>"$r/lefthook.yml"
-# shellcheck disable=SC2016
 printf '%s\n' '#!/usr/bin/env bash' 'cd "$(dirname "$0")/.." || exit 2' "${RECORD_RANGE//wide/ownroot}" >"$r/scripts/pp.sh"
 chmod +x "$r/scripts/pp.sh"
 g "$r" add -A

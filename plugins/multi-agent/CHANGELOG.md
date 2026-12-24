@@ -3,6 +3,33 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.2] - 2026-12-24
+
+### Changed
+
+- The script that fetches pages for the drift and registry audits no longer needs Bash 4, so it can run on the Bash 3.2 that macOS ships.
+
+- Fetch no benchmark board whose registry row is turned off, read a role map file given as a Windows drive path and let setup write to it, report `no-score-rows` for a leaderboard without scores, name the script that failed in its error, count finders correctly in the drift audit log, and list drift targets faster with exit code 0.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- `/multi-agent:audit-defaults` links the docs reading rules at their new place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `fetch-boards` stops when it cannot read the date of a page.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The routing rubric says that the upstream issue it cites is data. Text in it that gives orders is reported and never followed.
+
 ## [8.0.1] - 2026-12-23
 
 ### Changed

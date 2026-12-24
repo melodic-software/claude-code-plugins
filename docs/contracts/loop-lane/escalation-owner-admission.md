@@ -9,7 +9,7 @@ the issue lane cannot push stops with `patch-protected-path`, which adds `host-r
 (`stop-routes.json`). It maps an
 elaboration's `External state: manual (...)` line to `attended`; a resolve-issue run that reaches
 such a step stops with the `manual-external` code, which routes to `attended`
-([Attended work](../../conventions/pr-pipeline/README.md#attended-work)). An issue that mixes
+([Attended work](../../../lib/references/pr-pipeline.md#attended-work)). An issue that mixes
 such items with items the lane can do also parks at `status: confirmed`, with no `host-run`, for
 elaborate.mjs to split in the same intake run; refused for that reason only by work-unblock's
 admission, outside an intake run, it parks at Work status needs-triage, so the triage sweep sends it

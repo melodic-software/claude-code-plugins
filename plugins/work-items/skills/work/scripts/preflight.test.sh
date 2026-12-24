@@ -55,7 +55,7 @@ MSG
 FULL_ALLOW='["Bash(git add *)","Bash(git commit *)","Bash(git push)","Bash(git push *)","Bash(gh pr create *)","Bash(gh issue comment *)"]'
 
 # Runtime-assembled Windows path (no contiguous path literal in source).
-# shellcheck disable=SC1003  # BS is a literal single backslash, not a quote escape
+# shellcheck disable=SC1003  # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 SL='/'
 WIN_ROOT="D:${BS}repos${BS}.worktrees"
@@ -438,7 +438,7 @@ assert_eq "root additionalDirectories entry covers any worktree root" "0" "$(run
 HOME19="$TEST_TMPDIR/home19"
 mkdir -p "$HOME19"
 CFG19="$TEST_TMPDIR/cfg19"
-# shellcheck disable=SC2088  # the literal ~ entry is the input under test, not a path to expand
+# shellcheck disable=SC2088  # false-positive: the literal ~ entry is the input under test, not a path to expand
 write_settings "$CFG19" "$FULL_ALLOW" "~/.worktrees"
 OUT=$(run_home "$HOME19" "$REPO" "$CFG19" --worktree-root "$HOME19/.worktrees/999-x")
 assert_not_contains "tilde-form entry covers an absolute child → no (c) gap" "$OUT" "GAP (c)"
@@ -446,7 +446,6 @@ assert_eq "tilde-form entry expands → zero gaps" "0" "$(run_home "$HOME19" "$R
 assert_eq "tilde-form entry does not cover a root outside the home" "1" "$(run_home "$HOME19" "$REPO" "$CFG19" --count --worktree-root "$POSIX_CHILD")"
 
 CFG19B="$TEST_TMPDIR/cfg19b"
-# shellcheck disable=SC2088  # the literal ~ entry is the input under test, not a path to expand
 write_settings "$CFG19B" "$FULL_ALLOW" "~${BS}.worktrees"
 assert_eq "backslash-form tilde entry expands → zero gaps" "0" "$(run_home "$HOME19" "$REPO" "$CFG19B" --count --worktree-root "$HOME19/.worktrees/999-x")"
 

@@ -54,7 +54,6 @@ while IFS= read -r -d '' name && IFS= read -r -d '' want && IFS= read -r -d '' w
   done
   count=$((count + 1))
 
-  # shellcheck disable=SC2016  # the $1 belongs to the child shell
   err="$(env -i ${pairs[@]+"${pairs[@]}"} "$BASH" -c 'set -uo pipefail; source "$1"; hook::session_attended' _ "$dir/session-attended.sh" 2>&1 >/dev/null)"
   rc=$?
   case "$rc" in
@@ -84,7 +83,6 @@ if (process.argv[2]) process.stdout.write(" " + JSON.stringify(reader.sessionExe
 done <"$records"
 ((count > 0)) || bad "fixture table" "no cases read"
 
-# shellcheck disable=SC2016  # the script belongs to the child shell
 leak="$(env -i "$BASH" -c '
 set -euo pipefail
 opts_before="$(set +o; shopt -p)"

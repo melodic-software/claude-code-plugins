@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 # test-scope: plugins/discovery/agents/docs-fetcher.md plugins/discovery/hooks/hooks.json plugins/multi-agent/agents/docs-fetcher.md plugins/multi-agent/hooks/hooks.json
 set -euo pipefail
-exec node --test "$(dirname "${BASH_SOURCE[0]}")/docs-fetcher-gate.test.mjs"
+LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$LIB/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --all >/dev/null
+fi
+exec node --test "$LIB/docs-fetcher-gate.test.mjs"

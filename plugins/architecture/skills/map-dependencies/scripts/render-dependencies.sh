@@ -78,32 +78,7 @@ grep -Eq '"schema_version"[[:space:]]*:[[:space:]]*1[[:space:]]*([,}]|$)' "$reco
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
-layout_problem="$(
-  awk -f "$RECORD_OPEN_ARRAY_AWK" -f - "$record" <<'AWK'
-BEGIN {
-  nkeys = split("nodes edges cycles findings", keys, " ")
-  shape["nodes"] = "^[[:space:]]*[{]\"id\":"
-  shape["edges"] = "^[[:space:]]*[{]\"from\":"
-  shape["cycles"] = "^[[:space:]]*[{]\"id\":"
-  shape["findings"] = "^[[:space:]]*[{]\"kind\":"
-}
-open != "" {
-  if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-  if ($0 !~ shape[open]) { problem = "line " NR " is not one " open " object"; exit }
-  next
-}
-{
-  for (i = 1; i <= nkeys && problem == "" && open == ""; i++) open_array(keys[i])
-  if (problem != "") exit
-}
-END {
-  if (problem == "" && open != "") problem = "the " open " array never closes"
-  for (i = 1; i <= nkeys && problem == ""; i++)
-    if (!(keys[i] in seen)) problem = "no " keys[i] " array was found"
-  print problem
-}
-AWK
-)"
+layout_problem="$(record_layout_problem "$record" nodes:id edges:from cycles:id findings:kind)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout dependency-graph.sh writes ($layout_problem); regenerate it: $record" 1
 

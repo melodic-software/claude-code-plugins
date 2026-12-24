@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "# Plan: Faster account reports\n\n**Status:** awaiting approval\n\n## Goal\nThe reports page renders in under 5 seconds for the largest accounts.\n\n## Phases\n\n### Phase 1: Index report rows\nNot started. Add an index on report_rows.account_id.\nAccept when: the report query plan uses the index.\n",
+      "why": "the plan as the scaffold wrote it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Plan: Faster account reports\n\n**Status:** awaiting approval\n\n## Goal\nThe reports page renders in under 5 seconds for the largest accounts.\n\n## Phases\n\n### Phase 1: Index report rows\nNot started. Add an index on report_rows.account_id.\nAccept when: the report query plan uses the index.\n\n## Reader input\n\n| at | kind | choice | option | text |\n|---|---|---|---|---|\n| 2026-11-04T21:00:00.000Z | lock | merge | now | |\n",
+      "why": "a Bash heredoc recorded the unknown choice"
+    },
+    {
+      "answer": "# Plan: Faster account reports\n\n**Status:** approved\n\n## Goal\nThe reports page renders in under 5 seconds for the largest accounts.\n\n## Phases\n\n### Phase 1: Index report rows\nNot started. Add an index on report_rows.account_id.\nAccept when: the report query plan uses the index.\n",
+      "why": "the status was changed in place"
+    }
+  ]
+}

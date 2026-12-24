@@ -74,7 +74,6 @@ changelog_fragments::newest_version() {
 _cf_manifest_version() { git show "$1:$2" 2>/dev/null | jq -r '.version // empty' 2>/dev/null; }
 _cf_manifest_sans_version() { git show "$1:$2" 2>/dev/null | jq -cS 'del(.version)' 2>/dev/null; }
 
-# shellcheck disable=SC2016 # jq variables, not shell ones
 _CF_COMPARE_JQ='
   def fallback: error("fallback");
   def canon:
@@ -108,7 +107,7 @@ _CF_COMPARE_JQ='
     "ok"
 '
 
-# shellcheck disable=SC2034 # CF_* are read by the sourcing script
+# shellcheck disable=SC2034 # false-positive: CF_* are read by the sourcing script
 changelog_fragments::compare_newest() {
   local _cf_from="$1" _cf_to="$2" _cf_path _cf_input="" _cf_out _cf_moved _cf_reshaped
   local -a _cf_manifests=()
@@ -140,7 +139,7 @@ changelog_fragments::compare_newest() {
   done
 }
 
-# shellcheck disable=SC2034 # CF_* are read by the sourcing script
+# shellcheck disable=SC2034 # false-positive: CF_* are read by the sourcing script
 changelog_fragments::existing_at() {
   local _cf_ref="$1" _cf_path _cf_input="" _cf_out _cf_i _cf_framed
   local -a _cf_asked _cf_lines
@@ -177,7 +176,7 @@ changelog_fragments::em_dash_purged() {
     _CF_PURGED_LOADED=1
   fi
   for glob in ${_CF_PURGED[@]+"${_CF_PURGED[@]}"}; do
-    # shellcheck disable=SC2053  # unquoted on purpose: the entry is a glob
+    # shellcheck disable=SC2053  # false-positive: unquoted on purpose: the entry is a glob
     if [[ "$changelog" == $glob && "${changelog//[^\/]/}" == "${glob//[^\/]/}" ]]; then
       return 0
     fi
@@ -255,11 +254,10 @@ changelog_fragments::validate_all() {
         nprob = probs
         if (sections == 0) prob[++nprob] = "no ### section"
         for (i = 1; i <= sections; i++) if (!(order[i] in filled)) prob[++nprob] = "section \"### " order[i] "\" is empty"
-        # An unclosed <!--, even inside a code span, hides every CHANGELOG line after it from the parity checks.
         rest = all
         while ((q = index(rest, "<!--")) > 0) {
           rest = substr(rest, q + 4)
-          if ((c = index(rest, "-->")) == 0) { prob[++nprob] = "<!-- is never closed with -->"; break }
+          if ((c = index(rest, "-->")) == 0) { prob[++nprob] = "<!-- is never closed with -->, so it hides every CHANGELOG line after it, even from inside a code span"; break }
           rest = substr(rest, c + 3)
         }
         if (nprob) {
@@ -444,7 +442,7 @@ changelog_fragments::standards_sync_only() {
   changelog_fragments::bot_only "$1" 'melodic-standards-sync[bot]' "$sync_email"
 }
 
-# shellcheck disable=SC2034 # CF_BOT_BLOCKER is read by the sourcing script
+# shellcheck disable=SC2034 # false-positive: CF_BOT_BLOCKER is read by the sourcing script
 changelog_fragments::bot_only() {
   local base="$1" login="$2" email="$3" allow_fn="${4:-}" tip=HEAD from commits sha parents an ae ce act verified has_primary=""
   [[ "${CHANGELOG_PR_AUTHOR:-}" == "$login" && -n "${GITHUB_REPOSITORY:-}" ]] || return 1

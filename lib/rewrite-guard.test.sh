@@ -198,8 +198,10 @@ if command -v jq >/dev/null 2>&1; then
   else
     fail "composed output malformed: $out"
   fi
+elif [[ "$out" == *compose-msg* && "$out" == *"some findings"* ]]; then
+  ok "take + emit_channels emit both channels (jq absent; string check)"
 else
-  ok "compose check skipped (jq absent)"
+  fail "take + emit_channels lost a channel: $out"
 fi
 
 echo

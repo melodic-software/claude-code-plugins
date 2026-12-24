@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
@@ -133,7 +133,7 @@ describe("visualization branded page rendering", () => {
   test("canonical lib/html-branding.mjs CLI resolves lib/html-tokens.css when --tokens is omitted", () => {
     const dir = makeTemp("viz-canon-");
     const home = makeTemp("viz-canon-home-");
-    const canonicalCli = join(PLUGIN, "..", "..", "lib", "html-branding.mjs");
+    const canonicalCli = realpathSync(join(PLUGIN, "..", "..", "lib", "html-branding.mjs"));
     const html = renderWithCli(canonicalCli, dir, home);
     assert.ok(html.includes("--bg: var(--ivory);"));
     assert.ok(html.includes(TOGGLE));

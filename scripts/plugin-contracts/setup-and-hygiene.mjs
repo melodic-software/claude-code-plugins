@@ -24,12 +24,7 @@ const LIFECYCLE_PROTOCOL_PLUGINS = Object.freeze([
 ]);
 
 function readTrackedConfigOwners(ctx, fail) {
-  const configCascadeRegistry =
-    [
-      join(ctx.root, "docs", "contracts", "config-cascade", "README.md"),
-      join(ctx.root, "docs", "conventions", "config-cascade", "README.md"),
-    ].find((filePath) => existsSync(filePath)) ??
-    join(ctx.root, "docs", "contracts", "config-cascade", "README.md");
+  const configCascadeRegistry = join(ctx.root, "docs", "contracts", "config-cascade", "README.md");
 
   if (!existsSync(configCascadeRegistry)) {
     fail(
@@ -113,7 +108,7 @@ function validateSetupSkill(ctx, filePath, trackedConfigOwners, fail) {
   if (!/^argument-hint:\s*"[[<]check[|\]>]/m.test(frontmatter)) {
     fail(
       filePath,
-      'setup skills must declare check as the leading action in argument-hint ("[check|apply] ...", "<check|apply> ...", or "[check] ...") (docs/contracts/argument-hint/README.md)',
+      'setup skills must declare check as the leading action in argument-hint ("[check|apply] ...", "<check|apply> ...", or "[check] ...") (scripts/plugin-contracts/argument-hint.mjs)',
     );
   }
   const body = afterFrontmatter(content);

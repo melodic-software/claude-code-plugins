@@ -189,6 +189,9 @@ Describe 'Test-DiskHealth -- failure modes' -Tag 'check' {
 
         $result = Invoke-DiskHealthAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
+        $result.severity | Should -Be 'UNKNOWN'
+        $result.ran_successfully | Should -BeFalse
+        $result.error | Should -Match 'WMI unavailable.*Storage service stopped'
         @($result.detail.volumes).Count | Should -Be 0
         @($result.detail.physical_disks).Count | Should -Be 0
     }

@@ -6,10 +6,8 @@ const FIX =
   "Fix: rename the function's flag in melodic-software/dotfiles, or follow the upstream change there and in plugin-profiles (claude-code-plugins#17030).";
 const FUNCTION = "the dotfiles `claude` shell function (melodic-software/dotfiles#1646)";
 
-/** A flag-column row naming `--<name>`: two spaces, an optional short form, any aliases, then the flag. */
 const row = (name) => new RegExp(`^  (?:-[A-Za-z], )?(?:--[A-Za-z0-9-]+, )*--${name}(?![A-Za-z0-9-])`, "m");
 
-/** Each way a help text breaks the function, as one message naming the function and both fixes. */
 export function flagProblems(help) {
   const problems = [];
   if (row("profile").test(help)) {
@@ -24,7 +22,6 @@ export function flagProblems(help) {
   return problems;
 }
 
-/** Runs `<claude binary> --help`; exits 0 when every flag is as the function needs, 1 with one ::error:: line per problem, 2 on usage. */
 function main(argv) {
   const [bin] = argv;
   if (!bin || argv.length > 1) {

@@ -16,7 +16,6 @@ if ! wit_gh_capture read api --paginate "repos/$owner/$repo/issues/$number/relat
   wit_gh_exit_feature_error list-relates "$id" "refs-comment" "$unavail_extra"
 fi
 
-# shellcheck disable=SC2016  # jq variables, not bash expansions
 jq -cs --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --arg or "$owner/$repo" '
   add // [] | {
     schema_version: $sv,

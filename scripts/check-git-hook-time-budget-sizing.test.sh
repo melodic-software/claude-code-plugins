@@ -7,7 +7,6 @@ unset GITHUB_ACTIONS
 . "$(dirname "${BASH_SOURCE[0]}")/git-hook-time-budget-test-fixtures.sh" || exit 2
 
 r="$TMP/sized"
-# shellcheck disable=SC2016
 make_root "$r" 'if [ "$(git show :src/one.sh | wc -l)" -gt 300 ]; then sleep 5; fi' ':'
 if gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) >/dev/null 2>&1; then
   ok "an entry that is fast on small files passes at the default test size"

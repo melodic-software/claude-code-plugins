@@ -152,7 +152,7 @@ bash "<skill-dir>/scripts/splice-assets.sh" "<workspace>/concepts/<concept>/less
 
 ## Open-lesson affordance
 
-After writing a lesson file, open it for the learner when [rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file) says to open, reusing the host check from "Lesson format" above:
+After writing a lesson file, open it for the learner when [rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/rendered-views.md#opening-a-rendered-file) says to open, reusing the host check from "Lesson format" above:
 
 - **Remote/web/cloud/SSH hosts:** do not open it. Opening is meaningless there, so hand back the path instead.
 - **Unattended runs** (loop, lane, CI, background, `dontAsk`): do not open it; hand back the path.

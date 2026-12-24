@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""Session-start catch-up launcher for the running-retro post-session analysis.
-
-Given the current session's transcript, picks up to two ended sibling sessions
-that got no live checks and no analysis, newest first, and spawns observer.py
-once for each in a process detached from every Claude Code session's process
-tree, so the run outlives the session that launched it. Returns at once.
-
-A sibling is a candidate when its transcript:
-  - is not the current session's;
-  - has been idle at least --idle-seconds (it counts as ended) and changed
-    within the last three days;
-  - has no `live-<sid>.jsonl` marker in the work dir (the mod ran live checks);
-  - has grown past the byte offset its status file records, or its last
-    analysis failed and may run once more (observer.retry_due);
-  - has no running-retro ledger naming it, when it has no status file (an
-    in-session checkpoint covered it); with a status file the offset decides.
-
-Prints one line per launch (or why none ran) and exits 0: callers
-fire-and-forget and never block on it.
-"""
+"""Session-start catch-up launcher for the running-retro post-session analysis."""
 
 from __future__ import annotations
 
@@ -49,13 +30,12 @@ def spawn_detached(cmd: list[str], cwd: str) -> int:
     else:
         kwargs["start_new_session"] = True
         kwargs["close_fds"] = True
-    proc = subprocess.Popen(cmd, **kwargs)  # noqa: S603 -- args are constructed, not shell
+    proc = subprocess.Popen(cmd, **kwargs)  # noqa: S603  # false-positive: an argument list, no shell
     return proc.pid
 
 
 @functools.cache
 def _observer_mod():
-    """Load the sibling observer.py once, to share its status and ledger readers."""
     path = Path(__file__).with_name("observer.py")
     spec = importlib.util.spec_from_file_location("observer_mod", str(path))
     mod = importlib.util.module_from_spec(spec)

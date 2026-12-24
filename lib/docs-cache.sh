@@ -4,8 +4,6 @@
 #   1  miss: no usable entry for the key, or an unknown section id
 #   2  fatal (bad arguments, jq missing, nothing stored)
 
-# jq filters and the spine's backticks are literal text.
-# shellcheck disable=SC2016
 DC_STORE_VERSION=2
 
 DC_CONFIG_KEYS=(cache_dir ttl_seconds whole_page_bytes escalate_section_percent escalate_bytes size_cap_bytes prune_grace_seconds max_page_bytes cache_enabled renderer max_notes_per_key)

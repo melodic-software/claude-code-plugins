@@ -142,7 +142,6 @@ else
   fail "no python: rc=$rc output=[$out]"
 fi
 
-# shellcheck disable=SC2016  # the stub bodies expand when the stubs run, not here
 native_hook() {
   local stubs="$WORK/stubs-$1"
   mkdir -p "$stubs"
@@ -154,7 +153,6 @@ native_hook() {
   RC=$?
   ARGV="$(cat "$WORK/argv.log" 2>/dev/null)"
 }
-# shellcheck disable=SC2016  # the stub body expands when the stub runs, not here
 for ostype in msys cygwin; do
   native_hook "$ostype" '[ "$1" = -m ] && printf "C:%s\n" "$2"'
   if [[ "$RC" -eq 0 && -z "$OUT" && "$ARGV" == "C:$root/$SKILL_REL/scripts/pydeps.py|install|--data-dir|C:$WORK/data-native|" ]]; then

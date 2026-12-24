@@ -47,7 +47,6 @@ bps_oracle() {
   ((! bps_or_hit && ! bps_or_wrote && serr == 2)) && return 2
   return 0
 }
-# shellcheck disable=SC2016  # the substitutions are the command text under test
 {
   bps_or_ipre=('$(' '$((' '$((' '((' '((' '<(' '`' 'a=(' '@(' '[[ x =~ k=(' '[[ x =~ (')
   bps_or_ipost=(')' '))' ') )' '))' ') )' ')' '`' ')' ')' ') ]]' ') ]]')

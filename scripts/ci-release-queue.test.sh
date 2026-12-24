@@ -199,7 +199,6 @@ for heading in '## Summary' '## Fix' '## Verification' '## Related'; do
     fail "release PR body missing '$heading'"
   fi
 done
-# shellcheck disable=SC2016  # literal Markdown backticks
 if grep -qF -- '| `alpha` | 1.0.0 | 1.0.1 | patch | `.changes/alpha/fix-a-11111111.md` |' "$CAPTURED" &&
   grep -qF -- 'Deleted with no release (`bump: none`) for `beta`: `.changes/beta/chore-b-22222222.md`' "$CAPTURED" &&
   grep -qF -- '**Not released:** `gamma`.' "$CAPTURED" &&

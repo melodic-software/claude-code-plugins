@@ -16,14 +16,12 @@ source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 REPORT_REF="$SKILL_DIR/reference/ready-for-review-publish.md"
 
 block() {
-  # shellcheck disable=SC2016 # ${FLOW_CHECKOUT:-.} expands in the generated script
   awk -v h="$1" -v n="${2:-1}" '$0 == h { on = 1; next } on && !f && /^## / { exit }
     on && /^```bash/ { if (++i == n) f = 1; next } f && /^```/ { exit } f' "${3:-$REF}" |
     sed -e "s#<skill-dir>#$SKILL_DIR#g" -e 's#<checkout>#${FLOW_CHECKOUT:-.}#g'
 }
 
 FLOW="$TEST_TMPDIR/flow.sh"
-# shellcheck disable=SC2016 # the echoed lines expand in the generated script, not this one
 {
   block "## Wait for the push's CI run"
   echo 'echo "WAITED=${FOUND:-skipped} HEAD_SHA=$HEAD_SHA"'

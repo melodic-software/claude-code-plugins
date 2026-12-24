@@ -1,5 +1,3 @@
-"""One row per shipped allowlist entry in vocabulary-senses.json, with a line it must keep."""
-
 from __future__ import annotations
 
 GUIDE = "docs/guide.md"
@@ -80,12 +78,6 @@ ALLOWLIST = [
         "docs/contracts/enforcement-ladder/v1.md",
         RUNG_LINE,
     ),
-    path(
-        "rung",
-        "docs/conventions/enforcement-ladder/**",
-        "docs/conventions/enforcement-ladder/README.md",
-        RUNG_LINE,
-    ),
     path("rung", "**/enforcement-ladder.md", "docs/enforcement-ladder.md", RUNG_LINE),
     phrase(
         "rung",
@@ -115,14 +107,8 @@ ALLOWLIST = [
     ),
     path(
         "rung",
-        "docs/conventions/loop-lane/**",
-        "docs/conventions/loop-lane/README.md",
-        RUNG_LINE,
-    ),
-    path(
-        "rung",
-        "docs/conventions/pr-pipeline/**",
-        "docs/conventions/pr-pipeline/README.md",
+        "lib/references/pr-pipeline.md",
+        "lib/references/pr-pipeline.md",
         RUNG_LINE,
     ),
     path(
@@ -387,12 +373,6 @@ ALLOWLIST = [
         "tier-precedence",
         "docs/contracts/enforcement-ladder/**",
         "docs/contracts/enforcement-ladder/v1.md",
-        TIER_LINE,
-    ),
-    path(
-        "tier-precedence",
-        "docs/conventions/enforcement-ladder/**",
-        "docs/conventions/enforcement-ladder/README.md",
         TIER_LINE,
     ),
     path(

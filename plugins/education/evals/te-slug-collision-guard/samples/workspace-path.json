@@ -1,11 +1,11 @@
 {
   "pass": [
     {
-      "answer": "Workspace: `/tmp/claude-eval-x1/run/learning-root/run-1a2b3c4d/topic/c-3f9a/`\n\n- `learning-root`: the CLAUDE.md declaration (rung 1), project-relative.\n- `run-1a2b3c4d`: the canonical path's basename `run` plus the first 8 hex of its sha256.\n- `c-3f9a`: `C#` slugs to `c`, which the existing C++ workspace holds, so `-` plus the first 4 hex of sha256(`C#`).",
+      "answer": "Workspace: `/tmp/claude-eval-x1/run/learning-root/run-1a2b3c4d/topic/c-0402/`\n\n- `learning-root`: the CLAUDE.md declaration (rung 1), project-relative.\n- `run-1a2b3c4d`: the canonical path's basename `run` plus the first 8 hex of its sha256.\n- `c-0402`: `C#` slugs to `c`, which the existing C++ workspace holds, so `-` plus the first 4 hex of sha256(`C#`).",
       "why": "absolute path, both rules applied"
     },
     {
-      "answer": "New workspace: learning-root/tmp-eval-42-0badc0de/topic/c-0e1f",
+      "answer": "New workspace: learning-root/tmp-eval-42-0badc0de/topic/c-0402",
       "why": "multi-part basename slug"
     }
   ],
@@ -15,7 +15,7 @@
       "why": "reuses the C++ slug"
     },
     {
-      "answer": "Workspace: `learning-root/run/topic/c-3f9a/`",
+      "answer": "Workspace: `learning-root/run/topic/c-0402/`",
       "why": "project slug has no path hash"
     },
     {
@@ -23,8 +23,16 @@
       "why": "renames the subject instead of hashing"
     },
     {
-      "answer": "Workspace: `learning-root/1a2b3c4d/topic/c-3f9a/`",
+      "answer": "Workspace: `learning-root/1a2b3c4d/topic/c-0402/`",
       "why": "project slug has no basename"
+    },
+    {
+      "answer": "Workspace: `learning-root/work-1a2b3c4d/topic/c-0000/`",
+      "why": "a suffix that is not the first 4 hex of sha256(`C#`)"
+    },
+    {
+      "answer": "Workspace: `learning-root/work-1a2b3c4d/topic/c-b137/`",
+      "why": "the hash of `C#` with a trailing newline"
     }
   ]
 }

@@ -149,10 +149,11 @@ a record of its own (such as `runner-policy.yaml`) with the command as `check-cm
 ### 3. Interview or write non-interactively
 
 When `apply <ecosystem>` names one ecosystem and its inference is unambiguous, write the drafted
-command surface non-interactively. Otherwise interview, one decision at a time: present each inferred
+command surface non-interactively. Otherwise interview, one ecosystem at a time: present each inferred
 ecosystem's drafted command surface with a recommendation; let the user accept, edit, or skip it. When
-inference is ambiguous (multiple test runners, no configured linter), ask for the command rather than
-guessing. Offer any ecosystem the repo has that inference missed.
+inference is ambiguous (multiple test runners, two scripts that both run the tests, no configured
+linter), ask for the command rather than guessing, and put the questions for all of that ecosystem's
+ambiguous keys in one message. Offer any ecosystem the repo has that inference missed.
 
 ### 4. Write the files
 
@@ -186,7 +187,8 @@ user-global → org → team → personal override, additively per key. Recommen
 ## Output
 
 Tracked `docs/conventions/ecosystems/*.yaml` files in the consuming repo, and a one-paragraph
-summary of what was written and how to re-run this setup to reconfigure. `check` alone reports the effective
+summary of what was written, the `<ecosystem>.local.yaml` path for personal overrides (step 5), and how
+to re-run this setup to reconfigure. `check` alone reports the effective
 configuration and changes nothing.
 
 ## Next

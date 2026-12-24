@@ -211,15 +211,14 @@ function Find-XboxGame {
     foreach ($d in $drives) {
         $roots = @()
         $gr = Join-Path $d '.GamingRoot'
-        $parsed = $false
         if (Test-Path -LiteralPath $gr -PathType Leaf) {
-            try { $roots += Read-GamingRoot $gr; $parsed = $true }
+            try { $roots += Read-GamingRoot $gr }
             catch {
                 $script:Unchecked += "Xbox app: $gr unreadable ($($_.Exception.Message)); fell back to " +
                 "$(Join-Path $d 'XboxGames')"
             }
         }
-        if (-not $parsed) { $roots += Join-Path $d 'XboxGames' }
+        if (-not $roots) { $roots += Join-Path $d 'XboxGames' }
         $roots += Join-Path $d 'Program Files\ModifiableWindowsApps'
         foreach ($r in $roots) {
             foreach ($g in ListDir 'Xbox app' $r -opts @{ Directory = $true }) {
@@ -256,7 +255,7 @@ function Find-Game {
 $GenericLeaves = @('Win64', 'x64', 'bin', 'Binaries', 'Retail', 'Content', 'Game')
 function Get-Launcher {
     param($root)
-    if ($root -match '\\WindowsApps(\\|$)') {
+    if (IsWindowsApps $root) {
         return Game 'Xbox app' (Split-Path $root -Leaf) -dir $root -source 'WindowsApps path'
     }
     $hit = Find-Game |

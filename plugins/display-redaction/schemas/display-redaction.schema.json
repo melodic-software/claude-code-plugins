@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Display-redaction team config",
-  "description": "Schema for docs/conventions/display-redaction.yaml, the repository layer of display-redaction settings. Display redaction is a security control under docs/contracts/hook-enablement/README.md: a repository false is ignored, and only the user's own setting or managed policy turns masking off.",
+  "description": "Schema for docs/conventions/display-redaction.yaml, the repository layer of display-redaction settings. Display redaction is a security control (lib/mod-hook-enabled.ts security mode): a repository false is ignored, and only the user's own setting or managed policy turns masking off.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

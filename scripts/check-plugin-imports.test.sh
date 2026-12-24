@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The cases hold shell, JS, Python and PowerShell source as literal data.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset CHECK_DATA_ROOT
 

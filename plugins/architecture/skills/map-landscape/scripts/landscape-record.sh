@@ -214,7 +214,7 @@ fi
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$compare_to" ||
   die "not a schema_version 1 record: $compare_to" 1
 
-layout_problem="$(record_layout_problem "$compare_to")"
+layout_problem="$(record_layout_problem "$compare_to" repositories:name edges:from)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout this script writes ($layout_problem); regenerate it: $compare_to" 1
 
@@ -240,7 +240,6 @@ lines_only_in_second() {
 compare_set() {
   local label="$1" keyexpr="$2"
   local old_keys new_keys
-  # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
   local keyprog='
     NF {
       n = split(e, parts, ",")

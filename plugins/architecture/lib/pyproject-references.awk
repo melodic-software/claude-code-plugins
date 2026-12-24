@@ -36,18 +36,11 @@ function named_table(k, v, s, mode,    p) {
 {
   if (s ~ /^\[\[/) { sec = "[[]]"; next }
   if (s ~ /^\[/) {
-    sec = s
-    sub(/^\[[[:space:]]*/, "", sec)
-    sub(/[[:space:]]*\].*$/, "", sec)
-    gsub(/[[:space:]"]/, "", sec)
-    gsub(sq, "", sec)
+    sec = section_name(s)
     if (sec ~ /^tool\.poetry(\.group\.[^.]+)?\.dependencies\.[^.]+$/) unread("[" sec "]")
     next
   }
-  if (!match(s, /^("[^"]*"|[A-Za-z0-9_.-]+)[[:space:]]*=/)) next
-  k = trim(substr(s, 1, RLENGTH - 1))
-  v = trim(substr(s, RLENGTH + 1))
-  gsub(/^"|"$/, "", k)
+  if (!split_pair(s)) next
   if (sec == "project") {
     if (k == "name" && unquote(v) != "") print "name\t" unquote(v)
     else if (k == "dependencies") start_array("deps", k, v, s)

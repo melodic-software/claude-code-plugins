@@ -22,7 +22,8 @@ on:
       bootstrap-dist:
         description: >-
           Assemble all plugins and publish the initial refs/heads/dist commit
-          when origin/dist does not exist yet (applies when action=build).
+          when origin/dist does not exist yet, or an append-only refresh commit
+          while marketplace entries are still unpinned (applies when action=build).
         type: boolean
         default: false
 

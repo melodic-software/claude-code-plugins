@@ -1,5 +1,3 @@
-"""Fail when a diff edits plugin instructions and weakens evals in the same plugin."""
-
 from __future__ import annotations
 
 import argparse
@@ -17,6 +15,11 @@ from typing import Any, NoReturn, cast
 if str(SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from eval_grader_bundle_map import (
+    MigratedCopyCheck,
+    is_unchanged_migrated_copy,
+    load_bundle_map,
+)
 from eval_grader_weakening import (
     Weakening,
     check_evals_json_weakening,
@@ -42,7 +45,7 @@ DEFAULT_RUNS = 3
 
 
 class CheckEnvError(Exception):
-    """Raised when git or environment state prevents running the check."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -82,7 +85,7 @@ def _git_bin() -> str:
 def _run_git(root: Path, args: list[str], *, check: bool = True) -> bytes:
     cmd = [_git_bin(), "-C", str(root), *args]
     try:
-        # false-positive: fixed git executable resolved via shutil.which with list argv
+        # false-positive: an argument list, no shell
         proc = subprocess.run(  # noqa: S603
             cmd,
             capture_output=True,
@@ -131,6 +134,7 @@ def load_diff_entries(
     raw = _run_git(root, args)
     if not raw:
         return []
+    bundle_map = load_bundle_map(root)
     tokens = [t.decode("utf-8", errors="replace") for t in raw.split(b"\0")]
     if tokens and tokens[-1] == "":
         tokens.pop()
@@ -152,13 +156,27 @@ def load_diff_entries(
                 raise CheckEnvError("malformed git diff -z output")
             path = tokens[idx]
             idx += 1
+            canonical = bundle_map.get(path)
+            if (
+                kind == "D"
+                and canonical is not None
+                and is_unchanged_migrated_copy(
+                    MigratedCopyCheck(
+                        root=root,
+                        base_commit=base_commit,
+                        dest=path,
+                        canonical=canonical,
+                        working_tree=working_tree,
+                    ),
+                    _run_git,
+                )
+            ):
+                continue
             entries.append(DiffEntry(kind, path, path, None))
     return entries
 
 
 class RepoReader:
-    """Reads file blobs from the base commit and head commit (or working tree)."""
-
     def __init__(self, root: Path, base_commit: str, *, working_tree: bool) -> None:
         self.root = root
         self.base_commit = base_commit

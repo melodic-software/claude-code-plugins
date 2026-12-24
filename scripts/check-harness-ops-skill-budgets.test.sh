@@ -11,7 +11,6 @@ check_budget "plugins/harness-ops/skills/audit-skill-visibility/SKILL.md" 15600
 check_budget "plugins/harness-ops/skills/inventory/SKILL.md" 12200
 check_budget "plugins/harness-ops/skills/observability/SKILL.md" 14500
 
-# shellcheck disable=SC2016
 check_contains "plugins/harness-ops/skills/audit-performance/SKILL.md" 'one `--note` per fact' "repeated --note rule"
 check_contains "plugins/harness-ops/skills/audit-performance/SKILL.md" '--subprocess-timeout <seconds>' "timeout flag spelling"
 check_contains "plugins/harness-ops/skills/audit-performance/SKILL.md" 'Withheld suggestion (unattended): /doctor' "unattended marker"

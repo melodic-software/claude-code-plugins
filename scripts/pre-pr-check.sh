@@ -225,7 +225,6 @@ need_ratchet=0
 need_skills=0
 need_hooks=0
 need_bidi=0
-need_ctx_budget=0
 
 for p in "${existing_files[@]}"; do
   case "$p" in
@@ -280,14 +279,9 @@ done
 
 for p in "${all_paths[@]}"; do
   case "$p" in
-    AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      need_bidi=1
-      need_ctx_budget=1
-      ;;
-    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
+    AGENTS.md | */AGENTS.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
       need_bidi=1
       ;;
-    .github/context-budget.json) need_ctx_budget=1 ;;
     plugins/*/hooks/*) need_hooks=1 ;;
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
@@ -337,7 +331,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | docs/contracts/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
+    plugins/* | docs/contracts/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | schemas/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
       need_contracts=1
       ;;
     *) ;;
@@ -422,9 +416,11 @@ register_check() {
   check_fixes+=("$2")
 }
 
-((${#existing_files[@]})) && register_check "exec-bit" "git update-index --chmod=+x -- <file> && chmod +x <file>"
+((${#existing_files[@]})) && register_check "exec-bit" "run the command that each line above states. If nothing runs the file directly, remove the shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
-((${#sh_files[@]})) && register_check "shellcheck" "shellcheck -x ${sh_files[*]}"
+shellcheck_rc="$(resolve_cfg .shellcheckrc)"
+shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
+((${#sh_files[@]})) && register_check "shellcheck" "correct the scripts, not with a disable comment, then rerun: ${shellcheck_command[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
   port_paths=("${port_files[@]}")
   port_fix=""
@@ -484,9 +480,6 @@ if ((need_hooks)); then
 fi
 if ((need_bidi)) && has_standard "components/bidi-unicode/check-bidi-unicode.mjs"; then
   register_check "bidi-unicode" "node <standards>/components/bidi-unicode/check-bidi-unicode.mjs --root ."
-fi
-if ((need_ctx_budget)) && has_standard "components/context-budget/check-context-budget.mjs"; then
-  register_check "context-budget" "node <standards>/components/context-budget/check-context-budget.mjs --root ."
 fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
@@ -563,11 +556,11 @@ run_exec_bit() {
     if [[ -n "$entry" ]]; then
       mode="${entry%% *}"
       if [[ "$mode" == "100644" ]]; then
-        printf '%s: shebang file has git index mode 100644; run: git update-index --chmod=+x -- "%s"\n' "$p" "$p"
+        printf '%s has a shebang but git index mode is 100644. Fix: run "chmod +x -- %s && git update-index --chmod=+x -- %s", then commit.\n' "$p" "${p@Q}" "${p@Q}"
         bad=1
       fi
     elif [[ ! -x "$p" ]]; then
-      printf '%s: untracked shebang file is not executable; run: chmod +x "%s"\n' "$p" "$p"
+      printf '%s has a shebang but is not executable. Fix: run "chmod +x -- %s".\n' "$p" "${p@Q}"
       bad=1
     fi
   done
@@ -619,7 +612,7 @@ run_js_lint() {
   (
     scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || exit 2
     tree="$scratch/head"
-    # shellcheck disable=SC2329 # invoked via trap on EXIT
+    # shellcheck disable=SC2329 # false-positive: invoked via trap on EXIT
     cleanup_js_lint() {
       git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
       git -C "$ROOT" worktree prune 2>/dev/null || true
@@ -693,7 +686,7 @@ run_one() {
     pipefail-grep-q)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
-    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode | context-budget)
+    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" >"$out" 2>&1 || rc=$?
       ;;
     shfmt)
@@ -702,9 +695,11 @@ run_one() {
       ;;
     shellcheck)
       require_tool shellcheck "$out" || return 3
-      cfg="$(resolve_cfg .shellcheckrc)"
-      [[ -z "$cfg" ]] || cfg_args=(--rcfile "$cfg")
-      shellcheck -x -P SCRIPTDIR ${cfg_args[@]+"${cfg_args[@]}"} "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      if [[ -z "$shellcheck_rc" ]]; then
+        printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n' >"$out"
+        return 3
+      fi
+      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=$?
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then

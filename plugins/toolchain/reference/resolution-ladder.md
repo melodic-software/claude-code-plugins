@@ -4,7 +4,7 @@ How `/toolchain:check` and `/toolchain:lint` resolve the per-ecosystem build/tes
 command surface. Both skills read this one document; neither bakes its own table.
 
 Implements the ecosystem-commands contract "Resolution ladder (plugin behavior)":
-<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/ecosystem-commands/README.md>.
+<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/ecosystem-commands.md>.
 
 ## The command surface
 
@@ -43,7 +43,8 @@ The organization's record is a rung-1 layer between user-global and team. This p
 `reference/ecosystem-org-record.sh --root "$REPO_ROOT"`: it prints one row for each record that applies to
 the repository, `<ecosystem>`, the file to read, and the name to cite, separated by tabs. A key the
 team file or the personal override sets wins over the org record, a list is replaced whole, and every
-key they leave out comes from the org record.
+key they leave out comes from the org record. `notes` is the exception, because it is prose that a
+later layer would hide: read the `notes` of every layer, and where two contradict, follow the later one.
 
 - **Look for the record no other way.** The script decides which repository may supply commands. An
   `<ecosystem>.org.yaml` in the consuming repository is not read.
@@ -172,7 +173,7 @@ in this order, stopping at the first that yields it:
    as found with no flag added: a manifest script (`package.json` `scripts.test`, run through the
    package manager its lockfile names, `npm` with no lockfile), a task-runner target (a `Makefile`
    target, a `justfile` recipe), or the build tool's own verb on a named entry point
-   (`dotnet build Cart.sln`, `cargo build` beside the one `Cargo.toml`). A lockfile counts only <!-- portability-ok: R6 kept-adapter ecosystem id alias and lockfile inference rule -->
+   (`dotnet build Cart.sln`, `cargo build` beside the one `Cargo.toml`, `cargo clippy` for its `check-cmd`). A lockfile counts only <!-- portability-ok: R6 kept-adapter ecosystem id alias and lockfile inference rule -->
    when it is present and `git ls-files` lists it, so an untracked lockfile names no package
    manager. Outside a git repository, or when git cannot list the files, every lockfile present
    counts.

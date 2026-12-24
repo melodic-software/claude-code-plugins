@@ -54,11 +54,7 @@ function entry(base, dep, v, s, ws,    key, p) {
   if (s ~ /^\[\[/) { mode = ""; next }
   if (s ~ /^\[/) {
     hdr = s
-    sec = s
-    sub(/^\[[[:space:]]*/, "", sec)
-    sub(/[[:space:]]*\].*$/, "", sec)
-    gsub(/[[:space:]"]/, "", sec)
-    gsub(sq, "", sec)
+    sec = section_name(s)
     mode = ""
     if ((sec == "workspace" || sec ~ /^workspace\./) && !wsseen) { wsseen = 1; print "workspace" }
     if (sec ~ /^target\..*dependencies(\.[^.]+)?$/) unread(hdr)
@@ -69,10 +65,7 @@ function entry(base, dep, v, s, ws,    key, p) {
     next
   }
   if (mode == "patch") { if (s ~ /(^|[{,[:space:]])path[[:space:]]*=/) unread(s); next }
-  if (!match(s, /^("[^"]*"|[A-Za-z0-9_.-]+)[[:space:]]*=/)) next
-  k = trim(substr(s, 1, RLENGTH - 1))
-  v = trim(substr(s, RLENGTH + 1))
-  gsub(/^"|"$/, "", k)
+  if (!split_pair(s)) next
   if (mode == "package") { if (k == "name" && unquote(v) != "") print "name\t" unquote(v) }
   else if (mode == "workspace") {
     if (k == "members") start_array("member", v, s)

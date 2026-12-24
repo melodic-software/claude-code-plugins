@@ -14,11 +14,11 @@ adopted with no local limits, the risk accepted, and the rule for converting a p
   wording, the off switch): `/user-interface:design`, whose mod guidance builds on its terminal
   guidance (`NO_COLOR`, non-TTY output, plain-text fallbacks).
 - **Settings hooks** (`hooks` in `hooks.json`): the `hook-*` conventions, starting with
-  [hook-budget](../hook-budget/README.md).
+  [hook-budget](../../../lib/references/hook-budget.md).
 - **Three `hook-*` conventions also bind a mod**: what it tells Claude, by the frequency and
-  phrasing rules of [hook-observability](../hook-observability/README.md#text-a-hook-adds-for-the-model-frequency-and-phrasing);
-  its telemetry, as [hook-telemetry](../hook-telemetry/README.md) envelopes; and its process cost,
-  under [hook-budget](../hook-budget/README.md#mods-a-third-enforcement-form). Each records where a
+  phrasing rules of [hook-observability](../../../lib/references/hook-observability.md#text-a-hook-adds-for-the-model-frequency-and-phrasing);
+  its telemetry, as [hook-telemetry](../../../lib/references/hook-telemetry.md) envelopes; and its process cost,
+  under [hook-budget](../../../lib/references/hook-budget.md#mods-a-third-enforcement-form). Each records where a
   mod differs: the guard mods' lines and telemetry are a recorded exception in hook-observability,
   and a mod's budget is enforced by `claude plugin test` counts rather than strace.
 - **Terms**: this doc uses the mods pages' words, "hook" for a mod's function and "settings
@@ -200,7 +200,7 @@ the engine skips the hook's answer and logs `hook failed closed`. The evidence f
 Look up a log, toast or refusal line by its text on the troubleshoot page, whose headings are those
 texts. A mod in this repository writes its own diagnostics to the debug log, not the transcript,
 which carries only lines a reader acts on
-([hook-observability](../hook-observability/README.md#text-a-hook-adds-for-the-model-frequency-and-phrasing)).
+([hook-observability](../../../lib/references/hook-observability.md#text-a-hook-adds-for-the-model-frequency-and-phrasing)).
 Then check, through the pointers below, the debug log, where and when the mod registers an agent,
 and what it does after the user stops a turn. A load problem that is not specific to mods
 goes to the plugin troubleshooting page.

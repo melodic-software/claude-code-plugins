@@ -1,6 +1,4 @@
 # shellcheck shell=bash
-# Shared setup for the check-git-hook-time-budget test suites; sourced, never run.
-# shellcheck disable=SC2034 # x is read by the suites
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SELF_DIR/check-git-hook-time-budget.sh"
 
@@ -29,7 +27,6 @@ make_root() {
   printf '%s\n' '{"entries": [{"name": "skip", "event": "pre-commit", "tools": ["no-such-tool"]}]}' >"$r/plugins/absent/git-hooks/entries.json"
   printf '%s\n' "$2" >"$r/.lefthook/pre-commit/commit-entry.sh"
   printf '%s\n' "$3" >"$r/.lefthook/pre-push/push-entry.sh"
-  # shellcheck disable=SC2016
   printf '%s\n' 'case ",$(git config --get checks.skipmissing)," in' \
     '*,no-such-tool,*) echo "SKIPPED: no-such-tool (missing)" >&2 && exit 0 ;;' 'esac' 'sleep 5' >"$r/.lefthook/pre-commit/skip-entry.sh"
   echo rec >"$r/.gitignore"
@@ -94,10 +91,8 @@ pre-push:
       runner: sh
       use_stdin: true
 YAML
-  # shellcheck disable=SC2016
   printf '%s\n' '#!/bin/sh' 'case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac' '[ "$#" -gt 0 ] || exit 1' 'exit 0' >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
   printf '%s\n' '#!/bin/sh' 'exit 0' >"$std_dir/.lefthook/pre-commit/standards-format-js.sh"
-  # shellcheck disable=SC2016
   printf '%s\n' '#!/bin/sh' 'case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac' 'exit 0' >"$std_dir/.lefthook/pre-push/standards-pre-push-content.sh"
   chmod +x "$std_dir/.lefthook/pre-commit/"*.sh "$std_dir/.lefthook/pre-push/"*.sh
   make_root "$r" 'sleep 0.1' ':'

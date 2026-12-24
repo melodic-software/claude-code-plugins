@@ -390,10 +390,8 @@ class TestStopStatusUrl(Running):
         code, out, _ = share(self.d, "url")
         self.assertEqual((code, out), (0, {"guestUrl": self.first["guestUrl"]}))
         code, out, _ = share(self.d, "url", "--owner")
-        self.assertEqual(
-            out,
-            {"ownerUrl": (self.d / ".owner-link").read_text(encoding="utf-8").strip()},
-        )
+        link = (self.d / ".owner-link").read_text(encoding="utf-8").strip()
+        self.assertEqual((code, out), (0, {"ownerUrl": link}))
 
     def test_the_guest_link_carries_the_join_key_after_a_rotation(self):
         owner = {"X-Owner-Token": self.owner_token()}
@@ -965,7 +963,7 @@ class TestCodes(ShareCase):
         self.assertEqual(out["localUrl"], f"http://127.0.0.1:{port}/")
         share(self.d, "stop")
         code, out, _ = share(self.d, "ensure-running")
-        self.assertEqual(out["localUrl"], f"http://127.0.0.1:{port}/")
+        self.assertEqual((code, out["localUrl"]), (0, f"http://127.0.0.1:{port}/"))
         share(self.d, "stop")
         code, _, err = share(self.d, "ensure-running", "--guest-port", str(port + 1))
         self.assertEqual(code, 1)
@@ -1598,6 +1596,7 @@ class TestNamedTunnel(ShareCase):
         code, _, err = self.ensure()
         self.assertEqual(code, 0, err)
         code, _, err = share(self.d, "stop")
+        self.assertEqual(code, 0, err)
         listening(self, self.port)
         code, _, err = share(
             self.d,

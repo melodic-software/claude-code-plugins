@@ -76,7 +76,7 @@ Resolve at runtime, never hardcode machine-specific paths:
 - **Lane transcript sink** (`ci-runs` only): `--sink <dir>`, else the `lane_transcript_sink`
   option under "Session settings". Neither set: stop and ask for `--sink`. There is no default
   location. Its layout is the lane-transcripts contract
-  (`docs/contracts/lane-transcripts/README.md` in this plugin's marketplace repository); the
+  (`lib/references/lane-transcripts.md` in this plugin's marketplace repository); the
   resolver is `${CLAUDE_PLUGIN_ROOT}/scripts/lane_legs.py`
 - **Lane score history** (`ci-runs` only): `${CLAUDE_PLUGIN_DATA}/scores/lanes/<lane>.md`, one
   file per lane. Survives plugin updates, never lands in the consumer's repo

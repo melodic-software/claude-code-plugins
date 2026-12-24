@@ -95,10 +95,8 @@ SOURCED_LIBS=(
   "hooks/hook-telemetry.sh"
   "hooks/hook-git-parse.sh"
 )
-set -f
 while IFS=$'\t' read -r ev cmd; do
-  # shellcheck disable=SC2206  # the split IS the point; globbing is off
-  toks=($cmd)
+  read -ra toks <<<"$cmd"
   skip=0
   for tok in "${toks[@]}"; do
     if ((skip == 2)); then
@@ -128,7 +126,6 @@ while IFS=$'\t' read -r ev cmd; do
     fi
   done
 done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .hooks[] | "\($ev)\t\(.command) \(((.args // []) | join(" ")))"' "$HOOK_DIR/hooks.json")
-set +f
 
 if ((${#REGISTERED[@]} >= 10)); then
   ok "hooks.json yields a registered set of ${#REGISTERED[@]} scripts"
@@ -198,7 +195,6 @@ for f in "$HOOK_DIR"/*.sh; do
   installed+=$(awk '/^guard::abort_boundary [A-Za-z0-9_-]+ (PreToolUse|"") / { print $2 }' "$f")$'\n'
 done
 installed=$(printf '%s' "$installed" | grep . | LC_ALL=C sort -u)
-# shellcheck disable=SC2016  # expands in the child shell
 known=$(bash -c 'source "$1/abort-boundary.sh" && printf "%s\n" $_GAB_GUARDS' _ "$HOOK_DIR" | LC_ALL=C sort -u)
 assert_eq "deny_on_crash's guard list matches the PreToolUse boundary install lines" "$installed" "$known"
 for name in "${REGISTERED[@]}"; do
@@ -209,7 +205,6 @@ done
 TRAP_FIXTURE="$TEST_TMPDIR/trap-fixtures"
 mkdir -p "$TRAP_FIXTURE"
 printf 'if true; then trap cleanup EXIT; fi\n' >"$TRAP_FIXTURE/semicolon-if.sh"
-# shellcheck disable=SC2016  # fixture body must carry a literal $tmp, not expand here
 printf 'trap cleanup EXIT; rm -f "$tmp"\n' >"$TRAP_FIXTURE/semicolon-seq.sh"
 printf 'trap cleanup EXIT&\n' >"$TRAP_FIXTURE/ampersand.sh"
 printf 'trap cleanup EXIT|true\n' >"$TRAP_FIXTURE/pipe.sh"
@@ -227,7 +222,6 @@ assert_exit_trap_detected "paren-terminated EXIT trap" \
   "$TRAP_FIXTURE/paren.sh"
 assert_no_exit_trap "trap on INT only" "$TRAP_FIXTURE/other-signal.sh"
 
-# shellcheck disable=SC2016  # the exit form is matched as literal text
 PV_EXIT='guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))'
 verdict_unconsumed() {
   grep -nE '^[^#]*guard::payload_verdict[[:space:]]' "$1" | grep -vF "$PV_EXIT"
@@ -249,7 +243,6 @@ for name in block-credential-read.sh block-exported-msys-pathconv.sh block-githu
     bad "$name no longer calls guard::payload_verdict in the exit form"
   fi
 done
-# shellcheck disable=SC2016  # fixture bodies carry literal text
 printf '  guard::payload_verdict "$jq_rc"\n' >"$TRAP_FIXTURE/verdict-ignored.sh"
 if [[ -n "$(verdict_unconsumed "$TRAP_FIXTURE/verdict-ignored.sh")" ]]; then
   ok "a guard::payload_verdict call with no exit is detected"
@@ -327,7 +320,6 @@ merged_sys=$(json_field "$OUT" .systemMessage)
 assert_contains "dispatched: merged systemMessage names the first guard" "$merged_sys" "guardrails block-no-verify:"
 assert_contains "dispatched: merged systemMessage names the second guard" "$merged_sys" "guardrails block-dangerous-git:"
 
-# shellcheck disable=SC2016  # expands in the injected copy, not here
 EVENT_PROBE='printf "event=%s\n" "$_GAB_EVENT" >&2'
 RG_EARLY="$TEST_TMPDIR/rg-early"
 cp -R "$PLUGIN_DIR" "$RG_EARLY"
@@ -350,7 +342,6 @@ assert_exit "dispatcher abort after priming fails open (declared posture)" 0 "$R
 assert_contains "dispatcher labels the event PreToolUse whatever the payload's hook_event_name says" "$ERR" "event=PreToolUse"
 assert_eq "dispatcher abort after priming tells the user only" "" "$(json_field "$OUT" .hookSpecificOutput)"
 
-# shellcheck disable=SC2016  # expands in the injected copy, not here
 TOOL_PROBE='printf "tool=%s\n" "${RUN_GUARDS_FIELD[.tool_name]-}" >&2'
 RG_SHIFT="$TEST_TMPDIR/rg-shift"
 cp -R "$PLUGIN_DIR" "$RG_SHIFT"
@@ -536,7 +527,6 @@ if printf '%s' "$OUT" | jq -e . >/dev/null 2>&1; then
 else
   bad "a quote in the hook name broke the document: $OUT"
 fi
-# shellcheck disable=SC2016  # the stub body must carry a literal, unexpanded $
 run_stub "unbound.sh" 'guard::abort_boundary stub-unbound PreToolUse open 0 2' ': "$STUB_UNBOUND_VARIABLE"' 'exit 0'
 assert_exit "set -u abort in a stub fails open" 0 "$RC"
 assert_contains "set -u abort in a stub is named with rc=1" "$ERR" "guardrails stub-unbound: ${NOTICE}1); this call was not checked"
@@ -554,7 +544,6 @@ verdict_case "an unparsable payload refuses before the NUL flag" 2 1 2 "BLOCKED:
 verdict_case "a missing jq (status 1) lets the call through" 1 0 3 ""
 verdict_case "any other status lets the call through" 5 1 3 ""
 
-# shellcheck disable=SC2016  # the stub body must carry a literal, unexpanded $
 run_stub "reenter-unbound.sh" 'guard::abort_boundary stub-reenter PreToolUse open 0 2' \
   'guard::_abort_json_escape_to() { : "${STUB_HANDLER_BODY_FAILURE?handler body failure}"; }' \
   'exit 3'

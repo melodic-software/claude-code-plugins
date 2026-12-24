@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# GE_MODE, GE_REF, and GE_PATHS are the caller's result record.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # false-positive: the scripts that source this file read the GE_* results
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   printf 'scripts/lib/gate-entry.sh is sourced-only\n' >&2

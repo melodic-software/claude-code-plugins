@@ -6,7 +6,7 @@ SCRIPT="$SCRIPT_DIR/read-review-comments.sh"
 
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+export RUNNER_TEMP="${RUNNER_TEMP:-$TEST_TMPDIR}"
 unset GHX_BIN
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -32,7 +32,6 @@ assert_eq() {
 
 STUB_BIN="$TEST_TMPDIR/bin"
 mkdir -p "$STUB_BIN"
-# shellcheck disable=SC2016 # the stub's own source, expanded when it runs
 printf '%s\n' '#!/usr/bin/env bash' \
   'printf "%s\n" "$*" >>"$FIX/calls.log"' \
   'key=""' \
@@ -73,10 +72,8 @@ F="$TEST_TMPDIR/main"
 mkdir -p "$F"
 printf '%s\n' '{"nameWithOwner":"o/r"}' >"$F/repo.json"
 printf '%s\n' '[{"number":11,"author":{"login":"alice"}},{"number":12,"author":{"login":"bob"}}]' >"$F/prs.json"
-# shellcheck disable=SC2016 # the $(...) and backticks are fixture data
 HOSTILE_BODY='Rename this $(touch pwned) and `touch pwned2`
 second line'
-# shellcheck disable=SC2016 # a jq program; $hostile is a jq variable
 "$JQ_DIR/jq" -n --arg hostile "$HOSTILE_BODY" '[
   {id: 101, in_reply_to_id: null, user: {login: "carol", type: "User"}, author_association: "MEMBER", path: "src/a.ts", line: 4, body: "Guard the null case here"},
   {id: 102, in_reply_to_id: null, user: {login: "alice", type: "User"}, path: "src/a.ts", line: 9, body: "Author note to self"},
@@ -333,12 +330,10 @@ claude-lane: claude-review'
 NO_BLOCK='No blocking findings.
 
 claude-lane: claude-review'
-# shellcheck disable=SC2016 # backticks and jq variables are fixture data, not expansions
 LANE_COMMENT='<summary>Uncovered rules (1)</summary>
 
 `claude-lane: claude-security-review`
 '
-# shellcheck disable=SC2016 # backticks and jq variables are fixture data, not expansions
 "$JQ_DIR/jq" -n --arg lane "$LANE_REVIEW" --arg plain "$NO_BLOCK" '[
   {user: {login: "github-actions[bot]", id: 41898282, type: "Bot"}, body: $lane},
   {user: {login: "github-actions[bot]", id: 41898282, type: "Bot"}, body: $plain},
@@ -346,7 +341,6 @@ LANE_COMMENT='<summary>Uncovered rules (1)</summary>
   {user: {login: "other-ci[bot]", id: 5, type: "Bot"}, body: $lane},
   {user: {login: "github-actions[bot]", id: 7, type: "Bot"}, body: $lane}
 ]' >"$S/reviews-81.json"
-# shellcheck disable=SC2016 # backticks and jq variables are fixture data, not expansions
 "$JQ_DIR/jq" -n --arg lane "$LANE_COMMENT" --arg mid "<summary>Uncovered rules (1)</summary>
 claude-lane: claude-review
 then more text" '[
@@ -356,7 +350,6 @@ then more text" '[
 ]' >"$S/issue-comments-81.json"
 run "$S" --pr 81 --repo o/r
 assert_eq "lane summary: exit 0" 0 "$RC"
-# shellcheck disable=SC2016 # backticks and jq variables are fixture data, not expansions
 assert_eq "lane summary: only the lane bot's footed review body and PR comment that hold an Uncovered rules block" \
   '[{"pr":81,"source":"lane-summary","author":"github-actions[bot]","kind":"review","path":null,"line":null,"body":"<summary>Uncovered rules (1)</summary>\n\nclaude-lane: claude-review"},{"pr":81,"source":"lane-summary","author":"github-actions[bot]","kind":"comment","path":null,"line":null,"body":"<summary>Uncovered rules (1)</summary>\n\n`claude-lane: claude-security-review`\n"}]' \
   "$(q '.')"

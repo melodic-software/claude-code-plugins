@@ -86,7 +86,6 @@ else
 fi
 
 hook::shell_vars_note FOO=bar
-# shellcheck disable=SC2016  # literal $(evil) string is the command input under test
 hook::shell_vars_note BAZ='$(evil)'
 if [[ "${HOOK_SHELL_VARS[FOO]}" == "bar" && "${HOOK_SHELL_VARS[BAZ]}" == '$' ]]; then
   ok "shell_vars_note tracks literal vs dynamic values"

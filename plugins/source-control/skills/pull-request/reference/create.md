@@ -256,7 +256,7 @@ diff delivers.
 **Siblings of a closing pull request.** Once `${CLOSES_LINE}` is final, when it closes one or more
 GitHub issues, earlier pull requests may have delivered part of one with `Refs: #N`. Name them so
 pr-verify judges this diff only for what they left (the pr-verify section of the marketplace's
-[pr-pipeline convention](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/README.md)).
+[pr-pipeline convention](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/pr-pipeline.md)).
 Run it once with every issue number `${CLOSES_LINE}` closes:
 
 ```bash

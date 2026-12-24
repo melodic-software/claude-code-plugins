@@ -34,7 +34,6 @@ NPM_CI=(npm ci --ignore-scripts --no-audit --no-fund)
 source "$HERE/lib/run-capped.sh" || exit 1
 
 run_in() {
-  # shellcheck disable=SC2016
   run_capped "$1" bash -c 'cd -- "$1" && shift && exec "$@"' _ "$2" "${NPM_CI[@]}" </dev/null >&2
 }
 

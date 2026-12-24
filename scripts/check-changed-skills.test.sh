@@ -436,7 +436,6 @@ else
   fi
 fi
 
-# shellcheck disable=SC2016  # the stub expands these when it runs
 LANE_STUB='#!/usr/bin/env bash
 printf "self=%s args=%s skip=%s md=%s st=%s base=%s\n" "$0" "$*" "${CHECK_SKILL_SKIP_SCRIPT_TESTS-}" \
   "${CHECK_SKILL_SKIP_MARKDOWNLINT-}" "${CHECK_SKILL_SETTINGS_TOKEN_BASELINE-}" "$CHECK_SKILL_BASE_REF" >>"$CHECK_LOG"

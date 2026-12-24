@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ecosystem command surface, one layer over another",
+  "description": "Schema for an ecosystem file that holds only the keys it changes: <ecosystem>.yaml where the organization has a record for the ecosystem, and any <ecosystem>.local.yaml. It takes the keys of ecosystem.schema.json, none of them required. It sets no $id, so the reference resolves beside this file. Contract: lib/references/ecosystem-commands.md.",
+  "$ref": "ecosystem.schema.json#/$defs/layer"
+}

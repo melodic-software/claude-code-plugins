@@ -41,8 +41,8 @@ PROG=${0##*/}
 
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SCRIPT_DIR" == "${BASH_SOURCE[0]}" ]] && SCRIPT_DIR=.
-# shellcheck source=../hooks/worktree-path-lib.sh
-source "$SCRIPT_DIR/../hooks/worktree-path-lib.sh"
+# shellcheck source=lib/worktree-path-lib.sh
+source "$SCRIPT_DIR/lib/worktree-path-lib.sh"
 
 EX_OK=0
 EX_UNCLAIMED_REPORT=1

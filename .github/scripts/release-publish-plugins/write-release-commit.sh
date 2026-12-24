@@ -24,7 +24,6 @@ while IFS= read -r -d '' path; do
 done < <(git diff --cached --no-renames --name-only --diff-filter=AM -z)
 git diff --cached --no-renames --name-only --diff-filter=D -z |
   jq -Rs 'split("\u0000") | map(select(length > 0) | {path: .})' >"$dels"
-# shellcheck disable=SC2016 # GraphQL variable, not shell expansion
 query='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }'
 jq -n \
   --arg query "$query" \

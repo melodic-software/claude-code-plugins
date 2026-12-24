@@ -90,11 +90,12 @@ and do not run a tidy sweep (that is `/code-tidying:tidy`).
    `modified` or `superseded` is a FAIL whose remediation is `apply install-git-hooks`.
 9. **Comment-lint settings and tools.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/comment-settings.sh"`
    and report `comment_lint` (`off` when unset), `comment_posture`, and the file each came from:
-   a comment-policy file, or a code-tidying file for a key not yet moved. A `comment-settings:` stderr line that says `move them to` or `delete them` names a
-   code-tidying file that still sets policy keys: report it as the step 11 finding for that file,
-   or, when step 11 has none for it (a convention home other than `docs/conventions`, which the
-   retirement records do not cover), as a WARN whose remediation is moving the keys by hand as the
-   `successor` of `code-tidying-r001` or `code-tidying-r002` describes. A `looser than` line is a
+   a comment-policy file, or a code-tidying file for a key not yet moved. A non-zero exit is a FAIL,
+   never `off`: its stderr line holds the fix. A `comment-settings:` stderr line that says
+   `move them to` or `delete them` names a code-tidying file that still sets policy keys: report it
+   as the step 11 finding for that file, or, when step 11 has none for it (a home other than
+   `docs/conventions`), as a WARN to move the keys by hand as the `successor` of
+   `code-tidying-r001` or `code-tidying-r002` describes. A `looser than` line is a
    WARN naming the team file whose value the org file overrides; a `does not parse` line is a FAIL.
    `comment-settings.sh --list <key>` lists `comment_lint_allow` (allow patterns),
    `comment_lint_exclude` (excluded path globs) or `comment_lint_keep_opening` (globs whose

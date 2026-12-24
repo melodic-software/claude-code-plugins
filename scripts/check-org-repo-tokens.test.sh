@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-org-repo-tokens.sh scripts/org-repo-tokens-allow/*
-# shellcheck disable=SC2015  # pass only prints and counts, so `A && pass || bad` cannot run both
+# shellcheck disable=SC2015  # false-positive: pass only prints and counts, so `A && pass || bad` cannot run both
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

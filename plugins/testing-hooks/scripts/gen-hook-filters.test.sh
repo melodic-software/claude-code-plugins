@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing-hooks/skills/audit/adapters/*.yaml
 # test-scope: plugins/testing-hooks/hooks/hooks.json
-# shellcheck disable=SC2016  # check() evals its single-quoted condition
 set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,7 +35,7 @@ matches_source=""
 while IFS= read -r row; do
   glob="${row#*(}"
   glob="${glob%)}"
-  # shellcheck disable=SC2053  # the glob is the pattern
+  # shellcheck disable=SC2053 # false-positive: the glob is the pattern
   [[ app.ts == $glob ]] && matches_source+="$row "
 done <<<"$rows"
 check "PreToolUse: no row matches src/app.ts, so a non-test path spawns nothing" '[[ -z "$matches_source" ]]'

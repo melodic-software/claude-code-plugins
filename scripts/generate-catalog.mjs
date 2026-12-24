@@ -80,8 +80,6 @@ function heading(category) {
     .join(" ");
 }
 
-// A `<name>` placeholder and the non-space text joined to it; an autolink such
-// as <https://example.com> and an HTML comment are left alone.
 const NAME = String.raw`<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>`;
 const PLACEHOLDER = new RegExp(String.raw`(?:[^\s<]|${NAME})*${NAME}(?:[^\s<]|${NAME})*`, "g");
 const PAIRS = { "(": ")", "[": "]" };
@@ -134,7 +132,8 @@ function buildBody() {
           "the taxonomy vocabulary (docs/catalog-taxonomy.md). Add it there and to CATEGORY_ORDER first.",
       );
     }
-    const path = plugin.source.replace(/^\.\//, "");
+    const sourcePath = typeof plugin.source === "string" ? plugin.source : plugin.source.path;
+    const path = sourcePath.replace(/^\.\//, "");
     const manifest = join(root, path, ".claude-plugin", "plugin.json");
     const { description } = JSON.parse(readFileSync(manifest, "utf8"));
     if (!description) throw new Error(`${plugin.name}: plugin.json has no description`);

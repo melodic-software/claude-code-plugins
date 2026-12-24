@@ -6,7 +6,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 from urllib.parse import urlsplit, urlunsplit
 
 (
@@ -65,6 +65,11 @@ candidates: list[dict[str, Any]] = []
 gaps: list[dict[str, str]] = []
 scope_paths: dict[str, str] = {}
 
+
+def add_gap(code: str, surface: str, detail: str) -> None:
+    gaps.append({"code": code, "surface": surface, "detail": detail})
+
+
 records_txt = read_text("records.txt")
 for line in records_txt.splitlines():
     parts = line.split(None, 3)
@@ -79,12 +84,10 @@ for line in records_txt.splitlines():
         if scope not in scope_paths and status == "present":
             scope_paths[scope] = rel_path_or_dot(path_str)
         if status in ("unreadable", "invalid-json", "skipped"):
-            gaps.append(
-                {
-                    "code": f"scope-{status}",
-                    "surface": f"{scope}:{surface}",
-                    "detail": f"permission surface {scope}:{surface} status is {status} ({path_str})",
-                }
+            add_gap(
+                f"scope-{status}",
+                f"{scope}:{surface}",
+                f"permission surface {scope}:{surface} status is {status} ({path_str})",
             )
 
 for rc, name, stage, code in (
@@ -97,7 +100,12 @@ for rc, name, stage, code in (
 ):
     if int(rc) != 0:
         err = read_text(f"{name}.err").strip() or f"{stage}.sh exited {rc}"
-        gaps.append({"code": code, "surface": stage, "detail": err})
+        add_gap(code, stage, err)
+
+
+class CandidateExtra(TypedDict, total=False):
+    path: str
+    metrics: dict[str, Any]
 
 
 def add_candidate(
@@ -105,7 +113,7 @@ def add_candidate(
     key: str,
     summary: str,
     evidence: str,
-    extra: dict[str, Any] | None = None,
+    extra: CandidateExtra | None = None,
 ) -> None:
     extra = extra or {}
     candidates.append(
@@ -179,21 +187,17 @@ if int(ran_managed) == 1 and int(managed_rc) == 0:
         detail_notes = [
             n for n in managed_notes if "server-managed settings are fetched" not in n
         ]
-        gaps.append(
-            {
-                "code": f"managed-conformance-{status_slug(managed_status)}",
-                "surface": "managed-conformance",
-                "detail": "; ".join(detail_notes) or managed_summary_line,
-            }
+        add_gap(
+            f"managed-conformance-{status_slug(managed_status)}",
+            "managed-conformance",
+            "; ".join(detail_notes) or managed_summary_line,
         )
     else:
-        gaps.append(
-            {
-                "code": "managed-conformance-missing-summary",
-                "surface": "managed-conformance",
-                "detail": "; ".join(managed_notes)
-                or "managed-conformance.sh exited 0 without a summary status line",
-            }
+        add_gap(
+            "managed-conformance-missing-summary",
+            "managed-conformance",
+            "; ".join(managed_notes)
+            or "managed-conformance.sh exited 0 without a summary status line",
         )
 
 for line in read_text("entry.txt").splitlines():
@@ -220,39 +224,21 @@ block_status, block_summary_line, block_notes = read_stage(
 if int(want_block) == 1 and int(block_rc) == 0:
     if block_status == "read":
         ran = True
-        gaps.extend(
-            {
-                "code": "block-lint-partial",
-                "surface": "automode-block-lint",
-                "detail": note,
-            }
-            for note in block_notes
-        )
-    elif block_status == "partial":
-        ran = True
-        gaps.append(
-            {
-                "code": "block-lint-partial",
-                "surface": "automode-block-lint",
-                "detail": "; ".join(block_notes) or block_summary_line,
-            }
-        )
+        for note in block_notes:
+            add_gap("block-lint-partial", "automode-block-lint", note)
     elif block_status is not None:
-        gaps.append(
-            {
-                "code": f"block-lint-{status_slug(block_status)}",
-                "surface": "automode-block-lint",
-                "detail": "; ".join(block_notes) or block_summary_line,
-            }
+        ran = ran or block_status == "partial"
+        add_gap(
+            f"block-lint-{status_slug(block_status)}",
+            "automode-block-lint",
+            "; ".join(block_notes) or block_summary_line,
         )
     else:
-        gaps.append(
-            {
-                "code": "block-lint-missing-summary",
-                "surface": "automode-block-lint",
-                "detail": "; ".join(block_notes)
-                or "automode-block-lint.sh exited 0 without a summary status line",
-            }
+        add_gap(
+            "block-lint-missing-summary",
+            "automode-block-lint",
+            "; ".join(block_notes)
+            or "automode-block-lint.sh exited 0 without a summary status line",
         )
 
 if not gaps:

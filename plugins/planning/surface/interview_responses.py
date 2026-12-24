@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from interview_store import objects
@@ -7,18 +8,25 @@ from interview_store import objects
 DECISIONS = {"accept", "alt", "own", "defer", "hedged", "reopen"}
 
 
+def handled_check(doc: dict[str, Any]) -> Callable[[int], bool]:
+    upto = doc.get("handledSeq") or 0
+    beyond: set[int] = set(doc.get("handled") or [])
+    return lambda seq: seq <= upto or seq in beyond
+
+
 def is_handled(doc: dict[str, Any], seq: int) -> bool:
-    return seq <= (doc.get("handledSeq") or 0) or seq in set(doc.get("handled") or [])
+    return handled_check(doc)(seq)
 
 
 def unhandled_events(doc: dict[str, Any], r: dict[str, Any]) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = r.get("events", [])
+    handled = handled_check(doc)
     return [
         e
         for e in events
         if not e.get("withdrawn")
         and not e.get("autoHandled")
-        and not is_handled(doc, e.get("seq", 0))
+        and not handled(e.get("seq", 0))
     ]
 
 

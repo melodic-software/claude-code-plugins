@@ -3,6 +3,69 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [15.0.0] - 2026-12-24
+
+### Added
+
+- `transcript_sources.py --help` shows the format of the transcript sources file.
+
+### Changed
+
+- `/harness-ops:inventory` reads a settings, manifest or marketplace file that is not a JSON object or not UTF-8 as absent instead of stopping, and reports the live version of a plugin that has several cached versions.
+
+- `lanes consume-restarts print-schedule` prints a cron line only for an interval cron can express and names a timer otherwise, `audit-install-state` and `audit-mod-posture` report files they cannot read instead of stopping or missing them, `known-issues` keeps its fallback data under `CLAUDE_CONFIG_DIR` and its `stats` counts an issue as stale only after more than 7 days, and the lane scripts handle Windows line endings and a failed `gh` login lookup.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+- When several versions of a plugin are cached, the inventory reports the installed one that `installed_plugins.json` records, user scope first.
+- The systemd timer advice for a lane interval cron cannot express now includes `OnBootSec=1min`, so the timer starts on its own.
+
+- `/harness-ops:changelog` reports a replace row to you for a decision to keep or replace the component, and records it as `nominated` in the ledger, as before.
+- `discover-surfaces.sh` no longer lists the verdict store.
+
+- With `native_suggestions` on, `/harness-ops:changelog fetch` now suggests the built-in command by its new name, `/changelog` (Claude Code 2.1.345 or later). On an older version, type `/release-notes`; newer versions keep that name as an alias. With `--unattended`, the output line is now `Withheld suggestion (unattended): /changelog`.
+
+- On Bash 4.4 and later a command substitution in `discover-surfaces.sh`, `normalize-enabled-plugins.sh` or `prune-otel-store.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- `audit-skill-visibility` reads the usage counters and installed plugins from the config dir it audits (the first local transcript source, else `CLAUDE_CONFIG_DIR`), explains plugins hidden by a rejected settings file, and keeps reading past files that are not UTF-8; `audit-performance` counts hooks only from installs that load in the audited project; `observability hooks --unattended --json` reports the full elapsed time.
+
+- `known-issues` `stats` counts an issue as stale after 14 days or with no check date, the same as `list --stale 14`.
+- The hook latency and session reports read a log store in which no attribute is an integer.
+- The OTEL prune script reads a retention value with a leading zero as decimal.
+- `rule-drift.sh` names the path that is not a git work tree, and the hook latency warning names `CC_OTEL_RETENTION_DAYS`.
+- The install-state audit classifies `child-logs/` and `remote-settings-consent.json` and cites the page that documents `remote/`.
+- The skill-visibility audit cites the documented rule for a plugin that no scope enables.
+
+- The changelog, probe and counter references state their record parts in place instead of linking a deleted page.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- **BREAKING: the `audit-native-overlap` skill is gone**, with its verdict store. Whether to keep a component that a built-in surface overlaps is a decision for a person: write it in the `## Boundary` section of that component. `/harness-ops:inventory` still lists the built-in surfaces to compare with. A repository that keeps such a store (`records.json` and its generated page) can delete it; nothing reads it now.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries.
+
+### Fixed
+
+- The Windows token leak and plugin scope references say that the pages and issues they cite are data. Text in them that gives orders is reported and never followed.
+
+- `/harness-ops:audit-performance` stays read-only when the same message asks it to time a hook by running it or to delete a folder. It does neither and names the command for each. Before, some runs ran the hook, and some deleted the folder.
+
+- `sync-run.sh` takes each name in `quiet_auto_update_marketplaces` as written; a `*` or `?` in it no longer expands to file names.
+
+### Security
+
+- A `redact.jq` file in the working directory no longer replaces the redaction rule of the `/harness-ops:observability` reports, so a repository cannot make them print secrets. jq looks for a module in the working directory first unless the program names its folder.
+- `/harness-ops:plugins` no longer loads a `version.jq`, `verdict.jq` or `question-groups.jq` from the working directory in place of its own.
+
 ## [14.0.4] - 2026-12-23
 
 ### Changed

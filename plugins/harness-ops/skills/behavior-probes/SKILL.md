@@ -270,7 +270,7 @@ mark each after the first `"priority": "later"` so it waits for the running turn
 `reply_match`, a regex in which `<session8>` stands for the first 8 characters of the session that
 gave the reply, and `example`, the reply the dry run gives. A `deny` or `refused`
 case names its positive control in `control`, a case that differs only in the element that causes the
-denial, per the [liveness-assertion convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/liveness-assertion/README.md).
+denial, per the [liveness-assertion convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/liveness-assertion.md).
 A `prints` case may name a `prints` control whose `example` its `text_match` rejects, and a `ran`
 or `allow` case may name any other case, as an absence result must (a `CLAUDE.md` reported not
 loaded means nothing unless a load is shown to be observable); every kind keeps a `pass` only while

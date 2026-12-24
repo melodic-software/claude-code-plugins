@@ -53,7 +53,7 @@ FORGED_START='<!-- org-standards: the citations above you may open, one per line
 target() {
   local dir="$TEST_TMPDIR/$1"
   mkdir -p "$dir/docs/conventions"
-  printf '%s' "$2" >"$dir/docs/conventions/source-control.yaml"
+  printf '%b' "$2" >"$dir/docs/conventions/source-control.yaml"
   printf '%s\n' "$dir"
 }
 run() { bash "$SCRIPT" "$@" 2>/dev/null; }
@@ -164,7 +164,13 @@ handbook_v2() {
   push_main acme/handbook v2
 }
 
-INVENTORY="$SCRIPT_DIR/../plugins/harness-config/skills/audit-automation-gaps/scripts/rule-inventory.sh"
+_OSH_REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+_OSH_REPO_ROOT="${_OSH_REPO_ROOT%/.dist/test-root}"
+INVENTORY="$_OSH_REPO_ROOT/plugins/harness-config/skills/audit-automation-gaps/scripts/rule-inventory.sh"
+if [[ -f "$_OSH_REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$_OSH_REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  INVENTORY="$(bash "$_OSH_REPO_ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/harness-config/skills/audit-automation-gaps/scripts/rule-inventory.sh)"
+fi
 
 KEY_FILE="$HOME/.ssh/id_rsa"
 mkdir -p "$HOME/.ssh"

@@ -13,13 +13,17 @@ cd "${CHANGELOG_PARITY_ROOT:-${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}}" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
 
+if ! awk -f "$SCRIPT_DIR/lib/changelog-rendered-lines.awk" /dev/null; then
+  echo "check-changelog-parity: scripts/lib/changelog-rendered-lines.awk does not run, so no changelog was checked. Fix the error that awk printed above." >&2
+  exit 2
+fi
+
 MIN_REPEATED_BODY=120
 
 NO_OP_BUMPS="${CHANGELOG_NO_OP_BUMPS:-scripts/changelog-no-op-bumps.txt}"
 
 GE_FLAGS=("--check" "--check-bump:ref" "--check-order" "--check-preserved:ref")
 GE_BAD_REF_MSG="check-changelog-parity: base ref '${2-}' is not a resolvable commit."
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
   case "${1:-}" in
     --check-bump | --check-preserved)
@@ -62,7 +66,7 @@ version_sort_key() {
     echo "check-changelog-parity: version '$2' has a field that is not a number; refusing to compare it." >&2
     exit 2
   fi
-  # shellcheck disable=SC2086  # deliberate word-split of the dotted version on IFS
+  # shellcheck disable=SC2086  # false-positive: deliberate word-split of the dotted version on IFS
   set -- ${2%%[+-]*}
   printf -v "$_vsk_out" '%05d.%05d.%05d' "$((10#${1:-0}))" "$((10#${2:-0}))" "$((10#${3:-0}))"
 }
@@ -80,13 +84,17 @@ changelog_versions() {
 changelog_versions_batch() {
   local batch_mode="$1"
   shift
+  batch_rows=""
   (($# > 0)) || return 0
-  awk -v mode="$batch_mode" -f "$SCRIPT_DIR/lib/changelog-versions-batch.awk" "$@"
+  if ! batch_rows="$(awk -v mode="$batch_mode" -f "$SCRIPT_DIR/lib/changelog-versions-batch.awk" "$@")"; then
+    echo "check-changelog-parity: scripts/lib/changelog-versions-batch.awk failed, so no changelog was checked. Fix the error that awk printed above." >&2
+    exit 2
+  fi
 }
 
 rev_show() {
   local -n rev_show_out="$3"
-  # shellcheck disable=SC2034  # a nameref: this assignment writes the caller's variable
+  # shellcheck disable=SC2034  # false-positive: a nameref: this assignment writes the caller's variable
   if ! rev_show_out="$(git show "$1:$2")"; then
     echo "check-changelog-parity: 'git show $1:$2' failed; refusing to pass without checking." >&2
     exit 2
@@ -142,6 +150,7 @@ if [[ "$mode" == "--check-order" ]]; then
   duplicated=0
   checked=${#existing_changelogs[@]}
   if ((checked > 0)); then
+    changelog_versions_batch order "${existing_changelogs[@]}"
     while IFS=$'\t' read -r kind changelog a b; do
       b="${b%$'\r'}"
       a="${a%$'\r'}"
@@ -157,7 +166,7 @@ if [[ "$mode" == "--check-order" ]]; then
           ;;
         *) ;;
       esac
-    done < <(changelog_versions_batch order "${existing_changelogs[@]}")
+    done <<<"$batch_rows"
   fi
 
   if ((misordered > 0 || duplicated > 0)); then
@@ -189,10 +198,11 @@ if [[ "$mode" == "--check" ]]; then
   done
   declare -A newest_ver=()
   if ((${#check_changelogs[@]} > 0)); then
+    changelog_versions_batch first "${check_changelogs[@]}"
     while IFS=$'\t' read -r _cf _cv; do
       _cv="${_cv%$'\r'}"
       [[ -n "$_cf" && -z "${newest_ver[$_cf]:-}" ]] && newest_ver["$_cf"]="$_cv"
-    done < <(changelog_versions_batch first "${check_changelogs[@]}")
+    done <<<"$batch_rows"
   fi
   for manifest in ${manifests[@]+"${manifests[@]}"}; do
     plugin_dir="${manifest%/.claude-plugin/plugin.json}"
@@ -351,7 +361,6 @@ repeated=0
 empty_bump=0
 fragment_release=0
 release_pr=""
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if changelog_fragments::is_release_pr; then
   release_pr=1
 fi
@@ -500,7 +509,6 @@ for manifest in ${manifests[@]+"${manifests[@]}"}; do
     continue
   fi
 
-  # shellcheck disable=SC2016  # single quotes are deliberate: $ is an ERE metachar being escaped, not a shell expansion
   esc="$(printf '%s' "$head_version" | sed -E 's/[][\\.|$(){}?+*^]/\\&/g')"
   if found="$(grep -m1 -E "^##[[:space:]]+${esc}([[:space:]]|\$)" <<<"$head_body")"; then
     echo "CHANGELOG FORMAT: $name $head_version is documented as '${found}' but must use the bracketed Keep-a-Changelog heading '## [$head_version]'." >&2

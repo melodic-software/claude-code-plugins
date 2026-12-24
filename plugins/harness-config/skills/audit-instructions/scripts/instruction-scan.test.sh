@@ -582,10 +582,8 @@ for flag in "" --body-only; do
   EXPECTED=""
   for f in "${ORDER_FILES[@]}"; do
     [[ -f "$f" ]] || continue
-    # shellcheck disable=SC2086 # $flag is empty or one word
     EXPECTED+="$(bash "$SCRIPT" $flag "$f")"$'\n'
   done
-  # shellcheck disable=SC2086
   OUT="$(bash "$SCRIPT" $flag "${ORDER_FILES[@]}")"$'\n'
   assert_eq "combined scan equals per-file scans in order ${flag:-(default)}" "$EXPECTED" "$OUT"
 done
@@ -653,7 +651,6 @@ OUT=$(bash "$SCRIPT" --body-only "$I40F")
 assert_contains "I40: --body-only keeps body rows" "$OUT" "$I40F:6:I40"
 
 I40C="$TEST_TMPDIR/agents/code.md"
-# shellcheck disable=SC2016 # the backticks are literal markdown code spans in the fixture
 printf '%s\n' \
   'Run ``git log --grep #9`` to see.' \
   '' \

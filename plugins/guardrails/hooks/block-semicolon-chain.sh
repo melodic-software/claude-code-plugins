@@ -53,7 +53,6 @@ bsc::emit_tel() {
 bsc::block() {
   local target="$1" fix
   if [[ "$TOOL_NAME" == PowerShell ]]; then
-    # shellcheck disable=SC2016  # literal PowerShell $? variable in refusal advice
     fix="Use \`&&\` (PowerShell 7+) or \`; if (\$?) { ... }\` (Windows PowerShell 5.1) instead of bare \`;\` so \`$target\` only runs when the preceding step succeeds."
   else
     fix="Use \`&&\` instead of \`;\` so \`$target\` only runs when the preceding step succeeds."
@@ -68,7 +67,6 @@ bsc::block() {
 bsc::is_ps_pure_assign() {
   [[ "$TOOL_NAME" == PowerShell ]] || return 1
   local rhs="" rhs_q=0 rest="$*"
-  # shellcheck disable=SC2016  # literal PowerShell subexpression/backtick tokens
   [[ "$rest" != *'$('* && "$rest" != *'`'* ]] || return 1
   if (($# == 1)) && [[ "$1" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*=(.*)$ ]]; then
     rhs="${BASH_REMATCH[1]}"
@@ -293,6 +291,85 @@ bsc::is_passthrough_cmd() {
   esac
 }
 
+bsc::_expansions_are_plain() {
+  local word="$1"
+  [[ "$word" != *'`'* ]] || return 1
+  while [[ "$word" == *'$'* ]]; do
+    word="${word#*'$'}"
+    [[ "$word" =~ ^([A-Za-z_]|\{[A-Za-z_][A-Za-z0-9_]*\}|[0-9?#!@*]) ]] || return 1
+  done
+}
+
+bsc::is_harmless_assign() {
+  local w name
+  for w in "$@"; do
+    [[ "$w" =~ ^([A-Za-z_][A-Za-z0-9_]*)= && "$w" != *['$`']* ]] || return 1
+    name="${BASH_REMATCH[1]}"
+    case "$name" in
+      PATH | HOME | IFS | ENV | BASH_ENV | GIT_* | GH_* | GITHUB_* | SSH_* | LD_* | XDG_* | DYLD_*) return 1 ;;
+      *) ;;
+    esac
+  done
+}
+
+_bsc_re_dup_token='^[0-9]*>&[0-9]+$'
+
+bsc::is_harmless_printf() {
+  local re_assigns_variable='%[^A-Za-z%]*[hlLjzt]*n'
+  while (($#)) && [[ "$1" =~ $_bsc_re_dup_token ]]; do shift; done
+  [[ "${1:-}" != -- ]] || shift
+  while (($#)) && [[ "$1" =~ $_bsc_re_dup_token ]]; do shift; done
+  local format="${1:-}"
+  [[ "$format" != -* && "$format" != *['$*?[{']* && ! "${format//%%/}" =~ $re_assigns_variable ]]
+}
+
+bsc::is_harmless_date() {
+  while (($#)); do
+    [[ "$1" != *['$*?[{']* ]] || return 1
+    case "$1" in
+      -d | -r | --date | --reference)
+        [[ "${2:-}" != *['$*?[{']* ]] || return 1
+        shift
+        ;;
+      +* | -u | -R | -I* | --utc | --universal | --rfc-* | --iso-8601* | --date=* | --reference=*) ;;
+      *) [[ "$1" =~ $_bsc_re_dup_token ]] || return 1 ;;
+    esac
+    (($# == 0)) || shift
+  done
+}
+
+bsc::is_harmless_git() {
+  local w
+  for w in "$@"; do
+    [[ "$w" != *['$*?[{']* ]] || return 1
+    case "$w" in
+      --ou* | --ch* | --ex* | --qui*) return 1 ;;
+      *) ;;
+    esac
+  done
+  while [[ "${1:-}" == -C && $# -gt 2 ]]; do shift 2; done
+  case "${1:-}" in
+    status | log | show) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+bsc::is_harmless_cmd() {
+  local w
+  bsc::is_harmless_assign "$@" && return 0
+  for w in "$@"; do
+    bsc::_expansions_are_plain "$w" || return 1
+  done
+  case "$1" in
+    echo | true | : | pwd | ls | cat | head | tail | wc) return 0 ;;
+    printf) bsc::is_harmless_printf "${@:2}" ;;
+    date) bsc::is_harmless_date "${@:2}" ;;
+    git) bsc::is_harmless_git "${@:2}" ;;
+    gh) [[ "${2:-}" == pr && "${3:-}" == view ]] ;;
+    *) return 1 ;;
+  esac
+}
+
 bsc::shell_c_of() {
   _bsc_nested=""
   local -a _bsc_out=()
@@ -380,6 +457,8 @@ bsc::scan() {
   local nl=$'\n' tab=$'\t'
   local -a cur=() cur_q=() prev=() prev_q=() subs=()
   local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0
+  local all_harmless=0 no_file_redirect=1 re_fd_dup='^>&[0-9]+([[:space:];&|)]|$)'
+  [[ "$depth" -eq 0 && "$TOOL_NAME" != PowerShell ]] && all_harmless=1
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
 
@@ -540,9 +619,13 @@ bsc::scan() {
     local next_sep="$1"
     bsc::_flush_tok
     if ((${#cur[@]} > 0)); then
-      bsc::check_stmt "$sep" "$prev_ok" "$depth" "${cur[@]}"
+      local guarded=$((prev_ok && ! all_harmless))
+      bsc::check_stmt "$sep" "$guarded" "$depth" "${cur[@]}"
+      if ((all_harmless)) && { [[ "$next_sep" == "(" ]] || ! bsc::is_harmless_cmd "${cur[@]}"; }; then
+        all_harmless=0
+      fi
       local carry_semi=0
-      if [[ "$sep" == ";" && "$prev_ok" -eq 1 ]] &&
+      if [[ "$sep" == ";" && "$guarded" -eq 1 ]] &&
         [[ "$next_sep" == "&&" || "$next_sep" == "|" ]] &&
         bsc::is_passthrough_cmd "${cur[@]}"; then
         carry_semi=1
@@ -570,6 +653,10 @@ bsc::scan() {
       [[ "$next_sep" == "(" || "$next_sep" == "{" ]] && prev_ok=0
       sep="$next_sep"
     fi
+    if ((! no_file_redirect)) || [[ "$next_sep" == "|" || "$next_sep" == "&" ]]; then
+      all_harmless=0
+    fi
+    no_file_redirect=1
   }
 
   while ((i < n)); do
@@ -712,6 +799,7 @@ bsc::scan() {
         ;;
       '&')
         if [[ "$next" == '>' ]]; then
+          no_file_redirect=0
           tok+='&>'
           has_tok=1
           ((i += 2))
@@ -733,6 +821,7 @@ bsc::scan() {
         fi
         ;;
       '>')
+        [[ "$tok" =~ ^[0-9]*$ && "${s:i:16}" =~ $re_fd_dup ]] || no_file_redirect=0
         if [[ "$next" == '&' ]]; then
           tok+='>&'
           has_tok=1
@@ -757,6 +846,7 @@ bsc::scan() {
         ;;
       '(')
         if [[ "$next" == '(' ]]; then
+          all_harmless=0
           bsc::_flush_tok
           ((i += 2))
           local adepth=1
@@ -781,6 +871,7 @@ bsc::scan() {
         ((i++))
         ;;
       '<')
+        no_file_redirect=0
         if [[ "$next" == '&' ]]; then
           tok+='<&'
           has_tok=1

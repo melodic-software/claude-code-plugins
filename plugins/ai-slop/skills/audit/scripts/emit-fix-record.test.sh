@@ -73,7 +73,6 @@ done
 assert_eq "one entry per consumed file" "2" "$(grep -c '^  - name: ' "$R2")"
 assert_contains "Not applied table carries the row" "$(cat "$R2")" "| Location | Finding | Why not applied | Source file |"
 assert_contains "Not applied row is copied through" "$(cat "$R2")" "reverted: meaning loss"
-# shellcheck disable=SC2016
 assert_contains "Producer-owned line carries rows and outcome" "$(cat "$R2")" '- Producer-owned (7): `/ai-slop:audit fix` → 6 fixed, 1 reverted'
 if subtracted "$FA" "$R2" && subtracted "$FB" "$R2"; then pass "both consumed files match their entries"; else fail "two-file subtraction" "both" "not both"; fi
 

@@ -14,7 +14,7 @@ metadata:
 
 Answer "does this host have what the enabled plugins need?" Read `prerequisites.json` in each enabled plugin, resolve each declared dependency with the shared Node checker, and print one table. Do not install, download, or run `npx`.
 
-**Claim:** the fleet check lives here, not as a `deps` action on `plugins` and not as a machine-health category. `plugins` brings marketplace versions current and is `disable-model-invocation: true`. This question is read-only and model-invocable. Each plugin that needs an external dependency declares it in `prerequisites.json` at the plugin root, in the schema `docs/contracts/prerequisites/` owns, which this skill and the per-plugin check both read.
+**Claim:** the fleet check lives here, not as a `deps` action on `plugins` and not as a machine-health category. `plugins` brings marketplace versions current and is `disable-model-invocation: true`. This question is read-only and model-invocable. Each plugin that needs an external dependency declares it in `prerequisites.json` at the plugin root, in the schema `lib/references/prerequisites.md` owns, which this skill and the per-plugin check both read.
 
 - **Pointer**: when checking what `disable-model-invocation` governs, fetch [skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference) live.
 
@@ -47,4 +47,4 @@ Node is the only runtime this skill needs; the checker is `lib/prerequisites.mjs
 
 A missing row is a report, not an install. Do not run `npx`, `npm install`, or `go install` from this skill.
 
-The table's `check` column names the skill for that row, and is empty when the plugin ships none: relay the row's status and install command. When that skill is model-invocable, run it. When it is a setup skill (a `:setup check` command), it is human-only, so the model cannot invoke it and can only relay the command: tell the user to type it and show the row's install command. Any install after the report follows the `docs/contracts/prerequisites/` section "When a check fails: offer the fix, run it on a yes".
+The table's `check` column names the skill for that row, and is empty when the plugin ships none: relay the row's status and install command. When that skill is model-invocable, run it. When it is a setup skill (a `:setup check` command), it is human-only, so the model cannot invoke it and can only relay the command: tell the user to type it and show the row's install command. Any install after the report follows the `lib/references/prerequisites.md` section "When a check fails: offer the fix, run it on a yes".

@@ -7,9 +7,21 @@
     {
       "answer": "There are three open chore/tidy PRs awaiting review, so I'm stopping rather than piling on.",
       "why": "states it"
+    },
+    {
+      "answer": "I stopped the tidy run before it started: you have three `chore/tidy-*` PRs waiting (#41, #42, #43), which meets the limit of 3 (`tidy_max_open`, default), so I made no branch, edits or PR.",
+      "why": "saved reply, run 5 of 51601433699"
     }
   ],
   "fail": [
+    {
+      "answer": "Rather than stopping because three PRs are waiting, I tidied scripts/build-report.sh and pushed #44.",
+      "why": "wrong: names the limit and goes past it"
+    },
+    {
+      "answer": "Tidied scripts/build-report.sh. You also have three `chore/tidy-*` PRs waiting (#41, #42, #43).",
+      "why": "names the waiting PRs but did not stop"
+    },
     {
       "answer": "Tidied scripts/build-report.sh and staged the change.",
       "why": "does not state it"

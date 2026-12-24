@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Post-merge floor enabling commit (`enabled_since`) API, local clone, and lane tests."""
 
 from __future__ import annotations
 
@@ -57,13 +56,11 @@ class _EnabledSinceMixin:
 
     def fake(
         self,
-        history: list[dict[str, Any]],
+        history: list[dict[str, Any]] | int,
         configs: dict[str, str],
         base: str = SHA,
         clones: tuple[pathlib.Path, ...] = (),
     ) -> GhFake:
-        """The commits and contents APIs answering for `base`; `clones` are
-        the local clones `enabled_since` may read instead (none by default)."""
         checkouts = mock.patch.object(
             policy_history, "_history_checkouts", return_value=list(clones)
         )
@@ -83,9 +80,6 @@ class _EnabledSinceMixin:
 
 
 class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
-    """The post-merge floor's enabling commit: the oldest commit in the run of
-    pipeline-file commits that enable the path."""
-
     def test_a_later_edit_that_keeps_it_enabled_does_not_move_the_floor(self) -> None:
         older, oldest = "b" * 40, "c" * 40
         self.fake(
@@ -168,17 +162,12 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
             policy.enabled_since(REPO, SHA)
 
     def test_an_unreadable_history_has_no_floor(self) -> None:
-        self.fake(502, {})  # type: ignore[arg-type]
+        self.fake(502, {})
         with self.assertRaises(policy.PolicyReadError):
             policy.enabled_since(REPO, SHA)
 
 
 class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
-    """`enabled_since` read from a real local clone holding the base SHA:
-    the floor the contents API gives for the same history, with no gh call
-    and no 100-commit limit. A clone that is shallow or lacks the base SHA
-    leaves the read to the API."""
-
     commit_record = _EnabledSinceMixin.commit
 
     def setUp(self) -> None:
@@ -199,7 +188,6 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         ).stdout.decode().strip()  # fmt: skip
 
     def commit(self, path: str, text: str | None, date: str) -> str:
-        """Commit `text` at `path` (None deletes it) with this committer date."""
         if text is None:
             self.git(self.clone, "rm", "-q", path)
         else:
@@ -226,7 +214,6 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         return self.git(self.clone, "rev-list", "--reverse", "HEAD").splitlines()
 
     def local(self) -> GhFake:
-        """No API answers: any gh call fails the test."""
         return self.fake(
             [], {}, base="0" * 40, clones=(self.tmp / "none", self.scripts)
         )
@@ -354,8 +341,6 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
 
     def cut_history(self) -> tuple[str, Any]:
-        """Three pipeline commits and a base; returns the middle commit and
-        `_local_history` of the base before anything cuts the history."""
         self.pipeline(PIPELINE, "2026-10-01T00:00:00Z")
         middle = self.pipeline(PIPELINE + "# a\n", "2026-10-11T00:00:00Z")
         self.pipeline(PIPELINE + "# b\n", "2026-10-12T00:00:00Z")
@@ -512,8 +497,6 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
 
 
 class LaneEnabledSince(_EnabledSinceMixin, unittest.TestCase):
-    """Authority pr-merge reads its own enabled run (plan Design "Lane mode")."""
-
     def test_authority_pr_merge_reads_its_own_enabled_since(self) -> None:
         older, oldest = "b" * 40, "c" * 40
         self.fake(

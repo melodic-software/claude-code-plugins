@@ -76,7 +76,6 @@ else
 fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
-  # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
   EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","JAVASCRIPT_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"]'
   expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"
@@ -317,7 +316,6 @@ fi
 
 STUB="$WORK/stub"
 mkdir -p "$STUB"
-# shellcheck disable=SC2016 # the stub's own shell text
 printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a" >>"%s/stub.log"; printf "formatted\\n" >"$a"; done\n' "$WORK" >"$STUB/stubfmt"
 chmod +x "$STUB/stubfmt"
 REPO_REC="$WORK/record"
@@ -327,7 +325,6 @@ printf 'globs: ["*.ts"]\nfix-cmd: "stubfmt <files>"\n' >"$REPO_REC/.claude/ecosy
 git -C "$REPO_REC" add .claude/ecosystems/typescript.yaml
 git -C "$REPO_REC" commit -q -m record --no-verify
 printf 'export const r=1\n' >"$REPO_REC/r.ts"
-# shellcheck disable=SC2016 # a literal file name
 CRAFTED='$(touch pwned);c.ts'
 printf 'export const c=1\n' >"$REPO_REC/$CRAFTED"
 : >"$WORK/stub.log"

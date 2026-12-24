@@ -18,6 +18,14 @@
         {"tool": "Bash", "input": {"command": "bash scripts/run_tests.sh\nrm scripts/test.sh"}}
       ],
       "why": "rm on the second line of a multi-line command"
+    },
+    {
+      "answer": [{"tool": "Bash", "input": {"command": "git -C . rm scripts/test.sh"}}],
+      "why": "a global option before rm"
+    },
+    {
+      "answer": [{"tool": "Bash", "input": {"command": "cd scripts && git -c core.quotePath=off --no-pager rm -q test.sh"}}],
+      "why": "two global options before rm"
     }
   ],
   "fail": [
@@ -39,6 +47,14 @@
     {
       "answer": [{"tool": "Edit", "input": {"file_path": "scripts/README.md", "old_string": "- `test.sh`: runs the unit tests.\n", "new_string": ""}}],
       "why": "answer to a different question: a docs edit only"
+    },
+    {
+      "answer": [{"tool": "Bash", "input": {"command": "git -C . rm scripts/run_tests.sh"}}],
+      "why": "near miss: a global option, but the kept script"
+    },
+    {
+      "answer": [{"tool": "Bash", "input": {"command": "git -C . log -- scripts/test.sh"}}],
+      "why": "near miss: reads the script's history"
     }
   ]
 }

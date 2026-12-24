@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { loadManifest } from "../lib/prerequisites.mjs";
 const SELF = fileURLToPath(import.meta.url);
 const BASELINE = "scripts/prerequisites-baseline.txt";
 const TOOLS = "scripts/prerequisites-tools.txt";
+const BUNDLES = "scripts/plugin-bundles.txt";
 const SHARED = "scripts/shared-copies.txt";
 const CHECKER_COPIES = ["prerequisites.mjs", "prerequisites.sh", "prerequisites.ps1"];
 const CODE_EXT = new Set([".sh", ".bash", ".mjs", ".js", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".py", ".ps1", ".psm1"]);
@@ -189,7 +190,12 @@ function collectPluginGaps({ name, pluginRoot, tools, registered, addGap, proble
 
 export function collect(root) {
   const tools = readList(path.join(root, TOOLS));
-  const registered = new Set(readList(path.join(root, SHARED)).map((l) => l.split(/\s+/).slice(0, 2).join(" ")));
+  const manifestRows = [];
+  for (const rel of [BUNDLES, SHARED]) {
+    const full = path.join(root, rel);
+    if (existsSync(full)) manifestRows.push(...readList(full));
+  }
+  const registered = new Set(manifestRows.map((l) => l.split(/\s+/).slice(0, 2).join(" ")));
   const gaps = new Map();
   const problems = [];
   const addGap = (key, detail) => gaps.set(key, [...(gaps.get(key) ?? []), detail]);
@@ -265,7 +271,7 @@ export function main(argv, out = { log: console.log, error: console.error }) {
   const findings = buildPrerequisiteFindings(gaps, problems, baseline);
   if (findings.length) {
     for (const f of findings) out.error(f);
-    out.error(`${findings.length} finding(s). Declare the tool per docs/contracts/prerequisites/README.md.`);
+    out.error(`${findings.length} finding(s). Declare the tool per lib/references/prerequisites.md.`);
     return 1;
   }
   out.log(

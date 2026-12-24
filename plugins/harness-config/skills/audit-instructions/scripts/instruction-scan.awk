@@ -1,14 +1,3 @@
-function frontmatter_end(p,   line, n) {
-  if ((getline line < p) <= 0) { close(p); return 0 }
-  n = 1
-  if (line !~ /^---[[:space:]]*$/) { close(p); return 0 }
-  while ((getline line < p) > 0) {
-    n++
-    if (line ~ /^---[[:space:]]*$/) { close(p); return n }
-  }
-  close(p)
-  return n
-}
 substr($0, 1, 1) == "\002" { order[++nfiles] = substr($0, 2); next }
 substr($0, 1, 1) == "\001" { fam = substr($0, 2); fams[++nfam] = fam; next }
 {
@@ -32,10 +21,9 @@ END {
       key = p SUBSEP fam
       if (!(key in hits)) continue
       filtered = (body_only && fam != "I6")
-      if (filtered && !(p in fm)) fm[p] = frontmatter_end(p)
       n = split(substr(hits[key], 2), ls, "\n")
       for (j = 1; j <= n; j++) {
-        if (filtered && ls[j] ~ /^[0-9]+$/ && ls[j] + 0 <= fm[p]) continue
+        if (filtered && ls[j] ~ /^[0-9]+$/ && ls[j] + 0 <= fm_end(p)) continue
         total++
         if (mode != "count") print p ":" ls[j] ":" fam
       }

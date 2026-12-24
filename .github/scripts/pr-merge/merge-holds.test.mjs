@@ -484,7 +484,7 @@ test("ci-status holds no other trusted path or manifest change, only a configure
   for (const path of [
     "plugins/foo/.claude-plugin/plugin.json",
     ".claude-plugin/marketplace.json",
-    "docs/conventions/pr-pipeline/README.md",
+    "lib/references/pr-pipeline.md",
     ".github/standards/trusted-actors/README.md",
     ".github/standards/trusted-actors/trusted-actors.schema.json",
     ".github/actions/log-api-budget/action.yml",

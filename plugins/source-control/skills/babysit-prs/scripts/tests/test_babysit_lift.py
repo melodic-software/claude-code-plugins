@@ -1,14 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
-"""The lift block a canary or revert demotion record carries, and the close of
-a record that lifted (#11022's decision of 2026-11-02: a record lifts once the
-content whose deletion filed it is on main again, or a referencing pull
-request merges with its own condition holding).
-
-Expected values come from the decision, from git fixtures built here (the
-lines a commit deletes are the lines the fixture wrote), and from SHA-256's
-published empty-input digest. GitHub is stubbed at the policy module's gh
-seam.
-"""
 
 from __future__ import annotations
 
@@ -54,8 +44,6 @@ IDENTITY = "agent-lanes[bot]"
 
 
 class Fixture:
-    """A throwaway git repository with a pinned identity."""
-
     def __init__(self, case: unittest.TestCase) -> None:
         tmp = tempfile.TemporaryDirectory()
         case.addCleanup(tmp.cleanup)
@@ -159,8 +147,6 @@ class DeletedLines(unittest.TestCase):
 
     @staticmethod
     def with_canary(repo: Fixture) -> None:
-        """This tree's canary in the fixture, untracked, as main's checkout
-        carries its own: the script scans the repository it sits in."""
         for part in (
             "scripts/check-silent-revert.sh",
             "scripts/lib/changed-files.sh",
@@ -262,9 +248,6 @@ FIX_MERGE = "e" * 40
 
 
 class Gh:
-    """The policy module's gh seam: the open-record listing, the record and
-    lift queries, main's tip, and every write, logged."""
-
     def __init__(
         self,
         records: dict[int, str],

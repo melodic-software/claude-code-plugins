@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json docs/contracts/prerequisites/README.md plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/*.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
+# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json lib/references/prerequisites.md plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/*.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0
@@ -55,7 +55,7 @@ done
 for base in "${FAIL_OPEN[@]}"; do
   f="$HOOK_DIR/$base"
   if grep -qE 'hook::require_jq_blocking[[:space:]]' "$f"; then
-    bad "$base adopted the fail-CLOSED jq gate without a MAX_COMMAND_LEN ceiling — it is not in the class the #2146 criterion defines; widen the criterion in docs/contracts/prerequisites/README.md (The jq gate: two postures) first"
+    bad "$base adopted the fail-CLOSED jq gate without a MAX_COMMAND_LEN ceiling — it is not in the class the #2146 criterion defines; widen the criterion in lib/references/prerequisites.md (The jq gate: two postures) first"
   fi
 done
 ok "no advisory hook adopted the fail-closed gate (${#FAIL_OPEN[@]} checked)"
@@ -66,7 +66,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
 }
-POSTURE_DOC="$(cat "$_repo_root/docs/contracts/prerequisites/README.md")"
+POSTURE_DOC="$(cat "$_repo_root/lib/references/prerequisites.md")"
 for needle in "### The jq gate: two postures" "hook::require_jq_blocking" "MAX_COMMAND_LEN" "require-jq-posture.test.sh"; do
   assert_contains "the prerequisites contract's posture section mentions '$needle'" "$POSTURE_DOC" "$needle"
 done
@@ -248,7 +248,6 @@ fi
 HELPER_SELF_FAIL=0
 
 helper_report_child() {
-  # shellcheck disable=SC2016  # the child resolves its own $1/$2/$3, so the body stays literal
   env -u PASS -u FAIL bash -c 'set -uo pipefail
 source "$1/guardrails-test-helpers.sh"
 i=0

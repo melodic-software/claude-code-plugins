@@ -186,8 +186,8 @@ one increment past the precedent). Behavioral gaps the docs leave open are resol
      repo's tracked files to one plugin's name, and plugin boundaries are the volatile axis across
      restructures. A further one-increment PRECEDENT-EXTENSION; each instance records its schema and
      resolution rules as a versioned contract under `docs/contracts/<concern>/` (template:
-     `docs/contracts/hook-telemetry/`; first instance:
-     [`docs/contracts/ecosystem-commands/`](contracts/ecosystem-commands/README.md)).
+     `lib/references/hook-telemetry.md`; first instance:
+     [`lib/references/ecosystem-commands.md`](../lib/references/ecosystem-commands.md)).
    - **Profiled folder for audience/deployment variants.** When one plugin's tracked config varies by
      *audience* or *deployment*, meaning a different framing, ranking lens, or branding per team /
      client / context, add a profile axis to the folder form. Files at `.claude/<plugin>/` are the **default
@@ -258,7 +258,7 @@ generated into each carrying plugin by `scripts/sync-shared-copies.sh`)
 evaluates every record against the consumer repo. Detection is one fixed step in setup `check`;
 cleanup is per-record and operator-gated in `apply`; judgment-bearing `migrate` content stays with
 the model per the record's `successor` prose. No new setup verb. The owner doc
-`docs/contracts/retired-conventions/README.md` carries the schema, the helper contract, and the
+`lib/references/retired-conventions.md` carries the schema, the helper contract, and the
 two fixed setup lines; this playbook only names the mechanism. Schema is repository-scope only:
 machine-scope files under `~/.claude/` stay outside it.
 
@@ -451,8 +451,8 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   plugin not yet on the list bumps its `version` and adds its `CHANGELOG.md` entry in the pull request.
 - **Fragment format.** Front matter holds one key, `bump: major`, `minor`, `patch` or `none`. The body
   uses `###` sections named Added, Changed, Deprecated, Removed, Fixed or Security, each with text and
-  with no `#` or `##` heading. A `bump: none` fragment needs only a line saying why no release is
-  needed. Until a release consumes a fragment, a later pull request may edit or delete it.
+  no `#` or `##` heading. A `bump: none` fragment needs only a line saying why. A plugin whose shared
+  copy changed needs a releasing bump. A later pull request may edit or delete an unreleased fragment.
 - **Consumers update deliberately** with `/plugin marketplace update <marketplace>`, which refetches
   the marketplace. Auto-update is off by default for a third-party marketplace such as this one, so
   a consumer gets no change they did not ask for unless they turned `autoUpdate` on
@@ -602,7 +602,7 @@ ships `defaultEnabled: false`, so its server does not auto-start for consumers w
    command needs a `cmd /c` wrapper on Windows (#58510 below), so prefer invoking a bundled
    `node <server>`, which sidesteps #58510 entirely. The plugin ships the server's own source with
    its `package.json` and `package-lock.json`, and the server installs its third-party packages on
-   first launch, as [on-demand dependencies](contracts/on-demand-dependencies/README.md) requires.
+   first launch, as [on-demand dependencies](../lib/references/on-demand-dependencies.md) requires.
    Commit no `node_modules` and no bundle of third-party code: start it via a bundled `node` launcher
    that runs `npm ci --omit=dev --ignore-scripts` into a lockfile-keyed directory under
    `${CLAUDE_PLUGIN_DATA}` and then starts the server, exiting with cause and repair command on

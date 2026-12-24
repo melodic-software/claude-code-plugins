@@ -85,23 +85,17 @@ expect_list "a tree with no hook to scan exits 2, not an empty list" 2 "" "refus
 
 new_tree
 plugin keyed "$HOOK" '{"name":"keyed","userConfig":{"keyed_enabled":{"type":"boolean","default":true}}}'
-# shellcheck disable=SC2016
 plugin multi-agent '{"hooks":{"PreToolUse":[{"matcher":"WebFetch","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/drift-checker-fetch-gate.mjs"]}]},{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","multi-agent:docs-fetcher","code.claude.com"]}]},{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","multi-agent:registry-fetcher","arena.ai"]}]}]}}' '{"name":"multi-agent"}'
-# shellcheck disable=SC2016
 plugin discovery '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","shell":"bash","command":"case $p in *discovery:docs-fetcher*) ;; *) exit 0 ;; esac; printf %s \"$p\" | exec node \"${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs\" discovery:docs-fetcher"}]}]}}' '{"name":"discovery"}'
 expect_list "exempt subagent-confining gates alone, in exec form or behind a shell-form front check, do not place a plugin on the gap list" 0 "" "0 of 1 plugin(s)"
 
 new_tree
-# shellcheck disable=SC2016
 plugin discovery '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","discovery:docs-fetcher"]}]}],"PostToolUse":[{"matcher":"WebFetch","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/webfetch-truncation.mjs"]}]}]}}' '{"name":"discovery"}'
-# shellcheck disable=SC2016
 plugin multi-agent '{"hooks":{"PreToolUse":[{"matcher":"WebFetch","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/drift-checker-fetch-gate.mjs"]}]},{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/extra.mjs"]}]}]}}' '{"name":"multi-agent"}'
-# shellcheck disable=SC2016
 plugin other '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","discovery:docs-fetcher"]}]}]}}' '{"name":"other"}'
 expect_list "a non-exempt hook in an exempt plugin, or a different plugin with exempt args, is still listed" 0 $'discovery\nmulti-agent\nother' "3 of 3 plugin(s)"
 
 new_tree
-# shellcheck disable=SC2016
 plugin discovery '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","discovery:other"]}]}]}}' '{"name":"discovery"}'
 expect_list "an exempt plugin with a non-matching gate agent argument is still listed" 0 "discovery" "1 of 1 plugin(s)"
 

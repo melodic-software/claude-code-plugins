@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit.sh"
 
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+
+if ! command -v jq >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+  echo "SKIP: jq and python3 are required" >&2
+  exit 0
+fi
 
 copy_scripts() {
   local real
@@ -117,7 +123,7 @@ assert_eq "producer names harness-config/audit-permission-state" "harness-config
 assert_contains "lint finding C5-disableType is surfaced as a candidate" "$(cat "$JSON_OUT")" "C5-disableType"
 
 ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
-SCHEMA_FILE="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA_FILE="$ROOT_TOP/schemas/candidate-handoff/candidate-handoff.schema.json"
 if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_FILE" ]]; then
   if check-jsonschema --schemafile "$SCHEMA_FILE" "$JSON_OUT" >/dev/null 2>&1; then
     assert_exit "candidate-handoff/v1 output validates against schema" 0 0
@@ -241,5 +247,28 @@ EOF
 assert_exit "--managed with readable managed policy exits 0" 0 "$rc"
 assert_eq "--managed with readable managed policy reports status=ok" "ok" "$(jq -r '.status' <<<"$MANAGED_READ_OUT")"
 assert_eq "--managed with readable managed policy has empty gaps" "0" "$(jq -r '.gaps | length' <<<"$MANAGED_READ_OUT")"
+
+gap_line() { jq -r --arg code "$1" '.gaps[] | select(.code == $code) | "\(.surface)|\(.detail)"'; }
+managed_gap() {
+  printf '#!/usr/bin/env bash\ncat >/dev/null\n%s\n' "$1" >"$MANAGED_STUB_DIR/managed-conformance.sh"
+  managed_json <<<"user settings invalid-json /tmp/test-home/.claude/settings.json" 2>/dev/null
+}
+GAP_OUT=$(managed_gap 'echo "MANAGED-NOTE: a stub note"')
+assert_eq "an unreadable scope is a gap with its surface and path" \
+  "user:settings|permission surface user:settings status is invalid-json (/tmp/test-home/.claude/settings.json)" \
+  "$(gap_line scope-invalid-json <<<"$GAP_OUT")"
+assert_eq "a conformance run without a summary carries its notes" \
+  "managed-conformance|MANAGED-NOTE: a stub note" "$(gap_line managed-conformance-missing-summary <<<"$GAP_OUT")"
+assert_eq "a silent conformance run says the summary is missing" \
+  "managed-conformance|managed-conformance.sh exited 0 without a summary status line" \
+  "$(managed_gap ':' | gap_line managed-conformance-missing-summary)"
+assert_eq "a failed conformance run is a stage-failed gap" \
+  "managed-conformance|stub broke" "$(managed_gap 'echo "stub broke" >&2; exit 3' | gap_line stage-failed)"
+printf '#!/usr/bin/env bash\n' >"$MANAGED_STUB_DIR/automode-block-lint.sh"
+assert_eq "a silent block lint says the summary is missing" \
+  "automode-block-lint|automode-block-lint.sh exited 0 without a summary status line" \
+  "$(bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --block | gap_line block-lint-missing-summary)"
+assert_contains "a partial block lint names its unusable section" \
+  "$(block_json partial.json | gap_line block-lint-partial)" "automode-block-lint|BLOCK-NOTE: section(s) allow (str)"
 
 report_and_exit

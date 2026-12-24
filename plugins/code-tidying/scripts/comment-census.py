@@ -102,6 +102,8 @@ def shebang_lexer(first_line: str) -> str | None:
         pattern = pattern.replace(posix, chars)
     if not re.match(pattern, first_line):
         return None
+    if not first_line.startswith("#!"):
+        return "bash"
     words = first_line[2:].split()
     if words[0].rsplit("/", 1)[-1] == "env":
         words = [w for w in words[1:] if not w.startswith("-")]
@@ -431,44 +433,69 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
     one in each branch that can open the render: no text comes before it outside a nested
     block, which may render nothing.
     """
+    text, starts = _render_starts(text, template)
+    found: list[tuple[int, str]] = []
+    for at in starts:
+        if text.startswith("#!", at) and (
+            not found or at > found[-1][0] + len(found[-1][1])
+        ):
+            found.append((at, _line_at(text, at)))
+    return found
+
+
+def _script_line(text: str, template: bool) -> str:
+    text, starts = _render_starts(text, template)
+    lines = [_line_at(text, at) for at in starts]
+    shebangs = [line for line in lines if line.startswith("#!")]
+    return next(filter(shebang_lexer, lines), [*shebangs, *lines][0])
+
+
+def _line_at(text: str, at: int) -> str:
+    return text[at:].split("\n", 1)[0].rstrip("\r")
+
+
+class _Block:
+    def __init__(self, can_open_render: bool):
+        self.can_open_render = can_open_render
+        self.branch_rendered = False
+
+
+def _render_starts(text: str, template: bool) -> tuple[str, list[int]]:
     starts = [0]
     if template:
         blanked = blank_actions(text)
-        blocks, at = [[True, False]], 0
+        blocks, at = [_Block(True)], 0
         for start, end in _action_spans(text):
             if blanked[at:start].strip():
-                blocks[-1][1] = True
+                blocks[-1].branch_rendered = True
             at = end
             keyword = BLOCK_ACTION.match(text, start)
             keyword = keyword and keyword.group(1)
             if keyword in ("else", "end") and len(blocks) == 1:
                 continue
             if keyword == "else":
-                blocks[-1][1] = False
+                blocks[-1].branch_rendered = False
             elif keyword == "end":
                 blocks.pop()
                 continue
             elif keyword:
-                blocks.append([blocks[-1][0] and not blocks[-1][1], False])
+                outer = blocks[-1]
+                blocks.append(
+                    _Block(outer.can_open_render and not outer.branch_rendered)
+                )
             else:
                 continue
-            if blocks[-1][0]:
+            if blocks[-1].can_open_render:
                 starts.append(end)
         text = blanked
-        starts = dict.fromkeys(
-            at + len(text[at:]) - len(text[at:].lstrip()) for at in starts
+        starts = sorted(
+            {at + len(text[at:]) - len(text[at:].lstrip()) for at in starts}
         )
-    found: list[tuple[int, str]] = []
-    for at in sorted(starts):
-        if text.startswith("#!", at) and (
-            not found or at > found[-1][0] + len(found[-1][1])
-        ):
-            found.append((at, text[at:].split("\n", 1)[0].rstrip("\r")))
-    return found
+    return text, starts
 
 
 def lexer_for(name: str, text: str) -> Lexer | None:
-    """The pygments lexer for a file, by its suffix, name or shebang; None when none applies.
+    """The pygments lexer for a file, by its suffix, name or first line; None when none applies.
 
     A .tmpl file is read as the file it renders to, and gets None when the lint does not judge
     that file. A template that gets None and has long_template_comments is read for those alone.
@@ -498,7 +525,7 @@ def _file_lexer(name: str, text: str) -> Lexer | None:
         name = base
     if "symlink_" in prefixes:
         return None
-    first_line = next(iter(shebang_lines(text, template)), (0, ""))[1]
+    first_line = _script_line(text, template)
     options["zsh"] = _suffix(base) in ZSH_SUFFIXES or bool(
         ZSH_SHEBANG.match(first_line)
     )

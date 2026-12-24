@@ -13,7 +13,7 @@ cd "$SCRIPT_DIR/.." || exit 2
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 
 TOKENS_SRC="${SKILL_PORTABILITY_TOKENS:-scripts/skill-portability-tokens.txt}"
-# shellcheck disable=SC2034 # TOKENS_ACTIVE is set by load_active and read by its EXIT trap
+# shellcheck disable=SC2034 # false-positive: TOKENS_ACTIVE is set by load_active and read by its EXIT trap
 TOKENS_ACTIVE='' TOKENS=''
 token_scan::load_active "$TOKENS_SRC" TOKENS_ACTIVE TOKENS || exit 2
 

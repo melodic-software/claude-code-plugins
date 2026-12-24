@@ -135,17 +135,20 @@ function Merge-Ini {
     }
     $ini
 }
+function Get-HotkeyBinding {
+    param($ini, $key)
+    $e = $ini[$key]
+    if ($e -and $e.value -ne 'auto') { $e } else { @{ value = $HotkeyDefaults[$key]; source = 'default' } }
+}
 function Get-HotkeyDup {
     param($ini)
     $eff = foreach ($k in $HotkeyDefaults.Keys) {
-        $e = $ini[$k]
-        $v = if ($e -and $e.value -ne 'auto') { $e.value } else { $HotkeyDefaults[$k] }
-        if ($v -like '0x*') {
+        $e = Get-HotkeyBinding $ini $k
+        if ($e.value -like '0x*') {
             [pscustomobject]@{
                 key = $k
-                code = [Convert]::ToInt32($v.Substring(2), 16)
-                text = "[$($PresetKeys[$k].Section)] $k=$v " +
-                "($(if ($e -and $e.value -ne 'auto') { $e.source } else { 'default' }))"
+                code = [Convert]::ToInt32($e.value.Substring(2), 16)
+                text = "[$($PresetKeys[$k].Section)] $k=$($e.value) ($($e.source))"
             }
         }
     }
@@ -186,7 +189,7 @@ function Edit-Ini {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '^\s*\[([^\]]+)\]') { $sec = $Matches[1]; continue }
         foreach ($e in $edits) {
-            if (($null -eq $e.Section -or $e.Section -eq $sec) -and $lines[$i] -match "^\s*$($e.Key)\s*=") {
+            if ($e.Section -eq $sec -and $lines[$i] -match "^\s*$($e.Key)\s*=") {
                 $lines[$i] = $lines[$i] -replace "^(\s*$($e.Key)\s*=)[^\r]*", "`${1}$($e.Value)"
                 $seen["$($e.Section)/$($e.Key)"] = $true
                 break

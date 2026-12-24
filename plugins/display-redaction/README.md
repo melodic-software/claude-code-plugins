@@ -101,7 +101,7 @@ A mod cannot reach, or this one does not hook:
 
 Masking is on whenever the plugin and `display_redaction_enabled` (boolean, default `true`) are on.
 Because masking is a display-side security control
-(`docs/contracts/hook-enablement/README.md#the-per-hook-setting`), a `false` in a repository's
+(resolved with `security: true` via `lib/mod-hook-enabled.ts`), a `false` in a repository's
 `docs/conventions/display-redaction.yaml` (schema in
 [`schemas/display-redaction.schema.json`](schemas/display-redaction.schema.json)) is ignored so a
 repository cannot turn off redaction; only your own `display_redaction_enabled: false` (or managed

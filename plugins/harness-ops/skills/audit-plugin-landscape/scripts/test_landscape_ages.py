@@ -1,5 +1,3 @@
-"""Tests for landscape_ages.py using recorded gh api responses; no network."""
-
 import contextlib
 import io
 import json

@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json
 
-# shellcheck disable=SC2016
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_MG_FIXTURES="$LIB_DIR/../plugins/guardrails/hooks/merge-guard-fixtures.sh"
+if [[ -f "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  _MG_FIXTURES="$(bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --resolve plugins/guardrails/hooks/merge-guard-fixtures.sh)" || exit 2
+fi
 # shellcheck source=../plugins/guardrails/hooks/merge-guard-fixtures.sh source-path=SCRIPTDIR
-source "$LIB_DIR/../plugins/guardrails/hooks/merge-guard-fixtures.sh"
+source "$_MG_FIXTURES"
 CLI="$LIB_DIR/merge-readiness.sh"
 
 check() {
@@ -156,6 +160,11 @@ CFG="$TEST_TMPDIR/config"
 SKILL_COPY="$CFG/plugins/cache/m/source-control/1.0.0/skills/pull-request/scripts"
 mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
+if [[ -f "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  _SC_MR="$(bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --resolve plugins/source-control/skills/pull-request/scripts/merge-readiness.sh)" || exit 2
+  SC_SCRIPTS="${_SC_MR%/merge-readiness.sh}"
+fi
 READINESS_PARTS=(merge-guard-option.mjs plugin-options.mjs merge-hold-labels.json yaml-subset.awk check-rollup.jq
   merge-readiness-checks.jq gh.sh gh-reads.sh merge-readiness-target.sh merge-readiness-threads.sh merge-readiness-binding.sh)
 cp "$SC_SCRIPTS/merge-readiness.sh" "${READINESS_PARTS[@]/#/$SC_SCRIPTS/}" "$SKILL_COPY/"

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-affected.sh scripts/lib/comment-lint-merge-base.sh scripts/check-affected-gates.txt plugins/code-tidying/git-hooks/* plugins/code-tidying/lib/* plugins/code-tidying/scripts/*
-# shellcheck disable=SC2016
 set -uo pipefail
 unset STANDARDS_DIR
 
@@ -42,8 +41,14 @@ check "a tree without the comment-lint hook skips comment-lint" \
 
 mkdir -p "$repo/plugins/code-tidying" "$repo/docs/conventions"
 cp "$SELF_DIR/lib/comment-lint-merge-base.sh" "$repo/scripts/lib/"
+code_tidying_src="$SELF_DIR/../plugins/code-tidying"
+if [[ -f "$SELF_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SELF_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  resolved_lint="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve plugins/code-tidying/git-hooks/comment-lint.sh)" || exit 2
+  code_tidying_src="${resolved_lint%/git-hooks/comment-lint.sh}"
+fi
 for part in git-hooks lib scripts; do
-  cp -R "$SELF_DIR/../plugins/code-tidying/$part" "$repo/plugins/code-tidying/"
+  cp -R "$code_tidying_src/$part" "$repo/plugins/code-tidying/"
 done
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$repo/docs/conventions/comment-policy.yaml"
 commit_all "$repo" lint-base
@@ -86,6 +91,45 @@ git_test_config "$repo" commit -q -am planted-tool-automation-off
 run -- --base automation-base
 check "the merge-base's automation.json sets the level, not the one the branch edits" \
   '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
+
+git_test_config "$repo" reset -q --hard automation-base
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":""}}}\n' >"$repo/automation.json"
+git_test_config "$repo" commit -q -am broken-automation-base
+git_test_config "$repo" branch -q broken-automation-base
+cp "$planted" "$repo/tool.sh"
+git_test_config "$repo" commit -q -am planted-tool-automation-unrepaired
+run -- --base broken-automation-base
+check "an unreadable setting in the merge-base's automation.json is a skip that names it and its fix, not a pass" \
+  '[[ $ERR == *"SKIP comment-lint: automation.json: conventions.commentPolicy.lint is not one non-empty line"*"Fix: "*"Not a fix: "* && $ERR == *"SKIP comment-lint (could not run, exit 2"* ]]'
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"block"}}}\n' >"$repo/automation.json"
+git_test_config "$repo" commit -q -am repaired-automation
+run -- --base broken-automation-base
+check "the change's repair of that setting takes effect" \
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* && $ERR != *"SKIP comment-lint"* ]]'
+git_test_config "$repo" rm -q automation.json
+git_test_config "$repo" commit -q -m deleted-automation
+run -- --base broken-automation-base
+check "deleting the unreadable automation.json is no repair" \
+  '[[ $ERR == *"SKIP comment-lint: automation.json: conventions.commentPolicy.lint is not one non-empty line"* && $ERR == *"SKIP comment-lint (could not run, exit 2"* ]]'
+
+git_test_config "$repo" reset -q --hard lint-base
+printf 'comment_posture: necessary\ncomment_lint: blocked\n' >"$repo/docs/conventions/comment-policy.yaml"
+cp "$planted" "$repo/tool.sh"
+git_test_config "$repo" commit -q -am unknown-level
+run -- --base lint-base
+check "a change that sets an unknown comment_lint level is a skip that names the file and the fix, not a pass" \
+  '[[ $ERR == *"SKIP comment-lint: docs/conventions/comment-policy.yaml: comment_lint is '\''blocked'\''"*"Fix: "*"Not a fix: "* && $ERR == *"SKIP comment-lint (could not run, exit 2"* ]]'
+git_test_config "$repo" branch -q unknown-level-base
+printf '# drop the cache\n' >>"$repo/tool.sh"
+git_test_config "$repo" commit -q -am planted-over-unknown-level
+run -- --base unknown-level-base
+check "an unknown comment_lint level in the merge-base is the same skip" \
+  '[[ $ERR == *"SKIP comment-lint: docs/conventions/comment-policy.yaml: comment_lint is '\''blocked'\''"* && $ERR == *"SKIP comment-lint (could not run, exit 2"* ]]'
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$repo/docs/conventions/comment-policy.yaml"
+git_test_config "$repo" commit -q -am repaired-level
+run -- --base unknown-level-base
+check "the change's repair of that level takes effect" \
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:4:"* && $ERR != *"SKIP comment-lint"* ]]'
 
 git_test_config "$repo" reset -q --hard lint-base
 cp "$planted" "$repo/tool.sh"

@@ -64,7 +64,6 @@ python_probe::floor_interpreter_to PY
 
 STORES=()
 if [[ -n "$PY" ]]; then
-  # shellcheck disable=SC2016 # the program is literal Python
   listed="$("$PY" -I -X utf8 -c 'import sys
 sys.path.insert(0, sys.argv[1])
 import transcript_sources as t

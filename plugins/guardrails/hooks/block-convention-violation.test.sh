@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/guardrails/hooks/automation-conventions-query.jq
 # test-scope: plugins/guardrails/hooks/*.sh
 
 set -uo pipefail
@@ -413,7 +414,8 @@ cache_run "$r" "$pd" "$CONFORMING"
 assert_exit "cache: warm run allows a conforming subject" 0 "$CACHE_RC"
 
 CACHED_SUBJECT="$(sed -n '2p' "$CACHE_FILE")"
-CACHED_TITLE="$(sed -n '3p' "$CACHE_FILE")"
+cache_run "$r" "$pd" 'gh pr create --title "not a ticket title"'
+CACHED_TITLE="$(sed -n '2p' "${CACHE_FILE%.subject_pattern}.pr_title_pattern")"
 FORKED_SUBJECT="$(bash "$HOOK_DIR/resolve-convention-pattern.sh" "$r" subject_pattern 2>/dev/null)"
 FORKED_TITLE="$(bash "$HOOK_DIR/resolve-convention-pattern.sh" "$r" pr_title_pattern 2>/dev/null)"
 assert_eq "cache: cached subject pattern equals the forked form" "$FORKED_SUBJECT" "$CACHED_SUBJECT"
@@ -505,12 +507,17 @@ std_ship() {
 }
 std="$(newrepo "standards_repository: acme/rules")" || exit 2
 std_co="$std/.git/info/lefthook-remotes/rules-main"
+std_origin() {
+  mkdir -p "$std_co/.git"
+  printf '[remote "origin"]\n\turl = https://github.com/%s\n' "$1" >"$std_co/.git/config"
+}
 std_pd="$TEST_TMPDIR/pdata-standards"
 cache_run "$std" "$std_pd" "$VIOLATING"
 assert_exit "standards: named but not checked out: the commit goes through" 0 "$CACHE_RC"
-assert_contains "standards: named but not checked out: the notice names the repository" "$GUARD_OUT" "names acme/rules"
+assert_contains "standards: named but not checked out: the notice names the repository" "$GUARD_OUT" "comes from acme/rules"
 assert_contains "standards: named but not checked out: the notice gives the fix" "$GUARD_OUT" "lefthook install"
 std_ship "$std_co" '^[A-Z]+-[0-9]+: .+'
+std_origin acme/rules
 cache_run "$std" "$std_pd" "$VIOLATING"
 assert_exit "standards: the checkout's pattern blocks a violating subject" 2 "$CACHE_RC"
 cache_run "$std" "$std_pd" "$CONFORMING"
@@ -531,7 +538,18 @@ done
 std_env="$TEST_TMPDIR/standards-env"
 std_ship "$std_env" '^[A-Z]+-[0-9]+: .+'
 STANDARDS_DIR="$std_env" cache_run "$std" "$std_pd" "$CONFORMING"
-assert_exit "standards: STANDARDS_DIR replaces the cached pattern" 0 "$CACHE_RC"
+assert_exit "standards: STANDARDS_DIR does not stand in for another repository" 2 "$CACHE_RC"
+std_origin other/rules
+touch -d '+1 minute' "$std_co/.git/config"
+cache_run "$std" "$std_pd" "$CONFORMING"
+assert_exit "standards: a checkout that now holds another repository drops the cached pattern" 0 "$CACHE_RC"
+std_org="$(newrepo "standards_repository: melodic-software/standards")" || exit 2
+STANDARDS_DIR="$std_env" cache_run "$std_org" "$std_pd" "$VIOLATING"
+assert_exit "standards: STANDARDS_DIR is the checkout of melodic-software/standards" 2 "$CACHE_RC"
+printf '%s\n' '{"conventions":{"sourceControl":{"subjectPattern":"^(feat|fix): .+"}}}' >"$std_org/automation.json"
+git -C "$std_org" add automation.json
+STANDARDS_DIR="$std_env" cache_run "$std_org" "$std_pd" "$CONFORMING"
+assert_exit "cache: automation.json appeared -> its pattern now governs" 2 "$CACHE_RC"
 
 r6="$(newrepo "")" || exit 2
 addfolder "$r6" "$TICKET"
@@ -616,6 +634,16 @@ if [[ -f "$wt9/.git" ]]; then
 else
   echo "SKIP: worktree-config personal cache (git worktree add failed)"
 fi
+
+ru="$(newrepo "$CC")" || exit 2
+pdu="$TEST_TMPDIR/pdata-untracked"
+printf '%s\n' '{"conventions": {"sourceControl": {"subjectPattern": "^[A-Z]+-[0-9]+: .+"}}}' >"$ru/automation.json"
+touch -d '1 minute ago' "$ru/automation.json"
+cache_run "$ru" "$pdu" "$CONV_SUBJECT"
+assert_exit "cache: an untracked automation.json does not govern" 0 "$CACHE_RC"
+git -C "$ru" add automation.json
+cache_run "$ru" "$pdu" "$CONV_SUBJECT"
+assert_exit "cache: staging automation.json without an edit makes it govern" 2 "$CACHE_RC"
 
 dh10="$TEST_TMPDIR/dot-home"
 dc10="$TEST_TMPDIR/dot-cfg"

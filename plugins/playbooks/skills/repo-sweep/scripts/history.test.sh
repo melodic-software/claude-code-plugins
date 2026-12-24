@@ -48,7 +48,6 @@ body() {
   printf '%s\r\n' "$@"
   printf '<!-- repo-sweep:end -->\r\n'
 }
-# shellcheck disable=SC2016 # literal payload, never expanded
 jq -n --arg old "$(body '- [x] e-rerun: a:x@0.5, committed 1111111' '- [ ] e-run: new:x' \
   '- [x] e-cleared: b:x@1.0, no findings, partial coverage: docs only' '- [x] e-still: b:x@1.0, no findings' \
   '- [x] e-na: n:x@0.5, no findings' '- [x] e-bare-x: b:x@1.0, no findings, partial coverage: docs only' \

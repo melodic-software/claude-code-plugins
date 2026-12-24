@@ -221,7 +221,6 @@ TWEOF
       local ostype="$1"
       shift
       : >"$TW_DIR/log"
-      # shellcheck disable=SC2016
       env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" \
         TW_SHORT="$TW_DIR/short~1" TW_LONG="$TW_DIR/long" "$@" \
         PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
@@ -265,7 +264,6 @@ TWEOF
     tw_case "a Linux OSTYPE never calls cygpath" \
       "$TW_POSIX $TW_POSIX out 0" linux-gnu TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long"
     : >"$TW_DIR/log"
-    # shellcheck disable=SC2016
     tw_nodrive=$(env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" \
       PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
       OSTYPE=msys
@@ -330,7 +328,6 @@ rrp_case() {
     *) ;;
   esac
   probe=$(
-    # shellcheck disable=SC2016
     PATH="$RRP_DIR/$bin" "$BASH" -c '
       OSTYPE="$4"
       source "$1"
@@ -377,7 +374,6 @@ rrp_case cygposix "a POSIX backslash is a filename character, not a separator" '
 mkdir -p "$RRP_DIR/repo" "$RRP_DIR/temp"
 MSYS=winsymlinks:nativestrict ln -s "$RRP_DIR/repo" "$RRP_DIR/temp/to-repo"
 PHYS_PROBE=$(
-  # shellcheck disable=SC2016
   PATH="$RRP_DIR/cyg" "$BASH" -c '
     OSTYPE=msys
     source "$1"

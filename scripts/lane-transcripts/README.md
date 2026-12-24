@@ -51,7 +51,7 @@ machine or object storage, is any directory it mounts at; nothing else changes. 
 ```
 
 The layout and every row field readers rely on are the
-[lane-transcripts contract](../../docs/contracts/lane-transcripts/README.md), which names the
+[lane-transcripts contract](../../lib/references/lane-transcripts.md), which names the
 provider-neutral fields this puller fills and the GitHub-only ones beside them.
 
 The cost fields store the CLI's own estimate, not what was billed; on a subscription leg it measures
@@ -221,7 +221,7 @@ change adds the setting or enforces it.
 ## Lifecycle map columns
 
 `lifecycle-columns.mjs` produces the Work per run and Skill use columns of the
-[lifecycle map](../../docs/conventions/lifecycle-map/README.md). It prints one JSON object with a
+[lifecycle map](../../lib/references/lifecycle-map.md). It prints one JSON object with a
 `cell` per task, keyed `<workflow file>` or `<workflow file> <activity>`; a person pastes the
 cells into the map's rows, so a rerun never edits the map.
 

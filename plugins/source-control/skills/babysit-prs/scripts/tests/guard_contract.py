@@ -1397,8 +1397,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
             "it also keeps a local pending-merge record. With --unattended --merge, "
             "under the agent identity only: enqueues at the pinned head after a pin "
             "comment, dequeues the identity's queue entries, disarms an armed "
-            "auto-merge, upserts the reasons comment, and dispatches the full run "
-            "once a queued entry reads back merged"
+            "auto-merge, upserts the reasons comment, toggles a held PR's draft state, "
+            "and dispatches the full run once a queued entry reads back merged"
         ),
         gate="--merge (absent: readiness check only, exit 0 ready / 10 not ready)",
         claim=(
@@ -1594,8 +1594,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         mutation=MUTATING,
         mutates_what="a pull request's draft state",
         gate=(
-            "no automated workflow invokes `recover`, `request`, or `toggle`; "
-            "manual CLI invocation with a write token only, live mode only"
+            "a write token; no GitHub Actions workflow runs this script or its caller, "
+            "`babysit_merge.py --unattended --merge` (`request` and `toggle` only)"
         ),
         claim=(
             "`recover` reads each listed draft's comments and newest "

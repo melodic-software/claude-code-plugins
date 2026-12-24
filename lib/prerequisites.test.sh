@@ -7,6 +7,10 @@ set -uo pipefail
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=real-tool.sh
 source "$LIB/real-tool.sh"
+if [[ -f "$LIB/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+fi
 node --test "$LIB/prerequisites.test.mjs" || exit 1
 
 FAILED=0
@@ -16,7 +20,7 @@ fail() {
   printf 'FAIL: %s\n' "$1" >&2
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 EMPTY="$WORK/empty-path"
 mkdir -p "$EMPTY"

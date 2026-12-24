@@ -5,15 +5,6 @@ const guardedFetch = (url, init) => rateLimitLatch.guard(globalThis.fetch)(url, 
 
 export class BudgetSpent extends Error {}
 
-/**
- * Budgeted GitHub REST client.
- *
- * Each call spends one unit of `budget`, waits for `pace`, and sends a single
- * request through `rateLimitLatch.guard(globalThis.fetch)` without retrying
- * 5xx responses or network failures. Keeping retries off keeps each call 1:1
- * with its budget unit; callers needing automatic retries should use
- * `createGitHub`, `createGitHubApi`, or `retryFetch`.
- */
 export function budgetedClient(env, { budget = Number.POSITIVE_INFINITY, pace = async () => {} } = {}) {
   let used = 0;
   const call = async (method, path, body) => {

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # shared constants and state read across sibling block-root-delete-target-*.sh modules
+# shellcheck disable=SC2034 # false-positive: shared constants and state read across sibling block-root-delete-target-*.sh modules
 
 [[ -n "${_RDT_STATE_LOADED:-}" ]] && return 0
 _RDT_STATE_LOADED=1
@@ -39,6 +39,7 @@ RDT_SNAME=()
 RDT_CLAUDEC=()
 RDT_GLOB=()
 RDT_WT=()
+RDT_WT_GD=()
 RDT_LINKS=()
 
 MAX_RESOLVED_WALKS=256
@@ -134,6 +135,8 @@ rdt_init_state() {
   RDT_IN_HD=0
   RDT_HOMEC=""
   RDT_PROT=""
+  RDT_WHY=""
+  RDT_FORCED_RM=0
   RDT_PROT_A=()
   RDT_PROT_A_HOME=-1
   RDT_JSPC=""
@@ -203,8 +206,13 @@ rdt_glob_on() {
   RDT_NG_WAS=0
   shopt -q nullglob && RDT_NG_WAS=1
   shopt -s nullglob
+  RDT_NC_ON=0
+  if [[ "$TOOL_NAME" == PowerShell || "${COMMAND,,}" == *case*glob* ]] || ((RDT_WIN)); then
+    shopt -q nocaseglob || { shopt -s nocaseglob && RDT_NC_ON=1; }
+  fi
 }
 
 rdt_glob_off() {
+  ((RDT_NC_ON == 0)) || shopt -u nocaseglob
   ((RDT_NG_WAS)) || shopt -u nullglob
 }

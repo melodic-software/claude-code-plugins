@@ -241,18 +241,16 @@ def _record_not_run(data_root: str | None, audit_fields: dict) -> None:
         )
 
 
-def _run(
-    hook_input: dict, data_root: str | None
-) -> tuple[str | None, list[Path] | None, str | None, dict[str, object], dict]:
+def _run(hook_input: dict, data_root: str | None) -> tuple[str | None, dict]:
     transcript_path = hook_input.get("transcript_path")
     session_id = str(hook_input.get("session_id") or "unknown-session")
     launches = _read_launches(data_root, session_id)
     marker_paths = _marker_path_candidates(data_root, session_id)
     if _already_warned(marker_paths):
         _record_seen(launches)
-        return None, None, None, {}, {}
+        return None, {}
     if not isinstance(transcript_path, str) or not Path(transcript_path).is_file():
-        return None, None, None, {}, {}
+        return None, {}
     cursor_paths = _marker_path_candidates(data_root, session_id, ".cursor")
     data, resume_at = _read_new(
         transcript_path, _read_cursor(cursor_paths, transcript_path)
@@ -262,15 +260,8 @@ def _run(
         _write_cursor(cursor_paths, resume_at, transcript_path)
         if not data or data.endswith(b"\n"):
             _record_seen(launches)
-        return None, None, "ok", {}, {}
-    audit_fields = _audit_fields(failures, session_id)
-    return (
-        _build_message(audit_fields),
-        marker_paths,
-        "error",
-        {"failure_count": len(failures)},
-        audit_fields,
-    )
+        return "ok", {}
+    return "error", _audit_fields(failures, session_id)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -282,24 +273,25 @@ def main(argv: list[str] | None = None) -> int:
         hook_input = json.loads(raw_input) if raw_input.strip() else {}
         if not isinstance(hook_input, dict):
             return 0
-        message, marker_paths, telemetry_status, telemetry_data, audit_fields = _run(
-            hook_input, data_root
-        )
+        telemetry_status, audit_fields = _run(hook_input, data_root)
         if telemetry_status is not None:
             hook_telemetry.emit(
                 "guard-launch-monitor",
                 "Stop",
                 telemetry_status,
                 start,
-                telemetry_data,
+                {"failure_count": audit_fields["failure_count"]}
+                if audit_fields
+                else {},
                 os.environ.get("CLAUDE_PROJECT_DIR"),
             )
-        if message:
-            print(json.dumps({"systemMessage": message}))
+        if audit_fields:
+            print(json.dumps({"systemMessage": _build_message(audit_fields)}))
             sys.stdout.flush()
             _record_not_run(data_root, audit_fields)
-            if marker_paths is not None:
-                _write_marker(marker_paths)
+            _write_marker(
+                _marker_path_candidates(data_root, audit_fields["session_id"])
+            )
         return 0
     except SystemExit as exc:
         code = exc.code

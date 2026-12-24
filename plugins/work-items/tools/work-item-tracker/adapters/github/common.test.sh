@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: docs/conventions/work-items.yaml
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS "${!GHX_@}"
 
@@ -23,14 +22,12 @@ assert_eq "404 → not-found (5)" "5" "$(wit_map_gh_error 'HTTP 404 Not Found')"
 assert_eq "rate limit → unavailable (8)" "8" "$(wit_map_gh_error 'API rate limit exceeded')"
 
 PAUSE_DEFAULT="$(
-  # shellcheck disable=SC2329  # invoked indirectly by wit_write_pause
   sleep() { printf '%s\n' "$*"; }
   unset WIT_WRITE_SPACING_S
   wit_write_pause
 )"
 assert_eq "wit_write_pause defaults to 1s spacing when WIT_WRITE_SPACING_S is unset" "1" "$PAUSE_DEFAULT"
 PAUSE_ZERO="$(
-  # shellcheck disable=SC2329  # invoked indirectly by wit_write_pause
   sleep() { printf '%s\n' "$*"; }
   WIT_WRITE_SPACING_S=0 wit_write_pause
 )"

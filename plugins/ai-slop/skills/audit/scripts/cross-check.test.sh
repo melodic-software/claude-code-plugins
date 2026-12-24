@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fixture text holds literal backticks inside single-quoted printf formats.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -17,7 +15,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=31
+EXPECTED_CASES=33
 
 em_dash_rows() {
   local file="$1" line
@@ -179,5 +177,11 @@ mkdir -p "$FM"
 cross_check_dir "$FM" fm
 assert_contains "frontmatter: em dashes in YAML frontmatter are not counted" "$out" "frontmatter.md em_dash_lines=1"
 assert_contains "frontmatter: the detector agrees" "$out" "CrossCheck total: files=1 disagreements=0"
+
+mkdir -p "$TEST_TMPDIR/partial"
+ln -s "$CROSS" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
+out="$(bash "$TEST_TMPDIR/partial/cross-check.sh" --help 2>&1)"
+assert_exit "a copy without its awk programs refuses to run" 2 "$?"
+assert_contains "the refusal names the missing program" "$out" "cannot read $TEST_TMPDIR/partial/em-dash-lines.awk"
 
 finish_cases "$EXPECTED_CASES"

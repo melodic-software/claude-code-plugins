@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/pr-pipeline.schema.json",
   "title": "PR pipeline config",
-  "description": "Schema for a repository's PR pipeline config: which activities run in which lane slots, in what order, and how far merge authority reaches. Lane and activity names are checked against the standards github-actions-conventions vocabulary by the config reader, not here. Contract: docs/conventions/pr-pipeline/README.md.",
+  "description": "Schema for a repository's PR pipeline config: which activities run in which lane slots, in what order, and how far merge authority reaches. Lane and activity names are checked against the standards github-actions-conventions vocabulary by the config reader, not here. Contract: lib/references/pr-pipeline.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "activities"],

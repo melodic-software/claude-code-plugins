@@ -48,7 +48,6 @@ case "$1 $2" in
     json="{\"data\":{\"node\":{\"isInMergeQueue\":$FAKE_QUEUED}}}"
   fi ;;
 api\ repos/*)
-  # Only the release head has checks, so a read of any other commit fails.
   if [[ $2 != */commits/$HEAD_SHA/* ]]; then exit 8; fi
   if [[ $2 == */statuses\?* ]]; then
     if [[ ${FAKE_STATUSES:-} == fail ]]; then exit 1; fi
@@ -58,7 +57,6 @@ api\ repos/*)
   if [[ ${FAKE_RUNS:-} == fail ]]; then exit 1; fi
   if [[ ${FAKE_UNFINISHED:-} == fail && $2 != *check_name=* ]]; then exit 1; fi
   runs=${FAKE_RUNS:-"[{\"started_at\":\"2026-10-18T01:00:00Z\",\"status\":\"completed\",\"conclusion\":\"$FAKE_CI\",\"app\":{\"id\":15368}}]"}
-  # Filter on app_id and check_name as the API does, when the query asks for them.
   app=$(sed -n 's/.*[?&]app_id=\([0-9]*\).*/\1/p' <<<"$2")
   name=$(sed -n 's/.*[?&]check_name=\([^&]*\).*/\1/p' <<<"$2" | sed 's/%20/ /g')
   all=$(jq -c --arg app "$app" --arg name "$name" '[.[] | select(($app == "" or (.app.id | tostring) == $app) and ($name == "" or (.name // "ci-status") == $name))]' <<<"$runs")
@@ -85,7 +83,6 @@ new_fixture() {
   git clone -q "$origin" "$R" 2>/dev/null
   tg checkout -q -b main
   mkdir -p "$R/scripts"
-  # shellcheck disable=SC2016  # the stub expands GATE_RC when it runs
   printf '#!/usr/bin/env bash\nexit "${GATE_RC:-0}"\n' >"$R/scripts/check-changelog-fragments.sh"
   chmod +x "$R/scripts/check-changelog-fragments.sh"
   tg add -A

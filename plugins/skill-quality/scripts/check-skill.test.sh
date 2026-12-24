@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture SKILL.md bodies are literal bytes passed in single quotes (backticks and ! are content, never shell expansion)
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,6 +16,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_CONFIG 2>/dev/null || true
+unset "${!CHECK_SKILL_@}" PLUGIN_TEST_DEADLINE CLAUDE_PROJECT_DIR
 git -C "$TMP" init -q
 git -C "$TMP" config user.email test@example.com
 git -C "$TMP" config user.name test
@@ -1294,8 +1294,6 @@ out="$(run vendor-skill-sha 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q "$bad_sha" <<<"$out" && grep -q "$good_sha" <<<"$out"; then
   pass "vendor/ diff with a non-matching upstream-sha bump fails, naming both hashes"
-elif [[ $rc -eq 1 ]] && grep -q 'byte-identical guarantee' <<<"$out"; then
-  pass "vendor/ diff with a non-matching upstream-sha bump fails"
 else
   fail "a non-matching upstream-sha bump should fail check 8 (rc=$rc): $out"
 fi
@@ -3745,9 +3743,9 @@ rc=$?
 if [[ $rc -eq 0 ]] &&
   ! grep -q 'description alone is' <<<"$out" &&
   grep -q 'description is 1024 codepoints, within 32 of' <<<"$out"; then
-  pass "check 2b holds the cap in codepoints at the boundary (1024 'é' warns, does not fail)"
+  pass "check 2b holds the cap in codepoints at the boundary (1024 codepoints with 'é' warn, do not fail)"
 else
-  fail "check 2b must not fail 1024 multibyte codepoints (2048 bytes) (rc=$rc): $out"
+  fail "check 2b must not fail 1024 codepoints in 1048 bytes (rc=$rc): $out"
 fi
 
 printf '# recorded breach\n.claude/skills/field-cap-over\n' >"$TMP/desc-baseline.txt"
@@ -5556,7 +5554,6 @@ if [[ $rc -eq 1 ]] && grep -q 'st-tidy-form/SKILL.md now has no hits — remove 
 else
   fail "check 31 should FAIL zero-hit and missing-file rows (rc=$rc): $out"
 fi
-# shellcheck disable=SC2016  # the command substitution is the literal payload under test
 printf '.claude/skills/st-misread/SKILL.md x[$(touch${IFS}%s)]\n' "$TMP/st-injected" >"$ST_BASE"
 out="$(run_st "$ST_BASE" st-misread 2>&1)"
 rc=$?

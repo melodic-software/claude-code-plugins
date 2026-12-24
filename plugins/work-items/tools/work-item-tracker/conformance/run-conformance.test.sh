@@ -43,7 +43,6 @@ override_rc=$?
 assert_contains "override root is the one sourced" "$override_err" "MARKER-BINDING-SOURCED"
 assert_eq "override binding's own exit propagates" "42" "$override_rc"
 
-# shellcheck disable=SC2016 # the binding expands at run time
 printf 'source "%s/bindings/github.sh"\ncb_setup() {\n  CB_REPO=owner/repo\n  _cb_close_all_open\n  exit 44\n}\n' \
   "$SCRIPT_DIR" >"$TMP_ROOT/bindings/held.sh"
 WIT_CONFORMANCE_BINDINGS_DIR="$TMP_ROOT/bindings" \

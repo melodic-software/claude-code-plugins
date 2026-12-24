@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016
 
 set -uo pipefail
 
@@ -347,7 +346,7 @@ assert_contains "a reference reconstructed out of multibyte content is intact" "
 
 SEP_SED='s|^(/[a-z][a-z0-9-]*:[a-z][a-z0-9-]*)([[:space:]].*)?$|\1|p'
 SEP='' SEP_NAME=''
-# shellcheck disable=SC2059  # the candidate IS the format string: its \nnn octal escapes must print as UTF-8 bytes
+# shellcheck disable=SC2059 # false-positive: the candidate is the format string, so its octal escapes print as UTF-8 bytes
 for _cand in 'U+3000 IDEOGRAPHIC SPACE:\343\200\200' \
   'U+2000 EN QUAD:\342\200\200' \
   'U+2028 LINE SEPARATOR:\342\200\250' \
@@ -357,7 +356,6 @@ for _cand in 'U+3000 IDEOGRAPHIC SPACE:\343\200\200' \
   _u=$(printf '%s' "$_probe" | LC_ALL=en_US.UTF-8 sed -nE "$SEP_SED")
   _c=$(printf '%s' "$_probe" | LC_ALL=C sed -nE "$SEP_SED")
   if [[ -n "$_u" && -z "$_c" ]]; then
-    # shellcheck disable=SC2059  # same reason as above
     SEP=$(printf "${_cand#*:}")
     SEP_NAME=${_cand%%:*}
     break

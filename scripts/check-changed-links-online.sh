@@ -4,6 +4,7 @@ set -euo pipefail
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 me=check-changed-links-online
 parser=${BASH_SOURCE[0]%/*}/../lib/parse-concern-value.sh
+auto_conventions=${BASH_SOURCE[0]%/*}/../lib/automation-conventions.sh
 
 list=0
 if [[ ${1:-} == --list ]]; then
@@ -37,10 +38,17 @@ resolve_configs() {
       exit 2
     }
   else
-    repository=$(bash "$parser" docs/conventions/source-control.yaml standards_repository)
+    repository=""
+    if [[ -f automation.json && -f $auto_conventions ]]; then
+      # shellcheck source=../lib/automation-conventions.sh
+      repository=$(AUTOMATION_CONVENTIONS_DIR="${auto_conventions%/*}" bash -c '. "$1" && automation_conventions_get "$2" "$3"' _ "$auto_conventions" automation.json conventions.standardsRepository 2>/dev/null) || repository=""
+    fi
+    if [[ -z $repository ]]; then
+      repository=$(bash "$parser" docs/conventions/source-control.yaml standards_repository)
+    fi
     [[ $repository =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
       {
-        echo "$me: no standards checkout (STANDARDS_DIR) and no standards_repository in docs/conventions/source-control.yaml" >&2
+        echo "$me: no standards checkout (STANDARDS_DIR), no conventions.standardsRepository in automation.json, and no standards_repository in docs/conventions/source-control.yaml" >&2
         exit 2
       }
     standards=$(mktemp --suffix=.toml)
@@ -83,8 +91,10 @@ if [[ -n $self ]] && ((${#urls[@]})); then
   kept=()
   for url in "${urls[@]}"; do
     path=
-    for kind in blob tree; do
-      prefix="https://github.com/$self/$kind/${base#origin/}/"
+    for prefix in \
+      "https://github.com/$self/blob/${base#origin/}/" \
+      "https://github.com/$self/tree/${base#origin/}/" \
+      "https://raw.githubusercontent.com/$self/${base#origin/}/"; do
       [[ $url == "$prefix"* ]] && path=${url#"$prefix"} && path=${path%%[#?]*}
     done
     if [[ -n $path ]] && git cat-file -e "HEAD:${path%/}" 2>/dev/null; then continue; fi

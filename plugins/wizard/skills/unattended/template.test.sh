@@ -81,7 +81,6 @@ fi
 SKILL_MD="$SCRIPT_DIR/SKILL.md"
 README_MD="$SCRIPT_DIR/../../README.md"
 SKILL_FLAT="$(tr '\n' ' ' <"$SKILL_MD" | tr -s ' ')"
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 if [[ "$SKILL_FLAT" == *'Assert-NotInside -Name <wsl-distro>'* && "$SKILL_FLAT" != *'<distro-or-service>'* &&
   "$SKILL_FLAT" == *'compares `Name` with `WSL_DISTRO_NAME` only'* && "$SKILL_FLAT" == *'a service, container or process is not detected'* ]]; then
   pass "SKILL.md scopes Assert-NotInside to a WSL distro"
@@ -96,9 +95,7 @@ else
   fail "WIZARD_INSIDE_MARKER is named as the test seam in SKILL.md and read by the template" "seam not named"
 fi
 
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 COPY_CP='`cp "${CLAUDE_SKILL_DIR}/template.ps1" <target>.ps1`'
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 COPY_CAT='`cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1`'
 CP_AT="${SKILL_FLAT%%"$COPY_CP"*}"
 CAT_AT="${SKILL_FLAT%%"$COPY_CAT"*}"
@@ -112,7 +109,6 @@ else
   fail "SKILL.md copies template.ps1 with cp first, cat > only on a non-permission failure, never retyped" "copy ladder wording missing"
 fi
 
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 if grep -Fxq '#requires -Version 7.0' < <(head -n 1 "$TEMPLATE") &&
   [[ "$SKILL_FLAT" == *'requires PowerShell 7 (`pwsh`)'* && "$SKILL_FLAT" == *'`pwsh -File <script>` (Windows PowerShell 5.1 fails at `#requires`)'* ]] &&
   grep -Fq 'winget install --id Microsoft.PowerShell' "$README_MD" &&
@@ -275,7 +271,6 @@ else
   fail "a native proof's nonzero exit keeps the resource unreleased" "$msg"
 fi
 
-# shellcheck disable=SC2016 # PowerShell expressions are literal data, not shell expansions
 for case in 'provefalse|$false|held' 'provenone||held' 'provetrue|$true|released' 'provecmp|1 -eq 1|released'; do
   IFS='|' read -r name prove outcome <<<"$case"
   code="$(run_pwsh "$name" "
@@ -530,7 +525,6 @@ else
   fail "a wrong confirmation answer aborts the run" "$msg"
 fi
 
-# shellcheck disable=SC2016 # PowerShell expressions are literal data, not shell expansions
 for case in 'parsednull|$null|throws' 'parsedarray|@()|throws' "parsedblank|'   '|throws" "parsedblanks|@('', ' ')|throws" \
   "parsedone|'Ubuntu-26.04'|1" "parsedtwo|@('a', 'b')|2" 'parsedlines|("a" + [Environment]::NewLine + "b")|2'; do
   IFS='|' read -r name value expected <<<"$case"
@@ -901,9 +895,7 @@ STUBS="$TEST_TMPDIR/stubs"
 NOSTUBS="$TEST_TMPDIR/nostubs"
 mkdir -p "$STUBS" "$NOSTUBS"
 ln -s "$(command -v pwsh)" "$NOSTUBS/pwsh"
-# shellcheck disable=SC2016 # stub script bodies are literal data, not shell expansions
 printf '%s\n' '#!/bin/sh' 'echo security >>"$STUB_LOG"' 'case "$3" in NATIVE_* | ALL_*) echo "native-$3" ;; *) exit 1 ;; esac' >"$STUBS/security"
-# shellcheck disable=SC2016 # stub script bodies are literal data, not shell expansions
 printf '%s\n' '#!/bin/sh' 'echo pass >>"$STUB_LOG"' 'case "$3" in NATIVE_* | ALL_*) echo "native-$3" ;; DIR_*) printf "%s\n" "$3" "|-- child" ;; *) exit 1 ;; esac' >"$STUBS/pass"
 chmod +x "$STUBS/security" "$STUBS/pass"
 PASS_STORE="$TEST_TMPDIR/pass-store"

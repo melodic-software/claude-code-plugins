@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/improvement/skills/find/context/delegation-funnel.md plugins/harness-config/skills/audit-instructions/scripts/instruction-inventory.py docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: plugins/improvement/skills/find/context/delegation-funnel.md plugins/harness-config/skills/audit-instructions/scripts/instruction-inventory.py schemas/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -8,7 +8,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 ROOT="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null || true)"
 FUNNEL="$DIR/../context/delegation-funnel.md"
 INV="$ROOT/plugins/harness-config/skills/audit-instructions/scripts/instruction-inventory.py"
-SCHEMA="$ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA="$ROOT/schemas/candidate-handoff/candidate-handoff.schema.json"
 
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
@@ -31,7 +31,6 @@ else
   fail "delegation-funnel.md wires harness-config deterministic-promotion as a Stage 1 lane" "missing Stage 1 entry"
 fi
 
-# shellcheck disable=SC2016 # literal Markdown backticks in pattern
 if grep -q 'when `harness-config` is absent or disabled, skip and record a `gap:`' "$FUNNEL"; then
   pass "delegation-funnel.md skips with recorded gap when harness-config is disabled"
 else

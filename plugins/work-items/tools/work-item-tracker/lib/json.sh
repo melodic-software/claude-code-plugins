@@ -6,7 +6,7 @@ readonly _WIT_JSON_LOADED=1
 readonly WIT_SCHEMA_VERSION="1.0"
 export WIT_SCHEMA_VERSION
 
-# shellcheck disable=SC2016,SC2034  # jq program text; read by the adapters that source this file
+# shellcheck disable=SC2034  # false-positive: jq program text; read by the adapters that source this file
 readonly WIT_JQ_DEF_UTC_TS='def wit_utc_ts:
   if type != "string" then null
   else (try (capture("^(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})$")

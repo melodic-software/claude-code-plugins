@@ -106,6 +106,7 @@ workflows:
     '.github/workflows/pr-scan-dependencies.yml': []
     '.github/workflows/pr-test-platforms.yml':
         - 'actions/checkout@v7'
+        - 'actions/setup-node@v7'
         - 'actions/setup-python@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/release-generate-dependabot-changelog-fragments.yml':
@@ -195,7 +196,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-52bfa296fee8da391dd56eefc465bc5cbd65f173'
+        commit: 'sha1-fc0e0f719d3761ec953c891e3ff6d75488e09873'
         owner_id: 58273638
         repo_id: 1277198087
         uses:

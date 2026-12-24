@@ -5,7 +5,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 PLUGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SHARED_COPIES="$PLUGIN/../../scripts/shared-copies.txt"
+REPO_DIR="${PLUGIN%/plugins/code-tidying}"
+REPO_DIR="${REPO_DIR%/.dist/test-root}"
+MANIFEST_FILES=()
+for _m in "$REPO_DIR/scripts/plugin-bundles.txt" "$REPO_DIR/scripts/shared-copies.txt"; do
+  [[ -f "$_m" ]] && MANIFEST_FILES+=("$_m")
+done
 ROOT=plugins/code-tidying
 RECORD=$ROOT/git-hooks/engine-source.txt
 ENTRY=git-hooks/comment-lint.sh
@@ -59,8 +64,9 @@ drift() {
     fi
   done <"$plugin/git-hooks/engine-source.txt"
   while IFS= read -r asset; do
-    [[ -n "${recorded[$asset]:-}" ]] || grep -qE "^[^#[:space:]]+ $ROOT/$asset\$" "$SHARED_COPIES" ||
+    if [[ -z "${recorded[$asset]:-}" ]] && ! { ((${#MANIFEST_FILES[@]} > 0)) && grep -qE "^[^#[:space:]]+ $ROOT/$asset\$" "${MANIFEST_FILES[@]}"; }; then
       report_unrecorded "$asset"
+    fi
   done < <(printf '%s\n' "$ENTRY" && assets "$plugin")
 }
 

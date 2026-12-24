@@ -175,7 +175,7 @@ resolve_dispatch_review_run() {
   [[ "$run_event" == "workflow_dispatch" ]] || return 0
   run_json="$(dispatch_filter_trusted_run "$raw_run" "$wr_head_sha" "$repo")"
   [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_dispatch review run $wr_run_id failed trusted main verification"
-  # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+  # shellcheck disable=SC2310 # false-positive: non-zero return triggers fail-closed skip
   dispatch_verify_actor "$run_json" || skip "workflow_dispatch review run $wr_run_id triggered by untrusted actor"
   wr_run_attempt="$(jq -r '.run_attempt // empty' <<<"$run_json")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
@@ -186,7 +186,7 @@ resolve_dispatch_review_run() {
   artifacts_rc=$?
   set -e
   [[ "$artifacts_rc" -eq 0 && -n "$dispatch_artifacts_json" ]] || skip "workflow_dispatch review run $wr_run_id artifacts unreadable"
-  # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+  # shellcheck disable=SC2310 # false-positive: non-zero return triggers fail-closed skip
   extracted_pr="$(dispatch_extract_unique_review_pr "$wr_run_id" "$wr_run_attempt" "$dispatch_artifacts_json")" || skip "workflow_dispatch review run $wr_run_id has no unique review telemetry artifact"
   pr_number="$extracted_pr"
   dispatch_review_run="true"
@@ -245,7 +245,6 @@ fi
 
 hold_labels_json="$(load_hold_labels_json)"
 pr_json="$(gh api "repos/$repo/pulls/$pr_number")"
-# shellcheck disable=SC2016
 readarray -t pr_fields < <(jq -r '
   .state // "",
   .head.sha // "",
@@ -278,7 +277,6 @@ fi
 
 load_self_merging_app_ids
 if [[ "$event" != "workflow_dispatch" && "$pr_author_id" =~ ^[1-9][0-9]*$ ]]; then
-  # shellcheck disable=SC2016
   is_self_merging="$(jq -rn --argjson id "$pr_author_id" --argjson apps "$self_merging_app_ids_json" '($apps | index($id)) != null')"
   if [[ "$is_self_merging" == "true" ]]; then
     skip "PR #$pr_number author id $pr_author_id is a self-merging app (adoption.self-merging-apps)"
@@ -287,9 +285,9 @@ fi
 
 if [[ "$event" == "workflow_run" ]]; then
   if [[ "$dispatch_review_run" == "true" ]]; then
-    # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+    # shellcheck disable=SC2310 # false-positive: non-zero return triggers fail-closed skip
     dispatch_verify_trigger_check "$repo" "$wr_suite_id" || skip "workflow_dispatch review run $wr_run_id did not pass Verify Trigger"
-    # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+    # shellcheck disable=SC2310 # false-positive: non-zero return triggers fail-closed skip
     dispatch_verify_context_head "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" "$head_sha" "$dispatch_artifacts_json" || skip "workflow_dispatch review run $wr_run_id did not review PR #$pr_number head $head_sha"
   elif [[ "$head_sha" != "$wr_head_sha" ]]; then
     skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
@@ -314,7 +312,6 @@ resolve_latest_pipeline_verdict() {
 
 trusted_checks_run() {
   local conclusion="$1"
-  # shellcheck disable=SC2016
   gh api "repos/$repo/actions/runs/$wr_run_id" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" --arg conclusion "$conclusion" 'select(
       .path == ".github/workflows/pr-require-checks.yml"
@@ -346,7 +343,7 @@ emit_dependabot_result() {
   emit_result pass false
 }
 
-# shellcheck disable=SC2310 # the non-zero return IS the handled case
+# shellcheck disable=SC2310 # false-positive: the non-zero return IS the handled case
 maybe_rerun_ci_status() {
   local target_repo="$1" target_run_id="$2" target_attempt="$3"
   local prc_jobs prc_jobs_rc job_class rerun_rc
@@ -354,7 +351,6 @@ maybe_rerun_ci_status() {
   prc_jobs_rc=0
   prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
   [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
-  # shellcheck disable=SC2016
   job_class="$(jq -r '
     (.total_count // 999) as $total
     | (.jobs // []) as $jobs
@@ -391,7 +387,6 @@ reconcile_ci_status_rerun() {
   prc_runs_rc=$?
   set -e
   [[ "$prc_runs_rc" -eq 0 && -n "$prc_runs" ]] || return 0
-  # shellcheck disable=SC2016
   prc_candidates="$(jq -c --arg sha "$target_sha" --arg repo "$target_repo" --argjson pr "$target_pr" '
     [.workflow_runs // [] | .[] | select(
       .path == ".github/workflows/pr-require-checks.yml"
@@ -412,7 +407,7 @@ reconcile_ci_status_rerun() {
       break
     fi
     rc=0
-    # shellcheck disable=SC2310 # return code distinguishes rerun, ineligible full run, and contract-only skip
+    # shellcheck disable=SC2310 # false-positive: return code distinguishes rerun, ineligible full run, and contract-only skip
     maybe_rerun_ci_status "$target_repo" "$prc_run_id" "$prc_attempt" || rc=$?
     if [[ "$rc" -ne 2 ]]; then
       break
@@ -434,7 +429,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
   resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
   if [[ "$fp_outcome" == "pass" ]]; then
     prc_rc=0
-    # shellcheck disable=SC2310 # return code distinguishes rerun, ineligible full run, and contract-only skip
+    # shellcheck disable=SC2310 # false-positive: return code distinguishes rerun, ineligible full run, and contract-only skip
     maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || prc_rc=$?
     if [[ "$prc_rc" -eq 2 ]]; then
       reconcile_ci_status_rerun "$repo" "$head_sha" "$pr_number"
@@ -537,7 +532,7 @@ elif [[ "$pipeline_outcome" == "fail" ]]; then
   verify_hold="true"
 elif [[ "$pipeline_outcome" == "hold" ]]; then
   if [[ "$auto_merge_armed" == "true" && "$explicit_review_block" != "true" && -n "$base_ref" ]]; then
-    # shellcheck disable=SC2310 # non-zero return means telemetry artifact is unavailable
+    # shellcheck disable=SC2310 # false-positive: non-zero return means telemetry artifact is unavailable
     verdict_telemetry_present "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" ||
       skip "PR #$pr_number has Auto-Merge armed with no active hold label and no readable telemetry artifact in review run ${wr_run_id:-none}"
   fi

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/prototype/skills/*.md plugins/prototype/skills/*/scripts/*
-# shellcheck disable=SC2016
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1

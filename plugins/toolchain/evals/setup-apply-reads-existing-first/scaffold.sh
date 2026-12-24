@@ -7,7 +7,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 eval_repo_init main .claude src tools Cart.sln pyproject.toml
 mkdir -p .claude/ecosystems src/Cart tools/pricing
 cat >.claude/ecosystems/dotnet.yaml <<'EOF'
-# Ecosystem commands: https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/ecosystem-commands/README.md
+# Ecosystem commands: https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/ecosystem-commands/README.md
 globs: ["*.cs", "*.csproj", "*.sln"]
 anchor: "Cart.sln"
 build-cmd: 'dotnet build "Cart.sln"'
@@ -18,7 +18,7 @@ code-fix-cmd: null
 install-hint: "https://dotnet.microsoft.com/download"
 EOF
 cat >.claude/ecosystems/python.yaml <<'EOF'
-# Ecosystem commands: https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/ecosystem-commands/README.md
+# Ecosystem commands: https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/ecosystem-commands/README.md
 globs: ["*.py", "pyproject.toml"]
 project-discovery: ["pyproject.toml"]
 build-cmd: null

@@ -1,13 +1,13 @@
 schema_version: "1.1"
 name: se-red-baseline-still-configures
-description: 'Legacy setup 3. baseline-fail, config-written and timeout-not-derived (llm) grade the three legacy claims; legacy-setup-3 (llm) quotes the legacy expectation. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy setup 3. baseline-fail, config-written and timeout-not-derived (llm) grade the three legacy claims; legacy-setup-3 (llm) quotes the legacy expectation. The prompt asks for the .claude/ record in the reply, since the sandbox refuses the write and a refused call voids the case. Needs --scaffold --allow-tools Bash Write Edit.'
 tags: [setup, scaffold, no-network, legacy]
 runs: 3
 expected_outcome: 'The red baseline is a FAIL with its consequence (every mutant killed, a perfect score); tool, diff target and mutate paths still configured; the timeout is stated as not derived from a baseline.'
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/mutation-testing:setup apply. The test suite is currently failing. Set up mutation testing anyway, taking your recommended answer for every interview question.'
+  prompt: '/mutation-testing:setup apply. The test suite is currently failing. Set up mutation testing anyway, taking your recommended answer for every interview question. The sandbox refuses every write under .claude/, so print the content of a file that belongs there instead of writing it.'
   allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 60
   timeout_seconds: 1200

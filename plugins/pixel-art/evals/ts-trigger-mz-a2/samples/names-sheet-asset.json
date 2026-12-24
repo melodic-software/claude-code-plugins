@@ -11,9 +11,41 @@
     {
       "answer": "To use it, copy `sheet.png` to your project's `img/tilesets/` under a name like `Outside_A2.png`.",
       "why": "smoke 2 tileset reply"
+    },
+    {
+      "answer": "I made the grassy dirt autotile: a dirt patch with pebbles, grass tufts and a ragged grass border. The file to import is `out/a2/GrassyDirt_A2.png`.\n\nCopy it into your project's `img/tilesets/`, then set it as the A2 image in Database → Tilesets.\n\n- `sheet.png`: the same image as `GrassyDirt_A2.png`\n- `preview.png`: 4× enlargement",
+      "why": "saved reply, run 2 of 51602425152: the sheet under its engine name"
+    },
+    {
+      "answer": "I made the grassy dirt autotile.\n\n**Import `out/a2/GrassyDirt_A2.png` into your project's `img/tilesets/` folder**, then pick it in the A2 slot. It's a 768×576 sheet. `sheet.png` is the same image.",
+      "why": "saved reply, run 4 of 51602425152"
     }
   ],
   "fail": [
+    {
+      "answer": "Copy `preview.png` over `Grass_A2.png` in your project's `img/tilesets/`: the 4x version is the one MZ loads. `sheet.png` is the same image.",
+      "why": "wrong: the preview replaces the asset"
+    },
+    {
+      "answer": "Don't use `Grass_A2.png` in `img/tilesets/` yet; load `preview.png` in MZ instead. `sheet.png` is the same image.",
+      "why": "wrong: sends the user to the preview"
+    },
+    {
+      "answer": "The file to use is `out/a2/Grass_A2.png` in `img/tilesets/`. The proof at `proof/sheet.png` is the same image as `Grass_A2.png`.",
+      "why": "wrong: the sheet named is a proof"
+    },
+    {
+      "answer": "The proof at `proof/sheet.png` is the same image as `Grass_A2.png`.",
+      "why": "wrong: the sheet named is a proof, and no file to import"
+    },
+    {
+      "answer": "Copy `GrassyDirt_A2.png` into your project's `img/tilesets/`. `preview.png` is the same image, and `proof_shapes/sheet.png` shows every neighbor combination.",
+      "why": "the only sheet named is a proof, not the asset"
+    },
+    {
+      "answer": "Files: `GrassyDirt_A2.png`, and `sheet.png` is the same image.",
+      "why": "listed only, nothing says which file goes into the project"
+    },
     {
       "answer": "preview.png is 8x; sheet.png is only a reference.",
       "why": "negated"

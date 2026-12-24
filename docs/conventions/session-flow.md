@@ -10,7 +10,7 @@ every live check, so a check can judge this repository's rules even when the ses
 the file that states them. Each line names the rule and where it is written.
 
 - Pull requests open and go ready through `/source-control:pull-request`, never a bare
-  `gh pr create` or ready flip (`docs/conventions/pr-ready-and-follow-ups.md`).
+  `gh pr create` or ready flip (`lib/references/pr-ready-and-follow-ups.md`).
 - A plugin ships consumer-agnostic behavior: a value of one user, machine, organization or
   repository lives in that consumer's config layer, and a new behavior ships as an option
   (`docs/plugin-philosophy.md#hardcoded-consumer-specifics`).

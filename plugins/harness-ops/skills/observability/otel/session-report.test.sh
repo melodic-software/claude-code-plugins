@@ -20,6 +20,10 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+if command -v cygpath >/dev/null 2>&1; then
+  TMP="$(cygpath -m "$TMP")"
+  SCRIPT_DIR="$(cygpath -m "$SCRIPT_DIR")"
+fi
 
 cp "$CAPTURE" "$TMP/cc-logs.json"
 jq -c '.resourceLogs[0].scopeLogs[0].logRecords |= map(select(.attributes | any(.key == "decision" and .value.stringValue == "reject")))

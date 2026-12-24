@@ -5,6 +5,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 
 SCRIPT="${FLEET_DOC_GRAMMAR_SCRIPT:-plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh}"
 SKILL="${FLEET_DOC_GRAMMAR_SKILL:-plugins/repo-fleet-hygiene/skills/audit/SKILL.md}"
+if [[ -z "${FLEET_DOC_GRAMMAR_SCRIPT:-}" && -f scripts/ensure-assembled-plugins.sh ]] &&
+  bash scripts/ensure-assembled-plugins.sh --should-use 2>/dev/null; then
+  SCRIPT="$(bash scripts/ensure-assembled-plugins.sh --resolve "$SCRIPT")" || exit 2
+fi
 
 case "${1:-}" in
   --check) ;;
@@ -112,9 +116,8 @@ probe_no_scope_and_collect_tokens() {
   while IFS= read -r line; do
     case "$line" in
       '  <dir>'* | '  --'[a-z]*)
-        # shellcheck disable=SC2086 # intentional word-split of the indented form line
-        set -- $line
-        printf '%s\n' "$1" >>"$tokens_file"
+        read -r token _ <<<"$line"
+        printf '%s\n' "$token" >>"$tokens_file"
         ;;
       *) ;;
     esac

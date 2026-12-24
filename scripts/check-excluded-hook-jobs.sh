@@ -122,7 +122,6 @@ for cfg in "${plugin_configs[@]}"; do
     [[ -n "${listed[$key]:-}" ]] || key=$group
     [[ -n "$key" && -n "${listed[$key]:-}" ]] || continue
     listed_found[$key]=1
-    # shellcheck disable=SC2016 # matches the shim's literal text
     target="$(sed -n 's#^exec sh "${src%/\*}/../remote-entry.sh" pre-commit [^ ]* "${src%/\*}/../../\(plugins/[^"]*\)".*#\1#p' "$ROOT/.lefthook/pre-commit/$script" 2>/dev/null)"
     [[ -n "$target" ]] || {
       echo "EXCLUDED HOOK JOBS: ${cfg#"$ROOT"/} gives $name the script $script, but .lefthook/pre-commit/$script is missing or runs no plugin script. Fix: add that shim, as the other files in .lefthook/pre-commit/ do, or correct the script name. Not a fix: taking $name off $plugin_list." >&2
@@ -222,6 +221,8 @@ for line in "${jobs[@]}"; do
   if [[ "$kind" == plugin ]]; then
     if [[ "$hook_change" == false ]]; then
       skip_job "$name" "the change touches no plugin hook code"
+    elif [[ -f "$ROOT/.lefthook/remote-entry.sh" && -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+      run_job "$name" "$target" sh "$wt/.lefthook/remote-entry.sh" pre-commit "$name" "$wt/$target"
     else
       run_job "$name" "$target" sh "$wt/$target"
     fi

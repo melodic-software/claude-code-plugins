@@ -180,7 +180,6 @@ check "promotion: with no advisory record reverted, no line is listed as origin-
   has_line "blocking, its advisory origin reverted, counted as a new blocking check: 0"
 
 new_repo
-# shellcheck disable=SC2016 # the backticks are literal Markdown code spans
 commit 2026-05-01 'feat: issue form (#300)
 
 - [ ] The PR body carries `Codifies: #9 rung=architecture-test blocking`.
@@ -192,19 +191,15 @@ check "placement: nothing is counted" has_line '| window | 0 | 0 | 0 | 0 |'
 DETAIL="out: $OUT"
 check "placement: the three record lines are listed as not counted, the bare mention is not" has_line "not counted: 3"
 DETAIL="out: $OUT"
-# shellcheck disable=SC2016 # literal code spans
 check "placement: the task-list item form" \
   grep -qF 'a list item quoting it in a code span, not a line of its own at column 0: "- [ ] The PR body carries `Codifies: #9' <<<"$OUT"
 DETAIL="out: $OUT"
-# shellcheck disable=SC2016 # literal code spans
 check "placement: a record inside a code span" \
   grep -qF 'a code span, not a line of its own at column 0: "`Codifies: #9 rung=architecture-test blocking`"' <<<"$OUT"
 DETAIL="out: $OUT"
-# shellcheck disable=SC2016 # literal code spans
 check "placement: a record inside prose" \
   grep -qF 'a line of other text, not a line of its own at column 0: "Adds the record Codifies: #9' <<<"$OUT"
 DETAIL="out: $OUT"
-# shellcheck disable=SC2016 # literal code spans
 check "placement: a bare mention inside prose is not listed" test "$(grep -c 'Adds a `Codifies:` line' <<<"$OUT")" -eq 0
 
 new_repo
@@ -245,7 +240,6 @@ DETAIL="out: $OUT"
 check "malformed at column 0: the later record is counted in June" has_line '| 2026-06 | 1 | 0 | 1 | 0 | 1 |'
 
 new_repo
-# shellcheck disable=SC2016 # the backticks are literal Markdown code spans
 commit 2026-04-01 'docs: explain the record line (#16)
 
 The record is `Codifies: <#n | session> rung=<id> <kind>`.

@@ -1,18 +1,10 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-tidying/skills/*.md plugins/code-tidying/skills/*/scripts/*
-# Single-quoted ${…} are literals searched for verbatim in skill frontmatter.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 SKILLS=(tidy audit-dead-code remove-comments tidy-diff)
-
-expected_granted() {
-  case "$1" in
-    *) echo "" ;;
-  esac
-}
 
 fails=0
 pass() { echo "PASS: $1"; }
@@ -79,20 +71,7 @@ for skill in "${SKILLS[@]}"; do
     fi
   done
 
-  expected="$(expected_granted "$skill")"
-  if [[ -n "$expected" ]]; then
-    actual="$(printf '%s\n' "${granted[@]}" | sort -u | tr '\n' ' ')"
-    actual="${actual% }"
-    if [[ "$actual" == "$expected" ]]; then
-      pass "$skill: granted set matches the allowlist exactly"
-    else
-      fail "$skill: granted set drifted from the allowlist
-    expected: $expected
-    actual:   $actual"
-    fi
-  else
-    note "$skill: names no allowlist, so the granted-set comparison did not run"
-  fi
+  note "$skill: names no allowlist, so the granted-set comparison did not run"
 done
 
 if [[ $fails -ne 0 ]]; then

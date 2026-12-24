@@ -20,7 +20,11 @@ command -v git >/dev/null 2>&1 || skip_suite "git not available"
 owner_text="$(<"$PLUGIN_ROOT/$OWNER_REL")"
 
 grep_sites() {
-  git -C "$PLUGIN_ROOT" grep -lIF "$1" -- \
+  local git_dir="$PLUGIN_ROOT"
+  if [[ "$git_dir" == */.dist/test-root/plugins/* ]]; then
+    git_dir="${git_dir%%/.dist/test-root/plugins/*}/plugins/${git_dir##*/.dist/test-root/plugins/}"
+  fi
+  git -C "$git_dir" grep -lIF "$1" -- \
     ":(exclude)CHANGELOG.md" ":(exclude)$SELF_REL" 2>/dev/null || true
 }
 

@@ -81,6 +81,8 @@ _ac_query() {
         ;;
       4) return 1 ;;
       2 | 5) return 2 ;;
+      6) return 4 ;;
+      7) return 5 ;;
       *) ;;
     esac
   done
@@ -93,6 +95,14 @@ automation_conventions_get() {
 
 automation_conventions_list() {
   _ac_query list "$@"
+}
+
+automation_conventions_get_line() {
+  _ac_query line "$@"
+}
+
+automation_conventions_list_lines() {
+  _ac_query lines "$@"
 }
 
 automation_conventions_unread_reason() {

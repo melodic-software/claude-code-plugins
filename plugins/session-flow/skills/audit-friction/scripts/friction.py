@@ -47,11 +47,11 @@ from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
-import census  # type: ignore[import-not-found]
-import collect  # type: ignore[import-not-found]
-import publish  # type: ignore[import-not-found]
-import transcript_run  # type: ignore[import-not-found]
-import transcript_sources  # type: ignore[import-not-found]
+import census  # type: ignore[import-not-found]  # false-positive: the path is set above
+import collect  # type: ignore[import-not-found]  # false-positive: the path is set above
+import publish  # type: ignore[import-not-found]  # false-positive: the path is set above
+import transcript_run  # type: ignore[import-not-found]  # false-positive: the path is set above
+import transcript_sources  # type: ignore[import-not-found]  # false-positive: the path is set above
 
 MINE_SCHEMA = "audit-friction.mine/v1"
 CAUSE_SCHEMA = "audit-friction.cause/v1"

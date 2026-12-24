@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=spelling
 RT_IDS=spelling
 SP_PYPROJECT='^[[:space:]]*\[tool\.typos(\]|[.])'
@@ -20,7 +20,7 @@ fi
 SP_CONFIG="$SP_BUNDLED" SP_BASE_NOTE=""
 export SP_CONFIG
 
-# shellcheck disable=SC2154 # RT_STANDARDS_FILE is set by resolve-tool.sh's rt_standards_file
+# shellcheck disable=SC2154 # false-positive: RT_STANDARDS_FILE is set by resolve-tool.sh's rt_standards_file
 sp__base() {
   if rt_standards_file "$1" _typos.toml; then
     SP_CONFIG="$RT_STANDARDS_FILE" SP_BASE_NOTE=" over the standards config"
@@ -135,7 +135,6 @@ rt_adapter() {
   fi
   RT_ADAPTER=typos RT_TOOL=typos RT_BIN=typos RT_DIR="$3" RT_INSTALL="$SP_INSTALL"
   RT_CONFIGS="${SP_CONFIG_NAMES[*]}"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, SP_CONFIG and the files
   RT_SCRIPT='"$RT_BIN" ${SP_CONFIG:+-c "$SP_CONFIG"} '"${SP_FLAGS[*]}"' -- "$@"'
 }
 
@@ -166,7 +165,7 @@ rt_adapter_in_repo() {
   fi
 }
 
-# shellcheck disable=SC2154 # CHECKS_TMP is set by check-lib.sh's checks_init
+# shellcheck disable=SC2154 # false-positive: CHECKS_TMP is set by check-lib.sh's checks_init
 sp_mirror() {
   local f="$1" root="$CHECKS_TMP/mirror" rel="." rest="$1" name
   rm -rf "${root:?}"

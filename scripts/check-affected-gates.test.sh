@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/workflows/_pr-run-checks.yml .github/workflows/actions.lock .github/scripts/lib/run-checks-gates.mjs automation.json
-# The fixture gate rows hold literal `${{ steps.<id>.outcome }}` text, never shell expansions.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -43,7 +41,7 @@ workflow_gates() {
       inrun && /^    with:[ \t]*$/ { inwith = 1; next }
       inrun && /^    [A-Za-z0-9_-]+:/ { inwith = 0; next }
       inwith && /^      [a-z0-9-]+: true[ \t]*$/ {
-        k = $1; sub(/:$/, "", k)
+        k = $1; sub(/:$/, "", k); sub(/^run-/, "", k)
         if (k == "check-jsonschema") { has_js = 1 } else { print k }
       }
       inwith && /^      check-jsonschema-builtin-schema: vendor\.dependabot[ \t]*$/ { has_dep = 1 }

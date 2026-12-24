@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq or awk program argument, never a shell expansion.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,6 +10,7 @@ die() {
   printf 'apply-rename: %s\n' "$1" >&2
   exit "${2:-2}"
 }
+[[ -r "$SCRIPT_DIR/replace-on-line.awk" ]] || die "cannot read $SCRIPT_DIR/replace-on-line.awk; reinstall the docs-naming plugin"
 
 blocked() {
   printf 'apply-rename: blocked: %s\n' "$1" >&2
@@ -342,50 +341,7 @@ while IFS="$(printf '\t')" read -r file lineno form; do
   if ! AR_LN="$lineno" AR_FROM="$from" AR_TO="$to" AR_ANCHORED="$anchored" \
     AR_PREFIX_RE="$prefix_re" AR_SUFFIX_RE="$suffix_re" \
     AR_EXCLUDE_PREFIX_RE="$exclude_prefix_re" \
-    awk '
-    function namechar(c) { return (c ~ /[A-Za-z0-9_-]/) }
-    BEGIN {
-      ln = ENVIRON["AR_LN"] + 0
-      from = ENVIRON["AR_FROM"]
-      to = ENVIRON["AR_TO"]
-      anchored = ENVIRON["AR_ANCHORED"] + 0
-      prefix_re = ENVIRON["AR_PREFIX_RE"]
-      suffix_re = ENVIRON["AR_SUFFIX_RE"]
-      exclude_prefix_re = ENVIRON["AR_EXCLUDE_PREFIX_RE"]
-    }
-    NR == ln {
-      n = 0
-      out = ""
-      rest = $0
-      # `seen` is the ORIGINAL text left of the cursor. `out` cannot stand in
-      # for it: it already carries replacements, and a context test has to ask
-      # about the line as the sweep read it.
-      seen = ""
-      while ((p = index(rest, from)) > 0) {
-        before = (p > 1 ? substr(rest, p - 1, 1) : (length(seen) > 0 ? substr(seen, length(seen), 1) : ""))
-        after = substr(rest, p + length(from), 1)
-        ok = 1
-        if (prefix_re != "" && (seen substr(rest, 1, p - 1)) !~ prefix_re) { ok = 0 }
-        if (suffix_re != "" && substr(rest, p + length(from)) !~ suffix_re) { ok = 0 }
-        if (exclude_prefix_re != "" && (seen substr(rest, 1, p - 1)) ~ exclude_prefix_re) { ok = 0 }
-        if (anchored == 1) {
-          if (before != "" && namechar(before)) { ok = 0 }
-          if (after != "" && namechar(after)) { ok = 0 }
-        }
-        if (ok == 1) {
-          out = out substr(rest, 1, p - 1) to
-          n++
-        } else {
-          out = out substr(rest, 1, p - 1) from
-        }
-        seen = seen substr(rest, 1, p + length(from) - 1)
-        rest = substr(rest, p + length(from))
-      }
-      $0 = out rest
-      if (n == 0) { print "ZERO" > "/dev/stderr" }
-    }
-    { print }
-  ' "$ROOT/$file" >"$tmp" 2>"$awkerr"; then
+    awk -f "$SCRIPT_DIR/replace-on-line.awk" -- "$ROOT/$file" >"$tmp" 2>"$awkerr"; then
     msg="$(tr '\n' ' ' <"$awkerr")"
     blocked "cannot rewrite $file:$lineno${msg:+: $msg}"
   fi

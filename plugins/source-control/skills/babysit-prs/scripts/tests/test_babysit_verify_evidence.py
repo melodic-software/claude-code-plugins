@@ -4,7 +4,7 @@
 """The pr-merge lane's reader of verifier verdicts (`babysit_verify_evidence`).
 
 Expected values come from issue #7702 (Scope, Done when) and the verdict rules
-in docs/conventions/pr-pipeline/README.md ("Verifier verdict"): an artifact
+in lib/references/pr-pipeline.md ("Verifier verdict"): an artifact
 named `pr-verify-<pr>-<sha>-<verdict>` counts only through a run of
 `.github/workflows/pr-verify.yml` on main of this repository; a FAIL counts
 whatever the run's conclusion and under any pull request number, a PASS only
@@ -4508,7 +4508,7 @@ class ACarriedHeadServesOnlyAFail(unittest.TestCase):
 CARRY = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/pr-merge/carry-run-cache.mjs"
-)
+).resolve()
 NODE_ENV = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ}
 
 
@@ -7570,7 +7570,7 @@ class AnUntiedFailIsTiedByItsNamedHeadRef(unittest.TestCase):
 HEAD_REF_MAP = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/pr-merge/head-ref-map.mjs"
-)
+).resolve()
 ZIP_KIND = "override GET repos/{}/{}/actions/artifacts/{}/zip"
 
 
@@ -8291,7 +8291,7 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
 class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
     """`evidence --lane-link` (invoked manually; no automated workflow calls
     it): the issue link taken from a pull request by the rule in
-    docs/conventions/pr-pipeline/README.md ("Eligibility"): one closing issue
+    lib/references/pr-pipeline.md ("Eligibility"): one closing issue
     here, or, with none, the one issue plain `Refs: #<n>` lines name; two
     issues refuse `refs-issues:2`, a pull request or a number naming nothing
     `refs-not-an-issue`, and a failed read refuses. A refused link reads no

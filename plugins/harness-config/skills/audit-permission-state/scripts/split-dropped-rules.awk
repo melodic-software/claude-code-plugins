@@ -2,7 +2,7 @@ function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function is_rule(s,   open, i, c, depth) {
   if (s !~ /^[A-Za-z_][A-Za-z0-9_]*(\(|$)/) return 0
   open = index(s, "(")
-  if (open == 0) return s ~ /^[A-Za-z_][A-Za-z0-9_]*$/
+  if (open == 0) return 1
   depth = 0
   for (i = open; i <= length(s); i++) {
     c = substr(s, i, 1)

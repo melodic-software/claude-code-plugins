@@ -2,8 +2,6 @@
 # test-scope: plugins/toolchain/skills/check/SKILL.md
 # test-scope: plugins/toolchain/skills/check/context/gates.md
 # test-scope: plugins/toolchain/skills/lint/SKILL.md
-# The needles quote markdown backticks literally.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

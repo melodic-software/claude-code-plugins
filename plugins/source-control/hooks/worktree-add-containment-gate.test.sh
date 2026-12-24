@@ -103,13 +103,19 @@ assert_block "env -C <repo> wrapper chdir composes into the base" "$UNRELATED" \
 assert_block "a later && segment is still judged" "$REPO" \
   "git status && git worktree add wt-seg"
 
-# shellcheck disable=SC2016  # unexpanded expansions ARE the fixture
+assert_allow "a zsh glob before an external target passes" "$REPO" \
+  "ls *(N); git worktree add $EXT/wt-zsh"
+assert_block "a zsh glob before a target inside the repo still blocks" "$REPO" \
+  "ls *(N); git worktree add $REPO/wt-zsh"
+assert_block "a worktree add inside a zsh expansion still blocks" "$REPO" \
+  "echo \${(f)\$(git worktree add $REPO/wt-zsh)}"
+assert_block "a zsh-only word as the target is refused" "$REPO" \
+  'git worktree add ${=WT}'
+
 assert_allow "a \$VAR target is dynamic — allow" "$REPO" \
   'git worktree add $WT_DIR/wt'
-# shellcheck disable=SC2016
 assert_allow "a command-substitution target is dynamic — allow" "$REPO" \
   'git worktree add $(mktemp -d)/wt'
-# shellcheck disable=SC2016
 assert_allow "a dynamic -C value poisons the base — allow" "$REPO" \
   'git -C $SOMEWHERE worktree add wt'
 assert_allow "a segment after cd is unjudgeable — allow" "$REPO" \
@@ -176,7 +182,6 @@ assert_not_contains "an empty last worktreeroot value is not the preceding path"
 assert_contains "an empty last worktreeroot value falls through to the plugin option" \
   "$ERR" "$TEST_TMPDIR/option-root"
 
-# shellcheck disable=SC2016
 run "$REPO" "git worktree add $REPO/wt-token" \
   CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT='${user_config.worktree_root}'
 assert_exit "an unexpanded option placeholder still blocks" 2 "$RC"

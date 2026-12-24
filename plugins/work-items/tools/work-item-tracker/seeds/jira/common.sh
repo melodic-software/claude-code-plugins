@@ -15,16 +15,16 @@ wit_jira_require_seam_lib() {
 }
 
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/id.sh"
-# shellcheck source=../../lib/id.sh disable=SC1091
+# shellcheck source=../../lib/id.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/id.sh"
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/json.sh"
-# shellcheck source=../../lib/json.sh disable=SC1091
+# shellcheck source=../../lib/json.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/json.sh"
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/verb-cli.sh"
-# shellcheck source=../../lib/verb-cli.sh disable=SC1091
+# shellcheck source=../../lib/verb-cli.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/verb-cli.sh"
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/binding.sh"
-# shellcheck source=../../lib/binding.sh disable=SC1091
+# shellcheck source=../../lib/binding.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/binding.sh"
 
 readonly EX_INTERNAL=1

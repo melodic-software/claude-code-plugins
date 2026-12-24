@@ -4,6 +4,11 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF_DIR/.." && pwd)"
+if [[ -f "$SELF_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SELF_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$SELF_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  ROOT="$ROOT/$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --print-root)"
+fi
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
@@ -31,7 +36,6 @@ else
   bad "a plugin still carries its own probe row; declare session_probe in its prerequisites.json instead" "${probes[*]}"
 fi
 
-# shellcheck disable=SC2016 # the row's ${...} placeholders are literal hooks.json text
 want='sh "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.sh" node-notice /harness-ops:prerequisites; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.ps1" node-notice /harness-ops:prerequisites'
 row="$(jq -r --arg want "$want" --arg m "$MATCHER" '[.hooks.SessionStart[] | select(.matcher == $m) | .hooks[] | select(.command == $want)] | length' "$HOOKS")"
 if [[ "$row" == 1 ]]; then
@@ -42,10 +46,8 @@ fi
 skip_row() {
   local a argv=""
   for a in "$@"; do argv+=" \"$a\""; done
-  # shellcheck disable=SC2016 # literal hooks.json text
   printf 'sh "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.sh"%s; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.ps1"%s' "$argv" "$argv"
 }
-# shellcheck disable=SC2016 # literal hooks.json text
 want="$(skip_row '${CLAUDE_PLUGIN_ROOT}/hooks/prerequisites-fleet.mjs')"
 fleet="$(jq -r --arg want "$want" --arg m "$MATCHER" '[.hooks.SessionStart[] | select(.matcher == $m) | .hooks[] | select(.command == $want and (has("args") | not))] | length' "$HOOKS")"
 if [[ "$fleet" == 1 ]]; then
@@ -66,7 +68,6 @@ for hooks in "$ROOT"/plugins/*/hooks/hooks.json; do
     first="${cmd#sh \"\$\{CLAUDE_PLUGIN_ROOT\}/lib/node-or-skip.sh\"}"
     first="${first%%; \$\{PPID:+exit\};*}"
     args=()
-    # shellcheck disable=SC2016 # the quoted arguments are literal hooks.json text
     while IFS= read -r a; do args+=("$a"); done < <(grep -o '"[^"]*"' <<<"$first" | sed 's/^"//; s/"$//')
     if ((${#args[@]} == 0)) || [[ "$cmd" != "$(skip_row "${args[@]}")" ]]; then
       skip_bad+=("$plugin")

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json
 set -uo pipefail
 
@@ -127,6 +126,88 @@ run_case "brace group with single git commit" '{ git commit -m ok; }' 0
 run_case "PowerShell pure env assignment semicolon git commit" '$env:GIT_EDITOR="true"; git commit --amend --no-edit' 0 PowerShell
 run_case "PowerShell pure spaced assignment semicolon git push" '$env:FOO = "bar"; git push' 0 PowerShell
 run_case "PowerShell && chain with call-operator & git push" 'dotnet test && & git push' 0 PowerShell
+
+run_case "echo semicolon git push" 'echo start; git push' 0
+run_case "git status semicolon git commit" 'git status; git commit -m x' 0
+run_case "literal assignment semicolon git commit" 'W=/tmp/a; git commit -m x' 0
+run_case "ls semicolon gh pr ready" 'ls; gh pr ready 5 -R o/r' 0
+run_case "several harmless commands before git push" 'W=/tmp/a; echo "$W"; pwd; git push' 0
+run_case "harmless commands joined by &&" 'true && : && echo ok; git push' 0
+run_case "harmless commands on separate lines" $'echo a\nls -la;\ngit push' 0
+run_case "harmless command before git add && git commit" 'echo start; git add -A && git commit -m x' 0
+run_case "harmless command before git commit with heredoc" $'echo start; git commit -F - <<EOF\nmsg\nEOF' 0
+run_case "harmless command inside a subshell" '(echo start; git push)' 0
+run_case "echo to stderr" 'echo start >&2; git push' 0
+run_case "quoted > is not a redirection" 'echo "a > b"; git push' 0
+run_case "printf without -v" 'printf "%s\n" "$x"; git push' 0
+run_case "date with a format" 'date -u +%H:%M; git push' 0
+run_case "date -d value" 'date -d yesterday +%F; git push' 0 # portability-ok: command text the hook judges, never run
+run_case "cat, head, tail and wc" 'cat a; head -5 a; tail -5 a; wc -l a; git push' 0
+run_case "git -C status, git log and git show" 'git -C /r status; git log --oneline -3; git show HEAD; git push' 0
+run_case "gh pr view" 'gh pr view 5 --json state --jq ".state"; gh pr merge 5' 0
+
+run_case "build before git push" 'make build; git push' 2
+run_case "cd before git commit" 'cd ../other; git commit -m x' 2
+run_case "failing command after a harmless one" 'echo ok; npm test; git push' 2
+run_case "failing command before a harmless one" 'npm test; echo ok; git push' 2
+run_case "failing command on an earlier line" $'npm test\necho ok; git push' 2
+run_case "failing command && joined to a harmless one" 'echo ok && npm test; git push' 2
+run_case "carry through git add after a failing command" 'npm test; echo ok; git add -A && git commit -m x' 2
+run_case "echo redirected to a file" 'echo x > f; git commit -am x' 2
+run_case "echo redirected with &>" 'echo x &> f; git commit -am x' 2
+run_case "echo redirected with >&file" 'echo x >&2f; git commit -am x' 2
+run_case "echo with a variable descriptor" 'echo x {GIT_DIR}>&2; git push' 2
+run_case "cat with a heredoc" $'cat <<EOF; git push\n$(npm test)\nEOF' 2
+run_case "cat with a process substitution" 'cat <(npm test); git push' 2
+run_case "assignment from a command substitution" 'x=$(npm test); git push' 2
+run_case "assignment from a quoted command substitution" 'x="$(npm test)"; git push' 2
+run_case "echo of a quoted command substitution" 'echo "$(npm test)"; git push' 2
+run_case "echo of an escaped dollar and a substitution" 'echo "\$$(npm test)"; git push' 2
+run_case "echo of a backtick substitution" 'echo `npm test`; git push' 2
+run_case "expansion that assigns" ': "${GIT_DIR:=/tmp/x}"; git push' 2
+run_case "arithmetic expansion that assigns" 'echo $((GIT_X=1)); git push' 2
+run_case "arithmetic command after a harmless one" 'echo a; ((GIT_X=1)); git push' 2
+run_case "pipe into tail" 'npm test | tail -5; git push' 2
+run_case "pipe between harmless commands" 'echo a | cat; git push' 2
+run_case "pipe out of a subshell" '(echo a) | cat; git push' 2
+run_case "git diff --exit-code as a check" 'git diff --exit-code; git push' 2
+run_case "git diff --quiet as a check" 'git diff --quiet; git push' 2
+run_case "grep as a check" 'grep -q ok log; git push' 2
+run_case "gh pr checks as a check" 'gh pr checks 5; gh pr merge 5' 2
+for name in PATH HOME IFS ENV BASH_ENV GIT_DIR GH_REPO GITHUB_TOKEN SSH_AUTH_SOCK LD_PRELOAD XDG_CONFIG_HOME DYLD_LIBRARY_PATH; do
+  run_case "assignment of $name" "$name=/tmp/x; git push" 2
+done
+run_case "assignment of GIT_DIR before git commit" 'GIT_DIR=/tmp/x; git commit -m x' 2
+run_case "reserved name beside a harmless one" 'W=1 GIT_DIR=/tmp/x; git push' 2
+run_case "assignment prefix on a command" 'W=1 npm test; git push' 2
+run_case "printf with an escaped percent" 'printf "%d%%\n" 5; git push' 0
+run_case "printf %n after an escaped percent" 'printf "%%%n" GIT_DIR; git push' 2
+run_case "printf -v" 'printf -v GIT_DIR x; git push' 2
+run_case "printf -v after a redirection" 'printf >&2 -v GIT_DIR x; git push' 2
+run_case "printf %n assigns a variable" 'printf "abc%n" GIT_DIR; git push' 2
+run_case "printf with a format from a variable" 'printf $x GIT_DIR y; git push' 2
+run_case "date -s" 'date -s tomorrow; git push' 2
+run_case "date with -s in a cluster" 'date -us tomorrow; git push' 2
+run_case "date --set" 'date --set=tomorrow; git push' 2
+run_case "date with a clock operand" 'date 010100002026; git push' 2
+run_case "git -c before status" 'git -c core.fsmonitor=./x status; git push' 2
+run_case "git --git-dir before status" 'git --git-dir=/x status; git push' 2
+run_case "test before git commit" 'npm test; git commit -m x' 2
+run_case "git add -A before git commit" 'git add -A; git commit -m x' 2
+run_case "git show --check as a check" 'git show --check; git push' 2
+run_case "git log --check as a check" 'git log -1 --check; git push' 2
+run_case "git show --check abbreviated" 'git show --che; git push' 2
+run_case "git show --exit-code as a check" 'git show --exit-code; git push' 2
+run_case "git log --quiet as a check" 'git log -p --quiet; git push' 2
+run_case "git status with a format" 'git status --short; git push' 0
+run_case "git log --output" 'git log --output=f; git commit -am x' 2
+run_case "git log --output abbreviated" 'git log --outp=f; git commit -am x' 2
+run_case "git log with an option from a variable" 'git log $x; git commit -am x' 2
+run_case "git log with an option from a brace expansion" 'git log {--output=f,-1}; git commit -am x' 2
+run_case "path-qualified command name" './echo ok; git push' 2
+run_case "function that shadows echo" 'echo() { npm test; }; echo; git push' 2
+run_case "harmless command inside bash -c after a failing one" "npm test; bash -c 'echo ok; git push'" 2
+run_case "PowerShell harmless command keeps its verdict" 'echo start; git push' 2 PowerShell
 
 ps_err=$(bash "$HOOK" <<<"$(pwsh_command_json 'dotnet test; git push')" 2>&1 || true)
 assert_contains "PowerShell refusal includes PS 5.1 fallback hint" "$ps_err" 'if ($?)'

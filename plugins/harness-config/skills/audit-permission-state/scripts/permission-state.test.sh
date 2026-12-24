@@ -128,6 +128,16 @@ for entry in '"x"' '[1]' '7'; do
   assert_not_contains "a $entry guard entry yields no override record" "$OUT_GUARD_SHAPE" "modsOverrideDenyRules"
 done
 
+printf '%s\n' '{"defaultMode":"plan","permissions":{"disableAutoMode":"disable"},"pluginConfigs":{"cc-plugin-sec-default@builtin":{"options":{"allowModsToOverrideDenyRules":false}}}}' >"$SHAPE/pol/managed-settings.json"
+OUT_NESTED=$(run_tree "$SHAPE")
+assert_contains "a top-level defaultMode is read when permissions has none" "$OUT_NESTED" 'conf managed file defaultMode "plan"'
+assert_contains "the nested disableAutoMode keeps its path in the record" "$OUT_NESTED" 'conf managed file permissions.disableAutoMode "disable"'
+assert_contains "a false guard override is still a record" "$OUT_NESTED" "conf managed file modsOverrideDenyRules false"
+printf '%s\n' '{"defaultMode":"plan","permissions":{"defaultMode":null}}' >"$SHAPE/pol/managed-settings.json"
+OUT_NESTED=$(run_tree "$SHAPE")
+assert_contains "a null permissions.defaultMode still wins over the top-level key" "$OUT_NESTED" "conf managed file defaultMode null"
+assert_not_contains "and the top-level key is not reported too" "$OUT_NESTED" 'defaultMode "plan"'
+
 MIXED="$TEST_TMPDIR/mixed"
 mkdir -p "$MIXED/proj/.claude" "$MIXED/home/.claude" "$MIXED/pol" "$MIXED/sd"
 jq -n '{permissions:{deny:["Read(./.env)","Bash(a\nb)"],ask:["",7,"Bash(late)"],allow:["Bash(ls  -l)",["x"],"Bash(pwd)"]}}' >"$MIXED/proj/.claude/settings.json"

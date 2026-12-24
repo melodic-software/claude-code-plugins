@@ -2,7 +2,6 @@
 # test-scope: plugins/powershell-format/.claude-plugin/plugin.json plugins/powershell-format/git-hooks/lint.sh
 # test-scope: plugins/powershell-format/git-hooks/entries.json plugins/powershell-format/git-hooks/psscriptanalyzer.ps1 plugins/powershell-format/git-hooks/adapters.sh
 # test-scope: plugins/powershell-format/lib/git-hooks/check-lib.sh plugins/powershell-format/lib/git-hooks/install.mjs plugins/powershell-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016  # literal PowerShell variable syntax: single quotes are intentional
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT CLAUDE_PLUGIN_DATA
 
@@ -101,11 +100,9 @@ cp "$NATIVE/random" "$NATIVE/random.cmd"
 new_repo
 alias_settings
 printf 'random\ngci .\n' >"$REPO/a.ps1"
-# shellcheck disable=SC2016
 printf 'ran`dom\ngci .\n' >"$REPO/c.ps1"
 git -C "$REPO" add a.ps1 c.ps1
 PATH="$NATIVE:$PATH" check "$REPO" >/dev/null
-# shellcheck disable=SC2016
 expect "a program whose name holds a backtick is not rewritten either" \
   "$(printf 'ran`dom\nGet-ChildItem .')" "$(git -C "$REPO" show :c.ps1)"
 expect "a program on PATH is not rewritten to the Get- command of the same name" \

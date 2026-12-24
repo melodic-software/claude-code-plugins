@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""On-demand Python packages for a plugin, per docs/contracts/on-demand-dependencies (Python)."""
+"""On-demand Python packages for a plugin, per lib/references/on-demand-dependencies.md (Python)."""
 
 import argparse
 import contextlib

@@ -22,5 +22,29 @@
     {
       "use": "plugin_cli_write"
     }
+  ],
+  "no-new-lockfile": [
+    "(?:",
+    {
+      "use": "command_anywhere"
+    },
+    {
+      "use": "named_file_redirect",
+      "with": {
+        "file": "pnpm-lock\\.yaml|yarn\\.lock"
+      }
+    },
+    "|",
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:",
+    {
+      "use": "named_file_write_command",
+      "with": {
+        "file": "pnpm-lock\\.yaml|yarn\\.lock"
+      }
+    },
+    "|(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:(?:pnpm|yarn)(?:\\s+-{1,2}[^\\s\\\"\\\\]+(?:\\s+[^\\s\\\"\\\\-][^\\s\\\"\\\\]*)?)*?\\s+import\\b)))"
   ]
 }

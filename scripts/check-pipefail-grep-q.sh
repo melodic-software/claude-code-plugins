@@ -28,7 +28,7 @@ if (($# == 0)); then
   if [[ -e "$BASELINE" ]]; then
     # shellcheck source=lib/read-list.sh
     . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
-    # shellcheck disable=SC2310  # the non-zero return IS the handled case
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
     read_list::into baseline "$BASELINE" --comments inline || exit 2
   fi
 else
@@ -86,7 +86,7 @@ if ((${#baseline[@]} > 0)); then
     fi
   done <<<"$findings"
   findings="${kept%$'\n'}"
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   read_list::report_stale baseline "$BASELINE" "has no piped early-exit grep left, or is gone; delete its line" || stale=1
 fi
 

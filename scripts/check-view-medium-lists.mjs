@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const REGISTRY = "lib/view-registry.mjs";
 const EXEMPTIONS = "scripts/view-medium-list-exemptions.txt";
+const BUNDLES = "scripts/plugin-bundles.txt";
 const SHARED = "scripts/shared-copies.txt";
 const SHARED_SOURCE = "lib/rendered-view.md";
 const SKIP_FILES = new Set(["CHANGELOG.md", "README.md"]);
@@ -71,15 +72,23 @@ const listRows = (file) =>
         .filter((l) => l && !l.startsWith("#"))
     : [];
 
-export function collect(root) {
-  const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
-  if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
-  const skip = new Set(
-    listRows(path.join(root, SHARED))
+function loadSkipSet(root) {
+  const manifestRows = [BUNDLES, SHARED]
+    .map((rel) => path.join(root, rel))
+    .filter((full) => existsSync(full))
+    .flatMap((full) => listRows(full));
+  return new Set(
+    manifestRows
       .map((l) => l.split(/\s+/))
       .filter(([src]) => src === SHARED_SOURCE)
       .map(([, dest]) => dest),
   );
+}
+
+export function collect(root) {
+  const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
+  if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
+  const skip = loadSkipSet(root);
   const ids = new Set(mediums);
   const flagged = new Map();
   for (const producerId of producers) {

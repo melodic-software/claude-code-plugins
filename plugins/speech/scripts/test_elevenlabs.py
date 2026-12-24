@@ -28,7 +28,6 @@ DEFAULT_TEXT = TEXT.strip()
 
 
 def reply(text=DEFAULT_TEXT, seconds=0.5):
-    """What the with-timestamps endpoint returns: audio plus a start and end for every character, 0.1 s each."""
     chars = list(text)
     return {
         "audio_base64": base64.b64encode(
@@ -50,8 +49,6 @@ META = {"request_id": "req-1", "character_cost": "24"}
 
 
 class Recorder:
-    """A transport that logs when it ran, against the statement the user was shown."""
-
     def __init__(self, events, body=None):
         self.events, self.body = events, body
 
@@ -462,7 +459,6 @@ class Cache(unittest.TestCase):
 
 class Retries(unittest.TestCase):
     def call(self, outcomes):
-        """Run request() against a sequence of urlopen outcomes; return (result or exception, opens, sleeps)."""
         opens, sleeps = [], []
         for outcome in outcomes:
             if isinstance(outcome, urllib.error.HTTPError):

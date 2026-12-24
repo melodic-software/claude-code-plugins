@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Plugin-profiles team config",
-  "description": "Schema for plugin-profiles.yaml in a repository's convention home (default docs/conventions): the team layer of the plugin-profiles plugin's per-hook on/off settings. Repository profiles live in the plugin-profiles/ directory beside it, not in this file. Keys are listed in plugins/plugin-profiles/README.md, Configuration. Contract: docs/contracts/hook-enablement/README.md.",
+  "description": "Schema for plugin-profiles.yaml in a repository's convention home (default docs/conventions): the team layer of the plugin-profiles plugin's per-hook on/off settings. Repository profiles live in the plugin-profiles/ directory beside it, not in this file. Keys are listed in plugins/plugin-profiles/README.md, Configuration (resolved via lib/hook-enabled.mjs and lib/mod-hook-enabled.ts).",
   "type": "object",
   "additionalProperties": false,
   "properties": {

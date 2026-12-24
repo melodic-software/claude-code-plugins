@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced after lib/worktree-recovery.sh; callers read RECOVERY_*
+# shellcheck disable=SC2034  # false-positive: callers read RECOVERY_*
 
 recovery_hash_str() {
   local h

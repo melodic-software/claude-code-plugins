@@ -13,7 +13,6 @@ command -v jq >/dev/null 2>&1 || die "jq is required"
 CRED_RE='token|secret|passw(?:or)?d|credential|api.?key|private.?key'
 VAL_RE='(?<![A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_([0-9]+_)?eyJ[A-Za-z0-9._-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?<![A-Za-z0-9])(AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])|(?<![A-Za-z0-9])xox[abprs]-[A-Za-z0-9-]{10,}|(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/[:space:]:@]+:[^/[:space:]@]+@'
 
-# shellcheck disable=SC2016  # jq source, not shell expansion
 FLAT_JQ='
 def flat($opts):
   ((.machine.facts // [])[] | {k: "machine.facts.\(.key)", r: .}),
@@ -25,7 +24,6 @@ def flat($opts):
                 (if $opts then (.options // [])[] | {k: "domains.\($d).options.\(.key)", r: .} else empty end)));
 '
 
-# shellcheck disable=SC2016  # jq source, not shell expansion
 DIFF_JQ='
 def show: if . == null then "(none)"
   else "\(.value // "(none)") [\(.verdict)] observed_by: \(.observed_by // "(none; skipped_because: \(.skipped_because // "?"))")" end;
@@ -42,7 +40,6 @@ def side($t): "  \($t)";
   else empty end
 '
 
-# shellcheck disable=SC2016  # jq source, not shell expansion
 rec() {
   jq -nc --arg cred "$CRED_RE" '$ARGS.named | del(.cred)
     | .key |= gsub("(?=\($cred))(?<c>.)"; "[\(.c)]"; "i")
@@ -221,7 +218,6 @@ validate() {
 }
 
 resolve_store() {
-  # shellcheck disable=SC2016  # a literal unresolved token
   [[ -n "$DATA_DIR" && "$DATA_DIR" != *'${'* ]] || die "--data-dir is empty or unresolved; pass the plugin data directory"
   STORE="${DATA_DIR%/}/machine-profile/profile.json"
 }

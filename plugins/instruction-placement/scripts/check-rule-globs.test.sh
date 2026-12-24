@@ -374,7 +374,7 @@ assert_eq "intermediate symlink loop in --base terminates cleanly" "0" "$rc"
 
 fm_write() {
   mkdir -p "$1/.claude/rules"
-  # shellcheck disable=SC2059
+  # shellcheck disable=SC2059 # false-positive: the caller passes the file text as the format
   printf -- "$3" >"$1/.claude/rules/$2.md"
 }
 

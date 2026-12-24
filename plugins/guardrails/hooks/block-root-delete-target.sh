@@ -67,9 +67,7 @@ MAX_COMMAND_LEN=16384
 MAX_SUBST_DEPTH=32
 MAX_SEGMENT_DEPTH=24
 MAX_SEGMENTS=1024
-# shellcheck disable=SC2034  # read by state.sh, messages.sh, and judge-tree.sh
 RDT_DEADLINE=25
-# shellcheck disable=SC2034  # read by state.sh, messages.sh, and judge-tree.sh
 RDT_DEADLINE_ABS=50
 
 rdt_emit_tel() { guard::emit_subject_tel block-root-delete-target "$@"; }
@@ -108,7 +106,6 @@ if hook::jq_fields "$INPUT" '.cwd'; then
   fi
 fi
 
-# shellcheck disable=SC2329  # invoked by rdt_judge_pending; kept here for guard_reads projection
 rdt_read_scratchpad_to() {
   printf -v "$1" '%s' ""
   if hook::jq_fields "$INPUT" '.scratchpad_dir'; then
@@ -117,7 +114,6 @@ rdt_read_scratchpad_to() {
   fi
 }
 
-# shellcheck disable=SC2329  # invoked by rdt_job_session; kept here for guard_reads projection
 rdt_read_session_id_to() {
   printf -v "$1" '%s' ""
   if hook::jq_fields "$INPUT" '.session_id' && ((HOOK_JQ_FIELDS_NUL == 0)); then
@@ -125,7 +121,6 @@ rdt_read_session_id_to() {
   fi
 }
 
-# shellcheck disable=SC2329  # invoked by rdt_winmap_all; kept here for silent-skip-exemptions.txt
 rdt_winmap_run() {
   command -v cygpath >/dev/null 2>&1 || return 0
   rdt_winmap_with_cygpath "$@"
@@ -144,7 +139,6 @@ rdt_load_bash_core() {
   source "$_HOOK_SELF/block-root-delete-target-bash-subst.sh" || exit 70
 }
 
-# shellcheck disable=SC2329  # invoked lazily by rdt_check_segment and rdt_parse
 rdt_load_interp() {
   # shellcheck source=block-root-delete-target-interp-lex.sh
   source "$_HOOK_SELF/block-root-delete-target-interp-lex.sh" || exit 70
@@ -185,8 +179,15 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   rdt_ps_walk "$COMMAND"
 else
   rdt_load_bash_core
+  rdt_text=$COMMAND
+  if [[ "$COMMAND" == "$HOOK_BPS_ZSH_FOR" ]]; then
+    rdt_zsh_mark='[^[:space:];&|()<>$=]\(|\\.\(|\$\{#?[^]A-Za-z0-9_#!?@*$}-]|\$\{#?\$[{(]|:#|\$[=^~+]'
+    [[ -n "$HOOK_BPS_ZSH_AS" || "$COMMAND" != *'$('* || ! "$COMMAND" =~ $rdt_zsh_mark ]] ||
+      hook::bash_parse_segments_shfmt "$COMMAND" : 1 || :
+    rdt_text=${HOOK_BPS_ZSH_AS:-$COMMAND}
+  fi
   rdt_in_subst=1
-  rdt_scan_substitutions "$COMMAND"
+  rdt_scan_substitutions "$rdt_text"
   rdt_in_subst=0
   rdt_parse "$COMMAND"
 fi

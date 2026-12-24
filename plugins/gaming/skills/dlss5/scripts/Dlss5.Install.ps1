@@ -46,7 +46,7 @@ function Install-Mod {
     if (-not $files) { throw "unknown build '$Build' (have: $($BuildFiles.Keys -join ', '))" }
     if ($Proxy -notin $ProxyNames) { throw "unknown proxy '$Proxy' (have: $($ProxyNames -join ', '))" }
 
-    if ($root -match '\\WindowsApps(\\|$)') { throw $WindowsApps }
+    if (IsWindowsApps $root) { throw $WindowsApps }
     if (-not (Get-ChildItem -LiteralPath $root -Filter *.exe -File)) {
         throw "no *.exe in $root; pass the directory that holds the game executable"
     }
@@ -185,10 +185,10 @@ function Get-Stat {
     $mj = Get-Manifest $root
     $man = @{}; if ($mj) { foreach ($e in @($mj.files)) { $man[$e.Path] = $e.Sha256 } }
     $now = Tree $root
-    $added = @(); $mod = @(); $rem = @(); $mMiss = @(); $mMod = @()
+    $added = @(); $mod = @(); $rem = @(); $mMiss = @(); $mMod = @(); $hash = @{}
     foreach ($k in $now.Keys) {
         if ($snap.ContainsKey($k)) {
-            if ($snap[$k] -ne $now[$k].Sha256) { $mod += $k }
+            if ($snap[$k] -ne $now[$k].Sha256) { $mod += $k; $hash[$k] = $now[$k].Sha256 }
         } else {
             $kind = if ($man.ContainsKey($k)) { 'manifest' } elseif (IsByproduct $k) { 'byproduct' } else { 'unknown' }
             $added += [pscustomobject]@{ Path = $k; Kind = $kind }
@@ -202,6 +202,7 @@ function Get-Stat {
     [pscustomobject]@{
         Added = @($added | Sort-Object Path); Modified = @($mod | Sort-Object); Removed = @($rem | Sort-Object)
         ManifestMissing = @($mMiss | Sort-Object); ManifestModified = @($mMod | Sort-Object)
+        ModifiedHash = $hash
         Pending = [bool]($mj -and -not $mj.applied)
         Bad = [bool]($mod.Count + $rem.Count + $mMiss.Count + $mMod.Count)
     }
@@ -229,10 +230,9 @@ function Get-GameUpdate {
     $drift = @($s.Modified) + @($s.Removed)
     $miss = $s.ManifestMissing.Count
     if (-not $drift.Count -or $s.ManifestModified.Count -or ($miss -and $miss -lt @($mj.files).Count)) { return }
-    $seen = @("$($was.buildId)>$($now.buildId)") + @($drift | Sort-Object | ForEach-Object {
-            $f = Join-Path $root $_
-            "$_ $(if (Test-Path -LiteralPath $f -PathType Leaf) { FileSha256 $f } else { 'removed' })"
-        })
+    $seen = @("$($was.buildId)>$($now.buildId)") + @($drift |
+            Sort-Object |
+            ForEach-Object { "$_ $($s.ModifiedHash[$_] ?? 'removed')" })
     $token = ShortHash ($seen -join "`n") 12
     [pscustomobject]@{
         Token = $token

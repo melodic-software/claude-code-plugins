@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # CHECK and WORK come from the sourcing suite
+# shellcheck disable=SC2154 # false-positive: CHECK and WORK come from the sourcing suite
 
 PASS=0
 FAIL=0

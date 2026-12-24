@@ -1,18 +1,17 @@
 function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 function is_fence(s) { return s ~ /^---[[:space:]]*$/ }
 
-function fm_end(file,   line, n, fmclose, result) {
+function fm_end(file,   line, n) {
   if (file in fmcache) return fmcache[file]
-  n = 0; fmclose = -1
+  n = 0
   while ((getline line < file) > 0) {
     n++
-    if (n == 1) { if (!is_fence(line)) { fmclose = 0; break } ; continue }
-    if (is_fence(line)) { fmclose = n; break }
+    if (n == 1 && !is_fence(line)) { n = 0; break }
+    if (n > 1 && is_fence(line)) break
   }
-  result = (fmclose == -1) ? n : fmclose
   close(file)
-  fmcache[file] = result
-  return result
+  fmcache[file] = n
+  return n
 }
 
 function descr(file,   line, n, d) {

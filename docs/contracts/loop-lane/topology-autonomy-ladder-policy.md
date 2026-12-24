@@ -8,7 +8,7 @@ promotion cells are promoted (`C2-auto-merge` at `c2-mechanical`, every promotab
 none included. Its promotion evidence credits each autonomous merge to the cells of the rung its
 lane pin names, never to a class. **C5 (untrusted-provenance) is the one class hold: no rung, no
 tracked config, and no invocation argument reaches it.**
-The CI merge path ([merge authority](../../conventions/pr-pipeline/README.md#merge-authority))
+The CI merge path ([merge authority](../../../lib/references/pr-pipeline.md#merge-authority))
 reads no class, and its callers `.github/workflows/on-pull-request-review.yml` and `.github/workflows/on-pull-request-merge.yml` skip fork pull
 requests, so C5 stays human there too
 ([`work-classes.md`](../../../plugins/autonomy/reference/guardrails/work-classes.md#merge-authorities-that-read-no-class)).

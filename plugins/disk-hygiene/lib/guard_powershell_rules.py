@@ -158,17 +158,20 @@ def _display_unsafe(command: str) -> bool:
 def owner_run_tail(command: str, tool_name: str) -> str:
     if _display_unsafe(command):
         return (
-            "Do not retry it another way. The command holds characters that cannot "
-            "be shown safely, so it is not repeated for the owner to run."
+            "Do not retry it another way. A fix this message names is allowed. "
+            "The command holds characters that cannot be shown safely, so it is "
+            "not repeated for the owner to run."
         )
     if tool_name == "PowerShell":
         return (
-            "Do not retry it another way. If it is still needed, ask the owner to "
-            f"run it themselves in PowerShell:\n{command}"
+            "Do not retry it another way. A fix this message names is allowed. "
+            "If it is still needed, ask the owner to run it themselves in "
+            f"PowerShell:\n{command}"
         )
     return (
-        "Do not retry it another way. If it is still needed, ask the owner to "
-        f"run it themselves with the ! prefix:\n! {command}"
+        "Do not retry it another way. A fix this message names is allowed. "
+        "If it is still needed, ask the owner to run it themselves with the "
+        f"! prefix:\n! {command}"
     )
 
 

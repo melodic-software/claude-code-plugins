@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # Backticks in this file are literal Markdown, not expansions.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -179,7 +178,7 @@ self_test() {
   # shellcheck source=lib/api-budget-library.sh
   . "${BASH_SOURCE[0]%/*}/lib/api-budget-library.sh"
   tmp=$(mktemp -d) || return 1
-  # shellcheck disable=SC2064 # expand $tmp now: it is local to this function.
+  # shellcheck disable=SC2064 # false-positive: expand $tmp now: it is local to this function.
   trap "rm -rf '$tmp'" RETURN
 
   fail() {
@@ -251,8 +250,8 @@ LOG
     fail "a multi-line table must not be truncated under default limits, got: $out"
 
   {
-    printf '::group::context-budget\n'
-    printf 'context-budget (enforcing): 38 budgeted file(s) checked, 0 findings.\n'
+    printf '::group::artifact-retention\n'
+    printf 'artifact-retention: 0 findings.\n'
     printf '::endgroup::\n'
     printf '%s\n' "$out"
   } >"$tmp/out/repo-hygiene.log"

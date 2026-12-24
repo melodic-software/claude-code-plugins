@@ -104,7 +104,9 @@ emit_probe() {
 }
 
 topic_rel() {
-  if [[ -f "$ROOT/docs/contracts/$1/README.md" ]]; then
+  if [[ -f "$ROOT/lib/references/$1.md" ]]; then
+    printf 'lib/references/%s.md' "$1"
+  elif [[ -f "$ROOT/docs/contracts/$1/README.md" ]]; then
     printf 'docs/contracts/%s/README.md' "$1"
   else
     printf '%s/%s/README.md' "$home_out" "$1"
@@ -161,7 +163,6 @@ if [[ -z "$(cite "$ROOT/$(topic_rel seam-phrasing)" "$seam_needle")" ]]; then
 fi
 if topic_ready seam-phrasing "$seam_needle"; then
   exempt="|$(exempt_plugins | paste -sd'|' -)|"
-  # shellcheck disable=SC2016 # the backticks are the invocation token, not an expansion
   seam_out="$(
     awk -v comp="$COMPONENT" -v conv="$t_rel:$t_cite" -v exempt="$exempt" '
       { line[NR] = $0 }

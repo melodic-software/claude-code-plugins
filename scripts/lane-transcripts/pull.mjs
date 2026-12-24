@@ -79,10 +79,6 @@ export const TRANSCRIPT_JOB_IDS = {
 };
 export const ATTEMPTS = 3;
 
-/**
- * A reusable has no runs of its own: its uploads ride on its callers' runs, and a caller that is itself a reusable rides on its own callers' runs.
- * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
- */
 export const TRANSCRIPT_CALLERS = {
   "ci-workflows/explore.yml": ["on-command-label.yml", "on-triage-explore.yml"],
   "ci-workflows/implement-work-item.yml": ["on-work-implement.yml"],
@@ -96,7 +92,6 @@ export const TRANSCRIPT_CALLERS = {
   "ci-workflows/unblock-pull-request.yml": ["on-pull-request-unblock.yml"],
 };
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
-/** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];
 const SOURCES = new Map();
 for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
@@ -110,13 +105,6 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
 }
 export const TRANSCRIPT_NAMES = [...SOURCES.keys()];
 
-/**
- * The workflows whose runs write lane-outcome or telemetry records: each runs
- * publish-stage-telemetry or run-claude-cli, a ci-workflows lane reusable, or a
- * local reusable that does. pull-outcomes.test.mjs reads the workflows and fails when
- * this list and theirs differ. A reusable has no runs of its own, so only its
- * callers are here.
- */
 export const LANE_WORKFLOWS = [
   "on-claude-code-release.yml",
   "on-command-label.yml",
@@ -132,26 +120,12 @@ export const LANE_WORKFLOWS = [
   "pr-run-plugin-evals.yml",
   "upstream-apply-changelog.yml",
 ];
-/**
- * pull-outcomes' own gh call budget, apart from the transcript pull's, how far
- * back its first run lists, the most runs one filtered run listing returns
- * (https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow),
- * and the narrowest span it lists: one second, which can hold no more than
- * 1,000 runs because GitHub queues at most 500 runs per 10 seconds
- * (https://docs.github.com/en/actions/reference/limits).
- */
 export const OUTCOME_CALL_BUDGET = 1000;
 const OUTCOME_FIRST_DAYS = 30;
+// https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 const LISTED_RUNS_CAP = 1000;
+// https://docs.github.com/en/actions/reference/limits
 const MIN_WINDOW = 1000;
-/**
- * The shape of the top-level step names that run publish-stage-telemetry (and earlier
- * lane-outcome steps), here and in ci-workflows' lane reusables.
- * A job that ran no such step holds no record, so its annotations are not read.
- * This repository calls those reusables at @main, so a step renamed there, or a
- * backlog run from before a rename, must still match: hence a shape, not a list
- * of names. pull-outcomes.test.mjs fails when a writing step has another name.
- */
 export const LANE_STEP = /^(Record|Report) .*\b(leg|outcome)\b/;
 const ranLaneStep = (step) => LANE_STEP.test(step?.name ?? "") && step.conclusion !== "skipped";
 
@@ -246,12 +220,6 @@ function sealedRecords(deps, sink, zip) {
   });
 }
 
-/**
- * The newest page of runs of each workflow in RUN_WORKFLOWS, with no created
- * filter, so a re-run of an older run still shows: the highest attempt each
- * workflow reached, and the runs by id. A workflow whose listing fails counts
- * as re-run up to every attempt, so nothing is skipped.
- */
 function recentRuns(deps, repo) {
   const attempts = new Map();
   const byId = new Map();
@@ -349,10 +317,6 @@ function takeContext(sink, recipient, repo, deps, now) {
   };
 }
 
-/**
- * One listed artifact: skipped and counted, or stored. A fork's run is
- * skipped because the public key is public: it could seal a record of its own.
- */
 function take(ctx, artifact) {
   const { tally, known } = ctx;
   const named = parseArtifactName(artifact.name);
@@ -376,19 +340,10 @@ function take(ctx, artifact) {
   }
 }
 
-/**
- * Every candidate sealed to another key and none opened: the vault key does
- * not match the repository variable, which must alert, not pass.
- */
 function failIfKeyMismatch(tally) {
   if (tally.sealed_mismatch > 0 && tally.pulled === 0 && tally.known === 0) throw new PullError(`key-mismatch: ${tally.sealed_mismatch} transcript(s) did not open for this key and none did`);
 }
 
-/**
- * One workflow run's transcripts, listed from that run's own artifacts and
- * taken as a pull takes them. It writes no state and prunes nothing, so a
- * plain pull's cursors, resume point and last success stay as they were.
- */
 export function pullRun(options) {
   return withMeter(options, options.deps.ghCallBudget ?? GH_CALL_BUDGET, pullRunWithin);
 }
@@ -466,13 +421,6 @@ function store({ sink, repo, recipient, deps, artifact, named, runs, byTrace, no
 
 const NO_TELEMETRY = { telemetry: null, telemetry_bytes: null, telemetry_spans: null, telemetry_joined_spans: null };
 
-/**
- * The leg's telemetry, opened under its own payload name and the transcript's
- * run and job binding, and the row fields it gives. `telemetry_outcome` is
- * `none` (no file), `sealed_mismatch` (it did not open), `unreadable` (it
- * could not be extracted from the zip, or it opened but did not decompress
- * within its cap) or `stored`.
- */
 function openTelemetry(recipient, record, runId, jobId, traceId) {
   if (!record) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "none" } };
   if (record === UNEXTRACTED) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "unreadable" } };
@@ -491,11 +439,6 @@ function openTelemetry(recipient, record, runId, jobId, traceId) {
   }
 }
 
-/**
- * The completed runs of one workflow created from `from` to `until`, oldest
- * first, and where the listed span ends. A run listing filtered by `created`
- * returns at most 1,000 runs, so a span holding more is narrowed until it fits.
- */
 function runWindow(deps, repo, workflow, from, until) {
   const page = (to, n) => {
     const created = encodeURIComponent(`${new Date(from).toISOString()}..${new Date(to).toISOString()}`);
@@ -529,18 +472,6 @@ export function pagedItems(fetchPage, url, key) {
 
 const allPages = (deps, kind, url, key) => pagedItems((pageUrl) => fetched(kind, () => json(ghRetried(deps, ["api", pageUrl]))), url, key);
 
-/**
- * One run's lane-outcome records. Prefers unexpired `automation-otel-*`
- * artifacts (supporting both zipped and `archive: false` raw JSON/JSONL) and
- * falls back to each job's check-run annotations only for historical/expired
- * runs that carry no `automation-otel-*` lane-outcome records. Each row names
- * how many records its artifact or job holds, so heldOutcomes can drop a
- * source an interrupted pull left half written. A record whose own run id or
- * attempt names another run attempt is dropped, as is one that lacks either
- * and carries another trace id. The record validator loads here, not at the
- * top of this file, so `pull` still runs from an export that holds only the
- * files it needs.
- */
 function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, coverage, tally }) {
   const rows = [];
   for (const annotation of annotations) {
@@ -628,20 +559,6 @@ export function pullOutcomes(options) {
   return withMeter(options, options.deps.outcomeCallBudget ?? OUTCOME_CALL_BUDGET, pullOutcomesWithin);
 }
 
-/**
- * The transcript pull's retry, budget and fork rules, kept under the state's
- * `outcomes` key, with a cursor per workflow: the creation time of its oldest
- * run not yet read. A pass first reads each workflow's recent runs, from the
- * previous pass's start less 6 hours (this pass's when there was none) to now,
- * then spends what is left of its budget on the backlog, from the cursor to
- * where the recent read started, so a recent read the budget cut short joins
- * the next pass's backlog. Each step lists the workflow whose listing is
- * furthest behind from where it stands and reads those runs oldest first, so a
- * budget stop leaves each front at the run it stopped on. A front never passes
- * a run whose read failed, nor the last 6 hours, where a run may still be in
- * progress; the listing goes on past a failed run. A drained backlog's cursor
- * joins the recent read's front.
- */
 function initOutcomeWindows(own, now, settled) {
   const last = Date.parse(own.last_success_at ?? "");
   const resume = Date.parse(own.resume_cutoff_at ?? "");
@@ -744,11 +661,6 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
   return tally;
 }
 
-/**
- * Fills what an older row lacks: trace_id, the failure class from the outcomes
- * held, and the cache, cost and model_usage fields read again from its stored
- * transcript, when it still has one. Running it twice changes nothing.
- */
 export function backfill(sink) {
   const tally = { transcripts_read: 0, unreadable: 0 };
   tally.changed = refreshRows(sink, (row) => {
@@ -801,7 +713,6 @@ const outcomesAlert = (s) =>
     ? `ALERT: budget-stopped pull-outcomes passes have not drained the lane-outcome backlog in 5 days (cutoff: ${s.outcomes_resume_cutoff_at})`
     : `ALERT: no pull-outcomes pass has succeeded in the last 5 days (last: ${s.outcomes_last_success_at ?? "never"})`;
 
-/** A kind, never a value: a failed listing call names its exit status only. */
 const failureKind = (error, listing) => (error instanceof PullError ? error.message : error?.status === undefined ? (error?.name ?? "error") : `${listing}: gh exited ${error.status}`);
 
 function runQueryCommand(sink, flags, io) {

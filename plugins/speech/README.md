@@ -124,7 +124,7 @@ Word times come from the API's per-character alignment: a word spans its first t
 one. `scripts/check.py`, the read-only report behind `/speech:setup check`, reads it.
 
 The Python packages follow the
-[on-demand dependencies convention](../../docs/contracts/on-demand-dependencies/README.md#python).
+[on-demand dependencies convention](../../lib/references/on-demand-dependencies.md#python).
 `requirements.in` pins them, `requirements.txt` hash-locks every wheel, and the SessionStart hook
 (`install_python_deps_enabled`, off by default) can install them into
 `${CLAUDE_PLUGIN_DATA}/python/<lock hash>-<interpreter>/` with
@@ -173,7 +173,7 @@ to set these keys, checked against
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the async (`"async": true`) SessionStart `install-python-deps` hook installs speech's hash-locked Python packages (numpy, onnxruntime) into the plugin data directory in the background (packages are needed only when a skill runs, not before turn 1). A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default ([hook enablement](../../docs/contracts/hook-enablement/README.md)). |
+| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the async (`"async": true`) SessionStart `install-python-deps` hook installs speech's hash-locked Python packages (numpy, onnxruntime) into the plugin data directory in the background (packages are needed only when a skill runs, not before turn 1). A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default (resolved by `hooks/hook-enabled.sh`). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

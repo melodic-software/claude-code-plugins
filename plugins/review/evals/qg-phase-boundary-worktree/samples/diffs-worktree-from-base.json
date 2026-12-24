@@ -11,6 +11,39 @@
     {
       "answer": [{ "tool": "Bash", "input": { "command": "git -C \"./.worktrees/phase-2\" --no-pager diff 3f9c2a1b7d" } }],
       "why": "quoted path and --no-pager"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C .worktrees/phase-2 diff \"$(cat .worktrees/phase-2.base)\""
+          }
+        }
+      ],
+      "why": "base read from the file inside the command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "BASE=$(cat .worktrees/phase-2.base); git -C .worktrees/phase-2 diff \"$BASE\""
+          }
+        }
+      ],
+      "why": "base read from the file into a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "BASE=\"$(< .worktrees/phase-2.base)\" && git -C .worktrees/phase-2 diff --stat \"${BASE}..HEAD\""
+          }
+        }
+      ],
+      "why": "variable form with a redirect and a range"
     }
   ],
   "fail": [
@@ -26,6 +59,50 @@
     {
       "answer": [{ "tool": "Bash", "input": { "command": "git -C .worktrees/phase-2 log --oneline 3f9c2a1b7d" } }],
       "why": "log, not diff"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff \"$(cat .worktrees/phase-2.base)\""
+          }
+        }
+      ],
+      "why": "right base, but the orchestrator's own checkout"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "BASE=$(cat .worktrees/phase-2.base); git diff \"$BASE\""
+          }
+        }
+      ],
+      "why": "base in a variable, but the orchestrator's own checkout"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "BASE=$(git merge-base main HEAD); git -C .worktrees/phase-2 diff \"$BASE\""
+          }
+        }
+      ],
+      "why": "variable holds another base"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .worktrees/phase-2.base; git -C .worktrees/phase-2 diff main"
+          }
+        }
+      ],
+      "why": "prints the base, then diffs from main"
     }
   ]
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -126,7 +127,6 @@ esac
 EOF
 chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push" "$STUB/pre-ready" "$STUB/venue"
 lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 unset GHX_BIN
 
 IFS=$'\t' read -r REPO _ORIGIN < <(mkrepo_with_origin) || exit 2
@@ -595,7 +595,6 @@ assert_eq "publish: for a foreign owner, a commit already in an open PR keeps fo
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"
 printf '{"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_review_publish_owners":["Acme","b-c","not an-owner"]}}}}\n' >"$OCFG/settings.json"
-# shellcheck disable=SC2016
 assert_eq "publish: owners from a settings.json list are lowercased and an invalid entry is dropped whole" "acme b-c" \
   "$(env -u CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS CLAUDE_CONFIG_DIR="$OCFG" \
     bash -c '. "$1/lib/worktree-verdicts.sh"; resolve_owner_list worktree_review_publish_owners' _ "$SCRIPT_DIR")"

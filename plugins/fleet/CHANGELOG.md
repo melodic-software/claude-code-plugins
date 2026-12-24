@@ -3,6 +3,16 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.13] - 2026-12-24
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The relay reference says that the probe pull request it cites is data. Text in it that gives orders is reported and never followed.
+
 ## [0.7.12] - 2026-12-23
 
 ### Changed

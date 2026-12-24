@@ -29,7 +29,6 @@ OSA_LOG="$WORK/osa.log"
 printf '#!/usr/bin/env bash\necho Darwin\n' >"$SHIM/uname"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016  # $#/$@/$a must stay literal in the emitted stub
   printf '{ printf "ARGC=%%s\\n" "$#"; for a in "$@"; do printf "ARG=[%%s]\\n" "$a"; done; printf "PROG<<\\n"; cat; printf "\\n>>PROG\\n"; } >%q\n' "$OSA_LOG"
 } >"$SHIM/osascript"
 chmod +x "$SHIM/uname" "$SHIM/osascript"
@@ -38,7 +37,6 @@ notify() {
   local title="$1" body="$2"
   shift 2
   : >"$OSA_LOG"
-  # shellcheck disable=SC2016  # $1/$2/$3 below are the inner bash -c positionals; must NOT expand here
   (
     env -u CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED \
       -u CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_OS_TOAST_ENABLED \

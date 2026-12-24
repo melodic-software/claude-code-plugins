@@ -78,7 +78,7 @@ class Row(TypedDict):
 
 def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int, str]:
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             args,
             cwd=cwd,
             env=ENV,

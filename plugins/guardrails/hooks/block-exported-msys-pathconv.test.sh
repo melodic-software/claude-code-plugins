@@ -32,7 +32,6 @@ run_posix_host "Linux host: exported suppressor allowed" 'export MSYS_NO_PATHCON
 run_posix_host "Linux host: ordinary command allowed" 'echo hello'
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-# shellcheck disable=SC2016  # the shim's own expansions run in the hook's shell
 printf '%s\n' \
   'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
   'jq() { return 127; }' >"$HIDE_JQ"
@@ -148,6 +147,13 @@ run_win "export spelling in a heredoc body still blocks (residual, deliberate)" 
 run_win "export on the second line of a multi-line command (blocked)" \
   $'cd /tmp\nexport MSYS_NO_PATHCONV=1\ngit worktree add /d/worktrees/x' 2
 
+SHELL_NAMED_FILE_DIR="$TEST_TMPDIR/shell-named-file"
+mkdir "$SHELL_NAMED_FILE_DIR" && : >"$SHELL_NAMED_FILE_DIR/bash"
+for command in 'grep "export MSYS_NO_PATHCONV=1" *' 'MSYS_NO_PATHCONV=1 *'; do
+  expect "a glob is judged as written beside a file named bash: $command (allowed)" 0 \
+    --hook "$HOOK" --chdir "$SHELL_NAMED_FILE_DIR" --command "$command" -- OSTYPE=msys
+done
+
 run_win "ordinary git worktree add with an MSYS path (allowed)" \
   'git worktree add --detach /d/worktrees/x origin/main' 0
 run_win "ordinary command (allowed)" 'ls -la /c/Users' 0
@@ -156,8 +162,10 @@ run_win_pwsh "PowerShell wrapping bash -c with an export (blocked)" \
   "bash -c 'export MSYS_NO_PATHCONV=1; git worktree add /d/worktrees/x'" 2
 run_win_pwsh "ordinary PowerShell (allowed)" 'Get-ChildItem <repo-root>' 0
 
-run_win "over-length command naming the variable fails closed" \
-  "export MSYS_NO_PATHCONV=1; echo $(printf 'x%.0s' {1..17000})" 2
+guard_invoke --hook "$HOOK" --merge-stderr --command "export MSYS_NO_PATHCONV=1; echo $(printf 'x%.0s' {1..17000})" -- OSTYPE=msys
+assert_exit "an over-length command naming the variable is refused" 2 "$GUARD_RC"
+assert_contains "an over-length command is refused for its length" "$GUARD_OUT" "too long to check. Write file content with the Write tool"
+assert_absent "an over-length command is not called an export" "$GUARD_OUT" "export of MSYS"
 
 rc=0
 env OSTYPE=msys bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?

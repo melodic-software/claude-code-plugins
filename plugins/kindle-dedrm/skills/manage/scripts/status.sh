@@ -1,22 +1,18 @@
 #!/usr/bin/env bash
-# Git Bash sets the Windows env vars at runtime.
-# shellcheck disable=SC2154
 
 set -uo pipefail
 
-KINDLE_APP_DIR="${LOCALAPPDATA}/Amazon/Kindle/application"
+KINDLE_APP_DIR="${LOCALAPPDATA:?}/Amazon/Kindle/application"
 KINDLE_UPDATES_DIR="${LOCALAPPDATA}/Amazon/Kindle/updates"
-KINDLE_CONTENT_DIR="${USERPROFILE}/Documents/My Kindle Content"
+KINDLE_CONTENT_DIR="${USERPROFILE:?}/Documents/My Kindle Content"
 CALIBRE_LIBRARY_DIR="${USERPROFILE}/Calibre Library"
-CALIBRE_PLUGINS_DIR="${APPDATA}/calibre/plugins"
+CALIBRE_PLUGINS_DIR="${APPDATA:?}/calibre/plugins"
 KEY_FINDER_DIR="${HOME}/Tools/Kindle_Key_Finder"
 DOWNLOADS_DIR="${HOME}/Downloads"
 FIREWALL_RULE_NAME="Block Kindle for PC (lock 2.8.0)"
 
 probe_kindle_version() {
   if [[ -f "${KINDLE_APP_DIR}/Kindle.exe" ]]; then
-    # $env:LOCALAPPDATA is expanded by PowerShell, not bash.
-    # shellcheck disable=SC2016
     powershell.exe -NoProfile -Command '(Get-Item "$env:LOCALAPPDATA\Amazon\Kindle\application\Kindle.exe").VersionInfo.FileVersion' 2>/dev/null | tr -d '\r\n '
   fi
 }
@@ -30,8 +26,6 @@ probe_icacls_deny() {
     echo "n/a-no-dir"
     return
   fi
-  # $env:LOCALAPPDATA is expanded by PowerShell, not bash.
-  # shellcheck disable=SC2016
   if grep -q '(DENY)(W)' < <(powershell.exe -NoProfile -Command 'icacls "$env:LOCALAPPDATA\Amazon\Kindle\updates"' 2>/dev/null); then
     echo "applied"
   else
@@ -87,9 +81,11 @@ probe_calibre_plugins() {
 
 probe_book_count() {
   local synced converted
-  # The ls | grep count is safe: Amazon's _EBOK entry names contain no spaces.
-  # shellcheck disable=SC2010
-  synced=$(ls "${KINDLE_CONTENT_DIR}" 2>/dev/null | grep -c "_EBOK")
+  synced=$(
+    shopt -s nullglob
+    set -- "${KINDLE_CONTENT_DIR}"/*_EBOK*
+    echo "$#"
+  )
   converted=$(find "${CALIBRE_LIBRARY_DIR}" -name "*.epub" 2>/dev/null | grep -vc "Quick Start")
   echo "synced=${synced},converted=${converted}"
 }

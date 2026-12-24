@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# Shared setup for the secret-pattern-detection test suites; sourced, never run.
-# shellcheck disable=SC2034 # the suites read these values
+# shellcheck disable=SC2034 # false-positive: the suites read these values
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/secret-pattern-detection.sh"

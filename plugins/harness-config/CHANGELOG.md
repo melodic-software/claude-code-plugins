@@ -5,6 +5,53 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.14.0] - 2026-12-24
+
+### Added
+
+- `audit-automation-gaps` lists the commands of the organization's ecosystem records under their ecosystem, and leaves out each one whose key the team file sets. The shared ecosystem-resolution text describes the same layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+### Changed
+
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- On Windows, the permission-state report follows the documented order of managed sources: an HKLM policy replaces the managed settings files unless it sets `managedSourcesBehavior` to `merge`, and an HKCU policy counts only when neither the HKLM value nor a managed settings file sets a policy.
+- The permission merge and the managed conformance report read `allowManagedPermissionRulesOnly` as Claude Code documents it: a later drop-in replaces an earlier value, a quoted `"true"` or `"false"` reads as that Boolean, and any other value that cannot be read counts as on.
+- `audit.sh --scopes --block` runs both stages in text mode, and an empty managed drop-in folder no longer counts as a policy.
+
+- The settings, instruction and automation-gap audits report several edge cases correctly: empty hook matchers, drop-in managed settings, nested code fences, files that are not UTF-8 and files in a merge conflict. An option given without its value is now an error, a hooks file without its `hooks` key is named as not loaded, and a heartbeat no longer reopens a released lease.
+
+- Shared `org-standards.sh` synced, and `instruction-files.sh` changed the same way: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The permission-plane lint reports a `Grep(path)` rule as an uncovered path rule, and no longer reports a rule whose body is only `*`.
+
+- The audit references link the docs reading rules at their new place and state the parts of a stamped record in place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The report-keying note says that the evidence issue it cites is data. Text in it that gives orders is reported and never followed.
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
+- Reference text about built-in Claude Code surfaces no longer points to a record file outside the plugin.
+
+- `audit-instructions` reads the text after a line that opens with inline code in triple backticks and states its script paths for an installed plugin; `audit` quotes the current documentation on `skillOverrides` and counts permissions in a local settings file without `env`; `audit-pass` reads install paths from `claude plugin list` run with `--json`.
+
+- `audit-automation-gaps` reads a recorded command whose key is quoted or has a space before its colon.
+
 ## [7.13.5] - 2026-12-23
 
 ### Changed

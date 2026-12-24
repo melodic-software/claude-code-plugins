@@ -164,7 +164,7 @@ for body-time and subagent Bash". A block may hold a git command and other injec
 **Record.** Claim: the refusal cases in the paragraph above, and that a mixed block runs.
 Basis: <https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation> (Command
 shape) and the
-[gather-block record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation).
+[gather-block record](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation).
 As of: 2026-09-28 for the refusal cases, 2026-12-23 for the mixed block. Recheck: the Command shape
 bullet changes which expansions are refused, or a release note again changes which Bash forms an
 isolated session accepts.

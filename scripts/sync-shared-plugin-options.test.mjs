@@ -1,4 +1,4 @@
-// test-scope: docs/contracts/plugin-option-naming/shared-options.json
+// test-scope: schemas/plugin-option-naming/shared-options.json
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { tempDir } from "../lib/test-tmp.mjs";
 import { main } from "./sync-shared-plugin-options.mjs";
 
-const SOURCE = "docs/contracts/plugin-option-naming/shared-options.json";
+const SOURCE = "schemas/plugin-option-naming/shared-options.json";
 
 const ALPHA = `{
   "name": "alpha",

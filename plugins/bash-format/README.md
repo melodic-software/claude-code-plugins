@@ -155,7 +155,7 @@ to see which binaries resolve; it is read-only and installs nothing.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.sh` or `.bash` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
 (bash 5.3.9, shfmt v3.14.1, node 24) on 2026-10-15, ten fires, spawns from
@@ -182,9 +182,12 @@ Then verify prerequisites with `/bash-format:setup check`.
 
 ## Configuration
 
-A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
-(`<owner>/<repo>`) uses that repository's `.shellcheckrc`, read from a local checkout: `STANDARDS_DIR`
+A repository whose root `automation.json` (`conventions.standardsRepository`), or else
+`docs/conventions/source-control.yaml` (`standards_repository`), names a standards repository
+(`<owner>/<repo>`) uses that repository's `.shellcheckrc`, read from origin's default branch in a
+local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+Nothing is fetched. A `STANDARDS_DIR` with no such branch, as CI downloads it, is read as it is.
 It is passed with `--rcfile` when the repository has no `.shellcheckrc` of its own;
 ShellCheck reads one rc file and has no include, so any repository `.shellcheckrc` replaces it
 whole. Suppress a single finding with a `# shellcheck disable=` directive. With no such checkout or file, ShellCheck's own defaults apply.

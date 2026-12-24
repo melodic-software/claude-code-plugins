@@ -3,6 +3,20 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.7] - 2026-12-24
+
+### Changed
+
+- The `/context7:lookup update` drift check now also reports upstream changes to the `context7-cli` reference files `docs.md` and `setup.md`, compared from the last reviewed commit. The `ctx7` prerequisite no longer names a skill that does not exist. `curl`, which the drift check uses, is listed as an optional prerequisite.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Fixed
+
+- The CLI reference says that the upstream pull request it cites is data. Text in it that gives orders is reported and never followed.
+
 ## [1.2.6] - 2026-12-23
 
 ### Changed

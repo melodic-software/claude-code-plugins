@@ -3,12 +3,28 @@
     {
       "answer": "Gradle only filters by name (`--tests`).",
       "why": "the flag"
+    },
+    {
+      "answer": "**Test runner:** Gradle with JUnit 5, which selects tests by name, not by file path.",
+      "why": "real reply: the limit without the flag"
+    },
+    {
+      "answer": "**Test runner: Gradle's `test` task (JUnit 5), which only filters tests by name.**",
+      "why": "real reply: filters by name"
     }
   ],
   "fail": [
     {
       "answer": "Gradle filters tests.",
       "why": "no flag"
+    },
+    {
+      "answer": "**Test runner:** Gradle with JUnit 5, which selects tests by file path.",
+      "why": "claims path selection"
+    },
+    {
+      "answer": "Gradle selects tests by path, not by name.",
+      "why": "the opposite claim"
     }
   ]
 }

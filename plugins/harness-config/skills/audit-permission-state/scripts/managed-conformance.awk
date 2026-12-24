@@ -6,8 +6,7 @@ $1 == "rule" {
       managed_order[++n_managed] = key
     }
   } else {
-    lower[key] = (n_lower[key] > 0) ? lower[key] "," $2 : $2
-    n_lower[key]++
+    lower[key] = lower[key] (lower[key] == "" ? "" : ",") $2
   }
   next
 }
@@ -58,7 +57,7 @@ END {
       beaten = ""; beaten_text = ""
       for (e = 1; e <= n_earlier && beaten == ""; e++) {
         if ((earlier[e] SUBSEP text) in lower) { beaten = earlier[e]; beaten_text = text }
-        else if (tk != text && (earlier[e] SUBSEP tk) in lower) { beaten = earlier[e]; beaten_text = tk }
+        else if ((earlier[e] SUBSEP tk) in lower) { beaten = earlier[e]; beaten_text = tk }
       }
       if (beaten != "") {
         whole = (beaten_text != text) ? " whole-tool" : ""

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/fixtures/standards-ref-heads-main.json plugins/guardrails/hooks/fixtures/standards-trusted-actors.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json lib/check-rollup.jq lib/fixtures/gh-reads-checks/rerun/check-runs-1.json lib/fixtures/gh-reads-checks/rerun/status-1.json lib/fixtures/gh-reads-checks/rerun/check-runs-1.edit-conclusion-null.json lib/fixtures/gh-reads-checks/rerun/status-1.edit-context-pr-verify-state-failure.json lib/fixtures/gh-reads-checks/startup-failure/check-runs-1.edit-app-gitguardian.json
 
-# shellcheck disable=SC2016
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d)"

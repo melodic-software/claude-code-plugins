@@ -42,7 +42,6 @@ export WORK_ITEM_TRACKER_BINDING="$BINDING_TMP"
 
 record() {
   if [[ -n "$EVIDENCE" ]]; then
-    # shellcheck disable=SC2016  # backticks are a literal markdown code fence
     printf '## %s\n\n```json\n%s\n```\n' "$1" "$2" >>"$EVIDENCE"
   fi
 }

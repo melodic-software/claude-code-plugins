@@ -164,7 +164,7 @@ def parse_tools_table(text: str) -> dict[str, dict[str, Any]]:
             m, rest = row
             text, _, perm = rest.rpartition("|") if has_permission else (rest, "", "")
             rows[m.group("name")] = {
-                "summary": _LINK_RE.sub(r"\1", text.strip())[:_EVENT_TEXT_MAX],
+                "summary": _summary(text),
                 "permission_required": perm.strip() or None,
             }
     return rows
@@ -174,13 +174,17 @@ def _slashes(tokens: str) -> list[str]:
     return re.findall(r"`/([a-z0-9:_-]+)`", tokens)
 
 
-def parse_commands_table(text: str) -> dict[str, dict[str, Any]]:
-    start = text.find(_SECTION)
+def _section_lines(text: str, heading: str) -> list[str]:
+    start = text.find(heading)
     if start < 0:
-        return {}
-    end = text.find("\n## ", start + len(_SECTION))
+        return []
+    end = text.find("\n## ", start + len(heading))
+    return text[start : end if end > 0 else len(text)].splitlines()
+
+
+def parse_commands_table(text: str) -> dict[str, dict[str, Any]]:
     rows: dict[str, dict[str, Any]] = {}
-    for line in text[start : end if end > 0 else len(text)].splitlines():
+    for line in _section_lines(text, _SECTION):
         if len(line) > ROW_MAX:
             continue
         parsed = _row_rest(_ROW_RE, line)
@@ -273,14 +277,10 @@ def parse_changelog(text: str, names: set[str]) -> dict[str, dict[str, Any]]:
 
 
 def parse_builtin_agents(text: str) -> dict[str, dict[str, Any]]:
-    start = text.find(_AGENT_SECTION)
-    if start < 0:
-        return {}
-    end = text.find("\n## ", start + len(_AGENT_SECTION))
     rows: dict[str, dict[str, Any]] = {}
     tab: str | None = None
     in_table = False
-    for raw in text[start : end if end > 0 else len(text)].splitlines():
+    for raw in _section_lines(text, _AGENT_SECTION):
         line = raw.removeprefix(">").strip()
         if not line or len(line) > ROW_MAX:
             continue

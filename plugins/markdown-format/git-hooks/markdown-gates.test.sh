@@ -203,7 +203,6 @@ expect "a trust walk that must pass the 64-file bound refuses before reading the
   "rc=1 block=unpinnable reads=1" "$(
     cd "$DIR" || exit 1
     MD_MODULES=() MD_TRUST_BLOCK="" reads=0
-    # shellcheck disable=SC2329 # md_collect_modules calls it
     md_needs_js_check() {
       reads=$((reads + 1))
       return 1
@@ -221,7 +220,6 @@ rule.cjs
 README.md" "$(modules ./.markdownlint-cli2.jsonc)"
 
 new_dir
-# shellcheck disable=SC2016 # the README's template literal stays literal
 printf '# Usage\n\n```js\nimport lint from "markdownlint";\nconsole.log(`${lint}`);\n```\n' >"$DIR/README.md"
 printf '// see README.md\nmodule.exports = {};\n' >"$DIR/rule.cjs"
 printf '{ "customRules": ["./rule.cjs"] }\n' >"$DIR/.markdownlint-cli2.jsonc"

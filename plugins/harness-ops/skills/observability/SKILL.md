@@ -63,7 +63,7 @@ Empty or literal `${user_config.…}` = unconfigured: name the part as the user'
 bash "${CLAUDE_PLUGIN_ROOT}/skills/observability/scripts/report-path.sh" --mkdir
 ```
 
-Write to `${CLAUDE_PLUGIN_DATA}/reports/<state-key>/claude-observability-<date>.md` ([`docs/contracts/plugin-data-report-keying/`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-data-report-keying/README.md)) and echo it on stdout. If stderr names a legacy unkeyed `reports/claude-observability-<date>.md`, report it as deletable and never read or compute from it.
+Write to `${CLAUDE_PLUGIN_DATA}/reports/<state-key>/claude-observability-<date>.md` (keyed per project via `lib/state-key.sh`) and echo it on stdout. If stderr names a legacy unkeyed `reports/claude-observability-<date>.md`, report it as deletable and never read or compute from it.
 
 For `week`+, optionally offer a self-contained HTML dashboard alongside markdown (session/day stay markdown). Telemetry strings are untrusted data; only the checked-in builder writes HTML:
 

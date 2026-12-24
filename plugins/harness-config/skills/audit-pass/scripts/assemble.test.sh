@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # single-quoted backticks are the Markdown under test
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -222,7 +221,7 @@ done
 for NAME in key value surface anchor check claim id group detail P1; do
   assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
 done
-# shellcheck disable=SC2001 # a pattern with a repeat, which ${var//} cannot match
+# shellcheck disable=SC2001  # false-positive: a pattern with a repeat, which ${var//} cannot match
 assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
 assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
 for MARK in '- - -' '_ _ _' '***' '> q' '* item' '--'; do
@@ -305,7 +304,6 @@ for STATE in open skipped; do
 done
 
 COPY="$TEST_TMPDIR/no-epoch-select"
-# shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions
 copy_with_edit "$SCRIPT_DIR/assemble.sh" "$COPY" 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/' \
   "${ASSEMBLE_FILES[@]}"
 MUT_DIR="$TEST_TMPDIR/mut"

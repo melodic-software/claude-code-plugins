@@ -47,7 +47,6 @@ rdt_ps_walk() {
     ((${#__svn[@]} < MAX_SUBST_DEPTH)) || rdt_block "nesting-too-deep"
     local __call=0 __nw=${#__words[@]}
     if [[ "$1" == "(" ]] && ((__nw)); then
-      # shellcheck disable=SC2016  # literal `$_` and `$PSItem` member calls
       case "${__words[__nw - 1],,}" in
         *']::delete') __call=1 ;;
         '$_.delete' | '$psitem.delete') rdt_ps_lvl_item=1 ;;

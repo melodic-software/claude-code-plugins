@@ -243,7 +243,6 @@ grep -q '^PostToolUse: .*block-credential-read\.sh$' <<<"$caught" || fail "block
 grep -q 'cli-flag-verify' <<<"$caught" && fail "an advisory verify row was flagged: $caught"
 
 ss_rows=$(jq -r '[.hooks.SessionStart[]?.hooks[]? | .command] | join("|")' "$HOOKS_JSON")
-# shellcheck disable=SC2016  # the literal hooks.json text
 ss_want='[ "${CLAUDE_CODE_REMOTE:-}" = true ] || exit 0; exec bash "${CLAUDE_PLUGIN_ROOT}/hooks/cloud-shfmt.sh"'
 [[ "$ss_rows" == "$ss_want" ]] ||
   fail "guardrails registers a SessionStart row other than the cloud shfmt install: [$ss_rows]"

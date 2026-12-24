@@ -12,7 +12,6 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 2
 fi
 
-# shellcheck disable=SC2016  # single quotes are deliberate: the token is matched literally, never expanded
 TOKEN='${user_config.'
 
 errors=0
@@ -99,7 +98,7 @@ if ((errors > 0)); then
 A ${user_config.*} token in a plugin hook config silently drops the
 whole hook entry whenever the key is unset (declared defaults are not
 implemented upstream). Deliver the value per the channel decision
-matrix instead: docs/contracts/hook-config-delivery/README.md.
+matrix instead: lib/references/hook-config-delivery.md.
 REMEDY
   exit 1
 fi

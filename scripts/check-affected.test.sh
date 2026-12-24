@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The cases hold shell source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -31,11 +29,9 @@ echo "affected-tests ran" >&2
 [[ -z "${STUB_ENV_LOG:-}" ]] || printf '%s' "${CHECK_DATA_ROOT-unset}" >"$STUB_ENV_LOG"
 [[ -z "${STUB_SHARE_LOG:-}" ]] || printf '%s' "${PLUGIN_TEST_SHARE_WARN_ONLY-unset}" >"$STUB_SHARE_LOG"
 [[ -z "${STUB_DEADLINE_LOG:-}" ]] || printf '%s' "${PLUGIN_TEST_DEADLINE-unset}" >"$STUB_DEADLINE_LOG"
-# The real runner writes the suites the deadline left to PLUGIN_TEST_LEFT_FILE.
 [[ -z "${STUB_LEFT:-}" ]] || printf '%s' "$STUB_LEFT" >"$PLUGIN_TEST_LEFT_FILE"
 sleep "${STUB_AFFECTED_SLEEP:-0}"
 [[ -z "${STUB_AFFECTED_MSG:-}" ]] || echo "$STUB_AFFECTED_MSG" >&2
-# The real selector diffs its own tree's work tree, so the stub logs that.
 [[ -z "${STUB_STATUS_LOG:-}" ]] || git -C "$(dirname "$0")/.." status --porcelain --untracked-files=all >"$STUB_STATUS_LOG"
 [[ -v CHECK_DATA_ROOT ]] && { echo "affected-tests saw CHECK_DATA_ROOT" >&2; exit 1; }
 while (($#)); do
@@ -157,7 +153,7 @@ RC=0
 OUT="$(cd "$other" && bash scripts/check-affected.sh --base base --no-fetch 2>/dev/null)" || RC=$?
 check "HEAD at its base passes with nothing to check" '[[ $RC == 0 && $OUT == *"over 0 changed files"* ]]'
 
-# shellcheck disable=SC2034 # read by the eval in check
+# shellcheck disable=SC2034 # false-positive: read by the eval in check
 base_sha="$(git_test_config "$repo" rev-parse base)"
 run STUB_CHECK_COMMENT_HYGIENE=1 -- --base base
 check "comment-hygiene gets the merge-base and the changed files" \
@@ -271,12 +267,12 @@ git_test_config "$repo" reset -q --hard "$pre_paths"
 
 pin="$(grep -oE 'run-checks\.yml@main' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
 pin="${pin#*@}"
-composite="$tmp/composite"
-mkdir -p "$composite"
+composite="$tmp/actions/check-machine-paths"
+mkdir -p "$composite" "$tmp/actions/_shared"
 fetch_ok=1
-for f in action.yml check-machine-specific-paths.sh machine-path-patterns.sh; do
+for f in check-machine-paths/{action.yml,check-machine-specific-paths.sh,machine-path-patterns.sh} _shared/workflow-command.sh; do
   node --input-type=module -e 'const m = await import(process.argv[1]); process.stdout.write(await m.fetchAtPin(process.argv[2], process.argv[3]));' \
-    "$SELF_DIR/../.github/scripts/lib/ci-workflows-at-pin.mjs" "$pin" ".github/actions/check-machine-paths/$f" >"$composite/$f" || fetch_ok=0
+    "$SELF_DIR/../.github/scripts/lib/ci-workflows-at-pin.mjs" "$pin" ".github/actions/$f" >"$tmp/actions/$f" || fetch_ok=0
 done
 if ((fetch_ok)); then ok "the composite at the pin is fetched"; else bad "the composite at the pin is fetched" "pin=$pin"; fi
 pinned_types="$(awk '/^  extensions:/ { on = 1; next } on && /^  [a-z]/ { exit } on && /^    default: >-/ { d = 1; next } on && d && /^      / { sub(/^ +/, ""); printf "%s%s", s, $0; s = " " }' "$composite/action.yml")"
@@ -402,22 +398,19 @@ check "--tests counts no path under outside-node-exclusions.txt as an unrun suit
 if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   mkdir -p "$repo/pkg/demo"
   printf '{"name":"demo","private":true,"scripts":{"test":"node --test x.test.mjs"}}\n' >"$repo/pkg/demo/package.json"
-  node_suite='import test from "node:test";\nimport assert from "node:assert";\ntest("planted", () => assert.equal(1, %s));\n'
-  # shellcheck disable=SC2059 # the format is the suite template above.
-  printf "$node_suite" 2 >"$repo/pkg/demo/x.test.mjs"
+  node_suite() { printf 'import test from "node:test";\nimport assert from "node:assert";\ntest("planted", () => assert.equal(1, %s));\n' "$1"; }
+  node_suite 2 >"$repo/pkg/demo/x.test.mjs"
   run STUB_AFFECTED_TESTS=3 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\n' -- --base base --tests
   check "--tests fails on a failing selected Node suite in a registered package" \
     '[[ $RC == 1 && $ERR == *"FAIL tests"* ]]'
-  # shellcheck disable=SC2059 # the format is the suite template above.
-  printf "$node_suite" 1 >"$repo/pkg/demo/x.test.mjs"
+  node_suite 1 >"$repo/pkg/demo/x.test.mjs"
   run STUB_AFFECTED_TESTS=3 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\n' -- --base base --tests
   check "--tests passes when the selected Node package suites pass and nothing is left unrun" \
     '[[ $RC == 0 && $ERR != *"SKIP tests"* && $ERR != *"FAIL tests"* ]]'
   run STUB_AFFECTED_TESTS=3 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\neco/test_x.py\n' -- --base base --tests
   check "--tests runs the Node package suites and still skips, counting, the ones left unrun" \
     '[[ $RC == 0 && $ERR == *"SKIP tests (could not run, exit 2: 1 selected suite(s) not run here"* ]]'
-  # shellcheck disable=SC2059 # the format is the suite template above.
-  printf "$node_suite" 2 >"$repo/pkg/demo/x.test.mjs"
+  node_suite 2 >"$repo/pkg/demo/x.test.mjs"
   run STUB_AFFECTED_TESTS=3 STUB_AFFECTED_SLEEP=2 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\n' -- --base base --tests --budget 1
   check "--tests starts no Node package past its budget, and names it as left" \
     '[[ $RC == 0 && $ERR != *"FAIL tests"* && $ERR == *"SKIP tests: pkg/demo/x.test.mjs (past the 1s budget, left to CI)"* ]]'
@@ -467,7 +460,7 @@ echo '{"v":1}' >"$repo/package-lock.json"
 echo '{"v":2}' >"$repo/scripts/ci-deps/package-lock.json"
 npm_env=(PATH="$tmp/npmbin:$PATH" NPM_LOG="$tmp/npm.log")
 : >"$tmp/npm.log"
-# shellcheck disable=SC2034 # read by the eval in check
+# shellcheck disable=SC2034 # false-positive: read by the eval in check
 npm_want="$(printf '%s\n' "ci --no-audit --no-fund --prefix ." "ci --no-audit --no-fund --prefix scripts/ci-deps")"
 run "${npm_env[@]}" -- --base base --tests
 check "--tests runs npm ci in each tree missing node_modules, then the suites" \
@@ -477,6 +470,26 @@ check "each install is named on stderr" \
 : >"$tmp/npm.log"
 run "${npm_env[@]}" -- --base base --tests
 check "--tests installs nothing where node_modules is current" '[[ $RC == 0 && ! -s "$tmp/npm.log" ]]'
+no_lefthook_path=''
+while IFS= read -r -d: path_dir; do
+  if [[ -e "$path_dir/lefthook" ]]; then
+    without_lefthook="$(mktemp -d "$tmp/without-lefthook.XXXXXX")" || exit 2
+    ln -s "$path_dir"/* "$without_lefthook"
+    rm "$without_lefthook/lefthook"
+    path_dir="$without_lefthook"
+  fi
+  no_lefthook_path+="${no_lefthook_path:+:}$path_dir"
+done <<<"$tmp/npmbin:$PATH:"
+: >"$repo/lefthook.yml"
+run "${npm_env[@]}" PATH="$no_lefthook_path" -- --base base --tests
+check "--tests names the missing git hooks when lefthook is not on PATH" \
+  '[[ $RC == 0 && $ERR == *"setup-env: lefthook is not on PATH"*"pre-commit commit-msg pre-push"* ]]'
+printf '#!/usr/bin/env bash\necho "hooks folder is read-only" >&2\nexit 1\n' >"$tmp/npmbin/lefthook"
+chmod +x "$tmp/npmbin/lefthook"
+run "${npm_env[@]}" -- --base base --tests
+check "--tests shows why lefthook install failed" \
+  '[[ $RC == 0 && $ERR == *"hooks folder is read-only"*"setup-env: lefthook install failed"* ]]'
+rm "$repo/lefthook.yml"
 echo '{"v":3}' >"$repo/package-lock.json"
 run "${npm_env[@]}" -- --base base --tests
 check "--tests reinstalls the tree whose lockfile changed" \
@@ -515,7 +528,7 @@ mkdir -p "$repo/plugins/demo/skills/s"
 printf 'x\n' >"$repo/plugins/demo/skills/s/notes.txt"
 commit_all "$repo" skill
 run STUB_CHECK_CHANGED_SKILLS=1 -- --base plugin-base
-# shellcheck disable=SC2034 # read by the eval in check
+# shellcheck disable=SC2034 # false-positive: read by the eval in check
 plugin_base_sha="$(git_test_config "$repo" rev-parse plugin-base)"
 check "a changed skill file runs changed-skills against the base, resolved to its commit, without script tests" \
   '[[ $RC == 1 && $ERR == *"FAIL changed-skills"* && $ERR == *"skip-script-tests=1"* && $ERR == *"Reproduce: CHECK_SKILL_SKIP_SCRIPT_TESTS=1 scripts/check-changed-skills.sh $plugin_base_sha"* ]]'
@@ -652,8 +665,9 @@ check "a copy run elsewhere takes the typos exclusions from the checked tree's a
   '[[ $ERR == *"--exclude plugins/*/tools/*/vendor/** "* ]]'
 
 if command -v markdownlint-cli2 >/dev/null 2>&1; then
-  mkdir -p "$tmp/standards" "$tools/lib"
+  mkdir -p "$tmp/standards" "$tools/lib" "$tools/docs/contracts/ecosystem-resolution"
   cp "$SELF_DIR/../lib/org-standards.sh" "$SELF_DIR/../lib/org-standards-checkout.sh" "$SELF_DIR"/../lib/org-standards-*.awk "$tools/lib/"
+  cp "$SELF_DIR/../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh" "$tools/docs/contracts/ecosystem-resolution/"
   printf '{ "config": { "MD013": false, "MD047": false } }\n' >"$tmp/standards/.markdownlint-cli2.jsonc"
   printf '{ "overrides": [] }\n' >"$tools/.markdownlint-cli2.jsonc"
   export STANDARDS_DIR="$tmp/standards"
@@ -713,7 +727,8 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint.json (refused:"*"extends"* ]]'
   git_test_config "$repo" reset -q --hard "$pre_md"
   unset STANDARDS_DIR
-  rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools"/lib/org-standards-*.awk "$tools/.markdownlint-cli2.jsonc"
+  rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools"/lib/org-standards-*.awk "$tools/.markdownlint-cli2.jsonc" \
+    "$tools/docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"
 else
   ok "SKIP markdown copy cases (markdownlint-cli2 not installed)"
 fi
@@ -724,7 +739,6 @@ state() {
   git_test_config "$repo" worktree list --porcelain
 }
 git_test_config "$repo" update-ref -d refs/remotes/origin/main
-# shellcheck disable=SC2034  # read inside check's eval
 before="$(state)"
 printf '#!/usr/bin/env bash\necho hi\n' >"$repo/new-tool"
 run -- --uncommitted
@@ -821,7 +835,7 @@ fragrun() {
   ERR="$OUT"
 }
 fragrun
-# shellcheck disable=SC2034  # read inside check's eval
+# shellcheck disable=SC2034  # false-positive: read inside check's eval
 fragbase="$(git_test_config "$frag" rev-parse refs/remotes/origin/main)"
 check "--uncommitted diffs from the branch base on origin/main" '[[ $ERR == *"$fragbase"* ]]'
 check "--uncommitted counts a fragment committed earlier on the branch" \

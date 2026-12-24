@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# `read` in this suite is findings-state.sh's subcommand name, never the bash builtin.
-# shellcheck disable=SC2162
+# shellcheck disable=SC2162 # false-positive: read is a subcommand of findings-state.sh here
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -279,10 +278,8 @@ assert_eq "repo B's history holds only its own run" "1" \
   "$(run list --plugin-data "$DATA" --root "$REPO_B" 2>/dev/null | wc -l | tr -d ' ')"
 
 BROKEN_KEY="$TEST_TMPDIR/broken-key.sh"
-# shellcheck disable=SC2016 # sed program text: the $ are literal characters in the script being mutated
 sed 's|BASE_DIR="\$PLUGIN_DATA/\$COMPONENT/\$STATE_KEY"|BASE_DIR="$PLUGIN_DATA/$COMPONENT"|' \
   "$SCRIPT" >"$BROKEN_KEY"
-# shellcheck disable=SC2016 # grep pattern text: same literal $ as the sed above
 if grep -q 'BASE_DIR="\$PLUGIN_DATA/\$COMPONENT/\$STATE_KEY"' "$BROKEN_KEY"; then
   fail "negative keying case could not be constructed" \
     "the sed target no longer matches findings-state.sh, so the keying is UNVERIFIED by this run"
@@ -613,9 +610,7 @@ assert_exit "a poisoned latest pointer is refused" 2 "$rc"
 assert_contains "the refusal names the plain-segment rule" "$OUT" "plain path segment"
 
 BROKEN_PTR="$TEST_TMPDIR/broken-pointer.sh"
-# shellcheck disable=SC2016 # sed program text: the $ is a literal character in the script being mutated
 sed 's@validate_run_id "$run_id"@:@' "$SCRIPT" >"$BROKEN_PTR"
-# shellcheck disable=SC2016 # grep pattern text: same literal $ as the sed above
 if grep -qF 'validate_run_id "$run_id"' "$BROKEN_PTR"; then
   fail "negative pointer-validation case could not be constructed" \
     "the sed target no longer matches findings-state.sh, so the pointer validation is UNVERIFIED by this run"

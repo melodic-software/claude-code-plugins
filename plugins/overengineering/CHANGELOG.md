@@ -3,6 +3,16 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.5] - 2026-12-24
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `justify` no longer routes a check to a skill of `harness-ops` that is gone.
+
 ## [2.2.4] - 2026-12-23
 
 ### Changed

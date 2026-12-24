@@ -334,7 +334,7 @@ class ApiRouteTests(unittest.TestCase):
 
     def test_the_route_words_are_rate_guard_mjs_rest_path_words(self) -> None:
         match = re.search(
-            r'REST_PATH_WORDS = new Set\(\s*"([^"]+)"\.split\(" "\)', RATE_GUARD
+            r'REST_PATH_WORDS = new Set\(\s*"([^"]+)"\.split\(\s*" ",?\s*\)', RATE_GUARD
         )
         assert match is not None
         self.assertEqual(gh.REST_PATH_WORDS, frozenset(match[1].split(" ")))

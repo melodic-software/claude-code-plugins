@@ -78,6 +78,12 @@
       "bracketSpacing": true
     }
   },
+  "overrides": [
+    {
+      "includes": ["**/packages.lock.json"],
+      "formatter": { "enabled": false }
+    }
+  ],
   "assist": {
     "enabled": true,
     "actions": {

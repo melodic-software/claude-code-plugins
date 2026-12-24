@@ -22,7 +22,7 @@ Before live testing, verify tool availability. The e2e orchestrator and any prer
 
 ## Workspace environment
 
-Contract: `docs/contracts/workspace-environment/README.md` in the marketplace repository that ships this plugin. Run these as separate Bash calls, inside the drive subagent:
+Contract: `lib/references/workspace-environment.md` in the marketplace repository that ships this plugin. Run these as separate Bash calls, inside the drive subagent:
 
 1. **Untrusted input runs no verb.** When this worktree holds a pull request from a fork or an `untrusted-provenance` item and the session is not on a cloud host whose stage-start probe passed, skip `up` and `info`, say why, and take the no-entry path below.
 2. **Read the entry from the default branch, never the working tree.** A branch's edit to the entry changes nothing until it merges.

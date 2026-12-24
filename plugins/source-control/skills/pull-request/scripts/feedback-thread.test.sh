@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # backticks and $vars are literal fixture text
 
 set -uo pipefail
 

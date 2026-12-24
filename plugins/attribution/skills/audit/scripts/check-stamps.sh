@@ -3,7 +3,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for needed in lib.sh check-stamps.awk; do
+for needed in lib.sh check-stamps.awk stamp-lines.awk operands.awk; do
   [[ -r "$SCRIPT_DIR/$needed" ]] && continue
   echo "check-stamps.sh: cannot read $SCRIPT_DIR/$needed" >&2
   for arg in "$@"; do
@@ -45,7 +45,7 @@ Usage:
   --as-of DATE    the reference date (default: today), so a run is reproducible
   --show-config   print the effective config per layer, then exit
 
-  Read-only flags (docs/contracts/candidate-handoff/README.md):
+  Read-only flags (lib/references/candidate-handoff.md):
   --repo DIR      read root: its tracked markdown is the default corpus, its
                   config applies, and relative files resolve against it
   --json          print one candidate-handoff/v1 envelope instead: one
@@ -260,7 +260,8 @@ if [[ "${#FILES[@]}" -eq 0 ]]; then
 fi
 
 RECORDS="$(LC_ALL=C awk \
-  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" "$STAMP_AWK"$'\n'"$(<"$SCRIPT_DIR/check-stamps.awk")" ${FILES[@]+"${FILES[@]}"})"
+  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" -f "$SCRIPT_DIR/stamp-lines.awk" \
+  -f "$SCRIPT_DIR/operands.awk" -f "$SCRIPT_DIR/check-stamps.awk" -- ${FILES[@]+"${FILES[@]}"})"
 
 reason_text() {
   case "$1" in

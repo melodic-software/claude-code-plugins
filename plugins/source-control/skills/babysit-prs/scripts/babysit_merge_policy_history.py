@@ -251,6 +251,11 @@ def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
 CHECK_CODE_PATHS = (
     "plugins/source-control/skills/babysit-prs/scripts",
     "docs/conventions/pr-pipeline.yaml",
+    "lib/yaml-subset.awk",
+    "lib/parse-concern-value.sh",
+)
+
+CHECK_CODE_OPTIONAL_PATHS = (
     "plugins/source-control/lib/yaml-subset.awk",
     "plugins/source-control/lib/parse-concern-value.sh",
 )
@@ -262,7 +267,13 @@ CHECK_CODE_EXCLUDES = ("plugins/source-control/skills/babysit-prs/scripts/tests"
 CHECK_CODE_YAML = (CONFIG_PATH,)
 
 
-CHECK_CODE_ROOT = Path(__file__).resolve().parents[5]
+_RAW_CHECK_CODE_ROOT = Path(__file__).resolve().parents[5]
+CHECK_CODE_ROOT = (
+    _RAW_CHECK_CODE_ROOT.parents[1]
+    if _RAW_CHECK_CODE_ROOT.name == "test-root"
+    and _RAW_CHECK_CODE_ROOT.parent.name == ".dist"
+    else _RAW_CHECK_CODE_ROOT
+)
 
 
 # A block scalar indicator (`key: |`, `- >-`), under which a `#` line is
@@ -341,6 +352,7 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
             "HEAD",
             "--",
             *CHECK_CODE_PATHS,
+            *CHECK_CODE_OPTIONAL_PATHS,
             *(f":(exclude){path}" for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML),
         )
         if done.returncode:
@@ -356,6 +368,7 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
 
 __all__ = (
     "CHECK_CODE_EXCLUDES",
+    "CHECK_CODE_OPTIONAL_PATHS",
     "CHECK_CODE_PATHS",
     "CHECK_CODE_ROOT",
     "CHECK_CODE_YAML",

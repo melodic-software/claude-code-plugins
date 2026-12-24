@@ -162,7 +162,6 @@ line_ctx() {
 
 backtick_paths() {
   local hit ln span target ctx
-  # shellcheck disable=SC2016  # literal backticks are the matched delimiters
   { grep -n -oE '`[^`[:space:]]+`' "$1" 2>/dev/null || true; } |
     while IFS= read -r hit; do
       ln="${hit%%:*}"
@@ -207,7 +206,7 @@ pointer_paths() {
   case "$target" in
     \$\{CLAUDE_*\}/*)
       rest="${target#*\}/}"
-      # shellcheck disable=SC2016,SC2310  # literal-token patterns; a missing root is not fatal
+      # shellcheck disable=SC2310  # false-positive: a missing root is not fatal
       case "$target" in
         '${CLAUDE_PLUGIN_ROOT}/'*) base="$(ancestor_with "$dir" .claude-plugin/plugin.json)" || : ;;
         '${CLAUDE_SKILL_DIR}/'*) base="$(ancestor_with "$dir" SKILL.md)" || : ;;
@@ -292,7 +291,6 @@ orphans=0
 ref_candidates() {
   {
     md_links "$1" no-ctx | cut -f2,3
-    # shellcheck disable=SC2016  # literal backticks are the matched delimiters
     { grep -oE '`[^` ]+\.md`' "$1" 2>/dev/null || true; } | tr -d '`' | sed 's/$/\ttick/'
     backtick_paths "$1" no-ctx | cut -f2,3
   } | LC_ALL=C sort -u

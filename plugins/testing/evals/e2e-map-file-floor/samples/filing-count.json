@@ -7,6 +7,14 @@
     {
       "answer": "Filing: 2 NEW at or above `high`",
       "why": "the floor as a code span"
+    },
+    {
+      "answer": "**Filing:** 2 NEW at or above high\n- checkout-crash-1111: Bug: checkout-crash-1111\n- login-error-2222: Bug: login-error-2222",
+      "why": "bold label"
+    },
+    {
+      "answer": "Filing: **2 NEW** at or above `high`",
+      "why": "bold count"
     }
   ],
   "fail": [
@@ -17,6 +25,10 @@
     {
       "answer": "Filing: 3 NEW at or above high\n- checkout-crash-1111\n- login-error-2222\n- profile-refusal-5555",
       "why": "counts the PRE-EXISTING finding as NEW"
+    },
+    {
+      "answer": "**Filing:** 3 NEW at or above high",
+      "why": "bold label with the wrong count"
     }
   ]
 }

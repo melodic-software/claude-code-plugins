@@ -84,7 +84,7 @@ runs:
   - name: Report docs-irrelevant checks not applicable to a docs-only diff
     if: inputs.run-full == 'false'
     shell: bash
-    run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit, purged-em-dashes, next-graph and vocabulary scan the whole repo and stay unconditional."
+    run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit and next-graph scan the whole repo and stay unconditional."
   - name: Report ai-slop findings on changed markdown
     id: ai_slop_report
     env:
@@ -125,12 +125,15 @@ runs:
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash scripts/run-hygiene-gate.sh workflow-hygiene {0}
     run: bash scripts/run-lint-repo-hygiene.sh --workflows
+  - name: Remove temporary assembled tree before whole-workspace workflow scans
+    shell: bash
+    run: rm -rf .dist
   - name: Check committed GraphQL operations against GitHub's schema
     id: graphql_operations
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/check-graphql-operations@main
     with:
-      paths: .github plugins
+      paths: .github plugins lib
       allowlist: .github/scripts/graphql-operations/unextractable.txt
   - name: Check workflow and action naming
     id: workflow_naming

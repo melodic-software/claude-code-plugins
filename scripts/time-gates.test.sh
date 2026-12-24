@@ -6,7 +6,7 @@ TIMER="$ROOT/scripts/time-gates.sh"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf "$scratch"' EXIT
 stub_root="$scratch/tree"
 gates=(
@@ -20,8 +20,6 @@ for g in "${gates[@]}"; do
   mkdir -p "$stub_root/$(dirname "$g")"
   rc=0
   [[ "$g" != scripts/check-changelog-parity.sh ]] || rc=1
-  # The body is written literally: its $ must survive into the stub.
-  # shellcheck disable=SC2016
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" "${CHECK_SKILL_SKILLS_ROOT:-}" >"%s/%s.args"\nexit %s\n' \
     "$scratch" "${g##*/}" "$rc" >"$stub_root/$g"
 done

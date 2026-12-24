@@ -242,7 +242,6 @@ else
   fail "no python: rc=$rc output=[$out]"
 fi
 
-# shellcheck disable=SC2016  # the stub bodies expand when the stubs run, not here
 native_hook() {
   local stubs="$WORK/stubs-$1"
   mkdir -p "$stubs"
@@ -254,7 +253,6 @@ native_hook() {
   RC=$?
   ARGV="$(cat "$WORK/argv.log" 2>/dev/null)"
 }
-# shellcheck disable=SC2016  # the stub body expands when the stub runs, not here
 for ostype in msys cygwin; do
   native_hook "$ostype" '[ "$1" = -m ] && printf "C:%s\n" "$2"'
   if [[ "$RC" -eq 0 && -z "$OUT" && "$ARGV" == "C:$root/scripts/pydeps.py|install|--data-dir|C:$WORK/data-native|" ]]; then
@@ -473,7 +471,6 @@ touch -t 202001010000 "$WORK/drive/plugin/requirements.txt" "$WORK/drive/plugin/
 drive_starts=""
 for ostype in cygwin msys; do
   rm -f "$WORK/drive/starts.log"
-  # shellcheck disable=SC2016  # expands inside the namespace
   if ! unshare -rm bash -c "$(declare -f drive_case); WORK='$WORK'; drive_case 'OSTYPE=$ostype CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA=/c/data PATH=/c/bin:/usr/bin:/bin bash /c/plugin/hooks/install-python-deps.sh </dev/null >/dev/null 2>&1'" 2>/dev/null; then
     drive_starts="unavailable"
     break

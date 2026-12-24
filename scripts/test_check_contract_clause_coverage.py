@@ -137,7 +137,6 @@ class GateCase(unittest.TestCase):
         self.assert_gate(0)
 
     def test_pointer_surface_passes(self) -> None:
-        """A file that cites the vocabulary without enumerating the rule."""
         self.write("pointer.md", "See canonical.md for the widget rule.\n")
         self.assert_gate(0)
 
@@ -150,7 +149,6 @@ class GateCase(unittest.TestCase):
         self.assertIn("1 tagged restatement", result.stdout)
 
     def test_line_wrapped_qualifier_still_matches(self) -> None:
-        """A qualifier split across a line break is still present."""
         self.write(
             "wrapped.md",
             "<!-- contract-restatement-begin: C1 -->\n"
@@ -162,7 +160,6 @@ class GateCase(unittest.TestCase):
         self.assert_gate(0)
 
     def test_hash_comment_marker_is_recognized(self) -> None:
-        """The marker vocabulary is comment-syntax-agnostic by design."""
         self.write(
             "hash.md",
             "```text\nWidgets must be blue and be round.  # contract-restatement: C1\n```\n",
@@ -189,12 +186,6 @@ class GateCase(unittest.TestCase):
         self.assert_gate(1, "untagged-restatement", "sneaky.md:1")
 
     def test_qualifier_outside_the_span_does_not_clear_it(self) -> None:
-        """The #1633 false negative, pinned.
-
-        A hand-run sweep asked whether the qualifier appeared ANYWHERE in the
-        file; a file could then pass while carrying an unqualified copy
-        elsewhere. Span scoping is the whole point.
-        """
         self.write(
             "split.md",
             "Widgets must be blue. <!-- contract-restatement: C1 -->\n"
@@ -215,12 +206,6 @@ class GateCase(unittest.TestCase):
         self.assert_gate(1, "canonical-missing-qualifier")
 
     def test_canonical_is_span_scoped_like_every_copy(self) -> None:
-        """A qualifier OUTSIDE the canonical's own span does not clear it.
-
-        Checking the canonical file-wide would reproduce the exact defect the
-        gate rejects everywhere else, and the asymmetry would be the first
-        thing a reader of the header noticed.
-        """
         self.write(
             "canonical.md",
             "# Canonical\n"
@@ -240,7 +225,6 @@ class GateCase(unittest.TestCase):
         self.assert_gate(1, "canonical-declares-no-span")
 
     def test_second_marker_on_one_line_is_not_dropped(self) -> None:
-        """Two tags on one line: both are checked, not just the first."""
         self.registry.write_text(TWO_CLAUSE_REGISTRY, encoding="utf-8")
         self.write("canonical.md", CANONICAL_TWO_CLAUSE)
         self.write(
@@ -308,7 +292,6 @@ class GateCase(unittest.TestCase):
         self.assert_gate(2, "does not declare")
 
     def test_untracked_file_is_not_a_surface(self) -> None:
-        """Discovery is tracked-file based, so a scratch file is invisible."""
         (self.root / "scratch.md").write_text(
             "Widgets must be blue.\n", encoding="utf-8"
         )

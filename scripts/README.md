@@ -115,14 +115,14 @@ Every gate below has a local form.
 |---|---|---|
 | `plugin-options-docs` | `python3 scripts/sync-plugin-options-docs.py --check` | Regenerates from `plugin.json` `userConfig`. Do not hand-edit the README block. |
 | `config-cascade-semantics` | `python3 scripts/sync-config-cascade-semantics.py --check` | Regenerates the glance table from the Implementers rows; run it without `--check` after editing a row. Do not hand-edit the generated block. |
-| `gather-block` | `python3 scripts/sync-gather-block.py --check` | Regenerates each skill's gather-block rule text from `docs/conventions/gather-block/block.md`; run it without `--check` after editing that file. Do not hand-edit a generated block. |
+| `gather-block` | `python3 scripts/sync-gather-block.py --check` | Regenerates each skill's gather-block rule text from `BLOCK_TEXT` in `scripts/sync-gather-block.py`; run it without `--check` after editing `BLOCK_TEXT`. Do not hand-edit a generated block. |
 | `typos` | `typos --config <standards>/_typos.toml` | As the CI composite runs it: the standards org layer's `_typos.toml` is the `--config`, and typos merges in this repository's root `_typos.toml`. |
 | `markdown` | `markdownlint-cli2` | Config: the standards org layer's `.markdownlint-cli2.jsonc`. |
 | `purged-em-dashes` | `scripts/check-purged-em-dashes.sh` | In-repo. |
 | `changelog-parity` | `scripts/check-changelog-parity.sh --check` | In-repo; add `--check-bump origin/main` for the version-bump check. A bare run exits 2 with a usage message. |
 | `shell-portability` | `scripts/check-shell-portability.sh origin/main` | In-repo; `--all` scans the whole tree. A bare run exits 2 with a usage message. |
 | `comment-hygiene` | `bash scripts/check-comment-hygiene.sh origin/main <files>` | In-repo wrapper; fetches the `check-comment-markers` action's own patterns library at the `run-checks.yml` ref in `origin/main`'s `.github/workflows/_pr-run-checks.yml`, so it needs network. File paths are relative to the repository root. |
-| `vocabulary` | `python3 -I scripts/check-vocabulary.py [<files>]` | In-repo; with no files it scans every tracked file, as CI does. Senses and allowlists: `scripts/vocabulary-senses.json`. |
+| `vocabulary` | `python3 -I scripts/check-vocabulary.py [<files>]` | In-repo; with no files it scans every tracked file, as the daily CI run does; on a pull request CI passes the changed files. Senses and allowlists: `scripts/vocabulary-senses.json`. |
 | `machine-specific-paths` | `EXTENSIONS='<extensions>' EXCLUDE='<excludes>' bash <ci-workflows-checkout>/.github/actions/check-machine-paths/check-machine-specific-paths.sh` | Run from the repository root. See [Running `machine-specific-paths` locally](#running-machine-specific-paths-locally). `scripts/check-affected.sh` runs the same scan on the changed files without a `ci-workflows` checkout. |
 | `policy-ratchets` | `node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --files <paths>` | Zero-dep CLI from cached `standards`; wired automatically into `scripts/pre-pr-check.sh` and `scripts/check-affected.sh`. |
 | `PR Check Contract` | `scripts/check-pr-contract-local.sh --title "<title>" --body-file <path>` | Runs cached `pr-convention-policy.mjs`, `check-body-sections.sh --contract`, `ci-squash-header-lines.sh` and `ci-follow-ups-marker.sh`. |
@@ -177,7 +177,7 @@ Exits `1` and `2` stay apart because "your tree is wrong" and "I could not
 look" are different answers, and a lane that reads only success or failure
 collapses them into one. This is the mechanical form, for this family, of the
 fail-loud rule in
-[`docs/contracts/liveness-assertion/`](../docs/contracts/liveness-assertion/README.md).
+[`lib/references/liveness-assertion.md`](../lib/references/liveness-assertion.md).
 An environment failure is spelled out rather than left to `set -e`: resolving the
 repo root and sourcing a shared library each end in `|| exit 2`, because `set -e`
 would exit with the failing command's own status and hand the caller a `1` that

@@ -201,7 +201,6 @@ awk '
   /^  linkage::chomp_to "\$__plv_dest" "\$out"$/ { print "  printf %s \"$out\"; printf -v \"$__plv_dest\" %s \"$(printf %s \"$out\")\""; next }
   { print }
 ' "$HOOK_DIR/pr-linkage-validator.sh" >"$MUT/pr-linkage-validator.sh"
-# shellcheck disable=SC2016  # the literal source text of the mutant, not an expansion
 if grep -q 'printf -v "\$__plv_dest" %s "\$(printf' "$MUT/pr-linkage-validator.sh"; then
   ok "mutant C built (a helper re-forks a command substitution)"
   raises_clones "mutant C" "$MUT/pr-body-linkage-gate.sh" "$WORK/p-allow.json" "$BASH_CLONES" "the validator's fork budget is live"

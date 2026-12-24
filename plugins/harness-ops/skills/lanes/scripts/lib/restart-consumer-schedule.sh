@@ -50,7 +50,6 @@ if [[ -z "$root" || ! -f "$script" ]]; then
 fi
 cd "$repo" || exit 4
 RESOLVE
-    # shellcheck disable=SC2016 # "$script" expands when the tick script runs
     printf 'exec bash "$script"'
     printf ' %q' "${args[@]}"
     printf '\n'

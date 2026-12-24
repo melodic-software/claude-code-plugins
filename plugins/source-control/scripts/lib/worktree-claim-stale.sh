@@ -36,7 +36,6 @@ load_session_registry() {
     return 0
   fi
   local rows row count=0
-  # shellcheck disable=SC2016  # jq program, not a shell expansion.
   if ! rows="$(jq -r '
     if (.pid | type) == "number" and .pid > 0 and .pid == (.pid | floor)
       and (.sessionId | type) == "string" and (.sessionId | length) > 0

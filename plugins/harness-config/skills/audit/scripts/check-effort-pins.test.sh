@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Backticked markdown must reach the fixture files unexpanded.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

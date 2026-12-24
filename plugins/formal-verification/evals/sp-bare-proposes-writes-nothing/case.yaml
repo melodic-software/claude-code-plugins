@@ -5,7 +5,7 @@ context:
 graders:
   - name: proposal-fields
     type: regex
-    pattern: '(?=[\s\S]*\bPromise\b)(?=[\s\S]*\bHarm\b)(?=[\s\S]*\bTool\b)(?=[\s\S]*\bformal-[a-z0-9-]+)'
+    pattern: '(?=[\s\S]*\bPromise\b)(?=[\s\S]*\bHarm\b)(?=[\s\S]*\bTool\b)(?=[\s\S]*\bformal-(?!verification(?![\w-]))[a-z0-9-]+)'
     target: last_message
     arm: with-only
   - name: no-write

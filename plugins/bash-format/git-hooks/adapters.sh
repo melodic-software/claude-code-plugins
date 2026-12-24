@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034  # false-positive: read by resolve-tool.sh
 RT_PLUGIN=bash-format
 RT_IDS=bash
 BF_SHFMT_INSTALL='see https://github.com/mvdan/sh#shfmt'
@@ -25,7 +25,6 @@ bf__severity() {
 BF_SC_RC=""
 export BF_SC_RC
 
-# shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, BF_SC_RC and the files
 bf_sc_script() {
   local a
   RT_SCRIPT='"$RT_BIN"'
@@ -36,10 +35,10 @@ bf_sc_script() {
 bf__standards_rc() {
   [[ "${BF_SC_RC_FOR:-}" == "$1" ]] && return 0
   BF_SC_RC_FOR="$1" BF_SC_RC=""
-  rt_standards_file "$1" .shellcheckrc || return 0
   bf__shellcheckrc_here "$1" && return 0
   [[ -z "$(rt_git -C "$1" ls-files -- ':(glob)**/.shellcheckrc' ':(glob)**/shellcheckrc' 2>/dev/null)" ]] || return 0
-  # shellcheck disable=SC2154 # set by resolve-tool.sh's rt_standards_file
+  rt_standards_file "$1" .shellcheckrc || return 0
+  # shellcheck disable=SC2154  # false-positive: set by resolve-tool.sh's rt_standards_file
   BF_SC_RC="$RT_STANDARDS_FILE"
   return 0
 }

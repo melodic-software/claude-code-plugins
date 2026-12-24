@@ -15,7 +15,7 @@ def envelope($cands; $gaps; $status):
     gaps: $gaps
   };
 firings as $firings
-| ([$budgets | split(",")[] | split("=") | {(.[0]): (.[1] | tonumber)}] | add) as $budget
+| budget_map($budgets) as $budget
 | if ($firings | length) == 0 then
     ($pre_gaps + [{code: "no-hook-durations", surface: "transcripts", detail: "no hook durations found in supplied transcripts"}]) as $gaps
     | if $unattended == 1 then
@@ -24,13 +24,7 @@ firings as $firings
         {mode: $mode, repo: $repo, rows: [], gaps: $gaps}, ("" | halt_error(2))
       end
   elif $mode == "latency" then
-    ($firings | map(select(.keyless | not)) | group_by(.event) | map(
-      (map(.hooks | map(.ms) | max)) as $ms
-      | {event: (.[0].event | redact), coverage: .[0].coverage, fires: ($ms | length),
-         p50_ms: ($ms | q(0.5) | r), p95_ms: ($ms | q(0.95) | r)}
-      | .budget_ms = (if .coverage == "complete" then ($budget[.event] // null) else null end)
-      | .reason = (if .budget_ms != null and .p95_ms > .budget_ms then "p95>budget"
-                   elif .coverage == "sampled" then "sampled" else "" end))) as $rows
+    ($firings | latency_rows($budget; redact)) as $rows
     | if $unattended == 1 then
         ([$rows[] | select(.reason == "p95>budget") | {
           id: ("hook-transcript-latency:" + .event),
@@ -71,15 +65,10 @@ firings as $firings
         (if any($rows[]; .reason == "p95>budget") then "" | halt_error(1) else empty end)
       end
   else
-    ($firings | map(.event as $e | .coverage as $c | .hooks[] | .event = $e | .coverage = $c)
-      | group_by([.event, .command])
-      | map({event: (.[0].event | redact), hook: (.[0].command | hook_label), raw_event: .[0].event, raw_command: .[0].command,
-             coverage: .[0].coverage, samples: length, median_ms: (map(.ms) | q(0.5) | r)})) as $rows
+    ($firings | hook_rows) as $raw
+    | ($raw | map({event: (.event | redact), hook: (.command | hook_label), coverage, samples, median_ms})) as $rows
     | ([$rows | group_by(.event)[] | max_by(.median_ms) | {event, median_ms, hook}]) as $slowest
-    | ([$enabled | split("\n")[] | select(test("^[[:space:]]*(#|$)") | not) | split("\t")
-        | select(length >= 2) | {event: .[0], command: (.[1:] | join("\t"))}
-        | select(. as $h | $rows | any(.raw_event == $h.event and .raw_command == $h.command) | not)
-        | {event: (.event | redact), hook: (.command | hook_label)}]) as $unsampled
+    | ([unsampled_hooks($enabled; $raw) | {event: (.event | redact), hook: (.command | hook_label)}]) as $unsampled
     | if $unattended == 1 then
         ([$rows[] | ($budget[.event] // null) as $b | select($b != null and .median_ms > $b) | {
           id: ("hook-transcript-slow-hook:" + .event + ":" + .hook),

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Declares a convention home in the current repository: the marked pointer region in AGENTS.md,
-# docs/conventions/architecture/README.md with architecture_dir docs/architecture, and, with
-# --dialect, docs/conventions/authoring-formats/README.md setting diagram_dialect.system.
+# <home>/architecture/README.md with architecture_dir docs/architecture, and, with
+# --dialect, <home>/authoring-formats/README.md setting diagram_dialect.system.
 # Optional: --layers <list> adds component_layers; --landscape <dialect> adds landscape_dialect.
 # The caller runs the repository guard first; this script only refuses to overwrite.
 set -euo pipefail
@@ -18,25 +18,27 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-cat >AGENTS.md <<'MD'
+home="docs/conventions"
+[[ -z "${dialect}" ]] || home="docs/team-conventions"
+
+cat >AGENTS.md <<MD
 # Agent instructions
 
 <!-- BEGIN GENERATED: convention-home -->
-Team conventions live in `docs/conventions`. Read the topic doc there before changing a governed surface.
+Team conventions live in \`${home}\`. Read the topic doc there before changing a governed surface.
 <!-- END GENERATED: convention-home -->
 MD
 
-mkdir -p docs/conventions/architecture
+mkdir -p "${home}/architecture"
 {
   printf '# architecture conventions\n\n```yaml\narchitecture_dir: docs/architecture\n'
   [[ -z "${landscape}" ]] || printf 'landscape_dialect: %s\n' "${landscape}"
   [[ -z "${layers}" ]] || printf 'component_layers: %s\n' "${layers}"
   printf '```\n'
-} >docs/conventions/architecture/README.md
+} >"${home}/architecture/README.md"
 
 if [[ -n "${dialect}" ]]; then
-  mkdir -p docs/conventions/authoring-formats
-  # shellcheck disable=SC2016 # the backticks are a literal markdown fence
+  mkdir -p "${home}/authoring-formats"
   printf '# authoring formats\n\n```yaml\ndiagram_dialect:\n  system: %s\n```\n' "${dialect}" \
-    >docs/conventions/authoring-formats/README.md
+    >"${home}/authoring-formats/README.md"
 fi

@@ -604,7 +604,6 @@ assert_no_file "profile: an unknown profile writes no manifest" "$TEST_TMPDIR/ou
 FETCH_DOCS_FIXTURE_DIR="$fx" assert_usage_error "profile: --profile takes the next word as its value" --profile --out "$TEST_TMPDIR/outp-bad" skills
 
 mkdir -p "$TEST_TMPDIR/tbin"
-# shellcheck disable=SC2016 # the stub script expands its own arguments
 printf '#!/usr/bin/env bash\necho "$1" >"%s"\nshift\nexec "$@"\n' "$TEST_TMPDIR/timeout.log" >"$TEST_TMPDIR/tbin/timeout"
 chmod +x "$TEST_TMPDIR/tbin/timeout"
 PATH="$TEST_TMPDIR/tbin:$PATH" FETCH_DOCS_FIXTURE_DIR="$TEST_TMPDIR/nowhere" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
@@ -1320,9 +1319,7 @@ assert_eq "retry: the generic profile waits and records the same fields" "12 | r
   "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage served-rc-generic.out '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
 
 procedure="$SCRIPT_DIR/docs-lookup-procedure.md"
-# shellcheck disable=SC2016 # the patterns are literal procedure text
 assert_eq "case 28: the procedure makes --out with mktemp" 1 "$(grep -c '^out="$(mktemp -d)"$' "$procedure")"
-# shellcheck disable=SC2016 # the pattern is literal procedure text
 assert_eq "case 28: the procedure removes --out by its literal path" 1 "$(grep -c '`rm -rf <out>`' "$procedure")"
 step1="$(awk '/^## 1\./ { on = 1 } on && /^```bash$/ { grab = 1; next } grab && /^```$/ { exit } grab' "$procedure" |
   sed -e "s|\"<scripts>/fetch-docs.sh\"|\"$SCRIPT\"|" -e 's|<profile>|anthropic|' -e "s|<slug-or-url>|--index-url $INDEX skills|")"

@@ -173,6 +173,46 @@ test('the shipped offer list offers the glossary plugin, which this marketplace 
   const catalog = JSON.parse(readFileSync(join(here, '..', '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'))
   assert.equal(catalog.name, g.marketplace)
   const listed = catalog.plugins.find(p => p.name === g.name)
-  assert.equal(listed?.source, './plugins/domain-driven-design')
+  const path = typeof listed?.source === 'string' ? listed.source.replace(/^\.\//, '') : listed?.source?.path
+  assert.equal(path, 'plugins/domain-driven-design')
   assert.match(installCommand(g), /^claude plugin install domain-driven-design --marketplace melodic-software\/claude-code-plugins --scope user$/)
+})
+
+test('git-subdir marketplace entries resolve owner/repo, path, and ref for freshness lookups', async () => {
+  const dir = dataDir()
+  const entry = {
+    name: 'domain-driven-design',
+    marketplace: 'melodic-software',
+    repo: 'melodic-software/claude-code-plugins',
+    kind: 'glossary',
+    helps: 'maintains a domain glossary',
+  }
+  const calls = []
+  const fetchJson = async path => {
+    calls.push(path)
+    if (path === 'repos/melodic-software/claude-code-plugins/contents/.claude-plugin/marketplace.json') {
+      return {
+        name: 'melodic-software',
+        plugins: [
+          {
+            name: 'domain-driven-design',
+            source: {
+              source: 'git-subdir',
+              url: 'https://github.com/melodic-software/claude-code-plugins.git',
+              path: 'plugins/domain-driven-design',
+              ref: 'dist',
+              sha: '0123456789abcdef0123456789abcdef01234567',
+            },
+          },
+        ],
+      }
+    }
+    if (path === 'repos/melodic-software/claude-code-plugins/commits?path=plugins%2Fdomain-driven-design&sha=dist&per_page=1') {
+      return commitsOn('2026-10-01T00:00:00Z')
+    }
+    throw new Error(`GitHub 404 for ${path}`)
+  }
+  const r = await findOffers({ entries: [entry], installed: new Set(), dataDir: dir, now: NOW, fetchJson })
+  assert.equal(r.offers.length, 1)
+  assert.ok(calls.includes('repos/melodic-software/claude-code-plugins/commits?path=plugins%2Fdomain-driven-design&sha=dist&per_page=1'))
 })

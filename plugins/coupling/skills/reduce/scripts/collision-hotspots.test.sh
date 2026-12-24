@@ -34,7 +34,6 @@ g init -q "$BUILD"
 g init -q --bare "$REMOTE"
 printf '%s\n' a b c d e f g h i j >"$BUILD/shared.txt"
 printf '%s\n' base >"$BUILD/CHANGELOG.md"
-# shellcheck disable=SC2016 # literal names, never expanded
 HOSTILE=('x$(touch pwned-dollar)' 'y`touch pwned-tick`' 'a[1]' 'b[$(touch pwned-sub)]')
 for h in "${HOSTILE[@]}"; do printf '%s\n' a b c d e f g h i j >"$BUILD/$h"; done
 g -C "$BUILD" add .
@@ -71,13 +70,11 @@ hpr 11 1 1
 hpr 12 5 1
 hpr 13 10 10
 HOSTILE_LISTING="$TEST_TMPDIR/hostile.json"
-# shellcheck disable=SC2016 # a jq program, not a shell expansion
 "$JQ_BIN" -n --args '[11, 12, 13] | map({number: ., createdAt: "2026-09-01T00:00:00Z",
   closedAt: null, files: ($ARGS.positional | map({path: .}))})' "${HOSTILE[@]}" >"$HOSTILE_LISTING"
 
 FILES100="$("$JQ_BIN" -nc '[range(1; 101) | {path: "bulk/f\(.).txt", additions: 1, deletions: 0}]')"
 LISTING="$TEST_TMPDIR/prs.json"
-# shellcheck disable=SC2016 # a jq program, not a shell expansion
 "$JQ_BIN" -n --argjson bulk "$FILES100" '[
   {number: 1, createdAt: "2026-09-01T00:00:00Z", closedAt: null,
    files: [{path: "shared.txt"}, {path: "CHANGELOG.md"}]},

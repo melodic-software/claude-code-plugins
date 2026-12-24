@@ -602,7 +602,6 @@ if ((_bgpc_paths)); then
         ((${#_bgpc_l} > 160)) && _bgpc_l="${_bgpc_l:0:157}..."
         printf '%s\n' "$_bgpc_l"
       done < <(printf '%s' "$_bgpc_viol")
-      # shellcheck disable=SC2016  # the `$` spellings are literal advice, not expansions
       printf 'Use portable alternatives: ~/, $HOME, a repo-relative path, or <placeholder> notation.\n'
     } >&2
     emit_tel blocked "$GHPOST_POST" path

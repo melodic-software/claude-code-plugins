@@ -3,6 +3,28 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.15] - 2026-12-24
+
+### Changed
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- The demo-video plan measures captions and shots on the captures the video shows, so a loading state that is cut out or a page before the typing shot no longer refuses a good recording.
+
+- `update.sh` copies the vendored files with `cp -R`, the form POSIX defines. The result is the same.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- `--help` of the demo-video scripts names what each script does in one full sentence and describes more options. Rendering and checks are the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [3.1.14] - 2026-12-23
 
 ### Changed

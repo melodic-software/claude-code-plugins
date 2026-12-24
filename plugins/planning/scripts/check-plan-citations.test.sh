@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/scripts/lib/fence.sh
-# The single-quoted `$HOME`, `${ROOT}` and backtick spans are literal fixture text, not expansions.
-# shellcheck disable=SC2016
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE

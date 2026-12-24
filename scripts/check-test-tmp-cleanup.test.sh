@@ -11,9 +11,7 @@ SUT_SRC="$SCRIPT_DIR/check-test-tmp-cleanup.sh"
 
 MK="mk"'temp'
 
-# shellcheck disable=SC2016  # the fixture body must reach the file unexpanded
 write_clean() { printf 'd=$(%s -d)\ntrap '"'"'rm -rf "$d"'"'"' EXIT\n' "$MK" >"$1"; }
-# shellcheck disable=SC2016  # the fixture body must reach the file unexpanded
 write_offender() { printf 'd=$(%s -d)\nrm -rf "$d"\n' "$MK" >"$1"; }
 write_fixture_user() { printf 'fixture_tree::build f\nln -s /usr/bin/%s f/bin/\n' "$MK" >"$1"; }
 write_comment_only() { printf '# uses %s somewhere else\necho hi\n' "$MK" >"$1"; }
@@ -58,6 +56,10 @@ run_case "a suite cleaned by fixture_tree::build passes" 0 \
 run_case "a JS suite with a tmpdir folder and no removal hook fails and is named" 1 \
   "$(declare -f write_js_offender); write_js_offender plugins/p/bad.test.mjs" \
   "plugins/p/bad.test.mjs"
+
+run_case "a TypeScript suite with a tmpdir folder and no removal hook fails and is named" 1 \
+  "$(declare -f write_js_offender); write_js_offender plugins/p/bad.test.ts" \
+  "plugins/p/bad.test.ts"
 
 run_case "a JS suite whose folder is never bound to a name fails despite a hook" 1 \
   "$(declare -f write_js_unbound); write_js_unbound plugins/p/unbound.test.mjs" \

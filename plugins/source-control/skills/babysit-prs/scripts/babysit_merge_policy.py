@@ -555,6 +555,7 @@ from babysit_merge_policy_yaml import _shared_bash as _shared_bash
 from babysit_merge_policy_yaml import floor_paths_in as floor_paths_in
 from babysit_merge_policy_yaml import resolve_bash as resolve_bash
 from babysit_merge_policy_yaml import yaml_records as yaml_records
+from babysit_merge_policy_yaml import yaml_refusal as yaml_refusal
 from diff_risk import ChangedFile as ChangedFile
 from diff_risk import floor_for as floor_for
 

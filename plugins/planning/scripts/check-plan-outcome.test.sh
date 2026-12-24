@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/scripts/lib/fence.sh
-# The single-quoted `$HOME` and backtick spans are literal fixture text, not expansions.
-# shellcheck disable=SC2016
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -433,6 +431,16 @@ run "the default run ignores an unapproved placeholder line" 0 "$TMP/ap-template
 out="$(bash "$SUT" --approval-only 2>&1)"
 if [[ $? -eq 2 ]]; then pass "--approval-only with no file exits 2"; else fail "--approval-only with no file exits 2"; fi
 run "--help documents --approval-only" 0 --help '--approval-only'
+
+mkdir -p "$TMP/partial"
+ln -s "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
+partial_out="$(bash "$TMP/partial/check-plan-outcome.sh" --help 2>&1)"
+partial_exit=$?
+if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/unfenced-lines.awk; reinstall the planning plugin" ]]; then
+  pass "a copy without its awk program refuses to run and names it"
+else
+  fail "a copy without its awk program refuses to run and names it (exit $partial_exit, output: $partial_out)"
+fi
 
 printf '\n'
 if [[ "$fails" -eq 0 ]]; then

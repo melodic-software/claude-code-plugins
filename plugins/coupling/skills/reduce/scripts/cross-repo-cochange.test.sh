@@ -16,7 +16,7 @@ CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-cochange.py")"
-SCHEMA="$(host_path "$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json")"
+SCHEMA="$(host_path "$REPO_ROOT/schemas/candidate-handoff/candidate-handoff.schema.json")"
 
 require_python3
 

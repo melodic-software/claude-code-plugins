@@ -8,7 +8,7 @@ SCRIPT="$ROOT/scripts/run-lint-shell-hygiene.sh"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
@@ -37,7 +37,6 @@ fi
 : >"$TMP_ROOT/summary.md"
 out="$(HYGIENE_OUTPUT_DIR="$out_dir" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" \
   LINT_SHELL_HYGIENE_ONLY="nonexistent-gate" bash "$SCRIPT" 2>&1)" && rc=0 || rc=$?
-# shellcheck disable=SC2016 # literal Markdown backticks
 if [[ "$rc" -ne 0 && "$out" == *"::error title=nonexistent-gate failed::"* ]] && grep -q '### `nonexistent-gate` failed' "$TMP_ROOT/summary.md"; then
   ok "a failing gate exits non-zero and emits per-gate annotation and job summary"
 else

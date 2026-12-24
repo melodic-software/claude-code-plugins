@@ -25,7 +25,7 @@ verification steps, is
   none.** If it fails again on the same commit, treat the failure as real: fix it or report it.
 - **`/autofix-pr` sessions do not merge.** They fix and push only: never merge, arm auto-merge, or
   add the PR to a merge queue. Merging is decided outside that session, under the merge rules in
-  [`docs/conventions/pr-pipeline/README.md`](pr-pipeline/README.md).
+  [`lib/references/pr-pipeline.md`](../../lib/references/pr-pipeline.md).
 
 ## Review-bot triage rubric
 
@@ -49,7 +49,7 @@ and similar bot reviews), aligned with [`pr-pipeline.yaml`](pr-pipeline.yaml) (`
   converge cleanly rather than pushing standalone cosmetic-only commits: fold valid `[info]` items into
   a push only when a `[warning]`/`[error]`/CI failure already requires one; otherwise classify as
   `INTENTIONAL` citing this rubric (or record substantive pre-existing advisories under `## Follow-ups`
-  per [`pr-ready-and-follow-ups.md`](pr-ready-and-follow-ups.md)).
+  per [`pr-ready-and-follow-ups.md`](../../lib/references/pr-ready-and-follow-ups.md)).
 
 ## Corpus-trigger bundling
 

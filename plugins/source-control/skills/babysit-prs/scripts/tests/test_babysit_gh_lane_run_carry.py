@@ -38,7 +38,7 @@ FIXTURE = HERE / "fixtures" / "lane_runs" / "run_and_latest_attempt.json"
 CARRY = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/pr-merge/carry-run-cache.mjs"
-)
+).resolve()
 REPO = "melodic-software/claude-code-plugins"
 LANES = [
     (".github/workflows/pr-review-hosted.yml", ("pr-review / claude-review-status",))

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # false-positive: check-open-questions.sh sets fence_awk, ledger, seen_ids and trimmed
+# shellcheck disable=SC2154 # false-positive: check-open-questions.sh sets fence_program, programs, ledger, seen_ids and trimmed
 
 quote_matches_file() {
   local basis="$1" outside="$1" has_url="" readable="" windows="" path line root rest span
@@ -56,20 +56,7 @@ check_sweep() {
       ran) sweep_ran="$lno" ;;
       *) ;;
     esac
-  done <<<"$(awk "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    {
-      l = tolower($0)
-      if (l ~ /^[[:space:]]*[-*+][[:space:]]+\[ \][[:space:]]+step[[:space:]]+[0-9.]+[[:space:]]+exit/) {
-        match(l, /step[[:space:]]+[0-9.]+[[:space:]]+exit/)
-        print "open\t" NR "\t" substr($0, RSTART, RLENGTH)
-      } else if (!ran && l ~ /^[[:space:]]*[-*+][[:space:]]+\[x\][[:space:]]+step[[:space:]]+2[[:space:]]+exit/ && l !~ /skipped:/) {
-        ran = 1
-        print "ran\t" NR
-      }
-    }
-  ' "$ledger")"
+  done <<<"$(awk -f "$fence_program" -f "$programs/step-exits.awk" -- "$ledger")"
 
   sweep_matches="$(heading_matches '^#+[[:space:]]+assumption sweep[[:space:]]*$' "$ledger")"
   if [[ -z "$sweep_matches" ]]; then
@@ -223,24 +210,7 @@ check_sweep() {
     if [[ "$sweep_rows" -eq 0 && "$sweep_none" -eq 0 ]]; then
       proc_problem "the '## Assumption sweep' section at line $sweep_line records no item; write '- none' when the sweep returned nothing"
     fi
-    gaps="$(printf '%s' "$sweep_keys" | awk '
-      NF < 3 { next }
-      {
-        m = $2 + 0; n = substr($3, 2) + 0; seen[m " " n] = 1
-        if (!(m in lo) || n < lo[m]) lo[m] = n
-        if (n > hi[m]) hi[m] = n
-        if (m > top) top = m
-      }
-      END {
-        prev = 0
-        for (m = 1; m <= top; m++) {
-          if (!(m in lo)) continue
-          if (lo[m] != 1 && lo[m] != prev + 1) print "sweep " m " starts at S" lo[m] ", not S1" (prev ? " or S" prev + 1 : "")
-          for (n = lo[m]; n <= hi[m]; n++) if (!((m " " n) in seen)) print "sweep " m " has no row for S" n
-          prev = hi[m]
-        }
-      }
-    ')"
+    gaps="$(printf '%s' "$sweep_keys" | awk -f "$programs/sweep-row-gaps.awk")"
     while IFS= read -r text; do
       [[ -n "$text" ]] && proc_problem "$text (S ids run contiguously within a sweep, from S1 or on from the last sweep's highest S id)"
     done <<<"$gaps"
@@ -248,10 +218,5 @@ check_sweep() {
 
   while IFS= read -r lno; do
     [[ -n "$lno" ]] && proc_problem "line $lno: sweep row outside the '## Assumption sweep' section; move it into the section, above its next heading"
-  done <<<"$(awk -v lo="$s_lo" -v hi="$s_hi" "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    NR >= lo && NR <= hi { next }
-    /^[[:space:]]*-[[:space:]]+[Ss][0-9]+[[:space:]]*[|]/ { print NR }
-  ' "$ledger")"
+  done <<<"$(awk -v lo="$s_lo" -v hi="$s_hi" -f "$fence_program" -f "$programs/sweep-rows-outside.awk" -- "$ledger")"
 }

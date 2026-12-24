@@ -37,7 +37,6 @@ class RefusedError(Exception):
 
 
 def _universal(text: str) -> str:
-    """`text` as `Path.read_text` returns it: every `\\r\\n` and lone `\\r` a `\\n`."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
@@ -46,7 +45,6 @@ def _text_lines(text: str) -> list[str]:
 
 
 def _line_parts(line: str) -> tuple[str, str]:
-    """One `splitlines(keepends=True)` element split into content and terminator."""
     for terminator in ("\r\n", "\n", "\r"):
         if line.endswith(terminator):
             return line[: -len(terminator)], terminator
@@ -77,8 +75,6 @@ def _same_file(a: str, b: Path) -> bool:
 
 
 class _UnparsableShape:
-    """Sentinel for a non-integer `handoff_shape` frontmatter value."""
-
     __slots__ = ()
 
     def __repr__(self) -> str:
@@ -198,7 +194,6 @@ def _section_end(doc: Doc, title: str) -> int:
 
 
 def _value_lines(value: str) -> list[str]:
-    """Split on `\\n` only so lone `\\r` is not treated as a line break."""
     return value.replace("\r\n", "\n").split("\n")
 
 

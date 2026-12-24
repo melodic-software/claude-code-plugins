@@ -44,10 +44,9 @@ started="${EPOCHREALTIME:-}"
 parallel_started=""
 checks_ran=0
 
-# shellcheck disable=SC2329 # called by report_time
 since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
 
-# shellcheck disable=SC2329 # run by the EXIT traps below
+# shellcheck disable=SC2329 # false-positive: run by the EXIT traps below
 report_time() {
   ((checks_ran)) && [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
@@ -313,7 +312,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-checks.XXXXXX")" || {
 }
 pids=()
 watchdog=""
-# shellcheck disable=SC2329 # run by the EXIT trap below
+# shellcheck disable=SC2329 # false-positive: run by the EXIT trap below
 cleanup() {
   ((BASHPID == $$)) || return 0
   local p

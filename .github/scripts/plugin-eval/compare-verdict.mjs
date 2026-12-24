@@ -5,23 +5,12 @@ import process from "node:process";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
-/**
- * The loss floor `docs/review/evals.md` defines: two runs' worth of a score,
- * 2 divided by the run count, so one unlucky run is never a loss. With unequal
- * run counts the arm with fewer runs sets it.
- */
 export const lossFloor = (beforeRuns, afterRuns) => 2 / Math.min(beforeRuns, afterRuns);
 const MIN_RUNS = 3;
 const SHA = /^[0-9a-f]{40}$/;
 const CASE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const ADVISORY = /grader ["'`]([^"'`\n]+)["'`] cannot pass with the granted tools/g;
 
-/**
- * The graders named in the string entries of a case's `advisories`, the only
- * field read for the advisory. A grader explanation, a reply, a transcript or
- * any other field the arm's model writes is never read, so text the run under
- * test produces cannot void a grader.
- */
 const advised = (entry, found = new Set()) => {
   const texts = Array.isArray(entry?.advisories) ? entry.advisories.filter((item) => typeof item === "string") : [];
   for (const text of texts) for (const match of text.matchAll(ADVISORY)) found.add(match[1]);
@@ -40,33 +29,17 @@ const rescore = (graders, voided) => {
 
 export const recordLines = (head, runId) => [`<!-- eval-pair verdict=no-loss validity=VALID head=${head} -->`, `<!-- eval-pair-run id=${runId} -->`];
 
-/** The record line naming the cases a PASS graded, the coverage release-eval-hold.mjs reads for a split hold. */
 export const gradedLine = (cases) => `<!-- eval-pair-cases names=${cases.filter((c) => c.verdict === "PASS" && CASE_NAME.test(c.name)).map((c) => c.name).join(" ")} -->`;
 
 const verdictOf = (validity) => String(validity ?? "").trimEnd().split("\n").at(-1) ?? "";
 const valid = (validity) => /^verdict: VALID(?: |$)/.test(verdictOf(validity));
 const SCOPED = /^verdict: INVALID \(.*\) case-scoped: ([A-Za-z0-9][A-Za-z0-9._-]{0,80}(?: [A-Za-z0-9][A-Za-z0-9._-]{0,80})*)$/;
 
-/**
- * The cases an INVALID arm's verdict line scopes its only failure to, a
- * permission denial in their own runs (run-validity.py's `case-scoped:`
- * suffix), else null. Each run is its own session, so every other case of
- * that arm still reads as VALID. The names follow the reasons' closing
- * parenthesis and hold none, so denied command text inside the reasons
- * cannot end the line with a name list.
- */
 export const scopedCases = (validity) => {
   const match = SCOPED.exec(verdictOf(validity));
   return match ? new Set(match[1].split(" ")) : null;
 };
 
-/**
- * Per case name: { runs, scores, graders, passes: grader -> passing runs,
- * voided: graders reported as unable to pass with the granted tools }, from
- * results.json's `with` arm, and the names more than one case carries, whose
- * results cannot be told apart. The advisory is read only from the case's own
- * `advisories`, so one case's advisory cannot hide another case's loss.
- */
 function countGraderPasses(rows) {
   const passes = new Map();
   for (const row of rows) {
@@ -98,13 +71,6 @@ export function readArm(results) {
 
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-/**
- * { verdict: "PASS" | "LOSS" | "VOID", reasons, cases: [{ name, before, after, verdict, lost, voided }], blind, cost }
- * where a case loses when its mean score, or any grader's pass rate, falls by
- * lossFloor or more. Both checks and the blind count leave out a voided grader.
- * A case an arm's case-scoped INVALID names is VOID and the rest are judged, so
- * a PASS records only the cases it graded (gradedLine).
- */
 function collectValidityDenials(beforeValidity, afterValidity, reasons) {
   const denied = new Set();
   for (const [arm, validity] of [["before", beforeValidity], ["after", afterValidity]]) {
@@ -144,13 +110,11 @@ function judgeCasePair(name, sides, denied, reasons) {
   return { entry: { name, before, after, runs: [sides.before.runs, sides.after.runs], verdict: loss ? "LOSS" : "PASS", lost, voided }, blind };
 }
 
-/** The rule of plugins/evals/skills/plugin-eval/scripts/model_id.py `same_model`; its fixtures/model-pairs.json tests both. */
 export const sameModel = (first, second) => {
   const [a, b] = [first, second].map((name) => /^(.*?)(?:-(20\d{6}))?(?:\[1m\])?$/s.exec(typeof name === "string" ? name : ""));
   return a[1] !== "" && a[1] === b[1] && (a[2] === b[2] || !a[2] || !b[2]);
 };
 
-/** What a result ran on, as `claude plugin eval` writes it. Two arms compare only when all three match. */
 const ranOn = (results) => ({ model: results?.suite?.modelOverride, judge: results?.suite?.judgeModel, "Claude Code version": results?.claudeVersion });
 
 const setupReasons = (before, after) =>
@@ -187,13 +151,6 @@ const decidable = (entry) =>
   (entry?.graders ?? []).every((grader) => !JUDGED.has(grader?.type)) &&
   (entry?.arms?.with ?? []).every((row) => Array.isArray(row?.graders) && row.graders.length > 0);
 
-/**
- * The PASS an after arm proves alone, else null. It is judged against the best
- * before arm there can be, on the same setup with every grader passing in every
- * run: when even that shows no loss, no real before arm can. An arm that is not
- * VALID throughout, that does not name its model, judge and Claude Code version,
- * a judged grader or a run with no graded result proves nothing alone.
- */
 export function judgeAfterAlone({ after, afterValidity }) {
   if (!valid(afterValidity) || !(after?.cases ?? []).every(decidable)) return null;
   const best = {
@@ -208,12 +165,10 @@ export function judgeAfterAlone({ after, afterValidity }) {
   return result.verdict === "PASS" ? { ...result, blind: null, afterOnly: true } : null;
 }
 
-/** The HTML marker naming this comment's writer, its first line. */
 export const MARKER = "<!-- pr-run-plugin-evals:compare -->";
 
 const ranText = (result) => Object.entries(result.ran).map(([part, value]) => `${part} \`${value ?? "none"}\``).join(", ");
 
-/** The verdict line: the result in plain words, a verb first. */
 const verdictLine = (result) => {
   const count = (verdict) => result.cases.filter((c) => c.verdict === verdict).length;
   if (result.verdict === "VOID") return `Voided: ${[...new Set(result.reasons)].join("; ")}.`;
@@ -224,12 +179,6 @@ const verdictLine = (result) => {
   return `Passed: none of ${result.cases.length} case(s) loses two runs' worth of mean score or grader pass rate.`;
 };
 
-/**
- * The comment for `result`, in the lane output format
- * (docs/contracts/loop-lane/lane-output-format.md): the writer marker, the
- * `<lane> / <activity>` heading, the verdict line, at most five bullets, the
- * record lines only on PASS and never with `record: false`, then the case details collapsed.
- */
 export function comment(result, { base, head, runId, runUrl, record = true }) {
   const label = (name, i) => (CASE_NAME.test(name) ? `\`${name}\`` : `case ${i + 1}`);
   const rows = result.cases.map((c, i) =>

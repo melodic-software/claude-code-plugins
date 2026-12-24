@@ -228,7 +228,7 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
   `bash "<plugin root>/scripts/check-hook-registration.sh"` then reports whether `hooks/hooks.json`
   registers the fetch gate on `WebFetch` and whether the gate denies a sample off-host
   drift-checker fetch. Both are read-only. Which rows set
-  the key and why: [hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block).
+  the key and why: [hook budget](../../lib/references/hook-budget.md#which-rows-set-onfailure-block).
 - **curl and jq** for the drift-audit fetch stage (`scripts/docs-raw.sh`). Without them every page
   is recorded unread, and the checkers read their sources with WebFetch alone.
 

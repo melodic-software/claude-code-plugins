@@ -2,7 +2,6 @@
 # test-scope: plugins/bash-format/.claude-plugin/plugin.json plugins/bash-format/git-hooks/lint.sh
 # test-scope: plugins/bash-format/git-hooks/entries.json plugins/bash-format/git-hooks/adapters.sh
 # test-scope: plugins/bash-format/lib/git-hooks/check-lib.sh plugins/bash-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
@@ -198,7 +197,7 @@ push "$REPO" "$WORK/sc-stub" >/dev/null
 expect "a file name that reads as an awk option does not run a file of the repository" no "$([[ -e "$WORK/ran" ]] && echo yes || echo no)"
 
 mkdir -p "$WORK/partial"
-cp "$CHECK" "$HERE/adapters.sh" "$HERE/../lib/git-hooks/check-lib.sh" "$HERE/../lib/git-hooks/resolve-tool.sh" "$HERE/../reference/ecosystem-org-record.sh" "$WORK/partial/"
+cp "$CHECK" "$HERE/adapters.sh" "$HERE/../lib/git-hooks/check-lib.sh" "$HERE/../lib/git-hooks/standards-check-lib.sh" "$HERE/../lib/git-hooks/missing-tool.sh" "$HERE/../lib/git-hooks/resolve-tool.sh" "$HERE/../reference/ecosystem-org-record.sh" "$WORK/partial/"
 expect "a copy without its awk program fails the push" "1|yes" "$(
   out="$(CHECK="$WORK/partial/lint-full.sh" push "$REPO" "$WORK/sc-stub")"
   printf '%s|%s' "${out%%|*}" "$([[ "$out" == *"cannot read $WORK/partial/units.awk"* ]] && echo yes)"

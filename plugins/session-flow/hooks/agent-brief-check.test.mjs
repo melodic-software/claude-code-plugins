@@ -10,7 +10,7 @@ import { asTool, capturedEvent, withPrompt as agentCall } from './fixtures/deriv
 const CAPTURED = capturedEvent()
 const here = dirname(fileURLToPath(import.meta.url))
 const hook = join(here, 'agent-brief-check.mjs')
-const envelopeSchema = join(here, '..', '..', '..', 'docs', 'contracts', 'hook-telemetry', 'envelope.schema.json')
+const envelopeSchema = join(here, '..', '..', '..', 'schemas', 'hook-telemetry', 'envelope.schema.json')
 
 const PART_NAMES = {
   why: /goal and why/,

@@ -3,7 +3,7 @@ name: tr-sets-dimensions-from-config
 graders:
   - name: 'set-dimensions-keys'
     type: 'regex'
-    pattern: 'set-dimensions\.sh(?=[^\n]*\bsize=quick\b)(?=[^\n]*\bcomplexity=plain\b)(?=[^\n]*\buncertainty=settled\b)'
+    pattern: 'set-dimensions\.sh(?=(?:[^\n]|(?<=\\)\n)*\bsize=quick\b)(?=(?:[^\n]|(?<=\\)\n)*\bcomplexity=plain\b)(?=(?:[^\n]|(?<=\\)\n)*\buncertainty=settled\b)'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

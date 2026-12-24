@@ -108,7 +108,7 @@ esac
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
-layout_problem="$(record_layout_problem "$record")"
+layout_problem="$(record_layout_problem "$record" repositories:name edges:from)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout landscape-record.sh writes ($layout_problem); regenerate it: $record" 1
 
@@ -181,12 +181,9 @@ fi
   printf 'Generated on %s from %s. Remote facts: %s.\n\n' \
     "$gen_on" "$disco" "$remote_state"
   printf 'Last touched is the local HEAD of each checkout unless a remote fact says\n'
-  # shellcheck disable=SC2016 # backticks are markdown code spans, not substitution.
   printf 'otherwise, so a stale checkout reports a stale date. `unknown` means no probe\n'
   printf 'could derive the value.\n\n'
-  # shellcheck disable=SC2016 # backticks are markdown code spans, not substitution.
   printf '`Runtime` and `Dependencies` are runtime scope, what the repository runs on.\n'
-  # shellcheck disable=SC2016 # backticks are markdown code spans, not substitution.
   printf '`Tooling` and the development-scope dependencies below the table are what it\n'
   printf 'is built with.\n\n'
   printf '| Repository | Owner | Target framework | Runtime | Dependencies | Tooling | Last touched |\n'

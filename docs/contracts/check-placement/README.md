@@ -13,7 +13,7 @@ rollout of the check plugins' git-hook entries; until a plugin's entry ships, it
 Adopting the entries in a repository (trying one in a clone, a formatter's cleanup PR, sharing
 with the team, declining) is in [adopting-git-hooks.md](adopting-git-hooks.md).
 
-Related conventions: [hook-budget](../hook-budget/README.md) owns spawn counts for Claude Code
+Related conventions: [hook-budget](../../../lib/references/hook-budget.md) owns spawn counts for Claude Code
 hooks and the CI ratchets that enforce them; [hook-precision](../hook-precision/README.md) owns
 what a hook fires on and the stay-quiet test discipline. This doc owns where a check runs and how
 long it may take there.
@@ -49,6 +49,11 @@ and what reaches the model.
    skipped or stale on any author's machine, so CI re-runs every check on the change.
 8. **The daily full-tree CI run stays** as the backstop for what scoping to the change
    misses (`.github/workflows/pr-require-checks.yml`, `schedule`).
+   On a pull request, the Lint Repo gates listed with their CI times in
+   [`scripts/lib/merge-group-diff.sh`](../../../scripts/lib/merge-group-diff.sh) (over 2 s each)
+   look only at the change: `vocabulary` reads the changed files, and the others run when one of
+   their inputs changed. The faster whole-tree gates still scan everything, and so do these when
+   the diff cannot be read or the CI tooling itself changed.
 
 ### Formatters
 
@@ -158,7 +163,9 @@ runs `verify`. Setup:
 
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
 copied into each check plugin) and the check helpers as the vendored
-`lib/git-hooks/check-lib.sh`; this section is the contract they implement. The check lib also
+`lib/git-hooks/check-lib.sh`; this section is the contract they implement. That file adds
+`SKIP_PLUGIN_GIT_HOOKS` to `standards-check-lib.sh` and `missing-tool.sh`, the exact copies of the
+standards check lib that the installer puts beside it. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.
 
@@ -228,7 +235,8 @@ An entry may add an optional `assets` array: files the script reads at run time,
 config (`"assets": ["config/default-typos.toml"]`).
 
 - Each path is relative to the plugin root: no absolute path, no `..` component.
-- Base names are distinct within the entry, and none is `check-lib.sh`.
+- Base names are distinct within the entry, and none is `check-lib.sh`, `standards-check-lib.sh` or
+  `missing-tool.sh`.
 - `copy` writes each asset beside the installed script under its base name. At shared scope it
   stages the asset without the exec bit.
 
@@ -247,7 +255,7 @@ repository has none anywhere; actionlint's runs on its defaults, or on a standar
 repository has no config of its own; and eol-normalizer rewrites line endings with its own script.
 
 - **Records never run from a hook.** A `docs/conventions/ecosystems/<id>.yaml` record's `fix-cmd` and
-  `lint-cmd` ([ecosystem-commands](../ecosystem-commands/README.md)) run only when a person asks
+  `lint-cmd` ([ecosystem-commands](../../../lib/references/ecosystem-commands.md)) run only when a person asks
   `/toolchain:lint` or `/toolchain:check`. No check of a record's contents can bound what its
   command executes, so a hook runs none, however the record matches the default branch. Setup
   reports a record that exists and points to `/toolchain:lint` for it.
@@ -446,7 +454,7 @@ Drift line, shown to the user only:
 
 The SessionStart drift check runs inside the plugin's `prerequisites.mjs probe`, which
 plugin-diagnostics' one SessionStart runner starts for each plugin that declares `session_probe` in its
-`prerequisites.json` ([prerequisites](../prerequisites/README.md#the-checker)), so it adds no
+`prerequisites.json` ([prerequisites](../../../lib/references/prerequisites.md#the-checker)), so it adds no
 SessionStart row. A decline is recorded per clone by default, never committed; git shares
 `.git/config` and the hooks directory across every worktree of a clone, so the decline has the
 same scope as the hook it declines. A global decline (`decline --global`, or the master key
@@ -509,7 +517,7 @@ a git-hook config or a script a hook entry calls, CI times every shipped `pre-co
 `pre-push` entry on a fixed fixture and fails a hook over its budget, or a plugin entry this
 repository does not load that is over it alone
 (`scripts/check-git-hook-time-budget.sh`); Claude Code hooks keep
-count budgets ([hook-budget](../hook-budget/README.md)). Placement shipped by this marketplace
+count budgets ([hook-budget](../../../lib/references/hook-budget.md)). Placement shipped by this marketplace
 comes from these rows. When a hook is over its budget or within 10% of it, work in this order:
 measure it on the gate's fixture; confirm every entry reads only the staged files (`pre-commit`) or
 the pushed range (`pre-push`); make it faster; and only if it still risks the budget, move the check

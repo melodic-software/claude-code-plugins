@@ -44,7 +44,6 @@ for shape in "${SLOW_SHAPES[@]}"; do
   printf -v content '%*s' "$count" ''
   printf '%s' "${content// /$unit}" >"$TEST_TMPDIR/slow.txt"
   rc=0
-  # shellcheck disable=SC2016  # expanded by the inner bash
   LC_ALL=C.UTF-8 timeout 10 bash -c 'source "$1"; secrets::scan_text "$(<"$2")" >/dev/null || :' \
     _ "$HOOK_DIR/../lib/secret-detection/secret-patterns.sh" "$TEST_TMPDIR/slow.txt" || rc=$?
   assert_exit "scan of '${unit}' x${count} finishes" 0 "$rc"

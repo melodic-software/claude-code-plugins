@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: docs/conventions/source-control.yaml
-# Single-quoted `$v`, backticks and `$(...)` below are jq variables or injection payloads.
-# shellcheck disable=SC2016
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
@@ -244,7 +242,6 @@ hostile() {
   printf '%s' "$out"
 }
 
-# shellcheck disable=SC2016  # the payload is literal text a jq --arg carries; the jq filters below name $v, jq's variable, not the shell's
 root="$(gate_fixture)"
 marker="$TEST_TMPDIR/PWNED-$RANDOM"
 payload='docs/`touch '"$marker"'-tick`/$(touch '"$marker"'-dollar)/**'
@@ -354,7 +351,6 @@ out="$(emit "$root" --out-dir tools/gates)"
 assert_contains "--out-dir places the checker" "$out" "EMITTED	tools/gates/check-file-names.sh"
 assert_contains "the header names the emitted path" \
   "$(sed -n '4p' "$root/tools/gates/check-file-names.sh")" "tools/gates/check-file-names.sh"
-# shellcheck disable=SC2016  # the grep pattern is literal: $SCRIPT_DIR is what the emitted file says
 assert_contains "the root hop matches the out-dir depth" \
   "$(grep -n 'cd "\$SCRIPT_DIR' "$root/tools/gates/check-file-names.sh")" '../..'
 sub="$(bash "$root/tools/gates/check-file-names.sh" --check 2>&1)"

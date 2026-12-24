@@ -15,7 +15,6 @@ BEGIN='<!-- BEGIN GENERATED: plugin-conventions -->'
 END='<!-- END GENERATED: plugin-conventions -->'
 DEF='docs/conventions/developer-experience.md'
 BOM=$'\xef\xbb\xbf'
-# shellcheck disable=SC2016 # backticks are Markdown, not command substitution
 OTHER='- Before editing hooks, read `docs/conventions/hooks.md` and use /hooks:check.'
 CITER='- Run /developer-experience:build-cli before adding a release script (release plugin).'
 
@@ -119,7 +118,6 @@ test_stale_path_replaced() {
 test_old_tail_replaced() {
   local r old
   r="$(fixture)" || exit 2
-  # shellcheck disable=SC2016 # backticks are Markdown, not command substitution
   old='- Before creating, changing or cleaning up CLIs, scripts or other developer tools, read `'"$DEF"'` and use /developer-experience:build-cli or /developer-experience:audit-tools.'
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$old" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$(dx "$DEF")" "$END" >"$r/want"
@@ -183,10 +181,8 @@ test_unbalanced_end_only_fails() {
 test_outside_text_and_other_lines_identical() {
   local r
   r="$(fixture)" || exit 2
-  # shellcheck disable=SC2016 # backticks and $ are fixture text
   printf '# Rules\n\n  indented `code` & $vars\n\n%s\n%s\n%s\n%s\n%s\nTrailing *user* text.\n\n' \
     "$BEGIN" "$OTHER" "$(dx old.md)" "$CITER" "$END" >"$r/AGENTS.md"
-  # shellcheck disable=SC2016 # backticks and $ are fixture text
   printf '# Rules\n\n  indented `code` & $vars\n\n%s\n%s\n%s\n%s\n%s\nTrailing *user* text.\n\n' \
     "$BEGIN" "$OTHER" "$(dx "$DEF")" "$CITER" "$END" >"$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -391,7 +387,6 @@ test_load_claude_md_with_import_ok() {
   assert_absent "load import: no load finding" "$OUT" "load:"
 }
 
-# shellcheck disable=SC2016 # backticks are Markdown fences, not command substitution
 test_load_import_inside_fenced_block_ignored() {
   local r
   r="$(fixture)" || exit 2
@@ -670,7 +665,6 @@ test_import_forms_recognized() {
   assert_absent ".claude/CLAUDE.md import: no load finding" "$OUT" "load:"
 }
 
-# shellcheck disable=SC2016 # backticks are Markdown fences, not command substitution
 test_fence_edge_cases() {
   local r
   r="$(fixture)" || exit 2

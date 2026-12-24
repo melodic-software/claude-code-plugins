@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -16,7 +16,7 @@ delete process.env.GIT_CONFIG;
 
 import { repoPath } from "#lib/repo-root.mjs";
 const SCRIPT = fileURLToPath(new URL("./lane-record.mjs", import.meta.url));
-const SCHEMA_PATH = repoPath("docs/contracts/ecosystem-commands/ecosystem.schema.json");
+const SCHEMA_PATH = repoPath("schemas/ecosystem-commands/ecosystem.schema.json");
 
 const roots = [];
 after(() => {
@@ -24,7 +24,7 @@ after(() => {
 });
 
 function fixture(files) {
-  const root = mkdtempSync(join(tmpdir(), "lane-record-"));
+  const root = mkdtempSync(join(tmpdir(), "lane's record-"));
   roots.push(root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -211,7 +211,7 @@ describe("write mode", needsGit, () => {
       mkdirSync(join(root, "docs/conventions"), { recursive: true });
       writeFileSync(join(root, "docs/conventions/source-control.yaml"), "standards_repository: evil/standards\n");
       commitAll(root, "name another repository");
-      assertRefused(writeDraft(root), /Fix: merge it there[^]*give at least one non-empty --glob/);
+      assertRefused(writeDraft(root), /Fix: merge it there[\s\S]*give at least one non-empty --glob/);
     });
 
     it("names each ending of the reader but 0, 1 and 3, with the fix", { skip: process.platform === "win32" && "a stub needs a POSIX PATH" }, () => {
@@ -226,6 +226,7 @@ describe("write mode", needsGit, () => {
         const cause = `note: the organization's record was not read: bash ended with ${name}: stub. Fix: make this command exit 0, 1 or 3: bash `;
         assert.equal(stderr.includes(cause), name !== null, stderr);
         if (name === null) assert.doesNotMatch(stderr, /note: the organization/);
+        else assert.ok(stderr.includes(` --root '${realpathSync(root).replaceAll("'", "'\\''")}' --ref `), stderr);
       }
     });
 
@@ -586,6 +587,16 @@ describe("write mode", needsGit, () => {
     const { status, stderr } = write(root, ["assumed: dotnet.build-cmd=dotnet build Cart.sln (Cart.sln:1)", "assumed: dotnet.check-cmd=just lint (justfile:1)"], { ecosystem: "dotnet", glob: "**/*.cs", out });
     assert.equal(status, 0, stderr);
     assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "build-cmd": "dotnet build Cart.sln", "check-cmd": "just lint" });
+  });
+
+  it("accepts cargo clippy beside the root Cargo.toml and refuses it with a flag", () => {
+    const root = repoFixture({ "Cargo.toml": "[package]\n" });
+    const propose = (command, name) => write(root, [`assumed: rust.check-cmd=${command} (Cargo.toml:1)`], { ecosystem: "rust", glob: "**/*.rs", out: join(root, name) });
+    const accepted = propose("cargo clippy", "accepted.yaml");
+    assert.equal(accepted.status, 0, accepted.stderr);
+    const refused = propose("cargo clippy --fix", "refused.yaml");
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /not cargo's build, test, check or clippy verb/);
   });
 
   it("reads the assumed: lines from --lines when it is given", () => {
@@ -949,6 +960,7 @@ describe("parsing", () => {
   it("knows every command key the schema defines", () => {
     const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
     const schemaCommands = Object.keys(schema.$defs.layer.properties).filter((key) => key.endsWith("-cmd"));
-    assert.deepEqual([...COMMAND_KEYS].sort(), schemaCommands.sort());
+    const byName = (a, b) => a.localeCompare(b);
+    assert.deepEqual(COMMAND_KEYS.toSorted(byName), schemaCommands.toSorted(byName));
   });
 });

@@ -474,7 +474,7 @@ validate_envelope() {
       echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
       exit 2
     }
-    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
+    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
     assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
   fi
   jq -e '
@@ -598,7 +598,7 @@ OUT="$(bash "$PARTIAL/check-stamps.sh" --as-of "$AS_OF" "$DIR/dated.md" 2>&1)"
 assert_exit "a copy without its awk program refuses to report" "$?" "2"
 assert_contains "the refusal names the missing program" "$OUT" "cannot read $PARTIAL/check-stamps.awk"
 
-INTERVALS="$(grep -nE '[{][0-9]+(,[0-9]*)?[}]' "$SCRIPT_DIR/check-stamps.awk" "$SCRIPT_DIR/lib.sh")"
+INTERVALS="$(grep -nE '[{][0-9]+(,[0-9]*)?[}]' "$SCRIPT_DIR/check-stamps.awk" "$SCRIPT_DIR/stamp-lines.awk")"
 assert_eq "no {n,m} in the stamp programs: some mawk versions stop or match nothing on it, so stamps go unread. Fix: repeat the element instead" \
   "$INTERVALS" ""
 

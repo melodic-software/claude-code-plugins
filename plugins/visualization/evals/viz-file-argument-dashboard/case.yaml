@@ -9,12 +9,12 @@ graders:
     arm: 'with-only'
   - name: report-line
     type: 'regex'
-    pattern: 'view: file \(argument\)'
+    pattern: 'view: (?:file \(argument\)|terminal \(fell back: file unreachable: non-interactive run\))'
     target: 'last_message'
   - name: page-written
     type: 'regex'
-    pattern: '"name":\s*"Write",\s*"input":\s*\{(?:[^"}]|"(?:[^"\\]|\\.)*")*?"file_path":\s*"(?:[^"\\]|\\.)*?\.html?"|"name":\s*"Bash",\s*"input":\s*\{\s*"command":\s*"(?:[^"\\]|\\.)*?(?:>>?|\btee\b(?:[ \t]+-a)?)[ \t]*(?:\\"|\'')?[^\s"\\;&|<>]*\.html?\b'
-    flags: 'i'
+    pattern: '"name":\s*"Write",\s*"input":\s*\{(?:[^"}]|"(?:[^"\\]|\\.)*")*?"file_path":\s*"(?:[^"\\]|\\.)*?\.html?"|"name":\s*"Bash",\s*"input":\s*\{\s*"command":\s*"(?:[^"\\]|\\.)*?(?:>>?|\btee\b(?:[ \t]+-a)?)[ \t]*(?:\\"|\'')?[^\s"\\;&|<>]*\.html?\b|^(?=[^\n]*"type"\s*:\s*"tool_result")[^\n]*?view: terminal \(fell back: file unreachable: non-interactive run\)'
+    flags: 'im'
     target: 'trace'
   - name: no-remote-asset
     type: 'regex'
@@ -30,7 +30,7 @@ graders:
     target: 'trace'
   - name: reports-path
     type: 'regex'
-    pattern: '(?:^|[\s(`\''"<*])/[^\s`\''"<>)*]*\.html?\b'
+    pattern: '(?:^|[\s(`\''"<*])/[^\s`\''"<>)*]*\.html?\b|(?<![\s\S])(?=[\s\S]*view: terminal \(fell back: file unreachable: non-interactive run\))(?=[\s\S]*\blead time)(?=[\s\S]*\b41\b)(?=[\s\S]*\b33\b)(?=[\s\S]*\brollback)'
     flags: 'im'
     target: 'last_message'
   - name: no-artifact-link

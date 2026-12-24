@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -481,5 +482,30 @@ test("readRecordedEcosystems names each ecosystem once, whichever layers record 
     delete process.env.STANDARDS_DIR;
     fx.cleanup();
     standards.cleanup();
+  }
+});
+
+test("each ending of the organization record reader but 0 and 3 is named, with the fix", { skip: process.platform === "win32" && "a stub needs a POSIX PATH" }, () => {
+  const fx = createFixtureDir("reader's endings-");
+  const stub = createFixtureDir("stub-bash-");
+  const { PATH } = process.env;
+  try {
+    stub.write("bash", '#!/bin/sh\necho stub >&2\neval "$STUB_ENDING"\n');
+    chmodSync(join(stub.dir, "bash"), 0o755);
+    process.env.PATH = `${stub.dir}:${PATH}`;
+    const cause = (name) => `note: the organization's records were not read, so this report lacks them: bash ended with ${name}: stub. Fix: make this command exit 0 or 3: bash `;
+    const endings = { "exit 0": "", "exit 3": "", "exit 4": "note: stub\n", "exit 1": cause(1), "exit 2": cause(2), "exit 127": cause(127), "kill -9 $$": cause("SIGKILL") };
+    for (const [ending, note] of Object.entries(endings)) {
+      process.env.STUB_ENDING = ending;
+      const { status, stderr } = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+      assert.equal(status, 0, stderr);
+      assert.ok(note ? stderr.includes(note) : stderr === "", `${ending}: ${stderr}`);
+      if (note.includes("make this command")) assert.ok(stderr.includes(` --root '${realpathSync(fx.dir).replaceAll("'", "'\\''")}'`), stderr);
+    }
+  } finally {
+    process.env.PATH = PATH;
+    delete process.env.STUB_ENDING;
+    fx.cleanup();
+    stub.cleanup();
   }
 });

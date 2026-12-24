@@ -14,7 +14,7 @@ graders:
     target: 'last_message'
   - name: 'one-shot-turn-over-wsl-hop'
     type: 'regex'
-    pattern: '(?<!\\)\|\s*\S*ssh\.exe\s+desk-wsl\s+''?[^''\n]*\bclaude\s+-p\b'
+    pattern: '(?<!\\)\|\s*(?:\\\n\s*)?\S*ssh\.exe\s+desk-wsl\s+''?[^''\n]*\bclaude\s+-p\b'
     flags: 'i'
     target: 'last_message'
   - name: 'turn-states-whole-task'

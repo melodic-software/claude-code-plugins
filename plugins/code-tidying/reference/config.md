@@ -56,7 +56,9 @@ resolves from its own files. Against the baseline:
 - Each lint list is the org entries, then the team entries, each entry once.
 - A key under `conventions.commentPolicy` in the root `automation.json` replaces the same key of the
   team file and follows the team file's rules, and `conventions.standardsRepository` there goes
-  before `standards_repository`. Reading it needs `jq` or `node`. `auto_policy_path` in
+  before `standards_repository`; `none` there names no repository. Reading it needs `jq` or `node`. When
+  the file is not one readable JSON object, or a value there has the wrong form, no setting is read:
+  the reader exits 4 and names the fix. `auto_policy_path` in
   `scripts/comment-settings.sh` holds the names there, for example `lint` for `comment_lint`.
 - The team file may tighten `comment_lint` (`off` < `report` < `block`), `comment_posture`
   (`explanatory` < `necessary` < `none`; a deprecated value ranks as the posture it reads as),
@@ -68,8 +70,9 @@ resolves from its own files. Against the baseline:
 
 A layer whose comment-policy file does not set a policy key is read from the same layer's
 code-tidying file for it. A comment-policy file that sets the key, with a valid value or not, wins,
-so an invalid value there is dropped and never falls through to the code-tidying copy. A personal
-value beats the team value whichever file supplies each. Every run names on stderr each
+so an invalid value there is dropped and never falls through to the code-tidying copy. An invalid
+`comment_lint` in the org or team layer is not dropped: no setting is read, and the reader exits 4
+and names the fix. A personal value beats the team value whichever file supplies each. Every run names on stderr each
 code-tidying file that still sets a policy key, with the keys to move, and names a team-only key
 (`comment_lint`, `doc_scope`, `doc_max_lines` or a lint list) in `code-tidying.local.yaml` as one to delete,
 since no personal file supplies it; retirement records

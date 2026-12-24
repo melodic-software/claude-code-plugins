@@ -65,8 +65,6 @@ STARTDIR_LOCAL="$START_DIR/.claude/settings.local.json"
 MANAGED="$(mscope::base_file "${SETTINGS_AUDIT_MANAGED_PATH:-}")"
 MANAGED_DROPIN="$(mscope::dropin_dir "${SETTINGS_AUDIT_MANAGED_PATH:-}")"
 
-# Shared jq vocabulary for the per-kind fact lines below.
-# shellcheck disable=SC2016  # $k is a jq variable, not a shell one
 JQ_DEFS='
   def permission_counts:
     "Deny count: \((.permissions.deny // []) | length)",

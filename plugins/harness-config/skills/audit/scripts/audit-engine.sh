@@ -3,7 +3,6 @@
 #   0  no error-severity finding
 #   1  at least one error-severity finding
 #   2  fatal (jq missing, no readable project settings, bad arguments)
-# shellcheck disable=SC2016
 
 set -uo pipefail
 
@@ -1895,7 +1894,7 @@ value_documented() {
         if [[ -n "$rest" ]]; then pat+="+([!${rest:0:1}])"; else pat+='?*'; fi
       done
       pat+="$rest"
-      # shellcheck disable=SC2053
+      # shellcheck disable=SC2053 # false-positive: the right side is a pattern
       [[ "$v" == $pat ]] && return 0
     elif [[ "$v" == "$a" ]]; then
       return 0

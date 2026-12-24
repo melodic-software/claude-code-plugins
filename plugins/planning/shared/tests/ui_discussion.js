@@ -143,7 +143,7 @@ async function main() {
     await openDisc(ann);
     await ann.fill(".vf-disc-ta", DRAFT);
     await railQ(ann, "Q2").click();
-    await until(ann, () => window.Core.state && document.querySelector(".vf-disc-head") && window.Core.snapshot());
+    await until(ann, () => document.querySelector(".vf-qtext")?.textContent === "Which default should the cart use?");
     await openDisc(ann);
     ok("on Q2 the comment box is empty", await until(ann, () => document.querySelector(".vf-disc-ta").value === ""), await ann.inputValue(".vf-disc-ta"));
     await ann.click(".vf-disc-post");

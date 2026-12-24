@@ -3,6 +3,18 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.0] - 2026-12-24
+
+### Changed
+
+- The setup check of the pointer line exits 6, as documented, when `AGENTS.md` cannot be read.
+
+- `/developer-experience:build-cli` settles small open choices in the plan instead of asking about each one. Every pick gets its own line with the alternative, and you can change it when you say yes. It still asks when a choice is hard to undo, touches security, adds a dependency for the whole team, or changes the resulting data or behavior, and when it is unsure.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.7.5] - 2026-12-23
 
 ### Changed
