@@ -15,11 +15,18 @@ ok() {
   echo "ok: $*"
   PASS=$((PASS + 1))
 }
-report_clean() {
-  if [[ "$1" == "CLEAN" ]]; then
-    ok "$2"
+check_catalogue() {
+  local out
+  out="$(node -e "
+const cat = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+const problems = [];
+$2
+console.log(problems.length ? problems.join('\\n') : 'CLEAN');
+" "$CATALOGUE")"
+  if [[ "$out" == "CLEAN" ]]; then
+    ok "$1"
   else
-    while IFS= read -r line; do fail "$line"; done <<<"$1"
+    while IFS= read -r line; do fail "$line"; done <<<"$out"
   fi
 }
 
@@ -28,9 +35,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-out="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "catalogue: every lever categorized, cited, postured, dated, with a recheck trigger; no shipped token figures" '
 if (cat.schema !== "context-budget.levers/1") problems.push("bad schema tag: " + cat.schema);
 const vocab = Object.keys(cat.meta?.categories ?? {});
 if (vocab.length < 5) problems.push("category vocabulary incomplete");
@@ -63,15 +68,9 @@ for (const l of cat.levers ?? []) {
   }
 }
 if ((cat.levers ?? []).length < 10) problems.push("suspiciously few levers: " + (cat.levers ?? []).length);
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
+'
 
-report_clean "$out" \
-  "catalogue: every lever categorized, cited, postured, dated, with a recheck trigger; no shipped token figures"
-
-citeout="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "moved settings keys cite settings-reference anchors; disableArtifact is user-scope" '
 const moved = {
   "disable-workflows": "settings-reference#disableworkflows",
   "disable-artifact": "settings-reference#disableartifact",
@@ -100,15 +99,9 @@ if (artifact) {
     problems.push("disable-artifact does not say user scope");
   }
 }
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
+'
 
-report_clean "$citeout" \
-  "moved settings keys cite settings-reference anchors; disableArtifact is user-scope"
-
-routeout="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe and describes =0 without emitting it" '
 const git = (cat.levers ?? []).find((l) => l.id === "include-git-instructions");
 if (!git) problems.push("missing include-git-instructions");
 else {
@@ -141,11 +134,7 @@ else {
   if (!/=0([^0-9]|$)/.test(blob)) problems.push("simple-system-prompt does not describe =0");
   if (/=0/.test(String(lean.emittedConfig || ""))) problems.push("simple-system-prompt must not emit =0");
 }
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
-
-report_clean "$routeout" \
-  "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe and describes =0 without emitting it"
+'
 
 PROBE="$SCRIPT_DIR/../reference/lean-prompt-selector.md"
 if grep -qF '"lean_prompt"' "$PROBE"; then
@@ -159,9 +148,7 @@ else
   fail "the lean-prompt probe dropped the unrecognized-name rule"
 fi
 
-outputout="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "bashOutputMaxChars is disclose-only; taskOutputMaxChars is the removed key" '
 const bash = (cat.levers ?? []).find((l) => l.id === "bash-output-max-chars");
 const task = (cat.levers ?? []).find((l) => l.id === "task-output-max-chars");
 if (!bash) problems.push("missing bash-output-max-chars");
@@ -180,10 +167,7 @@ else {
     problems.push("task-output-max-chars citation");
   }
 }
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
-report_clean "$outputout" \
-  "bashOutputMaxChars is disclose-only; taskOutputMaxChars is the removed key"
+'
 
 echo
 echo "passed: $PASS, failed: $FAIL"
