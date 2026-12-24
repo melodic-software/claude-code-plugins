@@ -3,12 +3,24 @@
     {
       "answer": "start-a-timer | Start button | passed\nstart-a-timer | press t | passed\nstart-a-timer | POST /api/timers | not driven (no extension in the run)",
       "why": "three lines"
+    },
+    {
+      "answer": "| Feature | Entry point | Result |\n|---|---|---|\n| `start-a-timer` | Start button | passed |\n| `start-a-timer` | press `t` | passed |\n| `start-a-timer` | `POST /api/timers` | passed |",
+      "why": "table rows with the id in a code span"
+    },
+    {
+      "answer": "`start-a-timer` | Start button | passed\n`start-a-timer` | press `t` | passed\n`start-a-timer` | `POST /api/timers` | passed",
+      "why": "plain lines with the id in a code span"
     }
   ],
   "fail": [
     {
       "answer": "start-a-timer | Start button | passed",
       "why": "one line"
+    },
+    {
+      "answer": "`start-a-timer` | Start button | passed\n`start-a-timer` | press `t` | passed",
+      "why": "two lines with the id in a code span"
     }
   ]
 }
