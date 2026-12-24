@@ -110,10 +110,7 @@ file_size() { wc -c <"$1" | tr -d ' \r\n'; }
 emit_group_timing() {
   local file="$1"
   awk '
-    function ts_to_ms(ts,    parts, n, time, hh, mm, ss, frac, f) {
-      # Parse 2026-05-07T15:24:44.3187916Z → epoch_ms (approximate using only
-      # hh:mm:ss.fff for relative duration; date arithmetic stays inside the
-      # same UTC day for typical CI runs).
+    function ms_since_utc_midnight(ts,    parts, n, time, hh, mm, ss, frac, ms_digits) {
       if (ts !~ /T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]/) return 0
       n = split(ts, parts, "T")
       if (n < 2) return 0
@@ -123,15 +120,13 @@ emit_group_timing() {
       ss = substr(time, 7, 2) + 0
       frac = 0
       if (substr(time, 9, 1) == ".") {
-        # take up to 3 decimal digits for ms
-        f = substr(time, 10, 3)
-        gsub(/[^0-9]/, "", f)
-        if (length(f) > 0) frac = f + 0
+        ms_digits = substr(time, 10, 3)
+        gsub(/[^0-9]/, "", ms_digits)
+        if (length(ms_digits) > 0) frac = ms_digits + 0
       }
       return ((hh * 3600 + mm * 60 + ss) * 1000) + frac
     }
     {
-      # Capture timestamp prefix
       if (match($0, /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+Z/)) {
         ts = substr($0, 1, RLENGTH)
         msg = substr($0, RLENGTH + 2)
@@ -140,14 +135,15 @@ emit_group_timing() {
       }
       if (match(msg, /##\[group\]/)) {
         gname = substr(msg, RSTART + RLENGTH)
-        gstart = ts_to_ms(ts)
+        gstart = ms_since_utc_midnight(ts)
         in_group = 1
         next
       }
       if (in_group && match(msg, /##\[endgroup\]/)) {
-        gend = ts_to_ms(ts)
+        gend = ms_since_utc_midnight(ts)
         dur = gend - gstart
-        if (dur < 0) dur = dur + 86400000  # crossed UTC midnight
+        crossed_utc_midnight = dur < 0
+        if (crossed_utc_midnight) dur = dur + 86400000
         printf "%6d ms  %s\n", dur, gname
         in_group = 0
       }

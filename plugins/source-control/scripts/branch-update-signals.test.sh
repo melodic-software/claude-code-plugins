@@ -34,7 +34,7 @@ slurp() { [[ -f "$FAKE/$1" ]] && printf '[%s]\n' "$(cat "$FAKE/$1")" || echo '[[
 case "$*" in
   "api repos/{owner}/{repo} --jq .full_name") echo "${GH_REPO:-upstream-org/app}" ;;
   "repo set-default --view") echo "No default remote repository has been set." >&2 ;;
-  "api repos/"*"/app --jq "*) ;; # target-repo.sh's fork read: no repository here is a fork
+  "api repos/"*"/app --jq "*) ;;
   "repo view "*) cat "$FAKE/repo" ;;
   "pr list "*) cat "$FAKE/dependents" ;;
   *"/protection/required_status_checks")
@@ -47,7 +47,6 @@ case "$*" in
     fi
     ;;
   "api -i "*)
-    # The file is served by ref: `config` at the base, `config_at_head` at the head.
     args="$*"
     ref="${args##*ref=}"
     ref="${ref%% *}"

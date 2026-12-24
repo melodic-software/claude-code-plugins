@@ -227,7 +227,7 @@ class Inventory:
         if self.bash is not None:
             cwd = os.environ["SYSTEMROOT"]
             env.update(SYSTEMROOT=cwd, USERPROFILE=os.environ["HOME"])
-        result = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+        result = subprocess.run(  # noqa: S603  # false-positive: no shell, and the program is git, bash or the --git-bash path that main() checks, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             args,
             cwd=cwd,
             env=env,
