@@ -10,7 +10,7 @@
     "$schema": { "type": "string" },
     "version": {
       "const": 2,
-      "description": "Contract major version. CHANGELOG.md beside this schema records each version."
+      "description": "Contract major version."
     },
     "activities": {
       "type": "object",
@@ -45,7 +45,7 @@
         "api": {
           "type": "object",
           "additionalProperties": false,
-          "description": "GitHub API margins per pool, each a share of the limit its x-ratelimit-limit header reports. A graphql call reads `graphql`; any other call reads the entry its token names. Unset fields take their defaults from .github/actions/log-api-budget/rate-limits.json, the only copy, which every merge hold list floors so a change to one waits for a person.",
+          "description": "GitHub API margins per pool, each a share of the limit its x-ratelimit-limit header reports. A graphql call reads `graphql`; any other call reads the entry its token names. The values in force are in .github/actions/log-api-budget/rate-limits.json. The rate guard overrides them only from the file RESOLVED_CONFIG names, which no workflow sets, so a value set here changes nothing.",
           "properties": {
             "github-token": {
               "$ref": "#/$defs/api-pool",
@@ -62,7 +62,7 @@
     "red-main": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The red-main revert rule: when a confirmed red full run on main is pinned to one merge, and which limits hold the bot's revert back. Contract: README.md, Red main.",
+      "description": "The red-main revert rule. The post-merge demotion alert takes these settings from redMain in .github/automation-lanes.json, not from here; the babysit gate reads only confirm-wait-minutes here.",
       "properties": {
         "dry-run": {
           "type": "boolean",
@@ -101,13 +101,13 @@
     "adoption": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The lanes adopt every trusted-actor-list account's non-draft pull requests, a person's once idle: fix-ci fixes a failed ci-status, and pr-merge merges under its usual gates. Absent: none. Contract: README.md, Adoption.",
+      "description": "The pr-merge lane adopts every trusted-actor-list account's non-draft pull requests, a person's once idle, and merges them under its usual gates. Absent: none.",
       "properties": {
         "idle-hours": {
           "type": "integer",
           "minimum": 1,
           "maximum": 720,
-          "description": "Hours both a person's pull request (in pr-merge its trusted-actor activity and its head's arrival, in fix-ci its last update) and its head commit (its committer date) must be unchanged before it is adopted. Absent: nothing is adopted."
+          "description": "Hours both a person's pull request (its trusted-actor activity and its head's arrival) and its head commit (its committer date) must be unchanged before it is adopted. Absent: nothing is adopted."
         },
         "spec-from-body-apps": {
           "type": "array",
@@ -128,14 +128,14 @@
     "review-threads": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Review bots whose review threads auto-unblock works alongside claude[bot] and the review lanes. Absent: none. Contract: README.md, Review threads.",
+      "description": "Review bots whose feedback can start an unblock run (.github/scripts/pr-pipeline/resolve-unblock.sh), as a trusted actor's can. Absent: none.",
       "properties": {
         "reviewer-ids": {
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "integer", "minimum": 1 },
           "default": [],
-          "description": "Account ids, as GitHub records them for a comment's author, of review bots besides claude[bot] and the review lanes. A thread one of them opened is worked as the reviewer bot's, and its later comments count as the reviewer bot's; a login is never matched."
+          "description": "Account ids, as GitHub records them for a comment's author, of review bots that are not on the trusted-actor list. A login is never matched."
         }
       }
     },
@@ -152,19 +152,19 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1,
-          "description": "Share of the header's limit the lanes plan to spend. A threshold meant for the hub's limits sampler; the rate guard does not enforce it."
+          "description": "Share of the header's limit the lanes plan to spend. The rate guard does not enforce it."
         },
         "writer-pause": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Share of the header's limit left, by the header's remaining, at which writers should pause. A threshold meant for the hub's limits sampler; the rate guard does not enforce it."
+          "description": "Share of the header's limit left, by the header's remaining, at which writers should pause. The rate guard does not enforce it."
         },
         "breaker": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Share of the header's limit left, by the header's remaining, at which the repository kill switch should be set. A threshold meant for the hub's limits sampler; the rate guard does not enforce it."
+          "description": "Share of the header's limit left, by the header's remaining, at which the repository kill switch should be set. The rate guard does not enforce it."
         },
         "pace": {
           "type": "number",
@@ -220,12 +220,12 @@
         "per-minute": {
           "type": "integer",
           "minimum": 1,
-          "description": "Content-creating requests GitHub allows per minute. A threshold meant for the hub's limits sampler; the rate guard does not enforce it."
+          "description": "Content-creating requests GitHub allows per minute. The rate guard does not enforce it."
         },
         "per-hour": {
           "type": "integer",
           "minimum": 1,
-          "description": "Content-creating requests GitHub allows per hour. A threshold meant for the hub's limits sampler; the rate guard does not enforce it."
+          "description": "Content-creating requests GitHub allows per hour. The rate guard does not enforce it."
         }
       }
     },
@@ -268,7 +268,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["field-id", "options", "order"],
-      "description": "An issue's state is its Work status org issue field, read by field and option id (options maps each option id to its state, the option's name on GitHub; no two ids name one state). Writers set the field; a queue-state label does not decide it, though a hold label still holds on top of it. A value counts when its latest setter is a listed human or the lanes App, or, for every state but agent-ready, a bot setter: the bot-setters entries when the key is set, else github-actions[bot] (41898282) and each kind bot actor of trusted-actors.json whose login starts with melodic-, other than the lanes App; any other reads as none, and an issue with no counted value keeps its labels. An issue's labels collapse to the first state in order one of whose labels it carries, or the last state, needs-triage, when it carries none; a trusted field option no entry maps fails the read (README.md, Models).",
+      "description": "An issue's state is its Work status org issue field, read by field and option id (options maps each option id to its state, the option's name on GitHub; no two ids name one state). Writers set the field; a queue-state label does not decide it, though a hold label still holds on top of it. A value counts when its latest setter is a listed human or the lanes App, or, for every state but agent-ready, a bot setter: the bot-setters entries when the key is set, else github-actions[bot] (41898282) and each kind bot actor of trusted-actors.json whose login starts with melodic-, other than the lanes App; any other reads as none, and an issue with no counted value keeps its labels. An issue's labels collapse to the first state in order one of whose labels it carries, or the last state, needs-triage, when it carries none; a trusted field option no entry maps fails the read.",
       "properties": {
         "field-id": { "$ref": "#/$defs/issue-field-id" },
         "bot-setters": {
@@ -323,7 +323,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["fields", "sizes", "complexity", "uncertainty"],
-      "description": "The budget of a skill activity with input issue, from the issue's Size, Complexity and Uncertainty org issue fields, read by field and option id. A field with no value, or whose latest setter is neither a listed human nor the lanes App, reads as size small, complexity medium or uncertainty known, which the tables must define; an option no entry maps fails the resolve. The turn cap is the size's base-turns times the complexity factor, rounded up, and replaces the profile's max-turns (README.md, Models).",
+      "description": "The dimensions /work-items:triage assesses before it marks an issue autonomous-eligible: one key from each table, written to the Size, Complexity and Uncertainty org issue fields by option id. A size of split or an uncertainty mode other than run is not autonomous-eligible.",
       "properties": {
         "fields": {
           "type": "object",
@@ -341,18 +341,18 @@
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": {
             "oneOf": [
-              { "const": "split", "description": "Too big for one run: skips with split-required." },
+              { "const": "split", "description": "Too big for one run: the issue is decomposed first." },
               {
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["base-turns", "timeout-minutes"],
                 "properties": {
-                  "base-turns": { "type": "integer", "minimum": 1, "description": "Turns at complexity factor 1." },
+                  "base-turns": { "type": "integer", "minimum": 1, "description": "Turns at complexity factor 1, which triage compares with the brief's work. It caps no run." },
                   "timeout-minutes": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 360,
-                    "description": "The run job's timeout-minutes, whatever the complexity."
+                    "description": "Nothing reads it: no job takes its timeout from here."
                   }
                 }
               }
@@ -371,7 +371,7 @@
           "minProperties": 1,
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "enum": ["run", "research-first", "probe-first"] },
-          "description": "Uncertainty -> run, or the skip reason that sends the issue to research or a probe first."
+          "description": "Uncertainty -> run, or the step the issue needs first: research or a probe."
         }
       }
     },
@@ -440,27 +440,27 @@
         "rung": {
           "enum": ["off", "merge", "merge-reviewed", "C2", "C3"],
           "default": "off",
-          "description": "Pacing cap for the merge authority: off merges nothing without a human; merge or merge-reviewed lets it merge, and on the local babysit lane merge-reviewed also needs AI review to be blocking. C2 and C3 are accepted aliases for merge and merge-reviewed. No work class is read; the only class-named check is the local babysit lane's untrusted-provenance hold (README.md, Merge authority)."
+          "description": "Pacing cap for the merge authority: off merges nothing without a human; merge or merge-reviewed lets it merge, and on the local babysit lane merge-reviewed also needs AI review to be blocking. C2 and C3 are accepted aliases for merge and merge-reviewed. No work class is read; the only class-named check is the local babysit lane's untrusted-provenance hold."
         },
         "authority": {
           "enum": ["local-babysit", "pr-merge", "merge-queue"],
           "default": "pr-merge",
-          "description": "The one authority that merges for this repository: GitHub merge queue plus ci-status (merge-queue), the local babysit wrapper (local-babysit), or the legacy pr-merge lane (pr-merge). Absent means pr-merge, the meaning a rung had before this key existed; the babysit wrapper merges only when this names the authority it runs as (README.md, Merge authority)."
+          "description": "The one authority that merges for this repository: GitHub merge queue plus ci-status (merge-queue), the local babysit wrapper (local-babysit), or the legacy pr-merge lane (pr-merge), which is the babysit wrapper run with --authority pr-merge. Absent means pr-merge, the meaning a rung had before this key existed; the babysit wrapper merges only when this names the authority it runs as."
         },
         "report-only": {
           "type": "boolean",
           "default": false,
-          "description": "true: the merge authority reports each decision and writes nothing (no enqueue, dequeue or comment). The pr-merge lane starts true; the owner sets false to let it merge (README.md, Merge authority)."
+          "description": "true: the merge authority reports each decision and writes nothing (no enqueue, dequeue or comment). The pr-merge lane starts true; the owner sets false to let it merge."
         },
         "lane-prs": {
           "enum": ["native", "gate"],
           "default": "native",
-          "description": "How the agent identity's own pull requests merge. native: GitHub's auto-merge, armed by the enable-auto-merge activity and gated by ci-status; the pr-merge gate does not list, score or enqueue them. gate: the pr-merge gate lists, scores and enqueues them as well (README.md, Native auto-merge)."
+          "description": "How the agent identity's own pull requests merge. native: GitHub's auto-merge or merge queue, gated by ci-status. gate: the pr-merge lane enqueues them. Only the post-merge check reads it, at each merge's parent commit: under native, a direct enqueue by the agent identity counts as a native auto-merge."
         },
         "baseline-file": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._/-]+$",
-          "description": "The one repository path a pull request of the agent identity may change alone and merge with no linked issue and no pr-verify verdict; its risk score and every other hold still apply. The pr-merge lane's arm reader (babysit_merge_policy.baseline_only), pr-verify (resolve-pr.mjs) and ci-status (merge-holds.mjs baselineOnly) all read it; the arm reader keeps it only when the base and the default branch head name the same file. Absent: no pull request is taken so (README.md, Native auto-merge)."
+          "description": "The one repository path a pull request of the agent identity may change alone and merge with no linked issue and no pr-verify verdict; its risk score and every other hold still apply. The merge-group hold check reads it at the base commit; the babysit gate keeps it only when the base and the default branch head name the same file. Absent: no pull request is taken so."
         },
         "synced-copy": {
           "type": "object",
@@ -471,7 +471,7 @@
               "type": "array",
               "items": { "type": "integer", "minimum": 1 },
               "uniqueItems": true,
-              "description": "The App (Bot) account ids whose sync pull requests skip pr-verify and the merge-risk hold."
+              "description": "The App (Bot) account ids whose sync pull requests need no pr-verify verdict or merge-risk score."
             },
             "branch": {
               "type": "string",
@@ -479,12 +479,12 @@
               "description": "The head branch, in this repository, such a pull request comes from."
             }
           },
-          "description": "Pull requests of a listed App from its branch in this repository carry only files the standards sync writes: Check Plugins' managed-files guard runs its sync mode on them and fails one whose files differ from what the standards sync manifest produces, so their content was reviewed at the source. pr-verify does not judge them (resolve-pr.mjs, merge-holds.mjs syncedCopy), ci-status requires no pr-verify pass, and the pr-merge lane reads no verdict or risk score for them (babysit_merge_policy.synced_copy); ci-status and every other hold still apply. List only an App the guard verifies in sync mode. The arm reader keeps an App only when the base and the default branch head both list it. Absent: no pull request is taken so (README.md, Synced copies)."
+          "description": "Pull requests of a listed App from its branch in this repository carry only files the standards sync writes: Check Plugins' managed-files guard runs its sync mode on them and fails one whose files differ from what the standards sync manifest produces, so their content was reviewed at the source. The babysit gate reads no pr-verify verdict or risk score for them; ci-status and every other hold still apply. List only an App the guard verifies in sync mode. The gate keeps an App only when the base and the default branch head both list it. Absent: no pull request is taken so."
         },
         "require-verifier-verdict": {
           "type": "boolean",
           "default": false,
-          "description": "true: the pr-merge lane refuses a pull request, and dequeues a queued one, without a passing pr-verify verdict at its head (README.md, Verifier verdict). It is the lane's merge criterion, so an enabled pr-merge lane (agent-identity set) at a rung above off must set it true; the gate refuses `verifier-verdict-not-required` otherwise."
+          "description": "true: the pr-merge lane refuses a pull request, and dequeues a queued one, without a passing pr-verify verdict at its head. It is the lane's merge criterion, so an enabled pr-merge lane (agent-identity set) at a rung above off must set it true; the gate refuses `verifier-verdict-not-required` otherwise."
         },
         "max-in-flight": {
           "type": "integer",
@@ -496,7 +496,7 @@
         "in-flight-sizing": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The recorded inputs `max-in-flight` is computed from; the README's Merges in flight item states the formula.",
+          "description": "The recorded inputs `max-in-flight` is computed from; scripts/compute-max-in-flight.py holds the formula.",
           "required": ["measured", "peak-merges-per-hour", "mean-minutes-in-flight", "app-hourly-limit", "app-target-percent", "app-peak-hourly-used", "app-calls-per-candidate", "reader-runs-per-hour"],
           "properties": {
             "measured": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The last day of the measured day." },
@@ -505,14 +505,14 @@
             "app-hourly-limit": { "type": "integer", "minimum": 1, "description": "The lanes App's core requests per hour, from the api-budget notices." },
             "app-target-percent": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Largest planned share of that limit." },
             "app-peak-hourly-used": { "type": "integer", "minimum": 0, "description": "Highest lanes App core `used` in the sampled pr-merge runs." },
-            "app-calls-per-candidate": { "type": "integer", "minimum": 1, "description": "Lanes App calls enable-auto-merge spends reading one lanes pull request, rounded up." },
-            "reader-runs-per-hour": { "type": "integer", "minimum": 1, "description": "enable-auto-merge reader runs an hour." }
+            "app-calls-per-candidate": { "type": "integer", "minimum": 1, "description": "Lanes App calls spent reading one lanes pull request before its merge, rounded up." },
+            "reader-runs-per-hour": { "type": "integer", "minimum": 1, "description": "Runs an hour that read the lanes pull requests." }
           }
         },
         "skip-unchanged": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The pr-merge workflow reports a candidate the last run refused on unchanged inputs with that refusal, marked carried, instead of gating it again; a skip only repeats a refusal (README.md, Merge authority). 0 in either key: no skips.",
+          "description": "babysit_merge_skip.py reports a candidate the last run refused on unchanged inputs with that refusal, marked carried, so that it is not gated again; a skip only repeats a refusal. No workflow runs that script now. 0 in either key: no skips.",
           "properties": {
             "max-minutes": {
               "type": "integer",
@@ -549,25 +549,25 @@
           "minimum": 1,
           "maximum": 30,
           "default": 7,
-          "description": "Days a quarantine issue excuses its suite's failures outside the merges' affected set from post-merge demotion, counted from when it was filed (README.md, The local babysit lane, Quarantined suites). At most 30, so a flaky suite goes no more than a month without its failures demoting again (judgment) and the date arithmetic stays in range; any other value is 7."
+          "description": "Days a quarantine issue excuses its suite's failures outside the merges' affected set from post-merge demotion, counted from when it was filed. At most 30, so a flaky suite goes no more than a month without its failures demoting again (judgment) and the date arithmetic stays in range; any other value is 7."
         },
         "max-verify-fails": {
           "type": "integer",
           "minimum": 1,
           "default": 3,
-          "description": "Counted pr-verify fail verdicts at this many distinct heads of one pull request refuse it `verify:repeated-fail` when one that is not superseded stands at its head; fail verdicts at other heads alone never do (owner decision Q245): the pr-merge lane closes a lanes App pull request for a fresh attempt at its issue, and address-feedback and fix-ci start no more rounds on it (README.md, Verifier verdict). Any other value is 1, so any fail standing at the head caps."
+          "description": "Counted pr-verify fail verdicts at this many distinct heads of one pull request refuse it `verify:repeated-fail` when one that is not superseded stands at its head; fail verdicts at other heads alone never do (owner decision Q245): the pr-merge lane closes a lanes App pull request for a fresh attempt at its issue. Any other value is 1, so any fail standing at the head caps."
         },
         "earlier-fail-supersede": {
           "type": "string",
           "enum": ["latest-pass", "same-change-carries"],
           "default": "latest-pass",
-          "description": "How newer pr-verify passes at the head treat counted fail verdicts at earlier heads of the same pull request: `latest-pass` clears them, so pr-verify's newest verdict governs whatever the change, and each such clear is logged as a `babysit-verify-supersede` line; `same-change-carries` clears them only where the head's change differs from the failed head's, so a merge-only head keeps `verify:earlier-fail` (README.md, Verifier verdict). Either of the base's and main's configs setting `same-change-carries`, or any other value, applies `same-change-carries`."
+          "description": "How newer pr-verify passes at the head treat counted fail verdicts at earlier heads of the same pull request: `latest-pass` clears them, so pr-verify's newest verdict governs whatever the change, and each such clear is logged as a `babysit-verify-supersede` line; `same-change-carries` clears them only where the head's change differs from the failed head's, so a merge-only head keeps `verify:earlier-fail`. Either of the base's and main's configs setting `same-change-carries`, or any other value, applies `same-change-carries`."
         },
         "verify-cap-attempts": {
           "type": "integer",
           "minimum": 0,
           "default": 1,
-          "description": "Fresh attempts one issue gets after the pr-merge lane closes its pull request at `max-verify-fails` or as `verify:too-old`: the issue goes back to agent-ready with the FAIL findings, and the closed pull request's FAILs leave the cap's count. Past this many the issue is parked at `status: confirmed` (README.md, Verifier verdict). The lower of the base's and main's applies; any other value is 0, so no attempt starts."
+          "description": "Fresh attempts one issue gets after the pr-merge lane closes its pull request at `max-verify-fails` or as `verify:too-old`: the issue goes back to agent-ready with the FAIL findings, and the closed pull request's FAILs leave the cap's count. Past this many the issue is parked at `status: confirmed`. The lower of the base's and main's applies; any other value is 0, so no attempt starts."
         },
         "risk-escalation-minutes": {
           "type": "integer",
@@ -584,32 +584,32 @@
         "verify-authors": {
           "enum": ["lane", "lane-or-owner", "any"],
           "default": "lane",
-          "description": "Whose pull requests pr-verify.yml judges. lane: only those the lanes App (agent-identity, a Bot account) opened; lane-or-owner: those and the owner account's (a User matched by account id), whose idle pull requests the pr-merge lane adopts; any: every author's. The resolver skips on any other value (README.md, Verifier verdict)."
+          "description": "Whose pull requests the local merge guard holds for a pr-verify verdict, in a repository whose base has .github/workflows/pr-verify.yml. lane: only those the lanes App (agent-identity, a Bot account) opened; lane-or-owner: those and the owner account's (a User matched by account id), whose idle pull requests the pr-merge lane adopts; any: every author's."
         },
         "pin-hold": {
           "type": "boolean",
           "default": false,
-          "description": "true holds a pull request in the merge queue and in ci-status when the lanes App's newest pin record names another head or was edited, until enable-auto-merge pins the head again or a trusted person approves it (merge-holds.mjs pinHold, queuedPinHold), and makes enable-auto-merge disarm a pull request it armed once that pin names another head or was edited. Absent or false: no pin holds or disarms it, and ci-status and enable-auto-merge log each pin that would have."
+          "description": "true holds a queued pull request at the early merge-queue hold check when the lanes App's newest pin record names another head or was edited, until the head is pinned again or a person approves it, and makes the post-merge check match each lane merge with its pin. Absent or false: no pin holds it, and the hold check logs each pin that would have."
         },
         "verify-approval-lift": {
           "type": "boolean",
           "default": false,
-          "description": "true lets an approving review of the head by a person on the trusted-actor list lift ci-status's pr-verify holds on a lanes App pull request (no pass, a changed link, a reader FAIL) and the local merge guard's FAIL hold. Absent or false: a FAIL at the head holds until a new head, or a later pass on the same change, and ci-status and the guard log each approval that would have lifted one."
+          "description": "true lets an approving review of the head by a person on the trusted-actor list lift the local merge guard's hold on a pr-verify FAIL at that head. Absent or false: a FAIL at the head holds until a new head, or a later pass on the same change."
         },
         "lane-source-hold": {
           "type": "boolean",
           "default": true,
-          "description": "true, absent, unreadable or any value but false leaves a trusted person's pull request that changes a lane source pr-review-main reviews (babysit_review_evidence.lane_source) unarmed for a person to merge, because no reader gates pr-review-main's findings. false: the change arms like any other once review passes, and the merge lane logs each lane source that would have held it."
+          "description": "No gate reads it, so its value holds and lifts nothing. scripts/sync-hold-floor.py still copies its default into the generated HOLD_SWITCHES tables."
         },
         "escalation-freeze-on-comment": {
           "type": "boolean",
           "default": false,
-          "description": "true keeps a needs-human label the lanes App added when anyone commented, reviewed or labeled after it went on (clear-escalations.mjs verdict and threadsSettled). Absent or false: a comment after the label keeps nothing, and clear-escalations.mjs logs each one that would have; every other lift rule still applies."
+          "description": "No gate reads it, so its value holds and lifts nothing. scripts/sync-hold-floor.py still copies its default into the generated HOLD_SWITCHES tables."
         },
         "escalation-trusted-push": {
           "type": "boolean",
           "default": false,
-          "description": "true lets clear-escalations.mjs lift a workflow-staged, CI-fix or feedback-not-landed escalation on a moved head only when every push since the escalation came from a person on the trusted-actor list (trustedMove). Absent or false: a push by any of our own actors (any id on the trusted-actor list, or the lanes App) moves it too, and the script logs each such pusher who is not a listed human; a push by any other account still keeps the escalation, and the checks at the new head still decide."
+          "description": "No gate reads it, so its value holds and lifts nothing. scripts/sync-hold-floor.py still copies its default into the generated HOLD_SWITCHES tables."
         },
         "vouch-provenance-hold": {
           "type": "boolean",
@@ -636,7 +636,7 @@
             "denied-paths": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
-              "description": "Globs a lane-merged diff may not touch. Empty: the pr-merge lane denies no path (README.md, The pr-merge lane)."
+              "description": "Globs a lane-merged diff may not touch. Empty: the pr-merge lane denies no path."
             },
             "max-changed-lines": {
               "type": "integer",
@@ -679,7 +679,7 @@
             "path-holds": {
               "type": "boolean",
               "default": false,
-              "description": "Controls the pr-merge and local babysit lanes' path holds and ci-status's exempt-author and App holds on trust-gate paths. True holds a pull request for a changed path alone, on the risk scorer's path floor and denied-paths (`high-path:` and `review-path:`), enable-auto-merge's and ci-status's hold paths. Absent or false: no path holds it, except that ci-status still holds a Dependabot pull request that changes a trust-gate path; the gate report lists each skipped hold. Unsafe or aliasing paths, the manifest review, cost holds and the trusted-actor widening count either way."
+              "description": "Controls the pr-merge and local babysit lanes' path holds. True holds a pull request for a changed path alone, on the risk scorer's path floor and denied-paths (`high-path:` and `review-path:`). Absent or false: no path holds it; the gate report lists each skipped hold. Unsafe or aliasing paths, the manifest review, cost holds and the trusted-actor widening count either way."
             },
             "c2-contradictions": {
               "type": "boolean",
@@ -692,7 +692,7 @@
         "dependabot": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The pr-merge lane's Dependabot class: on verified Dependabot commits and a green ci-status, a tier auto pull request (every update non-major) merges, and a tier review one merges on the lanes App's verdict=merge marker at its head; no closing issue or denied-path rule (README.md, Dependabot pull requests).",
+          "description": "The pr-merge lane's Dependabot class: on verified Dependabot commits and a green ci-status, a tier auto pull request (every update non-major) merges, and a tier review one merges on the lanes App's verdict=merge marker at its head; no closing issue or denied-path rule.",
           "properties": {
             "mode": {
               "enum": ["off", "report", "enforce"],
@@ -730,7 +730,7 @@
         "unblock": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Controls how merge_group ejections on regular pull requests are routed to auto-unblock or escalated.",
+          "description": "Controls how merge_group ejections on regular pull requests are routed to the unblock workflow or escalated.",
           "properties": {
             "enabled": {
               "type": "boolean",
@@ -758,7 +758,7 @@
             "escalation-label": {
               "type": "string",
               "default": "needs-session",
-              "description": "Label applied when merge_group ejection auto-unblock escalates a regular pull request (for example protected-file or truncated-files stops). Empty string applies no label."
+              "description": "Label applied when a merge_group ejection escalates a regular pull request (for example protected-file or truncated-files stops). Empty string applies no label."
             },
             "non-actionable-hold-jobs": {
               "type": "array",
