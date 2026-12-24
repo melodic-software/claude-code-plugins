@@ -9,6 +9,7 @@ TAGS="${TAGS:-}"
 CASE="${CASE:-}"
 ABLATION="${ABLATION:-}"
 PROBES="${PROBES:-}"
+if [[ "${RUNS:-}" != 5 ]]; then RUNS=3; fi
 OUT="${OUT:-}"
 RUNNER_TEMP="${RUNNER_TEMP:-}"
 
@@ -28,7 +29,7 @@ fi
 export TMPDIR="$HOME/.ev"
 mkdir -p "$TMPDIR" "$OUT"
 args=(--trust-plugin --no-publish --model "$EVAL_MODEL" --judge-model "$EVAL_JUDGE_MODEL"
-  --max-cost-usd "$MAX_COST" --runs 3 --scaffold --keep-temp)
+  --max-cost-usd "$MAX_COST" --runs "$RUNS" --scaffold --keep-temp)
 read -ra tag_list <<<"$TAGS"
 for value in "${tag_list[@]}" "$CASE"; do
   case "$value" in

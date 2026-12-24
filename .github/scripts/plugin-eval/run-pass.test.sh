@@ -67,6 +67,17 @@ for mode in true:yes:ep:pair/evals-deterministic true:no:ep/pair:evals-determini
   fi
 done
 
+for given in :3 1:3 3:3 4:3 5:5; do
+  RUNS="${given%:*}" PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" RUNNER_TEMP="$TMP_ROOT/runner" CAPTURED_ARGS="$args_file" \
+    MAX_COST=5 LANE_API_KEY=sk-key CLAUDE_CODE_OAUTH_TOKEN="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+    DIR=/tmp/plugin TAGS="" CASE="" ABLATION=none OUT="$TMP_ROOT/pass" bash "$SCRIPT" >/dev/null 2>&1
+  if grep -qF -- "--runs ${given#*:} " "$args_file"; then
+    ok "RUNS='${given%:*}' runs each case ${given#*:} times"
+  else
+    fail "RUNS='${given%:*}': args='$(cat "$args_file" 2>/dev/null)'"
+  fi
+done
+
 rm -f "$TMP_ROOT/pass/effort"
 out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" RUNNER_TEMP="$TMP_ROOT/runner" CAPTURED_ARGS="$args_file" \
   MAX_COST=5 LANE_API_KEY=sk-key CLAUDE_CODE_OAUTH_TOKEN="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
