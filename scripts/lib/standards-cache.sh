@@ -82,8 +82,19 @@ standards_cache::_extends() {
       n = split(v, a, /[ \t]*,[ \t]*/)
       for (i = 1; i <= n; i++) { gsub(/^[ \t]+|[ \t]+$/, "", a[i]); if (a[i] != "") print a[i] }
     }
-    /^[^ \t#-]/ { on = /^extends:/; if (!on) next }
-    on && /^(extends:|[ \t]*-[ \t])/ { sub(/^(extends:|[ \t]*-)[ \t]*/, ""); emit($0) }
+    /^[ \t]*(#|$)/ { next }
+    /^[^ \t#-]/ && !unclosed {
+      on = sub(/^["\047]?extends["\047]?[ \t]*:[ \t]*/, "")
+      if (!on) next
+      list = $0; sub(/(^|[ \t]+)#.*/, "", list)
+      unclosed = (list ~ /^\[/ && list !~ /\][ \t]*$/)
+      if (!unclosed) { emit($0); next }
+    }
+    on && !unclosed && sub(/^[ \t]*-[ \t]+/, "") { emit($0); next }
+    on {
+      print FILENAME ":" FNR ": this extends list is in a form that cannot be read here, so the hook jobs cannot be listed. Fix: put each file on its own line under extends:, as \"  - name.yaml\". Not a fix: taking a file out of extends." >"/dev/stderr"
+      exit 1
+    }
   ' "$1"
 }
 

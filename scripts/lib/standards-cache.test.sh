@@ -180,6 +180,26 @@ else
   fail "hook_jobs on a missing extended file: listed [$listed], said [$(<"$TMP/err")]"
 fi
 
+printf '%s\n' '"extends" :' '- secrets.yaml' >"$slices/quoted-key.yaml"
+same "hook_jobs follows extends under a quoted key" \
+  "$(standards_cache::hook_jobs quoted "$slices/quoted-key.yaml")" "$(standards_cache::hook_jobs quoted "$slices/secrets.yaml")"
+
+unread_extends() {
+  local what=$1 line=$2 listed
+  shift 2
+  printf '%s\n' "$@" >"$slices/unread.yaml"
+  if listed="$(standards_cache::hook_jobs unread "$slices/unread.yaml" 2>"$TMP/err")"; then
+    fail "hook_jobs should fail on $what, got: $listed"
+  elif [[ -z "$listed" && "$(<"$TMP/err")" == *"unread.yaml:$line: "*"Fix: "*"Not a fix: "* ]]; then
+    ok "hook_jobs lists nothing and names the line for $what"
+  else
+    fail "hook_jobs on $what: listed [$listed], said [$(<"$TMP/err")]"
+  fi
+}
+unread_extends "a flow list that ends on a later line" 1 'extends: [secrets.yaml, # first' '  pipeline.yaml]'
+unread_extends "a flow list that starts below its key" 2 'extends:' '  [' '    secrets.yaml,' '  ]'
+unread_extends "a name that goes on below its key" 2 'extends: secrets.yaml' '  pipeline.yaml'
+
 cat >"$TMP/exclude.yml" <<'YAML'
 pre-commit:
   exclude_tags:
