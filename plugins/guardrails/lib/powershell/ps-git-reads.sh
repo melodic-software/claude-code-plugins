@@ -5,6 +5,7 @@ _GUARDRAILS_PS_GIT_READS_LOADED=1
 
 PS_CODE_MEMBER_RE='(\.|::)[[:space:]]*(invoke[a-z0-9_]*|setenvironmentvariable|expandstring|newscriptblock|addscript|addcommand|start|run|exec|shellexecute)[[:space:]]*\(|(scriptblock|powershell)\][[:space:]]*::'
 PS_FILE_LAUNCH_RE='(^|[[:space:];|&({])(pwsh|powershell)([.]exe)?([[:space:]]+-(nop|noprofile|nologo|noni|noninteractive|sta|mta|(ep|ex|executionpolicy|w|windowstyle)[[:space:]]+[a-z]+))*[[:space:]]+-(f|file)[[:space:]]+[^-[:space:]]'
+PS_COMPUTED_MEMBER_RE='(^|[^.])(\.|::)[[:space:]]*\('
 PS_GREP_PAGER_RE='^(-[^-ABCOefm]*O|--op)'
 
 ps::_note_span_code() {
@@ -12,8 +13,17 @@ ps::_note_span_code() {
   while [[ "$rest" == *'$('* ]]; do
     rest="${rest#*'$('}"
     depth=1
-    for ((i = 0; i < ${#rest}; i++)); do
+    i=0
+    while ((i < ${#rest})); do
       case "${rest:i:1}" in
+        "'" | '"')
+          ps::_skip_quote_to i "$rest" "$i"
+          continue
+          ;;
+        '#')
+          i=${#rest}
+          break
+          ;;
         '(') depth=$((depth + 1)) ;;
         ')')
           depth=$((depth - 1))
@@ -21,6 +31,7 @@ ps::_note_span_code() {
           ;;
         *) ;;
       esac
+      i=$((i + 1))
     done
     PS_QUOTED_SPAN_CODE+=" ; ${rest:0:i}"
     rest="${rest:i}"
@@ -96,7 +107,7 @@ ps::has_unprovable_env_write() {
   ps::call_target_is_bare_computed "$recovered" && return 0
   ps::_opaque_with_code_to opaque "$recovered"
   opaque="${opaque,,}"
-  [[ "$opaque" =~ $PS_CODE_MEMBER_RE ]] && return 0
+  [[ "$opaque" =~ $PS_CODE_MEMBER_RE || "$opaque" =~ $PS_COMPUTED_MEMBER_RE ]] && return 0
   for s in "$lc" "$opaque"; do
     s="${s//\$\{env:/}"
     s="${s//\$env:/}"
@@ -148,7 +159,7 @@ ps::has_unprovable_env_write() {
 
 ps::git_command_is_interrogation_only() {
   local recovered="${1//\`/}" lc opaque s tok ch i k j sub next n_probe=0 n_git=0
-  local -a toks=()
+  local -a toks=() seps=()
   lc="${recovered,,}"
   ps::has_unprovable_env_write "$1" && return 1
   ps::has_dynamic_invocation "$1" && return 1
@@ -175,6 +186,7 @@ ps::git_command_is_interrogation_only() {
       ';' | '|' | '&' | '{' | '}' | '(' | ')' | ',')
         [[ -n "$tok" ]] && toks+=("$tok")
         tok=""
+        seps[${#toks[@]}]="$ch"
         toks+=(';')
         ;;
       *) tok+="$ch" ;;
@@ -202,7 +214,13 @@ ps::git_command_is_interrogation_only() {
       grep)
         [[ "$recovered" =~ [\'\"]${PS_GREP_PAGER_RE#^} ]] && return 1
         for ((j = j + 1; j < ${#toks[@]}; j++)); do
-          [[ "${toks[j]}" != ';' ]] || break
+          if [[ "${toks[j]}" == ';' ]]; then
+            case "${seps[j]}" in
+              '(' | '{' | ',') return 1 ;;
+              '&') [[ "${toks[j - 1]}" == *'>' ]] || break ;;
+              *) break ;;
+            esac
+          fi
           [[ "${toks[j]}" =~ $PS_GREP_PAGER_RE ]] && return 1
         done
         ;;

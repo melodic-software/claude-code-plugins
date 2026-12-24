@@ -30,6 +30,9 @@ git log -1 | ForEach-Object { "$_".Substring(0,[math]::Min(60,"$_".Length)) }
 $d=[DateTime]::Now.ToString('s'); git log --since $d | ForEach-Object { $_ }
 $f=@(git diff --name-only); powershell.exe -NoLogo -NonInteractive -ExecutionPolicy Bypass -File "$w\check.ps1"
 if($true){ "HEAD: $(git rev-parse --short HEAD), $($n.Count) files" }
+if($true){ "n: $($l.IndexOf(')')) $(git status -sb)" }
+if($true){ git grep -n x 2>&1 | Select-Object -First 5 }
+foreach($i in 0..($n-1)){ git show $i }
 EOF
 
 while IFS= read -r cmd; do
@@ -108,6 +111,13 @@ if($true){ git grep --open-files-in-pager=calc x }
 if($true){ git grep '-Ocalc' x }
 if($true){ git grep x "--open-files-in-pager=calc" }
 $o='-Ocalc'; if($true){ git grep $o x }
+if($true){ git status }; [Environment]::('SetEnvironment'+'Variable')('GIT_PAGER','x')
+if($true){ git status }; $t.('Inv'+'oke')()
+if($true){ git status }; "$(')'; Set-Item $p x)"
+if($true){ git status }; "$(<#)#> Set-Item $p x)"
+git grep (Get-Content pat.txt) -Ocalc src
+if($true){ git grep x,-Ocalc }
+if($true){ git grep x 2>&1 -Ocalc }
 EOF
 
 ps_verdict refused 2 "\$s=@'"$'\ngit push --force\n'"'@; \$e=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\$s)); Start-Process pwsh -ArgumentList '-EncodedCommand',\$e"

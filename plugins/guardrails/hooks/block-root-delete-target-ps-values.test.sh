@@ -34,6 +34,11 @@ $x="$env:TEMP\a"; [IO.Directory]::Delete($x,$true)
 $x="$env:TEMP\a"; Write-Host "it's `"$x`""; Remove-Item -LiteralPath:$x -Recurse
 if($true){ $x="$env:TEMP\a"; Remove-Item $x -Recurse; "left: $(Test-Path $x)" }
 $x="$env:TEMP\a"; $env:FOO='1'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; New-Item -ItemType Directory -Force $x | Out-Null; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; New-Item -ItemType Directory "$x\in" >$null 2>&1; Set-Content -Path $x\c.txt -Value (Get-Date).Year; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Item -Path a.txt -Value $y; cd $x; Copy-Item a.txt,b.txt "$x\c"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Get-ChildItem $x | Copy-Item -Destination build; & 'git' status > out.txt; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; [IO.Directory]::Delete($x , $true)
 EOF
 
 while IFS='|' read -r name cmd; do
@@ -138,6 +143,28 @@ $x="$env:TEMP\a","C:\Users"; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Remove-Item "$x","C:\Users" -Recurse; Remove-Item C:\Users -Recurse
 $x="\\host\main"; Remove-Item $x -Recurse
 $x="C:Users"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Item ('vari'+'able:x') 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; [IO.Directory]::Delete($x + '\..\..', $true)
+$x="$env:TEMP\a"; [IO.Directory]::Delete($x -replace 'a','..', $true)
+$x="$env:TEMP\a"; [IO.Directory]::Delete("$x" + $y, $true)
+$x="$env:TEMP\a"; & 'sv' x 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; & ('Set-Vari'+'able') x 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; s'v' x 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $p='vari'; Set-Content "${p}able:x" 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; 'C:\Users' > ('vari'+'able:x'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $p='vari'+'able:x'; Set-Item $p 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; & 'Set-Item' ('vari'+'able:x') 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Item -Value 'C:\Users' -Path ('vari'+'able:x'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Item -Value ('C:\'+'Users') ('vari'+'able:x'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; "$(Set-Item ('vari'+'able:x') 'C:\Users')"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Copy-Item a ('vari'+'able:x'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Location ('vari'+'able:'); Set-Item x 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $y='C:\Users'; Get-Item ('vari'+'able:y') | Rename-Item -NewName x -Force; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $o | Set-Item -Value 'C:\Users'; Remove-Item $x -Recurse
+$b="$env:TEMP"; Get-Item ('vari'+'able:b') | Remove-Item; $x="$b\Users"; Remove-Item $x -Recurse
+$v='env'; Set-Item "${v}:TEMP" 'C:\Users'; $x="$env:TEMP\Public"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; sal q sv; q x 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Item alias:q ('s'+'v'); q x 'C:\Users'; Remove-Item $x -Recurse
 EOF
 
 expect_both 'PS values: a known temp folder without a cwd blocks as today' 2 --tool PowerShell \
