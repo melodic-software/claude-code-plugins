@@ -26,22 +26,14 @@ class NestedTracks(unittest.TestCase):
 
 class ParsesOncePerProcess(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = pathlib.Path(tmp.name, "run.json")
-        patcher = mock.patch.dict("os.environ", {run_cache.ENV: str(self.path)})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.parses = 0
-        real = run_cache._load
-
-        def counting(path: pathlib.Path) -> dict:
-            self.parses += 1
-            return real(path)
-
-        patcher = mock.patch.object(run_cache, "_load", counting)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.path = pathlib.Path(root, "run.json")
+        self.enterContext(
+            mock.patch.dict("os.environ", {run_cache.ENV: str(self.path)})
+        )
+        self.load = self.enterContext(
+            mock.patch.object(run_cache, "_load", wraps=run_cache._load)
+        )
 
     def other_process_writes(self, data: dict) -> None:
         """Another gate process's write: a new file renamed into place."""
@@ -58,7 +50,7 @@ class ParsesOncePerProcess(unittest.TestCase):
         for i in range(20):
             run_cache.put("s", f"k{i}", i)
             self.assertEqual(run_cache.get("s", f"k{i}", None), i)
-        self.assertEqual(self.parses, 1)
+        self.assertEqual(self.load.call_count, 1)
         stored = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(stored["s"]["k19"]["value"], 19)
         self.assertEqual(stored["s"]["a"]["value"], 1)
