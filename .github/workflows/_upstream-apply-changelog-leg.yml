@@ -74,7 +74,7 @@ jobs:
       staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base-sha }}
           path: .base
@@ -133,7 +133,7 @@ jobs:
 
       - name: Check out main with history
         if: steps.credential.outputs.present == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base-sha }}
           fetch-depth: 0
@@ -169,7 +169,7 @@ jobs:
 
       - name: Check out trusted base after model step
         if: always() && steps.models.outcome != 'skipped'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base-sha }}
           path: .lane-trusted
@@ -199,7 +199,7 @@ jobs:
         if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
         continue-on-error: true
         timeout-minutes: 1
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY
           overwrite: true
@@ -227,7 +227,7 @@ jobs:
 
       - name: Upload the start record
         if: (always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-started
           path: ${{ runner.temp }}/started/release.txt
@@ -302,7 +302,7 @@ jobs:
       - name: Upload the staged plan
         id: stage-upload
         if: (always() && steps.stage.outputs.has-output == 'true' && steps.publish-text-scan.outputs.clean == 'true') && steps.stage-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-staged-${{ inputs.caller-job-id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/

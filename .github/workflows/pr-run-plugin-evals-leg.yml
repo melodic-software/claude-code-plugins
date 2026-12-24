@@ -55,7 +55,7 @@ jobs:
       npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out the default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base-sha }}
           path: .base
@@ -168,7 +168,7 @@ jobs:
 
       - name: Download the edit
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && steps.opts.outputs.edit-artifact-id != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ steps.opts.outputs.edit-artifact-id }}
           path: ${{ runner.temp }}/edit
@@ -199,7 +199,7 @@ jobs:
 
       - name: Check out the pull request head
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && steps.opts.outputs.event-name == 'workflow_run'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.opts.outputs.pr-head-sha }}
           path: .head

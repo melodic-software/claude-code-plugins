@@ -27,7 +27,7 @@ runs:
     with:
       full-blobs: ${{ contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) }}
   - name: Set up Python
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Set up Node
@@ -36,14 +36,14 @@ runs:
       node-version-file: .node-version
   - name: Restore the npm cache
     id: npm_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the pip and pyright cache
     id: pip_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: |
         ~/.cache/pip
@@ -55,7 +55,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --with-pyright
   - name: Save the pip and pyright cache
     if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: |
         ~/.cache/pip
@@ -102,7 +102,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-standards-workflow-deps.sh
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}

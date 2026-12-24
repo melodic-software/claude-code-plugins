@@ -11,12 +11,12 @@ runs:
   - name: Load the API budget library
     uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Set up Python
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Restore the pinned tool downloads
     id: tools_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/ci-tools
       key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/pr-require-checks/install-windows-hook-tools.sh') }}
@@ -34,7 +34,7 @@ runs:
     shell: bash
     run: bash .github/scripts/pr-require-checks/read-go-pins.sh
   - name: Set up the pinned Go
-    uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+    uses: actions/setup-go@v7
     with:
       go-version: ${{ steps.go_pins.outputs.go }}
       cache: false
@@ -50,7 +50,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint
   - name: Save the pinned tool downloads
     if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/ci-tools
       key: ${{ steps.tools_cache.outputs.cache-primary-key }}
