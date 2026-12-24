@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import re
@@ -20,8 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
     ran_any,
     ran_managed,
     want_block,
-    origin_url,
-) = sys.argv[1:14]
+) = sys.argv[1:13]
 
 
 def read_text(name: str) -> str:
@@ -274,7 +275,7 @@ print(
                 "skill": "audit-permission-state",
                 "script": "skills/audit-permission-state/scripts/audit.sh",
             },
-            "repo": repo_identity(origin_url, target_dir),
+            "repo": repo_identity(read_text("origin.txt"), target_dir),
             "status": status,
             "elapsed_ms": elapsed_ms,
             "candidates": candidates,

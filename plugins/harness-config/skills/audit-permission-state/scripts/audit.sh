@@ -164,8 +164,8 @@ if [[ "$json_out" -eq 1 ]]; then
     (cd "$target_dir" && run_block_lint_raw) >"$tmp_dir/block.txt" 2>"$tmp_dir/block.err" || block_rc=$?
   fi
 
-  origin_url="$(git -C "$target_dir" remote get-url origin 2>/dev/null)" || origin_url=""
-  python3 "$HERE/audit_json.py" "$tmp_dir" "$target_dir" "$start_ms" "$inv_rc" "$merge_rc" "$entry_rc" "$lint_rc" "$managed_rc" "$block_rc" "$ran_any" "$ran_managed" "$want_block" "$origin_url" || exit 2
+  git -C "$target_dir" remote get-url origin >"$tmp_dir/origin.txt" 2>/dev/null || true
+  python3 "$HERE/audit_json.py" "$tmp_dir" "$target_dir" "$start_ms" "$inv_rc" "$merge_rc" "$entry_rc" "$lint_rc" "$managed_rc" "$block_rc" "$ran_any" "$ran_managed" "$want_block" || exit 2
   exit 0
 fi
 

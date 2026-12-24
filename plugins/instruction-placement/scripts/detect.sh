@@ -359,6 +359,7 @@ if ((${#FILES[@]} > 0)); then
   IP_TIERS="$TIERS" emit_file_facts "${FILES[@]}" >>"$ROWS"
 fi
 
+ip_require_rule_parser || exit 2
 RULE_COUNT=0
 while IFS= read -r rule; do
   [[ -z "$rule" ]] && continue

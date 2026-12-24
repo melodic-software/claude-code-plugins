@@ -263,6 +263,11 @@ else
   fail "and produces byte-identical output to the one assembly wrote" "the two renderings differ"
 fi
 
+mkdir -p "$TEST_TMPDIR/out/sub"
+run render --findings "$RUN_DIR/findings.json" --out "$TEST_TMPDIR/out/sub/../report.md" >/dev/null
+assert_contains "the report directory is shown without its .. segments" \
+  "$(cat "$TEST_TMPDIR/out/report.md")" "/out\` |"
+
 BAD_DIR="$TEST_TMPDIR/bad"
 mkdir -p "$BAD_DIR"
 cat >"$BAD_DIR/findings.partial.1.jsonl" <<'EOF'

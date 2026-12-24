@@ -620,6 +620,17 @@ else
     "$(cat "$winrepo/AGENTS.md")" "$(cat "$bsrepo/AGENTS.md")"
 fi
 
+incomplete="$TMP/incomplete"
+cp -R "$SCRIPT_DIR" "$incomplete"
+rm "$incomplete/lib/rule-paths.awk"
+for call in "render-index.sh render" "glob-tools.sh rules" "detect.sh"; do
+  read -ra argv <<<"$call"
+  out="$(bash "$incomplete/${argv[0]}" "${argv[@]:1}" --root "$repo" 2>&1)"
+  rc=$?
+  assert_eq "$call exits 2 without its rule path parser" "2" "$rc"
+  assert_contains "$call names the missing parser" "$out" "not found at $incomplete/lib/rule-paths.awk"
+done
+
 printf '\n%d case(s), %d failure(s), %d host skip(s)\n' "$CASE_NUM" "$FAILED" "$SKIPPED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

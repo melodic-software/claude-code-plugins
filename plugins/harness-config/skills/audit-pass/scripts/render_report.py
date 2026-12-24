@@ -48,6 +48,13 @@ def text(value: object) -> str:
     return "\\" + line if BLOCK_START_RE.match(line) else line
 
 
+def collapse_dotdot(absolute: Path) -> Path:
+    collapsed = Path(absolute.anchor)
+    for part in absolute.relative_to(absolute.anchor).parts:
+        collapsed = collapsed.parent if part == ".." else collapsed / part
+    return collapsed
+
+
 def lane_of(row: dict[str, Any]) -> Any:
     given = row.get("attempt")
     attempt = cast("dict[str, Any]", given) if isinstance(given, dict) else {}
@@ -66,7 +73,9 @@ out.append("| | |")
 out.append("|---|---|")
 out.append("| Run | {} |".format(cell(run.get("id", "unknown"))))
 out.append("| Target | {} |".format(cell(doc.get("target", "unknown"))))
-out.append(f"| Report directory | {cell(report_path.absolute().parent)} |")
+out.append(
+    f"| Report directory | {cell(collapse_dotdot(report_path.absolute()).parent)} |"
+)
 out.append(
     "| HEAD at scan baseline | {} |".format(cell(run.get("headBaseline", "unknown")))
 )

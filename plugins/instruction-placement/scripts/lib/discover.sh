@@ -57,11 +57,19 @@ ip_parse_paths_each() {
 _ip_parse_paths_run() {
   local each="$1"
   shift
-  awk -v each="$each" -f "$IP_LIB_DIR/rule-paths.awk" "$@" 2>/dev/null
+  awk -v each="$each" -f "$IP_RULE_PATHS_AWK" "$@" 2>/dev/null
 }
 
 IP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IP_FRONTMATTER_AWK="$IP_LIB_DIR/rule-frontmatter.awk"
+IP_RULE_PATHS_AWK="$IP_LIB_DIR/rule-paths.awk"
+
+ip_require_rule_parser() {
+  [[ -f "$IP_RULE_PATHS_AWK" ]] && return 0
+  printf 'discover.sh: rule path parser not found at %s\n' "$IP_RULE_PATHS_AWK" >&2
+  printf 'Without it every path-scoped rule reads as unscoped. This copy is incomplete: reinstall the instruction-placement plugin, or its git hooks if this is a hook copy. Editing the rules or the index does not fix it.\n' >&2
+  return 2
+}
 
 # rule-frontmatter.awk rows for front matter Claude Code ignores, so the rule loads unscoped
 # (https://code.claude.com/docs/en/memory#rules-frontmatter-reference).

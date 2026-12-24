@@ -302,6 +302,7 @@ if [[ "$SUBCOMMAND" == "validate" ]]; then
     PATTERNS+=("$pat")
   done
 else
+  ip_require_rule_parser || exit 2
   while IFS= read -r rule; do
     [[ -z "$rule" ]] && continue
     while IFS= read -r pat; do
