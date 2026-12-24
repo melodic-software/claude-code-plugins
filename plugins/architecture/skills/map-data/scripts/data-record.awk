@@ -64,7 +64,7 @@ function read_record(   line, t) {
   }
   if (status != "drawn" && status != "refused") die("status is missing")
 }
-function index_modules(   i, j, tmp) {
+function index_modules(   i, j, item, tmp) {
   nm = count["modules"] + 0
   for (i = 1; i <= nm; i++) {
     item = held["modules", idx["modules", i]]
