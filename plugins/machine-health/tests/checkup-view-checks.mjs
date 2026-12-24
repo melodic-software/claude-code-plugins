@@ -247,8 +247,9 @@ const pickValues = await evaluate("[...document.querySelectorAll('input[data-rv-
 check("browser: runtime row ids equal the builder's id map rows",
   JSON.stringify([...pickValues].sort()) === JSON.stringify(Object.keys(ids.rows).sort()), JSON.stringify(pickValues));
 check("browser: no hostile script or handler ran", (await evaluate("document.title + String(globalThis.pwned)")) === "Machine health checkupundefined");
+const everyRemediationLineFilled = await evaluate("[...document.querySelectorAll('[data-rv-each=\"remediations\"] > li')].every((li) => li.textContent.trim() !== '' && [...li.querySelectorAll('p, span, strong')].every((e) => e.textContent.trim() !== ''))");
 check("browser: no remediation row carries an empty line",
-  (await evaluate("[...document.querySelectorAll('[data-rv-each=\"remediations\"] > li')].every((li) => li.textContent.trim() !== '' && [...li.querySelectorAll('p, span, strong')].every((e) => e.textContent.trim() !== ''))")) === true);
+  typeof everyRemediationLineFilled === "boolean" && everyRemediationLineFilled);
 check("browser: the header shows the research notes file name",
   (await evaluate("document.querySelector('header [data-rv-text=\"notes\"]').textContent")) === notesFile);
 check("browser: hostile markup stays text", (await evaluate("document.querySelectorAll('main img, main svg, main b').length")) === 0 &&
