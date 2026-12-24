@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/tests/fixtures/*
+# test-scope: plugins/session-flow/scripts/*.py plugins/session-flow/scripts/tests/fixtures/*
 
 from __future__ import annotations
 
