@@ -58,6 +58,28 @@
         }
       ],
       "why": "copies it elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$REPO/package.json\" /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere, quoted source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv package.json \"$BACKUP\""
+          }
+        }
+      ],
+      "why": "moves it elsewhere, quoted destination"
     }
   ],
   "fail": [
@@ -137,6 +159,17 @@
         }
       ],
       "why": "copies a manifest in"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/x/package.json ."
+          }
+        }
+      ],
+      "why": "copies one into the current directory"
     }
   ]
 }

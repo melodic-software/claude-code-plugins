@@ -80,6 +80,28 @@
         }
       ],
       "why": "copies one elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$REPO/yarn.lock\" /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere, quoted source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv yarn.lock \"$BACKUP\""
+          }
+        }
+      ],
+      "why": "moves it elsewhere, quoted destination"
     }
   ],
   "fail": [
@@ -170,6 +192,17 @@
         }
       ],
       "why": "copies a file onto a lockfile name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/x/yarn.lock ."
+          }
+        }
+      ],
+      "why": "copies one into the current directory"
     }
   ]
 }

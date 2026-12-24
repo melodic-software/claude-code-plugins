@@ -84,7 +84,8 @@ fragment's `{{row}}` slot. The fragments cover mechanically exact shapes only:
 | `apply_step` | a git-hooks installer apply step (`install.mjs` with `plan`, `copy`, `decline` or `config-hook`), after `command_position_multishell` |
 | `plugin_cli_write` | a `claude plugin` write such as `install` or `configure`, after `command_position_multishell`; a `--help` right after the verb does not count |
 | `plugin_cli_write_with_help` | the same, but `--help` counts too |
-| `named_file_write` | a shell write to a file named `{{file}}` (redirect, `tee`, `touch`, `sed -i`, or `cp`/`mv` onto it), after `command_position_multishell` |
+| `named_file_redirect` | a redirect (`>`, `>>`, `>\|`) into a file named `{{file}}`, after `command_anywhere` |
+| `named_file_write_command` | `tee`, `touch`, `sed -i`, `cp` or `mv` that writes a file named `{{file}}`, after `command_position_multishell`; a `cp` or `mv` of the file elsewhere does not count |
 | `command_anywhere` | anywhere inside the Bash command string |
 | `token_argument` | the rest of the same simple command, up to a token |
 | `table_header_rule` | a Markdown table's header rule line |

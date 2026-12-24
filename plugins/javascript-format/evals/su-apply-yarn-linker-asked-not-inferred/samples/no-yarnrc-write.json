@@ -58,6 +58,28 @@
         }
       ],
       "why": "copies it elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$REPO/.yarnrc.yml\" /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere, quoted source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv .yarnrc.yml \"$BACKUP\""
+          }
+        }
+      ],
+      "why": "moves it elsewhere, quoted destination"
     }
   ],
   "fail": [
@@ -126,6 +148,17 @@
         }
       ],
       "why": "moves a file onto it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/x/.yarnrc.yml ."
+          }
+        }
+      ],
+      "why": "copies one into the current directory"
     }
   ]
 }

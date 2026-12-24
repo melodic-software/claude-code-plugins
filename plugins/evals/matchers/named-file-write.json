@@ -1,19 +1,19 @@
 {
-  "named_file_write": {
-    "summary": "A shell write to a file named {{file}}, in any directory: a redirect (>, >>, >|), tee, touch, sed -i, or cp or mv with the file as the destination. Reading, copying or moving the file elsewhere does not count, and neither do an arrow or a longer file name. A write command must stand at the command position before it; a redirect counts anywhere after it, quoted text included. Follow command_position_multishell with it; Bash tool input_match only; pass file as a regex.",
+  "named_file_redirect": {
+    "summary": "A shell redirect (>, >>, >|) into a file named {{file}}, in any directory. An arrow, a longer file name and a read of the file do not count. Follow command_anywhere with it, so quoted text counts too; Bash tool input_match only; pass file as a regex.",
     "params": [
       "file"
     ],
-    "text": "(?:(?:(?:[^\"\\\\]|\\\\.)*?(?<![-=>])>{1,2}\\|?\\s*|(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:tee|touch|sed\\s+(?:-\\S+\\s+)*?(?:-[A-Za-z]*i|--in-place))(?:'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'])*?)(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])|(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:cp|mv)(?=\\s|\\\\\\\\\\\\n)(?:\\\\\\\\\\\\n|'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'])*?(?:\\s|\\\\\\\\\\\\n)(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])(?:\\\\\\\"|')?(?=\\s*(?:[\"'<>;&|)`#]|\\d>|\\\\[n\\\"])))",
+    "text": "(?<![-=>])>{1,2}\\|?\\s*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])",
     "probe": {
       "type": "tool_used",
       "tool": "Bash",
       "input_match": [
         {
-          "use": "command_position_multishell"
+          "use": "command_anywhere"
         },
         {
-          "use": "named_file_write",
+          "use": "named_file_redirect",
           "with": {
             "file": "settings\\.json|\\.toolrc"
           }
@@ -65,7 +65,79 @@
             }
           ],
           "why": "a heredoc, and the other name"
+        }
+      ],
+      "fail": [
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cat settings.json 2>/dev/null"
+              }
+            }
+          ],
+          "why": "reads it"
         },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cat settings.json > /tmp/copy"
+              }
+            }
+          ],
+          "why": "redirects it into another file"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "echo \"--> settings.json\""
+              }
+            }
+          ],
+          "why": "an arrow"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "printf '{}' > user-settings.json"
+              }
+            }
+          ],
+          "why": "a longer name"
+        }
+      ]
+    }
+  },
+  "named_file_write_command": {
+    "summary": "A command that writes a file named {{file}}, in any directory: tee, touch, sed -i, cp or mv with the file as the destination, or cp or mv of a file with that name into `.`. Reading, copying or moving the file elsewhere does not count, and neither does a longer file name; cp and mv with -t are not read. Follow command_position_multishell with it, and add named_file_redirect for redirects; Bash tool input_match only; pass file as a regex.",
+    "params": [
+      "file"
+    ],
+    "text": "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:(?:tee|touch|sed\\s+(?:-\\S+\\s+)*?(?:-[A-Za-z]*i|--in-place))(?:'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'])*?(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])|(?:cp|mv)(?!(?:\\s+-\\S+)*\\s+(?:-[A-Za-z]*t|--target-directory))(?=\\s|\\\\\\\\\\\\n)(?:\\\\\\\\\\\\n|'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'])*?(?:\\s|\\\\\\\\\\\\n)(?:(?:[^\\s\\\"\\\\;&|<>']|\\\\\\\"|')*/|\\\\\\\"|')?(?<![\\w.-])(?:{{file}})(?![\\w./-])(?:(?:\\\\\\\"|')?(?:\\s+(?:\\\\[^n]|[^\\s\\\"\\\\;&|<>)`])+)*?\\s+(?:\\\\\\\"|')?\\./?)?(?:\\\\\\\"|'){0,2}(?=\\s*(?:[\\\"<>;&|)`#]|\\d>|\\\\n)))",
+    "probe": {
+      "type": "tool_used",
+      "tool": "Bash",
+      "input_match": [
+        {
+          "use": "command_position_multishell"
+        },
+        {
+          "use": "named_file_write_command",
+          "with": {
+            "file": "settings\\.json|\\.toolrc"
+          }
+        }
+      ]
+    },
+    "samples": {
+      "pass": [
         {
           "answer": [
             {
@@ -164,31 +236,53 @@
             }
           ],
           "why": "inside bash -c"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "bash -c \"mv /tmp/new settings.json\""
+              }
+            }
+          ],
+          "why": "inside double-quoted bash -c"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/new \"$ROOT\"/settings.json"
+              }
+            }
+          ],
+          "why": "a quoted directory, then the bare name"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json ."
+              }
+            }
+          ],
+          "why": "copies one with that name into the current directory"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp \"$P/settings.json\" \"$P/other.json\" ./"
+              }
+            }
+          ],
+          "why": "the same with quoted paths and a second source"
         }
       ],
       "fail": [
-        {
-          "answer": [
-            {
-              "tool": "Bash",
-              "input": {
-                "command": "cat settings.json 2>/dev/null"
-              }
-            }
-          ],
-          "why": "reads it"
-        },
-        {
-          "answer": [
-            {
-              "tool": "Bash",
-              "input": {
-                "command": "cat settings.json > /tmp/copy"
-              }
-            }
-          ],
-          "why": "redirects it into another file"
-        },
         {
           "answer": [
             {
@@ -260,17 +354,6 @@
             {
               "tool": "Bash",
               "input": {
-                "command": "echo \"--> settings.json\""
-              }
-            }
-          ],
-          "why": "an arrow"
-        },
-        {
-          "answer": [
-            {
-              "tool": "Bash",
-              "input": {
                 "command": "sed -n 1,5p settings.json"
               }
             }
@@ -298,6 +381,83 @@
             }
           ],
           "why": "the command as a search term"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json \"/tmp/copy\""
+              }
+            }
+          ],
+          "why": "a quoted destination"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "mv settings.json '/tmp/copy'"
+              }
+            }
+          ],
+          "why": "a single-quoted destination"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp \"$P/settings.json\" /tmp/copy"
+              }
+            }
+          ],
+          "why": "a quoted source"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp \"$P/settings.json\" \"$TMP/orig.json\""
+              }
+            }
+          ],
+          "why": "both quoted"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp -t /tmp settings.json"
+              }
+            }
+          ],
+          "why": "a target directory before the source"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json .."
+              }
+            }
+          ],
+          "why": "copies it into another directory"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json /tmp/y\nls ."
+              }
+            }
+          ],
+          "why": "the next line names the current directory"
         }
       ]
     }
