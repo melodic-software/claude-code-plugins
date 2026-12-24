@@ -513,12 +513,11 @@ class LaneRoom(unittest.TestCase):
         self.assertEqual(seen[0]["self_logins"], frozenset())
 
     def stale_room(self, recheck: Recheck, **kwargs: object) -> policy.LaneRoom:
-        """The room for a pending answer read three minutes on."""
         return self.room(
             shared(report=PENDING),
             now=STALE_NOW,
             post_merge=recheck.post_merge,
-            **kwargs,  # type: ignore[arg-type]
+            **kwargs,
         )
 
     def test_a_pending_merge_past_two_minutes_is_read_again_and_counted(
