@@ -74,7 +74,7 @@
     },
     "suppressions": {
       "type": "object",
-      "description": "The durable judgment record, keyed by finding_id; entry shape per docs/contracts/finding-suppression/. A personal-layer entry does not suppress.",
+      "description": "The durable judgment record, keyed by finding_id; entry shape per lib/references/finding-suppression.md. A personal-layer entry does not suppress.",
       "propertyNames": { "pattern": "^[0-9a-f]{16}$" },
       "additionalProperties": {
         "type": "object",

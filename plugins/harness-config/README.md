@@ -217,7 +217,7 @@ enforcement hierarchy. Nothing project-specific is baked into the plugin.
 binds, when it binds another; schema [`schemas/harness-config.schema.json`](schemas/harness-config.schema.json)),
 layered per the marketplace's
 [config-cascade](../../lib/references/config-cascade.md) contract, with its keys owned by
-[finding-suppression](../../docs/contracts/finding-suppression/README.md). All layers absent is a
+[finding-suppression](../../lib/references/finding-suppression.md). All layers absent is a
 valid state. That record is also how a consumer declares session posture to `audit`: a baseline
 finding the team has judged (for example a `git push` ask-gate in a repository whose cloud sessions
 must push) is suppressed by its `finding_id` with a reason, and `audit` prints a paste-ready stanza
