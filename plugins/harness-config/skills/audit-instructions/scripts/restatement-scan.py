@@ -139,7 +139,7 @@ STOPWORDS = frozenset(
 
 WORD_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 HEADING_RE = re.compile(r"^(#{2,6})\s+(.+?)\s*$")
-FENCE_RE = re.compile(r"^(\s*)(```|~~~)")
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 BULLET_RE = re.compile(r"^(\s*)[-*+]\s+")
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*\"'`])")
 
@@ -207,16 +207,15 @@ def frontmatter_field(fm: list[str], key: str) -> str:
     return ""
 
 
-def _toggle_fence(fence: str | None, raw: str) -> str | None:
-    marker = "```" if "```" in raw else "~~~"
-    if fence is None:
-        return marker
-    return None if fence == marker else fence
+def _toggle_fence(fence: str, run: str, rest: str) -> str:
+    if not fence:
+        return run
+    return "" if run.startswith(fence) and not rest.strip() else fence
 
 
 def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     units: list[tuple[int, str]] = []
-    fence: str | None = None
+    fence = ""
     buf: list[tuple[int, str]] = []
 
     def flush() -> None:
@@ -231,11 +230,12 @@ def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
                 units.append((start, piece))
 
     for lineno, raw in body_lines:
-        if FENCE_RE.match(raw):
+        marker = FENCE_RE.match(raw)
+        if marker:
             flush()
-            fence = _toggle_fence(fence, raw)
+            fence = _toggle_fence(fence, marker[1], marker[2])
             continue
-        if fence is not None:
+        if fence:
             continue
         if not raw.strip() or HEADING_RE.match(raw):
             flush()

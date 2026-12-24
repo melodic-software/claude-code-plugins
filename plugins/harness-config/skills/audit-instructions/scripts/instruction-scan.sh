@@ -239,11 +239,11 @@ run_i40() {
       {
         text = $0
         sub(/\r$/, "", text)
-        if (match(text, /^ ? ? ?(```|~~~)/)) {
+        if (match(text, /^ ? ? ?(````*|~~~~*)/)) {
           flush()
           incode = 0; prevblank = 0
-          d = substr(text, RSTART + RLENGTH - 1, 1)
-          if (!infence) { infence = 1; fc = d } else if (d == fc) infence = 0
+          d = substr(text, RSTART, RLENGTH); gsub(/ /, "", d)
+          if (!infence) { infence = 1; fence = d } else if (index(d, fence) == 1 && substr(text, RSTART + RLENGTH) ~ /^[ \t]*$/) infence = 0
           next
         }
         if (infence) next
