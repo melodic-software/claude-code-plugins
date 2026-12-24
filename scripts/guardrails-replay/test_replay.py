@@ -161,6 +161,13 @@ class SettingTest(unittest.TestCase):
                 (edit, True),
                 (bash("ls", f"{repo}/docs"), True),
                 (bash(f"cd {repo} && ls", home), True),
+                (bash(f"env -C {repo} git log", home), True),
+                (bash(f"git -C {repo} log", home), True),
+                (bash(f"git -P -c 'a.b=c d' -C {repo} log", home), True),
+                (bash("git --no-pager -C ../workspace/demo log", home), True),
+                (bash(f"git --git-dir={repo}/.git log", home), True),
+                (bash(f"git --work-tree '{repo}' log", home), True),
+                (bash(f"git -c a.b=c -C {home}/gone log", folder), False),
                 (bash("ls", f"{folder}/gone"), True),
                 (bash("ls", f"{locked}/a"), True),
                 (bash(f"cd {locked}/a && ls", home), False),
@@ -171,6 +178,20 @@ class SettingTest(unittest.TestCase):
                 with self.subTest(call):
                     setting = replay.make_setting([call], {"home": home})
                     self.assertEqual(setting["calls"], [{**call, "lost": wanted}])
+
+    def test_finds_a_clone_that_only_git_options_name(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, "demo/.git").mkdir(parents=True)
+            Path(home, "demo/a.md").touch()
+            for command in (
+                "git --git-dir=demo/.git log a.md",
+                "git -c a.b=c -C demo log a.md",
+            ):
+                with self.subTest(command):
+                    call = bash(command, home)
+                    setting = replay.make_setting([call], {"home": home})
+                    self.assertEqual(setting["clones"], [f"{home}/demo"])
+                    self.assertIn(f"{home}/demo/a.md", setting["files"])
 
     def test_reads_only_text_as_a_command(self) -> None:
         call = {"tool": "mcp__x__run", "cwd": "/tmp", "input": {"command": ["ls"]}}

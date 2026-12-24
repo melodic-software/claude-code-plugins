@@ -37,6 +37,11 @@ TOOLS = re.compile(
     "Bash|PowerShell|Write|Edit|NotebookEdit|Monitor|Artifact|mcp__.+", re.DOTALL
 )
 TMP = "/tmp"  # noqa: S108  # false-positive: names a folder inside the container, never a file made here
+VALUE = r"""(?:"[^"]*"|'[^']*'|[^\s;&|"'])+"""
+MOVE = re.compile(
+    rf"(?:\b(?:cd|env -C) |\bgit(?: -c {VALUE}| -[pP]| --[\w-]+(?:={VALUE})?)* -C "
+    r"|--(?:git-dir|work-tree)[ =])([^\s;&|)]+)"
+)
 SPLIT = "{+}"
 WARNING = (
     "PRIVATE: recorded calls can hold secrets and names. Do not commit or post them:"
@@ -139,9 +144,10 @@ def inside(paths: set[str], home: str) -> set[str]:
 def bases(call: Call, home: str) -> list[str]:
     found = [call["cwd"]]
     command = subject(call)
-    for target in re.findall(r"\b(?:cd|git -C) ([^\s;&|)]+)", command):
+    for target in MOVE.findall(command):
         for folder in words(target, home)[:1]:
-            found.append(folder if folder[0] == "/" else f"{found[-1]}/{folder}")
+            path = folder if folder[0] == "/" else f"{found[-1]}/{folder}"
+            found.append(path.removesuffix("/.git"))
     return found
 
 
