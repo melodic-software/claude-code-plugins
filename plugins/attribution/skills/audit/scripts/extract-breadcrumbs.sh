@@ -3,10 +3,11 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ ! -r "$SCRIPT_DIR/extract-breadcrumbs.awk" ]]; then
-  echo "extract-breadcrumbs.sh: cannot read $SCRIPT_DIR/extract-breadcrumbs.awk" >&2
+for needed in extract-breadcrumbs.awk stamp-lines.awk operands.awk; do
+  [[ -r "$SCRIPT_DIR/$needed" ]] && continue
+  echo "extract-breadcrumbs.sh: cannot read $SCRIPT_DIR/$needed" >&2
   exit 2
-fi
+done
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 
@@ -110,7 +111,8 @@ if [[ "${#DIR_COUNT[@]}" -gt 0 ]]; then
 fi
 
 extract_all() {
-  LC_ALL=C awk -v sizes="$1" "$STAMP_AWK"$'\n'"$(<"$SCRIPT_DIR/extract-breadcrumbs.awk")" "${@:2}"
+  LC_ALL=C awk -v sizes="$1" -f "$SCRIPT_DIR/stamp-lines.awk" -f "$SCRIPT_DIR/operands.awk" \
+    -f "$SCRIPT_DIR/extract-breadcrumbs.awk" -- "${@:2}"
 }
 
 AWK_ARGS=()

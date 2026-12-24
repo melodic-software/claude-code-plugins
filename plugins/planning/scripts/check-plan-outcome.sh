@@ -30,8 +30,9 @@ die() {
 }
 
 script_dir="$(dirname "${BASH_SOURCE[0]}")"
-# shellcheck source=lib/fence.sh
-source "$script_dir/lib/fence.sh" || die "could not load lib/fence.sh beside this script"
+for program in lib/fence.awk unfenced-lines.awk; do
+  [[ -r "$script_dir/$program" ]] || die "cannot read $script_dir/$program"
+done
 
 plan=""
 approval_only=0
@@ -63,10 +64,7 @@ done
 if [[ "$approval_only" -eq 1 ]]; then
   value="$(
     tr -d '\r' <"$plan" |
-      awk "$fence_awk"'
-        indented_fence($0) || in_fence { next }
-        { print }
-      ' |
+      awk -f "$script_dir/lib/fence.awk" -f "$script_dir/unfenced-lines.awk" |
       sed -nE 's/^[[:space:]]*(\*\*)?Approval:(\*\*)?[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\3/p' |
       grep -vE '^(<.*>|[Tt][Bb][Dd]\.?)?$' | head -n 1
   )"

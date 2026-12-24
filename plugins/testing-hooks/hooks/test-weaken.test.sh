@@ -179,7 +179,7 @@ cat >"$TMP/shim/awk" <<EOF
 exec "$(command -v awk)" "\$@"
 EOF
 chmod +x "$TMP/shim/awk"
-run Edit "$REPO/src/sum.test.ts" "$DROP_EXPECT" PATH="$TMP/shim:$PATH"
+run Edit "$REPO/src/sum.test.ts" "$ADD_SKIP" PATH="$TMP/shim:$PATH"
 assert_no_decision "(c) unreadable report: no decision" "$out"
 assert_contains "(c) logs the unreadable report" "$(cat "$CLAUDE_PLUGIN_DATA/test-weaken.log" 2>/dev/null)" "cannot read the scanner's report"
 

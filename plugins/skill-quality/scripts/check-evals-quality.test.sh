@@ -407,5 +407,15 @@ else
   fail "multi-file run should fail on the bad file only (rc=$rc): $out"
 fi
 
+mkdir -p "$TMP/partial"
+cp "$SCRIPT_DIR/check-evals-quality.sh" "$TMP/partial/"
+out="$(bash "$TMP/partial/check-evals-quality.sh" "$clean_f" 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && "$out" == *evals-quality.jq* ]]; then
+  pass "a copy without its jq program passes nothing and names it"
+else
+  fail "a copy without its jq program should exit 2 and name it (rc=$rc): $out"
+fi
+
 printf '\n%d failure(s)\n' "$fails"
 exit "$((fails > 0 ? 1 : 0))"

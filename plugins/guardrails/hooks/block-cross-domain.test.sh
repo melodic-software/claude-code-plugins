@@ -656,6 +656,17 @@ malformed "a shared exception from its own to" "{$ONE, \"shared_exceptions\": [{
 malformed "a shared exception string on two lines" "{$ONE, \"shared_exceptions\": [\"a\\nb\"]}" \
   "shared_exceptions[0] is not a non-empty one-line string"
 
+mkdir "$TEST_TMPDIR/partial"
+cp -R "$HOOK_DIR/." "$TEST_TMPDIR/partial/"
+rm "$TEST_TMPDIR/partial/cross-domain-map.jq"
+GUARD_UNDER_TEST="$TEST_TMPDIR/partial/block-cross-domain.sh"
+write_map "$TEST_TMPDIR/partial-data" '{"domains": {}}'
+call "$TEST_TMPDIR/partial-data" "$A_ROOT/repo" "ls $B_ROOT"
+assert_exit "missing map program: exit 0" 0 "$GUARD_RC"
+assert_contains "missing map program: the user is told which plugin file" \
+  "$(system_message)" "/partial/cross-domain-map.jq cannot be read; reinstall the plugin"
+GUARD_UNDER_TEST="$HOOK"
+
 write_map "$TEST_TMPDIR/bad-dispatched" '{'
 guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- \
   "CLAUDE_PLUGIN_DATA=$TEST_TMPDIR/bad-dispatched" "HOME=$HOME_DIR"

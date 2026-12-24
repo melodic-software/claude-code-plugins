@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the review-comments read; every read is a gh call.
 set -uo pipefail
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/source-control/lib/gh.sh
-source "${_sd%/*/*/*}/lib/gh.sh"
+source "${script_dir%/*/*/*}/lib/gh.sh"
 # shellcheck source=plugins/source-control/lib/base-file.sh
-source "${_sd%/*/*/*}/lib/base-file.sh"
-unset _sd
+source "${script_dir%/*/*/*}/lib/base-file.sh"
 
 LIMIT_BYTES=65536
 
@@ -125,32 +124,6 @@ threads_query='query($owner: String!, $name: String!, $number: Int!, $endCursor:
 }'
 
 ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
-select_rows='
-  def is_bot: (.user.type? == "Bot") or ((.user.login? // "") | endswith("[bot]"));
-  def trusted: .user.id? as $id | .author_association? | IN("OWNER", "MEMBER")
-    or (. == "COLLABORATOR" and ($collaborators == null or any($collaborators[]; . == $id)));
-  def login: .user.login? // null;
-  def counted($at): login != $author or ($merged != "" and ($at // "") > $merged);
-  def lane_post: (.user.id? == $actions_bot_id) and (login == "github-actions[bot]")
-    and ((.body // "") | test("<summary>\\s*Uncovered rules \\("))
-    and ((.body // "") | [splits("\r?\n")] | map(select(test("\\S"))) | last // ""
-      | test("^\\s*`?claude-lane: (claude-review|claude-security-review)`?\\s*$"));
-  ([$threads[] | .data.repository.pullRequest.reviewThreads.nodes[]?
-    | select(.isOutdated == true) | .comments.nodes[0].databaseId]) as $outdated
-  | ([$reviews[] | .[]?
-      | select((.body // "") != "" and (is_bot | not) and trusted and counted(.submitted_at))
-      | {pr: $pr, source: "human", author: login, kind: "review", path: null, line: null, body}]
-    + [$comments[] | .[]?
-      | select(.in_reply_to_id == null and counted(.created_at))
-      | (if is_bot then (if (.id as $id | $outdated | index($id)) != null then "accepted-bot" else empty end)
-        elif trusted then "human" else empty end) as $source
-      | {pr: $pr, source: $source, author: login, kind: "inline", path,
-        line: (.line // .original_line), body}]
-    + [$reviews[] | .[]? | select(lane_post)
-      | {pr: $pr, source: "lane-summary", author: login, kind: "review", path: null, line: null, body}]
-    + [$issue_comments[] | .[]? | select(lane_post)
-      | {pr: $pr, source: "lane-summary", author: login, kind: "comment", path: null, line: null, body}])
-  | .[]'
 
 rows="$tmp/rows.jsonl"
 : >"$rows"
@@ -168,7 +141,7 @@ for ((i = 0; i < count; i++)); do
     --argjson actions_bot_id "$ACTIONS_BOT_ID" --argjson collaborators "$collaborators" \
     --slurpfile issue_comments "$tmp/issue-comments.json" \
     --slurpfile threads "$tmp/threads.json" \
-    "(\$prs[0][\$i].author.login? // null) as \$author | (\$prs[0][\$i].mergedAt? // \"\") as \$merged | $select_rows" >>"$rows" ||
+    -f "$script_dir/review-comment-rows.jq" >>"$rows" ||
     die "unreadable API output for PR #$pr"
   size="$(LC_ALL=C wc -c <"$rows" | tr -d ' ')"
   [[ "$size" =~ ^[0-9]+$ ]] || die "cannot measure the output"

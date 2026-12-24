@@ -534,59 +534,7 @@ cleanup_detect_wsl_status() {
 }
 
 summary_from_manifest() {
-  python3 -I - "$manifest_file" "$run_file" "$deleted_branches_log" "$unreg_removed" "$surviving_missing_records" "$control_ok" "$wsl_status" "$dry_run" <<'PY'
-import json
-import sys
-
-mpath, rpath, bpath, unreg_s, surv_s, ctrl_s, wsl_status, dry_s = sys.argv[1:9]
-manifest = {}
-with open(mpath, "r", encoding="utf-8") as fh:
-    for ln in fh:
-        ln = ln.strip()
-        if not ln:
-            continue
-        obj = json.loads(ln)
-        manifest[obj["path"]] = obj
-
-outcomes = {}
-with open(rpath, "r", encoding="utf-8") as fh:
-    for ln in fh:
-        ln = ln.strip()
-        if not ln:
-            continue
-        obj = json.loads(ln)
-        if obj.get("type") == "worktree":
-            outcomes[obj["path"]] = obj
-
-branches = []
-with open(bpath, "r", encoding="utf-8") as fh:
-    for ln in fh:
-        ln = ln.strip()
-        if ln:
-            parts = ln.split("\t")
-            if len(parts) >= 3:
-                branches.append({"repo": parts[0], "branch": parts[1], "head": parts[2]})
-
-removed = [p for p, o in outcomes.items() if o.get("outcome") == "removed"]
-would = [p for p, o in outcomes.items() if o.get("outcome") == "would-remove"]
-kept = [p for p, o in outcomes.items() if o.get("outcome") == "kept"]
-pruned = [p for p, o in outcomes.items() if o.get("outcome") in ("pruned", "would-prune")]
-failed = [p for p, o in outcomes.items() if o.get("outcome") in ("remove-failed", "husk", "prune-failed")]
-
-active_set = would if dry_s == "true" else removed
-uncomm_total = sum(int((manifest.get(p) or {}).get("uncommitted") or 0) for p in active_set)
-unpushed_total = sum(int((manifest.get(p) or {}).get("unpushed") or 0) for p in active_set)
-
-print(f"manifest: {len(manifest)} worktree(s) logged at {mpath}")
-if dry_s == "true":
-    print(f"summary: would remove {len(would)} worktree(s) ({uncomm_total} uncommitted, {unpushed_total} unpushed), kept {len(kept)}, pruned {len(pruned)}, branches {len(branches)}")
-else:
-    print(f"summary: removed {len(removed)} worktree(s) ({uncomm_total} uncommitted, {unpushed_total} unpushed), kept {len(kept)}, pruned {len(pruned)}, unregistered removed {unreg_s}, branches deleted {len(branches)}, failed {len(failed)}")
-print(f"plugin-records: {surv_s} surviving missing-path project record(s)")
-print(f"discovery-control: {'ok' if ctrl_s == 'true' else 'FAILED'}")
-if wsl_status:
-    print(f"wsl: {wsl_status}")
-for b in branches:
-    print(f"branch-log: {b['repo']} {b['branch']} {b['head']}")
-PY
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/worktree_cleanup_summary.py" "$manifest_file" "$run_file" "$deleted_branches_log" \
+    "$unreg_removed" "$surviving_missing_records" "$control_ok" "$wsl_status" "$dry_run" ||
+    failed=$((failed + 1))
 }

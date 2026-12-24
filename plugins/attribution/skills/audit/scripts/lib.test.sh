@@ -184,6 +184,6 @@ assert_eq "json_str escapes every control character" \
   "$(json_str $'a\x1b[0m\x01\tb' | jq -c .)" '"a\u001b[0m\u0001\tb"'
 
 assert_eq "guard_operands keeps a name with a gawk namespace before = a file name" \
-  "$(awk "$STAMP_AWK"'BEGIN { guard_operands(); print ARGV[1], operand_name(ARGV[1]) }' 'a::b=c.md')" ".//a::b=c.md a::b=c.md"
+  "$(awk "$(<"$SCRIPT_DIR/operands.awk")"'BEGIN { guard_operands(); print ARGV[1], operand_name(ARGV[1]) }' 'a::b=c.md')" ".//a::b=c.md a::b=c.md"
 
 finish

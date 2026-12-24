@@ -712,6 +712,17 @@ else
   fail "an unresolvable single root should exit 2 (rc=$rc: $out; rc=$rel_rc: $rel_out)"
 fi
 
+mkdir -p "$TMP/partial/scripts" "$TMP/partial/skills/one"
+cp -R "$SCRIPT_DIR/check-listing-budget.sh" "$SCRIPT_DIR/skill-frontmatter.sh" "$SCRIPT_DIR/awk" "$TMP/partial/scripts/"
+printf -- '---\nname: one\ndescription: d\n---\n' >"$TMP/partial/skills/one/SKILL.md"
+out="$(bash "$TMP/partial/scripts/check-listing-budget.sh" "$TMP/partial/skills" 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && "$out" == *"refusing to report a partial aggregate"* ]]; then
+  pass "a copy without its awk programs reports no aggregate"
+else
+  fail "a copy without its awk programs should exit 2 (rc=$rc): $out"
+fi
+
 if [[ $fails -ne 0 ]]; then
   printf '%d assertion(s) failed\n' "$fails" >&2
   exit 1
