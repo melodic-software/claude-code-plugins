@@ -42,6 +42,25 @@ rc=0
 flag_run --root >/dev/null || rc=$?
 assert_exit "--root without a directory exits 2" 2 "$rc"
 
+UNLISTED="$TEST_TMPDIR/allow-not-a-list"
+mkdir -p "$UNLISTED/.claude"
+while read -r want settings; do
+  printf '%s\n' "$settings" >"$UNLISTED/.claude/settings.json"
+  rc=0
+  OUT=$(flag_run --root "$UNLISTED" --check) || rc=$?
+  assert_exit "--check on settings $settings" "$want" "$rc"
+  [[ "$want" == 0 ]] || assert_contains "the coverage block names $settings" "$OUT" "project: permissions.allow IS NOT A LIST"
+done <<'EOF'
+2 {"permissions":{"allow":"Bash(python*)"}}
+2 {"permissions":{"allow":{"a":"Bash(ls)"}}}
+2 {"permissions":{"allow":false}}
+2 {"permissions":["Bash(ls)"]}
+0 {}
+0 {"permissions":{"deny":["Bash(rm *)"]}}
+0 {"permissions":{"allow":null}}
+0 {"permissions":{"allow":[]}}
+EOF
+
 if command -v git >/dev/null 2>&1; then
   GIGN="$TEST_TMPDIR/git-ignored"
   skill_with() {

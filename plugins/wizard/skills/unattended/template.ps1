@@ -425,9 +425,10 @@ function Complete-UnattendedResult {
     } catch {
         Write-Verbose "no transcript to stop: $_"
     }
+    $longestFirst = @($script:Secrets | Sort-Object -Property Length -Descending)
     if ($script:TranscriptPath -and (Test-Path -LiteralPath $script:TranscriptPath)) {
         $text = [System.IO.File]::ReadAllText($script:TranscriptPath)
-        foreach ($secret in $script:Secrets) {
+        foreach ($secret in $longestFirst) {
             if ($secret) {
                 $text = $text.Replace($secret, '***')
             }
@@ -453,9 +454,10 @@ function Complete-UnattendedResult {
             })
     }
     $json = $payload | ConvertTo-Json -Depth 6
-    foreach ($secret in $script:Secrets) {
+    foreach ($secret in $longestFirst) {
         if ($secret) {
-            $escaped = ($secret | ConvertTo-Json).Trim('"')
+            $quoted = $secret | ConvertTo-Json
+            $escaped = $quoted.Substring(1, $quoted.Length - 2)
             $json = $json.Replace($escaped, '***')
         }
     }

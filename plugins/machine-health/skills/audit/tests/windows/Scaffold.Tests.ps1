@@ -166,6 +166,17 @@ Describe 'Scaffold -- Invoke-FixtureRedaction' {
         $out.Disks[1].Path | Should -Match '^__DRIVE__:'
     }
 
+    It 'redacts an object at every place that refers to it' {
+        $shared = [pscustomobject]@{ Path = 'E:\other'; Owner = $null }
+        $shared.Owner = $shared
+        $list = @($shared, 'F:\spare')
+        $payload = [pscustomobject]@{ First = $shared; Second = $shared; Items = $list; Again = $list }
+        $out = Invoke-FixtureRedaction -InputObject $payload
+        $out.First.Path, $out.Second.Path, $out.First.Owner.Path | Should -Be (@('__DRIVE__:\other') * 3)
+        $out.Items[0].Path, $out.Again[0].Path | Should -Be (@('__DRIVE__:\other') * 2)
+        $out.Items[1], $out.Again[1] | Should -Be (@('__DRIVE__:\spare') * 2)
+    }
+
     It 'preserves null values and non-string primitives' {
         $payload = [pscustomobject]@{
             Count = 42

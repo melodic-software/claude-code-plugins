@@ -359,6 +359,21 @@ else
   fail "the result JSON redacts a secret carried in a step detail" "$(cat "$TEST_TMPDIR/jsonredact/result-latest.json" 2>/dev/null)"
 fi
 
+REDACT_INNER='inner-value' REDACT_OUTER='"inner-value-tail"' run_pwsh redactoverlap "
+  \$dir = '$TEST_TMPDIR/redactoverlap'
+  Initialize-UnattendedResult -ResultDirectory \$dir
+  \$values = 'REDACT_INNER', 'REDACT_OUTER' | ForEach-Object { Resolve-UnattendedSecret -Name \$_ }
+  Write-Host \"seen \$(\$values[1]) end\"
+  try { Add-Preflight -Name 'db' -Test { \$false } -Fix \"retry with \$(\$values[1]) now\" } catch { }
+  Complete-UnattendedResult -Status failed
+  (Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json).steps[0].detail
+"
+if [[ "$code" == 0 && "$last" == *'retry with *** now'* ]] && grep -Fq 'seen *** end' "$(transcript_of redactoverlap)"; then
+  pass "a secret that is quoted and contains another secret is redacted whole"
+else
+  fail "a secret that is quoted and contains another secret is redacted whole" "$(result)"
+fi
+
 run_pwsh irrlist "
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/irrlist' -Irreversible 'wsl --unregister Ubuntu-26.04', 'git push --force' -Stages { 'stage' }
   \$json = Get-Content -Raw '$TEST_TMPDIR/irrlist/result-latest.json' | ConvertFrom-Json

@@ -45,7 +45,8 @@ SECRET_LOOSE = re.compile(
 CREDENTIAL = (
     ("email address", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
     ("bearer token", re.compile(r"bearer \S{8,}", re.I)),
-    ("private key", re.compile(r"-----BEGIN.*?PRIVATE KEY-----", re.I)),
+    ("bearer token", re.compile(r"bearer\s+(?=\S*\d)\S{8,}", re.I)),
+    ("private key", re.compile(r"-----BEGIN.*?PRIVATE ?KEY-----", re.I)),
 )
 
 

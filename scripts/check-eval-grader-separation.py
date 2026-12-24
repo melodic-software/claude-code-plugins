@@ -237,14 +237,10 @@ class RepoReader:
             ref = self.base_commit if side == "base" else "HEAD"
             raw = _run_git(
                 self.root,
-                ["ls-tree", "--name-only", "-r", ref, "--", rel_dir],
+                ["ls-tree", "-z", "--name-only", "-r", ref, "--", rel_dir],
                 check=False,
             )
-            files = sorted(
-                line
-                for line in raw.decode("utf-8", errors="replace").splitlines()
-                if line
-            )
+            files = sorted(filter(None, raw.decode("utf-8", "replace").split("\0")))
         self._tree_cache[key] = files
         return files
 

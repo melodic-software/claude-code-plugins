@@ -71,6 +71,16 @@ printf 'Pass''word:\n\nZq7Wm2Kx9Lp4Rt\n' >"$OCR_STUB_TEXT"
 ocr "$CAPTURES/shot.png" >/dev/null
 assert_exit "a secret on the line after its key is refused" 5 "$?"
 
+for text in 'Authorization: Bear''er\n\nZq7Wm2Kx9Lp4Rt\n' '-----BEGIN RSA PRIV''ATE\n\nKEY-----\n'; do
+  printf '%b' "$text" >"$OCR_STUB_TEXT"
+  ocr "$CAPTURES/shot.png" >/dev/null
+  assert_exit "a credential split over two lines is refused: ${text%%\\*}" 5 "$?"
+done
+
+printf 'Bear''er\n\nAuthentication\n' >"$OCR_STUB_TEXT"
+ocr "$CAPTURES/shot.png" >/dev/null
+assert_exit "a scheme name above a plain word is not a secret" 0 "$?"
+
 printf 'Account owner\nAcme Ledger Ltd\n' >"$OCR_STUB_TEXT"
 printf 'acme ledger\n' | ocr --mask-stdin "$CAPTURES/shot.png" >/dev/null
 assert_exit "a mask value in the text, case and spacing aside, is refused" 5 "$?"
