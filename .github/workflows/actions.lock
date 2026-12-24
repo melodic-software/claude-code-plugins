@@ -26,7 +26,6 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/file-demotion-issues.yml':
         - 'actions/checkout@v7'
-        - 'actions/download-artifact@v8'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/intake-label-outside-actor-activity.yml': []
     '.github/workflows/maintenance-audit-test-selection.yml':

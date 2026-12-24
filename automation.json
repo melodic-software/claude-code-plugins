@@ -238,20 +238,6 @@
           "effect": "issue-write"
         }
       }
-    },
-    "file-demotion-issues": {
-      "allowedEffects": [
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "push-red-main-revert": {
-          "effect": "branch-push"
-        },
-        "open-red-main-revert-pr": {
-          "effect": "pull-request-write"
-        }
-      }
     }
   },
   "conventions": {

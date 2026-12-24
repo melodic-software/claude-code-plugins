@@ -1,5 +1,5 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash
+// test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
 // test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -41,10 +41,6 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
   const jobs = {
     "file-demotion-issues.yml": {
       "file-demotion-issue": "github-token",
-      "report-red-main": "github-token",
-      "push-red-main-revert": ["lanes-app", "lanes-app github-token"],
-      "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
-      "report-red-main-revert-failure": "github-token",
     },
     "on-claude-code-release.yml": {
       "select-release": "github-token",

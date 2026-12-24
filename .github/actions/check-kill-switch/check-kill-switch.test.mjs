@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml
+// test-scope: .github/workflows/*.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -561,7 +561,6 @@ test("a failed budget read proceeds", async () => {
 });
 
 const GATES = {
-  "file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
   "on-claude-code-release.yml": { "select-release": "start", "file-new-model-issues": "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },

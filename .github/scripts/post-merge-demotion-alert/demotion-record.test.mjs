@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { KINDS, parseRecordMarker, recordMarker, recordPrefix, SIGNALS } from "./demotion-record.mjs";
+import { KINDS, parseRecordMarker, recordMarker, SIGNALS } from "./demotion-record.mjs";
 
 const VECTORS = JSON.parse(readFileSync(new URL("./demotion-record.vectors.json", import.meta.url), "utf8"));
 const HANDOFF = fileURLToPath(new URL("./handoff.bash", import.meta.url));
@@ -22,7 +22,6 @@ test("each record vector formats to its line and parses back to its kind, SHA an
   for (const { name, kind, sha, signal, line } of VECTORS.markers) {
     assert.equal(recordMarker(kind, sha, signal), line, name);
     assert.deepEqual(parseRecordMarker(line), { kind, sha, signal }, name);
-    assert.ok(line.startsWith(recordPrefix(kind, sha)), name);
   }
 });
 
@@ -52,7 +51,7 @@ test("the workflow's record prefixes, kind alternations and signal alternations 
       assert.ok(KINDS.includes(kind), `${file}: prefix ${kind}`);
     }
     for (const [, group] of text.matchAll(/\(((?:[a-z-]+\|)+[a-z-]+)\)\\? sha=/g)) {
-      assert.deepEqual(group.split("|").sort(), [...KINDS].sort(), `${file}: ${group}`);
+      assert.deepEqual(new Set(group.split("|")), new Set(KINDS), `${file}: ${group}`);
     }
     for (const [, group] of text.matchAll(/signal=\(((?:[a-z-]+\|)*[a-z-]+)\)/g)) {
       assert.ok(group.split("|").every((s) => SIGNALS.includes(s)), `${file}: ${group}`);

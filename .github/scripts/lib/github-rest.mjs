@@ -1,5 +1,5 @@
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { GITHUB_API_URL, paginate, requestGitHub } from "./github-request-core.mjs";
+import { GITHUB_API_URL, requestGitHub } from "./github-request-core.mjs";
 
 const guardedFetch = (url, init) => rateLimitLatch.guard(globalThis.fetch)(url, init);
 
@@ -29,8 +29,4 @@ export function budgetedClient(env, { budget = Number.POSITIVE_INFINITY, pace = 
   call.used = () => used;
   call.remaining = () => budget - used;
   return call;
-}
-
-export function pages(call, path, { key, max = 20 } = {}) {
-  return paginate(call, path, { key, max });
 }

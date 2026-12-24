@@ -76,7 +76,6 @@ if [[ -z "$passed" && "$signal" != canary ]]; then
     local newer_id newer_sha
     IFS=$'\t' read -r newer_id newer_sha <<<"$1"
     echo "::notice::$RUN_URL is red at attempt $RUN_ATTEMPT, but main already recovered: run $newer_id at ${newer_sha:0:12} passed on main after it, so nothing filed"
-    echo 'recovered=true' >>"$GITHUB_OUTPUT"
     exit 0
   }
   if [[ "$RUN_ATTEMPT" -eq 1 && ("$RUN_TRIGGERING_ACTOR" != 'github-actions[bot]' || "$EVENT_NAME" == workflow_dispatch) ]]; then
@@ -159,7 +158,6 @@ if [[ -z "$passed" && "$signal" != canary ]]; then
   fi
   if [[ "$judged" -eq 0 && -s "$now" ]]; then
     echo "::notice::$RUN_URL failed only in suites outside the merges' affected set or quarantined: not a demotion"
-    echo 'excused=true' >>"$GITHUB_OUTPUT"
     exit 0
   fi
   newly_red="$(cat "$now")"
@@ -443,7 +441,7 @@ revert_pass() {
     return
   fi
   local -a reverted=("${!named[@]}")
-  reverted_prs="${reverted[*]}"
+  echo "reverted-prs=${reverted[*]}" >>"$GITHUB_OUTPUT"
   if [[ -z "$unproven" ]]; then
     classify "${reverted[@]}"
   fi
@@ -489,16 +487,8 @@ $revert_block}"
   } >>"$GITHUB_OUTPUT"
   echo "handed the revert demotion issue for ${RUN_SHA:0:12} to the file-revert job"
 }
-reverted_prs=''
 if [[ "$signal" == canary ]]; then
   revert_pass
-  merged_prs=''
-  for c in "${pushed[@]}"; do
-    n="$(subject_pr "$c")"
-    [[ -z "$n" || "$n" == '?' ]] || merged_prs="$merged_prs $n"
-  done
-  echo "merged-prs=${merged_prs# }" >>"$GITHUB_OUTPUT"
-  echo "reverted-prs=$reverted_prs" >>"$GITHUB_OUTPUT"
 fi
 if [[ -n "$quiet" ]]; then
   echo "$RUN_WORKFLOW concluded $RUN_CONCLUSION on attempt $RUN_ATTEMPT: no canary record to file"

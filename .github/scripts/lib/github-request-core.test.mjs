@@ -203,7 +203,6 @@ test("paginate supports numeric max, options object with key/max, null answers, 
   assert.equal(seen[0], "/repos/o/r/wrapped?state=open&per_page=100&page=1");
   assert.deepEqual(await paginate(async () => null, "/repos/o/r/empty"), []);
   await assert.rejects(paginate(list, "/repos/o/r/items?foo=1", 2), /^Error: \/repos\/o\/r\/items: more than 2 pages$/);
-  await assert.rejects(githubRest.pages(list, "/repos/o/r/items?foo=1", { max: 2 }), /^Error: \/repos\/o\/r\/items: more than 2 pages$/);
 });
 
 test("requestGitHub handles GET 404 when allow404 is true and omits body when undefined", async () => {
