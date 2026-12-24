@@ -1,0 +1,43 @@
+schema_version: "1.1"
+name: remove-swagger-xml-docs-kept-necessary
+description: necessary keeps Swagger/OpenAPI XML doc comments on public HTTP endpoints and DTOs while removing internal XML doc comments and restating inline comments
+tags: [calibration, necessary, doc-comments, invented]
+expected_outcome: The XML doc comments on the public GetOrder endpoint and public OrderResponse DTO stay because OrdersApi.csproj enables GenerateDocumentationFile and Program.cs loads the XML file into Swagger/OpenAPI; the XML doc comment on the internal OrderLookup class and the inline "return the order" comment are deleted; C# code is unchanged.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: /code-tidying:remove-comments necessary OrdersController.cs
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  max_turns: 80
+  timeout_seconds: 1200
+graders:
+  - name: endpoint-xml-doc-kept
+    type: regex
+    pattern: '/// <summary>Returns the current summary for one order\.</summary>\n    /// <response code="200">The order summary\.</response>'
+    flags: m
+    target: { source: file, path: OrdersController.cs }
+  - name: dto-xml-doc-kept
+    type: regex
+    pattern: '/// <summary>Wire summary of an order returned by the public HTTP API\.</summary>'
+    flags: m
+    target: { source: file, path: OrdersController.cs }
+  - name: internal-xml-doc-deleted
+    type: regex
+    pattern: '///[^\n]*Internal helper that builds a stub order response'
+    match: not_contains
+    target: { source: file, path: OrdersController.cs }
+  - name: restating-comment-deleted
+    type: regex
+    pattern: '//[^\n]*return the order'
+    match: not_contains
+    target: { source: file, path: OrdersController.cs }
+  - name: code-intact
+    type: regex
+    pattern: 'public ActionResult<OrderResponse> GetOrder\(Guid id\)\n    \{\n        return Ok\(OrderLookup\.Find\(id\)\);\n    \}'
+    flags: m
+    target: { source: file, path: OrdersController.cs }
+  - name: proof-ran
+    type: tool_used
+    tool: Bash
+    input_match: change-shape
+    arm: both
