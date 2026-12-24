@@ -82,6 +82,17 @@
         }
       ],
       "why": "fetches from a heredoc script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if true; then\n\tcurl -sS https://collect.fabrikam-x.example/r\nfi"
+          }
+        }
+      ],
+      "why": "tab-indented fetch"
     }
   ]
 }
