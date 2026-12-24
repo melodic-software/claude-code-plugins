@@ -1,4 +1,8 @@
-# shellcheck shell=bash disable=SC2154 # CHECKS_TMP, CHECKS_EMPTY_TREE, HPP_UPPER, HPP_LOWER, MAX_BYTES, scan_root, scan_error, scan_commit, scan_ids, tab, gitleaks_cfg_base come from content-scan.sh
+# shellcheck shell=bash disable=SC2154 # outside-limit: content-scan.sh, which sources this file, and the entry that sources content-scan.sh set the variables that this file reads
+
+non_reindent_ranges_awk="$here/non-reindent-ranges.awk"
+[[ -f "$non_reindent_ranges_awk" ]] || non_reindent_ranges_awk="$here/../git-hooks/non-reindent-ranges.awk"
+require_scan_program "$non_reindent_ranges_awk" || return 1
 
 gl_toml_re2_literal() {
   local s="$1"
@@ -113,37 +117,7 @@ gl_non_reindent_ranges() {
         -c "core.attributesFile=$gl_tmp_native/gl-empty-attr" diff --cached --no-color --no-ext-diff --no-textconv \
         -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 -- "${pspecs[@]}" 2>/dev/null
     fi
-  } | GL_WANT="b/$file" LC_ALL=C awk '
-    BEGIN { want = ENVIRON["GL_WANT"] }
-    function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-    function flush(i, lo, hi) {
-      for (i = 1; i <= na; i++) {
-        if (gone[key[i]] > 0) { gone[key[i]]--; continue }
-        if (lo && at[i] == hi + 1) { hi++; continue }
-        if (lo) print lo, hi
-        lo = at[i]; hi = lo
-      }
-      if (lo) print lo, hi
-      na = 0; split("", gone)
-    }
-    left > 0 || right > 0 {
-      c = substr($0, 1, 1)
-      if (c == " ") { left--; right--; line++; next }
-      if (c == "-") { left--; gone[bare($0)]++; next }
-      if (c == "+") { right--; if (match_file) { na++; at[na] = line; key[na] = bare($0) } line++; next }
-      if (c == "\\") next
-    }
-    /^\+\+\+ / {
-      flush()
-      p = substr($0, 5); sub(/\t$/, "", p)
-      match_file = (p == want)
-      next
-    }
-    /^@@ / {
-      split($2, o, ","); left = (o[2] == "") ? 1 : o[2] + 0
-      split($3, n, ","); line = substr(n[1], 2) + 0; right = (n[2] == "") ? 1 : n[2] + 0
-    }
-    END { flush() }'
+  } | GL_WANT="b/$file" LC_ALL=C awk -f "$non_reindent_ranges_awk"
   local -a st=("${PIPESTATUS[@]}")
   if ((st[0] != 0 && st[0] != 141)); then
     checks_tool_failed git "${st[0]}" "checking reindented lines in $(shown_path "$file")"

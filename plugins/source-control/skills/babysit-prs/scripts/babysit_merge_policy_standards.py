@@ -87,7 +87,11 @@ def _standards_repo(repo: str) -> str:
         _gh._split_repo(repo)
     except _types.PolicyReadError as exc:
         raise _types.PolicyReadError(
-            f"{repo_config.YAML_CONFIG_PATH}: {_types.STANDARDS_REPO_KEY}: {exc}"
+            repo_config.fix_text(
+                f"{_types.STANDARDS_REPO_KEY} {repo!r} is not an owner/repo pair",
+                "write the standards repository as owner/repo for "
+                f"{_types.STANDARDS_REPO_KEY}",
+            )
         ) from exc
     return repo
 

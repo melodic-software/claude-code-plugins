@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
-# test-scope: plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh plugins/source-control/scripts/worktree-reap.sh
+# test-scope: plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/lib/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -334,9 +334,10 @@ CLAUDE_CONFIG_DIR="$CFG_MAT" WORKTREE_IN_USE_CLAUDE_DIR="$CFG_MAT" WORKTREE_IN_U
   WORKTREE_REAP_NOW="$NOW_BASE" bash "$REAP" --no-log --no-pr-proof --no-cache --root "$ROOT_MAT" --dry-run >/dev/null 2>&1
 REAP_MAT_RUN="$(latest_run)"
 MAN_MAT="$TEST_TMPDIR/man-matrix.jsonl"
-CLAUDE_CONFIG_DIR="$CFG_MAT" WORKTREE_IN_USE_CLAUDE_DIR="$CFG_MAT" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
+OUT_MAT="$(CLAUDE_CONFIG_DIR="$CFG_MAT" WORKTREE_IN_USE_CLAUDE_DIR="$CFG_MAT" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
   WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_MAT" \
-  WORKTREE_REAP_NOW="$NOW_BASE" bash "$CLEANUP" --no-log --no-pr-proof --root "$ROOT_MAT" --dry-run --manifest "$MAN_MAT" >/dev/null 2>&1
+  WORKTREE_REAP_NOW="$NOW_BASE" bash "$CLEANUP" --no-log --no-pr-proof --root "$ROOT_MAT" --dry-run --manifest "$MAN_MAT" 2>&1)"
+assert_contains "cleanup says why it keeps every worktree of a repository" "$OUT_MAT" "skip repo: declares a Workspace environment down command"
 
 declare -A MAT_EXPECT=(
   ["m-landed-stale-lock"]="remove landed"

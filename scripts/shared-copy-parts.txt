@@ -1,4 +1,5 @@
 # Files a canonical in scripts/shared-copies.txt imports or runs from its own folder: one `<canonical> <part>` per line, repo-relative. scripts/sync-shared-copies.sh writes each part beside every copy of its canonical.
+plugins/testing/skills/audit/scripts/cant-fail-scan.sh plugins/testing/skills/audit/scripts/findings-json.awk
 lib/prerequisites.mjs lib/prerequisites-manifest.mjs
 lib/setup-apply.mjs lib/setup-apply-repo.mjs
 lib/setup-apply.mjs lib/setup-apply-schema.mjs

@@ -11,8 +11,27 @@ find_standards_checkout() {
   else
     find_lefthook_checkout "$1" "$3"
   fi
+  [ -n "$STANDARDS_PROBLEM" ] || require_tracked_in_checkout "$3" || return 2
   [ -z "$STANDARDS_PROBLEM" ]
 }
+
+require_tracked_in_checkout() {
+  if ! sc_tracked="$(git_in_checkout ls-files --full-name -- "$1")"; then
+    standards_problem "git cannot read the checkout of $STANDARDS_REPOSITORY" "run git -C $STANDARDS_CHECKOUT status and correct what it reports; if it finds no repository, replace that folder with a checkout"
+  elif [ "$sc_tracked" = "$1" ]; then
+    return 0
+  elif [ -n "$(git_in_checkout rev-parse --show-prefix)" ]; then
+    standards_problem "that folder is part of another git repository" "set STANDARDS_DIR to a checkout of $STANDARDS_REPOSITORY, or unset it"
+  else
+    standards_problem "git does not track $1 there" "delete that file, then update the checkout of $STANDARDS_REPOSITORY"
+  fi
+  return 1
+}
+
+git_in_checkout() (
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+  git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$STANDARDS_CHECKOUT" "$@" 2>/dev/null
+)
 
 find_lefthook_checkout() {
   sc_common="$(

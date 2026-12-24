@@ -42,7 +42,8 @@ run counts. An entry the root
 lefthook.yml names, by its own or its group's name (tags are not read), under that hook's
 exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
 stays outside the hook's total, since lefthook skips it here: a missing tool or a pre-push
-skip on it only prints, while a script that cannot start (exit 126 or 127) still fails.
+skip on it only prints, while a script that cannot start (exit 126 or 127) or whose tool
+refuses an option still fails.
 A plugin's entry excluded here is judged on its own: repositories that pull
 lefthook-remote.yml run it on every commit, so it fails the gate when it alone takes longer
 than its hook's scaled budget twice: over it once, it is timed again after the hook's other
@@ -140,8 +141,8 @@ Locally it is a warning. On Windows only, the line starting "pre-push-branch-che
 Windows the pre-push checks are left to CI" is neither: there that hook leaves every check
 to CI by design, so that is what a push there pays.
 
-Exit 0 within budget or not applicable, 1 over budget, an entry not timed in CI or one
-that could not start (exit 126 or 127), 2 usage or setup error, or a remote that cannot be
+Exit 0 within budget or not applicable, 1 over budget, an entry not timed in CI, one that
+could not start (exit 126 or 127) or one whose tool refused an option, 2 usage or setup error, or a remote that cannot be
 timed in CI. Findings print on stderr.
 EOF
   exit 2
@@ -461,7 +462,7 @@ if [[ -n "$std_dir" ]]; then
   }
 fi
 find "$ROOT/docs/conventions" -maxdepth 1 -type f -exec cp {} "$fx/docs/conventions/" \; 2>/dev/null
-for f in .editorconfig .shellcheckrc _typos.toml ruff.toml .ruff-standards.toml biome.json .github/standards/biome/biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
+for f in .editorconfig _typos.toml ruff.toml .ruff-standards.toml biome.json .github/standards/biome/biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
   [[ -f "$ROOT/$f" ]] || continue
   [[ "$f" != */* ]] || mkdir -p "$fx/${f%/*}"
   cp "$ROOT/$f" "$fx/$f"
@@ -569,10 +570,11 @@ left_to_ci() { awk -v win="$platform" '/left to CI|was not checked/ && !(win == 
 speed_up="make it read only the staged files (pre-commit) or the pushed range (pre-push), start fewer processes, and pass its tool every file in one call."
 still_over="If it is still over, report the measured times: moving a check to CI is the owner's decision."
 not_a_fix="Not a fix: a name in lefthook.yml exclude_tags, a row in scripts/git-hook-budget-exempt.txt or $over_list, a higher --budget-ms, or smaller --sizes."
+refused_option='(unrecogni[sz]ed|unknown|invalid|illegal) (option|flag|argument)|unexpected argument'
 over=0
 counted=0
 judge_entry() {
-  local k=$1 name=$2 ev=$3 lenient=$4 log="$fx/.git/m$1.log" rc=0 us missing ci="${GITHUB_ACTIONS:-}"
+  local k=$1 name=$2 ev=$3 lenient=$4 log="$fx/.git/m$1.log" rc=0 us missing refused ci="${GITHUB_ACTIONS:-}"
   counted=0
   ((lenient)) && ci=""
   us="$(median <"$fx/.git/m$k.us")"
@@ -599,6 +601,10 @@ judge_entry() {
   if ((rc == 126 || rc == 127)); then
     echo "FAIL: $name could not start (exit $rc), so its time was not measured. Fix what it reports below, usually a missing script or runner. Not a fix: excluding the entry." >&2
     log_head "$log" | sed 's/^/    | /' >&2
+    over=1
+    return
+  elif ((rc != 0)) && refused="$(grep -m 1 -iE "$refused_option" "$log")"; then
+    echo "FAIL: $name ran a tool that refused an option (exit $rc: $refused), so its time was not measured. Fix: put the version of that tool that ci-workflows pins first on PATH. Not a fix: dropping the option or excluding the entry." >&2
     over=1
     return
   elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || left_to_ci "$log"; }; then

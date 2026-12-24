@@ -94,10 +94,10 @@ def _init_assess_state(repo: str, number: int, opts: _AssessOptions) -> _AssessS
     base_sha = str(json_object(pr.get("base")).get("sha"))
     config = _config_read.read_config_at(repo, base_sha)
     fallback = None
-    if config.error == "config-parse-error":
+    if (config.error or "").startswith(_types.CONFIG_PARSE_ERROR):
         config = _config._default_branch_config(repo)
         fallback = (
-            f"{_types.CONFIG_PATH} at {base_sha}: config-parse-error; "
+            f"{_types.CONFIG_PATH} at {base_sha}: {_types.CONFIG_PARSE_ERROR}; "
             f"read at the default branch head {config.base_sha}"
         )
     if config.error:

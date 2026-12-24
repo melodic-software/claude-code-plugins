@@ -4,7 +4,7 @@ case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 for lib in "$here/check-lib.sh" "$here/../lib/check-lib.sh" "$here/../lib/git-hooks/check-lib.sh"; do
   [ ! -f "$lib" ] || break
 done

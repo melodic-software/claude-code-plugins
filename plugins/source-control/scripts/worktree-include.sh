@@ -73,18 +73,18 @@ resolve_main_root() {
 }
 
 resolve_include_file() {
-  local main_root="$1" wt_top="${2:-}"
-  if [[ -e "$main_root/.worktreeinclude" ]]; then
-    [[ -f "$main_root/.worktreeinclude" && -r "$main_root/.worktreeinclude" ]] || return 3
-    printf '%s' "$main_root/.worktreeinclude"
+  local dir
+  for dir in "$1" ${2:+"$2"}; do
+    [[ -e "$dir/.worktreeinclude" ]] || continue
+    [[ -f "$dir/.worktreeinclude" && -r "$dir/.worktreeinclude" ]] || return 3
+    printf '%s' "$dir/.worktreeinclude"
     return 0
-  fi
-  if [[ -n "$wt_top" && -e "$wt_top/.worktreeinclude" ]]; then
-    [[ -f "$wt_top/.worktreeinclude" && -r "$wt_top/.worktreeinclude" ]] || return 3
-    printf '%s' "$wt_top/.worktreeinclude"
-    return 0
-  fi
+  done
   return 1
+}
+
+require_single_line_path() {
+  [[ "$1" != *$'\t'* && "$1" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $1" 3
 }
 
 collect_included() {
@@ -148,7 +148,7 @@ manifest_rows() {
   local -a present=() oids=() cr_names=()
   load_manifest "$manifest" "$wt_top" || die "diff: unreadable manifest: $manifest" 3
   for rel in "${!carried_oid[@]}"; do
-    [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
+    require_single_line_path "$rel"
     [[ -f "$wt_top/$rel" ]] || continue
     if [[ "$rel" == *$'\r' ]]; then cr_names+=("$rel"); else present+=("$rel"); fi
   done
@@ -169,7 +169,7 @@ manifest_rows() {
   fi
   while IFS= read -r -d '' rel; do
     [[ -n "$rel" && -z "${carried_oid[$rel]+x}" && -f "$wt_top/$rel" ]] || continue
-    [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
+    require_single_line_path "$rel"
     diff_status+=("NEW")
     diff_rel+=("$rel")
   done <"$wt_list"
@@ -195,7 +195,7 @@ main_rows() {
   while IFS= read -r -d '' rel; do
     [[ -n "$rel" ]] || continue
     wt_seen["$rel"]=1
-    [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
+    require_single_line_path "$rel"
     [[ -f "$wt_top/$rel" ]] || continue
     [[ -r "$wt_top/$rel" ]] || die "diff: unreadable worktree file: $wt_top/$rel" 3
     if [[ ! -e "$main_root/$rel" ]]; then
@@ -276,7 +276,6 @@ do_copy() {
   main_root="$(resolve_toplevel "$from_dir")" || die "copy: unreadable source repository: $from_dir" 3
   wt_dir="$(canon_dir "$to_dir")" || die "copy: unreadable destination worktree: $to_dir" 3
 
-  inc=""
   local rc=0
   inc="$(resolve_include_file "$main_root")" || rc=$?
   if ((rc == 3)); then
@@ -343,6 +342,8 @@ do_diff() {
       -h | --help) usage ;;
       --)
         shift
+        [[ $# -eq 0 || ($# -eq 1 && -z "$wt_arg") ]] || die "diff: unexpected argument: ${!#}" 2
+        wt_arg="${1:-$wt_arg}"
         break
         ;;
       -*) die "diff: unknown argument: $1" 2 ;;
@@ -362,8 +363,6 @@ do_diff() {
     return 0
   fi
 
-  inc=""
-  rc=0
   inc="$(resolve_include_file "$main_root" "$wt_top")" || rc=$?
   if ((rc == 3)); then
     die "diff: unreadable .worktreeinclude" 3
@@ -402,9 +401,7 @@ do_diff() {
       if [[ -n "${wt_seen[$rel]+x}" || -e "$wt_top/$rel" ]]; then
         continue
       fi
-      if [[ "$rel" == *$'\t'* || "$rel" == *$'\n'* ]]; then
-        die "diff: carried file path holds a tab or newline: $rel" 3
-      fi
+      require_single_line_path "$rel"
       [[ -f "$main_root/$rel" ]] || continue
       [[ -r "$main_root/$rel" ]] || die "diff: unreadable main file: $main_root/$rel" 3
       diff_status+=("ABSENT")
@@ -414,28 +411,18 @@ do_diff() {
 
   ((${#diff_rel[@]} > 0)) || return 0
 
-  local i st d_rc
+  local i st left right d_rc
   for i in "${!diff_rel[@]}"; do
     st="${diff_status[$i]}"
     rel="${diff_rel[$i]}"
     if [[ "$st" == NO-MANIFEST ]]; then
       printf '%s\t\t%s\n' "$st" "$manifest"
     elif ((unified)); then
-      case "$st" in
-        MODIFIED)
-          diff -u -- "$main_root/$rel" "$wt_top/$rel"
-          d_rc=$?
-          ;;
-        NEW)
-          diff -u -- /dev/null "$wt_top/$rel"
-          d_rc=$?
-          ;;
-        ABSENT)
-          diff -u -- "$main_root/$rel" /dev/null
-          d_rc=$?
-          ;;
-        *) d_rc=2 ;;
-      esac
+      left="$main_root/$rel" right="$wt_top/$rel"
+      [[ "$st" == NEW ]] && left=/dev/null
+      [[ "$st" == ABSENT ]] && right=/dev/null
+      diff -u -- "$left" "$right"
+      d_rc=$?
       if ((d_rc > 1)); then
         die "diff: unified diff failed for $rel" 3
       fi
@@ -481,6 +468,8 @@ do_sync_back() {
       -h | --help) usage ;;
       --)
         shift
+        [[ $# -eq 0 || ($# -eq 1 && -z "$wt_arg") ]] || die "sync-back: unexpected argument: ${!#}" 2
+        wt_arg="${1:-$wt_arg}"
         break
         ;;
       -*) die "sync-back: unknown argument: $1" 2 ;;
@@ -499,8 +488,6 @@ do_sync_back() {
   main_root="$(resolve_main_root "$wt_top" "$main_arg")" || die "sync-back: unreadable main root for $wt_top" 3
   [[ "$wt_top" != "$main_root" ]] || die "sync-back: worktree and main root are the same directory: $wt_top" 2
 
-  inc=""
-  rc=0
   inc="$(resolve_include_file "$main_root" "$wt_top")" || rc=$?
   if ((rc == 3)); then
     die "sync-back: unreadable .worktreeinclude" 3

@@ -1,6 +1,5 @@
 #!/bin/sh
 # guardrails-commit-msg-convention v2
-# shellcheck shell=sh
 set -u
 
 msg_file="${1:-}"

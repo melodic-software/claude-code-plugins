@@ -175,18 +175,21 @@ git_test_config "$repo" branch -q std-base
 cp "$planted" "$repo/tool.sh"
 printf 'x: 1\n' >"$repo/docs/conventions/source-control.yaml"
 git_test_config "$repo" commit -q -am planted-tool-std
-mkdir -p "$tmp/rules/components/comment-policy"
-printf 'comment_posture: necessary\ncomment_lint: block\n' >"$tmp/rules/components/comment-policy/comment-policy.org.yaml"
+make_standards_checkout() {
+  mkdir -p "$1/components/comment-policy"
+  printf 'comment_posture: necessary\ncomment_lint: block\n' >"$1/components/comment-policy/comment-policy.org.yaml"
+  git init -q "$1"
+  git -C "$1" config remote.origin.url https://github.com/melodic-software/standards
+  git -C "$1" add components
+}
+make_standards_checkout "$tmp/rules"
 run FAKE_STANDARDS="$tmp/rules" -- --base std-base
 check "a merge-base that names a standards repository reads its comment_lint level there" \
   '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 run -- --base std-base
 check "a standards repository that cannot be read is a named skip, not a pass" \
   '[[ $ERR == *"SKIP comment-lint: "*"melodic-software/standards"*"did not run"* && $ERR != *"FAIL comment-lint"* ]]'
-checkout="$repo/.git/info/lefthook-remotes/standards-main"
-git init -q "$checkout"
-git -C "$checkout" config remote.origin.url https://github.com/melodic-software/standards
-cp -R "$tmp/rules/components" "$checkout/"
+make_standards_checkout "$repo/.git/info/lefthook-remotes/standards-main"
 run -- --base std-base
 check "the checkout lefthook keeps in the clone serves when the org layer cannot be read" \
   '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'

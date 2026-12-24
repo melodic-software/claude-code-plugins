@@ -139,8 +139,9 @@ if ! CONFIG="$(resolver resolve 2>/dev/null)"; then
 fi
 row PASS "resolve" "every present layer parses and declares this contract's schema"
 
-shape_errors="$(printf '%s' "$CONFIG" | jq -r -f "$SCRIPT_DIR/shape-errors.jq")"
-if [[ -n "$shape_errors" ]]; then
+if ! shape_errors="$(printf '%s' "$CONFIG" | jq -r -f "$SCRIPT_DIR/shape-errors.jq" 2>&1)"; then
+  row FAIL "key shape" "jq stopped before every key was checked: ${shape_errors//$'\n'/ }. Fix: in $TEAM_FILE and every layer over it, give each key the type it has in ${SCRIPT_DIR%/*}/templates/docs-naming.json. Not a fix: removing this check"
+elif [[ -n "$shape_errors" ]]; then
   while IFS= read -r line; do
     [[ -n "$line" ]] && row FAIL "key shape" "$line"
   done <<EOF

@@ -1,4 +1,5 @@
-# shellcheck shell=bash disable=SC2154 # false-positive: here, CHECKS_TMP and CHECKS_MODE come from the entry and check-lib.sh
+# shellcheck shell=bash source-path=SCRIPTDIR/../hooks source-path=SCRIPTDIR/../lib/secret-detection source-path=SCRIPTDIR/../lib/path-detection
+# shellcheck disable=SC2154 # outside-limit: the entry that sources this file and check-lib.sh set here, CHECKS_TMP and CHECKS_MODE
 
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
@@ -16,17 +17,27 @@ gitleaks_cfg_base="$here/gitleaks-content.toml"
 [[ -f "$gitleaks_cfg_base" ]] || gitleaks_cfg_base="$here/../git-hooks/gitleaks-content.toml"
 gitleaks_scan="$here/gitleaks-scan.sh"
 [[ -f "$gitleaks_scan" ]] || gitleaks_scan="$here/../git-hooks/gitleaks-scan.sh"
-# shellcheck source=../hooks/hook-json.sh
+commit_ranges_awk="$here/commit-ranges.awk"
+[[ -f "$commit_ranges_awk" ]] || commit_ranges_awk="$here/../git-hooks/commit-ranges.awk"
+
+require_scan_program() {
+  [[ -f "$1" ]] && return 0
+  printf 'guardrails: %s is missing in %s, so the content scan did not run. Fix: copy it there from components/lefthook/guardrails of melodic-software/standards. Not a fix: skipping the hook.\n' \
+    "${1##*/}" "$here" >&2
+  return 1
+}
+require_scan_program "$commit_ranges_awk" || return 1
+# shellcheck source=hook-json.sh
 . "$hook_json" || return 1
-# shellcheck source=../hooks/hook-stdin.sh
+# shellcheck source=hook-stdin.sh
 . "$hook_stdin" || return 1
-# shellcheck source=../hooks/hook-git.sh
+# shellcheck source=hook-git.sh
 . "$hook_git" || return 1
-# shellcheck source=../hooks/hook-path.sh
+# shellcheck source=hook-path.sh
 . "$hook_path" || return 1
-# shellcheck source=../lib/secret-detection/secret-patterns.sh
+# shellcheck source=secret-patterns.sh
 . "$secret_lib" || return 1
-# shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
+# shellcheck source=hardcoded-path-patterns.sh
 . "$path_lib" || return 1
 # shellcheck source=gitleaks-scan.sh
 . "$gitleaks_scan" || return 1
@@ -114,17 +125,23 @@ read_default_branch_exemptions() {
 
 content_scan_init() {
   scan_error="$CHECKS_TMP/scan-error"
-  local row auto_out auto_rc=1 auto_lib
+  local row auto_out auto_rc=1 auto_lib auto_reason auto_key=conventions.sourceControl.contentScanExempt
   local -a default_branch_files
   repo_exempt=()
   read_default_branch_exemptions
   auto_lib="$here/automation-conventions.sh"
   [[ -f "$auto_lib" ]] || auto_lib="$here/../lib/automation-conventions.sh"
-  if [[ -f "$auto_lib" && ("${default_branch_files[0]}" == *contentScanExempt* || "${default_branch_files[0]}" == *\\u*) ]]; then
-    # shellcheck source=../lib/automation-conventions.sh
-    . "$auto_lib"
-    auto_out="$(printf '%s' "${default_branch_files[0]}" | automation_conventions_list - conventions.sourceControl.contentScanExempt)"
-    auto_rc=$?
+  if [[ "${default_branch_files[0]}" == *contentScanExempt* || "${default_branch_files[0]}" == *\\u* ]]; then
+    auto_rc=3
+    auto_reason='was not read, because automation-conventions.sh is neither beside content-scan.sh nor in ../lib. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards. Not a fix: deleting automation.json or its settings'
+    if [[ -f "$auto_lib" ]]; then
+      # shellcheck source=../lib/automation-conventions.sh
+      . "$auto_lib"
+      auto_out="$(printf '%s' "${default_branch_files[0]}" | automation_conventions_list_lines - "$auto_key")"
+      auto_rc=$?
+      ((auto_rc < 2)) || auto_reason="$(automation_conventions_unread_reason "$auto_rc" "$auto_key")"
+    fi
+    ((auto_rc < 2)) || printf 'guardrails: this scan exempts no path that %s lists: automation.json on the default branch %s.\n' "$auto_key" "$auto_reason" >&2
   fi
   if ((auto_rc == 0)); then
     while IFS= read -r row || [[ -n "$row" ]]; do
@@ -774,39 +791,8 @@ commits_ranges() {
   : >"$CHECKS_TMP/ranges"
   : >"$CHECKS_TMP/path-ranges"
   commits_log --format=%x01%H -p -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 |
-    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" '
-      BEGIN { while ((got = (getline l < ids)) > 0) tag[l] = sprintf("%06d/", ++count); if (got < 0) exit 2 }
-      function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-      function flush(i, lo, hi, klo, khi) {
-        for (i = 1; i <= na; i++) {
-          if (lo && at[i] == hi + 1) hi++
-          else { if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all; lo = at[i]; hi = lo }
-          if (gone[key[i]] > 0) { gone[key[i]]--; continue }
-          if (klo && at[i] == khi + 1) { khi++; continue }
-          if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
-          klo = at[i]; khi = klo
-        }
-        if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all
-        if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
-        na = 0; split("", gone)
-      }
-      left > 0 || right > 0 {
-        c = substr($0, 1, 1)
-        if (c == " ") { left--; right--; line++; next }
-        if (c == "-") { left--; gone[bare($0)]++; next }
-        if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
-        if (c == "\\") next
-      }
-      substr($0, 1, 1) == "\001" { flush(); path = ""; pre = tag[substr($0, 2)]; next }
-      /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = pre substr(path, 3); else path = ""; next }
-      /^@@ / {
-        split($2, o, ",")
-        left = (o[2] == "") ? 1 : o[2] + 0
-        split($3, n, ",")
-        line = substr(n[1], 2) + 0
-        right = (n[2] == "") ? 1 : n[2] + 0
-      }
-      END { flush() }'
+    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" \
+      -f "$commit_ranges_awk"
   local -a st=("${PIPESTATUS[@]}")
   ((st[0] == 0 || st[0] == 141)) || checks_tool_failed git "${st[0]}" 'listing the changed lines'
   ((st[1] == 0)) || checks_tool_failed awk "${st[1]}" 'listing the changed lines'

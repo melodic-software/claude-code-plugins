@@ -61,6 +61,12 @@ reaped_row() { row "$(run_reap --root "$TEST_TMPDIR/$1")" "/$1/wt"; }
 
 automation_root auto-down '{"conventions": {"sourceControl": {"workspaceEnvironmentDown": true}}}'
 assert_eq "automation.json: workspaceEnvironmentDown keeps the worktree" "keep workspace-down kept" "$(reaped_row auto-down)"
+automation_root auto-down-text '{"conventions": {"sourceControl": {"workspaceEnvironmentDown": "yes"}}}'
+assert_eq "automation.json: a value that is neither true nor false keeps the worktree" "keep workspace-down kept" "$(reaped_row auto-down-text)"
+automation_root auto-down-broken '{"conventions": {"sourceControl": {"workspaceEnvironmentDown": false'
+assert_eq "automation.json: broken JSON that names the key keeps the worktree" "keep workspace-down kept" "$(reaped_row auto-down-broken)"
+automation_root auto-down-false '{"conventions": {"sourceControl": {"workspaceEnvironmentDown": false}}}'
+assert_eq "automation.json: false does not keep the worktree" "remove landed removed" "$(reaped_row auto-down-false)"
 automation_root auto-held '{}'
 automation_root auto-regen '{"conventions": {"sourceControl": {"worktreeRegenerableFolders": ["scratch"]}}}'
 for name in auto-held auto-regen; do
