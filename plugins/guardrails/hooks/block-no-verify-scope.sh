@@ -39,13 +39,25 @@ def reads($more):
     elif $c == "command" then ($a[0] // {} | stat) == "-v"
     elif $c == "git" then git_reads($more)
     else false end;
+def quiet:
+  (.[0] | stat) as $c | .[1:] as $a
+  | if $c | IN("cat", "head", "tail", "wc", "cmp", "sha256sum", "shellcheck", "true", "false", ":", "pwd", "sleep", "which", "test", "[",
+      "sort", "sed", "command") then true
+    elif $c | IN("ls", "du") then ($a | lacks("^--t"))
+    elif $c | IN("grep", "egrep", "fgrep") then ($a | lacks("^--(l|g)"))
+    elif $c == "rg" then ($a | lacks("^--(rep|context-s|field|hyper|path-s)|^-[^-]*r"))
+    elif $c == "find" then ($a | lacks("^-printf"))
+    elif $c == "diff" then ($a | lacks("^--(la|.*format)|^-[^-]*[LD]"))
+    elif $c == "git" then all($a[]; stat | IN("rev-parse", "check-ignore", "describe", "for-each-ref") | not)
+      and ($a | lacks("^--(for|pr|sr|ds|lin|dat|b[ar]|con)"))
+    else false end;
 def no_write: (.Op | IN("<", "<<<")) or (.Op == ">&" and (.Word | stat | IN("1", "2")))
   or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat) == "/dev/null");
 '
 
 BNV_UNRELATED_JQ="$BNV_AST_DEFS"'
 def reader: (.Background | not) and (.Cmd.Type? == "CallExpr") and ((.Cmd.Assigns // []) | length) == 0
-  and ((.Cmd.Args // []) | length) > 0 and (.Cmd.Args | reads(false)) and all(.Redirs[]?; no_write)
+  and ((.Cmd.Args // []) | length) > 0 and (.Cmd.Args | reads(false) and quiet) and all(.Redirs[]?; no_write and .Op != "<<<")
   and all(.. | objects | select(.Type? != null); (.Type | IN("CallExpr", "Lit", "SglQuoted", "DblQuoted", "ParamExp"))
     and (.Type != "ParamExp" or expands_only));
 def tail: if .Background then empty
@@ -67,7 +79,7 @@ def own: if .Background or ((.Redirs // []) | length) > 0 then tail
     or ($t == "CallExpr" and ((.Args // []) | length) > 0 and ((.Args[0] | loose or (stat | contains("\u0001"))) or (.Args[0] | stat
       | IN("exec", "eval", "source", ".", "alias", "trap", "enable", "builtin", "hash", "history", "fc", "jobs", "bind", "zmodload",
         "autoload", "functions", "noglob", "nocorrect", "-")) or ((.Args[0] | stat) == "command" and (.Args[1] // {} | stat) != "-v")))
-    or (.Parts? != null and (stat | . != "/dev/null" and test("/proc/|(^|[=:,])/+(\\./+)*((dev|proc)(/|$)|[^/]*[*?\\[])|(^|/)dev/+(\\./+)*(std(in|out|err)|fd|tty|pts)")))) then empty
+    or (.Parts? != null and (stat | . != "/dev/null" and test("^/+$|/proc/|(^|[=:,])/+(\\./+)*((dev|proc)(/|$)|[^/]*[*?\\[{\u0001])|(^|/)dev/+(\\./+)*(std(in|out|err)|fd|tty|pts)|(^|/)\\.\\./+(dev|proc)(/|$)|(^|/)proc/+(\\./+)*(self|thread-self|[0-9*?\\[])")))) then empty
   else .Stmts[]? | own | [.Pos.Offset, .End.Offset] as $r
     | select(all($hd[]; .[0] >= $r[1] or .[1] <= $r[0])) | "\($r[0]) \($r[1])" end'
 
