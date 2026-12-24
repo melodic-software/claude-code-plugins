@@ -168,7 +168,7 @@ with "Deferred" names the issue that tracks it.
 | From 2.1.341 the sandbox denies reads of cached user login credentials by default; older clients and custom/unlisted credential paths still require explicit `denyRead` or `credentials.files` entries | 341-048, 341-050 | harness-config `required-permissions.md` | [#21517](https://github.com/melodic-software/claude-code-plugins/issues/21517) |
 | Auto mode checks sandboxed Bash commands like any other (`sandbox.autoAllowBashIfSandboxed` no longer auto-approves them in auto mode); record 8 notes the pre-2.1.345 scope of its auto-mode rows pending a live rerun | 345-064 | harness-ops behavior-probes `records.md` record 8 | [#21637](https://github.com/melodic-software/claude-code-plugins/issues/21637) |
 | Failing background hooks surface instead of failing silently and `async` exit code 2 delivers its message to Claude on the next turn; `asyncRewake` stays what wakes an idle session | 345-023 | `docs/contracts/hook-budget/README.md` | [#21637](https://github.com/melodic-software/claude-code-plugins/issues/21637) |
-| Skill `$N` shorthand matches only a single digit (`$0` through `$9`) and stays literal after uppercase letters; `$ARGUMENTS[N]` covers index 10 and above | 347-028, 347-069 | `docs/contracts/skill-argument-shape/README.md` | [#22150](https://github.com/melodic-software/claude-code-plugins/issues/22150) |
+| Skill `$N` shorthand matches only a single digit (`$0` through `$9`) and stays literal after uppercase letters; `$ARGUMENTS[N]` covers index 10 and above | 347-028, 347-069 | `plugins/playbooks/skills/skill-authoring/SKILL.md` | [#22150](https://github.com/melodic-software/claude-code-plugins/issues/22150) |
 
 ## Nominated
 

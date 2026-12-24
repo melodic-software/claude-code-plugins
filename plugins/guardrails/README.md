@@ -1393,7 +1393,7 @@ cannot afford the addition have the per-hook kill switch below.
 Each guard is toggled by its own `userConfig` boolean, default **on**, except
 `block-credential-read`, default
 **off** because its measured precision is below the bar
-([guard precision](../../docs/contracts/hook-precision/guard-precision.md)), `block-cd-prefix`, and
+([classifying a hook](../../docs/plugin-philosophy.md#classifying-a-hook)), `block-cd-prefix`, and
 `block-main-checkout-edit`, default **off** because a person who works on the default branch of a
 solo repository would have every edit denied. Set a switch to `true` to opt in, or to `false`
 for a clean no-op. Each per-hook switch

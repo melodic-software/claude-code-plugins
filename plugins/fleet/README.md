@@ -71,7 +71,7 @@ To see what the hook would print, run it yourself; `--manifest <file>` reads ano
 node <plugin root>/hooks/peer-list.mjs --preview [--manifest <file>]
 ```
 
-The SessionStart hook is off by default (`peer_list_enabled: false`) because it queries other lanes over WSL or SSH on session start. Turn it on in your user plugin options (`pluginConfigs`) or per repository in `docs/conventions/fleet.yaml` (schema: `schemas/fleet.schema.json`); an explicit user value wins over the repository layer per the [hook-enablement contract](../../docs/contracts/hook-enablement/README.md).
+The SessionStart hook is off by default (`peer_list_enabled: false`) because it queries other lanes over WSL or SSH on session start. Turn it on in your user plugin options (`pluginConfigs`) or per repository in `docs/conventions/fleet.yaml` (schema: `schemas/fleet.schema.json`); an explicit user value wins over the repository layer (resolved by `lib/hook-enabled.mjs`).
 
 ## Posture
 

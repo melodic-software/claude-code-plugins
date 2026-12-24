@@ -108,7 +108,7 @@ function validateSetupSkill(ctx, filePath, trackedConfigOwners, fail) {
   if (!/^argument-hint:\s*"[[<]check[|\]>]/m.test(frontmatter)) {
     fail(
       filePath,
-      'setup skills must declare check as the leading action in argument-hint ("[check|apply] ...", "<check|apply> ...", or "[check] ...") (docs/contracts/argument-hint/README.md)',
+      'setup skills must declare check as the leading action in argument-hint ("[check|apply] ...", "<check|apply> ...", or "[check] ...") (scripts/plugin-contracts/argument-hint.mjs)',
     );
   }
   const body = afterFrontmatter(content);

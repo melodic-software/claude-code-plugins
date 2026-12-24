@@ -1037,7 +1037,7 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   personal override, and for the user file the personal override, else the plugin's `medium`
   option. A notice repeats only when the file changes. The shown-once
   state lives in each plugin's data directory, keyed by project identity
-  ([plugin-data report keying](../plugin-data-report-keying/README.md), rule 1), and is written
+  via [`lib/state-key.sh`](../../../lib/state-key.sh), and is written
   atomically.
 - **Resolution**: `view-settings.mjs resolve --producer <id> --option <user_config.medium>
   [--argument <medium>] [--team-ref <ref>] [--branding-option <user_config.branding>]` prints the

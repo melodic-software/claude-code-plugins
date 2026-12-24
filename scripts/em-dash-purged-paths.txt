@@ -49,7 +49,6 @@ docs/adr/*.md
 
 # Convention documents, declared directory by directory.
 docs/contracts/authoring-formats/*.md
-docs/contracts/commit-convention/*.md
 docs/contracts/config-cascade/*.md
 docs/contracts/detector-findings/*.md
 docs/contracts/ecosystem-commands/*.md
@@ -65,14 +64,11 @@ docs/contracts/invocation-mode/*.md
 docs/contracts/liveness-assertion/*.md
 docs/contracts/loop-lane/*.md
 docs/contracts/permission-rule-hygiene/*.md
-docs/contracts/plugin-data-report-keying/*.md
 docs/contracts/plugin-reconfiguration/*.md
-docs/contracts/pr-body-convention/*.md
 docs/contracts/pre-pr-ordering/*.md
 docs/contracts/rendered-views/*.md
 docs/contracts/retired-conventions/*.md
 docs/contracts/seam-phrasing/*.md
-docs/contracts/shell-test-helpers/*.md
 docs/contracts/standards/*.md
 docs/contracts/type-discipline/*.md
 docs/contracts/untrusted-content/*.md

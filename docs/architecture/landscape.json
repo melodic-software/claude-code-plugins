@@ -193,7 +193,7 @@
     {"from":"claude-code-plugins","to":"shadcn-ui/ui","type":"cites","relation":"external","count":2,"files":["plugins/user-interface/reference/types/web/color.md"]},
     {"from":"claude-code-plugins","to":"sharkdp/hyperfine","type":"cites","relation":"external","count":7,"files":["plugins/performance/skills/go-faster/reference/catalog/measurement.md"]},
     {"from":"claude-code-plugins","to":"shellspec/shellmetrics","type":"cites","relation":"external","count":4,"files":["plugins/code-metrics/README.md","plugins/code-metrics/reference/collectors.md","plugins/code-metrics/scripts/collectors/shellmetrics.py","plugins/code-metrics/skills/principles/reference/measures.md"]},
-    {"from":"claude-code-plugins","to":"spf13/cobra","type":"cites","relation":"external","count":2,"files":["docs/contracts/skill-argument-shape/README.md","plugins/guardrails/hooks/merge-guard.sh"]},
+    {"from":"claude-code-plugins","to":"spf13/cobra","type":"cites","relation":"external","count":1,"files":["plugins/guardrails/hooks/merge-guard.sh"]},
     {"from":"claude-code-plugins","to":"spf13/pflag","type":"cites","relation":"external","count":1,"files":["plugins/guardrails/hooks/merge-guard-holds.sh"]},
     {"from":"claude-code-plugins","to":"storybookjs/storybook","type":"cites","relation":"external","count":1,"files":["plugins/disk-hygiene/skills/clean/reference/home-leftover-hints.md"]},
     {"from":"claude-code-plugins","to":"tailwindlabs/tailwindcss","type":"cites","relation":"external","count":2,"files":["docs/upstream/user-interface-default-sources.md"]},
