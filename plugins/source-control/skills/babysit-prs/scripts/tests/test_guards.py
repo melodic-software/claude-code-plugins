@@ -516,19 +516,6 @@ def documented_commands(text: str) -> list[tuple[str, str]]:
 
 class DocumentedCommandsMatchTheParsers(unittest.TestCase):
     def _accepted_flags(self, cli: str) -> set[str]:
-        """The parser's registered long options, read from its usage block only.
-
-        Scraping the whole `--help` output would treat any flag NAMED IN PROSE as
-        accepted: every one of these CLIs describes the broad `gh pr merge
-        --admin` grant it exists to replace, so `--admin` would be admitted here
-        while the parser exits 2 on it, and a document carrying that stale flag
-        would pass. Argparse renders the usage block from the registered option
-        strings and nothing else, so it -- not the description, not the help
-        text -- is the registry. It runs from `usage:` to the first blank line.
-
-        `--help` is the one registered long option usage never renders, so it is
-        added back on the evidence of this call itself.
-        """
         proc = help_output(cli)
         self.assertEqual(proc.returncode, 0, f"{cli} --help failed: {proc.stderr}")
         self.assertTrue(
