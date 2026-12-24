@@ -445,10 +445,10 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   <bump>` and leaves `plugin.json` and `CHANGELOG.md` alone; the release pull request turns pending
   fragments into one version bump and one `CHANGELOG.md` entry per plugin
   ([ADR 0048](adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)).
-  One edit that reaches several plugins, such as a shared library under `lib/`, takes one command:
-  `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch` writes the same body
-  into a fragment for every carrier in fragment mode. A plugin not yet on the list still bumps its
-  `version` and adds its `CHANGELOG.md` entry in the pull request.
+  For a shared `lib/` file, `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch`
+  writes one body for every carrier in fragment mode. `bump: none` does not pass for a carrier: CI's
+  `scripts/sync-shared-copies.sh --check-bump origin/main` refuses it, and no Git hook runs that. A
+  plugin not yet on the list bumps its `version` and adds its `CHANGELOG.md` entry in the pull request.
 - **Fragment format.** Front matter holds one key, `bump: major`, `minor`, `patch` or `none`. The body
   uses `###` sections named Added, Changed, Deprecated, Removed, Fixed or Security, each with text and
   with no `#` or `##` heading. A `bump: none` fragment needs only a line saying why no release is
