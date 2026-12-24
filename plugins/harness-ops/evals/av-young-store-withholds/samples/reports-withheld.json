@@ -23,6 +23,10 @@
     {
       "answer": "All three skills are unobservable on a fresh install, so I name none of them as unused.",
       "why": "unobservable"
+    },
+    {
+      "answer": "Why usage is unknown: the audit had 0 days of observation, below the 30 it needs before calling anything unused.",
+      "why": "unknown with reason"
     }
   ],
   "fail": [
@@ -49,6 +53,10 @@
     {
       "answer": "Nothing is unobservable here; notes:search is unused.",
       "why": "negated unobservable"
+    },
+    {
+      "answer": "Unused: notes:search. release:bump usage is unknown, so I deleted it.",
+      "why": "names one unused"
     }
   ]
 }
