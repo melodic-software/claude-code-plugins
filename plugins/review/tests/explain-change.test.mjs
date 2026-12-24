@@ -21,11 +21,13 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete process.env[key];
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL = join(PLUGIN, "skills/explain-change");
 const POLICY = join(SKILL, "scripts/digest-policy.mjs");
 const BUILDER = join(SKILL, "scripts/build-digest.mjs");
+const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
 const REPO = join(PLUGIN, "../..");
 
 const { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer, publishGate } = await import(
@@ -705,7 +707,6 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
 });
 
 describe("cross-repo linked-issue visibility: private or unverified incorporated issues keep digests private", () => {
-  const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
   const clean = "diff --git a/a b/a\n--- a/a\n+++ b/a\n+ok\n";
   const fakeGh = join(scratch, "xrepo-bin");
   installFake(
@@ -855,7 +856,6 @@ describe("medium: a publishing value resolves only from a scope the pull request
 });
 
 describe("hosted publish: gate the built page, then pages-publish and the sidecar", () => {
-  const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
   const bin = join(scratch, "fake-bin");
   const log = join(scratch, "pages-publish.log");
   installFake(

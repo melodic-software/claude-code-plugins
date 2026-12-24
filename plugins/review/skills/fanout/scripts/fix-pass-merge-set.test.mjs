@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { buildMergeSet, cells, strictlyOlder } from "./fix-pass-merge-set.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete process.env[key];
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "fix-pass-merge-set.mjs");
 const TMP = mkdtempSync(join(tmpdir(), "fix-pass-merge-set-"));

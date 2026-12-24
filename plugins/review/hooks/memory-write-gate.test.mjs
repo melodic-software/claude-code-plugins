@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { dirname, join, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decide as gate, repoIdFromCommonDir, resolveRepoId } from './memory-write-gate.mjs'
+for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete process.env[key]
 
 const here = dirname(fileURLToPath(import.meta.url))
 const hook = join(here, 'memory-write-gate.mjs')
@@ -175,7 +176,7 @@ test('a findings-shaped path under .claude config dirs or a nested .claude insid
   )
 })
 
-test('the other four memory agents have no findings path', () => {
+test('the other three memory agents have no findings path', () => {
   assert.match(
     decide(call('review:architecture-guardian', '/repo/.work/reviews/feat-x/20261208T220000Z-architecture-guardian.md')),
     /denied/,
@@ -186,6 +187,10 @@ test('the other four memory agents have no findings path', () => {
   )
   assert.match(
     decide(call('review:ci-log-auditor', '/repo/.work/reviews/feat-x/20261208T220000Z-code-reviewer.md')),
+    /denied/,
+  )
+  assert.match(
+    decide(call('review:doc-drift-detector', '/repo/.work/reviews/feat-x/20261208T220000Z-doc-drift-detector.md')),
     /denied/,
   )
 })

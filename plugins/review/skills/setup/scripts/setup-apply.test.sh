@@ -398,8 +398,10 @@ assert_eq "case 20: the file holds downstream_probe: report" "1" "$(grep -cx 'do
 out="$(run --root "$R20" --check)"
 assert_contains "case 20: --check reports downstream_probe" "$out" "PASS downstream_probe: report"
 assert_contains "case 20: --check reports the unset fanout_diversity" "$out" "PASS fanout_diversity: (unset)"
-run --root "$(new_root c20-true)" downstream_probe=true >/dev/null
-assert_eq "case 20: downstream_probe=true exits 1" "1" "$?"
+for bad in maybe Run true ''; do
+  run --root "$(new_root "c20-$bad")" "downstream_probe=$bad" >/dev/null
+  assert_eq "case 20: downstream_probe=$bad exits 1" "1" "$?"
+done
 R20W="$(new_root c20w)"
 printf 'downstream_probe: maybe\n' >"$(yaml_of "$R20W")"
 out="$(run --root "$R20W" --check)"
