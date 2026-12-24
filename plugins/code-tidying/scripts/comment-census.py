@@ -201,14 +201,14 @@ def scc_available() -> bool:
 def is_comment_token(tok: Any) -> bool:
     """True for pygments tokens the census counts as comment burden.
 
-    Comment subtypes except Hashbang and Preproc, plus String.Doc (documentation
-    strings, including Python docstrings). Ordinary String / String.Double /
-    String.Single tokens are data. rank-comment-targets.comment_line_numbers
-    uses this same predicate so drift extraction cannot drift from the census.
+    Comment subtypes except Hashbang, Preproc and PreprocFile, plus String.Doc
+    (documentation strings, including Python docstrings). Other String tokens are data.
+    rank-comment-targets.comment_line_numbers uses this same predicate.
     """
     from pygments.token import Comment, String
 
-    if tok in Comment and tok not in (Comment.Hashbang, Comment.Preproc):
+    uncounted = (Comment.Hashbang, Comment.Preproc, Comment.PreprocFile)
+    if tok in Comment and tok not in uncounted:
         return True
     return tok in String.Doc
 

@@ -1,4 +1,4 @@
-commit 9db26feda3d030d608a34a34666106476e890bd1
+commit f817aba149575daaf2fb3e0c3a1810d198a3ace3
 100755 f70a88ff6f0d86ac19776acddf76e3b437d82a47 components/lefthook/lib/check-lib.sh lib/git-hooks/standards-check-lib.sh
 100644 9140dc5b40d47b30160910438d3001fc8fc997e9 components/lefthook/lib/missing-tool.sh lib/git-hooks/missing-tool.sh
 100644 217ef076370472d49d9b887bd5a36b51a82ad595 components/lefthook/lib/standards-checkout.sh lib/standards-checkout.sh

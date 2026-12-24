@@ -206,9 +206,7 @@ def _token_kind(tok) -> _TokenKind:
     from pygments.token import Comment, String
 
     return _TokenKind(
-        comment=_CENSUS.is_comment_token(tok)
-        and tok not in Comment.Preproc
-        and tok not in Comment.PreprocFile,
+        comment=_CENSUS.is_comment_token(tok),
         doc=tok in String.Doc,
         template=tok in Comment.Template,
         multiline=tok in Comment.Multiline,
@@ -585,7 +583,8 @@ def _code_part(src: str, comment: str) -> str:
 
 
 def _inside_word(src: str, comment: str) -> bool:
-    at = src.find(comment)
+    trailing = src.rstrip().endswith(comment)
+    at = src.rfind(comment) if trailing else src.find(comment)
     return at > 0 and not src[at - 1].isspace()
 
 
