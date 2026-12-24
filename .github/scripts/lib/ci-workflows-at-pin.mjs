@@ -99,14 +99,11 @@ export async function fetchAtPin(ref, path) {
 export async function importAtPin(ref, path, sources = [".github/actions"]) {
   const sha = commitOf(ref);
   const root = mkdtempSync(join(tmpdir(), "ci-workflows-module-"));
-  try {
-    const archive = join(root, "actions.tar");
-    git(pinned(sha), "archive", "--format=tar", `--output=${archive}`, sha, ...sources);
-    execFileSync("tar", ["-xf", archive, "-C", root]);
-    return await import(pathToFileURL(join(root, path)).href);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  process.once("exit", () => rmSync(root, { recursive: true, force: true }));
+  const archive = join(root, "actions.tar");
+  git(pinned(sha), "archive", "--format=tar", `--output=${archive}`, sha, ...sources);
+  execFileSync("tar", ["-xf", archive, "-C", root]);
+  return import(pathToFileURL(join(root, path)).href);
 }
 
 export async function contractFilesAtPin(pin) {

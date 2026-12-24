@@ -53,6 +53,22 @@ test("main is resolved to its tip's full sha before anything is cached, for the 
   }
 });
 
+test("an imported module can read the files beside it until the process ends", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-test-"));
+  try {
+    const out = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", "const m = await import(process.argv[1]); const { readCheckDefaults } = await m.importAtPin('main', '.github/actions/resolve-run-checks-options/check-defaults.ts', ['package.json', 'packages/automation-core', '.github/actions']); process.stdout.write(JSON.stringify(readCheckDefaults()));", MODULE],
+      { encoding: "utf8", env: { ...process.env, TMPDIR: dir } },
+    );
+    assert.equal(out.status, 0, out.stderr);
+    assert.ok(JSON.parse(out.stdout).runChecks, out.stdout);
+    assert.deepEqual(readdirSync(dir), ["ci-workflows-at-pin"], "the module's folder is gone after the process");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a git read that keeps failing is tried three times, 2 s then 4 s apart, and its last error is raised", { skip: process.platform === "win32" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-test-"));
   try {
