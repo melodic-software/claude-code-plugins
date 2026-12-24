@@ -122,8 +122,8 @@ Set-StrictMode -Version 3.0
             $text | Should -Not -Match 'Write-HealthResult -Human' -Because $check.Name
             $dotSource = "\. \(Join-Path \`$PSScriptRoot '\.\.\\lib\\Invoke-HealthCheckEnvelope\.ps1'\)"
             $tail = $check.Name -eq 'Test-Drivers.ps1' ? '\}' : '\z'
-            $text | Should -Match "(?m)^\s*$dotSource -Id [^{}]+-CheckBody \`$checkBody( [^{}]+(\{[^{}]+\})?)?\s*$tail" `
-                -Because $check.Name
+            $arguments = "-Id [^{}]+-CheckBody \`$checkBody( [^{}]+(\{[^{}]+\})?)?"
+            $text | Should -Match "(?m)^\s*$dotSource $arguments\s*$tail" -Because $check.Name
         }
     }
 }
