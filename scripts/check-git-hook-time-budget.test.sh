@@ -130,18 +130,8 @@ if [[ $rc -eq 0 && "$out" == *"lefthook.yml changed"* && -e "$r/rec/ran" ]]; the
 else
   fail "expected the entries to run after a lefthook.yml change (rc $rc): $out"
 fi
-out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
-if [[ "$out" == applies=true ]]; then
-  ok "--scope-only prints only applies=true when the change touches a hook config"
-else
-  fail "--scope-only should print applies=true after a lefthook.yml change, got: $out"
-fi
-out="$(gate --root "$r" --base HEAD --scope-only 2>/dev/null)"
-if [[ "$out" == applies=false ]]; then
-  ok "--scope-only prints only applies=false when the change touches no hook surface"
-else
-  fail "--scope-only should print applies=false on an empty change, got: $out"
-fi
+probe "--scope-only prints only applies=true when the change touches a hook config" '0:applies=true' HEAD~1
+probe "--scope-only prints only applies=false when the change touches no hook surface" '0:applies=false' HEAD
 
 r="$TMP/runscope"
 make_root "$r" ':' ':'
@@ -156,28 +146,13 @@ g "$r" add -A
 g "$r" commit -q -m "a local pre-push run entry"
 printf '%s\n' 'exit 0' >>"$r/scripts/check-x.sh"
 g "$r" commit -q -am "touch only the script the entry calls"
-out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
-if [[ "$out" == applies=true ]]; then
-  ok "a change to a script a lefthook.yml run: entry calls makes the gate apply"
-else
-  fail "--scope-only should print applies=true after scripts/check-x.sh changed, got: $out"
-fi
+probe "a change to a script a lefthook.yml run: entry calls makes the gate apply" '0:applies=true' HEAD~1
 printf '%s\n' 'helper2() { :; }' >>"$r/scripts/lib/helper.sh"
 g "$r" commit -q -am "touch only the file the entry sources"
-out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
-if [[ "$out" == applies=true ]]; then
-  ok "a change to a file a lefthook.yml run: entry sources makes the gate apply"
-else
-  fail "--scope-only should print applies=true after scripts/lib/helper.sh changed, got: $out"
-fi
+probe "a change to a file a lefthook.yml run: entry sources makes the gate apply" '0:applies=true' HEAD~1
 printf '%s\n' 'exit 0' >>"$r/scripts/other.sh"
 g "$r" commit -q -am "touch an unrelated script"
-out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
-if [[ "$out" == applies=false ]]; then
-  ok "a change to a script no entry reaches leaves the gate not applicable"
-else
-  fail "--scope-only should print applies=false after scripts/other.sh changed, got: $out"
-fi
+probe "a change to a script no entry reaches leaves the gate not applicable" '0:applies=false' HEAD~1
 for mode in --scope-only --runs; do
   args=("$mode")
   [[ "$mode" == --runs ]] && args+=(1)
