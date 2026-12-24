@@ -266,8 +266,9 @@ the change adds, plus a comment beside them that passed before the change and fa
 merge). A marker counts after a comment token (`#`, `//`, `/*`, `*`, `<!--`, `--`, `;` or
 `%`), or on a line with no token (a docstring or block comment body) only when no `:`, `"`, `'` or
 `=` comes before it, so a string, a YAML or JSON value, or a description that mentions a marker
-skips nothing. It counts `sync-managed` and `@generated` anywhere in the comment, and `do not edit`
-only as a whole-file notice: at the
+skips nothing. It counts `@generated` anywhere in the comment, and `sync-managed`
+at the end of the line or before punctuation, `file`, `copy` or `from`, so `sync-managed by <tool>`
+counts for nothing. It counts `do not edit` only as a whole-file notice: at the
 end of the line, before punctuation or `this file`, `this copy`, `by hand`, `manually` or
 `directly`, or on a line that also says `generated`. A hand-written `# do not edit the order
 below` is judged. Under
@@ -285,21 +286,18 @@ below` is judged. Under
    or job `permissions:` block other than `contents: read`: the reason zizmor's
    [`undocumented-permissions`](https://docs.zizmor.sh/audits/#undocumented-permissions) audit
    asks for.
-6. A line carrying `remove-comments-ignore`.
-7. A structured doc comment within `doc_scope` and `doc_max_lines`: a docstring, `///`, `/** */`,
+6. A structured doc comment within `doc_scope` and `doc_max_lines`: a docstring, `///`, `/** */`,
    PowerShell comment-based help, a Go comment directly above an exported declaration. A script's
    opening `#` header is not one. Text a program reads passes at any scope and length: help a
    script prints, and JSDoc types a type checker reads.
    Pointer: [what `public` keeps in each language](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments).
-8. A comment paragraph holding a URL or an RFC number, when it runs at most `class_c_max_lines`
+7. A comment paragraph holding a URL or an RFC number, when it runs at most `class_c_max_lines`
    lines (team file or personal override, default 2), and the blank lines (only comment markers)
    of the same comment. A paragraph is the consecutive comment lines holding a word character,
    less any line that passes by its own shape above; the other paragraphs of that comment, and a
    punctuation-only line such as `// ----`, are judged on their own.
-9. The line after a `remove-comments-ignore` or `dissolve-comments-ignore` marker, the
-   `dissolve-comments-ignore` line itself, PowerShell `#Requires` and the
-   signature block, and a suppression's reason on the waiver's line or the line before it.
-10. In a script's opening `#` comment block (the comment lines that start the file, after any
+8. PowerShell `#Requires` and the signature block, and a suppression's reason on the waiver's line or the line before it.
+9. In a script's opening `#` comment block (the comment lines that start the file, after any
     shebang), an `Exit`, `Exit codes` or `Exits` heading line and its entries: a line starting
     with a status number then text, and that entry's continuation lines, indented deeper than the
     number. The heading line may hold the first entry, as in `# Exit 2: usage`. The rest of that
@@ -336,10 +334,10 @@ bash git-hooks/comment-lint-ci.sh <head> <base>
 
 `<head>` is the change's head commit, `<base>` the ref it merges into (such as `origin/main`) or a
 commit id; run it from inside the clone, with history back to their merge base and Python 3 with
-pygments on `PATH`. It adds a worktree at `<head>` without checking files out, soft-resets it to
-the merge base so the change is the staged diff, takes `AGENTS.md`, `CLAUDE.md`, `automation.json`
-and the home's settings files (those `scripts/comment-settings.sh --files` names) as the merge base holds them, runs
-`comment-lint.sh` from beside itself, and removes the worktree. It exits with the lint's status
+pygments on `PATH`. It adds a detached worktree at the merge base without checking files out, takes
+`AGENTS.md`, `CLAUDE.md`, `automation.json` and the home's settings files (those
+`scripts/comment-settings.sh --files` names) as the merge base holds them, stages the files of
+`<head>` over it so the change is the staged diff, runs `comment-lint.sh` from beside itself, and removes the worktree. It exits with the lint's status
 (1 on a finding under `block`, 2 on a tool failure) and 2 on a usage error. A shared install
 (`apply install-git-hooks scope=shared`) commits it under `.githooks/code-tidying/` beside the
 hook.

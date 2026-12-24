@@ -1,6 +1,6 @@
-commit ea1f0bd2711f0509b2edca751998f123c49e1b99
-100755 3d2186c804c2bf40cf6602712f960cc4a410dbf0 components/lefthook/comment-lint/comment-lint.sh plugins/code-tidying/git-hooks/comment-lint.sh
-100755 d05417495361ee4241163e15c72c39340281f0ae components/lefthook/comment-lint/comment-lint.py plugins/code-tidying/git-hooks/comment-lint.py
+commit fed82b6ff2cab229bdae2e611440a401c2e592bc
+100755 edf6f0f6acd8b0e64db42c02f6d48e78c4e0a6b8 components/lefthook/comment-lint/comment-lint.sh plugins/code-tidying/git-hooks/comment-lint.sh
+100755 c88c0c91bf2f58c0e4be4d0942259052cfc6340c components/lefthook/comment-lint/comment-lint.py plugins/code-tidying/git-hooks/comment-lint.py
 100755 fbec52b8cec9ac60b822f504b54fdb942b5dc96a components/lefthook/comment-lint/comment-lint-ci.sh plugins/code-tidying/git-hooks/comment-lint-ci.sh
 100644 33213f62926cd16b216a91849d2ad49f7dfdae22 components/lefthook/comment-lint/requirements.txt plugins/code-tidying/git-hooks/requirements.txt
 100755 c44df99a025e560c1bcecc2d236871983e66784f components/lefthook/comment-lint/comment-settings.sh plugins/code-tidying/scripts/comment-settings.sh

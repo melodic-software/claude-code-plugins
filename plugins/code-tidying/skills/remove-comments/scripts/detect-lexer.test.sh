@@ -163,6 +163,30 @@ else
   fail "Python and TOML triple-quoted regexes avoid catastrophic backtracking" "under 250ms" "exceeded 250ms or failed"
 fi
 
+if python3 -c 'import pygments' >/dev/null 2>&1; then
+  reader_out="$(
+    python3 - "$SCRIPT_DIR/lib/comment_lexer.py" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("comment_lexer", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+for name, text in (
+    ("run_x.sh.tmpl", '{{ if ne .chezmoi.os "windows" -}}\n#!/bin/bash\nx=1 # a\n{{ end -}}\n'),
+    ("dot_x.sh.tmpl", "{{ .a }}\nx=1\n# a\n"),
+    ("a.py", "x = 1\r\n# a\r\ny = 2  # b\r\n"),
+):
+    print(name, *mod.extract_pygments_comments(name, text, text.count("\n") + 1))
+PY
+  )"
+  assert_contains "a template's shebang on its first rendered line is no comment" "$reader_out" "run_x.sh.tmpl {3: ' a'} set()"
+  assert_contains "an ordinary comment in a template is read" "$reader_out" "dot_x.sh.tmpl {3: ' a'} {3}"
+  assert_contains "CRLF text keeps its line numbers and leaves no carriage return" "$reader_out" "a.py {2: ' a', 3: ' b'} {2}"
+else
+  printf 'SKIP: no pygments -- the lexer cases for templates and CRLF text are skipped\n'
+fi
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
   exit 0

@@ -135,8 +135,6 @@ LICENSE = re.compile(
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
-IGNORE = "remove-comments-ignore"
-DISSOLVE = "dissolve-comments-ignore"
 LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
 PROSE = re.compile(r"\w")
 BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
@@ -328,8 +326,6 @@ def _own_shape(n: int, line: _Line) -> bool:
         or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
         or bool(DIRECTIVE.search(text) or _TODO.TRACKED.search(text))
-        or IGNORE in text
-        or DISSOLVE in text
     )
 
 
@@ -491,8 +487,6 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
         or n in layout.docs.passing
         or (n <= 2 and COOKIE.match(text))
         or DIRECTIVE.search(text)
-        or IGNORE in text
-        or DISSOLVE in text
         or _TODO.TRACKED.search(text)
         or (_TODO.TRACKED.search(lines[run[0]].comment) and not ln.code)
     ):
@@ -530,9 +524,6 @@ def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
         or _passes_language(n, layout)
         or _passes_necessary(n, layout, policy)
     ):
-        return True
-    prev = lines[n - 1].comment if n > 1 else ""
-    if IGNORE in prev or DISSOLVE in prev:
         return True
     following = lines[n + 1].comment if n + 1 < len(lines) else ""
     nxt = source[n] if n < len(source) else ""

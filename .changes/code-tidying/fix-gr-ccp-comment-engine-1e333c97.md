@@ -14,6 +14,11 @@ bump: minor
   - Prose that only starts with a tool's name, such as `# mypy: we skip this`.
   - A comment that a change leaves in place after it removes the link or directive that let it pass
     (not in a merge).
+  - A comment with `remove-comments-ignore` or `dissolve-comments-ignore`. The marker does nothing now:
+    use `comment_lint_allow` for text that a tool reads. `/code-tidying:remove-comments` no longer keeps
+    such a line.
+  - A comment in a file whose header says `sync-managed by <tool>`. The marker counts only at the end of
+    the line or before punctuation, `file`, `copy` or `from`.
   - An ordinary comment beside a PowerShell help block or in a C# collection expression.
   - A `{{/* */}}` template comment over more than one line.
   - A comment in a template that only prints a generated-file marker; the marker counts there inside

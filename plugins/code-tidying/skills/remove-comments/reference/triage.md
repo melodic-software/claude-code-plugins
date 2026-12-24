@@ -182,7 +182,7 @@ before the deletion is final. See [safety.md](safety.md).
   COMMENT-ONLY, and deleting a class or method docstring is a proposal ([safety.md](safety.md), tier 0).
 - **`doc_scope` and `doc_max_lines`**, when a team or org file sets them, narrow both bullets above
   under `necessary` and `none`: a doc comment outside the scope is deleted, also on an exported
-  surface, and a longer one is cut ([safety.md, Doc-comment limits](safety.md#doc-comment-limits)).
+  surface, and a longer one is cut, in a Python docstring only as a proposal ([safety.md, Doc-comment limits](safety.md#doc-comment-limits)).
 
 ## Worked examples
 

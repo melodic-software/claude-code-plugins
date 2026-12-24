@@ -170,8 +170,6 @@ unless the resolved keep list keeps them. The list:
   narrowing assertion (`@SuppressWarnings("unchecked") // safe because …`). The waiver is a
   directive and the reason is what makes it reviewable. Removing either breaks the pair
 - `TODO(#issue)` markers tracking real work
-- Lines carrying `remove-comments-ignore`, or the older `dissolve-comments-ignore`, on the line or
-  the line immediately before
 
 ## Outside-constraint keeps (`necessary`, shipped keep list)
 
@@ -211,7 +209,9 @@ decides alone.
 - `doc_scope: none`: no doc comment stays.
 - `doc_max_lines`: a longer doc comment that may stay is cut to that many lines of text, its first
   sentence kept and the rest staged. Markers, XML tags, help keywords and
-  the lines on a parameter, a result, an error or an example are not lines of text.
+  the lines on a parameter, a result, an error or an example are not lines of text. A cut in a doc
+  comment that is a comment token is made behind COMMENT-ONLY. A cut in a Python docstring is always
+  a proposal: DOCSTRING-ONLY proves a removal, not new text.
 - Text a program reads stays at any scope and length: a docstring the file prints through `__doc__` or
   that a command-line library shows, the help of a PowerShell script that runs commands, and JSDoc
   types that a type checker reads.

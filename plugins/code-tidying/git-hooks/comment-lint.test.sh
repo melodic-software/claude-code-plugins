@@ -137,7 +137,7 @@ installed="$(git -C "$REPO" commit -q -m change 2>&1)"
 expect "git commit runs the installed copy, which judges as the plugin does" "1|$out" "$?|$installed"
 expect "verify reports ok after the install" "ok	comment-lint" "$(node "$INSTALL" verify --repo "$REPO")"
 rm "$REPO/Hidden.cs"
-printf 'x=1 # keep this exact wording remove-comments-ignore\n' >"$REPO/a.sh"
+printf 'x=1 # TODO(#12): tidy\n' >"$REPO/a.sh"
 git -C "$REPO" add -A
 err="$(git -C "$REPO" commit -q -m clean 2>&1)"
 expect "git commit with only allowed comments passes" "0|" "$?|$err"
@@ -149,6 +149,22 @@ out="$(cd "$REPO" && bash "$CHECK" 2>&1 </dev/null)"
 expect "in the plugin folder: automation.json turns the lint on over the team file" 1 "$?"
 installed="$(git -C "$REPO" commit -q -m automation 2>&1)"
 expect "the installed copy reads automation.json as the plugin does" "1|$out" "$?|$installed"
+
+new_repo 'comment_lint: block' \
+  'comment_lint_allow:' "  - '^#[[:space:]]*keep\\.me:[[:space:]]'" \
+  'comment_lint_exclude:' '  - vendor/**/*.sh' \
+  'comment_lint_keep_opening:' '  - evals/**/scaffold.sh'
+mkdir -p "$REPO/vendor/a/b" "$REPO/evals/a/b"
+printf 'x=1\n# a note\n' | tee "$REPO/vendor/a/b/x.sh" >"$REPO/b.sh"
+printf '#!/bin/sh\n# Builds the fixture.\nx=1\n# a note\n' >"$REPO/evals/a/b/scaffold.sh"
+printf 'x=1\n# keep.me: a tool reads this\ny=1\n# keepXme: no tool reads this\n' >"$REPO/a.sh"
+git -C "$REPO" add -A
+out="$(cd "$REPO" && bash "$CHECK" 2>&1 </dev/null)"
+expect "in the plugin folder: only what the three lists do not cover fails" \
+  "1|a.sh:4 b.sh:2 evals/a/b/scaffold.sh:4 " "$?|$(judged "$out")"
+node "$INSTALL" copy --scope local --repo "$REPO" >/dev/null
+installed="$(git -C "$REPO" commit -q -m lists 2>&1)"
+expect "the installed copy reads the three lists as the plugin does" "1|$out" "$?|$installed"
 
 echo "comment-lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

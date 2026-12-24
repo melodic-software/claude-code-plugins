@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/skills/remove-comments/scripts/settings.sh plugins/code-tidying/skills/tidy/scripts/comment-settings.sh plugins/code-tidying/lib/yaml-subset.awk plugins/code-tidying/lib/resolve-convention-home.sh plugins/code-tidying/lib/standards-checkout.sh plugins/code-tidying/lib/automation-conventions.sh plugins/code-tidying/lib/automation-conventions-query.mjs plugins/code-tidying/schemas/comment-policy.schema.json
+# test-scope: plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/skills/remove-comments/scripts/settings.sh plugins/code-tidying/skills/tidy/scripts/comment-settings.sh plugins/code-tidying/lib/yaml-subset.awk plugins/code-tidying/lib/resolve-convention-home.sh plugins/code-tidying/lib/standards-checkout.sh plugins/code-tidying/lib/automation-conventions.sh plugins/code-tidying/lib/automation-conventions-query.mjs plugins/code-tidying/lib/automation-conventions-query.jq plugins/code-tidying/schemas/comment-policy.schema.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1

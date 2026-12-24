@@ -329,10 +329,10 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
   unrelated=""
   [[ "$posture" == none ]] || unrelated=" to a source that does not force this code"
   if grep -qvE '^[^:]*:[0-9]+: TODO without an issue' "$CHECKS_TMP/findings"; then
-    printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
+    printf 'Not a fix: a link%s, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
   fi
   if grep -qE '^[^:]*:[0-9]+: TODO without an issue' "$CHECKS_TMP/findings"; then
-    printf 'Not a fix for a TODO: a name, a date, a link, a directive or an ignore marker in the comment, other words for work that is still open, the number of an issue that does not hold it, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
+    printf 'Not a fix for a TODO: a name, a date, a link or a directive in the comment, other words for work that is still open, the number of an issue that does not hold it, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
   fi
   if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
     printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, general text in a parameter, result, error or example part, or a higher doc_max_lines.\n' >&2

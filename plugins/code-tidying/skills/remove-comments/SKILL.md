@@ -188,8 +188,7 @@ the gates in [reference/safety.md](reference/safety.md).
 | A tie (doubt about a class or a keep) | keeps the comment or proposes | deletes, except doubt about the floor, which keeps | deletes, except doubt about the floor |
 
 **The floor, kept in every posture**: machine-read directives (shebangs, lint pragmas, encoding
-cookies, paired region markers, repo-local markers the workflow discovers, `remove-comments-ignore` and
-`dissolve-comments-ignore` lines, the comment trailing a `uses:` line pinned to a full commit id,
+cookies, paired region markers, repo-local markers the workflow discovers, the comment trailing a `uses:` line pinned to a full commit id,
 whatever its wording), suppression justifications paired with their waiver, legal and
 license headers, and `TODO(#issue)` markers. A pragma that waives a
 correctness or safety rule stays (deleting it changes lint output, so it is not a comment edit), and
