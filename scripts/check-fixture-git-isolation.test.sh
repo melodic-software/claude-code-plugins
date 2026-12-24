@@ -23,12 +23,9 @@ new_repo() {
   cp "$SCRIPT" "$REPO/scripts/check-fixture-git-isolation.sh"
   cp "$ROOT/scripts/lib/read-list.sh" "$ROOT/scripts/lib/fixture-git-isolation-scan.awk" "$REPO/scripts/lib/"
   git -C "$REPO" init -q
-  git -C "$REPO" config user.email t@t.test
-  git -C "$REPO" config user.name test
-  git -C "$REPO" config commit.gpgsign false
 }
 
-commit_all() { git -C "$1" add -A >/dev/null 2>&1 && git -C "$1" commit -qm fixture >/dev/null 2>&1; }
+stage_all() { git -C "$1" add -A >/dev/null 2>&1; }
 
 run_gate() {
   local repo="$1"
@@ -36,9 +33,31 @@ run_gate() {
   (cd "$repo" && bash scripts/check-fixture-git-isolation.sh "$@" 2>&1)
 }
 
+build_and_run() {
+  local file="$1"
+  new_repo
+  mkdir -p "$REPO/$(dirname "$file")"
+  cat >"$REPO/$file"
+  [[ -n "${GC_EXTRA:-}" ]] && "$GC_EXTRA" "$REPO"
+  stage_all "$REPO"
+  out="$(run_gate "$REPO")"
+  rc=$?
+}
+
+isolation_case() {
+  local label="$1" want="$2" file="$3" out rc
+  build_and_run "$file"
+  if [[ "$want" == pass && $rc -eq 0 ]] ||
+    [[ "$want" == fail && $rc -eq 1 && "$out" == *"$file"* ]]; then
+    ok "$label"
+  else
+    fail "$label: rc=$rc out='$out'"
+  fi
+}
+
 new_repo
 r="$REPO"
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r" --bogus)"
 rc=$?
 if [[ $rc -eq 2 && "$out" == *"usage:"* ]]; then
@@ -55,7 +74,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"leaky.test.sh"* ]]; then
@@ -74,7 +93,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 0 ]]; then
@@ -92,7 +111,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"no-config.test.sh"* ]]; then
@@ -110,7 +129,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"half.test.sh"* ]]; then
@@ -134,7 +153,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 0 ]]; then
@@ -154,7 +173,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"sourced.test.sh"* ]]; then
@@ -173,7 +192,7 @@ git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
 printf '# grandfathered\nleaky.test.sh\n' >"$r/scripts/$BASELINE_NAME"
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 0 ]]; then
@@ -192,7 +211,7 @@ git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
 printf 'fixed.test.sh\n' >"$r/scripts/$BASELINE_NAME"
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"STALE BASELINE"* && "$out" == *"fixed.test.sh"* ]]; then
@@ -209,7 +228,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 [[ "$(printf 'a')" == "a" ]] || exit 1
 git status --short >/dev/null 2>&1
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 0 ]]; then
@@ -226,7 +245,7 @@ cat >"$r/prose.test.sh" <<'SH'
 # neither of them.
 printf 'ok\n'
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 0 ]]; then
@@ -243,7 +262,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r" --list)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"VIOLATION"*"leaky.test.sh"* ]]; then
@@ -259,7 +278,7 @@ cat >"$r/local-ident.test.sh" <<'SH'
 d="$(mktemp -d)" || exit 2
 git -C "$d" config --local user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"local-ident.test.sh"* ]]; then
@@ -276,7 +295,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git config --get-all user.name >/dev/null 2>&1
 git config --get user.email >/dev/null 2>&1
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 0 ]]; then
@@ -292,7 +311,7 @@ cat >"$r/mixed-ident.test.sh" <<'SH'
 d="$(mktemp -d)" || exit 2
 git -C "$d" config user.email test@example.com && git config --get user.name
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"mixed-ident.test.sh"* ]]; then
@@ -308,7 +327,7 @@ cat >"$r/local-read.test.sh" <<'SH'
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git config --local --get user.email >/dev/null 2>&1
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 0 ]]; then
@@ -324,7 +343,7 @@ cat >"$r/dashc-init.test.sh" <<'SH'
 d="$(mktemp -d)" || exit 2
 git -c init.defaultBranch=main init -q "$d"
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"dashc-init.test.sh"* ]]; then
@@ -333,26 +352,14 @@ else
   fail "git -c init: rc=$rc out='$out'"
 fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_leaky.py" <<'PY'
+isolation_case "python: unisolated fixture suite is a violation" fail test_leaky.py <<'PY'
 import subprocess, tempfile
 def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_leaky.py"* ]]; then
-  ok "python: unisolated fixture suite is a violation"
-else
-  fail "python unisolated: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_clean.py" <<'PY'
+isolation_case "python: popping GIT_DIR, GIT_WORK_TREE and GIT_CONFIG passes" pass test_clean.py <<'PY'
 import os, subprocess
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -362,36 +369,16 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "python: popping GIT_DIR, GIT_WORK_TREE and GIT_CONFIG passes"
-else
-  fail "python cleared: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_half.py" <<'PY'
+isolation_case "python: popping GIT_DIR alone is still a violation" fail test_half.py <<'PY'
 import os, subprocess
 os.environ.pop("GIT_DIR", None)
 def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_half.py"* ]]; then
-  ok "python: popping GIT_DIR alone is still a violation"
-else
-  fail "python half-cleared: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_no_config.py" <<'PY'
+isolation_case "python: popping GIT_DIR/GIT_WORK_TREE without GIT_CONFIG is still a violation" fail test_no_config.py <<'PY'
 import os, subprocess
 for _v in ("GIT_DIR", "GIT_WORK_TREE"):
     os.environ.pop(_v, None)
@@ -399,36 +386,16 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_no_config.py"* ]]; then
-  ok "python: popping GIT_DIR/GIT_WORK_TREE without GIT_CONFIG is still a violation"
-else
-  fail "python discovery-only clear: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_prose.py" <<'PY'
+isolation_case "python: naming the variables without popping is still a violation" fail test_prose.py <<'PY'
 import subprocess
 # We should probably clear GIT_DIR and GIT_WORK_TREE here one day.
 def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_prose.py"* ]]; then
-  ok "python: naming the variables without popping is still a violation"
-else
-  fail "python prose-only: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_wrapped.py" <<'PY'
+isolation_case "python: a formatter-wrapped git argv is still detected as a fixture" fail test_wrapped.py <<'PY'
 import subprocess
 def make(d):
     subprocess.run(
@@ -441,18 +408,8 @@ def make(d):
         check=True,
     )
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_wrapped.py"* ]]; then
-  ok "python: a formatter-wrapped git argv is still detected as a fixture"
-else
-  fail "python wrapped argv: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_wrapped_clean.py" <<'PY'
+isolation_case "python: a wrapped clear still credits a wrapped fixture suite" pass test_wrapped_clean.py <<'PY'
 import os
 import subprocess
 
@@ -478,18 +435,8 @@ def make(d):
         check=True,
     )
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "python: a wrapped clear still credits a wrapped fixture suite"
-else
-  fail "python wrapped clear: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_commented.py" <<'PY'
+isolation_case "python: a clear written only inside a comment does not credit the file" fail test_commented.py <<'PY'
 import subprocess
 # The idiom every suite here should use is:
 #     for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE"):
@@ -498,18 +445,8 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_commented.py"* ]]; then
-  ok "python: a clear written only inside a comment does not credit the file"
-else
-  fail "python commented clear: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_unrelated_pop.py" <<'PY'
+isolation_case "python: popping an unrelated variable does not credit the git ones" fail test_unrelated_pop.py <<'PY'
 import os
 import subprocess
 
@@ -520,18 +457,8 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_unrelated_pop.py"* ]]; then
-  ok "python: popping an unrelated variable does not credit the git ones"
-else
-  fail "python unrelated pop: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_unrelated_loop.py" <<'PY'
+isolation_case "python: a loop popping unrelated names does not credit the git ones" fail test_unrelated_loop.py <<'PY'
 import os
 import subprocess
 
@@ -543,18 +470,8 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_unrelated_loop.py"* ]]; then
-  ok "python: a loop popping unrelated names does not credit the git ones"
-else
-  fail "python unrelated loop: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_stale_binding.py" <<'PY'
+isolation_case "python: a rebound loop variable does not inherit an earlier binding" fail test_stale_binding.py <<'PY'
 import os
 import subprocess
 
@@ -568,18 +485,8 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_stale_binding.py"* ]]; then
-  ok "python: a rebound loop variable does not inherit an earlier binding"
-else
-  fail "python stale binding: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/commented.test.sh" <<'SH'
+isolation_case "shell: a commented-out unset does not credit the suite" fail commented.test.sh <<'SH'
 #!/usr/bin/env bash
 # unset GIT_DIR GIT_WORK_TREE
 unset SOME_OTHER_VAR   # GIT_DIR GIT_WORK_TREE belong here too
@@ -587,18 +494,8 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"commented.test.sh"* ]]; then
-  ok "shell: a commented-out unset does not credit the suite"
-else
-  fail "shell commented unset: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/continued-init.test.sh" <<'SH'
+isolation_case "shell: a backslash-continued git command is still detected as a fixture" fail continued-init.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 git -C "$d" \
@@ -607,18 +504,8 @@ git -C "$d" \
   config \
   user.email t@t.test
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"continued-init.test.sh"* ]]; then
-  ok "shell: a backslash-continued git command is still detected as a fixture"
-else
-  fail "shell continued fixture: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/continued-unset.test.sh" <<'SH'
+isolation_case "shell: a backslash-continued unset of all three required names passes" pass continued-unset.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR \
@@ -628,100 +515,40 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "shell: a backslash-continued unset of all three required names passes"
-else
-  fail "shell continued unset: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/env-unset.test.sh" <<'SH'
+isolation_case "shell: env -u naming GIT_DIR/GIT_WORK_TREE/GIT_CONFIG passes" pass env-unset.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "shell: env -u naming GIT_DIR/GIT_WORK_TREE/GIT_CONFIG passes"
-else
-  fail "shell env -u clear: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/env-all.test.sh" <<'SH'
+isolation_case "shell: env -u wrapping every fixture command passes" pass env-all.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "shell: env -u wrapping every fixture command passes"
-else
-  fail "shell env -u all wrapped: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/env-mixed.test.sh" <<'SH'
+isolation_case "shell: env -u on one command does not credit an unwrapped identity write" fail env-mixed.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"env-mixed.test.sh"* ]]; then
-  ok "shell: env -u on one command does not credit an unwrapped identity write"
-else
-  fail "shell env -u mixed: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/env-semi.test.sh" <<'SH'
+isolation_case "shell: env -u and an unwrapped write on one semicolon line is still a violation" fail env-semi.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git -C "$d" init -q; git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"env-semi.test.sh"* ]]; then
-  ok "shell: env -u and an unwrapped write on one semicolon line is still a violation"
-else
-  fail "shell env -u semicolon: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/env-half.test.sh" <<'SH'
+isolation_case "shell: env -u without GIT_CONFIG is still a violation" fail env-half.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 env -u GIT_DIR -u GIT_WORK_TREE git -C "$d" init -q
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"env-half.test.sh"* ]]; then
-  ok "shell: env -u without GIT_CONFIG is still a violation"
-else
-  fail "shell env -u discovery-only: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_const_clear.py" <<'PY'
+isolation_case "python: a module-level constant iterated into pop passes" pass test_const_clear.py <<'PY'
 import os, subprocess
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -732,36 +559,16 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "python: a module-level constant iterated into pop passes"
-else
-  fail "python const clear: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_const_mention.py" <<'PY'
+isolation_case "python: a constant naming the variables without popping is still a violation" fail test_const_mention.py <<'PY'
 import subprocess
 LEAKED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG")
 def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_const_mention.py"* ]]; then
-  ok "python: a constant naming the variables without popping is still a violation"
-else
-  fail "python const mention: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_const_rebound.py" <<'PY'
+isolation_case "python: a rebound constant does not inherit an earlier binding" fail test_const_rebound.py <<'PY'
 import os, subprocess
 LEAKED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG")
 LEAKED = ("HOME",)
@@ -771,18 +578,8 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_const_rebound.py"* ]]; then
-  ok "python: a rebound constant does not inherit an earlier binding"
-else
-  fail "python const rebound: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/test_const_rebind_call.py" <<'PY'
+isolation_case "python: rebinding a constant to a call does not keep the earlier literal" fail test_const_rebind_call.py <<'PY'
 import os, subprocess
 def get_names():
     return ("HOME",)
@@ -794,14 +591,6 @@ def make(d):
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "config", "user.email", "test@example.com"], check=True)
 PY
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"test_const_rebind_call.py"* ]]; then
-  ok "python: rebinding a constant to a call does not keep the earlier literal"
-else
-  fail "python const rebind-call: rc=$rc out='$out'"
-fi
 
 new_repo
 r="$REPO"
@@ -812,7 +601,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r" --list)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"declared"*"counter.test.sh"* ]]; then
@@ -830,7 +619,7 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"mention.test.sh"* ]]; then
@@ -839,9 +628,7 @@ else
   fail "scope mention: rc=$rc out='$out'"
 fi
 
-new_repo
-r="$REPO"
-cat >"$r/hd_unset.test.sh" <<'SH'
+isolation_case "heredoc: an unset inside a body does not credit the suite that wrote it" fail hd_unset.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
@@ -850,18 +637,8 @@ cat >"$d/generated.test.sh" <<'INNER'
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 INNER
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"hd_unset.test.sh"* ]]; then
-  ok "heredoc: an unset inside a body does not credit the suite that wrote it"
-else
-  fail "heredoc unset: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/hd_scope.test.sh" <<'SH'
+isolation_case "heredoc: a scope declaration inside a body does not exempt the writer" fail hd_scope.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
@@ -870,14 +647,6 @@ cat >"$d/generated.test.sh" <<'INNER'
 # fixture-isolation-scope: written as test data, never declared here.
 INNER
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"hd_scope.test.sh"* ]]; then
-  ok "heredoc: a scope declaration inside a body does not exempt the writer"
-else
-  fail "heredoc scope: rc=$rc out='$out'"
-fi
 
 new_repo
 r="$REPO"
@@ -894,7 +663,7 @@ cat >"$d/generated.test.sh" <<'INNER'
 source iso-harness.sh
 INNER
 SH
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"hd_source.test.sh"* ]]; then
@@ -914,7 +683,7 @@ r="$REPO"
   printf '\tINNER\n'
   printf '}\n'
 } >"$r/hd_dash.test.sh"
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"hd_dash.test.sh"* ]]; then
@@ -923,9 +692,7 @@ else
   fail "heredoc dash-tab: rc=$rc out='$out'"
 fi
 
-new_repo
-r="$REPO"
-cat >"$r/hd_after.test.sh" <<'SH'
+isolation_case "heredoc: a real clear after the terminator still credits the suite" pass hd_after.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 d="$(mktemp -d)" || exit 2
@@ -936,18 +703,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "heredoc: a real clear after the terminator still credits the suite"
-else
-  fail "heredoc clear-after: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/hd_herestring.test.sh" <<'SH'
+isolation_case "heredoc: a here-string and a quoted << do not open a body" pass hd_herestring.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 d="$(mktemp -d)" || exit 2
@@ -957,18 +714,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "heredoc: a here-string and a quoted << do not open a body"
-else
-  fail "heredoc herestring: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/hd_fixture_only.test.sh" <<'SH'
+isolation_case "heredoc: fixture text inside a body still conscripts the suite" fail hd_fixture_only.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 cat >"$d/generated.test.sh" <<'INNER'
@@ -976,25 +723,10 @@ git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 INNER
 SH
-commit_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"hd_fixture_only.test.sh"* ]]; then
-  ok "heredoc: fixture text inside a body still conscripts the suite"
-else
-  fail "heredoc fixture-only: rc=$rc out='$out'"
-fi
 
 global_case() {
-  local label="$1" want="$2" file="$3" needle="${4:-$3}" r out rc
-  new_repo
-  r="$REPO"
-  mkdir -p "$r/$(dirname "$file")"
-  cat >"$r/$file"
-  [[ -n "${GC_EXTRA:-}" ]] && "$GC_EXTRA" "$r"
-  commit_all "$r"
-  out="$(run_gate "$r")"
-  rc=$?
+  local label="$1" want="$2" file="$3" needle="${4:-$3}" out rc
+  build_and_run "$file"
   if [[ "$want" == pass ]]; then
     if [[ $rc -eq 0 ]]; then ok "global: $label"; else fail "global: $label: rc=$rc out='$out'"; fi
   elif [[ $rc -eq 1 && "$out" == *"GIT GLOBAL CONFIG ISOLATION"*"$needle"* ]]; then
@@ -1280,7 +1012,6 @@ global_case "a global-baseline entry grandfathers its suite" pass g-base.test.sh
 #!/usr/bin/env bash
 git -C "$repo" status
 SH
-GC_EXTRA=''
 new_repo
 r="$REPO"
 cat >"$r/g-base.test.sh" <<'SH'
@@ -1289,7 +1020,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git -C "$repo" status
 SH
 gc_baseline "$r"
-commit_all "$r"
+stage_all "$r"
 out="$(run_gate "$r")"
 rc=$?
 if [[ $rc -eq 1 && "$out" == *"STALE BASELINE"*"fixture-git-global-baseline.txt"*"g-base.test.sh"* ]]; then
@@ -1297,6 +1028,5 @@ if [[ $rc -eq 1 && "$out" == *"STALE BASELINE"*"fixture-git-global-baseline.txt"
 else
   fail "global: stale global baseline: rc=$rc out='$out'"
 fi
-GC_EXTRA=''
 
 test_harness::report
