@@ -106,8 +106,9 @@ session-provided skill. The reference then follows these rules:
   person asked for; `planning` uses `auto`, so each skill picks. With the value `on`, an unattended
   run writes `Withheld suggestion (unattended): /<name>` and never asks.
 - **A native surface run as a step of ours** gets a `## Native step: <name> (<class>)` section:
-  check that the name is the native one, pass an explicit scope, compare what changed, report a
-  skip with its reason, and never run one that writes under `--unattended`.
+  check that the name is the native one, pass an explicit scope, compare what changed, and report a
+  skip with its reason. One that writes may be a step only where our skill's own job is to write the
+  same thing, and never runs under `--unattended`.
 
 ### Keep or retire an overlapping component
 
