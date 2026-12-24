@@ -812,7 +812,7 @@ for repo in "${repo_list[@]}"; do
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}"
           local res_file="$rm_res_dir/r.$idx"
           local rec_slug="" guard_reason="" pre_fp=""
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
             rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi
@@ -856,7 +856,7 @@ for repo in "${repo_list[@]}"; do
             rm_result keep lock-went-live kept
             return 0
           fi
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
             rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi

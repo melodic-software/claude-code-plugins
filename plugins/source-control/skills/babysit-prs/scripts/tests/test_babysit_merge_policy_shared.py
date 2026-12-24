@@ -43,6 +43,7 @@ from babysit_merge_policy_fixtures import (
     gate,
     merge_pages,
     merged,
+    passed,
     user,
 )
 
@@ -252,7 +253,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
         ]
         self.flight()
         result = self.lane_assess(
-            post_merge=lambda _floor, _who: gate(),
+            post_merge=passed,
             shared=self.shared(gate(), demotion=policy.Demotion(False, None, (12,))),
         )
         self.assertEqual(result.details["postMergeShared"], "unused:new-merge:#7")
@@ -314,7 +315,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
             cleared_at=datetime.fromisoformat("2026-10-12T12:00:00Z"),
         )
         result = self.lane_assess(
-            post_merge=lambda _floor, _who: gate(),
+            post_merge=passed,
             shared=self.shared(gate(), demotion=demoted),
         )
         self.assertEqual(result.details["postMergeShared"], "unused:demotion-changed")
