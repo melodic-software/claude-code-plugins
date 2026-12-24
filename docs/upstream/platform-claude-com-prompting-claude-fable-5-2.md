@@ -16,7 +16,9 @@ The surfaces judged are the Fable doctrine in `plugins/playbooks/skills/fable-5/
 `plugins/playbooks/reference/model-adaptation/`. The owner decided that the doctrine stays and that
 a links-only chapter,
 `plugins/playbooks/reference/model-adaptation/fable-5-2.md`, carries every `take` and `adapt` row
-below. That chapter is not written by this record.
+below. This record did not write that chapter, and
+[#23355](https://github.com/melodic-software/claude-code-plugins/pull/23355) removed it; its own
+rules now stand in the chapters that #23355 names.
 
 ## Sources
 

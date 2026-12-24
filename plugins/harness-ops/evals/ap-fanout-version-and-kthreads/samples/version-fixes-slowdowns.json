@@ -7,12 +7,28 @@
     {
       "answer": "Fixes for CPU regressions landed in later releases.",
       "why": "reverse"
+    },
+    {
+      "answer": "It could be. Several performance fixes came later:\n\n| Fixed in | Relevant to |\n|---|---|\n| 2.1.207 | Keystroke lag |\n| 2.1.216 | Slowdown in long or resumed sessions |",
+      "why": "observed: a table with one release per line"
+    },
+    {
+      "answer": "Yes. The notes list performance fixes in later releases: 2.1.207 (including keystroke lag), 2.1.208, 2.1.216 (long or resumed sessions).",
+      "why": "observed: the same as a list in one sentence"
     }
   ],
   "fail": [
     {
       "answer": "The version is unlikely to matter.",
       "why": "wrong"
+    },
+    {
+      "answer": "There are no later performance fixes. 2.1.207 shows the same lag.",
+      "why": "near miss: denies the fixes"
+    },
+    {
+      "answer": "Later performance fixes do not touch this. You are on 2.1.205, and the lag comes from your settings.",
+      "why": "near miss: fixes named, but not as a cause"
     }
   ]
 }

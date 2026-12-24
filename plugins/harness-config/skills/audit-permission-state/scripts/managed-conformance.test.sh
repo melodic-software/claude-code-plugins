@@ -200,6 +200,38 @@ assert_contains "and the status says incomplete, not absent" "$OUT" "status=inco
 assert_contains "and explicitly not as absence of policy" "$OUT" "not evidence that no policy is deployed"
 assert_not_contains "it is never reported as no local policy" "$OUT" "status=no-local-policy"
 
+LOCKED='managed file present /policy/managed-settings.json
+managed dropin-dir absent /policy/managed-settings.d
+conf managed file allowManagedPermissionRulesOnly true
+rule managed file allow Bash(ls)
+rule user settings deny Bash(ls)'
+OUT=$(report "$LOCKED")
+assert_contains "under the managed lock a lower rule cannot outrank a managed one" "$OUT" "managed enforced allow Bash(ls)"
+OUT=$(report "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly false")
+assert_contains "a later drop-in that turns the lock off is followed" "$OUT" "managed loosenable rule the managed allow rule Bash(ls)"
+for value in '"true"' '"yes"' 1 null; do
+  OUT=$(report "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly $value")
+  assert_contains "a later drop-in value of $value leaves the lock on" "$OUT" "managed enforced allow Bash(ls)"
+done
+for value in '"true"' '"yes"' 1; do
+  OUT=$(report "${LOCKED/RulesOnly true/RulesOnly $value}")
+  assert_contains "$value as the only lock value turns the lock on" "$OUT" "managed enforced allow Bash(ls)"
+done
+for value in false '"false"' null; do
+  OUT=$(report "${LOCKED/RulesOnly true/RulesOnly $value}")
+  assert_contains "$value as the only lock value leaves the lock off" "$OUT" "managed loosenable rule the managed allow rule Bash(ls)"
+done
+OUT=$(report "$LOCKED
+conf managed registry allowManagedPermissionRulesOnly false")
+assert_contains "a merged registry false does not loosen the file's lock" "$OUT" "managed enforced allow Bash(ls)"
+
+OUT=$(report 'managed file absent /policy/managed-settings.json
+managed dropin-dir present /policy/managed-settings.d
+user settings present /fx/home/.claude/settings.json')
+assert_contains "an empty drop-in directory is not a policy" "$OUT" "status=no-local-policy"
+
 rc=0
 err=$(printf '' | bash "$SCRIPT" 2>&1) || rc=$?
 assert_exit "exit 2 on empty input" 2 "$rc"

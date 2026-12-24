@@ -54,12 +54,6 @@ run() {
       bash "$SUT" "$@")
 }
 
-run_require_evals() {
-  (cd "$TMP" &&
-    CHECK_SKILL_SKILLS_ROOT="$SKILLS" CHECK_SKILL_SKIP_MARKDOWNLINT=1 \
-      bash "$SUT" --require-evals "$@")
-}
-
 run_roots() {
   (cd "${ROOTS_CWD:-$TMP}" &&
     CHECK_SKILL_SKILLS_ROOT="$SKILLS" CHECK_SKILL_SKIP_MARKDOWNLINT=1 \
@@ -158,7 +152,7 @@ else
   fail "compatibility over 500 characters should fail (rc=$rc): $out"
 fi
 
-run does-not-exist >/dev/null 2>&1
+out="$(run does-not-exist 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]]; then
   pass "missing skill exits 1"
@@ -166,7 +160,6 @@ else
   fail "missing skill should exit 1 (rc=$rc)"
 fi
 
-out="$(run does-not-exist 2>&1)"
 if grep -q 'CHECK_SKILL_SKILLS_ROOT' <<<"$out"; then
   pass "missing bare-name skill hints at CHECK_SKILL_SKILLS_ROOT"
 else
@@ -2724,7 +2717,7 @@ Not action-router-shaped.
 
 None known.
 '
-out="$(run_require_evals no-evals 2>&1)"
+out="$(run --require-evals no-evals 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q 'skill ships no evals/evals.json' <<<"$out"; then
   pass "--require-evals fails when evals/evals.json is absent"
@@ -4859,10 +4852,16 @@ else
   fail "past its deadline check 7 should start nothing and exit 3 (rc=$rc): $out"
 fi
 
-make_script_tests deadline-mid 'sleep 6; exit 0'
-printf -v now '%(%s)T' -1
+mkdir -p "$TMP/clock"
+printf '#!/usr/bin/env bash\n[[ "$*" == +%%s ]] && exec cat %q\nexec %q "$@"\n' \
+  "$TMP/clock/now" "$(command -v date)" >"$TMP/clock/date"
+chmod +x "$TMP/clock/date"
+printf -v pass_deadline 'echo 1005 >%q' "$TMP/clock/now"
+
+make_script_tests deadline-mid "$pass_deadline; exit 0"
+echo 1000 >"$TMP/clock/now"
 rc=0
-out="$(PLUGIN_TEST_DEADLINE=$((now + 5)) run deadline-mid 2>&1)" || rc=$?
+out="$(PATH="$TMP/clock:$PATH" PLUGIN_TEST_DEADLINE=1005 run deadline-mid 2>&1)" || rc=$?
 if [[ $rc -eq 3 && -f "$TMP/deadline-mid.a.ran" && ! -e "$TMP/deadline-mid.b.ran" ]] &&
   grep -qxF "$(b_skip_line deadline-mid)" <<<"$out" && grep -q 'script test passed: scripts/a.test.sh' <<<"$out"; then
   pass "check 7 stops launching when the deadline passes between two script tests"
@@ -4870,10 +4869,10 @@ else
   fail "check 7 should stop launching at the deadline (rc=$rc): $out"
 fi
 
-make_script_tests deadline-fail 'sleep 6; exit 1'
-printf -v now '%(%s)T' -1
+make_script_tests deadline-fail "$pass_deadline; exit 1"
+echo 1000 >"$TMP/clock/now"
 rc=0
-out="$(PLUGIN_TEST_DEADLINE=$((now + 5)) run deadline-fail 2>&1)" || rc=$?
+out="$(PATH="$TMP/clock:$PATH" PLUGIN_TEST_DEADLINE=1005 run deadline-fail 2>&1)" || rc=$?
 if [[ $rc -eq 1 ]] && grep -q 'script test failed: scripts/a.test.sh' <<<"$out" &&
   grep -qxF "$(b_skip_line deadline-fail)" <<<"$out" && grep -q 'CHECK-SKILL deadline-fail: FAIL' <<<"$out"; then
   pass "a script test that failed fails a run that left another"

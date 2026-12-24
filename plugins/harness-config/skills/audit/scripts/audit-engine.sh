@@ -217,12 +217,12 @@ while [[ $# -gt 0 ]]; do
       }
       shift 2
       ;;
-    --docs-dir)
-      DOCS_DIR="${2:-}"
-      shift 2
-      ;;
-    --debug-log)
-      DEBUG_LOG_ARG="${2:-}"
+    --docs-dir | --debug-log)
+      [[ $# -ge 2 ]] || {
+        echo "ERROR: $1 needs a path" >&2
+        exit 2
+      }
+      if [[ "$1" == --docs-dir ]]; then DOCS_DIR="$2"; else DEBUG_LOG_ARG="$2"; fi
       shift 2
       ;;
     --user-suppressions)
@@ -1162,7 +1162,7 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
     row D coverage-manifest finding warning "plugin:$pkey" "invalid-json:hooks/coverage.json" "coverage manifest is not valid JSON; no narrowing taken from it" hooks/coverage.json
     continue
   fi
-  entries="$(jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:(.matcher // ""),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
+  entries="$(jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:((.matcher // "*") | if . == "" then "*" else . end),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
   [[ -n "$entries" ]] || continue
   while IFS= read -r entry; do
     [[ -n "$entry" ]] || continue

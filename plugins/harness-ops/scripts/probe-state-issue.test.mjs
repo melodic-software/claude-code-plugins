@@ -44,8 +44,9 @@ test("the team file beats the option, and the personal file beats the team file"
   const team = repo({ team: "probe_state_issue: acme/team#1\n" });
   assert.deepEqual(run(team, "--user-value", "acme/widgets#7"), { probe_state_issue: "acme/team#1", layer: "team", errors: [] });
   const personal = repo({ team: "probe_state_issue: acme/team#1\n", personal: "probe_state_issue: me/mine#2\n" });
-  assert.equal(run(personal).probe_state_issue, "me/mine#2");
-  assert.equal(run(personal).layer, "local");
+  const out = run(personal);
+  assert.equal(out.probe_state_issue, "me/mine#2");
+  assert.equal(out.layer, "local");
 });
 
 test("a value with a quote or any other off-shape character prints as null from every layer", () => {

@@ -25,10 +25,7 @@ BeforeAll {
 Describe 'Assert-ApprovalState' -Tag 'lib' {
     Context 'valid states' {
         It 'accepts a minimal valid state (empty remediations map)' {
-            $state = [pscustomobject]@{
-                schema_version = '1.0'
-                remediations   = [pscustomobject]@{}
-            }
+            $state = New-ValidState -Overrides @{ remediations = [pscustomobject]@{} }
             Assert-ApprovalState $state | Should -BeTrue
         }
 
@@ -86,33 +83,16 @@ Describe 'Assert-ApprovalState' -Tag 'lib' {
         }
 
         It 'rejects unsupported schema_version' {
-            $state = [pscustomobject]@{
-                schema_version = '2.0'
-                remediations   = [pscustomobject]@{}
-            }
+            $state = New-ValidState -Overrides @{ schema_version = '2.0'; remediations = [pscustomobject]@{} }
             { Assert-ApprovalState $state } | Should -Throw -ExpectedMessage "*schema_version '2.0' is not supported*"
         }
 
-        It 'rejects an entry missing approved' {
-            $state = [pscustomobject]@{
-                schema_version = '1.0'
-                remediations   = [pscustomobject]@{
-                    'clear-temp-files' = [pscustomobject]@{ notes = 'forgot approved' }
-                }
-            }
-            { Assert-ApprovalState $state } |
-                Should -Throw -ExpectedMessage "*missing required field 'approved'*"
-        }
-
-        It 'rejects an entry with non-boolean approved' {
-            $state = [pscustomobject]@{
-                schema_version = '1.0'
-                remediations   = [pscustomobject]@{
-                    'clear-temp-files' = [pscustomobject]@{ approved = 'yes please' }
-                }
-            }
-            { Assert-ApprovalState $state } |
-                Should -Throw -ExpectedMessage '*approved must be a boolean*'
+        It 'rejects an entry <Case>' -ForEach @(
+            @{ Case = 'missing approved'; Entry = [pscustomobject]@{ notes = 'forgot approved' }; Message = "*missing required field 'approved'*" }
+            @{ Case = 'with non-boolean approved'; Entry = [pscustomobject]@{ approved = 'yes please' }; Message = '*approved must be a boolean*' }
+        ) {
+            $state = New-ValidState -Overrides @{ remediations = [pscustomobject]@{ 'clear-temp-files' = $Entry } }
+            { Assert-ApprovalState $state } | Should -Throw -ExpectedMessage $Message
         }
 
         It 'rejects a migration block with non-boolean migrated_from_todo_md' {

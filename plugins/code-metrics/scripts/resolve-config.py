@@ -67,14 +67,11 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-
-MIN_PYTHON = (3, 9)
 
 
 class ConfigTypeError(ValueError):
@@ -97,6 +94,7 @@ def _module(name: str) -> Any:
 
 yaml_subset = _module("yaml_subset")
 pathglob = _module("pathglob")
+python_floor = _module("python_floor")
 
 CONTROL = re.compile(r"[\n\r\t]")
 LANGUAGE_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -190,10 +188,11 @@ def _invalid(
     return None
 
 
-def _drop(node: dict[str, Any], parts: list[str]) -> None:
-    for part in parts[:-1]:
-        node = node[part]
-    del node[parts[-1]]
+def _drop(node: dict[str, Any], key: str) -> None:
+    node.pop(key, None)
+    for name, child in node.items():
+        if isinstance(child, dict) and key.startswith(f"{name}."):
+            _drop(child, key[len(name) + 1 :])
 
 
 def _reset(
@@ -243,10 +242,10 @@ def _walk(node: Any, prefix: str, out: dict[str, Any]) -> None:
 
 
 def repo_root() -> str:
-    git_exe = shutil.which("git")
+    git_exe = python_floor.find_git()
     if git_exe:
         try:
-            out = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+            out = subprocess.run(  # noqa: S603  # trusted git executable resolved by find_git
                 [git_exe, "rev-parse", "--show-toplevel"],
                 capture_output=True,
                 text=True,
@@ -342,9 +341,8 @@ def _sanitize_override(
             f"{path}: {key} = {value!r}: {reason}; this layer's value is "
             "dropped and the key resolves from a higher layer or the bundled default"
         )
-        parts = key.split(".")
-        _drop(cleaned, parts)
-        dropped.append(parts)
+        _drop(cleaned, key)
+        dropped.append(key.split("."))
     return cleaned, dropped
 
 
@@ -672,10 +670,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"resolve-config.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    python_floor.require_python("resolve-config.py")
     sys.exit(main(sys.argv[1:]))

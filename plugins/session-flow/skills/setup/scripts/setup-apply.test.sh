@@ -48,6 +48,13 @@ seed() {
   mkdir -p "$1/docs/conventions"
   printf '%b' "$2" >"$1/$REL"
 }
+refuses_pair() {
+  local pair="$1" repo
+  repo="$(new_repo)" || exit 2
+  run "$repo" "$pair"
+  assert_true "$pair exits 1" code_is 1
+  assert_true "$pair writes nothing" [ ! -e "$repo/docs" ]
+}
 
 repo="$(new_repo)" || exit 2
 f="$repo/$REL"
@@ -87,14 +94,15 @@ assert_true 'a key outside the schema writes nothing' [ ! -e "$repo/docs" ]
 for doc in 'worker_continuation:\n' \
   'worker_continuation: null\n' \
   'worker_continuation: ~\n'; do
+  label="$(printf '%b' "$doc" | tr '\n' ' ')"
   repo="$(new_repo)" || exit 2
   seed "$repo" "$doc"
   run "$repo" --check
-  assert_true "--check flags $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
-  assert_true "--check names the bad value for $(printf '%b' "$doc" | tr '\n' ' ')" out_has 'worker_continuation'
+  assert_true "--check flags $label" code_is 1
+  assert_true "--check names the bad value for $label" out_has 'worker_continuation'
   run "$repo" --yes worker_continuation=respawn
-  assert_true "apply replaces $(printf '%b' "$doc" | tr '\n' ' ')" code_is 0
-  assert_true "the replaced file holds one valid line for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(settings "$repo/$REL")" = 'worker_continuation: respawn' ]
+  assert_true "apply replaces $label" code_is 0
+  assert_true "the replaced file holds one valid line for $label" [ "$(settings "$repo/$REL")" = 'worker_continuation: respawn' ]
 done
 
 for doc in 'worker_continuation: resume\nworker_continuation: respawn\n' \
@@ -108,14 +116,15 @@ for doc in 'worker_continuation: resume\nworker_continuation: respawn\n' \
   "worker_continuation: ''\n" \
   'stray: a\nstray: b\n' \
   'stray:\n  a: b\n'; do
+  label="$(printf '%b' "$doc" | tr '\n' ' ')"
   repo="$(new_repo)" || exit 2
   seed "$repo" "$doc"
   before="$(cat "$repo/$REL")"
   run "$repo" --check
-  assert_true "--check flags $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
+  assert_true "--check flags $label" code_is 1
   run "$repo" --yes worker_continuation=respawn
-  assert_true "apply refuses $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
-  assert_true "the file is unchanged for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(cat "$repo/$REL")" = "$before" ]
+  assert_true "apply refuses $label" code_is 1
+  assert_true "the file is unchanged for $label" [ "$(cat "$repo/$REL")" = "$before" ]
 done
 repo="$(new_repo)" || exit 2
 seed "$repo" 'worker_continuation: resume\nworker_continuation: respawn\n'
@@ -237,28 +246,27 @@ assert_true 'wip_commit reads back as true' [ "$(bash "$READER" "$repo/$REL" wip
 run "$repo" --check
 assert_true '--check prints wip_commit' out_has 'wip_commit: true'
 for pair in wip_commit=yes wip_commit=True wip_commit=1 wip_commit=on wip_commit=; do
-  repo="$(new_repo)" || exit 2
-  run "$repo" "$pair"
-  assert_true "$pair exits 1" code_is 1
-  assert_true "$pair writes nothing" [ ! -e "$repo/docs" ]
+  refuses_pair "$pair"
 done
 for doc in 'wip_commit: "true"\n' "wip_commit: 'false'\n" 'wip_commit: yes\n' 'wip_commit: TRUE\n' 'wip_commit:\n'; do
+  label="$(printf '%b' "$doc" | tr '\n' ' ')"
   repo="$(new_repo)" || exit 2
   seed "$repo" "$doc"
   run "$repo" --check
-  assert_true "--check flags $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
-  assert_true "--check names wip_commit for $(printf '%b' "$doc" | tr '\n' ' ')" out_has 'wip_commit'
+  assert_true "--check flags $label" code_is 1
+  assert_true "--check names wip_commit for $label" out_has 'wip_commit'
   run "$repo" --yes wip_commit=false
-  assert_true "apply replaces $(printf '%b' "$doc" | tr '\n' ' ')" code_is 0
-  assert_true "the replaced file holds wip_commit: false for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(settings "$repo/$REL")" = 'wip_commit: false' ]
+  assert_true "apply replaces $label" code_is 0
+  assert_true "the replaced file holds wip_commit: false for $label" [ "$(settings "$repo/$REL")" = 'wip_commit: false' ]
 done
 for doc in 'wip_commit: [true]\n' 'wip_commit: ""\n' 'wip_commit:\n  on: true\n'; do
+  label="$(printf '%b' "$doc" | tr '\n' ' ')"
   repo="$(new_repo)" || exit 2
   seed "$repo" "$doc"
   before="$(cat "$repo/$REL")"
   run "$repo" --yes wip_commit=true
-  assert_true "apply refuses $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
-  assert_true "the file is unchanged for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(cat "$repo/$REL")" = "$before" ]
+  assert_true "apply refuses $label" code_is 1
+  assert_true "the file is unchanged for $label" [ "$(cat "$repo/$REL")" = "$before" ]
 done
 
 for v in worktree repo all; do
@@ -268,10 +276,7 @@ for v in worktree repo all; do
   assert_true "transcript_scope reads back as $v" [ "$(bash "$READER" "$repo/$REL" transcript_scope)" = "$v" ]
 done
 for pair in transcript_scope=everywhere transcript_scope=Repo transcript_scope=; do
-  repo="$(new_repo)" || exit 2
-  run "$repo" "$pair"
-  assert_true "$pair exits 1" code_is 1
-  assert_true "$pair writes nothing" [ ! -e "$repo/docs" ]
+  refuses_pair "$pair"
 done
 repo="$(new_repo)" || exit 2
 seed "$repo" 'transcript_scope: global\n'
@@ -286,10 +291,7 @@ assert_true 'retro_lenses reads back as 3' [ "$(bash "$READER" "$repo/$REL" retr
 run "$repo" --check
 assert_true '--check accepts retro_lenses: 3' code_is 0
 for pair in retro_lenses=2 retro_lenses=0 retro_lenses=; do
-  repo="$(new_repo)" || exit 2
-  run "$repo" "$pair"
-  assert_true "$pair exits 1" code_is 1
-  assert_true "$pair writes nothing" [ ! -e "$repo/docs" ]
+  refuses_pair "$pair"
 done
 repo="$(new_repo)" || exit 2
 seed "$repo" 'retro_lenses: 2\n'
@@ -304,10 +306,7 @@ for value in local automation; do
   assert_true "implementation_route reads back as $value" [ "$(bash "$READER" "$repo/$REL" implementation_route)" = "$value" ]
 done
 for pair in implementation_route=factory implementation_route=remote implementation_route=Automation implementation_route=; do
-  repo="$(new_repo)" || exit 2
-  run "$repo" "$pair"
-  assert_true "$pair exits 1" code_is 1
-  assert_true "$pair writes nothing" [ ! -e "$repo/docs" ]
+  refuses_pair "$pair"
 done
 for bad in cloud factory; do
   repo="$(new_repo)" || exit 2
@@ -318,17 +317,19 @@ for bad in cloud factory; do
 done
 
 for doc in 'extra_concern_dirs:\n  - team-scratch\n  - custom_cache\n' 'extra_concern_dirs: [bench, artifacts]\n'; do
+  label="$(printf '%b' "$doc" | tr '\n' ' ')"
   repo="$(new_repo)" || exit 2
   seed "$repo" "$doc"
   run "$repo" --check
-  assert_true "--check accepts $(printf '%b' "$doc" | tr '\n' ' ')" code_is 0
+  assert_true "--check accepts $label" code_is 0
 done
 for doc in 'extra_concern_dirs:\n  - a/b\n' 'extra_concern_dirs:\n  - handoffs\n' 'extra_concern_dirs:\n  - .git\n' 'extra_concern_dirs: team-scratch\n'; do
+  label="$(printf '%b' "$doc" | tr '\n' ' ')"
   repo="$(new_repo)" || exit 2
   seed "$repo" "$doc"
   run "$repo" --check
-  assert_true "--check flags $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
-  assert_true "--check names extra_concern_dirs for $(printf '%b' "$doc" | tr '\n' ' ')" out_has 'extra_concern_dirs'
+  assert_true "--check flags $label" code_is 1
+  assert_true "--check names extra_concern_dirs for $label" out_has 'extra_concern_dirs'
 done
 
 for pair in 'recall_doc_paths=*.md|recall_doc_paths: "*.md"' \
@@ -347,13 +348,14 @@ for doc in 'recall_doc_paths: "../x"\n' \
   "recall_doc_paths: \"a'b\"\n" \
   'recall_doc_paths: "*.md,"\n' \
   'recall_report_kinds: "Bug,"\n'; do
+  label="$(printf '%b' "$doc" | tr '\n' ' ')"
   key="${doc%%:*}"
   repo="$(new_repo)" || exit 2
   seed "$repo" "$doc"
   run "$repo" --check
-  assert_true "--check flags $(printf '%b' "$doc" | tr '\n' ' ')" code_is 1
-  assert_true "--check names $key as not matching for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(grep -c "^WARN .*: $key=.* is not a string of matching " <<<"$OUT")" -eq 1 ]
-  assert_true "--check gives no PASS line for $(printf '%b' "$doc" | tr '\n' ' ')" [ "$(grep -c "^PASS $key" <<<"$OUT")" -eq 0 ]
+  assert_true "--check flags $label" code_is 1
+  assert_true "--check names $key as not matching for $label" [ "$(grep -c "^WARN .*: $key=.* is not a string of matching " <<<"$OUT")" -eq 1 ]
+  assert_true "--check gives no PASS line for $label" [ "$(grep -c "^PASS $key" <<<"$OUT")" -eq 0 ]
 done
 
 repo="$(new_repo)" || exit 2

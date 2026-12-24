@@ -48,21 +48,31 @@ assert_isolated() {
   fi
 }
 
+init_with_email() {
+  git_test_config "$1" init -q
+  git_test_config "$1" config user.email leaked@example.invalid
+}
+
+in_leaked_env() {
+  local commands="$1" fixture="$2"
+  shift 2
+  (
+    outside="$(mktemp -d "$TMP/x.XXXX")" || exit 2
+    cd "$outside" || exit 2
+    export "${@?}"
+    # shellcheck source=test-git-helpers.sh
+    . "$HELPER"
+    "$commands" "$fixture"
+  ) >/dev/null 2>&1
+}
+
 scenario_a() {
   local caller fixture before
   caller="$(new_caller)" || exit 2
   fixture="$(mktemp -d "$TMP/x.XXXX")/fx" || exit 2
   mkdir -p "$fixture"
   before="$(caller_email "$caller")"
-  (
-    outside="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-    cd "$outside" || exit 2
-    export GIT_DIR="$caller/.git"
-    export GIT_WORK_TREE="$caller"
-    # shellcheck source=test-git-helpers.sh
-    . "$HELPER"
-    git_init_test_repo "$fixture"
-  ) >/dev/null 2>&1
+  in_leaked_env git_init_test_repo "$fixture" GIT_DIR="$caller/.git" GIT_WORK_TREE="$caller"
   assert_isolated "A absolute GIT_DIR" "$caller" "$fixture" "$before"
 }
 
@@ -80,15 +90,7 @@ scenario_b() {
   fixture="$(mktemp -d "$TMP/x.XXXX")/fx" || exit 2
   mkdir -p "$fixture"
   before="$(caller_email "$caller")"
-  (
-    outside="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-    cd "$outside" || exit 2
-    export GIT_DIR="$lgd"
-    export GIT_WORK_TREE="$wt"
-    # shellcheck source=test-git-helpers.sh
-    . "$HELPER"
-    git_init_test_repo "$fixture"
-  ) >/dev/null 2>&1
+  in_leaked_env git_init_test_repo "$fixture" GIT_DIR="$lgd" GIT_WORK_TREE="$wt"
   assert_isolated "B linked worktree" "$caller" "$fixture" "$before"
   git -C "$caller" worktree remove --force "$wt" >/dev/null 2>&1 || true
 }
@@ -99,16 +101,7 @@ scenario_c() {
   fixture="$caller/nested/fx"
   mkdir -p "$fixture"
   before="$(caller_email "$caller")"
-  (
-    outside="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-    cd "$outside" || exit 2
-    export GIT_DIR="$caller/.git"
-    export GIT_WORK_TREE="$caller"
-    # shellcheck source=test-git-helpers.sh
-    . "$HELPER"
-    git_test_config "$fixture" init -q
-    git_test_config "$fixture" config user.email nested@example.invalid
-  ) >/dev/null 2>&1
+  in_leaked_env init_with_email "$fixture" GIT_DIR="$caller/.git" GIT_WORK_TREE="$caller"
   assert_isolated "C nested non-repo dir" "$caller" "$fixture" "$before"
 }
 
@@ -118,15 +111,7 @@ scenario_d() {
   fixture="$(mktemp -d "$TMP/x.XXXX")/fx" || exit 2
   mkdir -p "$fixture"
   before="$(caller_email "$caller")"
-  (
-    outside="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-    cd "$outside" || exit 2
-    export GIT_CONFIG="$caller/.git/config"
-    # shellcheck source=test-git-helpers.sh
-    . "$HELPER"
-    git_test_config "$fixture" init -q
-    git_test_config "$fixture" config user.email gitconfig@example.invalid
-  ) >/dev/null 2>&1
+  in_leaked_env init_with_email "$fixture" GIT_CONFIG="$caller/.git/config"
   assert_isolated "D exported GIT_CONFIG" "$caller" "$fixture" "$before"
 }
 

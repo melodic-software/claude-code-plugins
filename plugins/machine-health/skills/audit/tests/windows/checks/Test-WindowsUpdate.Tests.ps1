@@ -22,16 +22,20 @@ Pins the fixes landing in Phase 5f:
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WindowsUpdate' -AsObject 'Invoke-WindowsUpdateAsObject'
-}
 
-Describe 'Test-WindowsUpdate -- baseline' -Tag 'check' {
-    BeforeAll {
+    function Set-QuietUpdateHost {
         Mock Get-HotFix { @() }
         Mock Test-Path { $false }
         Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
             [pscustomobject]@{ PendingFileRenameOperations = @() }
         }
         Mock Get-Module { $null }
+    }
+}
+
+Describe 'Test-WindowsUpdate -- baseline' -Tag 'check' {
+    BeforeAll {
+        Set-QuietUpdateHost
     }
 
     It 'emits a schema-valid CheckResult' {
@@ -48,22 +52,17 @@ Describe 'Test-WindowsUpdate -- baseline' -Tag 'check' {
 }
 
 Describe 'Test-WindowsUpdate -- PFRO value-array regression' -Tag 'check' {
-    It 'does NOT flag reboot pending when PendingFileRenameOperations exists but value is empty' {
-        Mock Get-HotFix { @() }
-        Mock Test-Path { $false }
-        Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
-            [pscustomobject]@{ PendingFileRenameOperations = @() }
-        }
-        Mock Get-Module { $null }
+    BeforeEach {
+        Set-QuietUpdateHost
+    }
 
+    It 'does NOT flag reboot pending when PendingFileRenameOperations exists but value is empty' {
         $result = Invoke-WindowsUpdateAsObject
         $result.detail.reboot_pending | Should -BeFalse
         $result.detail.reboot_sources.pfro | Should -BeFalse
     }
 
     It 'flags reboot pending when PendingFileRenameOperations has non-empty entries' {
-        Mock Get-HotFix { @() }
-        Mock Test-Path { $false }
         Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
             [pscustomobject]@{
                 PendingFileRenameOperations = @(
@@ -72,7 +71,6 @@ Describe 'Test-WindowsUpdate -- PFRO value-array regression' -Tag 'check' {
                 )
             }
         }
-        Mock Get-Module { $null }
 
         $result = Invoke-WindowsUpdateAsObject
         $result.detail.reboot_pending | Should -BeTrue
@@ -81,13 +79,10 @@ Describe 'Test-WindowsUpdate -- PFRO value-array regression' -Tag 'check' {
     }
 
     It 'treats missing PendingFileRenameOperations property as no pending ops' {
-        Mock Get-HotFix { @() }
-        Mock Test-Path { $false }
         Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
             throw [System.Management.Automation.PSArgumentException]::new(
                 "Property 'PendingFileRenameOperations' does not exist")
         }
-        Mock Get-Module { $null }
 
         $result = Invoke-WindowsUpdateAsObject
         $result.detail.reboot_sources.pfro | Should -BeFalse
@@ -95,16 +90,14 @@ Describe 'Test-WindowsUpdate -- PFRO value-array regression' -Tag 'check' {
 }
 
 Describe 'Test-WindowsUpdate -- CBS and WU reboot signals' -Tag 'check' {
+    BeforeEach {
+        Set-QuietUpdateHost
+    }
+
     It 'flags INFO when CBS RebootPending is set' {
-        Mock Get-HotFix { @() }
         Mock Test-Path -ParameterFilter {
             $Path -like '*Component Based Servicing\RebootPending'
         } -MockWith { $true }
-        Mock Test-Path -MockWith { $false }
-        Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
-            [pscustomobject]@{ PendingFileRenameOperations = @() }
-        }
-        Mock Get-Module { $null }
 
         $result = Invoke-WindowsUpdateAsObject
         $result.severity | Should -Be 'INFO'
@@ -112,15 +105,9 @@ Describe 'Test-WindowsUpdate -- CBS and WU reboot signals' -Tag 'check' {
     }
 
     It 'flags INFO when WindowsUpdate RebootRequired is set' {
-        Mock Get-HotFix { @() }
         Mock Test-Path -ParameterFilter {
             $Path -like '*WindowsUpdate\Auto Update\RebootRequired'
         } -MockWith { $true }
-        Mock Test-Path -MockWith { $false }
-        Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
-            [pscustomobject]@{ PendingFileRenameOperations = @() }
-        }
-        Mock Get-Module { $null }
 
         $result = Invoke-WindowsUpdateAsObject
         $result.severity | Should -Be 'INFO'
@@ -133,12 +120,11 @@ Describe 'Test-WindowsUpdate -- degraded enumeration' -Tag 'check' {
         function Get-WUList { }
     }
 
+    BeforeEach {
+        Set-QuietUpdateHost
+    }
+
     It 'reports INFO (degraded), not OK, when PSWindowsUpdate is present but Get-WUList fails' {
-        Mock Get-HotFix { @() }
-        Mock Test-Path { $false }
-        Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
-            [pscustomobject]@{ PendingFileRenameOperations = @() }
-        }
         Mock Get-Module { [pscustomobject]@{ Name = 'PSWindowsUpdate'; Version = [version]'2.2.0' } }
         Mock Get-WUList { throw 'WUApiLib COM error 0x80240438' }
 
@@ -151,13 +137,6 @@ Describe 'Test-WindowsUpdate -- degraded enumeration' -Tag 'check' {
     }
 
     It 'stays OK when the module is absent (reboot-signals-only fallback, not degraded)' {
-        Mock Get-HotFix { @() }
-        Mock Test-Path { $false }
-        Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
-            [pscustomobject]@{ PendingFileRenameOperations = @() }
-        }
-        Mock Get-Module { $null }
-
         $result = Invoke-WindowsUpdateAsObject
         $result.severity | Should -Be 'OK'
         $result.detail.update_enum_degraded | Should -BeFalse
@@ -165,13 +144,12 @@ Describe 'Test-WindowsUpdate -- degraded enumeration' -Tag 'check' {
 }
 
 Describe 'Test-WindowsUpdate -- failure modes' -Tag 'check' {
+    BeforeEach {
+        Set-QuietUpdateHost
+    }
+
     It 'degrades gracefully when Get-HotFix fails' {
         Mock Get-HotFix { throw 'SCM access denied' }
-        Mock Test-Path { $false }
-        Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
-            [pscustomobject]@{ PendingFileRenameOperations = @() }
-        }
-        Mock Get-Module { $null }
 
         $result = Invoke-WindowsUpdateAsObject
         { Assert-CheckResult $result } | Should -Not -Throw

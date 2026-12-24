@@ -375,10 +375,15 @@ for tool in bash jq python3 python uv; do
   src="$(command -v "$tool" 2>/dev/null || true)"
   [[ -n "$src" ]] && ln -s "$src" "$hidden/bin/$tool"
 done
+declare -A linked=()
+sources=()
 for src in /usr/bin/* /bin/*; do
   name="${src##*/}"
-  [[ "$name" == node* || -e "$hidden/sys/$name" ]] || ln -s "$src" "$hidden/sys/$name"
+  [[ "$name" == node* || -n "${linked["$name"]:-}" ]] && continue
+  linked["$name"]=1
+  sources+=("$src")
 done
+ln -s "${sources[@]}" "$hidden/sys/"
 rc=0
 out="$(cd "$f" && PATH="$hidden/bin:$hidden/sys" EXEC_FORM_WINDOWS_PROBE_FORCE=1 EXEC_FORM_WINDOWS_PROBE_REQUIRE_SPAWN=1 bash scripts/check-exec-form-windows-probe.sh 2>&1)" || rc=$?
 if [[ "$rc" -eq 1 ]] && grep -q 'SPAWN-PROBE:' <<<"$out" && grep -q 'cannot clear a fleet sweep' <<<"$out"; then

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { main, usesOf } from "./check-declared-prerequisites.mjs";
 import { tempDir } from "../lib/test-tmp.mjs";
 
@@ -63,7 +63,6 @@ describe("usesOf ignores a mention", () => {
 });
 
 const work = tempDir("declared-prereq-");
-after(() => rmSync(work, { recursive: true, force: true }));
 let n = 0;
 
 const jqEntry = {

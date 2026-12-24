@@ -844,10 +844,8 @@ class AdoptOwnerMixin(LaneEligibilityBaseMixin):
         self, committed: str = IDLE, timeline: Any = (), pushed: str = IDLE
     ) -> GhFake:
         gh = self.fake_lane(author=user(OWNER_LOGIN))
-        gh.rest[self.COMMIT] = {
-            "sha": HEAD,
-            "commit": {"committer": {"date": committed}},
-        }
+        commit = {"committer": {"date": committed}}
+        gh.rest[self.COMMIT] = {"sha": HEAD, "commit": commit}
         self.idle_activity(gh, timeline, pushed)
         return gh
 

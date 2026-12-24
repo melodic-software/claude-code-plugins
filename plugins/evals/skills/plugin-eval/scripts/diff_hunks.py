@@ -36,7 +36,6 @@ class CutHunkOptions(NamedTuple):
     skip_old_lines_upto: int = 0
     skip_old_ranges: Sequence[tuple[int, int]] = ()
     allow_heading_renames: bool = False
-    pairs: Sequence[tuple[str, str]] = ()
     comment_style: str | None = None
     literal_lines: frozenset[int] | None = None
 
@@ -128,7 +127,6 @@ def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
             or no_run_text._hunk_is_no_run(
                 hunk.old_lines,
                 hunk.new_lines,
-                options.pairs,
                 options.comment_style,
                 hunk.span[0],
             )
@@ -147,10 +145,9 @@ def cut_hunks(
     A hunk that edits an existing line is a cut unless every old word survives, in order, in
     its new lines and no inserted word flips their meaning: a re-wrap or a pure insertion. A hunk
     whose old lines all sit inside one of `options.skip_old_ranges` (inclusive line pairs) is not a
-    cut, nor one that only swaps glossary-decided terms (`options.pairs`), only changes letter
-    case or emphasis outside `options.literal_lines`, or only deletes whole comment lines
-    (`options.comment_style`), nor, with `options.allow_heading_renames`, one that only renames
-    routing headings."""
+    cut, nor one that only changes letter case or emphasis outside `options.literal_lines`, or only
+    deletes whole comment lines (`options.comment_style`), nor, with
+    `options.allow_heading_renames`, one that only renames routing headings."""
     hunks = _parse_hunks(diff_text, options)
     return None if hunks is None else [hunk.span for hunk in hunks if hunk.is_cut()]
 

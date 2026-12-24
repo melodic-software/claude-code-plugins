@@ -42,7 +42,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     dependabot_commit,
     file_payload,
     serve_policy,
-    standards_cleared,
 )
 
 RETIRED_POLICY_COPY = ".github/standards/dependabot-policy/policy.json"
@@ -371,7 +370,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
             ("trusted_actors_source: repository\nstandards_repository: nope\n", STANDARDS_HEAD, valid, False),
         ):  # fmt: skip
             with self.subTest(team=team, head=head, theirs=theirs):
-                standards_cleared(self)
                 gh = self.fake()
                 ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
                 gh.rest[ours] = 500
@@ -391,7 +389,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
         for team in ("trusted_actors_source: repository\n", "", 404):
             with self.subTest(team=team):
                 gh = self.fake()
-                standards_cleared(self)
                 ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
                 gh.rest[ours] = valid
                 gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = (
@@ -408,7 +405,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
                 self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
 
     def test_a_failed_read_of_the_team_yaml_reads_neither_policy(self) -> None:
-        standards_cleared(self)
         gh = self.fake()
         ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
         gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = 502

@@ -14,10 +14,9 @@ SCRIPTS_DIR="$(cd "$SELF_DIR/.." && pwd)"
 
 f=""
 
-new_fixture() {
-  fixture_tree::build "$1" --sut "$SCRIPTS_DIR/check-hook-exec-form-frontmatter.py" --lib --plugins || return 1
-  mkdir -p "${!1}/.github"
-  cp "$SCRIPTS_DIR/../.github/requirements-ci.txt" "${!1}/.github/requirements-ci.txt"
+clear_plugins() {
+  rm -rf "${f:?}/plugins"
+  mkdir "$f/plugins"
 }
 
 put() {
@@ -61,28 +60,27 @@ event() {
 
 W='.hooks.Stop[0].hooks[0]'
 
-new_fixture f
+fixture_tree::build f --sut "$SCRIPTS_DIR/check-hook-exec-form-frontmatter.py" --lib --plugins || exit 2
+mkdir -p "$f/.github"
+cp "$SCRIPTS_DIR/../.github/requirements-ci.txt" "$f/.github/requirements-ci.txt"
 put "$f" plugins/a/hooks/hooks.json "$(event '{"type":"command","command":"node","args":["x.mjs",2]},{"type":"command","command":"bash x.sh"},{"type":"command","command":"bash","args":"x.sh"}')"
 expect "exec with array args, shell form, and exec with string args" "$(rows "$f" 2>&1)" \
   "H|plugins/a/hooks/hooks.json|$W|exec|array|node|node x.mjs 2
 H|plugins/a/hooks/hooks.json|.hooks.Stop[0].hooks[1]|shell|none|bash x.sh|bash x.sh
 H|plugins/a/hooks/hooks.json|.hooks.Stop[0].hooks[2]|exec|other|bash|bash"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 put "$f" plugins/a/hooks/hooks.json "$(event '{"type":"command","command":"node\n","args":["x"]},{"type":"command","command":"/opt/x\r\nbash","args":["a\tb"]}')"
 expect "CR, LF and TAB map to a space, one row per hook" "$(rows "$f" 2>&1)" \
   "H|plugins/a/hooks/hooks.json|$W|exec|array|node |node  x
 H|plugins/a/hooks/hooks.json|.hooks.Stop[0].hooks[1]|exec|array|/opt/x  bash|/opt/x  bash a b"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 put "$f" plugins/a/hooks/hooks.json '{"type":"command","command":"","args":["z"]}'
 expect "an empty path and an empty command do not shift the fields" "$(rows "$f" 2>&1)" \
   "H|plugins/a/hooks/hooks.json||exec|array|| z"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 put "$f" plugins/a/.claude-plugin/plugin.json '{"name":"a","hooks":{"Stop":[{"hooks":[{"type":"command","command":"node","args":[]}]}]}}'
 put "$f" plugins/b/.claude-plugin/plugin.json '{"name":"b","hooks":["./config/h.json",{"Stop":[{"hooks":[{"type":"command","command":"sh","args":[]}]}]},7]}'
 put "$f" plugins/b/config/h.json "$(event '{"type":"command","command":"python3","args":["g.py"]}')"
@@ -94,24 +92,21 @@ expect "sources names each JSON config and the path of its event map" "$(rows "$
   "S|plugins/a/.claude-plugin/plugin.json	[\"hooks\"]
 S|plugins/b/.claude-plugin/plugin.json	[\"hooks\",1]
 S|plugins/b/config/h.json	[\"hooks\"]"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 put "$f" plugins/a/.claude-plugin/plugin.json '{"name":"a","hooks":["./hooks/hooks.json","./hooks/hooks.json"]}'
 put "$f" plugins/a/hooks/hooks.json "$(event '{"type":"command","command":"node","args":[]}')"
 expect "the default file named by its manifest is one source" "$(rows "$f" 2>&1)" \
   "H|plugins/a/hooks/hooks.json|$W|exec|array|node|node"
 expect "and one entry in sources" "$(rows "$f" sources 2>&1)" "S|plugins/a/hooks/hooks.json	[\"hooks\"]"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 put "$f" plugins/a/.claude-plugin/plugin.json '{"name":"a","hooks":"../b/hooks/x.json"}'
 put "$f" plugins/b/hooks/x.json "$(event '{"type":"command","command":"bash","args":[]}')"
 expect "an out-of-tree hooks path is skipped with the guard's notice" "$(rows "$f" 2>&1)" \
   "lib-test: skipping out-of-tree hooks path in plugins/a/.claude-plugin/plugin.json: ../b/hooks/x.json"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 put "$f" plugins/a/hooks/hooks.json '{not json'
 put "$f" plugins/b/hooks/hooks.json "$(event '{"type":"command","command":"node","args":[]}')"
 put "$f" plugins/c/.claude-plugin/plugin.json '{not json'
@@ -122,9 +117,8 @@ X|manifest|plugins/c/.claude-plugin/plugin.json||not parseable as JSON"
 expect "sources skips an unparsable manifest" "$(rows "$f" sources 2>&1)" \
   "S|plugins/a/hooks/hooks.json	[\"hooks\"]
 S|plugins/b/hooks/hooks.json	[\"hooks\"]"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 put "$f" plugins/a/skills/s/SKILL.md '---
 name: s
 hooks:
@@ -148,9 +142,8 @@ expect "frontmatter V, N, S and X records map to the same callbacks" "$(rows "$f
 H|plugins/a/skills/s/SKILL.md|7|exec|array|node|node
 H|plugins/a/skills/s/SKILL.md|10|exec|other|bash|bash
 H|plugins/a/skills/s/SKILL.md|13|shell|none|bash x.sh|bash x.sh"
-rm -rf "$f"
 
-new_fixture f
+clear_plugins
 printf '%s\n' 'import sys' 'sys.exit(2)' >"$f/scripts/check-hook-exec-form-frontmatter.py"
 out="$(rows "$f" 2>&1)"
 rc=$?
@@ -159,7 +152,6 @@ if ((rc == 2)) && [[ "$out" == *"lib-test: the frontmatter reader did not comple
 else
   fail "a reader that did not complete should exit 2, got rc=$rc: $out"
 fi
-rm -rf "$f"
 
 out="$(bash "$SELF_DIR/hook-configs.sh" 2>&1)"
 rc=$?

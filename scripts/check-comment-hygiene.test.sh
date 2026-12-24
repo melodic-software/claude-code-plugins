@@ -87,7 +87,7 @@ run() {
   done
   shift
   RC=0
-  OUT="$(cd "$repo" && env ${envs[@]+"${envs[@]}"} bash "$SCRIPT" "$@" 2>"$tmp/err")" || RC=$?
+  OUT="$(cd "${RUN_DIR:-$repo}" && env ${envs[@]+"${envs[@]}"} bash "$SCRIPT" "$@" 2>"$tmp/err")" || RC=$?
   ERR="$(cat "$tmp/err")"
 }
 
@@ -126,9 +126,7 @@ else
 fi
 rm -f "$repo/src/link.sh"
 
-RC=0
-OUT="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$SCRIPT" base src/bad.sh 2>"$tmp/err")" || RC=$?
-ERR="$(cat "$tmp/err")"
+RUN_DIR="$tmp" run CHECK_DATA_ROOT="$repo" -- base src/bad.sh
 check "CHECK_DATA_ROOT names the tree whose files are read" \
   '[[ $RC == 1 && $ERR == *"src/bad.sh:2:marker:BANNED"* ]]'
 

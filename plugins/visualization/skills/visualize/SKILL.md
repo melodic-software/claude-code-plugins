@@ -338,7 +338,6 @@ the pointers in the catalog spoke's design canvas section
 ([context/decision-matrix.md](context/decision-matrix.md#design-canvas-bundled-design-skill-presence-gated-preview)),
 which owns the remaining surface facts.
 
-- **Pointer**: probe: the `design` records in `docs/native-surfaces/records.json`.
 - **As of**: 2026-09-29
 - **Recheck trigger**: a release makes the `design` registration model-invocable, changes its
   description (the identity string the offer quotes), changes its gating, or splits or merges its

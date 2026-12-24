@@ -209,12 +209,12 @@ If zero items were deferred across all groups and no residue was reported, state
 
 ## Boundary, the bundled `simplify` skill
 
-One native Claude Code surface does this skill's job at single-target scale, and the two get
-conflated whenever the request is "run simplify":
+Two native Claude Code surfaces overlap this skill:
 
 - **`simplify` (bundled skill)**: a single-target cleanup pass that edits the code it reviews.
-  What it reviews and which targets it takes are in the pointer records in
-  [context/bundled-simplify.md](context/bundled-simplify.md#decision-records).
+  Its review and targets: [decision records](context/bundled-simplify.md#decision-records).
+- **`/batch` (bundled skill)**: any large change, in units that open pull requests; it differs by
+  design (same records).
 - **This skill (marketplace plugin).** Sweeps a time window, a branch, or the whole repository in
   waves, grouped by ecosystem in dependency order, with a deferred-items contract,
   and a docs mode for factual staleness.
@@ -224,8 +224,8 @@ diff or one function, when that is what the person asks for. Prefer this skill w
 a whole branch, or a repository, when the passes need grouping and tracking, or when a whole file
 or path of AI-written code is to be cleaned (`repo <path>`).
 
-**Mutation gate.** Both edit the working tree. Each group gets one simplifier pass, `simplify`
-through the Native step or this skill's simplifier agent, never both; two simplifier passes over
+**Mutation gate.** `simplify` and this skill edit the working tree. Each group gets one simplifier
+pass, `simplify` through the Native step or this skill's simplifier agent, never both; two simplifier passes over
 one file in one sweep would mix their diffs. The residue step (Phase 6 step 3) comes after it.
 
 **Availability is never assumed.** This section states what to do when a bundled surface

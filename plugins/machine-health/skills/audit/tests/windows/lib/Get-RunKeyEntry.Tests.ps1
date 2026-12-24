@@ -41,16 +41,11 @@ Describe 'Get-RunKeyEntry' -Tag 'lib' {
         }
 
         It 'reports <State> when the read throws <Exception>' -ForEach @(
-            @{ Exception = 'ItemNotFoundException'; State = 'absent' }
-            @{ Exception = 'UnauthorizedAccessException'; State = 'denied' }
-            @{ Exception = 'IOException'; State = 'error' }
+            @{ Exception = 'ItemNotFoundException'; Thrown = [System.Management.Automation.ItemNotFoundException]::new('missing'); State = 'absent' }
+            @{ Exception = 'UnauthorizedAccessException'; Thrown = [System.UnauthorizedAccessException]::new('denied'); State = 'denied' }
+            @{ Exception = 'IOException'; Thrown = [System.IO.IOException]::new('broken'); State = 'error' }
         ) {
-            $thrown = switch ($Exception) {
-                'ItemNotFoundException' { [System.Management.Automation.ItemNotFoundException]::new('missing') }
-                'UnauthorizedAccessException' { [System.UnauthorizedAccessException]::new('denied') }
-                default { [System.IO.IOException]::new('broken') }
-            }
-            Mock Get-ItemProperty ({ throw $thrown }.GetNewClosure())
+            Mock Get-ItemProperty { throw $Thrown }
 
             $read = Get-RunKeyEntry -Scope 'hklm' -Key 'Run'
 

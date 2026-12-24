@@ -33,12 +33,12 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
-    --docs-dir)
-      DOCS_DIR="${2:-}"
-      shift 2
-      ;;
-    --manifest)
-      MANIFEST="${2:-}"
+    --docs-dir | --manifest)
+      [[ $# -ge 2 ]] || {
+        echo "ERROR: $1 needs a path" >&2
+        exit 2
+      }
+      if [[ "$1" == --docs-dir ]]; then DOCS_DIR="$2"; else MANIFEST="$2"; fi
       shift 2
       ;;
     *)

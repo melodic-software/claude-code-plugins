@@ -31,12 +31,11 @@ def write_handoff(
     prompt_body: str = "Next: finish verification.",
     *,
     launch: list[str] | None = None,
-    launch_lines: bool = False,
 ) -> Path:
     handoff = root / "20261203T120000Z-handoff-relay-check.md"
     launch_fm = f"launch: {json.dumps(launch)}\n" if launch is not None else ""
     header = ""
-    if launch_lines and launch and len(launch) == 2:
+    if launch:
         header = (
             f"New session checkout: {launch[0]}\nNew session command: {launch[1]}\n\n"
         )
@@ -126,9 +125,7 @@ def test_emit_relay_preserves_saved_launch_frontmatter_and_strips_headers(
     checkout = tmp_path / "target-repo"
     checkout.mkdir()
     profile = "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --settings 'review.json'"
-    handoff = write_handoff(
-        tmp_path, launch=[str(checkout), profile], launch_lines=True
-    )
+    handoff = write_handoff(tmp_path, launch=[str(checkout), profile])
     prompt_file = handoff.with_suffix(".prompt.txt")
     pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
 
@@ -156,7 +153,6 @@ def test_emit_relay_wraps_env_command_for_powershell(tmp_path: Path) -> None:
             str(checkout),
             "env -u PLUGIN_PROFILES_SESSION claude --settings 's.json'",
         ],
-        launch_lines=True,
     )
     prompt_file = handoff.with_suffix(".prompt.txt")
     pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
@@ -248,6 +244,18 @@ def test_emit_relay_handles_multi_kb_prompt_with_tiny_pointer_argv_and_tty_stdin
         assert ran.stdout == f"{pointer}\0interactive-tty-input\n"
 
 
+def usable_pwsh() -> str | None:
+    pwsh_bin = shutil.which("pwsh")
+    if pwsh_bin is None:
+        return None
+    probe = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [pwsh_bin, "-NoProfile", "-Command", "exit 0"],
+        capture_output=True,
+        check=False,
+    )
+    return pwsh_bin if probe.returncode == 0 else None
+
+
 def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checkout(
     tmp_path: Path,
 ) -> None:
@@ -255,6 +263,7 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
     prompt_file.write_text("Continue work.\n", encoding="utf-8")
     pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
 
+    pwsh_bin = usable_pwsh()
     for cmd in (
         r"C:\Tools\bin\claude.exe --model sonnet",
         r'"C:\Tools\claude.cmd" --permission-mode auto',
@@ -279,31 +288,24 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
         expected_cmd = f"& {cmd}" if cmd.startswith(('"', "'")) else cmd
         assert f"{expected_cmd} '{pointer}'" in line
         assert "PSVersionTable.PSVersion" not in line
-        pwsh_bin = shutil.which("pwsh")
         if pwsh_bin:
-            probe = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                [pwsh_bin, "-NoProfile", "-Command", "exit 0"],
+            parsed = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+                [
+                    pwsh_bin,
+                    "-NoProfile",
+                    "-Command",
+                    (
+                        "$errs = $null; "
+                        "[System.Management.Automation.Language.Parser]::ParseInput("
+                        "@'\n" + line + "\n'@, [ref]$null, [ref]$errs) | Out-Null; "
+                        "if ($errs.Count -gt 0) { $errs | ForEach-Object { $_.Message }; exit 1 }"
+                    ),
+                ],
                 capture_output=True,
+                text=True,
                 check=False,
             )
-            if probe.returncode == 0:
-                parsed = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                    [
-                        pwsh_bin,
-                        "-NoProfile",
-                        "-Command",
-                        (
-                            "$errs = $null; "
-                            "[System.Management.Automation.Language.Parser]::ParseInput("
-                            "@'\n" + line + "\n'@, [ref]$null, [ref]$errs) | Out-Null; "
-                            "if ($errs.Count -gt 0) { $errs | ForEach-Object { $_.Message }; exit 1 }"
-                        ),
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                assert parsed.returncode == 0, parsed.stderr + parsed.stdout
+            assert parsed.returncode == 0, parsed.stderr + parsed.stdout
 
     goal_handoff = tmp_path / "20261203T120000Z-handoff-goal-relay.md"
     goal_handoff.write_text(

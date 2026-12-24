@@ -11,7 +11,7 @@ metadata:
 
 # Changelog
 
-**Arguments.** `<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]`. Full form: `<action> [--ci] [--unattended] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and the range or text, never read it as either, and under it make no `/release-notes` suggestion. The bare word `unattended` is not this flag: read it as range or text, like any word.
+**Arguments.** `<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]`. Full form: `<action> [--ci] [--unattended] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and the range or text, never read it as either, and under it make no suggestion of the built-in `/changelog`. The bare word `unattended` is not this flag: read it as range or text, like any word.
 
 ## Pre-computed context
 
@@ -169,7 +169,7 @@ finish and verify. Show the sort with the rows and let the user move a row acros
    for the edits and `/verification:confirm` (if enabled) for the
    check. A stage whose plugin is not enabled is not done by
    hand here: report the rows that needed it as not executed, naming the plugin to enable. A
-   `replace` row is never edited: nominate it into `/harness-ops:audit-native-overlap`
+   `replace` row is never edited: report it to the user, who decides to keep or replace the component
 2. **Rows too large**: file one issue per row through `/work-items:track` (if enabled), carrying the owner surface, lens, required sentence, item ids and range. That
    issue is worked later in its own PR, behind an interview-style human gate before any edit. When
    the `work-items` plugin is not enabled, report the row and file nothing. List the rows to file and
@@ -221,19 +221,20 @@ The three read-only actions stop short of any edit. **Full steps in [context/rea
 Its fetch command writes this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`; put
 that path in place of the placeholder before running it.
 
-- **`fetch`**. Read the raw changelog through the plugin's `fetch-changelog.sh`, which picks the source and writes the `.md` to a file; slice releases locally with the plugin's `changelog-releases.sh --blocks`) and display a version, a range, or the newest release. No edits. End with the `/release-notes` suggest sentence in **Boundary, the built-in `/release-notes` command** below
+- **`fetch`**. Read the raw changelog through the plugin's `fetch-changelog.sh`, which picks the source and writes the `.md` to a file; slice releases locally with the plugin's `changelog-releases.sh --blocks`) and display a version, a range, or the newest release. No edits. End with the suggest sentence in **Boundary, the built-in `/changelog` command** below
 - **`diff`**. Run the status script; stop at an exceeded cap with its recommendation; otherwise Phase 0 (ingest) + Phase 1 (explore) + Phase 2 (research) over the releases in range, stopping before the scope gate. Emits decision rows grouped by owner surface, each with its lens and required sentence, plus a docs-lag section, and saves its working set for `apply`. Answers "is this range worth an `apply`?"
 - **`status`**. Run the status script and relay: the read marker and its source (ledger line or commit subject, never a commit body), installed vs newest release, the default range, and the cap verdict with its recommendation
 
-## Boundary, the built-in `/release-notes` command
+## Boundary, the built-in `/changelog` command
 
-Both surfaces show Claude Code release notes, so "what changed in Claude Code" can mean either.
+Both surfaces show Claude Code release notes and share the name `changelog`, so "what changed in Claude
+Code" can mean either. Here `/changelog` is always the built-in command.
 
-- **`/release-notes` (built-in command)**: shows release notes in the session. It is reserved for
-  the person to run; the model does not invoke it. Records:
-  [reference/native-release-notes.md](reference/native-release-notes.md).
-- **This skill (marketplace plugin).** Reads the changelog into a file, reports a range's impact on
-  this repository (`diff`, `status`), and integrates it (`apply`).
+- **`/changelog` (built-in command)**: shows release notes in the session. We treat it as
+  reserved for the person to run. Records:
+  [reference/native-changelog.md](reference/native-changelog.md).
+- **`/harness-ops:changelog` (this skill, marketplace plugin).** Reads the changelog into a file,
+  reports a range's impact on this repository (`diff`, `status`), and integrates it (`apply`).
 
 **Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
 
@@ -244,19 +245,18 @@ Both surfaces show Claude Code release notes, so "what changed in Claude Code" c
 
 `<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
 
-**Routing.** At the end of `fetch`, relay this sentence to the person and do not run `/release-notes`
-yourself: If /release-notes is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, though a host may lack it) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to only read a release's notes yourself. Keep `diff`, `status` and `apply` here.
+**Routing.** At the end of `fetch`, relay this sentence to the person and do not run `/changelog`
+yourself: If /changelog is available in your session (gate basis: it needs Claude Code 2.1.345 or later; on an older version type /release-notes, its old name and now its alias) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to only read a release's notes yourself. Keep `diff`, `status` and `apply` in /harness-ops:changelog.
 When the caller passes `--unattended`, omit the sentence and write
-`Withheld suggestion (unattended): /release-notes` in the output.
+`Withheld suggestion (unattended): /changelog` in the output.
 
-**Mutation gate.** This skill never runs `/release-notes`; of this skill's actions only `apply`
+**Mutation gate.** This skill never runs `/changelog`; of this skill's actions only `apply`
 edits the repository, on explicit intent.
 
 ---
 
 ## Next
 
-- Replace rows nominated by Phase 4: `/harness-ops:audit-native-overlap`.
 - Items filed as raw intake, and rows filed by Phase 4: `/work-items:triage`.
 - Behavior probes the range touches: `/harness-ops:behavior-probes live`.
 
@@ -271,8 +271,8 @@ edits the repository, on explicit intent.
 |---|---|
 | `context/read-actions.md` | Running `fetch`, `diff`, or `status`; the read marker, range, cap, and fetch route are defined there. |
 | `scripts/changelog-status.sh` | Every action's first step; `--help` lists its output lines and flags. Covered by `scripts/changelog-status.test.sh`. |
-| `context/decisions.md` | Writing or reading decision rows, choosing where a decision is recorded (plugin CHANGELOG, audit-native-overlap nomination, ledger, filed issue), fanning out, or saving and reusing the working set. |
+| `context/decisions.md` | Writing or reading decision rows, choosing where a decision is recorded (plugin CHANGELOG, ledger, filed issue), fanning out, or saving and reusing the working set. |
 | `context/repo-surfaces.md` | Phase 1 explore, after running `scripts/discover-surfaces.sh`: per-class examples of what an item changes, and scoped grep patterns. |
 | `context/classification-rubric.md` | Assigning a lens (correct, replace, adopt, note, skip) to an item, and defending a skip. |
 | `context/ci-mode.md` | Running `apply --ci`: the handoff kinds and the `ci-plan.json` format. |
-| `reference/native-release-notes.md` | Describing `/release-notes` to the person, or rechecking the decisions behind its Boundary section. |
+| `reference/native-changelog.md` | Describing the built-in `/changelog` to the person, or rechecking the decisions behind its Boundary section. |
