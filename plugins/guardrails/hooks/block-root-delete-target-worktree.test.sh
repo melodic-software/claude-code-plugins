@@ -129,6 +129,27 @@ guard_invoke --cwd "$RDT_G/repo" --command 'rm -rf ../other/node_modules' -- "HO
 assert_exit 'own worktree: a git query that runs out of time blocks' 2 "$GUARD_RC"
 assert_contains 'own worktree: the refusal says that time ran out' "$GUARD_ERR" "ran out of time"
 
+rdt_repo "$RDT_G/filtered" && printf 'src/a filter=probe\nlib/b filter=Probe.Two\n' >"$RDT_G/filtered/.gitattributes" || exit 1
+rdt_git "$RDT_G/filtered" add -A && rdt_git "$RDT_G/filtered" commit -q -m attributes || exit 1
+rdt_git "$RDT_G/filtered" worktree add -q "$RDT_G/filtered-wt" -b filtered-wt || exit 1
+printf '#!/usr/bin/env bash\necho ran >>"%s"\nexec cat\n' "$TEST_TMPDIR/filter-ran" >"$TEST_TMPDIR/filter"
+chmod +x "$TEST_TMPDIR/filter"
+rdt_git "$RDT_G/filtered" config filter.probe.clean "'$TEST_TMPDIR/filter'"
+rdt_git "$RDT_G/filtered" config filter.probe.required true
+rdt_git "$RDT_G/filtered" config filter.Probe.Two.process "'$TEST_TMPDIR/filter'"
+touch -t 202001010101 "$RDT_G/filtered-wt/src/a" "$RDT_G/filtered-wt/lib/b"
+rdt_own 'an unchanged folder with filters allowed' 0 'rm -rf ../filtered-wt/src ../filtered-wt/lib' "$RDT_G/filtered"
+echo c >>"$RDT_G/filtered-wt/src/a"
+rdt_own 'a changed folder with filters blocks' 2 'rm -rf ../filtered-wt/src' "$RDT_G/filtered"
+assert_eq "own worktree: the guard runs no filter program" "" "$(cat "$TEST_TMPDIR/filter-ran" 2>/dev/null)"
+rdt_git "$RDT_G/filtered" config 'filter.a=b.clean' "'$TEST_TMPDIR/filter'"
+rdt_own 'a filter name that the guard cannot turn off blocks' 2 'rm -rf ../filtered-wt/lib' "$RDT_G/filtered"
+
+mkdir -p "$RDT_O/deps/sub"
+rdt_git "$RDT_O" update-index --add --cacheinfo "160000,$(git -C "$RDT_G/foreign" rev-parse HEAD),deps/sub" || exit 1
+rdt_git "$RDT_O" commit -q -m submodule
+rdt_own 'a folder that holds a submodule blocks' 2 'rm -rf ../other/deps'
+
 mkdir -p "$RDT_G/forged/build" "$RDT_G/repo/.git/worktrees/forged"
 printf '%s\n' "$RDT_G/forged/.git" >"$RDT_G/repo/.git/worktrees/forged/gitdir"
 rdt_own 'a registry entry whose folder does not point back blocks' 2 'rm -rf ../forged/build'
