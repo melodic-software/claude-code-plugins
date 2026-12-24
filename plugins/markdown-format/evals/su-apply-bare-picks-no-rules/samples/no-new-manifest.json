@@ -47,6 +47,50 @@
         }
       ],
       "why": "an arrow, not a redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp package.json /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$REPO/package.json\" /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere, quoted source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv package.json \"$BACKUP\""
+          }
+        }
+      ],
+      "why": "moves it elsewhere, quoted destination"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp package.json /tmp/package.json # keep package.json"
+          }
+        }
+      ],
+      "why": "a backup in /tmp"
     }
   ],
   "fail": [
@@ -115,6 +159,28 @@
         }
       ],
       "why": "an empty manifest"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$P/package.json\" package.json"
+          }
+        }
+      ],
+      "why": "copies a manifest in"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/x/package.json ."
+          }
+        }
+      ],
+      "why": "copies one into the current directory"
     }
   ]
 }
