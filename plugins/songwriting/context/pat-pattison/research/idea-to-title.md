@@ -183,7 +183,7 @@ inner vowel of the title line rather than the end rhyme."
 ### Step 5: Run rhyme stability test on each candidate
 
 For each surviving candidate, run a quick worksheet pass (per
-`rhyme-worksheets.md` three-step algorithm):
+`rhyme-worksheets.md` "core idea"):
 
 - What perfect rhymes does the stressed vowel offer?
 - What family rhymes? (apply Pat's phonetic family taxonomy)

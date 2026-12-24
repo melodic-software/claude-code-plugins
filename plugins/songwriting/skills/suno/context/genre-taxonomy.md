@@ -59,7 +59,7 @@ Rows and fusion sketches are written for the flagship model; send open-ended fus
 - When the tool list offers song analysis: for a genre the catalog lacks, analyze a reference song from the user's Suno library for tempo, key and instruments, and draft a row from the result (analyzing a raw upload directly is unverified); after a generation, analyze the take and compare its tempo and key with the row before suggesting tweaks.
   - **Pointer**: when checking what Suno's tools can analyze, fetch [What is Suno MCP?](https://help.suno.com/en/articles/14551361) live.
 - For long-form rows (tempo `n/a`, `varies` or drone, or slow crescendos: Hindustani, Carnatic, drone, post-rock, doom, ambient), plan a long single generation or an Extend chain, and weigh the long-song option in [Generation settings](../SKILL.md#generation-settings) against the user's credits.
-  - **Pointer**: when planning length or an Extend chain, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) live.
+  - **Pointer**: when planning length or an Extend chain, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929) live.
 
 ---
 
