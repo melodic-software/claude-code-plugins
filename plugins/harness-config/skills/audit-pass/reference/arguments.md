@@ -20,8 +20,8 @@ Parse `$ARGUMENTS`:
   **A `target` that resolves to another repository runs as `--repo <target>`**, through the
   per-repository pass in [multi-repository.md](multi-repository.md). This pass dispatches skills
   and never reads inside one, so a delegate can look at another repository only through its own
-  target argument. `audit-instructions` and `harness-memory:audit` take `--repo`; the other
-  delegates take none and inventory the active project. A pass over `../other-repo` that ran those
+  target argument. `audit-instructions`, `audit-permission-state` and `harness-memory:audit` take
+  `--repo`; the other delegates take none and inventory the active project. A pass over `../other-repo` that ran those
   would key, lock, and report against that path while their findings came from the active project.
   Findings attributed to the wrong repository are worse than a gap, because nothing downstream can
   detect the mismatch, so outside the active project those lanes are listed in `skipped` with the

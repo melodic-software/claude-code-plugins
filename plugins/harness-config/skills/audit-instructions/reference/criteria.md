@@ -1,6 +1,6 @@
 ---
-version: 1.38.0
-last-updated: 2026-12-22
+version: 1.39.0
+last-updated: 2026-12-24
 ---
 
 # Instruction-Audit Criteria
@@ -186,7 +186,7 @@ in name only.
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1>.
   The `fable-5-1` widenings below rest on it; the bundled `claude-api` skill's record lives in
   [bundled-claude-api.md](bundled-claude-api.md).
-- Refusal categories, "Reasoning extraction" (Claude Fable 5.1's, for I10):
+- Refusal categories, "Reasoning extraction" (the models that might return it, for I10):
   <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction>
 - Prompting Claude Fable 5.2 (the `fable-5-2` widenings and declines below):
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>
@@ -241,16 +241,17 @@ in name only.
   <https://code.claude.com/docs/en/hooks>
 - Refusals and fallback (`reasoning_extraction`, and the classifier-category set it belongs to):
   <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback>
-- Introducing Claude Fable 5 and Claude Mythos 5 (which models carry the safety classifiers):
-  <https://platform.claude.com/docs/en/about-claude/models/introducing-claude-fable-5-and-claude-mythos-5>
 - Thinking (the sanctioned reasoning-visibility path, the `display` field, the thinking-block
   round-trip protocol, the per-model table of accepted `thinking` values including `between_tools`,
   the models that reject a thinking-disable outright or non-default sampling parameters, and what a
   thinking or effort change does to the cache prefix):
   <https://platform.claude.com/docs/en/build-with-claude/thinking>
-- Steering thinking (the turn-validation relaxation, and the models that still enforce a leading
-  thinking block):
-  <https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost>
+- Thinking blocks (the turn-validation relaxation):
+  <https://platform.claude.com/docs/en/build-with-claude/thinking/reference/blocks#send-thinking-blocks-back>
+- Extended thinking reference (the models that still expect a leading thinking block):
+  <https://platform.claude.com/docs/en/build-with-claude/extended-thinking/reference#turn-structure>
+- Adaptive thinking (a response can have no thinking block):
+  <https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive#what-adaptive-thinking-does>
 - Turn off thinking troubleshooting (the per-request 400s, the models the effort restriction covers, and the
   internal-tag leakage a don't-think directive worsens):
   <https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting>
@@ -1013,8 +1014,8 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
 ### I10: Reasoning-echo directives
 
 Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `error` · Surfaces: all · Model scope:
-`fable-5, fable-5-1, fable-5-2, haiku-5-5, opus-5-5, opus-5-6, sonnet-5-5, sonnet-5-6` (the cited
-refusal category is documented per model; promotion gate unmet, see "Unscoping considered" below).
+`fable-5, fable-5-1, fable-5-2, haiku-5-5, opus-5, opus-5-5, opus-5-6, sonnet-5-5, sonnet-5-6` (the
+cited refusal category is documented per model; promotion gate unmet, see "Unscoping considered" below).
 
 - **Detect:** instructions asking the model to put its internal reasoning into the reply itself,
   whether by showing, repeating, writing out, or narrating it. The deterministic pre-scan marks
@@ -1043,16 +1044,12 @@ refusal category is documented per model; promotion gate unmet, see "Unscoping c
   declined, so the narrower scope is deliberate. The pre-scan's tag, field, notes and in-full shapes
   come from the refusal categories page, "Reasoning extraction".
 
-  **`Model scope: fable-5` is positively sourced**,
-  in two statements each taken from the page that owns its half. The page that owns Mythos 5 scopes
-  the whole classifier set to Claude Fable 5 and excludes Claude Mythos 5 ([Introducing Claude
-  Fable 5 and Claude Mythos
-  5](https://platform.claude.com/docs/en/about-claude/models/introducing-claude-fable-5-and-claude-mythos-5),
-  read 2026-08-03). Refusals and fallback places this row's category inside that set, listing
-  `reasoning_extraction` among the classifier categories a refusal reports. Which
-  models carry the classifier set is a per-model fact and moves, so the introducing page joins
-  `## Sources`: the catalog-wide trigger then fires this row whenever that page changes, and no
-  narrower per-row trigger is owed.
+  **The model scope is positively sourced**: [Reasoning
+  extraction](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction)
+  lists every scoped model among those that might return this row's category (read 2026-12-24).
+  Which models return it is a per-model fact and moves, and that page is in `## Sources`: the
+  catalog-wide trigger then fires this row whenever that page changes, and no narrower per-row
+  trigger is owed.
 
 - **Widened to `fable-5-1` on 2026-09-03.**
   The widening rests on the refusal categories of the refusals and fallback page, which
@@ -1384,7 +1381,7 @@ Promotion gate MET: the claim is stated on a model-agnostic feature page, not in
 **The model ranges are Detect conditions, not a `Model scope` annotation.** The pairing arm is an
 Opus 5 range; the outright-disable arm is a set spanning three families (Opus, Sonnet, and Fable
 and Mythos), listed in the second arm below. The annotation's exact-string matching has no range
-form. Annotating `opus-5` would
+form. Annotating that version would
 make the row inert on the next generation while the restriction still holds, and no single
 annotation spans two disjoint families at once. I20 handles a model range the same way.
 
@@ -1818,9 +1815,9 @@ Tier `mechanical` · Severity `warning`.
   audit. **Re-scope when** the stored transcript's content-block shape is documented.
 - **Must NOT flag: text scoped to a legacy manual thinking budget and to the final assistant
   turn**. We fence exactly that scope, the last assistant turn of a request with thinking on,
-  because it is the legacy carve-out the Source's "Turn validation" keeps; read its extent there. A
-  legacy-scoped instruction demanding a leading block on *every* assistant turn over-requires past
-  its own source and still flags. The gate is the model's thinking mode plus the turn it names, not
+  because it is the legacy carve-out the Extended thinking reference's "Turn structure" keeps; read
+  its extent there. A legacy-scoped instruction demanding a leading block on *every* assistant turn
+  over-requires past its own source and still flags. The gate is the model's thinking mode plus the turn it names, not
   the sentence's confidence, and as in I17-c **the finding is the missing gate, never the
   mention.**
   **The base row's own advice**, which is not this row's inverse: we read the relaxation as about
@@ -1828,17 +1825,9 @@ Tier `mechanical` · Severity `warning`.
   tool-use turns above all, is correct and stays correct. Reading this row as
   license to drop blocks inverts both rows at once. A document *about* the assumption, on the
   audience test I8-b applies.
-- **Source:** Steering thinking, "Turn validation" (the relaxation, with one consequence per shape
-  above, and the legacy carve-out the fence above relies on); the presence half is the same page,
-  "How Claude decides when to think".
-- **Why this page is cited and not the sibling.** The Thinking page carries the same pair, but
-  compressed into one passage inside "Thinking with tool use" (manual-mode enforcement and the
-  adaptive-mode relaxation). That corroborates this row; it does not carry it. Steering thinking
-  is where the relaxation is stated operatively, with the three history-shape consequences the
-  detect shapes are drawn from, plus the presence caution, so it is cited as decisive and the
-  sibling as corroboration. Separate from both is that page's *strip* claim about turn structure:
-  we read it as server-side degradation of a request, not a rule about what history a caller may
-  send, and it licenses nothing here.
+- **Source:** Thinking blocks, "Send thinking blocks back" (the relaxation); Extended thinking
+  reference, "Turn structure" (the legacy carve-out the fence above relies on); the presence half is
+  Adaptive thinking, "What adaptive thinking does".
 
 **Row I18-b: history rewritten between requests** · Tier `mechanical` · Severity `warning` · Model
 scope: `fable-5-2, fable-5-1, opus-5-5, opus-5-6, sonnet-5-5, sonnet-5-6, haiku-5-5`.
