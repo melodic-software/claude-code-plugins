@@ -266,8 +266,10 @@ hook::_bps_json() {
     } 2>/dev/null | {
       read -r __hu_bs_p
       read -r -t "$3" __hu_bs_rc && exit "$__hu_bs_rc"
+      __hu_bs_rr=$?
       kill "$__hu_bs_p" 2>/dev/null
-      exit 142
+      ((__hu_bs_rr > 128)) && exit 142
+      exit 254
     }
   } 3>&1
 }
@@ -343,21 +345,7 @@ hook::_bps_shfmt_to() {
   __hu_bs_s0=$SECONDS
   __hu_bs_out=$(
     set -o pipefail
-    {
-      printf '%s' "$2" | {
-        shfmt -ln bash --to-json <&0 2>/dev/null >&3 &
-        printf '%s\n' "$!"
-        wait "$!"
-        printf '%s\n' "$?"
-      } 2>/dev/null | {
-        read -r __hu_bs_p
-        read -r -t "${HOOK_BPS_TIMEOUT:-5}" __hu_bs_rc && exit "$__hu_bs_rc"
-        __hu_bs_rr=$?
-        kill "$__hu_bs_p" 2>/dev/null
-        ((__hu_bs_rr > 128)) && exit 142
-        exit 254
-      }
-    } 3>&1 | jq -j "$HOOK_BPS_JQ" 2>/dev/null
+    hook::_bps_json bash "$2" "${HOOK_BPS_TIMEOUT:-5}" | jq -j "$HOOK_BPS_JQ" 2>/dev/null
   ) || {
     __hu_bs_st=$?
     if [[ -n "$__hu_bs_t0" && -n "${EPOCHREALTIME:-}" ]]; then
