@@ -126,7 +126,6 @@ esac
 EOF
 chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push" "$STUB/pre-ready" "$STUB/venue"
 lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 unset GHX_BIN
 
 IFS=$'\t' read -r REPO _ORIGIN < <(mkrepo_with_origin) || exit 2

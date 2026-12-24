@@ -15,7 +15,7 @@ PASS=0
 FAIL=0
 WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+export RUNNER_TEMP="${RUNNER_TEMP:-$WORKDIR}"
 unset GHX_BIN
 printf '[user]\n\tname = Test\n\temail = test@example.com\n' >"$WORKDIR/gitconfig-global"
 export GIT_CONFIG_GLOBAL="$WORKDIR/gitconfig-global" GIT_CONFIG_NOSYSTEM=1

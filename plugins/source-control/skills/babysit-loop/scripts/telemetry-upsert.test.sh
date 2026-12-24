@@ -10,7 +10,7 @@ type -P jq >/dev/null 2>&1 || {
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+export RUNNER_TEMP="${RUNNER_TEMP:-$TMP}"
 unset GHX_BIN
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'STUB'
