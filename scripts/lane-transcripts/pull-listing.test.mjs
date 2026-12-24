@@ -9,6 +9,8 @@ import { REPO, RUN_WORKFLOWS, TRANSCRIPT_CALLERS, TRANSCRIPT_JOB_IDS, TRANSCRIPT
 import { artifact, fakeDeps, FOREVER, iso, listings, NOW, run, sealed, seedState, sinkDir, stateOf, WORKFLOWS, workflowLines } from "./pull-fixtures.mjs";
 import { laneOf, readRows, writeRows } from "./store.mjs";
 
+const listedNames = (deps) => listings(deps).map((c) => /name=([^&]+)&/.exec(c)[1]);
+
 test("a pull lists every name built from the job-ids by attempts 1 to 3, one call per name with no artifact, and never the repository-wide listing", () => {
   const { privateText } = generate();
   const deps = fakeDeps([]);
@@ -24,10 +26,11 @@ test("a name's listing pages until an artifact older than the last successful pu
   const { publicLine, privateText } = generate();
   const sink = sinkDir();
   seedState(sink, { last_success_at: iso(NOW - 24 * 3600_000) });
-  const held = Array.from({ length: 100 }, (_, i) => artifact(1000 - i, { record: sealed(publicLine) }));
+  const record = sealed(publicLine);
+  const held = Array.from({ length: 100 }, (_, i) => artifact(1000 - i, { record }));
   held[99].created_at = iso(NOW - 31 * 3600_000);
   writeRows(sink, held.slice(0, 99).map((a) => ({ artifact_id: a.id, created_at: a.created_at, date: a.created_at.slice(0, 10), transcript: null })));
-  const older = artifact(900, { createdAt: NOW - 40 * 3600_000, record: sealed(publicLine) });
+  const older = artifact(900, { createdAt: NOW - 40 * 3600_000, record });
   const deps = fakeDeps([...held, older, artifact(5, { jobId: "verify-env-scrub", record: sealed(publicLine, { jobId: "verify-env-scrub" }) })]);
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
   assert.equal(result.code, 0, result.err);
@@ -53,7 +56,6 @@ test("a budget-stopped pull's successor starts listing at the name it stopped on
   const { privateText } = generate();
   const sink = sinkDir();
   seedState(sink, { last_success_at: iso(NOW - 86400_000) });
-  const listedNames = (deps) => listings(deps).map((c) => /name=([^&]+)&/.exec(c)[1]);
   const half = Math.ceil(TRANSCRIPT_NAMES.length / 2) + 2;
   const budget = RUN_WORKFLOWS.length + half;
   const first = { ...fakeDeps([]), ghCallBudget: budget };
@@ -96,8 +98,8 @@ test("a pull stops at its gh call budget, records a success that says so, and th
 
 const attemptOf = (name) => Number(/-(\d+)$/.exec(name)[1]);
 const FIRST_ATTEMPTS = TRANSCRIPT_NAMES.filter((name) => attemptOf(name) === 1);
+const later = (key, attempts) => TRANSCRIPT_JOB_IDS[key].flatMap((id) => attempts.map((n) => `lane-transcript-${id}-${n}`));
 const listedAgo = (hours) => Object.fromEntries(TRANSCRIPT_NAMES.map((name) => [name, iso(NOW - hours * 3600_000)]));
-const listedNames = (deps) => listings(deps).map((c) => /name=([^&]+)&/.exec(c)[1]);
 const runOf = (id, { attempt = 1, path: workflowPath = ".github/workflows/upstream-apply-changelog.yml", createdAt = NOW - 3600_000 } = {}) => ({ id, run_attempt: attempt, path: workflowPath, name: laneOf(workflowPath), event: "pull_request", head_branch: "feat/listed", conclusion: "success", created_at: iso(createdAt) });
 
 test("an idle pull with fresh cursors lists each attempt-1 name once and no later attempt, and the run listings cost one call per workflow", () => {
@@ -119,7 +121,8 @@ test("a name's next listing stops at its own cursor less the overlap, though a b
   const sink = sinkDir();
   seedState(sink, { last_success_at: iso(NOW - 24 * 3600_000), resume_name: "lane-transcript-apply-changelog-1" });
   const env = () => ({ LANE_TRANSCRIPT_PRIVATE_KEY: privateText });
-  const busy = Array.from({ length: 150 }, (_, i) => artifact(5000 - i, { createdAt: NOW - i * 8 * 60_000, record: sealed(publicLine) }));
+  const record = sealed(publicLine);
+  const busy = Array.from({ length: 150 }, (_, i) => artifact(5000 - i, { createdAt: NOW - i * 8 * 60_000, record }));
   const first = { ...fakeDeps(busy), ghCallBudget: RUN_WORKFLOWS.length + 2 + 151 + 5 };
   assert.equal(run(["pull", "--sink", sink], { env: env(), deps: first }).code, 0);
   assert.equal(listedNames(first).filter((name) => name === "lane-transcript-apply-changelog-1").length, 2, "the first pull pages back to the shared cutoff");
@@ -147,7 +150,6 @@ test("a re-run found in a workflow's newest runs, though the run is days older t
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
   assert.equal(result.code, 0, result.err);
   const names = new Set(listedNames(deps));
-  const later = (key, attempts) => TRANSCRIPT_JOB_IDS[key].flatMap((id) => attempts.map((n) => `lane-transcript-${id}-${n}`));
   for (const name of later("upstream-apply-changelog.yml", [2])) assert.ok(names.has(name), name);
   for (const name of later("ci-workflows/tidy-code.yml", [2, 3])) assert.ok(names.has(name), name);
   assert.ok(!names.has("lane-transcript-apply-changelog-3"), "an attempt no run reached is not listed");
@@ -168,7 +170,6 @@ test("a workflow with no re-runs in its newest runs lists no later-attempt artif
   const deps = fakeDeps([], { workflowRuns });
   assert.equal(run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
   const names = new Set(listedNames(deps));
-  const later = (key, attempts) => TRANSCRIPT_JOB_IDS[key].flatMap((id) => attempts.map((n) => `lane-transcript-${id}-${n}`));
   assert.ok(names.has("lane-transcript-apply-changelog-2"));
   assert.ok(!names.has("lane-transcript-code-tidying-p01-primary-2"), "a workflow with no re-run lists no later attempt");
   assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length);
