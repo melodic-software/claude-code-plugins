@@ -60,7 +60,7 @@ hygiene_runner::run() {
   work_dir="$(mktemp -d)" || return 2
   local installed_exit_trap=0
   if [[ -z "$(trap -p EXIT)" ]]; then
-    # shellcheck disable=SC2064 # expand $work_dir now: it is local to this function
+    # shellcheck disable=SC2064 # false-positive: expand $work_dir now: it is local to this function
     trap "rm -rf -- $(printf '%q' "$work_dir")" EXIT
     installed_exit_trap=1
   fi

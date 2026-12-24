@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Behavioral tests for the manifest duplicate-key detector (issue #1498).
-
-#1492 shipped `plugins/skill-quality/.claude-plugin/plugin.json` with two
-`"version"` members through a fully green CI suite — JSON Schema validation
-and every standard JSON parser resolve a duplicate key last-wins and never
-see the conflict. These tests prove the new detector actually sees it: the
-central fixture in `test_catches_the_1492_shaped_duplicate_version_key`
-reproduces that exact shape (two top-level `"version"` members) and asserts
-the gate fails on it, byte for byte the manifest #1492 shipped.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -34,8 +23,6 @@ _spec.loader.exec_module(detector)
 
 
 class FindDuplicateKeysTests(unittest.TestCase):
-    """Unit-level coverage of the object_pairs_hook detector itself."""
-
     def test_no_duplicates_returns_empty(self) -> None:
         text = json.dumps({"name": "x", "version": "1.0.0", "description": "d"})
         self.assertEqual([], detector.find_duplicate_keys(text))
@@ -77,8 +64,6 @@ class FindDuplicateKeysTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    """End-to-end coverage of main(): the shape the hygiene CI step invokes."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

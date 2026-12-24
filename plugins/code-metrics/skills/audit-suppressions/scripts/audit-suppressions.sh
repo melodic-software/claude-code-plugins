@@ -213,39 +213,7 @@ else
   printf '{"config_files":[],"counts":{"exclusions":0,"unjustified":0},"exclusions":[],"gaps":[]}\n' >"$WORK/configs.json"
 fi
 
-"${PY[@]}" -I -c '
-import datetime, json, sys
-config_path, found_path, mode, base, scope_path, unread_path, configs_path, include_configs = sys.argv[1:9]
-config = json.load(open(config_path, encoding="utf-8"))
-found = json.load(open(found_path, encoding="utf-8"))
-configs = json.load(open(configs_path, encoding="utf-8"))
-with open(unread_path, encoding="utf-8", errors="replace") as handle:
-    unread = [line.rstrip("\n") for line in handle if line.strip()]
-with open(scope_path, encoding="utf-8", errors="replace") as handle:
-    files = sum(1 for line in handle if line.strip())
-rules = (config.get("suppressions") or {}).get("correctness_rules") or []
-layer = (config.get("_layers") or {}).get("suppressions.correctness_rules", "bundled default")
-doc = {
-    "schema": "code-metrics/suppressions/v1",
-    "skill": "audit-suppressions",
-    "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    "scope": {"mode": mode, "base": base[:12] or None, "files": files},
-    "correctness_rules": {"rules": [str(r) for r in rules], "layer": layer},
-    "counts": {
-        "suppressions": len(found),
-        "unjustified": sum(1 for r in found if not r["justified"]),
-        "correctness": sum(1 for r in found if r.get("correctness")),
-    },
-    "suppressions": found,
-    "unread": unread,
-}
-if include_configs == "1":
-    doc["counts"]["config_exclusions"] = configs["counts"]["exclusions"]
-    doc["counts"]["config_exclusions_unjustified"] = configs["counts"]["unjustified"]
-    doc["config_files"] = configs["config_files"]
-    doc["config_exclusions"] = configs["exclusions"]
-print(json.dumps(doc, indent=2))
-' "$CM_CONFIG" "$WORK/found.json" "$MODE" "$BASE_SHA" "$WORK/scope" "$WORK/unread" "$WORK/configs.json" "$INCLUDE_CONFIGS" >"$WORK/report.json" || exit 2
+"${PY[@]}" -I "$SCRIPT_DIR/suppression_document.py" "$CM_CONFIG" "$WORK/found.json" "$MODE" "$BASE_SHA" "$WORK/scope" "$WORK/unread" "$WORK/configs.json" "$INCLUDE_CONFIGS" >"$WORK/report.json" || exit 2
 
 if [[ "$JSON" -eq 1 && "$UNATTENDED" -eq 1 ]]; then
   ORIGIN_URL="$(git remote get-url origin 2>/dev/null || true)"
@@ -267,64 +235,7 @@ if [[ "$UNATTENDED" -eq 0 ]]; then
   KEPT="$(cm_persist_report audit-suppressions "$WORK/report.json")" || KEPT=""
 fi
 
-"${PY[@]}" -I -c '
-import json, sys
-doc = json.load(open(sys.argv[1], encoding="utf-8"))
-kept = sys.argv[2]
-CAP = 200
-
-def cell(value):
-    return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("`", "\\`")
-
-scope, counts = doc["scope"], doc["counts"]
-where = {"change": "lines added since %s" % scope["base"], "all": "the whole tree", "paths": "the named paths"}[scope["mode"]]
-print("# Suppressions: %s (%d files in scope)\n" % (where, scope["files"]))
-listed = doc["correctness_rules"]
-summary = "%d suppressions, %d without a reason (or without a rule id where the tool can name one)" % (
-    counts["suppressions"], counts["unjustified"])
-if listed["rules"]:
-    summary += ", %d naming a correctness rule" % counts["correctness"]
-print(summary + ".\n")
-if listed["rules"]:
-    print("Correctness rules (%s): %s\n" % (listed["layer"], ", ".join("`%s`" % cell(r) for r in listed["rules"])))
-else:
-    print("Correctness rules: none listed (`suppressions.correctness_rules`).\n")
-rows = sorted(doc["suppressions"], key=lambda r: (not r.get("correctness"), r["justified"], r["file"], r["line"]))
-limit = min(sum(1 for r in rows if r.get("correctness") or not r["justified"]) + 20, CAP)
-if rows:
-    print("| File | Line | Tool | Rules | Justified | Correctness | Reason |")
-    print("|---|---|---|---|---|---|---|")
-    for r in rows[:limit]:
-        print("| %s | %d | %s | %s | %s | %s | %s |" % (
-            cell(r["file"]), r["line"], r["tool"], cell(", ".join(r["rules"] + r["wildcards"]) or "-"),
-            "yes" if r["justified"] else "no", "yes" if r.get("correctness") else "no",
-            cell(r["reason"] or "-")))
-    if len(rows) > limit:
-        print("\n%d more rows, each with a reason, are in the document." % (len(rows) - limit)
-              if limit < CAP else "\n%d more rows are in the document." % (len(rows) - limit))
-cfg_rows = doc.get("config_exclusions")
-if cfg_rows is not None:
-    print("\n## Config exclusions (%d total, %d without a reason)\n" % (
-        counts.get("config_exclusions", 0), counts.get("config_exclusions_unjustified", 0)))
-    if cfg_rows:
-        print("| File | Line | Tool | Kind | Rules | Target | Justified | Reason |")
-        print("|---|---|---|---|---|---|---|---|")
-        for e in cfg_rows[:CAP]:
-            print("| %s | %d | %s | %s | %s | %s | %s | %s |" % (
-                cell(e["file"]), e["line"], e["tool"], e["kind"],
-                cell(", ".join(e["rules"]) or "-"), cell(e.get("target") or "-"),
-                "yes" if e["justified"] else "no", cell(e.get("reason") or "-")))
-unread = doc.get("unread") or []
-if unread:
-    UNREAD_CAP = 50
-    names = ", ".join("`%s`" % cell(p) for p in unread[:UNREAD_CAP])
-    more = " and %d more in the document" % (len(unread) - UNREAD_CAP) if len(unread) > UNREAD_CAP else ""
-    print("\nNot read (the scanner has no file kind for them): %d files: %s%s." % (len(unread), names, more))
-if kept:
-    print("\nDocument: %s" % kept)
-elif len(rows) > limit:
-    print("\nRe-run with --json for every row.")
-' "$WORK/report.json" "$KEPT" || exit 2
+"${PY[@]}" -I "$SCRIPT_DIR/suppression_report.py" "$WORK/report.json" "$KEPT" || exit 2
 
 [[ "$FINDINGS" -eq 1 ]] || exit 0
 

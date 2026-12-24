@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/skills/audit/adapters/*.yaml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml plugins/testing/skills/audit/evals/judge-calibration/metrics/*.awk
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/testing/hooks/judge-test-helpers.sh
 source "${HERE%/*/*/*/*}/hooks/judge-test-helpers.sh"
@@ -495,6 +495,10 @@ cp "$HERE/sample.sh" "$SP/"
 awk -F'\t' -v OFS='\t' '{ print $14, $13, $12, $11, $10, $9, $8, $7, $6, $5, $4, $3, $2, $1 }' "$RW/labels.tsv" >"$SP/labels.tsv"
 cp "$SP/labels.tsv" "$SP/before.tsv"
 out="$(bash "$SP/sample.sh" "$TMP/no-repos" 2>&1)"
+check "sample.sh refuses to run without its program" "[[ $? -eq 2 ]]"
+assert_contains "without its program sample.sh names the missing file" "$out" "sample.sh: cannot read $SP/code-under-test.awk"
+cp "$HERE/code-under-test.awk" "$SP/"
+out="$(bash "$SP/sample.sh" "$TMP/no-repos" 2>&1)"
 check "sample.sh passes an unlabeled set in any column order to the repository check" "[[ $? -eq 2 ]]"
 assert_contains "it then looks for the repositories" "$out" "lacks"
 check "a missing repository leaves labels.tsv as it was" "cmp -s \"\$SP/before.tsv\" \"\$SP/labels.tsv\""
@@ -515,6 +519,7 @@ sha="$(git -C "$SE/root/r" rev-parse HEAD)"
 sed -i "s|^SEED=|REPOS=(\"r $sha\")\nSEED=|" "$SE/a/b/sample.sh"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "  adapter: bash"' 'echo "block foo.test.sh:1-2 1 t1"' >"$SE/scripts/cant-fail-scan.sh"
 printf 'id\tsource\tlanguage\tfile\ttest\tnote\tstratum\tsplit\n' >"$SE/a/b/labels.tsv"
+cp "$HERE/code-under-test.awk" "$SE/a/b/"
 bash "$SE/a/b/sample.sh" "$SE/root" >/dev/null 2>&1
 check "a shebang-first fixture is executable" "[[ -x \"\$SE/a/b/cases/u01/foo.test.sh.fixture\" ]]"
 check "a fixture without a shebang is not" "[[ -f \"\$SE/a/b/cases/u01/foo.sh.fixture\" && ! -x \"\$SE/a/b/cases/u01/foo.sh.fixture\" ]]"

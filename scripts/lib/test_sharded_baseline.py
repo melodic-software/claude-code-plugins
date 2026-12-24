@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/lib/sharded_baseline.py."""
-
 from __future__ import annotations
 
 import sys

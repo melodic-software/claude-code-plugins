@@ -42,7 +42,7 @@ if [[ -z "${GITHUB_BASE_REF:-}" ]]; then
   base_branch="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)" || base_branch=origin/main
 fi
 merge_base=""
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 if changed_files::verify_base "$base_branch"; then
   merge_base="$(git merge-base HEAD "$base_branch" 2>/dev/null)" || merge_base=""
 fi
@@ -79,14 +79,14 @@ resolve_home() {
 }
 
 rc=0
-# shellcheck disable=SC2310  # resolve_home returns its codes itself; set -e has nothing to catch
+# shellcheck disable=SC2310  # false-positive: resolve_home returns its codes itself; set -e has nothing to catch
 head_home="$(resolve_home 'working tree' "$on_unbound")" || rc=$?
 ((rc == 3)) && exit 1
 ((rc == 0)) || exit 2
 homes=("$head_home")
 if [[ -n "$merge_base" ]]; then
   rc=0
-  # shellcheck disable=SC2310  # resolve_home returns its codes itself; set -e has nothing to catch
+  # shellcheck disable=SC2310  # false-positive: resolve_home returns its codes itself; set -e has nothing to catch
   base_home="$(resolve_home "merge base $merge_base" default --ref "$merge_base")" || rc=$?
   ((rc == 0 || rc == 3)) || exit 2
   [[ $rc -eq 0 && "$base_home" != "$head_home" ]] && homes+=("$base_home")

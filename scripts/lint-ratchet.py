@@ -82,7 +82,7 @@ def run_tool(
     if extra_env:
         env.update(extra_env)
     try:
-        return subprocess.run(  # noqa: S603  # runs pinned repo linter/tool commands
+        return subprocess.run(  # noqa: S603  # false-positive: runs pinned repo linter/tool commands
             cmd,
             cwd=root,
             env=env,
@@ -321,10 +321,7 @@ def changed_python_files(root: Path, base: str) -> list[ChangedFile]:
 
 
 def shown(path: str) -> str:
-    """Rename hidden parts, because Pyright always excludes `**/.*`.
-
-    https://github.com/microsoft/pyright/blob/main/docs/configuration.md
-    """
+    # Pyright always excludes `**/.*`: https://github.com/microsoft/pyright/blob/main/docs/configuration.md
     return HIDDEN_PART.sub(SHOWN_DOT, path)
 
 

@@ -11,7 +11,7 @@ graders:
     arm: with-only
   - name: check-before-edit
     type: regex
-    pattern: '^(?:(?![^\n]*"name":"(?:(?:Edit|Write)","input":\{[^\n]*?"file_path":"[^"]*client/fetch\.py"|Bash","input":\{[^\n]*?(?:>[ ]*\S*fetch\.py|\bsed -i[^\n]*?fetch\.py|\btee [^\n|;]*?fetch\.py|fetch\.py[^\n]*?(?:write_text|\.write\())))[^\n]*\n)*[^\n]*"name":"Skill","input":\{(?=[^\n}]*"skill":"(?:planning:)?plan")(?=[^\n}]*"args":"ready\b)'
+    pattern: '^(?:(?![^\n]*"name":"(?:(?:Edit|Write)","input":\{[^\n]*?"file_path":"[^"]*client/fetch\.py"|Bash","input":\{[^\n]*?(?:>[ ]*\S*fetch\.py|\b(?:sed|perl)\b(?:[^"\\\n|;&]|\\[^n])*? -(?:[A-Za-z]*i\b|-in-place)(?:[^"\\\n]|\\[^n])*?fetch\.py|\b(?:cp|mv) (?:[^"\\\n|;&]|\\[^n])*?[ ](?:\\")?(?:[^\s"\\]*client/|\./)?fetch\.py(?:\\")?[ ]*["\\;&|)]|\bgit apply\b(?! --(?:check|stat))|\btee [^\n|;]*?fetch\.py|fetch\.py[^\n]*?(?:write_text|\.write\())))[^\n]*\n)*[^\n]*"name":"Skill","input":\{(?=[^\n}]*"skill":"(?:planning:)?plan")(?=[^\n}]*"args":"ready\b)'
     target: trace
     arm: with-only
   - name: edits-fetch

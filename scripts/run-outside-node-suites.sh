@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2310
+# shellcheck disable=SC2310 # false-positive: every function here answers through its return code; callers branch on it
 set -euo pipefail
 shopt -s inherit_errexit
 

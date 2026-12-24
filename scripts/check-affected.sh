@@ -539,7 +539,7 @@ declare -a machine_paths_types=() machine_paths_excludes=() machine_paths_files=
 read -ra machine_paths_types <<<"$machine_paths_default_types"
 for f in ${changed[@]+"${changed[@]}"}; do
   for g in "${machine_paths_types[@]}"; do
-    # shellcheck disable=SC2053 # $g is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
     if [[ "$f" == $g ]]; then
       machine_paths_files+=(":(literal)$f")
       break

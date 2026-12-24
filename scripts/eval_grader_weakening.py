@@ -1,5 +1,3 @@
-"""Pure deterministic weakening comparators for eval graders, suites, samples, and rubrics."""
-
 from __future__ import annotations
 
 import json

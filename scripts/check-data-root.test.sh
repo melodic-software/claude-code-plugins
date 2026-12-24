@@ -54,7 +54,6 @@ check "plugin-options-docs passes a clean tree CHECK_DATA_ROOT names" '[[ $RC ==
 opts_gen="$tmp/opts-gen"
 mk_options_plugin "$opts_gen" '{"name":"p","userConfig":{"k":{"type":"string"},"tok":{"type":"string","sensitive":true}}}'
 run_in "$opts_gen" python3 "$SELF_DIR/sync-plugin-options-docs.py"
-# shellcheck disable=SC2034 # read inside the check conditions, which run through eval
 block="$(cat "$opts_gen/plugins/p/README.md")"
 check "plugin-options-docs block restates no upstream fact" \
   '[[ $block != *CLAUDE_PLUGIN_OPTION_* && $block != *--config* && $block != *--values-stdin* && $block != *"settings scopes"* && $block != *"will prompt for"* && $block != *"options dialog"* ]]'
@@ -70,7 +69,7 @@ check "plugin-options-docs block keeps its local decisions and pointers" \
 opts_sens="$tmp/opts-sens"
 mk_options_plugin "$opts_sens" '{"name":"p","userConfig":{"tok":{"type":"string","sensitive":true}}}'
 run_in "$opts_sens" python3 "$SELF_DIR/sync-plugin-options-docs.py"
-# shellcheck disable=SC2034 # read inside the check condition, which runs through eval
+# shellcheck disable=SC2034 # false-positive: read inside the check condition, which runs through eval
 block="$(cat "$opts_sens/plugins/p/README.md")"
 check "plugin-options-docs withholds the install fallback when every option is sensitive" \
   '[[ $block != *"see [Plugin install]"* && $block == *"the install fallback for a release without \`plugin configure\` does not apply"* ]]'

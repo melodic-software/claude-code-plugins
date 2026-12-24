@@ -17,6 +17,10 @@ die() {
   exit "${2:-2}"
 }
 
+for program in judge-file-names.awk file-name-candidates.jq; do
+  [[ -r "$SCRIPT_DIR/$program" ]] || die "cannot read $SCRIPT_DIR/$program; reinstall the docs-naming plugin"
+done
+
 usage() {
   cat <<'EOF'
 List the file names in a tree that break the configured rule.
@@ -204,62 +208,7 @@ rows="$(
   } | INV_REGEX="$REGEX" \
     INV_BASENAMES="$(cfg '.file_names.exempt_basenames[]')" \
     INV_EXTENSIONS="$(cfg '.file_names.exempt_extensions[]')" \
-    LC_ALL=C awk '
-      BEGIN {
-        re = ENVIRON["INV_REGEX"]
-        n = split(ENVIRON["INV_BASENAMES"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") bases[a[i]] = 1
-        n = split(ENVIRON["INV_EXTENSIONS"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") exts[a[i]] = 1
-      }
-      function propose(b) {
-        b = tolower(b)
-        gsub(/[_ ]/, "-", b)
-        gsub(/-+/, "-", b)
-        sub(/^-/, "", b)
-        if (match(b, /-\.[^.]*$/)) b = substr(b, 1, RSTART - 1) substr(b, RSTART + 1)
-        sub(/-$/, "", b)
-        return b
-      }
-      {
-        tag = substr($0, 1, 1)
-        path = substr($0, 3)
-      }
-      tag == "P" { by_path[path] = 1; next }
-      tag == "R" { by_root[path] = 1; next }
-      tag == "T" {
-        low = tolower(path)
-        if (!(low in first)) first[low] = path
-        else if (!(low in second)) second[low] = path
-        if (index(path, "/")) top[tolower(substr(path, 1, index(path, "/") - 1))] = 1
-        next
-      }
-      {
-        scanned++
-        base = path; sub(/.*\//, "", base)
-        ext = ""
-        if (index(base, ".")) { ext = base; sub(/.*\./, "", ext) }
-        if (path in by_path) { print "EXEMPT\t" path "\texempt_paths"; next }
-        if (path in by_root) { print "EXEMPT\t" path "\troot exempt_paths"; next }
-        if (base in bases) { print "EXEMPT\t" path "\texempt_basenames"; next }
-        if (ext != "" && (ext in exts)) { print "EXEMPT\t" path "\texempt_extensions"; next }
-        if (base ~ re) next
-        pb = propose(base)
-        if (pb == "" || pb == base) { print "EXEMPT\t" path "\tno-legal-proposal"; next }
-        proposed = pb
-        if (index(path, "/")) { proposed = path; sub(/[^\/]*$/, "", proposed); proposed = proposed pb }
-        old[++n_off] = path
-        new[n_off] = proposed
-      }
-      END {
-        for (i = 1; i <= n_off; i++) {
-          f = tolower(new[i])
-          twin = ""
-          if (f in first) twin = (first[f] != old[i]) ? first[f] : ((f in second) ? second[f] : "")
-          if (twin != "") print "COLLISION\t" new[i] "\t" twin
-          else if (f in top) print "COLLISION\t" new[i] "\ta directory already folds to this path"
-        }
-        for (i = 1; i <= n_off; i++) print "PAIR\t" old[i] "\t" new[i]
-        print "COUNT\t" scanned + 0
-      }'
+    LC_ALL=C awk -f "$SCRIPT_DIR/judge-file-names.awk"
 )"
 scanned="$(printf '%s\n' "$rows" | awk -F'\t' '$1 == "COUNT" {print $2}')"
 offenders="$(printf '%s\n' "$rows" | awk -F'\t' '$1 == "PAIR" {print $2 "\t" $3}')"
@@ -292,42 +241,4 @@ fi
 printf '%s\n' "$report" | jq -R -s -c \
   --arg script "$HANDOFF_SCRIPT" --arg repo "$GAP_REPO" --arg regex "$REGEX" \
   --arg roots "$roots_joined" --argjson scanned "$scanned" \
-  --argjson elapsed "$(elapsed_ms)" '
-  def loc: if test("^[^/]") and (test("(^|/)\\.\\.(/|$)|\\\\|^[A-Za-z]:") | not) then . else "." end;
-  def reasons: ["a directory already folds to this path", "two offenders propose this same name"];
-  [split("\n")[] | select(length > 0) | split("\t")] as $rows
-  | [$rows[] | select(.[0] == "OFFENDER") | {
-      id: "file-name-rule:\(.[1])",
-      dimension: "file-name-rule",
-      summary: "\(.[1]) breaks the lower-kebab file-name rule",
-      locations: [{path: (.[1] | loc)}],
-      evidence: "its basename does not match \($regex); the lower-kebab proposal is \(.[2])",
-      rung: 3,
-      confidence: "medium-low",
-      metrics: {path: .[1], proposed: .[2], scanned: $scanned},
-      size_hint: "S",
-      human_gated: false
-    }] as $offenders
-  | [$rows[] | select(.[0] == "COLLISION") | (.[2] as $why | (reasons | index([$why])) as $is_reason | {
-      id: "file-name-collision:\(.[1])",
-      dimension: "file-name-collision",
-      summary: "renaming would fold two paths onto \(.[1]), which differ only by case",
-      locations: ([{path: (.[1] | loc)}] + (if $is_reason then [] else [{path: ($why | loc)}] end)),
-      evidence: (if $is_reason then $why else "\($why) already exists and differs from \(.[1]) only by case" end),
-      rung: 3,
-      confidence: "medium-low",
-      metrics: {proposed: .[1], scanned: $scanned},
-      size_hint: "S",
-      human_gated: true
-    })] as $collisions
-  | (if $scanned == 0 then [{code: "root-empty", surface: "file_names.roots",
-      detail: "no tracked files under the configured roots (\($roots)); this is an empty root, not a clean tree"}] else [] end) as $gaps
-  | {
-      schema_version: "candidate-handoff/v1",
-      producer: {plugin: "docs-naming", skill: "audit-file-names", script: $script},
-      repo: $repo,
-      status: (if $scanned == 0 then "gap" else "ok" end),
-      elapsed_ms: $elapsed,
-      candidates: ($collisions + $offenders),
-      gaps: $gaps
-    }'
+  --argjson elapsed "$(elapsed_ms)" -f "$SCRIPT_DIR/file-name-candidates.jq"

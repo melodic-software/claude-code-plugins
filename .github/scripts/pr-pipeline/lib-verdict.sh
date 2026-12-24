@@ -8,7 +8,7 @@ TRUSTED_REVIEW_RUN_FILTER='
   and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
   and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
 '
-# shellcheck disable=SC2034 # read by the scripts that source this file
+# shellcheck disable=SC2034 # false-positive: read by the scripts that source this file
 COMPLETED_REVIEW_RUN_FILTER=".status == \"completed\" and .conclusion != \"skipped\" and $TRUSTED_REVIEW_RUN_FILTER"
 
 REVIEW_TELEMETRY_QUERY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/review-telemetry.jq"
@@ -84,10 +84,10 @@ verdict_jobs_is_skipped_noop() {
 verdict_telemetry() {
   local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" artifacts_json artifact_id
   artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts?per_page=100")" || return 0
-  # shellcheck disable=SC2311 # an unreadable listing is an empty id, so the caller holds
+  # shellcheck disable=SC2311 # false-positive: an unreadable listing is an empty id, so the caller holds
   artifact_id="$(newest_artifact_id "automation-otel-review-${pr_number}-${run_id}-${run_attempt}" "$run_id" "$artifacts_json")"
   [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]] || return 0
-  # shellcheck disable=SC2310 # an unreadable artifact is an empty result, so the caller holds
+  # shellcheck disable=SC2310 # false-positive: an unreadable artifact is an empty result, so the caller holds
   read_artifact_member "$repo" "$artifact_id" telemetry.jsonl || return 0
 }
 
@@ -122,7 +122,7 @@ resolve_verdict_from_run() {
     [ .[] | .jobs // [] | .[] | select(.name == "Review Pull Request / Publish Pipeline Verdict" and .status == "completed") ]
     | sort_by(.id) | last | .conclusion // "missing"' <<<"$jobs_json")"
   if [[ "$verdict_job_conclusion" != "success" ]]; then
-    # shellcheck disable=SC2310 # non-zero return IS the handled non-noop case
+    # shellcheck disable=SC2310 # false-positive: non-zero return IS the handled non-noop case
     if [[ "$verdict_job_conclusion" == "missing" && "$allow_noop_skipped" == "true" ]] && verdict_jobs_is_skipped_noop "$jobs_json"; then
       printf 'skipped\n'
       return 0
@@ -141,7 +141,7 @@ resolve_verdict_from_run() {
     fi
   fi
 
-  # shellcheck disable=SC2311 # verdict_telemetry returns empty on failure so caller holds
+  # shellcheck disable=SC2311 # false-positive: verdict_telemetry returns empty on failure so caller holds
   telemetry_jsonl="$(verdict_telemetry "$repo" "$run_id" "$run_attempt" "$pr_number")"
   if [[ -z "$telemetry_jsonl" ]]; then
     printf 'hold\n'
@@ -161,7 +161,7 @@ resolve_verdict_from_run() {
   fi
   if [[ "$check_base" == "true" ]]; then
     local recorded_base
-    # shellcheck disable=SC2311 # verdict_recorded_base returns empty on failure so caller holds
+    # shellcheck disable=SC2311 # false-positive: verdict_recorded_base returns empty on failure so caller holds
     recorded_base="$(verdict_recorded_base "$telemetry_jsonl" "$run_id" "$run_attempt" "$pr_number" "$repo")"
     if [[ "$recorded_base" == "~several" ]]; then
       printf '::notice::Review run %s records more than one base branch for #%s; run a fresh review.\n' "$run_id" "$pr_number" >&2
@@ -187,8 +187,7 @@ resolve_verdict_from_run() {
   printf 'pass\n'
 }
 
-# With a fourth argument, each verdict must also record that base branch.
-# shellcheck disable=SC2034 # the fp_* results are read by the scripts that source this file
+# shellcheck disable=SC2034 # false-positive: the fp_* results are read by the scripts that source this file
 latest_verdict_from_candidates() {
   local candidates="$1" repo="$2" pr_number="$3"
   local expected_base=("${@:4}")
@@ -203,7 +202,7 @@ latest_verdict_from_candidates() {
     [[ -n "$candidate" ]] || continue
     readarray -t fields < <(jq -r '.id // "", .run_attempt // 1, .check_suite_id // "", .conclusion // ""' <<<"$candidate")
     [[ -n "${fields[0]:-}" ]] || continue
-    # shellcheck disable=SC2311 # the verdict function handles its own failures
+    # shellcheck disable=SC2311 # false-positive: the verdict function handles its own failures
     c_outcome="$(resolve_verdict_from_run --allow-noop-skipped "$repo" "${fields[0]}" "${fields[1]}" "${fields[2]}" "$pr_number" "${fields[3]}" "${expected_base[@]}")"
     if [[ "$c_outcome" == "skipped" ]]; then
       continue
@@ -259,10 +258,10 @@ dispatch_verify_context_head() {
   local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" expected_sha="$5" artifacts_json="$6"
   [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ && "$pr_number" =~ ^[1-9][0-9]*$ && "$expected_sha" =~ ^[0-9a-f]{40}$ && -n "$artifacts_json" ]] || return 1
   local ctx_id="" summary_json="" matched="false"
-  # shellcheck disable=SC2310,SC2311 # an unreadable listing is an empty id, which fails the check
+  # shellcheck disable=SC2310,SC2311 # false-positive: an unreadable listing is an empty id, which fails the check
   ctx_id="$(newest_artifact_id "automation-pr-context-${pr_number}-${run_attempt}" "$run_id" "$artifacts_json" 2>/dev/null || true)"
   [[ "$ctx_id" =~ ^[1-9][0-9]*$ ]] || return 1
-  # shellcheck disable=SC2310,SC2311 # an unreadable artifact fails the check
+  # shellcheck disable=SC2310,SC2311 # false-positive: an unreadable artifact fails the check
   summary_json="$(read_artifact_member "$repo" "$ctx_id" partition-summary.json)" || return 1
   matched="$(jq -r --argjson pr "$pr_number" --arg sha "$expected_sha" '
     (type == "object" and (.pr_number // null) == $pr and (.head_sha // "") == $sha) | tostring' <<<"$summary_json" 2>/dev/null || printf 'false\n')"

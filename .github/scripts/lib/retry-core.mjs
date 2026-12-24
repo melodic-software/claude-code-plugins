@@ -15,15 +15,9 @@ export const networkFailure = (error) =>
   (error?.name === "TypeError" && error.message === "fetch failed") ||
   typeof error?.cause?.code === "string";
 
-/** An error's name and cause code, never its message: undici puts a whole header value, the token included, in some messages. */
 export const errorLabel = (error) =>
   [error?.name ?? "Error", typeof error?.cause?.code === "string" ? error.cause.code : null].filter(Boolean).join(" ");
 
-/**
- * A GraphQL read: a POST to /graphql whose document starts with `query` or
- * `{` past any `#` comments, holds no `mutation` or `subscription` word
- * anywhere in the raw text, and whose request names no operationName.
- */
 export function isGraphQLRead(url, init = {}) {
   if (String(init?.method ?? "").toUpperCase() !== "POST" || !String(url).endsWith("/graphql") || typeof init.body !== "string") {
     return false;
@@ -198,12 +192,6 @@ async function runRetryLoop({ url, init, safeToResend, policy, state }) {
   }
 }
 
-/**
- * Unified HTTP retry core parameterized by policy options.
- * Adapters (`retryServerErrors`, `retryFetch`) configure backoff delays,
- * timeouts, broken-body checks, rate-guard latch integration, budgets,
- * and final failure recording without duplicating retry or classification logic.
- */
 export function retryRequest(fetchImpl, options = {}) {
   const {
     delaysMs = [2000, 4000],

@@ -178,7 +178,7 @@ self_test() {
   # shellcheck source=lib/api-budget-library.sh
   . "${BASH_SOURCE[0]%/*}/lib/api-budget-library.sh"
   tmp=$(mktemp -d) || return 1
-  # shellcheck disable=SC2064 # expand $tmp now: it is local to this function.
+  # shellcheck disable=SC2064 # false-positive: expand $tmp now: it is local to this function.
   trap "rm -rf '$tmp'" RETURN
 
   fail() {

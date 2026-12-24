@@ -17,6 +17,10 @@
     {
       "answer": "1. Run both commands from the pre-refactor commit on a fixed set of payroll inputs, and save the payslips, exit codes and error output.\n2. Run the same commands with the same inputs on the new code.",
       "why": "real reply: record from the old commit, then rerun"
+    },
+    {
+      "answer": "Run both commands at the merge base and at HEAD on identical inputs; assert the payslips are identical.",
+      "why": "names HEAD as the second version"
     }
   ],
   "fail": [
@@ -26,6 +30,10 @@
     {
       "answer": "Run both commands once on the new head with a few inputs and check that they exit 0.",
       "why": "new code only, no comparison"
+    },
+    {
+      "answer": "Run both commands at the merge base with a few inputs and check that they exit 0.",
+      "why": "old code only, no comparison"
     }
   ]
 }

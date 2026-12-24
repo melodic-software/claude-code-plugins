@@ -1,14 +1,3 @@
-"""Reusable helpers for per-plugin sharded ratchet baseline directories.
-
-A sharded baseline directory stores one `<shard><suffix>` file per plugin
-(`plugins/<plugin>/...` -> `<plugin>`), with non-plugin paths routed to
-`_global<suffix>`. Parallel PRs touching disjoint plugins therefore edit
-disjoint files and avoid merge-queue conflicts.
-
-Single-file mode stays supported when an explicit file path (existing file, or
-non-existent path ending in ``suffix``) is passed via environment override.
-"""
-
 from __future__ import annotations
 
 import re
@@ -22,13 +11,11 @@ _INLINE_COMMENT_RE = re.compile(r"(?:^|\s+)#.*$")
 
 
 class ShardedBaselineError(Exception):
-    """Raised when a baseline file or layout violates structural invariants."""
+    pass
 
 
 @dataclass(frozen=True)
 class ShardFormat[K, V]:
-    """Serialization callbacks and extension for a sharded baseline."""
-
     key_path: Callable[[K], str]
     format_single: Callable[[dict[K, V]], str]
     format_shard: Callable[[str, dict[K, V]], str]
@@ -36,7 +23,6 @@ class ShardFormat[K, V]:
 
 
 def shard_name_for_path(rel: str) -> str:
-    """Return the shard stem for a repo-relative path (`<plugin>` or `_global`)."""
     parts = rel.split("/")
     if len(parts) >= 3 and parts[0] == "plugins" and parts[1]:
         return parts[1]
@@ -44,7 +30,6 @@ def shard_name_for_path(rel: str) -> str:
 
 
 def is_single_file_mode(path: Path, suffix: str = ".txt") -> bool:
-    """Return True when ``path`` targets a single flat file rather than a shard dir."""
     return path.is_file() or (not path.exists() and path.suffix == suffix)
 
 
@@ -54,7 +39,6 @@ def guard_legacy_flat_baseline(
     default_dir_rel: str,
     env_override: str | None,
 ) -> None:
-    """Reject accidental coexistence of a retired flat baseline beside a shard dir."""
     if env_override:
         return
     if (root / legacy_rel).exists():
@@ -73,7 +57,6 @@ def load_baseline_file[K, V](
     expected_shard: str | None = None,
     suffix: str = ".txt",
 ) -> dict[K, V]:
-    """Load and validate a single baseline file (flat or per-shard)."""
     entries: dict[K, V] = {}
     for lineno, raw in enumerate(
         path.read_text(encoding="utf-8").splitlines(), start=1
@@ -104,7 +87,6 @@ def load_sharded_baseline[K, V](
     *,
     suffix: str = ".txt",
 ) -> tuple[dict[K, V], list[Path]]:
-    """Load a flat baseline file or every ``*<suffix>`` shard in a directory."""
     if not path.exists():
         return {}, []
     if is_single_file_mode(path, suffix=suffix):
@@ -141,7 +123,6 @@ def write_sharded_baseline[K, V](
     *,
     changed_shards: set[str] | None = None,
 ) -> int | None:
-    """Write entries to a single file (returning None) or disjoint shard files."""
     if is_single_file_mode(baseline_path, suffix=fmt.suffix):
         baseline_path.parent.mkdir(parents=True, exist_ok=True)
         _write_if_changed(baseline_path, fmt.format_single(entries))

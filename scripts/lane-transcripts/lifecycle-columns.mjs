@@ -12,12 +12,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const PER_PAGE = 100;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const LEG_SUFFIX = /(?:-(?:subscription|fallback|key|rung-up|chunks|spec|[acd]?\d+))+$/;
-/** The 7 days a lane-transcript artifact is kept, so both columns cover one window by default. */
 export const DEFAULT_DAYS = 7;
 export const RUNS_READ = 5;
-/** Most runs of a gated lane stop before the model runs, so up to this many runs are tried per run read. */
 export const TRIES_PER_RUN = 5;
-/** The run count the runs API reports at most for a filtered listing. */
 export const COUNT_CAP = 2500;
 export const CALL_BUDGET = 600;
 export const UNNAMED = "(unnamed)";
@@ -55,7 +52,6 @@ const median = (values) => {
 const round = (value, places = 0) => (value === null ? null : Math.round(value * 10 ** places) / 10 ** places);
 const sum = (values) => (values.some((v) => typeof v === "number") ? values.reduce((total, v) => total + (typeof v === "number" ? v : 0), 0) : null);
 const callsOf = (record) => sum(Object.values(record.githubCalls ?? {}).flatMap((c) => [c.requests, c.graphql]));
-/** githubCalls is the job's count so far, so records that share a spanId (one job's chunks) count it once. */
 const callsOnce = (records) => {
   const spans = new Set();
   return sum(records.map((r) => (r.spanId && spans.has(r.spanId) ? null : (spans.add(r.spanId), callsOf(r)))));
@@ -188,12 +184,6 @@ function summarizeWorkflow({ repo, workflow, since, until, runsRead, client }) {
     .map(([activity, runRecords]) => buildActivityTask(base, workflow, activity, runRecords));
 }
 
-/**
- * Work per run for every workflow with runs in the window: the run count and
- * wall time from the Actions runs API, and for a workflow in LANE_WORKFLOWS the
- * lane-outcome records of its newest runs, read from check-run annotations and
- * summed per run and activity. A fork's run is skipped, as pull-outcomes skips it.
- */
 export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = CALL_BUDGET, deps }) {
   const client = createGhClient(deps, budget);
   const { meter } = client;
@@ -251,12 +241,6 @@ function tallyTranscriptToolUses(messages, task) {
   }
 }
 
-/**
- * Skill and subagent calls per lane and activity, counted from the transcripts
- * the puller already opened into the sink: each Skill tool call's skill and
- * each Agent or Task tool call's subagent type. Only names that pass NAME are
- * printed, so no transcript text reaches the output.
- */
 export function skills({ sink, since, until }) {
   const byKey = new Map();
   for (const row of query(readRows(sink), { since, until })) {

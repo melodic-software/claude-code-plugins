@@ -214,5 +214,12 @@ else
   printf 'skip: date has no nanosecond clock; the scale timing did not run\n'
 fi
 
+mkdir -p "$TEST_TMPDIR/partial/skills/audit-file-names/scripts"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+cp "$SUT" "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/"
+out="$(bash "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/inventory.sh" --root "$root" 2>&1)"
+assert_eq "a copy without its programs refuses to run" "2" "$?"
+assert_contains "the refusal names the missing program" "$out" "/audit-file-names/scripts/judge-file-names.awk"
+
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

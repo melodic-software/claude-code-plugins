@@ -3,7 +3,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for needed in lib.sh check-stamps.awk; do
+for needed in lib.sh check-stamps.awk stamp-lines.awk operands.awk; do
   [[ -r "$SCRIPT_DIR/$needed" ]] && continue
   echo "check-stamps.sh: cannot read $SCRIPT_DIR/$needed" >&2
   for arg in "$@"; do
@@ -260,7 +260,8 @@ if [[ "${#FILES[@]}" -eq 0 ]]; then
 fi
 
 RECORDS="$(LC_ALL=C awk \
-  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" "$STAMP_AWK"$'\n'"$(<"$SCRIPT_DIR/check-stamps.awk")" ${FILES[@]+"${FILES[@]}"})"
+  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" -f "$SCRIPT_DIR/stamp-lines.awk" \
+  -f "$SCRIPT_DIR/operands.awk" -f "$SCRIPT_DIR/check-stamps.awk" -- ${FILES[@]+"${FILES[@]}"})"
 
 reason_text() {
   case "$1" in

@@ -55,9 +55,8 @@ run_against_pr_base() {
   local unresolved="$1"
   shift
   if [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]]; then
-    # shellcheck disable=SC2310  # the non-zero return IS the handled case
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
     require_queued_pr "$unresolved" || return 1
-    # HEAD^1 checks only this single queued PR's changes in a multi-PR merge group (https://github.com/melodic-software/claude-code-plugins/issues/20032).
     "$@" 'HEAD^1'
   elif [[ -n "${DIFF_BASE:-}" ]]; then
     "$@" "$DIFF_BASE"
@@ -86,7 +85,7 @@ gate_changelog_parity_preserved() {
 
 gate_changelog_fragments_release() {
   if [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]]; then
-    # shellcheck disable=SC2310  # the non-zero return IS the handled case
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
     require_queued_pr "the release gate without knowing whether it is the release" || return 1
     if [[ "${CHANGELOG_HEAD_REF:-}" != release/plugins ]]; then
       echo "::notice::Declined: the queued pull request is not the release."
