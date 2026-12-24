@@ -35,7 +35,8 @@ it too.
 
 **Reply to a target in this shape:** the rewrite, the original quoted in full, then the word counts
 before and after, as plain counts and never a percentage or usability claim. Leave the original out
-when it is over three paragraphs or 250 words, or when the person wants only the rewrite.
+when the person wants only the rewrite, or when a subagent compared the two versions of a text over
+three paragraphs or 250 words.
 
 ## The four properties
 
