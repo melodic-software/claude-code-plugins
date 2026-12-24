@@ -2,7 +2,7 @@
 
 Each claude.ai account gets one pasted stub that fetches the shared setup script in `melodic-software/standards`
 ([`cloud-environment`](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/setup.sh));
-the [per-account steps](cloud-bootstrap-part2-accounts.md) have the stub. Mechanics live in
+the [per-account steps](cloud-bootstrap-part2-accounts.md) link the stub. Mechanics live in
 [docs/cloud-sessions.md](../docs/cloud-sessions.md); fleet inventory lives in
 [docs/cloud-fleet-setup.md](../docs/cloud-fleet-setup.md).
 

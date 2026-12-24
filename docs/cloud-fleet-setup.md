@@ -6,23 +6,17 @@ cloud sessions (web, `claude --cloud`, mobile, desktop, and routines) with warm-
 Account context this plan is built for: a personal (Max) claude.ai account. Organization-shared
 and self-hosted environments are Team/Enterprise features and deliberately out of scope.
 
-Basis and freshness: the toolchain inventory below was re-verified on 2026-09-14 by reading
-`global.json`, `.node-version`, `.python-version`, `pyproject.toml`, `go.mod` and
+Basis and freshness: the Python, Go and PowerShell entries of the toolchain inventory below were
+re-verified on 2026-09-14 by reading `.python-version`, `pyproject.toml`, `go.mod` and
 `PSScriptAnalyzerSettings.psd1` at every non-archived fleet repo's default branch (`gh api
-repos/melodic-software/<repo>/contents/<path>`), together with `DOTNET_FALLBACK_VERSIONS` and
-`NODE_FALLBACK_VERSION` in standards `components/cloud-environment/setup.sh` at its default
-branch. Platform behavior is not restated here: each
+repos/melodic-software/<repo>/contents/<path>`). Platform behavior is not restated here: each
 platform point links the upstream section, listed in
 [cloud-sessions.md](cloud-sessions.md), to read live. The environment itself was verified live
 on 2026-08-14 from a cloud session inside it. Results are in
 [#2654](https://github.com/melodic-software/claude-code-plugins/issues/2654), folded in below.
 Recheck trigger: a
-repo changes its toolchain pins (`global.json`, `.node-version`, `.python-version`, lockfiles);
-or `melodic-software/standards`
-`components/cloud-environment/setup.sh` changes (that file owns
-`DOTNET_FALLBACK_VERSIONS` and `NODE_FALLBACK_VERSION`, the numbers copied into the
-inventory below); or a verification session (see [checklist](#verification-checklist))
-contradicts a claim here.
+repo changes its Python, Go or PowerShell files named above, or a verification session (see
+[checklist](#verification-checklist)) contradicts a claim here.
 
 ## The design in one paragraph
 
@@ -36,28 +30,15 @@ installs the static toolchains the repos pin, inside the cache-build limit in th
 [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements).
 Repositories ship no `.claude/settings.json` or `.claude/cloud-bootstrap.sh`.
 
-## Fleet toolchain inventory (2026-09-14)
+## Fleet toolchain inventory
 
-The pins found across the fleet, the one input to
-[Step 1](#step-1-the-shared-environment-claudeai-ui-one-time) that lives nowhere else. The .NET
-and Node numbers below are fleet *fallbacks* owned by `DOTNET_FALLBACK_VERSIONS` and
-`NODE_FALLBACK_VERSION` in standards `components/cloud-environment/setup.sh` (values as read
-2026-09-14, and that script, not this list, is the source of truth); a checked-out repo
-that pins a version in `global.json` or `.node-version` replaces that lane's fallback for the
-cache build rather than adding to it, so a snapshot need not hold all of them at once.
+What the environment has to provide for the fleet's repositories:
 
-Pinned toolchains found:
-
-- **.NET SDK 11.0.101**, pinned by ci-workflows without a `rollForward`, and by github-iac and
-  claude-code-account-rotation with `rollForward: latestPatch`. The fallback list
-  is `11.0.100` (`DOTNET_FALLBACK_VERSIONS` in `components/cloud-environment/setup.sh` in
-  standards, verified 2026-12-13).
-- **Node 24.21.0**, the fleet fallback the setup script installs when the checked-out repo pins no
-  `.node-version` (`NODE_FALLBACK_VERSION` in `components/cloud-environment/setup.sh` in
-  standards, verified 2026-11-06); this repository pins the same version. Compare it
-  with the Node versions in
-  [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools); the
-  setup script installs it when the image lacks it.
+- **.NET SDK and Node**, at the versions the checked-out repo pins in `global.json` and
+  `.node-version`. For a repo without a pin, the setup script installs the fallbacks it owns,
+  `DOTNET_FALLBACK_VERSIONS` and `NODE_FALLBACK_VERSION` in
+  [`setup.sh`](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/setup.sh).
+  A pin replaces its fallback for the cache build rather than adding to it.
 - **Python 3.14**: claude-code-plugins pins it in `.python-version`, and
   claude-code-proxy and dotfiles declare `requires-python = ">=3.14"` in `pyproject.toml`. See
   the caveat below.
@@ -189,8 +170,7 @@ session on this repo in the new environment and ask Claude to verify:
    `DOTNET_FALLBACK_VERSIONS` lists when the repo declares none, as this repo does), `node
    --version` (expect the `.node-version` pin, or `NODE_FALLBACK_VERSION` when the repo declares
    none). Read both variables from standards `components/cloud-environment/setup.sh` at check
-   time rather than expecting the numbers recorded above. Then `check-tools` for the VM
-   inventory.
+   time. Then `check-tools` for the VM inventory.
 2. Confirm clean stock session state: no `~/.claude/settings.json` written by `setup.sh`, no
    custom plugins or hooks installed.
 3. `echo $GH_TOKEN` prints `proxy-injected` (GitHub proxy is authenticating).
