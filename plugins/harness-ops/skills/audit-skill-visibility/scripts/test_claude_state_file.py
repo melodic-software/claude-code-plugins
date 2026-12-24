@@ -74,6 +74,8 @@ class AuditedConfigDirTest(unittest.TestCase):
             work = home / ".claude-work"
             self._install("personal", home / ".claude", home / ".claude.json", 50)
             self._install("work", work, work / ".claude.json", 7)
+            other = home / "mnt"
+            self._install("other", other / ".claude", other / ".claude.json", 9)
             source = {"name": "a", "host": "host-a", "platform": "linux"}
             source["config_dir"] = str(home / first_source)
             _write_json(
@@ -101,6 +103,7 @@ class AuditedConfigDirTest(unittest.TestCase):
             (".claude-work", ".claude-work", work),
             ("", ".claude", personal),
             ("", ".claude-work", work),
+            ("", "mnt/.claude", {"other:one": 9}),
         ):
             with self.subTest(relocated=relocated, first_source=first_source):
                 self.assertEqual(
