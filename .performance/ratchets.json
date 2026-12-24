@@ -1,4 +1,7 @@
 {
+  "reasons": {
+    "guardrails-commit-guard-spawns": "Resolve plugin root through PLUGIN_TEST_ASSEMBLED_ROOT so the counter measures assembled plugins while keeping the ceiling unchanged."
+  },
   "counters": [
     {
       "name": "guardrails-commit-guard-spawns",

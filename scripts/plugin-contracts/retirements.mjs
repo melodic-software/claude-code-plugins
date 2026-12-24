@@ -183,7 +183,7 @@ function checkRetirementHelperProvisioning({
   fail,
 }) {
   const helperCopy = join(ctx.pluginRoot, plugin, "lib", RETIREMENTS_HELPER);
-  if (bundledRetirementPlugins !== null && bundledRetirementPlugins.has(plugin)) {
+  if (bundledRetirementPlugins?.has(plugin)) {
     return;
   }
   if (ctx.pluginFileSet.has(helperCopy)) {
