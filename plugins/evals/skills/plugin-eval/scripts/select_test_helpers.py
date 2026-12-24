@@ -54,6 +54,11 @@ def _commit_all(repo, message):
     _git(repo, "commit", "-q", "-m", message)
 
 
+def _commit_base(repo, message):
+    _commit_all(repo, message)
+    _git(repo, "branch", "-f", "base")
+
+
 def _run_select(repo, diff_base="base", as_json=False):
     cmd = [sys.executable, str(SCRIPT), diff_base, "--repo", str(repo)]
     if as_json:

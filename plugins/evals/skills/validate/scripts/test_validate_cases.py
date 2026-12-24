@@ -104,6 +104,9 @@ class ValidatorTestCase(unittest.TestCase):
             write(case_dir / "graders" / (grader_name + ".md"), body)
         return case_dir
 
+    def graded_case(self, graders: "dict[str, str]") -> Path:
+        return self.case("c", prompt=CLEAN_PROMPT, graders=graders)
+
     def samples(self, case_name, grader_name, passing=(), failing=()):
         path = self.eval_dir / case_name / "samples" / (grader_name + ".json")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1528,7 +1531,7 @@ def regex_grader(pattern, extra=""):
 
 class SampleAnswers(ValidatorTestCase):
     def test_a_must_pass_answer_the_regex_rejects_fails(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.graded_case({"g": regex_grader("conftest")})
         self.samples("c", "g", passing=["use conftest.py", "a fixtures module"])
         result = self.validate()
         self.assert_fail(result, "must-pass sample 2 fails the grader")
@@ -1536,19 +1539,19 @@ class SampleAnswers(ValidatorTestCase):
         self.assertNotIn("must-pass sample 1", result.stdout)
 
     def test_a_must_fail_answer_the_regex_accepts_fails(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.graded_case({"g": regex_grader("conftest")})
         self.samples("c", "g", passing=["conftest.py"], failing=["a conftest file"])
         self.assert_fail(self.validate(), "must-fail sample 1 passes the grader")
 
     def test_samples_the_grader_sorts_correctly_are_clean(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.graded_case({"g": regex_grader("conftest")})
         self.samples("c", "g", passing=["conftest.py"], failing=["", "I don't know."])
         result = self.validate()
         self.assert_clean(result)
         self.assertNotIn("no sample answers", result.stdout)
 
     def test_the_why_label_appears_in_the_finding(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.graded_case({"g": regex_grader("conftest")})
         path = self.eval_dir / "c" / "samples" / "g.json"
         path.parent.mkdir(parents=True)
         path.write_text(
@@ -1558,10 +1561,8 @@ class SampleAnswers(ValidatorTestCase):
         self.assert_fail(self.validate(), 'must-pass sample 1 ("R2 phrasing") fails')
 
     def test_flags_i_is_honored_and_no_flags_is_case_sensitive(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "loose": regex_grader("conftest", "flags: i\n"),
                 "strict": regex_grader("conftest"),
             },
@@ -1571,10 +1572,8 @@ class SampleAnswers(ValidatorTestCase):
         self.assert_clean(self.validate())
 
     def test_multiline_and_dotall_flags_change_the_match(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "line": regex_grader("^two$", "flags: m\n"),
                 "span": regex_grader("one.two", "flags: s\n"),
             },
@@ -1584,10 +1583,8 @@ class SampleAnswers(ValidatorTestCase):
         self.assert_clean(self.validate())
 
     def test_not_contains_and_count_modes(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "absent": regex_grader("TODO", "match: not_contains\n"),
                 "twice": regex_grader("ok", 'match: "count:2"\n'),
             },
@@ -1597,19 +1594,13 @@ class SampleAnswers(ValidatorTestCase):
         self.assert_clean(self.validate())
 
     def test_a_javascript_named_group_is_translated(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={"g": regex_grader("(?<word>ab)\\\\k<word>")},
-        )
+        self.graded_case({"g": regex_grader("(?<word>ab)\\\\k<word>")})
         self.samples("c", "g", passing=["abab"], failing=["ab"])
         self.assert_clean(self.validate())
 
     def test_tool_used_matches_the_compact_json_input_and_its_bounds(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "fired": """\
                 ---
                 type: tool_used
@@ -1638,10 +1629,8 @@ class SampleAnswers(ValidatorTestCase):
         self.assert_clean(self.validate())
 
     def test_tool_order_compares_the_first_matching_calls(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "order": """\
                 ---
                 type: tool_order
@@ -1699,23 +1688,21 @@ class SampleAnswers(ValidatorTestCase):
         self.assert_clean(self.validate())
 
     def test_a_deterministic_grader_without_samples_warns(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": REGEX_GRADER})
+        self.graded_case({"g": REGEX_GRADER})
         result = self.validate()
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertIn("WARN c/graders/g.md: no sample answers", result.stdout)
 
     def test_a_one_sided_sample_file_warns(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.graded_case({"g": regex_grader("conftest")})
         self.samples("c", "g", passing=["conftest.py"])
         result = self.validate()
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertIn("no must-fail answers", result.stdout)
 
     def test_judge_samples_warn_for_calibration_and_are_never_graded(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "judge": "---\ntype: llm\n---\n\nPASS when the answer names conftest.py.\n",
                 "g": REGEX_GRADER,
             },
@@ -1747,10 +1734,8 @@ class SampleAnswers(ValidatorTestCase):
         )
 
     def test_malformed_samples_fail_closed(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "a": regex_grader("x"),
                 "b": regex_grader("x"),
                 "d": regex_grader("x"),
@@ -1770,7 +1755,7 @@ class SampleAnswers(ValidatorTestCase):
         )
 
     def test_samples_for_no_grader_warn(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("x")})
+        self.graded_case({"g": regex_grader("x")})
         self.samples("c", "g", passing=["x"], failing=["y"])
         self.samples("c", "renamed", passing=["x"], failing=["y"])
         result = self.validate()
@@ -1778,11 +1763,7 @@ class SampleAnswers(ValidatorTestCase):
         self.assertIn('no grader named "renamed"', result.stdout)
 
     def test_an_unmirrorable_flag_warns_instead_of_grading(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={"g": regex_grader("x", "flags: y\n")},
-        )
+        self.graded_case({"g": regex_grader("x", "flags: y\n")})
         self.samples("c", "g", passing=["no match here", "x"], failing=["x"])
         result = self.validate_without_node()
         self.assertEqual(0, result.returncode, result.stdout)
@@ -1850,20 +1831,14 @@ class JavaScriptSyntax(ValidatorTestCase):
     def test_each_python_only_token_fails_naming_the_grader_and_token(self):
         for label, pattern, token in self.TOKENS:
             with self.subTest(label):
-                self.case(
-                    "c",
-                    prompt=CLEAN_PROMPT,
-                    graders={"my-grader": regex_grader(pattern)},
-                )
+                self.graded_case({"my-grader": regex_grader(pattern)})
                 result = self.validate()
                 self.assert_fail(result, 'grader "my-grader"', token, "Python-only")
                 self.assertIn("c/graders/my-grader.md", result.stdout)
 
     def test_python_only_syntax_in_an_input_match_fails(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "used": "---\ntype: tool_used\ntool: Skill\ninput_match: 'a++'\n---\n",
                 "order": "---\ntype: tool_order\nbefore: Read\n"
                 "after: { tool: Skill, input_match: '\\Aabc' }\n---\n",
@@ -1873,37 +1848,27 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assert_fail(result, 'grader "used" input_match', 'grader "order" after')
 
     def test_javascript_valid_quantifiers_and_escapes_are_not_flagged(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "g": regex_grader("a+?b*?c{2}d{1,2}?\\\\+\\\\+(?:x)(?=y)[+]z"),
             },
         )
         self.assertNotIn("Python-only", self.validate().stdout)
 
     def test_brace_escapes_and_class_members_are_not_flagged(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={"g": regex_grader("\\\\u{41}+\\\\p{L}+", "flags: u\n")},
-        )
+        self.graded_case({"g": regex_grader("\\\\u{41}+\\\\p{L}+", "flags: u\n")})
         self.assertNotIn("Python-only", self.validate().stdout)
         self.case("d", prompt=CLEAN_PROMPT, graders={"g": regex_grader("[\\\\A]x")})
         self.assertNotIn("Python-only", self.validate().stdout)
 
     def test_class_escape_is_flagged_under_the_unicode_flags(self):
         for flag in ("u", "v"):
-            self.case(
-                "c",
-                prompt=CLEAN_PROMPT,
-                graders={"g": regex_grader("[\\\\A]x", f"flags: {flag}\n")},
-            )
+            self.graded_case({"g": regex_grader("[\\\\A]x", f"flags: {flag}\n")})
             self.assertIn("Python-only", self.validate().stdout)
 
     @needs_node
     def test_a_sample_javascript_sorts_the_other_way_fails(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("\\\\Aabc")})
+        self.graded_case({"g": regex_grader("\\\\Aabc")})
         self.samples("c", "g", passing=["abc here"], failing=["nothing"])
         result = self.validate()
         self.assert_fail(result, "Python-only", "must-pass sample 1 fails grader")
@@ -1912,25 +1877,19 @@ class JavaScriptSyntax(ValidatorTestCase):
 
     @needs_node
     def test_a_pattern_javascript_does_not_compile_fails(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("(abc")})
+        self.graded_case({"g": regex_grader("(abc")})
         result = self.validate()
         self.assert_fail(result, 'grader "g" pattern does not compile under JavaScript')
 
     @needs_node
     def test_a_u_flag_with_an_invalid_escape_fails(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={"g": regex_grader("\\\\Aabc", "flags: u\n")},
-        )
+        self.graded_case({"g": regex_grader("\\\\Aabc", "flags: u\n")})
         self.assert_fail(self.validate(), "does not compile under JavaScript")
 
     @needs_node
     def test_count_and_not_contains_modes_are_graded_by_javascript(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "twice": regex_grader("ok", 'match: "count:2"\n'),
                 "absent": regex_grader("TODO", "match: not_contains\n"),
             },
@@ -1943,11 +1902,7 @@ class JavaScriptSyntax(ValidatorTestCase):
 
     @needs_node
     def test_a_javascript_only_pattern_is_graded_where_python_cannot(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={"g": regex_grader("^\\\\p{L}+$", "flags: u\n")},
-        )
+        self.graded_case({"g": regex_grader("^\\\\p{L}+$", "flags: u\n")})
         self.samples("c", "g", passing=["abc"], failing=["123"])
         result = self.validate()
         self.assertEqual(0, result.returncode, result.stdout)
@@ -1958,10 +1913,8 @@ class JavaScriptSyntax(ValidatorTestCase):
 
     @needs_node
     def test_an_input_match_is_graded_by_javascript(self):
-        self.case(
-            "c",
-            prompt=CLEAN_PROMPT,
-            graders={
+        self.graded_case(
+            {
                 "g": "---\ntype: tool_used\ntool: Bash\n"
                 'input_match: \'"command":"[^]*?curl\'\nmax: 0\nmin: 0\n---\n'
             },
@@ -1981,7 +1934,7 @@ class JavaScriptSyntax(ValidatorTestCase):
         )
 
     def test_without_node_only_the_token_check_runs(self):
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.graded_case({"g": regex_grader("conftest")})
         self.samples("c", "g", passing=["conftest.py"], failing=["nothing"])
         result = self.validate_without_node()
         self.assert_clean(result)
@@ -2003,7 +1956,7 @@ NO_MATCH = '[{"answers":[{"found":false,"count":0},{"found":false,"count":0}]}]'
 class BunEngine(ValidatorTestCase):
     def setUp(self):
         ValidatorTestCase.setUp(self)
-        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.graded_case({"g": regex_grader("conftest")})
         self.samples("c", "g", passing=["conftest.py"], failing=["nothing"])
 
     def run_engines(self, **outputs):

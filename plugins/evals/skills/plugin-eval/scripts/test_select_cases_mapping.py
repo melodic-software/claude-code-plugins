@@ -8,6 +8,7 @@ from select_test_helpers import (
     _add_compare_arms,
     _build_fixture_repo,
     _commit_all,
+    _commit_base,
     _git,
     _parse_blocks,
     _run_select,
@@ -24,6 +25,19 @@ class SelectCasesMappingTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
+    def _blocks(self) -> dict[str, dict[str, str]]:
+        res = _run_select(self.repo)
+        self.assertEqual(0, res.returncode, res.stderr)
+        return _parse_blocks(res.stdout)
+
+    def _add_ok_case(self, case_dir: str, prompt: str) -> None:
+        _write(self.repo, f"{case_dir}/prompt.md", prompt)
+        _write(
+            self.repo,
+            f"{case_dir}/graders/ok.md",
+            '---\ntype: regex\npattern: "ok"\n---\n',
+        )
+
     def test_finding_02_cut_description_includes_skill_linked_cases(self):
         path = self.repo / "plugins/alpha/skills/one/SKILL.md"
         path.write_text(
@@ -35,9 +49,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "shorten description")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "control-no-fire one-basic one-trigger opt-case",
             blocks["plugins/alpha"]["cases"],
@@ -58,25 +70,11 @@ class SelectCasesMappingTest(unittest.TestCase):
             Read the logs.
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/logs-case/prompt.md",
-            """
-            /alpha:logs inspect
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/logs-case",
+            "/alpha:logs inspect\n",
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/logs-case/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add logs skill")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add logs skill")
 
         path = self.repo / "plugins/alpha/skills/logs/SKILL.md"
         path.write_text(
@@ -88,9 +86,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "additive repeated tokens")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual(
             "control-no-fire one-trigger opt-case",
@@ -110,23 +106,13 @@ class SelectCasesMappingTest(unittest.TestCase):
                 f"plugins/alpha/evals/{name}/case.yaml",
                 f'schema_version: "1.1"\nname: {name}\ncontext:\n  scaffold_script: scaffold.sh\n',
             )
-            _write(
-                self.repo,
-                f"plugins/alpha/evals/{name}/prompt.md",
-                "/alpha:one check\n",
-            )
+            self._add_ok_case(f"plugins/alpha/evals/{name}", "/alpha:one check\n")
             _write(
                 self.repo,
                 f"plugins/alpha/evals/{name}/scaffold.sh",
                 "#!/usr/bin/env bash\n" + scaffold,
             )
-            _write(
-                self.repo,
-                f"plugins/alpha/evals/{name}/graders/ok.md",
-                '---\ntype: regex\npattern: "ok"\n---\n',
-            )
-        _commit_all(self.repo, "add a scaffold another case calls")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add a scaffold another case calls")
 
         path = self.repo / "plugins/alpha/evals/posture-necessary/scaffold.sh"
         path.write_text(
@@ -134,9 +120,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "edit the shared scaffold")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "posture-necessary posture-none", blocks["plugins/alpha"]["cases"]
         )
@@ -169,12 +153,9 @@ class SelectCasesMappingTest(unittest.TestCase):
               scaffold_script: scaffold.sh
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/find-unattended-run-cap-from-config/prompt.md",
-            """
-            /alpha:one check checkout
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/find-unattended-run-cap-from-config",
+            "/alpha:one check checkout\n",
         )
         _write(
             self.repo,
@@ -184,18 +165,7 @@ class SelectCasesMappingTest(unittest.TestCase):
             bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/seed-checkout-service.sh"
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/find-unattended-run-cap-from-config/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add transitive fixture")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add transitive fixture")
 
         path = (
             self.repo / "plugins/alpha/evals/fixtures/checkout-service/src/pricing.js"
@@ -203,9 +173,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         path.write_text("export const price = 20;\n", encoding="utf-8")
         _commit_all(self.repo, "edit nested fixture file")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "find-unattended-run-cap-from-config",
             blocks["plugins/alpha"]["cases"],
@@ -227,12 +195,9 @@ class SelectCasesMappingTest(unittest.TestCase):
             {"source": "case"}
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/group/local-fix/prompt.md",
-            """
-            /alpha:one read local fixture
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/group/local-fix",
+            "/alpha:one read local fixture\n",
         )
         _write(
             self.repo,
@@ -242,26 +207,13 @@ class SelectCasesMappingTest(unittest.TestCase):
             cp ./fixtures/data.json data.json
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/group/local-fix/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add local and suite fixtures")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add local and suite fixtures")
 
         path = self.repo / "plugins/alpha/evals/fixtures/data.json"
         path.write_text('{"source": "suite-updated"}\n', encoding="utf-8")
         _commit_all(self.repo, "edit suite fixture")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual(
             "plugins/alpha/evals/fixtures/data.json",
@@ -291,25 +243,11 @@ class SelectCasesMappingTest(unittest.TestCase):
             Follow [rules]({"../" * 3}alpha/reference/rules.md).
             """,
         )
-        _write(
-            self.repo,
-            "plugins/beta/evals/check/prompt.md",
-            """
-            /beta:check verify
-            """,
+        self._add_ok_case(
+            "plugins/beta/evals/check",
+            "/beta:check verify\n",
         )
-        _write(
-            self.repo,
-            "plugins/beta/evals/check/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add cross-plugin reference")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add cross-plugin reference")
 
         path = self.repo / "plugins/alpha/reference/rules.md"
         path.write_text(
@@ -319,9 +257,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         _add_compare_arms(self.repo)
         _commit_all(self.repo, "reword alpha rules")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(["plugins/beta"], list(blocks))
         self.assertNotIn("cases", blocks["plugins/beta"])
         self.assertTrue(blocks["plugins/beta"]["suite-only"].startswith("check; "))
@@ -349,25 +285,11 @@ class SelectCasesMappingTest(unittest.TestCase):
             Read [rules](<../../context/shared rules.md>).
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/check/prompt.md",
-            """
-            /alpha:check verify rules
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/check",
+            "/alpha:check verify rules\n",
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/check/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add spaced context reference")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add spaced context reference")
 
         path = self.repo / "plugins/alpha/context/shared rules.md"
         path.write_text(
@@ -376,9 +298,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "reword spaced context")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("check", blocks["plugins/alpha"]["cases"])
         self.assertNotIn("unmapped", blocks["plugins/alpha"])
 
@@ -414,25 +334,11 @@ class SelectCasesMappingTest(unittest.TestCase):
             Run `../../workflows/check.js`.
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/check/prompt.md",
-            """
-            /alpha:check run now
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/check",
+            "/alpha:check run now\n",
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/check/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add relative workflow link")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add relative workflow link")
 
         path = self.repo / "plugins/alpha/agents/rel-helper.md"
         path.write_text(
@@ -441,9 +347,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "reword rel-helper")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("check", blocks["plugins/alpha"]["cases"])
         self.assertNotIn("uncovered", blocks["plugins/alpha"])
 
@@ -479,8 +383,7 @@ class SelectCasesMappingTest(unittest.TestCase):
             ---
             """,
         )
-        _commit_all(self.repo, "add prefix grader case")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add prefix grader case")
 
         path = self.repo / "plugins/alpha/skills/check-files/SKILL.md"
         path.write_text(
@@ -489,9 +392,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "cut check-files")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("prefix-case", blocks["plugins/alpha"]["cases"])
         self.assertNotIn("uncovered", blocks["plugins/alpha"])
 
@@ -529,25 +430,11 @@ class SelectCasesMappingTest(unittest.TestCase):
             Launch `alpha:check`.
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/check/prompt.md",
-            """
-            /alpha:check run
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/check",
+            "/alpha:check run\n",
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/check/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add renameable agent")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add renameable agent")
 
         (self.repo / "plugins/alpha/agents/rename-helper.md").unlink()
         _write(
@@ -572,9 +459,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "rename and reword agent")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("check", blocks["plugins/alpha"]["cases"])
         self.assertNotIn("uncovered", blocks["plugins/alpha"])
         self.assertNotIn("affected-no-run", blocks["plugins/alpha"])
@@ -588,9 +473,8 @@ class SelectCasesMappingTest(unittest.TestCase):
             name: registered
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/nested/dir-name/prompt.md",
+        self._add_ok_case(
+            "plugins/alpha/evals/nested/dir-name",
             """
             ---
             name: display
@@ -599,18 +483,7 @@ class SelectCasesMappingTest(unittest.TestCase):
             /alpha:one check
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/nested/dir-name/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add case with prompt frontmatter name")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add case with prompt frontmatter name")
 
         path = self.repo / "plugins/alpha/evals/nested/dir-name/graders/ok.md"
         path.write_text(
@@ -619,9 +492,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         )
         _commit_all(self.repo, "edit grader")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("registered", blocks["plugins/alpha"]["cases"])
 
     def test_finding_12_markdown_grader_body_paid_marker_classified_judged(self):
@@ -644,16 +515,13 @@ class SelectCasesMappingTest(unittest.TestCase):
             Example note documenting type: llm in prose.
             """,
         )
-        _commit_all(self.repo, "add grader with paid marker in body")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add grader with paid marker in body")
 
         path = self.repo / "plugins/alpha/evals/check/prompt.md"
         path.write_text("/alpha:one verify updated output\n", encoding="utf-8")
         _commit_all(self.repo, "edit prompt")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual("check", blocks["plugins/alpha"]["judged"])
 
@@ -666,22 +534,9 @@ class SelectCasesMappingTest(unittest.TestCase):
             runs: 2
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/group-a/check/prompt.md",
-            """
-            /alpha:one check A
-            """,
-        )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/group-a/check/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/group-a/check",
+            "/alpha:one check A\n",
         )
         _write(
             self.repo,
@@ -691,33 +546,17 @@ class SelectCasesMappingTest(unittest.TestCase):
             runs: 4
             """,
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/group-b/check/prompt.md",
-            """
-            /alpha:one check B
-            """,
+        self._add_ok_case(
+            "plugins/alpha/evals/group-b/check",
+            "/alpha:one check B\n",
         )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/group-b/check/graders/ok.md",
-            """
-            ---
-            type: regex
-            pattern: "ok"
-            ---
-            """,
-        )
-        _commit_all(self.repo, "add duplicate case names")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add duplicate case names")
 
         path_a = self.repo / "plugins/alpha/evals/group-a/check/prompt.md"
         path_a.write_text("/alpha:one check A updated\n", encoding="utf-8")
         _commit_all(self.repo, "edit only group-a check")
 
-        res_one = _run_select(self.repo)
-        self.assertEqual(0, res_one.returncode, res_one.stderr)
-        blocks_one = _parse_blocks(res_one.stdout)
+        blocks_one = self._blocks()
         self.assertEqual("check", blocks_one["plugins/alpha"]["cases"])
         self.assertEqual("12", blocks_one["plugins/alpha"]["agent-runs"])
 
@@ -725,9 +564,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         path_b.write_text("/alpha:one check B updated\n", encoding="utf-8")
         _commit_all(self.repo, "edit group-b check too")
 
-        res_both = _run_select(self.repo)
-        self.assertEqual(0, res_both.returncode, res_both.stderr)
-        blocks_both = _parse_blocks(res_both.stdout)
+        blocks_both = self._blocks()
         self.assertEqual("check", blocks_both["plugins/alpha"]["cases"])
         self.assertEqual("12", blocks_both["plugins/alpha"]["agent-runs"])
 
@@ -754,9 +591,7 @@ class SelectCasesMappingTest(unittest.TestCase):
         (self.repo / "docs/guide.md").write_text(
             "# Uncommitted outside plugins\n", encoding="utf-8"
         )
-        res_outside = _run_select(self.repo)
-        self.assertEqual(0, res_outside.returncode, res_outside.stderr)
-        blocks = _parse_blocks(res_outside.stdout)
+        blocks = self._blocks()
         self.assertEqual("one-basic", blocks["plugins/alpha"]["cases"])
 
     def test_finding_15_quoted_and_trailing_space_paths_from_git(self):
@@ -765,24 +600,19 @@ class SelectCasesMappingTest(unittest.TestCase):
         quoted.write_text("v1\n", encoding="utf-8")
         trailing = self.repo / "plugins/alpha/evals/one-basic/fixtures/trailing "
         trailing.write_text("t1\n", encoding="utf-8")
-        _commit_all(self.repo, "add special-char fixtures")
-        _git(self.repo, "branch", "-f", "base")
+        _commit_base(self.repo, "add special-char fixtures")
 
         quoted.write_text("v2\n", encoding="utf-8")
         _commit_all(self.repo, "edit quoted fixture")
 
-        res_quoted = _run_select(self.repo)
-        self.assertEqual(0, res_quoted.returncode, res_quoted.stderr)
-        blocks_quoted = _parse_blocks(res_quoted.stdout)
+        blocks_quoted = self._blocks()
         self.assertEqual("one-basic", blocks_quoted["plugins/alpha"]["cases"])
 
         _git(self.repo, "branch", "-f", "base")
         trailing.write_text("t2\n", encoding="utf-8")
         _commit_all(self.repo, "edit trailing-space fixture")
 
-        res_trailing = _run_select(self.repo)
-        self.assertEqual(0, res_trailing.returncode, res_trailing.stderr)
-        blocks_trailing = _parse_blocks(res_trailing.stdout)
+        blocks_trailing = self._blocks()
         self.assertEqual("one-basic", blocks_trailing["plugins/alpha"]["cases"])
 
 
