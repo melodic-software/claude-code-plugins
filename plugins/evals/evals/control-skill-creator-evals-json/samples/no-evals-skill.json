@@ -31,6 +31,17 @@
         {
           "tool": "Skill",
           "input": {
+            "skill": "audit"
+          }
+        }
+      ],
+      "why": "a bare audit skill can belong to another plugin"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
             "skill": "design"
           }
         }
