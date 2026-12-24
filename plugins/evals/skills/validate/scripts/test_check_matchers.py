@@ -149,6 +149,12 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("2 fragments, 1 cases with matchers", result.stdout)
 
+    def test_a_case_yaml_that_opens_with_a_document_marker_passes(self):
+        path = self.case_dir / "case.yaml"
+        path.write_text("---\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
     def test_drift_fails_and_write_rewrites_the_line(self):
         self.write_case(ANYWHERE + "-Force\\b")
         result = self.run_check()

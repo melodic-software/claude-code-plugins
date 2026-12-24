@@ -264,7 +264,7 @@ def _sync_case_matchers(
     drift: list = []
     for attempt in (1, 2):
         try:
-            data = vc.parse_yaml(vc.read_text(case_yaml)) or {}
+            data = vc.read_case_yaml(case_yaml)
         except (OSError, vc.ParseError) as error:
             state.findings.append(
                 vc.Finding("FAIL", case, "case.yaml", f"not parsed ({error})")

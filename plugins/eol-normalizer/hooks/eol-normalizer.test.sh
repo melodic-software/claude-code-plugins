@@ -153,7 +153,7 @@ new_repo() {
   git -C "$r" config user.name t
 }
 
-mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
+mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | tr -d '\r' | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
 
 payload() {
   local tool="$1"

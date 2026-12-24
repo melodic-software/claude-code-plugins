@@ -4,9 +4,8 @@ from __future__ import annotations
 import io
 import json
 import tempfile
-import time
 import unittest
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
@@ -563,6 +562,7 @@ class CatalogCommandTest(unittest.TestCase):
         with (
             mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
             mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(hygiene, "system_roots", return_value=[]),
             redirect_stdout(output),
         ):
             code = hygiene.main([*argv, "--data-root", str(self.data)])
@@ -778,8 +778,16 @@ class CatalogCommandTest(unittest.TestCase):
         self.assertTrue(self.item.is_file())
 
 
+class _CountedEntries(list[dict[str, Any]]):
+    passes = 0
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        self.passes += 1
+        return super().__iter__()
+
+
 class CatalogScalingTests(unittest.TestCase):
-    def test_preindexed_descendants_scale_linearly_on_10k_entries(self) -> None:
+    def test_passes_over_10k_entries_do_not_grow_with_the_findings(self) -> None:
         entries = []
         findings = []
         inode = 1
@@ -795,20 +803,16 @@ class CatalogScalingTests(unittest.TestCase):
                     )
                 )
                 inode += 1
-        snapshot = _snapshot(*entries)
-        t0 = time.perf_counter()
-        stored, _ = catalog.sync_catalog(
-            snapshot, None, catalog.SyncInputs(findings, [], "run-scale-1")
-        )
-        catalog.annotate_entries(snapshot, stored)
-        elapsed = time.perf_counter() - t0
+        passes = []
+        for reported in (findings[:1], findings):
+            counted = _CountedEntries(entries)
+            snapshot = {"target": TARGET, "entries": counted}
+            stored, _ = _sync(snapshot, "run-scale-1", findings=reported)
+            catalog.annotate_entries(snapshot, stored)
+            passes.append(counted.passes)
         matched = sum(1 for e in entries if e.get("prior_disposition") == "keep")
         self.assertEqual(1000, matched)
-        self.assertLess(
-            elapsed,
-            0.25,
-            f"expected pre-indexed catalog ops < 0.25s, got {elapsed:.3f}s",
-        )
+        self.assertEqual(passes[0], passes[1])
 
 
 if __name__ == "__main__":

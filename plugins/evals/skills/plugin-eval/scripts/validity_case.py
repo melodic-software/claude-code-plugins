@@ -9,6 +9,7 @@ import contextlib
 import json
 import re
 import sys
+import textwrap
 from collections.abc import Iterator, Sequence
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any, cast
@@ -230,6 +231,20 @@ def frontmatter(path: str | Path) -> dict[str, Any]:
     return {} if block is None else top_level_fields(block)
 
 
+def _block_scalar(text: str, key: str) -> str | None:
+    found = re.search(
+        rf"^{key}:[ \t]*([|>])([-+0-9]*)[ \t]*(?:#.*)?\n((?:[ \t]+.*\n?|\n)+)",
+        text,
+        re.MULTILINE,
+    )
+    if not found:
+        return None
+    style, header, body = found.groups()
+    lines = textwrap.dedent(body).strip("\n").splitlines()
+    end = "" if "-" in header else "\n"
+    return ("\n" if style == "|" else " ").join(lines) + end
+
+
 def top_level_fields(text: str) -> dict[str, Any]:
     tags: list[str] = []
     fields: dict[str, Any] = {"tags": tags}
@@ -247,7 +262,7 @@ def top_level_fields(text: str) -> dict[str, Any]:
             tags = [t.strip().strip("'\"") for t in value.strip("[]").split(",")]
             fields["tags"] = tags
         elif key == "description":
-            fields["description"] = value.strip("'\"")
+            fields["description"] = _block_scalar(text, key) or value.strip("'\"")
     return fields
 
 
@@ -267,13 +282,18 @@ def grader_input_match(
     if not pair:
         return None
     value = pair.group(1)
+    if value[0] in "|>":
+        return _block_scalar(block, CONFIG_INPUT_MATCH)
+    quoted = re.match(r"'((?:[^']|'')*)'", value)
+    if quoted:
+        return quoted.group(1).replace("''", "'")
     if value.startswith('"'):
         try:
             loaded = json.loads(value)
             return loaded if isinstance(loaded, str) else value.strip('"')
         except ValueError:
             return value.strip('"')
-    return value.strip("'")
+    return value
 
 
 def targets_own_skills(pattern: str, root: str | None) -> bool:
