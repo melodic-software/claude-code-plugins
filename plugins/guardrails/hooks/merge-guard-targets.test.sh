@@ -124,6 +124,23 @@ gh pr merge 5 -R o/r --squash; gh pr merge --squash
 gh pr merge --squash; git switch b; gh pr merge --squash
 for n in 5 6; do gh pr merge $n --squash; cd ../x; done
 for n in 1 2 3 4 5 6 7 8 9; do gh pr merge $n -R o/r; done
+N=5; ((N++)); gh pr merge $N -R o/r
+N=5; : $((N=6)); gh pr merge $N -R o/r
+N=; : ${N:=6}; gh pr merge $N -R o/r
+N=5; exec {N}<f; gh pr merge $N -R o/r
+N=5; wait -p N; gh pr merge $N -R o/r
+N=5; getopts a N; gh pr merge $N -R o/r
+N=5; declare -n X=N; X=6; gh pr merge $N -R o/r
+N=5; export "N=6"; gh pr merge $N -R o/r
+N=5; export $x; gh pr merge $N -R o/r
+N=5; b=eval; $b "N=6"; gh pr merge $N -R o/r
+N=5; N+=6; gh pr merge $N -R o/r
+N=5; trap 'N=6' DEBUG; gh pr merge $N -R o/r
+N=5; IFS=5; gh pr merge $N -R o/r
+N=5; gh pr merge ${N/5/6} -R o/r
+declare -i N; N=010; gh pr merge $N -R o/r
+for x in 1 2; do gh pr merge $N -R o/r; N=6; done
+false && N=5; gh pr merge $N -R o/r
 R=$x; gh api -X PUT repos/$R/pulls/5/merge
 R=o/r; read R; gh api -X PUT repos/$R/pulls/5/merge
 CASES
