@@ -80,8 +80,8 @@ from babysit_merge_policy_yaml import _ISSUE_STATUS, _issue_status_config  # noq
 from babysit_postmerge_remediate import remediate as pm_remediate  # noqa: E402
 from babysit_verify_evidence_capped_close import capped_close as ve_capped_close  # noqa: E402
 from babysit_verify_evidence_cli import main as ve_main  # noqa: E402
-from repo_config_fake import file_payload  # noqa: E402
-from test_babysit_capped_close import (  # noqa: E402
+from repo_config_fake import file_payload  # noqa: E402  # outside-limit: needs the path set above
+from test_babysit_capped_close import (  # noqa: E402  # outside-limit: needs the path set above
     CLOSE_PR,
     COMMENT_ISSUE,
     COMMENT_PR,
