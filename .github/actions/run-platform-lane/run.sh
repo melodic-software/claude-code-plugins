@@ -6,6 +6,25 @@ set -euo pipefail
 DRY_RUN="${RUN_PLATFORM_LANE_DRY_RUN:-0}"
 PLAN_FILE="${RUN_PLATFORM_LANE_PLAN_FILE:-scripts/test-windows-plan.txt}"
 
+ASSEMBLED_ROOT=""
+if [[ "$DRY_RUN" != "1" && -f scripts/ensure-assembled-plugins.sh ]] &&
+  bash scripts/ensure-assembled-plugins.sh --should-use; then
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
+  ASSEMBLED_ROOT="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+  bash scripts/ensure-assembled-plugins.sh --all >/dev/null
+  export PLUGIN_TEST_ASSEMBLED_ROOT="$ASSEMBLED_ROOT"
+fi
+
+RESOLVED_PATH=""
+resolve_path() {
+  local target="$1"
+  if [[ -n "$ASSEMBLED_ROOT" && "$target" == plugins/* ]]; then
+    RESOLVED_PATH="$ASSEMBLED_ROOT/$target"
+  else
+    RESOLVED_PATH="$target"
+  fi
+}
+
 selected_lines="$(jq -r '.[]' <<<"$STEPS_JSON" | tr -d '\r')"
 
 print_dry_run() {
@@ -74,9 +93,13 @@ run_suites() {
 }
 
 run_step() {
-  local lane="$1" key="$2" path part="" tests=plugins/planning/shared/tests
+  local lane="$1" key="$2" path part="" tests resolved
   path="${key%@*}"
   [[ "$key" == "$path" ]] || part="${key##*@}"
+  resolve_path "$path"
+  resolved="$RESOLVED_PATH"
+  resolve_path plugins/planning/shared/tests
+  tests="$RESOLVED_PATH"
   echo "::group::${lane}: ${key}"
   case "${lane}:${path}" in
     test-windows-*:plugins/machine-health/skills/audit/scripts/run-tests.ps1 | \
@@ -85,30 +108,34 @@ run_step() {
       echo "Delegated to shell: pwsh step (${key})"
       ;;
     test-windows-*:plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py)
-      run_in_dir plugins/disk-hygiene/skills/clean/scripts python -m unittest -v test_hygiene
+      resolve_path plugins/disk-hygiene/skills/clean/scripts
+      run_in_dir "$RESOLVED_PATH" python -m unittest -v test_hygiene
       ;;
     test-windows-*:scripts/check-exec-form-windows-probe.sh)
       local pyyaml_ver
       pyyaml_ver="$(awk '/^pyyaml==/ { sub(/^pyyaml==/, ""); sub(/[[:space:]\\].*$/, ""); print; exit }' .github/requirements-ci.txt)"
       run_cmd python -m pip install --disable-pip-version-check "pyyaml==${pyyaml_ver}"
-      EXEC_FORM_WINDOWS_PROBE_REQUIRE_SPAWN=1 run_cmd bash "$path"
+      EXEC_FORM_WINDOWS_PROBE_REQUIRE_SPAWN=1 run_cmd bash "$resolved"
       ;;
     test-windows-*:lib/hook-bash-parse.test.sh)
-      local suites=("$path") suite
+      local suites=("$resolved") suite
       while IFS= read -r suite; do suites+=("$suite"); done < <(unlisted_hook_suites)
       run_suites "${suites[@]}"
       ;;
     test-windows-*:plugins/performance/scripts/test_ratchet_stop.py)
-      run_in_dir plugins/performance/scripts python -m unittest -v test_ratchet_stop
+      resolve_path plugins/performance/scripts
+      run_in_dir "$RESOLVED_PATH" python -m unittest -v test_ratchet_stop
       ;;
     test-macos-*:plugins/performance/scripts/test_ratchet_stop.py)
-      run_with_timeout 120 "${lane}:${key}" bash -c 'cd plugins/performance/scripts && exec python -m unittest -v test_ratchet_stop'
+      resolve_path plugins/performance/scripts
+      run_with_timeout 120 "${lane}:${key}" bash -c 'cd "$1" && exec python -m unittest -v test_ratchet_stop' _ "$RESOLVED_PATH"
       ;;
     test-windows-*:plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh)
-      run_suites "$path" plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
+      resolve_path plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
+      run_suites "$resolved" "$RESOLVED_PATH"
       ;;
     test-windows-*:plugins/source-control/scripts/test_worktree_inventory.py)
-      run_cmd python -I -B "$path" -v WindowsInventoryTest
+      run_cmd python -I -B "$resolved" -v WindowsInventoryTest
       ;;
     test-windows-*:plugins/planning/shared/tests/test_server.py)
       run_cmd python .github/actions/run-platform-lane/run-unittest-part.py "${part:-1/1}" "$tests" 'test_s*.py' test_tunnel.py
@@ -123,10 +150,10 @@ run_step() {
       run_with_timeout "$timeout_secs" "${lane}:${key}" python .github/actions/run-platform-lane/run-unittest-part.py "${part:-1/1}" "$tests" "${path##*/}"
       ;;
     *:*.test.mjs)
-      run_cmd node --test "$path"
+      run_cmd node --test "$resolved"
       ;;
     *:*.test.sh)
-      SUITE_SHARD="$part" run_cmd bash "$path"
+      SUITE_SHARD="$part" run_cmd bash "$resolved"
       ;;
     *)
       echo "::error::run-platform-lane: unknown step '${lane}:${key}'"

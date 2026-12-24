@@ -7,6 +7,11 @@ unset CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED CLAUDE_PROJECT_DIR
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
+if [[ -f "$REPO/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$REPO/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$REPO/scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  REPO="$REPO/$(bash "$REPO/scripts/ensure-assembled-plugins.sh" --print-root)"
+fi
 T=$'\t'
 fails=0
 expect() {

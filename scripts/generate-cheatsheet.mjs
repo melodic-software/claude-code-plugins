@@ -357,7 +357,10 @@ if (kindErrors.length > 0) fail(kindErrors);
 const marketplacePath = join(root, ".claude-plugin", "marketplace.json");
 const marketplace = JSON.parse(readFileSync(marketplacePath, "utf8"));
 const installName = new Map(
-  marketplace.plugins.map((p) => [p.source.replace(/^\.\//, "").replace(/^plugins\//, ""), p.name]),
+  marketplace.plugins.map((p) => {
+    const src = typeof p.source === "string" ? p.source : p.source.path;
+    return [src.replace(/^\.\//, "").replace(/^plugins\//, ""), p.name];
+  }),
 );
 for (const s of mapped) {
   if (!installName.has(s.plugin)) {

@@ -7,7 +7,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOP="$(cd "$HERE/../.." && pwd)"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -57,15 +57,21 @@ done
 expect "every plugin's entries were read" yes "$( ((entries >= 12)) && echo yes)"
 
 sh_only "check lib" "$HERE/check-lib.sh"
-for lib in "$TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
-  sh_only "check lib copy ${lib#"$TOP"/}" "$lib"
+ASSEMBLED_TOP="$TOP"
+if [[ -f "$TOP/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  ASSEMBLED_TOP="$TOP/$(bash "$TOP/scripts/ensure-assembled-plugins.sh" --print-root)"
+fi
+for lib in "$ASSEMBLED_TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
+  sh_only "check lib copy ${lib#"$ASSEMBLED_TOP"/}" "$lib"
 done
-lib_parts=("$HERE"/{standards-check-lib,missing-tool}.sh "$TOP"/plugins/*/lib/git-hooks/{standards-check-lib,missing-tool}.sh)
+lib_parts=("$HERE"/{standards-check-lib,missing-tool}.sh "$ASSEMBLED_TOP"/plugins/*/lib/git-hooks/{standards-check-lib,missing-tool}.sh)
 for lib in "${lib_parts[@]}"; do
-  expect "${lib#"$TOP"/}: names bash as no command" "" "$(bash_commands "$lib")"
+  expect "${lib#"$ASSEMBLED_TOP"/}: names bash as no command" "" "$(bash_commands "$lib")"
 done
 sh_only "convention resolver" "$TOP/lib/resolve-convention-pattern.sh"
-sh_only "convention resolver copy" "$TOP/plugins/guardrails/hooks/resolve-convention-pattern.sh"
+sh_only "convention resolver copy" "$ASSEMBLED_TOP/plugins/guardrails/hooks/resolve-convention-pattern.sh"
 for wrapper in "$TOP"/.lefthook/*/*.sh; do
   sh_only "lefthook remote wrapper ${wrapper#"$TOP"/}" "$wrapper"
 done
@@ -86,7 +92,7 @@ expect "the bash 4 pattern catches syntax newer than bash 3.2, and only that" \
   "$(bash4_syntax "$WORK/sample4")"
 
 entry_shell_assets() {
-  TOP_DIR="$TOP" node --input-type=module -e '
+  TOP_DIR="$ASSEMBLED_TOP" node --input-type=module -e '
     import { readdirSync, readFileSync, existsSync } from "node:fs";
     const top = process.env.TOP_DIR;
     for (const p of readdirSync(`${top}/plugins`).sort()) {
@@ -120,8 +126,8 @@ while IFS=$'\t' read -r label path; do
   scan "$label" bash4 "$(bash4_syntax "$path")" "uses syntax newer than bash 3.2"
 done < <(entry_shell_assets)
 expect "every entry's shell assets were read" yes "$( ((shell_files > entries)) && echo yes)"
-for lib in "$HERE/check-lib.sh" "$TOP"/plugins/*/lib/git-hooks/check-lib.sh "${lib_parts[@]}"; do
-  expect "${lib#"$TOP"/}: no syntax newer than bash 3.2" "" "$(bash4_syntax "$lib")"
+for lib in "$HERE/check-lib.sh" "$ASSEMBLED_TOP"/plugins/*/lib/git-hooks/check-lib.sh "${lib_parts[@]}"; do
+  expect "${lib#"$ASSEMBLED_TOP"/}: no syntax newer than bash 3.2" "" "$(bash4_syntax "$lib")"
 done
 
 remotes=0
@@ -195,13 +201,75 @@ if ! DASH="$(command -v dash)"; then
   exit
 fi
 
-for manifest in "$TOP"/plugins/*/git-hooks/entries.json; do
+for manifest in "$ASSEMBLED_TOP"/plugins/*/git-hooks/entries.json; do
   dir="${manifest%/entries.json}"
   while IFS= read -r script; do
     out="$(cd "$WORK/outside" && "$DASH" "$dir/$script" --worktree 2>&1)"
-    expect "dash runs ${dir#"$TOP"/}/$script outside a repository" "0:" "$?:$out"
+    expect "dash runs ${dir#"$ASSEMBLED_TOP"/}/$script outside a repository" "0:" "$?:$out"
   done < <(entry_scripts "$manifest")
 done
+
+if [[ -f "$TOP/.lefthook/remote-entry.sh" ]]; then
+  RF="$WORK/remote-fixture"
+  mkdir -p "$RF/.lefthook" "$RF/scripts" "$RF/lib/git-hooks" "$RF/plugins/demo/git-hooks"
+  cp "$TOP/.lefthook/remote-entry.sh" "$RF/.lefthook/remote-entry.sh"
+  cp "$HERE/check-lib.sh" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh" "$RF/lib/git-hooks/"
+  printf 'lib/git-hooks/check-lib.sh plugins/demo/lib/git-hooks/check-lib.sh\n' >"$RF/scripts/plugin-bundles.txt"
+  printf 'lib/git-hooks/check-lib.sh lib/git-hooks/missing-tool.sh\nlib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh\n' >"$RF/scripts/plugin-bundle-parts.txt"
+  cat >"$RF/plugins/demo/git-hooks/a.sh" <<'EOF'
+#!/bin/sh
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+lib="$here/../lib/git-hooks/check-lib.sh"
+. "$lib"
+printf 'ok-a:%s\n' "$(basename -- "$(dirname -- "$(dirname -- "$here")")")"
+EOF
+  cat >"$RF/plugins/demo/git-hooks/b.sh" <<'EOF'
+#!/bin/sh
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+lib="$here/../lib/git-hooks/check-lib.sh"
+. "$lib"
+printf 'ok-b\n'
+EOF
+  chmod +x "$RF/plugins/demo/git-hooks/a.sh" "$RF/plugins/demo/git-hooks/b.sh"
+  git init -q -b main "$RF"
+  git -C "$RF" add -A
+  git -C "$RF" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init --no-verify
+  rf_sha1="$(git -C "$RF" rev-parse HEAD)"
+
+  out="$(cd "$WORK/outside" && "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$RF/plugins/demo/git-hooks/a.sh" 2>&1)"
+  expect "remote-entry.sh assembles zero-copy plugin under dash into HEAD-keyed cache" "0:ok-a:plugins" "$?:$out"
+  expect "remote-entry.sh caches assembled plugin under .dist/remote-hooks/<sha>" "yes" \
+    "$([[ -f "$RF/.dist/remote-hooks/$rf_sha1/plugins/demo/lib/git-hooks/check-lib.sh" && -f "$RF/.dist/remote-hooks/$rf_sha1/plugins/demo/lib/git-hooks/missing-tool.sh" ]] && echo yes)"
+
+  out="$(cd "$WORK/outside" && GIT_DIR="$WORK/outside/.git" "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$RF/plugins/demo/git-hooks/a.sh" 2>&1)"
+  expect "remote-entry.sh ignores inherited GIT_DIR and reuses HEAD-keyed cache" "0:ok-a:plugins" "$?:$out"
+
+  printf '# v2\n' >>"$RF/plugins/demo/git-hooks/a.sh"
+  git -C "$RF" add plugins/demo/git-hooks/a.sh
+  git -C "$RF" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m v2 --no-verify
+  rf_sha2="$(git -C "$RF" rev-parse HEAD)"
+  (cd "$WORK/outside" && "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$RF/plugins/demo/git-hooks/a.sh") >"$WORK/par-a.out" 2>&1 &
+  pid_a=$!
+  (cd "$WORK/outside" && "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-b "$RF/plugins/demo/git-hooks/b.sh") >"$WORK/par-b.out" 2>&1 &
+  pid_b=$!
+  wait "$pid_a"
+  rc_a=$?
+  wait "$pid_b"
+  rc_b=$?
+  expect "remote-entry.sh rebuilds on new HEAD and handles parallel jobs cleanly" "0:ok-a:plugins|0:ok-b|yes" \
+    "$rc_a:$(cat "$WORK/par-a.out")|$rc_b:$(cat "$WORK/par-b.out")|$([[ -f "$RF/.dist/remote-hooks/$rf_sha2/plugins/demo/lib/git-hooks/check-lib.sh" ]] && echo yes)"
+
+  mkdir -p "$WORK/outside/.git/info/lefthook-remotes" "$WORK/nogit-bin"
+  ln -s "$RF" "$WORK/outside/.git/info/lefthook-remotes/plugins"
+  cat >"$WORK/nogit-bin/git" <<'EOF'
+#!/bin/sh
+echo "UNEXPECTED_GIT_CALL" >&2
+exit 99
+EOF
+  chmod +x "$WORK/nogit-bin/git"
+  out="$(cd "$WORK/outside" && PATH="$WORK/nogit-bin:$PATH" "$DASH" "$WORK/outside/.git/info/lefthook-remotes/plugins/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$WORK/outside/.git/info/lefthook-remotes/plugins/plugins/demo/git-hooks/a.sh" 2>&1)"
+  expect "remote-entry.sh lefthook-remotes cache hit runs with zero git spawns" "0:ok-a:plugins" "$?:$out"
+fi
 
 out="$(cd "$WORK/outside" && PATH="$SYS32:$WORK/good" "$DASH" "$WORK/probe/probe.sh" a b 2>&1)"
 expect "under dash, the probe reruns under the first bash on PATH outside System32" \

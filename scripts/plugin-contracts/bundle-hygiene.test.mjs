@@ -116,4 +116,27 @@ describe("checkBundleHygiene", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("allows legacy shared-copies.txt entries while enforcing zero committed copies for plugin-bundles.txt", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/a.sh", "#!/usr/bin/env bash\n");
+      write("lib/b.sh", "#!/usr/bin/env bash\n");
+      write("lib/b-part.sh", "#!/usr/bin/env bash\n");
+      write("scripts/plugin-bundles.txt", "lib/a.sh plugins/alpha/lib/a.sh\n");
+      write("scripts/shared-copies.txt", "lib/b.sh plugins/beta/lib/b.sh\n");
+      write("scripts/shared-copy-parts.txt", "lib/b.sh lib/b-part.sh\n");
+      const legacyCopy = write("plugins/beta/lib/b.sh", "#!/usr/bin/env bash\n");
+
+      const res = checkBundleHygiene(buildCtx(root, [legacyCopy]));
+      assert.deepEqual(res.failures, []);
+
+      const badMigrated = write("plugins/alpha/lib/a.sh", "#!/usr/bin/env bash\n");
+      const dirty = checkBundleHygiene(buildCtx(root, [legacyCopy, badMigrated]));
+      assert.equal(dirty.failures.length, 1);
+      assert.ok(dirty.failures[0].includes("plugins/alpha/lib/a.sh"));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

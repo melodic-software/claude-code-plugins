@@ -2,8 +2,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RESOLVER="$ROOT/plugins/plugin-quality/lib/resolve-convention-home.sh"
-CHECKER="$ROOT/plugins/plugin-quality/lib/check-retirements.sh"
+RESOLVER="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/plugin-quality/lib/resolve-convention-home.sh)"
+CHECKER="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/plugin-quality/lib/check-retirements.sh)"
 MANIFEST="$ROOT/plugins/plugin-quality/retirements.yaml"
 
 # shellcheck source=lib/test-harness.sh

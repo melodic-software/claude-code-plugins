@@ -7,6 +7,10 @@ import { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const tests = dirname(dirname(fileURLToPath(import.meta.url)));
+export const repoRootFrom = (dir) => {
+  const raw = join(dir, "..", "..", "..");
+  return raw.endsWith("/.dist/test-root") || raw.endsWith("\\.dist\\test-root") ? join(raw, "..", "..") : raw;
+};
 export const fixtures = join(tests, "fixtures");
 export const fixture = (name) => readFileSync(join(fixtures, name), "utf8");
 export const scratch = mkdtempSync(join(tmpdir(), "external-agents-runner-"));

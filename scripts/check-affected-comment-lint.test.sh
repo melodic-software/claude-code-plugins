@@ -41,8 +41,14 @@ check "a tree without the comment-lint hook skips comment-lint" \
 
 mkdir -p "$repo/plugins/code-tidying" "$repo/docs/conventions"
 cp "$SELF_DIR/lib/comment-lint-merge-base.sh" "$repo/scripts/lib/"
+code_tidying_src="$SELF_DIR/../plugins/code-tidying"
+if [[ -f "$SELF_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SELF_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  resolved_lint="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve plugins/code-tidying/git-hooks/comment-lint.sh)" || exit 2
+  code_tidying_src="${resolved_lint%/git-hooks/comment-lint.sh}"
+fi
 for part in git-hooks lib scripts; do
-  cp -R "$SELF_DIR/../plugins/code-tidying/$part" "$repo/plugins/code-tidying/"
+  cp -R "$code_tidying_src/$part" "$repo/plugins/code-tidying/"
 done
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$repo/docs/conventions/comment-policy.yaml"
 commit_all "$repo" lint-base

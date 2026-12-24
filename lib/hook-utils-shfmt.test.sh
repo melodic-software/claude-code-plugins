@@ -643,8 +643,14 @@ guard_blocks() {
   guard_run "$2" Bash "$3"
   if ((GUARD_RC == 2)); then ok "$1"; else fail "$1: exit $GUARD_RC"; fi
 }
-GIT_GUARD="$_T_ROOT/plugins/guardrails/hooks/block-dangerous-git.sh"
-ROOT_GUARD="$_T_ROOT/plugins/guardrails/hooks/block-root-delete-target.sh"
+_T_PLUGINS_ROOT="$_T_ROOT"
+if [[ -f "$_T_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$_T_ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$_T_ROOT/scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  _T_PLUGINS_ROOT="$_T_ROOT/$(bash "$_T_ROOT/scripts/ensure-assembled-plugins.sh" --print-root)"
+fi
+GIT_GUARD="$_T_PLUGINS_ROOT/plugins/guardrails/hooks/block-dangerous-git.sh"
+ROOT_GUARD="$_T_PLUGINS_ROOT/plugins/guardrails/hooks/block-root-delete-target.sh"
 {
   guard_blocks 'round-4: an esac pattern inside $(…) then #' "$GIT_GUARD" \
     'echo $(case x in a|esac) :;; esac)#; git reset --hard'
@@ -676,7 +682,7 @@ refuses_at() {
   guard_run "$2" "$3" "$5" "${@:6}"
   if ((GUARD_RC == 0)); then ok "$1: the plain pair is allowed"; else fail "$1: the plain pair exits $GUARD_RC, [${GUARD_ERR:0:300}]"; fi
 }
-GD="$_T_ROOT/plugins/guardrails/hooks"
+GD="$_T_PLUGINS_ROOT/plugins/guardrails/hooks"
 {
   CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true refuses_at 'top-level parse in a guard' "$GD/block-cd-prefix.sh" Bash \
     'cd /tmp; x[1]=2 echo hi' 'cd /tmp; x=2 echo hi'
@@ -695,13 +701,13 @@ GD="$_T_ROOT/plugins/guardrails/hooks"
   refuses_at 'the dispatcher shared parse' "$GD/run-guards.sh" Bash \
     'x[1]=2 git status' 'x=2 git status' block-dangerous-git.sh block-no-verify.sh block-cd-prefix.sh
   refuses_at 'a callback name passed to a library (worktree-path-lib)' \
-    "$_T_ROOT/plugins/source-control/hooks/worktree-add-containment-gate.sh" Bash \
+    "$_T_PLUGINS_ROOT/plugins/source-control/hooks/worktree-add-containment-gate.sh" Bash \
     "bash -c 'x[1]=2 git worktree add $_T_TMP/x'" "bash -c 'x=2 git worktree add $_T_TMP/x'"
   printf '#!/usr/bin/env bash\nd() { if (($1)); then d $(($1 - 1)); else exit 0; fi; }\nd 100\n' >"$_T_TMP/deep0.sh"
   refuses_at 'the forked rest of the chain after a deep exit' "$GD/run-guards.sh" Bash \
     'x[1]=2 git status' 'x=2 git status' "$_T_TMP/deep0.sh" block-dangerous-git.sh
   refuses_at 'repo-hygiene destructive-guard' \
-    "$_T_ROOT/plugins/repo-hygiene/skills/clean/scripts/destructive-guard.sh" Bash \
+    "$_T_PLUGINS_ROOT/plugins/repo-hygiene/skills/clean/scripts/destructive-guard.sh" Bash \
     'x[1]=2 echo hi' 'x=2 echo hi'
 }
 

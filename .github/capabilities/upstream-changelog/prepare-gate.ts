@@ -28,11 +28,20 @@ export function prepareGate(
 ): number {
   const runChangelogStatus =
     deps.runChangelogStatus ??
-    (() =>
-      execFileSync(
+    (() => {
+      const resolved = execFileSync(
         "bash",
         [
+          "scripts/ensure-assembled-plugins.sh",
+          "--resolve",
           "plugins/harness-ops/skills/changelog/scripts/changelog-status.sh",
+        ],
+        { encoding: "utf8" },
+      ).trim();
+      return execFileSync(
+        "bash",
+        [
+          resolved || "plugins/harness-ops/skills/changelog/scripts/changelog-status.sh",
           "--ledger",
           "docs/upstream/claude-code.md",
           "--cap-releases",
@@ -41,7 +50,8 @@ export function prepareGate(
           "1000000",
         ],
         { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-      ));
+      );
+    });
   const readLanesConfig =
     deps.readLanesConfig ?? ((filePath: string) => readFileSync(filePath, "utf8"));
 

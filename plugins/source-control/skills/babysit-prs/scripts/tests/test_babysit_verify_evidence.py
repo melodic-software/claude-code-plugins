@@ -4508,7 +4508,7 @@ class ACarriedHeadServesOnlyAFail(unittest.TestCase):
 CARRY = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/pr-merge/carry-run-cache.mjs"
-)
+).resolve()
 NODE_ENV = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ}
 
 
@@ -7570,7 +7570,7 @@ class AnUntiedFailIsTiedByItsNamedHeadRef(unittest.TestCase):
 HEAD_REF_MAP = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/pr-merge/head-ref-map.mjs"
-)
+).resolve()
 ZIP_KIND = "override GET repos/{}/{}/actions/artifacts/{}/zip"
 
 

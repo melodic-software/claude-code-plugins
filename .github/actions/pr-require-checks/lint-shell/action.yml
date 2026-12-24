@@ -20,6 +20,10 @@ runs:
     uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
+  - name: Set up Node
+    uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+    with:
+      node-version-file: .node-version
   - name: Restore the pip cache
     id: pip_cache
     uses: actions/cache/restore@v6

@@ -11,6 +11,11 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIE
 
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGINS="$LIB/../plugins"
+if [[ -f "$LIB/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  PLUGINS="$LIB/../$(bash "$LIB/../scripts/ensure-assembled-plugins.sh" --print-root)/plugins"
+fi
 T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 T="$(cd -P "$T" && pwd)"

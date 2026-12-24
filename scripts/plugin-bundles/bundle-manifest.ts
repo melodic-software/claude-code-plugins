@@ -60,6 +60,17 @@ export function resolveManifestPath(exists: (relPath: string) => boolean): strin
   return FALLBACK_MANIFEST_PATH;
 }
 
+export function resolveManifestPaths(exists: (relPath: string) => boolean): readonly string[] {
+  const paths: string[] = [];
+  if (exists(PRIMARY_MANIFEST_PATH)) {
+    paths.push(PRIMARY_MANIFEST_PATH);
+  }
+  if (exists(FALLBACK_MANIFEST_PATH)) {
+    paths.push(FALLBACK_MANIFEST_PATH);
+  }
+  return Object.freeze(paths.length > 0 ? paths : [FALLBACK_MANIFEST_PATH]);
+}
+
 export function resolvePartsPath(exists: (relPath: string) => boolean): string | null {
   if (exists(PRIMARY_PARTS_PATH)) {
     return PRIMARY_PARTS_PATH;
@@ -68,6 +79,17 @@ export function resolvePartsPath(exists: (relPath: string) => boolean): string |
     return LEGACY_PARTS_PATH;
   }
   return null;
+}
+
+export function resolvePartsPaths(exists: (relPath: string) => boolean): readonly string[] {
+  const paths: string[] = [];
+  if (exists(PRIMARY_PARTS_PATH)) {
+    paths.push(PRIMARY_PARTS_PATH);
+  }
+  if (exists(LEGACY_PARTS_PATH)) {
+    paths.push(LEGACY_PARTS_PATH);
+  }
+  return Object.freeze(paths);
 }
 
 function stripInlineComment(rawLine: string): string {
@@ -307,11 +329,16 @@ function finalizeManifest(state: ManifestBuilderState): BundleManifest {
   });
 }
 
+export interface ExpandManifestOptions {
+  readonly allowUnusedParts?: boolean;
+}
+
 export function expandBundleManifestWithParts(
   entries: readonly BundleEntry[],
   parts: readonly BundlePart[],
   partsSourceLabel = PRIMARY_PARTS_PATH,
   manifestSourceLabel = PRIMARY_MANIFEST_PATH,
+  options: ExpandManifestOptions = {},
 ): BundleManifest {
   const partsByCanonical = buildPartsIndex(parts, partsSourceLabel);
   const state: ManifestBuilderState = {
@@ -343,12 +370,14 @@ export function expandBundleManifestWithParts(
     }
   }
 
-  for (const [canonical, list] of partsByCanonical) {
-    if (!baseCanonicals.has(canonical)) {
-      const lineNumber = list[0]?.lineNumber ?? 1;
-      throw new Error(
-        `${partsSourceLabel}:${lineNumber}: canonical "${canonical}" has no copy in ${manifestSourceLabel}`,
-      );
+  if (!options.allowUnusedParts) {
+    for (const [canonical, list] of partsByCanonical) {
+      if (!baseCanonicals.has(canonical)) {
+        const lineNumber = list[0]?.lineNumber ?? 1;
+        throw new Error(
+          `${partsSourceLabel}:${lineNumber}: canonical "${canonical}" has no copy in ${manifestSourceLabel}`,
+        );
+      }
     }
   }
 

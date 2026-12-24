@@ -14,6 +14,7 @@ exclude plugins/work-items/tools/work-item-tracker/seeds/linear/ Linear's GraphQ
 exclude plugins/work-items/tools/work-item-tracker/conformance/bindings/linear.sh Linear's GraphQL API
 
 .github/actions/log-api-budget/rate-guard.mjs 1 the /graphql( match is a regex over a URL, not a request
+lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/code-tidying/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/coupling/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/guardrails/hooks/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests

@@ -831,7 +831,7 @@ if [[ -n "$std_dir" ]]; then
     exit 2
   }
 fi
-p update-ref refs/remotes/origin/main "$head_sha" && p symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main || exit 2
+p remote set-url origin "$pp_remote" && p update-ref refs/remotes/origin/main "$head_sha" && p symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main || exit 2
 size_max=0
 for n in $sizes; do ((n > size_max)) && size_max=$n; done
 for n in $sizes; do

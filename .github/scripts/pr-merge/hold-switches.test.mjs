@@ -15,7 +15,17 @@ const ROOT = REPO_ROOT;
 const MODULE = fileURLToPath(new URL("./merge-holds.mjs", import.meta.url));
 const SCHEMA_PATH = join(ROOT, "docs/conventions/pr-pipeline/pr-pipeline.schema.json");
 const MERGE_READINESS_PATH = join(ROOT, "lib/merge-readiness.sh");
-const POLICY_DIR = join(ROOT, "plugins/source-control/skills/babysit-prs/scripts");
+function resolvePolicyDir() {
+  const res = spawnSync("bash", [join(ROOT, "scripts/ensure-assembled-plugins.sh"), "--resolve", "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  if (res.status !== 0 || !res.stdout.trim()) {
+    throw new Error(`ensure-assembled-plugins.sh failed (status ${res.status}): ${res.stderr?.trim() || "empty output"}`);
+  }
+  return join(res.stdout.trim(), "..");
+}
+const POLICY_DIR = resolvePolicyDir();
 const UNREADABLE = "merge:\n  rung: [C2\n";
 
 const NON_HOLD_SWITCH_BOOLEANS = new Set(["merge.report-only", "merge.require-verifier-verdict"]);

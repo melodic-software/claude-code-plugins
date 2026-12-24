@@ -108,6 +108,19 @@ run_case "a script beside a gh.sh that does not reach lib/gh.sh is named" 1 \
   "rm $P/flagged-*.sh; echo ':' >$P/lib/gh.sh" \
   "$P/lib/beside-seam.sh: calls gh without sourcing"
 
+run_case "a plugin-bundles.txt gh-reads.sh entry without registered helpers fails" 1 \
+  "rm $P/flagged-*.sh plugins/p/lib/gh.sh plugins/p/lib/gh-reads.sh plugins/p/lib/yaml-subset.awk plugins/p/lib/resolve-convention-home.sh; printf 'lib/gh-reads.sh plugins/p/lib/gh-reads.sh\n' >scripts/plugin-bundles.txt" \
+  "plugins/p/lib/yaml-subset.awk: missing beside gh-reads.sh" \
+  "plugins/p/lib/resolve-convention-home.sh: missing beside gh-reads.sh"
+
+run_case "a plugin-bundles.txt lib/gh.sh entry without registered gh-reads.sh fails" 1 \
+  "rm $P/flagged-*.sh plugins/p/lib/gh.sh plugins/p/lib/gh-reads.sh; printf 'lib/gh.sh plugins/p/lib/gh.sh\n' >scripts/plugin-bundles.txt" \
+  "plugins/p/lib/gh-reads.sh: missing beside a copy of lib/gh.sh"
+
+run_case "a plugin-bundles.txt gh-reads.sh entry with both registered helpers passes" 0 \
+  "rm $P/flagged-*.sh plugins/p/lib/gh.sh plugins/p/lib/gh-reads.sh plugins/p/lib/yaml-subset.awk plugins/p/lib/resolve-convention-home.sh; printf 'lib/gh-reads.sh plugins/p/lib/gh-reads.sh\nlib/yaml-subset.awk plugins/p/lib/yaml-subset.awk\nlib/resolve-convention-home.sh plugins/p/lib/resolve-convention-home.sh\n' >scripts/plugin-bundles.txt" \
+  "every gh call goes through lib/gh.sh"
+
 run_case "a tree with no plugin shell file exits 2" 2 "rm -rf plugins" "no plugin shell file found"
 
 test_harness::assert_unknown_mode "$SUT"

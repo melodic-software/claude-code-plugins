@@ -423,6 +423,7 @@ recipe::eval_grader_separation() {
   fixture_tree::build f \
     --sut "$SELF_DIR/check-eval-grader-separation.sh" \
     --sut "$SELF_DIR/check-eval-grader-separation.py" \
+    --sut "$SELF_DIR/eval_grader_bundle_map.py" \
     --sut "$SELF_DIR/eval_grader_weakening.py" \
     --sut "$SELF_DIR/eval_grader_yaml.py" \
     --git --plugins --label eval-grader-separation || return 2

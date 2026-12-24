@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/run-lint-full.sh
+# test-scope: .github/scripts/pr-require-checks/run-lint-full.sh scripts/ensure-assembled-plugins.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,12 +12,24 @@ SCRIPT="$SELF_DIR/run-lint-full.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-mkdir -p "$TMP/repo/plugins/bash-format/git-hooks"
+mkdir -p "$TMP/repo/plugins/bash-format/git-hooks" "$TMP/repo/scripts"
 cat >"$TMP/repo/plugins/bash-format/git-hooks/lint-full.sh" <<EOF
 #!/usr/bin/env sh
 printf '%s\n' "\$*" >"$TMP/args.txt"
 exit "\${FAIL_LINT:-0}"
 EOF
+cat >"$TMP/repo/scripts/ensure-assembled-plugins.sh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${FAIL_RESOLVE:-0}" -ne 0 ]]; then
+  exit "$FAIL_RESOLVE"
+fi
+if [[ "${1:-}" == "--resolve" ]]; then
+  printf '%s\n' "${2:?}"
+  exit 0
+fi
+exit 2
+EOF
+chmod +x "$TMP/repo/scripts/ensure-assembled-plugins.sh"
 
 out="$(
   cd "$TMP/repo" || exit 1
@@ -50,6 +62,17 @@ if [[ "$rc" -eq 2 ]]; then
   ok "propagates lint-full.sh exit status"
 else
   bad "propagates lint-full.sh exit status" "rc=$rc"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  FAIL_RESOLVE=3 DIFF_BASE="deadbeef" bash "$SCRIPT" >/dev/null 2>&1
+)
+rc=$?
+if [[ "$rc" -eq 3 ]]; then
+  ok "propagates ensure-assembled-plugins.sh resolver failure"
+else
+  bad "propagates ensure-assembled-plugins.sh resolver failure" "rc=$rc"
 fi
 
 test_harness::report

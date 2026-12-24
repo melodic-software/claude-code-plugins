@@ -5,6 +5,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 
 SCRIPT="${FLEET_DOC_GRAMMAR_SCRIPT:-plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh}"
 SKILL="${FLEET_DOC_GRAMMAR_SKILL:-plugins/repo-fleet-hygiene/skills/audit/SKILL.md}"
+if [[ -z "${FLEET_DOC_GRAMMAR_SCRIPT:-}" && -f scripts/ensure-assembled-plugins.sh ]] &&
+  bash scripts/ensure-assembled-plugins.sh --should-use 2>/dev/null; then
+  SCRIPT="$(bash scripts/ensure-assembled-plugins.sh --resolve "$SCRIPT")" || exit 2
+fi
 
 case "${1:-}" in
   --check) ;;

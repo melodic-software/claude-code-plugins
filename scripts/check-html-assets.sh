@@ -20,14 +20,17 @@ if [[ -n "${HTML_ASSETS_MANIFEST:-}" ]]; then
   done <"$HTML_ASSETS_MANIFEST" || exit 2
 else
   assets=(
+    lib/html-chrome.html
     lib/ui-feedback/host.html
-    plugins/adhd/reference/html-chrome.html
-    plugins/architecture/reference/html-chrome.html
-    plugins/planning/reference/html-chrome.html
     plugins/playbooks/reference/repo-sweep-plan-page.html
-    plugins/visualization/reference/html-chrome.html
     plugins/visualization/reference/html-loop-closure.html
   )
+  if [[ -f scripts/shared-copies.txt ]]; then
+    while read -r _src _dest _; do
+      [[ "$_src" == "lib/html-chrome.html" && "$_dest" == plugins/*/reference/*.html ]] || continue
+      assets+=("$_dest")
+    done <scripts/shared-copies.txt
+  fi
 fi
 
 errors=0

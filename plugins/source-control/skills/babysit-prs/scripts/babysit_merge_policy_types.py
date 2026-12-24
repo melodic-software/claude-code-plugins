@@ -29,7 +29,12 @@ LOOP_MERGE_KEY = "babysit_loop_merge"
 MAX_IN_FLIGHT_CEILING = 24
 
 
-PARSER = Path(__file__).resolve().parents[3] / "lib" / "parse-concern-value.sh"
+_PLUGIN_PARSER = Path(__file__).resolve().parents[3] / "lib" / "parse-concern-value.sh"
+PARSER = (
+    _PLUGIN_PARSER
+    if _PLUGIN_PARSER.is_file()
+    else Path(__file__).resolve().parents[5] / "lib" / "parse-concern-value.sh"
+)
 
 
 RUNG_RANK = {"off": 0, "C2": 2, "C3": 3}

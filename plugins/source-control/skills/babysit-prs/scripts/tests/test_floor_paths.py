@@ -22,7 +22,12 @@ import babysit_review_evidence as evidence
 import diff_risk as risk
 from diff_risk import ChangedFile, FloorRowError, LaneEvidence, floor_for, floor_rows
 
-ROOT = pathlib.Path(__file__).resolve().parents[6]
+_RAW_ROOT = pathlib.Path(__file__).resolve().parents[6]
+ROOT = (
+    _RAW_ROOT.parent.parent
+    if _RAW_ROOT.name == "test-root" and _RAW_ROOT.parent.name == ".dist"
+    else _RAW_ROOT
+)
 PIPELINE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
 ROWS = policy.floor_paths_in(PIPELINE)
 FLOOR = floor_for(ROWS)
