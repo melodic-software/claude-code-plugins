@@ -175,10 +175,10 @@ gate_dead_code_diff() {
 }
 
 gate_test_plan_corpus() {
-  mg_diff::check_gate '^scripts/(run-lint-repo-hygiene\.sh|plan-test-lanes|affected-tests|run-plugin-tests|suite-|outside-node-|node-subprojects|test-windows-|python-in-bash-wrappers|run-python-tests-serial|lib/suite-|lib/changed-files|lib/read-list)|^\.github/workflows/pr-test-platforms\.yml$|(^|/)package\.json$|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
+  mg_diff::check_gate test-plan-corpus '^scripts/(run-lint-repo-hygiene\.sh|plan-test-lanes|affected-tests|run-plugin-tests|suite-|outside-node-|node-subprojects|test-windows-|python-in-bash-wrappers|run-python-tests-serial|shared-cop(ies|y-parts)\.txt|lib/suite-|lib/changed-files|lib/read-list)|^\.github/workflows/pr-test-platforms\.yml$|(^|/)package\.json$|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
     scripts/plan-test-lanes.sh scripts/run-plugin-tests.sh scripts/affected-tests.sh
   if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No test suite, planner, or workflow infra changed since $DIFF_BASE; skipping test-plan-corpus on merge_group."
+    echo "::notice::No test suite, planner, or workflow infra changed since $DIFF_BASE; skipping test-plan-corpus on $MG_DIFF_EVENT."
     return 0
   fi
   local rc=0 plan bash_plan bash_skipped python_plan
@@ -217,15 +217,15 @@ gate_test_plan_corpus() {
 }
 
 gate_vocabulary() {
-  mg_diff::check_gate '^scripts/(run-lint-repo-hygiene\.sh|check-vocabulary\.py|vocabulary-senses\.json)$'
+  mg_diff::check_gate vocabulary '^scripts/(run-lint-repo-hygiene\.sh|check-vocabulary\.py|vocabulary-senses\.json)$'
   if [[ "${MG_DIFF_ACTIVE:-0}" -eq 1 && "$MG_DIFF_MATCHED" -eq 0 ]]; then
     local -a changed_files=()
-    mapfile -t changed_files < <(mg_diff::existing_changed_files)
+    mapfile -d '' -t changed_files < <(mg_diff::existing_changed_files)
     if [[ "${#changed_files[@]}" -eq 0 ]]; then
-      echo "::notice::No existing files changed since $DIFF_BASE; skipping vocabulary on merge_group."
+      echo "::notice::No existing files changed since $DIFF_BASE; skipping vocabulary on $MG_DIFF_EVENT."
       return 0
     fi
-    python3 -I scripts/check-vocabulary.py "${changed_files[@]}"
+    python3 -I scripts/check-vocabulary.py -- "${changed_files[@]}"
     return $?
   fi
   python3 -I scripts/check-vocabulary.py
@@ -269,7 +269,7 @@ run_one_gate() {
         scripts/check-gh-seam-coverage.sh --check
       ;;
     convention-yaml-schema)
-      mg_diff::run_gate "$gate" "convention YAML, schema, or binding file" '^scripts/(run-lint-repo-hygiene\.sh|check-convention-yaml\.sh)$|^lib/(yaml-subset\.awk|resolve-convention-home\.sh)$|^docs/conventions/|\.schema\.json$|^(AGENTS\.md|\.claude-plugin/marketplace\.json)$' \
+      mg_diff::run_gate "$gate" "convention YAML, schema, or binding file" '^scripts/(run-lint-repo-hygiene\.sh|check-convention-yaml\.sh)$|^lib/(yaml-subset\.awk|resolve-convention-home\.sh)$|\.yaml$|\.schema\.json$|^((AGENTS|CLAUDE)\.md|\.claude-plugin/marketplace\.json)$' \
         scripts/check-convention-yaml.sh --check
       ;;
     config-cascade-semantics)
@@ -324,7 +324,7 @@ run_one_gate() {
         node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root .
       ;;
     no-magic-ids)
-      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^\.github/|^scripts/|^docs/conventions/|^plugins/' \
+      mg_gate "$gate" '\.(mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$' \
         node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root .
       ;;
     literal-ban-policy)
@@ -338,11 +338,11 @@ run_one_gate() {
       ;;
     test-plan-corpus) gate_test_plan_corpus ;;
     selector-live)
-      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|sync-|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/[^/]+\.ya?ml$|^plugins/(github|planning|work-items|python-format|code-metrics|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
+      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
         bash scripts/affected-tests-live.sh
       ;;
     purged-em-dashes)
-      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^docs/conventions/ai-slop\.yaml$|^plugins/ai-slop/|\.md$' \
+      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^docs/conventions/ai-slop\.yaml$|^plugins/(ai-slop|docs-naming/skills/[^/]+/templates)/|\.md$' \
         scripts/check-purged-em-dashes.sh
       ;;
     vocabulary) gate_vocabulary ;;

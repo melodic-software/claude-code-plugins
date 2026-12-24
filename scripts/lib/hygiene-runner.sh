@@ -27,11 +27,12 @@ hygiene_runner::run() {
     return 2
   fi
 
-  local results="" gate rc
+  local results="" gate rc seconds
   if ((jobs == 1 || ${#gates[@]} <= 1)); then
     for gate in "${gates[@]}"; do
       echo "::group::$gate"
       rc=0
+      seconds="$SECONDS"
       if [[ -n "$out_dir" ]]; then
         (
           set -e
@@ -45,7 +46,9 @@ hygiene_runner::run() {
         )
         rc=$?
       fi
+      seconds=$((SECONDS - seconds))
       echo "::endgroup::"
+      echo "$gate took $seconds s"
       hygiene_runner::_record "$gate" "$rc"
     done
 
@@ -73,12 +76,12 @@ hygiene_runner::run() {
     gate="${gates[$i]}"
     (
       set +e
+      SECONDS=0
       (
         set -e
         run_one_gate "$gate"
       ) >"$work_dir/$i.log" 2>&1
-      rc=$?
-      printf '%s\n' "$rc" >"$work_dir/$i.rc"
+      printf '%s %s\n' "$?" "$SECONDS" >"$work_dir/$i.result"
     ) &
     pids+=($!)
     running=$((running + 1))
@@ -107,8 +110,9 @@ hygiene_runner::run() {
     fi
     echo "::endgroup::"
     rc=1
-    if [[ -f "$work_dir/$i.rc" ]]; then
-      rc="$(<"$work_dir/$i.rc")"
+    if [[ -f "$work_dir/$i.result" ]]; then
+      read -r rc seconds <"$work_dir/$i.result"
+      echo "$gate took $seconds s"
     fi
     hygiene_runner::_record "$gate" "$rc"
   done

@@ -146,7 +146,9 @@ when their filter group matched, and the skill-count, eval-coverage and
 fixture-isolation scans skip when none of their inputs changed. Each falls back
 to the whole tree when there is no diff base or `pr-require-checks.yml` changed, and the
 scheduled run scans everything. Replayed on 20 recent pull requests, every
-skipped or narrowed scan landed on a whole-tree success.
+skipped or narrowed scan landed on a whole-tree success. Rule 8 of
+[check placement](contracts/check-placement/README.md) says which Lint Repo gates are scoped this
+way.
 
 `select-tests` also plans the test lanes, once, with `scripts/plan-test-lanes.sh`:
 each selected suite goes to the lane of its ecosystem (a Node suite with a
