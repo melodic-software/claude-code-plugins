@@ -56,6 +56,7 @@ guard::lex_env_split() {
   hook::env_s_split "$text"
 }
 
+# shellcheck disable=SC2034 # false-positive: merge-guard.sh reads GUARD_LEX_CHDIR
 guard::lex_unwrap_to() {
   local -n __lex_out="$1"
   local basename_to="$2" re_skip="^($3)$"
@@ -63,6 +64,7 @@ guard::lex_unwrap_to() {
   local -a w=("$@")
   local i=0 n=${#w[@]} tok split split_end=0 launcher=env
   local re_split='^(-[i0v]*S|--s[a-z-]*(=|$))(.*)$'
+  GUARD_LEX_CHDIR=0
   while ((i < n)); do
     tok="${w[i]}"
     if ((i < split_end)) && [[ "$tok" == *=* || "${tok##*/}" == *"\${"* ]]; then
@@ -95,7 +97,9 @@ guard::lex_unwrap_to() {
           if [[ "${w[i]}" == -- ]]; then
             ((i++))
             break
-          elif [[ "$tok" == env && "${w[i]}" =~ $re_split ]]; then
+          fi
+          [[ "$tok:${w[i]}" =~ ^(env:-C|sudo:-D|(env|sudo):--chdir) ]] && GUARD_LEX_CHDIR=1
+          if [[ "$tok" == env && "${w[i]}" =~ $re_split ]]; then
             split="${BASH_REMATCH[3]}"
             [[ -n "$split${BASH_REMATCH[2]}" ]] || split="${w[++i]-}"
             guard::lex_env_split "$split"

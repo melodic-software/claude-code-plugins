@@ -4,7 +4,7 @@
 
 set -uo pipefail
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=merge-guard-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
@@ -71,6 +71,21 @@ queue_scenario() {
   scenario none none green green
   cp "$CAPTURED/merge-queue-graphql-$1.json" "$FIX/graphql_queue.json"
 }
+
+for w in 'timeout 60' 'env GH_TOKEN=x' sudo 'nice -n 5' 'env -u A -S'; do
+  c="$w gh pr merge 42 -R acme/widgets"
+  [[ "$w" != *-S ]] || c="$w 'gh pr merge 42' -R acme/widgets"
+  scenario unresolved none green green
+  run "a wrapped merge of an unready pull request: $c" "$c" 2
+  scenario none none green green
+  run "a wrapped merge of a ready pull request: $c" "$c" 0
+done
+quiet "a wrapped read of a merge field" "timeout 60 env -S 'gh pr view 42 --json mergeable'"
+for c in 'FOO=1 cd /tmp && gh pr merge feature' 'env -C /tmp gh pr merge 42'; do
+  refused_unasked "a merge run from another directory: $c" "$c" "changes directory before the merge"
+done
+scenario none none green green
+run "an assignment before a command that is not cd" 'FOO=1 ls && gh pr merge 42' 0
 
 refused "env before a merge whose number is in backticks" 'env gh pr merge `cat n` -R o/r' backtick
 refused "timeout before a merge whose number is in backticks" 'timeout 60 gh pr merge `cat n` -R o/r' backtick

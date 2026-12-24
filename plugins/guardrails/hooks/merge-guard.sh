@@ -370,7 +370,10 @@ _bupm_is_cd() {
   while (($#)); do
     case "$1" in
       '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | -p | --) shift ;;
-      *) break ;;
+      *)
+        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
+        shift
+        ;;
     esac
   done
   local w="${1-}"
@@ -382,7 +385,7 @@ _bupm_segment() {
   BUPM_SEG_WORDS+=("$@")
   _bupm_is_cd "$@" && BUPM_CD_ANY=1 && ((BUPM_MERGES == 0)) && BUPM_CD=1
   _bupm_runs_shell "$@" && BUPM_SHELL=1
-  _bupm_command "$@" && ((++BUPM_MERGES))
+  _bupm_command "$@" && ((++BUPM_MERGES)) && ((GUARD_LEX_CHDIR)) && BUPM_CD=1
   return 0
 }
 
@@ -579,23 +582,18 @@ _bupm_gh_group() {
 }
 
 _bupm_command() {
-  while (($#)); do
-    case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-        shift
-        ;;
-    esac
-  done
-  (($#)) || return 1
-  local cmd="${1##*/}"
-  cmd="${cmd##*\\}"
-  cmd="${cmd,,}"
-  cmd="${cmd%.exe}"
+  local cmd
+  local -a words=()
+  guard::lex_unwrap_to words guard::lex_basename_to '[{}!]|then|do|else|elif|if|while|until|-p|--' "$@"
+  ((${#words[@]})) || return 1
+  set -- "${words[@]}"
+  guard::lex_basename_to cmd "$1"
   shift
   case "$cmd" in
-    gh) _bupm_gh "$@" ;;
+    gh)
+      ((GUARD_LEX_CHDIR)) && BUPM_CD_ANY=1
+      _bupm_gh "$@"
+      ;;
     curl) _bupm_curl "$@" ;;
     *) return 1 ;;
   esac
@@ -617,6 +615,8 @@ else
   [[ "$_bupm_bare" =~ $_bupm_pre_re ]] || exit 0
   # shellcheck source=merge-guard-holds.sh
   source "$_HOOK_SELF/merge-guard-holds.sh" || exit 70
+  # shellcheck source=command-lex.sh
+  source "$_HOOK_SELF/command-lex.sh" || exit 70
   [[ "$_bupm_bare" == *gh_repo* || "$_bupm_bare" == *gh_host* ]] && BUPM_GHREPO=1
   [[ "$_bupm_bare" == *gh_host* || "$_bupm_bare" == *--hostname* ]] && BUPM_HOSTNAMED=1
   _bupm_rest_re='pulls/([^/[:space:]`]|`[^`]*`)+/(ccr/auto_)?merge'
