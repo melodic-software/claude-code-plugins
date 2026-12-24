@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-friction/scripts/friction.py
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-friction/scripts/friction.py plugins/session-flow/scripts/publish.py
 
 from __future__ import annotations
 

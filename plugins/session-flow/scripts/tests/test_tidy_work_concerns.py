@@ -24,6 +24,10 @@ from test_tidy_work import (
     write,
 )
 
+for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_leaked_git_var, None)
+del _leaked_git_var
+
 env = test_tidy_work.env
 
 
