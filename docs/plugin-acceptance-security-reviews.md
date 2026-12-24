@@ -487,8 +487,8 @@ group (core, backends, frontends, passes and tests); their 16 findings are below
   on a SHA-256 or integrity match. An unattended run installs nothing and reports
   `blocked: toolchain missing`. No telemetry; the chart makes no network call.
 - **Provenance & third-party trust (6).** First-party plugin over an MIT upstream whose copied
-  scripts diverge as ours and are re-taken only through the pstack record's drift re-audit. The
-  third-party binaries are pinned by checksum.
+  scripts diverge as ours and are re-taken only in a reviewed pull request. The third-party
+  binaries are pinned by checksum.
 - **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
 
 **Review history.** Each finding was fixed on the pull request branch:

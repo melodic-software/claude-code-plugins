@@ -92,7 +92,7 @@ if ((${#files[@]} > 0)); then
         if (!s_ver && t ~ /[0-9]+\.[0-9]+\.[0-9]+/) s_ver = 1
         if (!s_recheck && t ~ /re-?check/) s_recheck = 1
       }
-      if (figure(t) && !(upstream && t ~ /vendor-reported/)) {
+      if (figure(t)) {
         if (rate(t)) print file "\t" start
         else held = held file "\t" start "\n"
       }
@@ -124,7 +124,6 @@ if ((${#files[@]} > 0)); then
     }
     FNR == 1 {
       close_file(); file = FILENAME
-      upstream = file ~ /^docs\/upstream\//
       skill = file ~ /^plugins\/[^\/]+\/skills\//
     }
     # A fence closes only on a bare run of its opener character at least as
