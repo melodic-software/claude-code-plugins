@@ -286,9 +286,15 @@ else
     "$(git -C "$REPO_A" show-ref --verify --quiet refs/heads/feat/wt && echo yes || echo no)" >&2
 fi
 
-OID_C="$(add_merged_branch "$REPO_B" "feat/gamma")"
-PLAN2="$TMP/plan2.json"
-cat >"$PLAN2" <<EOF
+write_local_plan() {
+  local out=$1 canonical=$2 kind=$3 target=$4 evidence=$5 findings=""
+  local phase=1 skill="/repo-hygiene:clean git" operation=delete-merged-local-branches
+  if [[ "$kind" == prunable-worktree ]]; then
+    phase=2 skill="/source-control:worktree cleanup --dry-run" operation=cleanup-worktrees
+  fi
+  [[ -z "$evidence" ]] ||
+    findings="{\"target\": \"$target\", \"findings\": [{\"kind\": \"$kind\", \"confidence\": \"HIGH\", \"evidence\": \"$evidence\", \"disposition\": \"Candidate\", \"handoff\": \"n/a\"}]}"
+  cat >"$out" <<EOF
 {
   "schema_version": 1,
   "mode": "read-only",
@@ -298,42 +304,35 @@ cat >"$PLAN2" <<EOF
   "summary": {},
   "repositories": [
     {
-      "discovered": "$REPO_B",
-      "canonical": "$REPO_B",
+      "discovered": "$canonical",
+      "canonical": "$canonical",
       "remote": "github.com/acme/b",
-      "verdict": "1 candidates",
-      "kind_counts_text": "merged-local-branch=1",
+      "verdict": "candidates",
+      "kind_counts_text": "",
       "audited": true,
-      "targets": [
-        {
-          "target": "$REPO_B :: feat/gamma",
-          "findings": [
-            {
-              "kind": "merged-local-branch",
-              "confidence": "HIGH",
-              "evidence": "GitHub PR #9 MERGED; headRefOid $OID_C equals local tip (https://example.test/9)",
-              "disposition": "Candidate",
-              "handoff": "n/a"
-            }
-          ]
-        }
-      ]
+      "targets": [$findings]
     }
   ],
   "actions": [
     {
       "order": 1,
-      "phase": 1,
-      "skill": "/repo-hygiene:clean git",
-      "canonical": "$REPO_B",
-      "operation": "delete-merged-local-branches",
-      "kinds": ["merged-local-branch"],
-      "targets": ["$REPO_B :: feat/gamma"],
+      "phase": $phase,
+      "skill": "$skill",
+      "canonical": "$canonical",
+      "operation": "$operation",
+      "kinds": ["$kind"],
+      "targets": ["$target"],
       "note": "re-derive"
     }
   ]
 }
 EOF
+}
+
+OID_C="$(add_merged_branch "$REPO_B" "feat/gamma")"
+PLAN2="$TMP/plan2.json"
+write_local_plan "$PLAN2" "$REPO_B" merged-local-branch "$REPO_B :: feat/gamma" \
+  "GitHub PR #9 MERGED; headRefOid $OID_C equals local tip (https://example.test/9)"
 
 decline_rc=0
 bash "$SCRIPT" --plan-file "$PLAN2" --apply </dev/null >/dev/null 2>&1 || decline_rc=$?
@@ -377,35 +376,7 @@ assert_rejected "rejects plan without generated_by" "generated_by" --plan-file "
 
 unbound="$TMP/unbound-plan.json"
 add_merged_branch "$REPO_A" "feat/unbound" >/dev/null
-cat >"$unbound" <<EOF
-{
-  "schema_version": 1,
-  "mode": "read-only",
-  "generated_by": "repo-fleet-hygiene/audit",
-  "repositories": [
-    {
-      "discovered": "$REPO_A",
-      "canonical": "$REPO_A",
-      "remote": "github.com/acme/a",
-      "verdict": "clean",
-      "kind_counts_text": "",
-      "audited": true,
-      "targets": []
-    }
-  ],
-  "actions": [
-    {
-      "order": 1,
-      "phase": 1,
-      "skill": "/repo-hygiene:clean git",
-      "canonical": "$REPO_A",
-      "operation": "delete-merged-local-branches",
-      "kinds": ["merged-local-branch"],
-      "targets": ["$REPO_A :: feat/unbound"]
-    }
-  ]
-}
-EOF
+write_local_plan "$unbound" "$REPO_A" merged-local-branch "$REPO_A :: feat/unbound" ""
 assert_rejected "rejects action target without audit finding" "no matching actionable audit finding" \
   --plan-file "$unbound" --apply --yes
 assert_branch_kept "unbound plan mutated nothing" "$REPO_A" feat/unbound
@@ -416,49 +387,8 @@ WT_STALE="$TMP/wt-stale"
 git -C "$PRUNE_REPO" worktree add -q "$WT_STALE" -b feat/stale
 rm -rf "$WT_STALE"
 PLAN_PRUNE="$TMP/plan-prune.json"
-cat >"$PLAN_PRUNE" <<EOF
-{
-  "schema_version": 1,
-  "mode": "read-only",
-  "generated_by": "repo-fleet-hygiene/audit",
-  "repositories": [
-    {
-      "discovered": "$PRUNE_REPO",
-      "canonical": "$PRUNE_REPO",
-      "remote": "github.com/acme/prune",
-      "verdict": "1 candidates",
-      "kind_counts_text": "prunable-worktree=1",
-      "audited": true,
-      "targets": [
-        {
-          "target": "$WT_STALE",
-          "findings": [
-            {
-              "kind": "prunable-worktree",
-              "confidence": "HIGH",
-              "evidence": "worktree path missing on disk; registration still present",
-              "disposition": "Candidate",
-              "handoff": "n/a"
-            }
-          ]
-        }
-      ]
-    }
-  ],
-  "actions": [
-    {
-      "order": 1,
-      "phase": 2,
-      "skill": "/source-control:worktree cleanup --dry-run",
-      "canonical": "$PRUNE_REPO",
-      "operation": "cleanup-worktrees",
-      "kinds": ["prunable-worktree"],
-      "targets": ["$WT_STALE"],
-      "note": "ref and oid intentionally empty"
-    }
-  ]
-}
-EOF
+write_local_plan "$PLAN_PRUNE" "$PRUNE_REPO" prunable-worktree "$WT_STALE" \
+  "worktree path missing on disk; registration still present"
 prune_out="$TMP/prune-out.txt"
 bash "$SCRIPT" --plan-file "$PLAN_PRUNE" >"$prune_out" 2>&1
 assert_contains "prunable empty fields decode to prune" "[prune-worktrees]" "$prune_out"
