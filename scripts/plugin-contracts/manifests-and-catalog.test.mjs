@@ -20,6 +20,15 @@ function makeContext(catalogEntries) {
   };
 }
 
+function pinFailures(entry) {
+  const failures = [];
+  const ctx = makeContext([entry]);
+  checkCatalogGitSubdirPins(ctx, (filePath, message) =>
+    failures.push(ctx.formatPath(filePath, message)),
+  );
+  return failures;
+}
+
 describe("checkCatalogGitSubdirPins", () => {
   it("ignores legacy string relative-path entries during Phase 2A transition", () => {
     const ctx = makeContext([
@@ -49,23 +58,18 @@ describe("checkCatalogGitSubdirPins", () => {
   });
 
   it("reports shorthand URL, wrong ref, uppercase/short sha, mismatched path, and missing description/version", () => {
-    const failures = [];
-    const ctx = makeContext([
-      {
-        name: "broken",
-        source: {
-          source: "git-subdir",
-          url: "melodic-software/claude-code-plugins",
-          path: "plugins/other",
-          ref: "main",
-          sha: "ABCDEF0123456789ABCDEF0123456789ABCDEF01",
-        },
-        description: "",
-        version: "latest",
+    const failures = pinFailures({
+      name: "broken",
+      source: {
+        source: "git-subdir",
+        url: "melodic-software/claude-code-plugins",
+        path: "plugins/other",
+        ref: "main",
+        sha: "ABCDEF0123456789ABCDEF0123456789ABCDEF01",
       },
-    ]);
-
-    checkCatalogGitSubdirPins(ctx, (filePath, message) => failures.push(`${filePath}: ${message}`));
+      description: "",
+      version: "latest",
+    });
     assert.equal(failures.length, 6);
     assert.ok(failures.some((m) => m.includes(CANONICAL_URL)));
     assert.ok(failures.some((m) => m.includes('pin ref to "dist"')));
@@ -76,18 +80,14 @@ describe("checkCatalogGitSubdirPins", () => {
   });
 
   it("rejects unsupported object source types such as github with a decoy path", () => {
-    const failures = [];
-    const ctx = makeContext([
-      {
-        name: "decoy",
-        source: {
-          source: "github",
-          repo: "other/repo",
-          path: "plugins/decoy",
-        },
+    const failures = pinFailures({
+      name: "decoy",
+      source: {
+        source: "github",
+        repo: "other/repo",
+        path: "plugins/decoy",
       },
-    ]);
-    checkCatalogGitSubdirPins(ctx, (filePath, message) => failures.push(`${filePath}: ${message}`));
+    });
     assert.equal(failures.length, 1);
     assert.ok(failures[0].includes('unsupported object source "github"'));
   });

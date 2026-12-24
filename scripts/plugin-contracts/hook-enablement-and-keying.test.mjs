@@ -7,8 +7,7 @@ import { describe, it } from "node:test";
 
 import { checkHookEnablementAndKeying, hasNonExemptHooks } from "./hook-enablement-and-keying.mjs";
 
-function makeContext(files) {
-  const root = "/repo";
+function makeContext(files, root = "/repo") {
   const pluginRoot = `${root}/plugins`;
   const map = new Map();
   for (const [rel, content] of Object.entries(files)) {
@@ -23,47 +22,33 @@ function makeContext(files) {
     pluginFileSet,
     pluginManifests: pluginFiles.filter((p) => p.endsWith("/.claude-plugin/plugin.json")),
     pluginPathParts: (p) => p.slice(pluginRoot.length + 1).split(sep),
-    read: (p) => map.get(p),
+    read: (p) => map.get(p) ?? readFileSync(p, "utf8"),
     formatPath: (p, message) => `${p.slice(root.length + 1)}: ${message}`,
   };
 }
 
 const PLUGIN_ROOT_TOKEN = "$" + "{CLAUDE_PLUGIN_ROOT}";
-const SIMPLE_HOOK = JSON.stringify({
-  hooks: { SessionStart: [{ hooks: [{ type: "command", command: "bash x.sh" }] }] },
+const hooksConfig = (event, handler) => ({
+  hooks: { [event]: [{ hooks: [{ type: "command", ...handler }] }] },
 });
+const SIMPLE_HOOK = JSON.stringify(hooksConfig("SessionStart", { command: "bash x.sh" }));
+
+function assertFailure(failures, path, text) {
+  assert.ok(
+    failures.some((m) => m.includes(path) && m.includes(text)),
+    failures.join("\n"),
+  );
+}
 
 describe("hasNonExemptHooks", () => {
   it("recognizes exempt subagent-confining gates in exec and shell forms", () => {
-    const exemptExec = {
-      hooks: {
-        PreToolUse: [
-          {
-            hooks: [
-              {
-                type: "command",
-                command: "node",
-                args: [`${PLUGIN_ROOT_TOKEN}/hooks/drift-checker-fetch-gate.mjs`],
-              },
-            ],
-          },
-        ],
-      },
-    };
-    const exemptShell = {
-      hooks: {
-        PreToolUse: [
-          {
-            hooks: [
-              {
-                type: "command",
-                command: `printf %s "$p" | exec node "${PLUGIN_ROOT_TOKEN}/lib/docs-fetcher-gate.mjs" discovery:docs-fetcher`,
-              },
-            ],
-          },
-        ],
-      },
-    };
+    const exemptExec = hooksConfig("PreToolUse", {
+      command: "node",
+      args: [`${PLUGIN_ROOT_TOKEN}/hooks/drift-checker-fetch-gate.mjs`],
+    });
+    const exemptShell = hooksConfig("PreToolUse", {
+      command: `printf %s "$p" | exec node "${PLUGIN_ROOT_TOKEN}/lib/docs-fetcher-gate.mjs" discovery:docs-fetcher`,
+    });
     assert.equal(hasNonExemptHooks("multi-agent", exemptExec), false);
     assert.equal(hasNonExemptHooks("discovery", exemptShell), false);
     assert.equal(hasNonExemptHooks("other", exemptExec), true);
@@ -100,26 +85,20 @@ describe("checkHookEnablementAndKeying", () => {
 
     const res = checkHookEnablementAndKeying(ctx);
     assert.ok(!res.failures.some((m) => m.includes("plugins/good/")));
-    assert.ok(
-      res.failures.some(
-        (m) =>
-          m.includes("plugins/missing/hooks/hooks.json") &&
-          m.includes("no boolean *_enabled option"),
-      ),
+    assertFailure(
+      res.failures,
+      "plugins/missing/hooks/hooks.json",
+      "no boolean *_enabled option",
     );
-    assert.ok(
-      res.failures.some(
-        (m) =>
-          m.includes("plugins/wrongtype/.claude-plugin/plugin.json") &&
-          m.includes('must declare type: "boolean"'),
-      ),
+    assertFailure(
+      res.failures,
+      "plugins/wrongtype/.claude-plugin/plugin.json",
+      'must declare type: "boolean"',
     );
-    assert.ok(
-      res.failures.some(
-        (m) =>
-          m.includes("plugins/baddefault/.claude-plugin/plugin.json") &&
-          m.includes("default must be a boolean"),
-      ),
+    assertFailure(
+      res.failures,
+      "plugins/baddefault/.claude-plugin/plugin.json",
+      "default must be a boolean",
     );
   });
 
@@ -146,24 +125,13 @@ describe("checkHookEnablementAndKeying", () => {
         join(root, "scripts", "plugin-bundles.txt"),
         "lib/state-key.sh plugins/bundled/lib/state-key.sh\n",
       );
-      const pluginRoot = join(root, "plugins");
-      const bundledSkill = join(pluginRoot, "bundled", "skills", "run", "SKILL.md");
-      const missingSkill = join(pluginRoot, "unbundled", "skills", "run", "SKILL.md");
-      const contents = new Map([
-        [bundledSkill, `bash "${PLUGIN_ROOT_TOKEN}/lib/state-key.sh"\n`],
-        [missingSkill, `bash "${PLUGIN_ROOT_TOKEN}/lib/state-key.sh"\n`],
-      ]);
-      const pluginFiles = [...contents.keys()];
-      const ctx = {
+      const ctx = makeContext(
+        {
+          "plugins/bundled/skills/run/SKILL.md": `bash "${PLUGIN_ROOT_TOKEN}/lib/state-key.sh"\n`,
+          "plugins/unbundled/skills/run/SKILL.md": `bash "${PLUGIN_ROOT_TOKEN}/lib/state-key.sh"\n`,
+        },
         root,
-        pluginRoot,
-        pluginFiles,
-        pluginFileSet: new Set(pluginFiles),
-        pluginManifests: [],
-        pluginPathParts: (p) => p.slice(pluginRoot.length + 1).split(sep),
-        read: (p) => contents.get(p) ?? readFileSync(p, "utf8"),
-        formatPath: (p, message) => `${p.slice(root.length + 1)}: ${message}`,
-      };
+      );
 
       const res = checkHookEnablementAndKeying(ctx);
       assert.equal(res.failures.length, 1);
