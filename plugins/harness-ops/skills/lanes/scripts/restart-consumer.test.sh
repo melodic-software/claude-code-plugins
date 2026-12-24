@@ -362,7 +362,9 @@ assert_not_contains "an unreadable CLI version omits --permission-prompts" "$OUT
 
 bash "$SCRIPT" bogus --repo "$REPO" >/dev/null 2>&1
 assert_eq "an unknown action exits 3" "3" "$?"
-OUT="$(run_consumer consume-restarts check --max-restarts 0 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
+OUT="$(bash "$SCRIPT" consume-restarts check --max-restarts 0 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" \
+  --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" --target-repo "owner/name" --launcher "$LAUNCHER" \
+  --no-telemetry --now 1800000000 2>&1)"
 assert_eq "a leading consume-restarts skill token is accepted" "0" "$?"
 assert_contains "the token after consume-restarts is the action" "$OUT" "restart-consumer: check"
 bash "$SCRIPT" check --repo "$REPO" --max-restarts x >/dev/null 2>&1
