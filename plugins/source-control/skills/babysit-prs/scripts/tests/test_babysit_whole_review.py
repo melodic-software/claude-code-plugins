@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Generator
 from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
@@ -220,10 +221,12 @@ class RequestForAnUnboundRerun(unittest.TestCase):
         lanes = (unbound(REVIEW), BOUND_SECURITY)
         self.assertTrue(wr.wanted(None, scored(*lanes), lanes))
 
-    def request(self, text: str, toggles: int = 0) -> tuple[list[str], Any]:
+    def request(
+        self, text: str, toggles: int = 0, limits: str | None = None
+    ) -> tuple[list[str], Any]:
         with (
             mock.patch.object(wr, "lane_toggles", return_value=toggles),
-            mock.patch.object(wr, "limits", return_value=None),
+            mock.patch.object(wr, "limits", return_value=limits),
         ):
             return wr.request(
                 wr.WholeReviewTarget("o/r", HEAD, "PR_1", "lanes[bot]"), text, self.AT
@@ -250,15 +253,7 @@ class RequestForAnUnboundRerun(unittest.TestCase):
         self.assertEqual(self.request(line), ([line], None))
 
     def test_a_sweep_limit_stops_it(self) -> None:
-        with (
-            mock.patch.object(wr, "lane_toggles", return_value=0),
-            mock.patch.object(wr, "limits", return_value="sweep-limit"),
-        ):
-            answer = wr.request(
-                wr.WholeReviewTarget("o/r", HEAD, "PR_1", "lanes[bot]"),
-                "reasons",
-                self.AT,
-            )
+        answer = self.request("reasons", limits="sweep-limit")
         self.assertEqual(answer, ([], {"toggled": False, "skipped": "sweep-limit"}))
 
 
@@ -386,14 +381,19 @@ class Limits(unittest.TestCase):
         run_id = int(endpoint.split("/runs/")[1].split("/")[0])
         return done({"jobs": [{"status": s} for s in self.jobs[run_id]]})
 
-    def limits(self, env: dict[str, str] | None = None) -> str | None:
-        env = (
-            {wr.SPENT_ENV: self.spent, wr.JOB_TOKEN_ENV: "job"} if env is None else env
-        )
+    @contextlib.contextmanager
+    def gate(self, job: str = "job", **answer: Any) -> Generator[None]:
+        env = {wr.SPENT_ENV: self.spent, wr.JOB_TOKEN_ENV: job}
         with (
             mock.patch.dict(os.environ, env, clear=False),
-            mock.patch.object(wr, "gh_capture", side_effect=self._capture),
+            mock.patch.object(
+                wr, "gh_capture", **(answer or {"side_effect": self._capture})
+            ),
         ):
+            yield
+
+    def limits(self, job: str = "job") -> str | None:
+        with self.gate(job):
             return wr.limits("o/r")
 
     def test_allows_once_per_sweep(self) -> None:
@@ -424,12 +424,10 @@ class Limits(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_three_candidates_the_first_refused_for_budget(self) -> None:
-        env = {wr.SPENT_ENV: self.spent, wr.JOB_TOKEN_ENV: "job"}
         at = datetime(2026, 11, 18, 22, 28, tzinfo=UTC)
         answers = []
         with (
-            mock.patch.dict(os.environ, env, clear=False),
-            mock.patch.object(wr, "gh_capture", side_effect=self._capture),
+            self.gate(),
             mock.patch.object(wr, "lane_toggles", return_value=0),
         ):
             for head, job_left in (("a" * 40, 350), ("b" * 40, 5000), ("c" * 40, 5000)):
@@ -478,22 +476,14 @@ class Limits(unittest.TestCase):
             self.assertEqual(wr.limits("o/r"), "not-pr-merge")
 
     def test_no_job_token(self) -> None:
-        self.assertEqual(
-            self.limits({wr.SPENT_ENV: self.spent, wr.JOB_TOKEN_ENV: ""}),
-            "job-token-missing",
-        )
+        self.assertEqual(self.limits(job=""), "job-token-missing")
 
     def test_a_zero_limit_refuses(self) -> None:
         self.job_limit, self.job_left = 0, 0
         self.assertEqual(self.limits(), "rate-limit:job:core:0/0")
 
     def test_an_unreadable_limit_refuses(self) -> None:
-        with (
-            mock.patch.dict(
-                os.environ, {wr.SPENT_ENV: self.spent, wr.JOB_TOKEN_ENV: "j"}
-            ),
-            mock.patch.object(wr, "gh_capture", return_value=done(code=1)),
-        ):
+        with self.gate(return_value=done(code=1)):
             self.assertTrue(str(wr.limits("o/r")).startswith("limits-unread"))
 
 
@@ -540,11 +530,16 @@ class Toggle(unittest.TestCase):
             )
         return out, [step for step in seen if step != "read"]
 
+    def assert_skipped(
+        self, answer: tuple[dict[str, Any], list[str]], reason: str
+    ) -> None:
+        self.assertEqual(answer, ({"toggled": False, "skipped": reason}, []))
+
     def test_a_binding_hold_label_holds_only_where_the_binding_lists_it(self) -> None:
         state = pr_state(labels=("On Hold",))
-        out, writes = self.run_toggle([], state, holds=("on hold",))
-        self.assertEqual(out, {"toggled": False, "skipped": "hold-label"})
-        self.assertEqual(writes, [])
+        self.assert_skipped(
+            self.run_toggle([], state, holds=("on hold",)), "hold-label"
+        )
         out, writes = self.run_toggle([0, 0], state)
         self.assertEqual(out, {"toggled": True})
         self.assertEqual(writes, ["draft", "ready"])
@@ -557,9 +552,9 @@ class Toggle(unittest.TestCase):
         }
         for name, (labels, gated) in cases.items():
             with self.subTest(name):
-                out, writes = self.run_toggle([], pr_state(labels=labels), gated)
-                self.assertEqual(out, {"toggled": False, "skipped": "hold-label"})
-                self.assertEqual(writes, [])
+                self.assert_skipped(
+                    self.run_toggle([], pr_state(labels=labels), gated), "hold-label"
+                )
 
     def test_the_state_is_read_just_before_the_draft(self) -> None:
         seen: list[str] = []
@@ -583,9 +578,7 @@ class Toggle(unittest.TestCase):
         }
         for name, (state, skipped) in cases.items():
             with self.subTest(name):
-                out, writes = self.run_toggle([], state)
-                self.assertEqual(out, {"toggled": False, "skipped": skipped})
-                self.assertEqual(writes, [])
+                self.assert_skipped(self.run_toggle([], state), skipped)
 
     def test_body_hold_text_alone_is_no_hold(self) -> None:
         body = "Wait.\nHold: owner review. Do not merge."
@@ -593,9 +586,10 @@ class Toggle(unittest.TestCase):
             self.run_toggle([0, 0], pr_state(body=body)),
             ({"toggled": True}, ["draft", "ready"]),
         )
-        out, writes = self.run_toggle([], pr_state(labels=("do-not-merge",), body=body))
-        self.assertEqual(out, {"toggled": False, "skipped": "hold-label"})
-        self.assertEqual(writes, [])
+        self.assert_skipped(
+            self.run_toggle([], pr_state(labels=("do-not-merge",), body=body)),
+            "hold-label",
+        )
 
     def test_draft_then_ready(self) -> None:
         self.assertEqual(
