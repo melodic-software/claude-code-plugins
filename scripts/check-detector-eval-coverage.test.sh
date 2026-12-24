@@ -181,32 +181,10 @@ fi
 rm -rf "$root"
 
 NO_TOOL_PATH=""
-path_without() {
-  local tool="$1" d exe mirror i
-  local -a kept=() links
-  while IFS= read -r d; do
-    if [[ ! -e "$d/$tool" && ! -e "$d/$tool.exe" ]]; then
-      kept+=("$d")
-      continue
-    fi
-    mirror="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
-    links=()
-    for exe in "$d"/*; do
-      [[ -f "$exe" && "${exe##*/}" != "$tool" && "${exe##*/}" != "$tool.exe" ]] || continue
-      links+=("$exe")
-    done
-    for ((i = 0; i < ${#links[@]}; i += 500)); do
-      MSYS=winsymlinks:nativestrict ln -s "${links[@]:i:500}" "$mirror/"
-    done
-    kept+=("$mirror")
-  done < <(printf '%s\n' "${PATH//:/$'\n'}")
-  NO_TOOL_PATH="$(IFS=':' && printf '%s' "${kept[*]}")"
-}
-
 mk_tree
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'names P1')"
-path_without jq
+test_harness::path_without NO_TOOL_PATH "$TMP_ROOT" jq || exit 2
 GATE_PATH="$NO_TOOL_PATH" run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 2 && "$ERR" == *"jq not found"* && -z "$OUT" ]]; then
   ok "a missing jq exits 2 with a diagnostic on stderr and nothing on stdout"
@@ -218,7 +196,7 @@ rm -rf "$root"
 mk_tree
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'names P1')"
-path_without shfmt
+test_harness::path_without NO_TOOL_PATH "$TMP_ROOT" shfmt || exit 2
 GATE_PATH="$NO_TOOL_PATH" run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 2 && "$ERR" == *"shfmt not found"* && -z "$OUT" ]]; then
   ok "a missing shfmt exits 2 with a diagnostic on stderr and nothing on stdout"

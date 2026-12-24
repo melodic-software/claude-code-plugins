@@ -14,6 +14,8 @@ if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
 from scripts.lib.sharded_baseline import (
     ShardedBaselineError,
     ShardFormat,
+    display_path,
+    format_write_summary,
     guard_legacy_flat_baseline,
     is_single_file_mode,
     shard_name_for_path,
@@ -211,27 +213,11 @@ def find_findings(
 def format_empty_file_warnings(empty_files: list[Path], root: Path) -> list[str]:
     warnings: list[str] = []
     for file_path in empty_files:
-        try:
-            display = file_path.relative_to(root).as_posix()
-        except ValueError:
-            display = str(file_path)
+        display = display_path(file_path, root)
         warnings.append(
             f"{display}: empty baseline file (0 rows); run --tighten-baseline to remove it"
         )
     return warnings
-
-
-def _format_write_summary(
-    verb: str, row_count: int, plugin_count: int | None, baseline_path: Path
-) -> str:
-    if plugin_count is None:
-        return (
-            f"check-spoke-heading-cites: {verb} {row_count} row(s) in {baseline_path}"
-        )
-    return (
-        f"check-spoke-heading-cites: {verb} {row_count} row(s) "
-        f"across {plugin_count} plugin file(s) in {baseline_path}"
-    )
 
 
 def _run_check(
@@ -316,8 +302,12 @@ def main() -> int:
         entries = {rel: len(misses) for rel, misses in details.items()}
         plugin_count = write_baseline(baseline_path, entries)
         print(
-            _format_write_summary(
-                "wrote baseline", len(entries), plugin_count, baseline_path
+            format_write_summary(
+                "check-spoke-heading-cites",
+                "wrote baseline",
+                len(entries),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0
@@ -331,8 +321,12 @@ def main() -> int:
         }
         plugin_count = write_baseline(baseline_path, tightened)
         print(
-            _format_write_summary(
-                "tightened baseline to", len(tightened), plugin_count, baseline_path
+            format_write_summary(
+                "check-spoke-heading-cites",
+                "tightened baseline to",
+                len(tightened),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0

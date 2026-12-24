@@ -110,54 +110,18 @@ capture() {
 
 declare -A HIDDEN_PATHS=()
 HIDDEN_PATH=""
-HIDDEN_ROOT=""
-has_any_tool() {
-  local dir="$1" tool
-  shift
-  for tool in "$@"; do
-    [[ -e "$dir/$tool" || -e "$dir/$tool.exe" ]] && return 0
-  done
-  return 1
-}
+HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
+trap 'rm -rf "$HIDDEN_ROOT"' EXIT
 
 hidden_path() {
-  local tools="$1" entry file mirror name n=0 i
-  if [[ -n "${HIDDEN_PATHS[$tools]:-}" ]]; then
-    HIDDEN_PATH="${HIDDEN_PATHS[$tools]}"
-    return 0
+  local -a names=()
+  if [[ -z "${HIDDEN_PATHS[$1]:-}" ]]; then
+    IFS=',' read -r -a names <<<"$1"
+    test_harness::path_without HIDDEN_PATH "$HIDDEN_ROOT" "${names[@]}" || return 2
+    HIDDEN_PATHS["$1"]="$HIDDEN_PATH"
   fi
-  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
-  local -a parts=() kept=() links=() names=()
-  IFS=',' read -r -a names <<<"$tools"
-  IFS=':' read -r -a parts <<<"$PATH"
-  for entry in "${parts[@]}"; do
-    if ! has_any_tool "$entry" "${names[@]}"; then
-      kept+=("$entry")
-      continue
-    fi
-    mirror="$HIDDEN_ROOT/$tools.$((n++))"
-    mkdir "$mirror" || return 2
-    links=()
-    for file in "$entry"/*; do
-      name="${file##*/}"
-      [[ ! -f "$file" || ",$tools," == *",${name%.exe},"* ]] && continue
-      links+=("$file")
-    done
-    for ((i = 0; i < ${#links[@]}; i += 500)); do
-      MSYS=winsymlinks:nativestrict ln -s "${links[@]:i:500}" "$mirror/" || return 2
-    done
-    kept+=("$mirror")
-  done
-  HIDDEN_PATH="$(IFS=':' && printf '%s' "${kept[*]}")"
-  HIDDEN_PATHS["$tools"]="$HIDDEN_PATH"
+  HIDDEN_PATH="${HIDDEN_PATHS[$1]}"
 }
-
-cleanup_hidden_paths() {
-  [[ -n "$HIDDEN_ROOT" ]] && rm -rf "$HIDDEN_ROOT"
-  return 0
-}
-
-trap cleanup_hidden_paths EXIT
 
 assert_env_failure() {
   local label="$1"

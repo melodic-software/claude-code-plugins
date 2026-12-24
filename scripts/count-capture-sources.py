@@ -41,41 +41,36 @@ def widen(line: str) -> str:
     return "- " + "|".join(fields)
 
 
-def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str]]:
+def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str, list[str]]]:
     out = af.git(
         top,
         "log",
         "--first-parent",
+        "--diff-merges=first-parent",
+        "--no-show-signature",
         f"--since={days} days ago",
-        "--format=%H %s",
-        "--end-of-options",
-        ref,
-        "--",
-    )
-    prs = []
-    for line in out.decode(errors="replace").splitlines():
-        sha, _, subject = line.partition(" ")
-        m = MERGED.search(subject)
-        if m:
-            prs.append((int(m[1] or m[2]), sha))
-    return prs
-
-
-def changed_files(top: str, sha: str) -> list[str]:
-    out = af.git(
-        top,
-        "diff",
+        "--format=%x00%H%n%P%n%s",
         "--name-only",
         "--no-renames",
         "-z",
         "--no-ext-diff",
         "--no-textconv",
         "--end-of-options",
-        f"{sha}^",
-        sha,
+        ref,
         "--",
     )
-    return sorted({os.fsdecode(p) for p in out.split(b"\0") if p})
+    prs = []
+    for record in out.removeprefix(b"\0").split(b"\0\0") if out else []:
+        header, *paths = record.split(b"\0")
+        sha, parents, subject = header.decode(errors="replace").split("\n", 2)
+        m = MERGED.search(subject)
+        if not m:
+            continue
+        if not parents:
+            raise af.RefusedError(f"commit {sha} has no parent here to compare with")
+        files = {os.fsdecode(p.removeprefix(b"\n")) for p in paths if p}
+        prs.append((int(m[1] or m[2]), sha, sorted(files)))
+    return prs
 
 
 def features(skill_dir: str, lines: list[str], files: list[str]) -> list[str]:
@@ -98,8 +93,7 @@ def count(repo: str, ref: str, days: int, hub: str) -> dict:
     wider = [widen(line) for line in current]
     skill_dir = str(hub_file.parent)
     rows = []
-    for number, sha in merged_prs(top, ref, days):
-        files = changed_files(top, sha)
+    for number, sha, files in merged_prs(top, ref, days):
         rows.append(
             {
                 "pr": number,

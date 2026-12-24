@@ -32,14 +32,8 @@ printf 'data\n' >"$repo/notes.txt"
 git_test_config "$repo" add notes.txt
 git_test_config "$repo" commit -q -m change
 
-path_without() {
-  local d out='' dirs
-  IFS=: read -ra dirs <<<"$PATH"
-  for d in "${dirs[@]}"; do
-    [[ -x "$d/$1" ]] || out+="${out:+:}$d"
-  done
-  printf '%s' "$out"
-}
+no_typos=""
+test_harness::path_without no_typos "$tmp" typos || exit 2
 check_affected_args=(--no-fetch)
 
 run STUB_TYPOS=2 -- --base base
@@ -49,7 +43,7 @@ run STUB_TYPOS=1 -- --base base
 check "a typos finding fails the typos check" '[[ $RC == 1 && $ERR == *"FAIL typos"* ]]'
 check "typos gets the config, the exclusions and the changed files" \
   '[[ $ERR == *"typos ran: --config "*"/_typos.toml --force-exclude --exclude plugins/*/skills/*/vendor/**"*"-- notes.txt"* ]]'
-run PATH="$(path_without typos)" -- --base base
+run PATH="$no_typos" -- --base base
 check "a missing typos is left to CI, not a skip or a failure" \
   '[[ $ERR != *"FAIL typos"* && $ERR == *"CI only: typos (typos not installed here)"* && $ERR != *"SKIP typos"* ]]'
 run CI=true -- --base base

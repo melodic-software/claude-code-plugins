@@ -16,6 +16,8 @@ if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
 from scripts.lib.sharded_baseline import (
     ShardedBaselineError,
     ShardFormat,
+    display_path,
+    format_write_summary,
     guard_legacy_flat_baseline,
     load_sharded_baseline,
     shard_name_for_path,
@@ -288,10 +290,7 @@ def _evaluate_stale_baseline(
 def _evaluate_empty_baseline_files(empty_files: list[Path], root: Path) -> list[str]:
     stale: list[str] = []
     for file_path in empty_files:
-        try:
-            display = file_path.relative_to(root).as_posix()
-        except ValueError:
-            display = str(file_path)
+        display = display_path(file_path, root)
         stale.append(
             f"{display}: remove empty baseline file (0 rows); run --tighten-baseline"
         )
@@ -336,19 +335,6 @@ def resolve_path(root: Path, env_var: str, default_rel: str) -> Path:
         return root / default_rel
     candidate = Path(env_val)
     return candidate if candidate.is_absolute() else root / candidate
-
-
-def _format_write_summary(
-    verb: str, row_count: int, plugin_count: int | None, baseline_path: Path
-) -> str:
-    if plugin_count is None:
-        return (
-            f"check-skill-size-ratchets: {verb} {row_count} row(s) in {baseline_path}"
-        )
-    return (
-        f"check-skill-size-ratchets: {verb} {row_count} row(s) "
-        f"across {plugin_count} plugin file(s) in {baseline_path}"
-    )
 
 
 def _run_check(
@@ -449,8 +435,12 @@ def main() -> int:
         }
         plugin_count = write_baseline(baseline_path, next_entries)
         print(
-            _format_write_summary(
-                "wrote baseline", len(next_entries), plugin_count, baseline_path
+            format_write_summary(
+                "check-skill-size-ratchets",
+                "wrote baseline",
+                len(next_entries),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0
@@ -476,8 +466,12 @@ def main() -> int:
             baseline_path, tightened, changed_shards=changed_shards
         )
         print(
-            _format_write_summary(
-                "tightened baseline to", len(tightened), plugin_count, baseline_path
+            format_write_summary(
+                "check-skill-size-ratchets",
+                "tightened baseline to",
+                len(tightened),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0
