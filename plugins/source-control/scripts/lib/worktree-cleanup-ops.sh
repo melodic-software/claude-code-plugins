@@ -134,29 +134,18 @@ cleanup_removal_guard() {
   worktree_removal_guard "$@"
 }
 
-cleanup_probe_guards() {
-  local p="$1" inc_out="" h_out=""
-  inc_rc=0 inc_st="" h_rc=0 h_new="" h_aged=no
-  inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
-  ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
-  ((inc_rc == 0 || inc_rc == 1)) || return 0
-  h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
-  h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
-  worktree_held_files_aged "$h_rc" "$h_new" "$now" "$release_days" && h_aged=yes
-  return 0
-}
-
-cleanup_apply_guards() {
-  local p="$1"
-  worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
-  ((inc_rc != 0 && inc_rc != 1)) || worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
-}
-
 cleanup_recheck_before_remove() {
-  local p="$1" br="$2" expected_v="$3" inc_rc inc_st h_rc h_new h_aged
+  local p="$1" br="$2" expected_v="$3" inc_out="" inc_rc=0 inc_st="" h_out="" h_rc=0 h_new="" h_aged=no
   if ! worktree_skip_guard_checks "$p" "$br"; then
-    cleanup_probe_guards "$p"
-    cleanup_apply_guards "$p"
+    inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
+    ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
+    worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
+    if ((inc_rc == 0 || inc_rc == 1)); then
+      h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
+      h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
+      worktree_held_files_aged "$h_rc" "$h_new" "$now" "$release_days" && h_aged=yes
+      worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
+    fi
   fi
   decide "$p" 1
   if [[ "$DECISION" != "$expected_v" ]]; then

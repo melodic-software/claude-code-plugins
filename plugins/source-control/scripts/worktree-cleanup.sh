@@ -1,5 +1,18 @@
 #!/usr/bin/env bash
 set -uo pipefail
+USER_SSH_COMMAND="$(git config --global --includes --get core.sshCommand 2>/dev/null || git config --system --includes --get core.sshCommand 2>/dev/null || printf ssh)"
+export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+export GIT_CONFIG_COUNT=10 \
+  GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
+  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2="$USER_SSH_COMMAND" \
+  GIT_CONFIG_KEY_3=protocol.allow GIT_CONFIG_VALUE_3=never \
+  GIT_CONFIG_KEY_4=protocol.file.allow GIT_CONFIG_VALUE_4=always \
+  GIT_CONFIG_KEY_5=protocol.https.allow GIT_CONFIG_VALUE_5=always \
+  GIT_CONFIG_KEY_6=protocol.ssh.allow GIT_CONFIG_VALUE_6=always \
+  GIT_CONFIG_KEY_7=protocol.ext.allow GIT_CONFIG_VALUE_7=never \
+  GIT_CONFIG_KEY_8=core.gitProxy GIT_CONFIG_VALUE_8="" \
+  GIT_CONFIG_KEY_9=remote.origin.uploadpack GIT_CONFIG_VALUE_9=git-upload-pack
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -42,10 +55,6 @@ lib_missing() {
 
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
-# shellcheck source=lib/worktree-reap-host.sh
-. "$SCRIPT_DIR/lib/worktree-reap-host.sh" 2>/dev/null || lib_missing worktree-reap-host.sh
-# shellcheck source=lib/run-capped.sh
-. "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
 # shellcheck source=lib/worktree-facts.sh
 . "$SCRIPT_DIR/lib/worktree-facts.sh" 2>/dev/null || lib_missing worktree-facts.sh
 # shellcheck source=lib/worktree-holders.sh
@@ -200,6 +209,12 @@ hours="${hours_cli:-$(resolve_option worktree_reap_after_hours 48)}"
 max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
 min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
 
+on_windows=false
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW* | MSYS* | CYGWIN*) on_windows=true ;;
+  *) ;;
+esac
+
 proc_root="${WORKTREE_REAP_PROC_ROOT:-/proc}"
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
 [[ "$now" =~ ^[0-9]+$ ]] || {
@@ -207,9 +222,32 @@ now="${WORKTREE_REAP_NOW:-$(date +%s)}"
   exit 2
 }
 fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
-[[ "$fetch_timeout" =~ ^[1-9][0-9]*$ ]] || {
-  printf '%s: WORKTREE_REAP_FETCH_TIMEOUT must be a positive integer\n' "$PROG" >&2
-  exit 2
+
+if ! $on_windows && realpath -e / >/dev/null 2>&1; then
+  canon_dir() { realpath -e -- "$1" 2>/dev/null; }
+else
+  canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
+fi
+if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
+  find_printf=true
+else
+  find_printf=false
+fi
+timeout_bin=""
+for t in timeout gtimeout; do
+  command -v "$t" >/dev/null 2>&1 && {
+    timeout_bin="$t"
+    break
+  }
+done
+with_timeout() {
+  local secs="$1"
+  shift
+  if [[ -n "$timeout_bin" ]]; then
+    "$timeout_bin" "$secs" "$@" 9>&-
+  else
+    "$@" 9>&-
+  fi
 }
 
 win_processes=""
@@ -508,7 +546,7 @@ for repo in "${repo_list[@]}"; do
 
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
-  lane_regen_args "$repo" "$base"
+  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
 
   declare -A gone=() own=() open_prs=()
   if $has_origin; then
@@ -679,10 +717,20 @@ for repo in "${repo_list[@]}"; do
       check_guards_worker() {
         local idx="$1" p="${cand[$1]}" br="${cand_branch[${cand[$1]}]}"
         local gfile="$guard_dir/g.$idx"
-        local inc_rc inc_st h_rc h_new h_aged
+        local inc_rc=0 inc_status="" h_rc=0 h_newest="" aged=no
         worktree_skip_guard_checks "$p" "$br" && return 0
-        cleanup_probe_guards "$p"
-        printf '%s|%s|%s|%s|%s\n' "$inc_rc" "${inc_st:--}" "$h_rc" "${h_new:--}" "$h_aged" >"$gfile"
+        local inc_out=""
+        inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
+        if ((inc_rc == 1)); then
+          inc_status="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
+        fi
+        if ((inc_rc == 0 || inc_rc == 1)); then
+          local hout=""
+          hout="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
+          h_newest="$(printf '%s\n' "$hout" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
+          worktree_held_files_aged "$h_rc" "$h_newest" "$now" "$release_days" && aged=yes
+        fi
+        printf '%s|%s|%s|%s|%s\n' "$inc_rc" "${inc_status:--}" "$h_rc" "${h_newest:--}" "$aged" >"$gfile"
       }
 
       run_bounded_pool "$jobs" check_guards_worker "${!cand[@]}"
@@ -696,7 +744,10 @@ for repo in "${repo_list[@]}"; do
           IFS='|' read -r inc_rc inc_st h_rc h_new h_aged <"$guard_dir/g.$ci"
           [[ "$inc_st" == "-" ]] && inc_st=""
           [[ "$h_new" == "-" ]] && h_new=""
-          cleanup_apply_guards "$p"
+          worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
+          if ((inc_rc == 0 || inc_rc == 1)); then
+            worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
+          fi
         fi
         worktree_apply_branch_and_lock_facts "$p" "$br" "${cand_locked[$p]:-no}"
         decide "$p" 0
@@ -815,7 +866,7 @@ for repo in "${repo_list[@]}"; do
           fi
           if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]]; then
             cur_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null || true)"
-            if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
+            if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
               rm_result keep tree-touched-after-scan kept
               return 0
             fi

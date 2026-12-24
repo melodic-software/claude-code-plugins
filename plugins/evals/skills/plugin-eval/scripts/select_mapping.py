@@ -486,8 +486,8 @@ def is_no_run_file_change(repo_root, merge_base, old_path, new_path, hidden=Fals
         _parse_case_yaml_text,
     )
     return bool(hunks) and all(
-        no_run_text._hunk_is_no_run(old, new, pairs, style, start)
-        for start, old, new in hunks
+        no_run_text._hunk_is_no_run(old, new, pairs, style, int(header.group(1)))
+        for header, old, new in hunks
     )
 
 

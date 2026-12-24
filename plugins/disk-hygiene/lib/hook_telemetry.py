@@ -28,6 +28,8 @@ def _is_absolute_sink_path(sink: str) -> bool:
 
 
 def _resolve_sink(sink: str, repo_root: str | None) -> str | None:
+    if sink.startswith("@"):
+        return None
     if _is_absolute_sink_path(sink):
         return sink
     root = repo_root or os.environ.get(_PROJECT_DIR_ENV, "")
@@ -72,7 +74,7 @@ def _dispatch_sink(sink_path: str, envelope: str) -> None:
     background subshell instead.
     """
     try:
-        proc = subprocess.Popen(  # noqa: S603
+        proc = subprocess.Popen(  # noqa: S603 - the sink the user's or the project's settings name
             [sink_path],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,

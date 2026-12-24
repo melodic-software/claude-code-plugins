@@ -109,6 +109,18 @@ commit_all "$REPO" add
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "a file name with a space survives whole" "1${TAB}2${TAB}sub dir/my file.py" "$out"
 
+REPO="$TEST_TMPDIR/headers"
+make_repo "$REPO"
+printf 'x\n' >"$REPO/été.py"
+printf 'x\n' >"$REPO/z.py"
+commit_all "$REPO" base
+base="$(git -C "$REPO" rev-parse HEAD)"
+printf '%s\n' '++ b/z.py' x 'diff --git a/z.py b/z.py' >"$REPO/été.py"
+printf 'x\ny\n' >"$REPO/z.py"
+out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
+expected="1${TAB}1${TAB}été.py"$'\n'"3${TAB}1${TAB}été.py"$'\n'"2${TAB}1${TAB}z.py"
+assert_equal "added text that looks like a diff header names no file" "$(sort <<<"$expected")" "$(sort <<<"$out")"
+
 REPO="$TEST_TMPDIR/rename"
 make_repo "$REPO"
 printf '%s\n' l1 l2 l3 l4 l5 l6 l7 l8 l9 l10 >"$REPO/old.py"

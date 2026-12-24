@@ -43,31 +43,9 @@ lane_release() {
   [[ "$rel" == yes ]] || DETAIL["$1"]="its lane release verdict no longer matches the worktree"
 }
 
-carried_diff() {
-  bash "$scripts/worktree-include.sh" diff "$1" --main-root "$repo" --worktree-only 2>/dev/null
-}
-
-carried_wanted() {
-  decide "$1" 0
-  [[ "$DECISION" == pending ]] || { [[ "$DECISION" == "review stranded" ]] && lane_release "$1"; }
-}
-
-carried_probe() {
-  local rc=0
-  carried_diff "${cand[$1]}" >"$probe_dir/$1.out" || rc=$?
-  printf '%s' "$rc" >"$probe_dir/$1.rc"
-}
-
-carried_worker() {
-  local p="${cand[$1]}"
-  worktree_set_landed_work_missing "$p"
-  ! worktree_is_detached_branch "${cand_branch[$p]}" && carried_wanted "$p" &&
-    ! worktree_skip_guard_checks "$p" "${cand_branch[$p]}" && carried_probe "$1"
-}
-
 carried_recheck() {
   local wt="$1" out rc=0
-  out="$(carried_diff "$wt")" || rc=$?
+  out="$(bash "$scripts/worktree-include.sh" diff "$wt" --main-root "$repo" --worktree-only 2>/dev/null)" || rc=$?
   if [[ -n "${REL_FOR[$wt]+x}" ]]; then
     INC_OUT["$wt"]="$out"
     lane_release "$wt" "${REL_FOR[$wt]}"
@@ -109,7 +87,7 @@ remove_if_unchanged() {
   fi
   if [[ "${FACT["$path|stale_aged"]:-no}" == yes ]]; then
     cur_touch="$(worktree_last_touch_epoch "$path" 2>/dev/null || true)"
-    if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
+    if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
       emit_record "$path" "$repo" "$branch" "$head" keep tree-touched-after-scan kept
       return 1
     fi

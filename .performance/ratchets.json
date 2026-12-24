@@ -223,7 +223,7 @@
         "codebase-health:audit": 5,
         "context-budget:audit": 9,
         "corrections:codify": 54,
-        "coupling:reduce": 1,
+        "coupling:reduce": 3,
         "debugging:debug": 20,
         "discipline:be-ambitious": 5,
         "discipline:do-your-research": 4,

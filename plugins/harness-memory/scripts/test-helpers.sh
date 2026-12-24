@@ -106,7 +106,7 @@ commit_all() {
   }
 }
 
-path_slug() { (cygpath -w "$1" 2>/dev/null || printf '%s' "$1") | sed 's/[:\\/.]/-/g'; }
+path_slug() { (cygpath -w "$1" 2>/dev/null || printf '%s' "$1") | sed 's/[^a-zA-Z0-9]/-/g'; }
 
 mem_dir_for() {
   local root dir

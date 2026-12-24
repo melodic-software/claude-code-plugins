@@ -325,6 +325,22 @@ function slugFromUrl(url) {
 }
 
 /**
+ * @param {string} destPath
+ * @param {string} url
+ * @param {Map<string, string>} claimed
+ * @returns {string}
+ */
+function claimDestPath(destPath, url, claimed) {
+  const { dir, name, ext } = path.parse(destPath);
+  let candidate = destPath;
+  for (let n = 2; (claimed.get(candidate.toLowerCase()) ?? url) !== url; n += 1) {
+    candidate = path.join(dir, `${name}-${n}${ext}`);
+  }
+  claimed.set(candidate.toLowerCase(), url);
+  return candidate;
+}
+
+/**
  * @param {string} sliceDir
  * @param {{ dryRun?: boolean, maxBytes?: number, lookup?: (host: string) => Promise<Array<{ address: string }>>, transport?: Transport }} [options]
  * @returns {Promise<{ fetched: string[], skipped: string[] }>}
@@ -342,6 +358,8 @@ export async function fetchDeckAttachments(
   const links = readJsonFile(linksPath);
   const fetched = [];
   const skipped = [];
+  /** @type {Map<string, string>} */
+  const claimed = new Map();
 
   for (const link of links) {
     const kind = link.type ?? link.kind ?? "other";
@@ -367,7 +385,7 @@ export async function fetchDeckAttachments(
         ? lanePath(absSlice, LANES.source, "decks", sessionSlug)
         : lanePath(absSlice, LANES.source, "attachments", kind);
 
-    const destPath = path.join(destRoot, slugFromUrl(url));
+    const destPath = claimDestPath(path.join(destRoot, slugFromUrl(url)), url, claimed);
 
     if (dryRun) {
       fetched.push(destPath);

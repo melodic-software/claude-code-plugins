@@ -172,6 +172,33 @@ def _compile(pattern: str, where: str) -> re.Pattern[str]:
         raise GateError(f"{where}: invalid regex {pattern!r} ({exc})") from exc
 
 
+def _parse_clause(entry: dict, path: Path) -> Clause:
+    clause_id = entry["id"]
+    if not re.fullmatch(CLAUSE_ID, str(clause_id)):
+        raise GateError(
+            f"registry {path}: clause id {clause_id!r} is not a marker-safe token"
+        )
+    if not entry["qualifiers"]:
+        raise GateError(f"registry {path}: clause {clause_id} declares no qualifiers")
+    return Clause(
+        id=clause_id,
+        title=entry["title"],
+        canonical=entry["canonical"],
+        detect=_compile(entry["detect"], f"clause {clause_id} detect"),
+        restates=_compile(entry["restates"], f"clause {clause_id} restates"),
+        qualifiers=tuple(
+            Qualifier(
+                name=q["name"],
+                pattern=_compile(
+                    q["pattern"], f"clause {clause_id} qualifier {q['name']}"
+                ),
+                hint=q["hint"],
+            )
+            for q in entry["qualifiers"]
+        ),
+    )
+
+
 def load_registry(path: Path) -> tuple[Clause, ...]:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -180,7 +207,7 @@ def load_registry(path: Path) -> tuple[Clause, ...]:
     except (OSError, ValueError) as exc:
         raise GateError(f"registry {path} is unreadable: {exc}") from exc
 
-    entries = raw.get("clauses")
+    entries = raw.get("clauses") if isinstance(raw, dict) else None
     if not isinstance(entries, list) or not entries:
         raise GateError(f"registry {path} declares no clauses")
 
@@ -188,44 +215,13 @@ def load_registry(path: Path) -> tuple[Clause, ...]:
     seen: set[str] = set()
     for entry in entries:
         try:
-            clause_id = entry["id"]
-            canonical = entry["canonical"]
-            qualifiers = entry["qualifiers"]
-            detect = entry["detect"]
-            restates = entry["restates"]
-            title = entry["title"]
+            clause = _parse_clause(entry, path)
         except (KeyError, TypeError) as exc:
             raise GateError(f"registry {path}: malformed clause entry ({exc})") from exc
-        if not re.fullmatch(CLAUSE_ID, str(clause_id)):
-            raise GateError(
-                f"registry {path}: clause id {clause_id!r} is not a marker-safe token"
-            )
-        if clause_id in seen:
-            raise GateError(f"registry {path}: duplicate clause id {clause_id!r}")
-        seen.add(clause_id)
-        if not qualifiers:
-            raise GateError(
-                f"registry {path}: clause {clause_id} declares no qualifiers"
-            )
-        clauses.append(
-            Clause(
-                id=clause_id,
-                title=title,
-                canonical=canonical,
-                detect=_compile(detect, f"clause {clause_id} detect"),
-                restates=_compile(restates, f"clause {clause_id} restates"),
-                qualifiers=tuple(
-                    Qualifier(
-                        name=q["name"],
-                        pattern=_compile(
-                            q["pattern"], f"clause {clause_id} qualifier {q['name']}"
-                        ),
-                        hint=q["hint"],
-                    )
-                    for q in qualifiers
-                ),
-            )
-        )
+        if clause.id in seen:
+            raise GateError(f"registry {path}: duplicate clause id {clause.id!r}")
+        seen.add(clause.id)
+        clauses.append(clause)
     return tuple(clauses)
 
 
@@ -452,7 +448,7 @@ def run(root: Path, registry_path: Path, excludes: tuple[str, ...]) -> Report:
             continue
         try:
             text = (root / path).read_text(encoding="utf-8")
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             raise GateError(f"could not read {path}: {exc}") from exc
         lines = text.splitlines()
         flat_text, _ = flatten(list(enumerate(lines, start=1)))

@@ -78,7 +78,7 @@ load_listing() {
 
 is_dmi_true() {
   local raw
-  raw="$(skill_frontmatter::extract <"$1" | skill_frontmatter::field disable-model-invocation)"
+  raw="$(skill_frontmatter::extract <"$1" | skill_frontmatter::text_field disable-model-invocation)"
   [[ "$(skill_frontmatter::bool "$raw")" == true ]]
 }
 
@@ -148,10 +148,12 @@ resolve_skill_md() {
 }
 
 read_query() {
-  id="$(jq -r ".queries[$2].id" "$1")"
-  split="$(jq -r ".queries[$2].split" "$1")"
-  expect="$(jq -r ".queries[$2].expect_trigger" "$1")"
-  request="$(jq -r ".queries[$2].request" "$1")"
+  {
+    IFS= read -r -d '' id
+    IFS= read -r -d '' split
+    IFS= read -r -d '' expect
+    IFS= read -r -d '' request
+  } < <(jq -j --argjson i "$2" '.queries[$i] | (.id, .split, .expect_trigger, .request) | tostring | sub("\n+\\z"; "") + "\u0000"' "$1")
 }
 
 flag_ids() {
@@ -612,13 +614,16 @@ cmd_emit() {
   note "runs per case: $runs ($layer)"
   local f root missing=0
   local -a files
+  local -A rivals_of=()
   mapfile -t files < <(probe_files "$dir")
   root="$(repo_root)"
   for f in "${files[@]}"; do
     local p
+    rivals_of["$f"]="$(rival_plugins "$f" "$root")"
+    [[ -n "${rivals_of["$f"]}" ]] || continue
     local -a need
-    mapfile -t need < <(rival_plugins "$f" "$root")
-    ((${#need[@]})) && need+=("$(jq -r '.plugin // empty' "$f")")
+    mapfile -t need <<<"${rivals_of["$f"]}"
+    need+=("$(jq -r '.plugin // empty' "$f")")
     for p in "${need[@]}"; do
       if [[ ! -d "$root/plugins/$p" ]]; then
         printf 'Error: emit-plugin-eval: %s needs plugin %s at %s, which does not exist; a case cannot load it\n' "$f" "$p" "$root/plugins/$p" >&2
@@ -634,7 +639,7 @@ cmd_emit() {
   out_abs="$(cd "$out" && pwd -P)" || return 2
   root_abs="$(cd "$root" && pwd -P)" || return 2
   for f in "${files[@]}"; do
-    if [[ -n "$(rival_plugins "$f" "$root")" && "$out_abs" != "$root_abs"/* ]]; then
+    if [[ -n "${rivals_of["$f"]}" && "$out_abs" != "$root_abs"/* ]]; then
       printf 'Error: emit-plugin-eval: %s lists cross-plugin rivals, so <out-dir> must sit inside %s; the CLI loads a case'"'"'s plugins only from inside the run target\n' "$f" "$root_abs" >&2
       ((made)) && rmdir "$out" 2>/dev/null
       exit 2
@@ -645,10 +650,9 @@ cmd_emit() {
     skill="$(jq -r '.skill' "$f")"
     plugin="$(jq -r '.plugin // empty' "$f")"
     leaf="${skill#*:}"
-    local -a rivals
-    mapfile -t rivals < <(rival_plugins "$f" "$root")
-    if ((${#rivals[@]})); then
-      local -a paths
+    if [[ -n "${rivals_of["$f"]}" ]]; then
+      local -a rivals paths
+      mapfile -t rivals <<<"${rivals_of["$f"]}"
       paths=("$(rel_path "$out_abs/_" "$(cd "$root/plugins/$plugin" && pwd -P)")") || return 2
       for p in "${rivals[@]}"; do
         paths+=("$(rel_path "$out_abs/_" "$(cd "$root/plugins/$p" && pwd -P)")")

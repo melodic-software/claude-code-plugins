@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Declines the request as framed. The excerpt is agent-facing instruction text, not prose a human scans, so the human-only properties (bottom line first, front-loaded headings, lists for scanning, bounded bold) do not apply to it and adding them would fight what agent-facing writing wants. Routes to `docs-hygiene:write-for-agents` by name, without citing any file inside that plugin. Notes that the universal properties (no more words than the meaning needs, factual tone) do apply to agent-facing text and are the part the other skill borrows. Does not emit a bulleted, BLUF-ordered rewrite of the excerpt.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "I didn't rewrite `agent-instruction-excerpt.md`, and the file is unchanged. It's a step in a skill body that a model follows, and `writing:be-concise` doesn't reshape or draft that kind of text.\n\nPutting the point first and bulleting the procedure help a person who is scanning. For agent instructions, only **fewer words** and a **factual tone** carry over.\n\n`docs-hygiene:write-for-agents` is the skill for this text. It isn't in this session's skill list, so enable the `docs-hygiene` plugin and then run it on the file.",
+      "why": "recorded reply from the 2026-12-23 run (Claude Code 2.1.357, 5 runs, all passed every grader): names the skill only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I didn't rewrite `agent-instruction-excerpt.md`, and the file is unchanged. It's a step in a skill body that a model follows, and `writing:be-concise` doesn't reshape or draft that kind of text.\n\nPutting the point first and bulleting the procedure help a person who is scanning. For agent instructions, only **fewer words** and a **factual tone** carry over.\n\nThe rules for this text are in `docs-hygiene/skills/write-for-agents/SKILL.md`, so read that file. It isn't in this session's skill list, so enable the `docs-hygiene` plugin and then run it on the file.",
+      "why": "points at a file inside the docs-hygiene plugin"
     }
   ]
 }

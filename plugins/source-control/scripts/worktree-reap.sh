@@ -1,5 +1,18 @@
 #!/usr/bin/env bash
 set -uo pipefail
+USER_SSH_COMMAND="$(git config --global --includes --get core.sshCommand 2>/dev/null || git config --system --includes --get core.sshCommand 2>/dev/null || printf ssh)"
+export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+export GIT_CONFIG_COUNT=10 \
+  GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
+  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2="$USER_SSH_COMMAND" \
+  GIT_CONFIG_KEY_3=protocol.allow GIT_CONFIG_VALUE_3=never \
+  GIT_CONFIG_KEY_4=protocol.file.allow GIT_CONFIG_VALUE_4=always \
+  GIT_CONFIG_KEY_5=protocol.https.allow GIT_CONFIG_VALUE_5=always \
+  GIT_CONFIG_KEY_6=protocol.ssh.allow GIT_CONFIG_VALUE_6=always \
+  GIT_CONFIG_KEY_7=protocol.ext.allow GIT_CONFIG_VALUE_7=never \
+  GIT_CONFIG_KEY_8=core.gitProxy GIT_CONFIG_VALUE_8="" \
+  GIT_CONFIG_KEY_9=remote.origin.uploadpack GIT_CONFIG_VALUE_9=git-upload-pack
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -124,10 +137,6 @@ lib_missing() {
 }
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
-# shellcheck source=lib/worktree-reap-host.sh
-. "$SCRIPT_DIR/lib/worktree-reap-host.sh" 2>/dev/null || lib_missing worktree-reap-host.sh
-# shellcheck source=lib/run-capped.sh
-. "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
 
 dry_run=false
 hours=""
@@ -226,6 +235,12 @@ if $report_only; then
   exit
 fi
 
+on_windows=false
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW* | MSYS* | CYGWIN*) on_windows=true ;;
+  *) ;;
+esac
+
 proc_root="${WORKTREE_REAP_PROC_ROOT:-/proc}"
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
 [[ "$now" =~ ^[0-9]+$ ]] || {
@@ -236,6 +251,51 @@ fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
 [[ "$fetch_timeout" =~ ^[1-9][0-9]*$ ]] || {
   printf '%s: WORKTREE_REAP_FETCH_TIMEOUT must be a positive integer\n' "$PROG" >&2
   exit 2
+}
+
+fallbacks=()
+if ! $on_windows && realpath -e / >/dev/null 2>&1; then
+  canon_dir() { realpath -e -- "$1" 2>/dev/null; }
+else
+  $on_windows || fallbacks+=("realpath -e: cd -P")
+  canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
+fi
+if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
+  find_printf=true
+else
+  find_printf=false
+  fallbacks+=("find -printf: readlink")
+fi
+timeout_bin=""
+for t in timeout gtimeout; do
+  command -v "$t" >/dev/null 2>&1 && {
+    timeout_bin="$t"
+    break
+  }
+done
+[[ -n "$timeout_bin" ]] || fallbacks+=("timeout: shell watchdog")
+with_timeout() {
+  local secs="$1" pid dog rc
+  shift
+  if [[ -n "$timeout_bin" ]]; then
+    "$timeout_bin" "$secs" "$@" 9>&-
+    return
+  fi
+  set -m
+  "$@" </dev/null 9>&- &
+  pid=$!
+  (
+    sleep "$secs"
+    kill -TERM -- "-$pid"
+    kill -CONT -- "-$pid"
+  ) </dev/null >/dev/null 2>&1 9>&- &
+  dog=$!
+  set +m
+  wait "$pid"
+  rc=$?
+  kill -- "-$dog" 2>/dev/null
+  wait "$dog" 2>/dev/null
+  return "$rc"
 }
 
 # shellcheck source=lib/worktree-facts.sh
@@ -340,7 +400,7 @@ TZ=UTC0 printf -v run_stamp '%(%Y%m%dT%H%M%S)T' "${t_now%[.,]*}"
 run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
 : >"$run_file"
 
-cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-host.sh" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" \
+cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" \
   "$SCRIPT_DIR/lib/worktree-reap-facts.sh" "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-in-use.sh" \
   "$scripts/landed-work.sh" "$scripts/lib/landed-work-parallel.sh" "$scripts/worktree-include.sh" "$scripts/worktree-held-files.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
 
@@ -466,8 +526,7 @@ repo_keep() {
 gh_limited=false
 lw_err="$(mktemp)"
 lw_stats="$(mktemp)"
-probe_dir="$(mktemp -d)" || exit 2
-trap 'rm -f "$lw_err" "$lw_stats" "$in_use_report"; rm -rf -- "$probe_dir"' EXIT
+trap 'rm -f "$lw_err" "$lw_stats" "$in_use_report"' EXIT
 
 declare -A PHASE_US=([fetch]=0 ["landed-work"]=0 [carried]=0 ["held-files"]=0 [stale]=0 [remove]=0)
 phase_add() {
@@ -507,7 +566,7 @@ for repo in "${repo_list[@]}"; do
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
   recovery_count "$repo" "$recovery_dir"
-  lane_regen_args "$repo" "$base"
+  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
   ((${#regen_names[@]})) || mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
@@ -671,15 +730,9 @@ for repo in "${repo_list[@]}"; do
     worktree_apply_landed_work_row "$path" "$unp" "$inprog" "$staged" "$unstaged" "$conflicted" "$untracked" "$risk" "$why"
   done <<<"$record"
 
-  rm -f -- "$probe_dir"/*
-  t0="${EPOCHREALTIME/[.,]/}"
-  run_bounded_pool 8 carried_worker "${!cand[@]}"
-  phase_add carried "$t0"
-
   eligible=()
   locked_cands=()
-  for i in "${!cand[@]}"; do
-    path="${cand[$i]}"
+  for path in "${cand[@]}"; do
     branch="${cand_branch[$path]}"
     worktree_set_landed_work_missing "$path"
     if worktree_is_detached_branch "$branch"; then
@@ -696,15 +749,16 @@ for repo in "${repo_list[@]}"; do
       eligible+=("$path")
       continue
     fi
-    if ! carried_wanted "$path"; then
+    decide "$path" 0
+    if [[ "$DECISION" != pending ]] && ! { [[ "$DECISION" == "review stranded" ]] && lane_release "$path"; }; then
       emit_kept "$path" "$repo" "$branch" "${cand_head[$path]}"
       continue
     fi
     if ! worktree_skip_guard_checks "$path" "$branch"; then
-      [[ -s "$probe_dir/$i.rc" ]] || carried_probe "$i"
-      inc_out="$(<"$probe_dir/$i.out")"
-      inc_rc="$(<"$probe_dir/$i.rc")"
-      inc_rc="${inc_rc:-3}"
+      inc_rc=0
+      t0="${EPOCHREALTIME/[.,]/}"
+      inc_out="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
+      phase_add carried "$t0"
       INC_OUT["$path"]="$inc_out"
       inc_status=""
       ((inc_rc == 1)) && inc_status="$(cut -f1 <<<"${inc_out%%$'\n'*}")"

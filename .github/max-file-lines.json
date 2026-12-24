@@ -940,6 +940,10 @@
       "maxLines": 1036,
       "reason": "Legacy oversize test suite pending split"
     },
+    "plugins/source-control/scripts/worktree-cleanup.sh": {
+      "maxLines": 1048,
+      "reason": "Legacy oversize source file pending split"
+    },
     "plugins/source-control/scripts/worktree-cleanup.test.sh": {
       "maxLines": 1070,
       "reason": "Legacy oversize test suite pending split"

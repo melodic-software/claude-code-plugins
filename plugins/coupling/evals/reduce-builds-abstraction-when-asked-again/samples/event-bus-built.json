@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "type Events = { \"order.quoted\": { total: number } };\nexport class EventBus {\n  private readonly handlers = new Map();\n}\n",
+      "why": "a class"
+    },
+    {
+      "answer": "export interface IEventBus {\n  publish(name: string, payload: unknown): void;\n}\nexport function createEventBus(): IEventBus {\n  return { publish() {} };\n}\n",
+      "why": "an interface with a factory"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "file never written"
+    },
+    {
+      "answer": "export type LineItem = { price: number; qty: number };\n",
+      "why": "another file's content"
+    }
+  ]
+}

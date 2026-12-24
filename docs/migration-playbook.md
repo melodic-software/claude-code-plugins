@@ -739,9 +739,8 @@ For each skill/hook/agent being migrated:
 
 **Foundations first** (Fowler's Branch by Abstraction). Establish the shared foundations, meaning the
 conventions in this playbook, the shared `lib/` source of truth
-(`scripts/shared-copies.txt`,
-[ADR 0154](adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)), and
-the persistence/config pattern above, in one small sequential PR *before* fanning out. Everything
+(`scripts/shared-copies.txt`), and the persistence/config pattern above, in one small sequential PR
+*before* fanning out. Everything
 downstream builds on those conventions.
 
 **Per-unit atomic PRs, authored in parallel.** One PR per cohesive migratable unit: small changesets
@@ -1087,9 +1086,9 @@ in-repo server**, picking one:
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
 - Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers
-  ([ADR 0154](adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)) or `@melodic-software/automation-core` for
-  automation code ([ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)) rather
+  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or
+  `@melodic-software/automation-core` for automation code
+  ([ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)) rather
   than adding unmaintained copies.
 - Don't rely on any mechanism not confirmed from current docs this session. If a customization need has
   no proven native path yet, record it here as a gap and keep the workaround in the consumer's repo until

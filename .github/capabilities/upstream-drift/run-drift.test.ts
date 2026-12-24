@@ -176,3 +176,14 @@ test("the check modes print the finding and exit 1, and exit 0 silently when cle
     });
   }
 });
+
+test("an unknown or missing mode fails the step", () => {
+  for (const script of ["run-drift-file.ts", "run-drift-report.ts"]) {
+    for (const args of [["other"], []]) {
+      const file = path.join(import.meta.dirname, script);
+      const { status, stderr } = spawnSync(process.execPath, [file, ...args], { encoding: "utf8" });
+      assert.equal(status, 1);
+      assert.match(stderr, /Unknown drift-(file|report) mode/u);
+    }
+  }
+});

@@ -77,7 +77,7 @@ export function initUploads(ctx) {
     try { for (const k of await idb.keys()) { const f = await idb.get(k); if (f) up.files.set(k, f); } }
     catch { up.noIdb = true; }
     up.loaded = true;
-    if (!ctx.dead) ctx.fn.render?.();
+    ctx.fn.render?.();
   })();
 
   async function offerFile(file, qid, avatar = false) {
@@ -125,7 +125,6 @@ export function initUploads(ctx) {
         }
         up.sent[u.id] = Math.min(file.size, (i + 1) * CHUNK);
         paintUploads();
-        if (ctx.dead) return;
       }
     } catch (e) {
       up.retryAt[u.id] = Date.now() + 4000;

@@ -15,6 +15,8 @@ missing) in the report. Apply these rules before the Stage 1 gate order in [SKIL
   at locations where every probe passed); any failure/timeout -> skip command at that location with
   `skip (prerequisite missing: <names>)` + `hint`, never run hint, install the prerequisite, or run
   the gated command.
+  Read `opt-in` and `requires` from the layered record: `docs/conventions/ecosystems/<ecosystem>.yaml`
+  over `<ecosystem>.org.yaml`, key by key, where the org file alone is a record.
 - **Skip classification and edge cases:** name every skip + reason. Missing/old tool
   (`skip (unsupported: ...)`), missing deps, or missing prerequisite = environment skip; opt-out/N/A
   is not. Edge cases: `/verification:confirm all` with no git changes still runs Stage 1 across

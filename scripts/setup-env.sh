@@ -74,6 +74,44 @@ prepend_ld_library_path() {
   esac
 }
 py_check="import sys; sys.exit('%d.%d' % sys.version_info[:2] != sys.argv[1])"
+find_toolcache_python() {
+  local tool_cache tc_arch tc_dir ver_dir ver patch rest name cand best_patch=-1
+  tool_cache=${SETUP_ENV_TOOL_CACHE-${RUNNER_TOOL_CACHE-${AGENT_TOOLSDIRECTORY-/opt/hostedtoolcache}}}
+  [[ -n "$tool_cache" && -d "$tool_cache/Python" ]] && command -v uname >/dev/null || return 0
+  case "$(uname -m)" in
+    x86_64 | amd64) tc_arch=x64 ;;
+    aarch64 | arm64) tc_arch=arm64 ;;
+    *) return 0 ;;
+  esac
+  for tc_dir in "$tool_cache/Python/$want/$tc_arch" "$tool_cache/Python/$want."*"/$tc_arch"; do
+    [[ -d "$tc_dir" ]] || continue
+    ver_dir=${tc_dir%/*}
+    ver=${ver_dir##*/}
+    patch=0
+    if [[ "$ver" == "$want."* ]]; then
+      rest=${ver#"$want".}
+      patch=${rest%%[^0-9]*}
+      [[ -n "$patch" ]] || patch=0
+    fi
+    ((patch >= best_patch)) || continue
+    for name in "python$want" python3 python; do
+      cand=$tc_dir/bin/$name
+      [[ -x "$cand" ]] || continue
+      if LD_LIBRARY_PATH="" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
+        py=$cand
+        tc_lib=""
+        best_patch=$patch
+        break
+      elif [[ -d "$tc_dir/lib" ]] &&
+        LD_LIBRARY_PATH="$tc_dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
+        py=$cand
+        tc_lib=$tc_dir/lib
+        best_patch=$patch
+        break
+      fi
+    done
+  done
+}
 had_ld_lib=0
 orig_ld_lib=""
 if [[ -v LD_LIBRARY_PATH ]]; then
@@ -103,45 +141,7 @@ else
     fi
   done
   if [[ -z "$py" ]]; then
-    tool_cache=${SETUP_ENV_TOOL_CACHE-${RUNNER_TOOL_CACHE-${AGENT_TOOLSDIRECTORY-/opt/hostedtoolcache}}}
-    if [[ -n "$tool_cache" && -d "$tool_cache/Python" ]] && command -v uname >/dev/null; then
-      case "$(uname -m)" in
-        x86_64 | amd64) tc_arch=x64 ;;
-        aarch64 | arm64) tc_arch=arm64 ;;
-        *) tc_arch="" ;;
-      esac
-      if [[ -n "$tc_arch" ]]; then
-        best_patch=-1
-        for tc_dir in "$tool_cache/Python/$want/$tc_arch" "$tool_cache/Python/$want."*"/$tc_arch"; do
-          [[ -d "$tc_dir" ]] || continue
-          ver_dir=${tc_dir%/*}
-          ver=${ver_dir##*/}
-          patch=0
-          if [[ "$ver" == "$want."* ]]; then
-            rest=${ver#"$want".}
-            patch=${rest%%[^0-9]*}
-            [[ -n "$patch" ]] || patch=0
-          fi
-          ((patch >= best_patch)) || continue
-          for name in "python$want" python3 python; do
-            cand=$tc_dir/bin/$name
-            [[ -x "$cand" ]] || continue
-            if LD_LIBRARY_PATH="" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
-              py=$cand
-              tc_lib=""
-              best_patch=$patch
-              break
-            elif [[ -d "$tc_dir/lib" ]] &&
-              LD_LIBRARY_PATH="$tc_dir/lib${orig_ld_lib:+:$orig_ld_lib}" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
-              py=$cand
-              tc_lib=$tc_dir/lib
-              best_patch=$patch
-              break
-            fi
-          done
-        done
-      fi
-    fi
+    find_toolcache_python
   fi
   if [[ -n "$py" ]]; then
     prepend_ld_library_path "$tc_lib"
