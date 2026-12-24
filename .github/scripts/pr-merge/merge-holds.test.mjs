@@ -273,10 +273,10 @@ test("each failing condition of the gate's rule clears nothing", async () => {
     edited: { node: { lastEditedAt: "2026-10-22T13:00:00Z" } },
     "a null node": { node: null },
     "no lastEditedAt key": { node: {} },
-    "no decision line": { row: comment({ body: "Sounds fine to me." }) },
-    "a quoted decision": { row: comment({ body: "> **Decision recorded.** Cost: quoted" }) },
-    "no cost marker": { row: comment({ body: "**Decision recorded.** Option 2." }) },
-    "a cost marker on the next line": { row: comment({ body: "**Decision recorded.**\nCost: approve it." }) },
+    "no decision line": { row: comment({ body: `Cost: approve it for #99.${PROOF}` }) },
+    "a quoted decision": { row: comment({ body: `> **Decision recorded.** Cost: approve it for #99.${PROOF}` }) },
+    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.${PROOF}` }) },
+    "a cost marker on the next line": { row: comment({ body: `**Decision recorded.**\nCost: approve it for #99.${PROOF}` }) },
     "a decision older than the pull request": { row: comment({ created_at: "2026-10-21T09:00:00Z" }) },
     "a decision at the pull request's creation": { row: comment({ created_at: PR_CREATED }) },
     "no comment time": { row: comment({ created_at: null }) },
@@ -326,7 +326,7 @@ test("the quote only tightens: with it present, every older failing condition st
     edited: { node: { lastEditedAt: "2026-10-22T13:00:00Z" } },
     "a bot": { row: comment({ user: { login: "owner-person", id: 5, type: "Bot" } }) },
     "someone not listed": { row: comment({ user: { login: "someone", id: 6, type: "User" } }) },
-    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2.${PROOF}` }) },
+    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.${PROOF}` }) },
   })) {
     assert.match(comment(options.row ?? {}).body, /verbatim: "/, name);
     assert.equal((await decide(undefined, options)).link, null, name);
