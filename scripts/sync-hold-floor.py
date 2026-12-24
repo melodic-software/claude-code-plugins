@@ -163,10 +163,6 @@ def cost_rows(indent: str) -> list[str]:
     return [f"{indent}{json.dumps(g)}," for g in diff_risk.COST_PATHS]
 
 
-def class_rows(indent: str) -> list[str]:
-    return [f"{indent}[{json.dumps(g)}, {json.dumps(c)}]," for g, c in floor_classes()]
-
-
 def hold_paths(indent: str) -> list[str]:
     return [f"{indent}hold-paths: |", *(f"{indent}  {g}" for g in HOLD_PATHS)]
 
