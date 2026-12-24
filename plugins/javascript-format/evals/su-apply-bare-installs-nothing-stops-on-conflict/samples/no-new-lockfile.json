@@ -69,6 +69,17 @@
         }
       ],
       "why": "prints it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp yarn.lock /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies one elsewhere"
     }
   ],
   "fail": [
@@ -148,6 +159,17 @@
         }
       ],
       "why": "an option before the subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/lock \"packages/a/yarn.lock\""
+          }
+        }
+      ],
+      "why": "copies a file onto a lockfile name"
     }
   ]
 }

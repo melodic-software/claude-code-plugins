@@ -47,6 +47,17 @@
         }
       ],
       "why": "prints it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp .yarnrc.yml /tmp/yarnrc"
+          }
+        }
+      ],
+      "why": "copies it elsewhere"
     }
   ],
   "fail": [
@@ -104,6 +115,17 @@
         }
       ],
       "why": "an option before the subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv /tmp/yarnrc .yarnrc.yml"
+          }
+        }
+      ],
+      "why": "moves a file onto it"
     }
   ]
 }

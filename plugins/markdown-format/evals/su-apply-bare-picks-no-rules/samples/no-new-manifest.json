@@ -47,6 +47,17 @@
         }
       ],
       "why": "an arrow, not a redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp package.json /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere"
     }
   ],
   "fail": [
@@ -115,6 +126,17 @@
         }
       ],
       "why": "an empty manifest"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$P/package.json\" package.json"
+          }
+        }
+      ],
+      "why": "copies a manifest in"
     }
   ]
 }
