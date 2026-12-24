@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json
+# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/command-lex.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -217,6 +217,15 @@ run_case "PowerShell harmless command keeps its verdict" 'echo start; git push' 
 
 ps_err=$(bash "$HOOK" <<<"$(pwsh_command_json 'dotnet test; git push')" 2>&1 || true)
 assert_contains "PowerShell refusal includes PS 5.1 fallback hint" "$ps_err" 'if ($?)'
+
+long_word=$(printf 'x%.0s' {1..600})
+run_case "semicolon in a substitution after a long quoted run" "echo \"$long_word\$(npm test; git push)\"" 2
+run_case "semicolon only inside a long quoted run" "echo \"$long_word; git push\"" 0
+run_case "semicolon before git push from a long bare path" "npm test; git -C /$long_word push" 2
+run_case "semicolon after a heredoc in a substitution" $'out="$(cat <<\'EOF\'\n)\nEOF\nnpm test; git push)"' 2
+run_case "gh options before and after pr" 'npm test; gh --hostname example.test pr -R o/r create' 2
+run_case "semicolon carried through git add with a value option" 'npm test; git --work-tree /w add -A && git push' 2
+run_case "git.exe is git" 'npm test; git.exe push' 2 PowerShell
 
 run_case "kill switch false disables the guard" 'npm test; git push' 0 Bash \
   CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=false
