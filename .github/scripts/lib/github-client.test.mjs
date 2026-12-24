@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { test } from "node:test";
 
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
-import { commitPulls as readCommitPulls, createGitHub, GitHubError, readStore } from "./github-client.mjs";
+import { commitPulls as readCommitPulls, createGitHub, GitHubError } from "./github-client.mjs";
 import { REPO_ROOT } from "./github-repo-root.mjs";
-import { droppedSocket, tempDir } from "./github-test-helpers.mjs";
+import { droppedSocket } from "./github-test-helpers.mjs";
 
 const CLIENT = { token: "t", apiUrl: "https://api.example", sleep: async () => {}, log: () => {} };
 const REPOSITORY = "melodic-software/claude-code-plugins";
@@ -126,23 +124,6 @@ test("createGitHub passes a GET with its own If-None-Match through, and never se
   assert.deepEqual(gh.etags.slice(1), ['"x"', "-", "-"]);
 });
 
-test("a GITHUB_READ_STORE directory carries kept answers to a later client on the same token only", async () => {
-  const base = tempDir("read-store-");
-  try {
-    const dir = path.join(base, "reads");
-    const first = conditional([{ etag: '"e1"', body: '{"id":7}' }]);
-    await createGitHub({ ...first.options, store: readStore(dir) })("GET", RUN_PATH);
-    const later = conditional([{ etag: '"e1"' }]);
-    assert.deepEqual(await createGitHub({ ...later.options, store: readStore(dir) })("GET", RUN_PATH), { id: 7 });
-    assert.deepEqual(later.sent, [`GET ${RUN_PATH} Bearer t "e1"`]);
-    const other = conditional([{ etag: '"e1"', body: '{"id":8}' }]);
-    assert.deepEqual(await createGitHub({ ...other.options, token: "u", store: readStore(dir) })("GET", RUN_PATH), { id: 8 });
-    assert.deepEqual(other.sent, [`GET ${RUN_PATH} Bearer u -`]);
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
-});
-
 test("createGitHub keeps a JSON read and a diff read of one URL apart, and returns the diff as text", async () => {
   const gh = conditional([
     { etag: '"e1"', body: '{"id":7}' },
@@ -157,23 +138,6 @@ test("createGitHub keeps a JSON read and a diff read of one URL apart, and retur
   assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
   assert.equal(await github("GET", RUN_PATH, undefined, { Accept: "application/vnd.github.diff" }), "diff --git a/x b/x\n");
   assert.deepEqual(gh.etags.slice(2), ['"e1"', '"e2"']);
-});
-
-test("a GITHUB_READ_STORE file that cannot be read, or names another URL, counts as absent", async () => {
-  for (const spoil of [() => "{not json", (text) => text.replace("/runs/7", "/runs/8")]) {
-    const dir = tempDir("read-store-");
-    try {
-      const first = conditional([{ etag: '"e1"', body: '{"id":7}' }]);
-      await createGitHub({ ...first.options, store: readStore(dir) })("GET", RUN_PATH);
-      const [file] = readdirSync(dir).map((name) => path.join(dir, name));
-      writeFileSync(file, spoil(readFileSync(file, "utf8")));
-      const later = conditional([{ etag: '"e1"', body: '{"id":7}' }]);
-      await createGitHub({ ...later.options, store: readStore(dir) })("GET", RUN_PATH);
-      assert.deepEqual(later.sent, [`GET ${RUN_PATH} Bearer t -`]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
 });
 
 function flaky(answers) {

@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { rateLimitLatch, SERVER_RETRY_BUDGET_MS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { detailSuffix, GITHUB_API_URL, GitHubError, isFault, paginate, requestGitHub, responseDetail } from "./github-request-core.mjs";
 import { ATTEMPT_TIMEOUT_MS, brokenText, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
@@ -35,38 +33,6 @@ export function retryServerErrors(fetchImpl, options = {}) {
   });
 }
 
-// A 304 replays the kept file as GitHub's answer. Name a directory under RUNNER_TEMP, and only on steps that run before any step that runs pull request or model code.
-// https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests
-export function readStore(dir = "") {
-  const kept = new Map();
-  const file = (key) => join(dir, `${key}.json`);
-  return {
-    get(key, url) {
-      if (!kept.has(key) && dir) {
-        try {
-          const entry = JSON.parse(readFileSync(file(key), "utf8"));
-          new Headers(entry.headers);
-          if (entry.url === url && typeof entry.etag === "string" && typeof entry.body === "string") {
-            kept.set(key, entry);
-          }
-        } catch {}
-      }
-      return kept.get(key);
-    },
-    set(key, entry) {
-      kept.set(key, entry);
-      if (dir) {
-        try {
-          mkdirSync(dir, { recursive: true });
-          const temp = `${file(key)}.${process.pid}.tmp`;
-          writeFileSync(temp, JSON.stringify(entry), { mode: 0o600 });
-          renameSync(temp, file(key));
-        } catch {}
-      }
-    },
-  };
-}
-
 const headerOf = (headers, name) =>
   typeof headers?.get === "function" ? (headers.get(name) ?? undefined) : Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
 const withHeader = (headers, name, value) => {
@@ -93,17 +59,18 @@ function replayNotModified(kept, response) {
   return new Response(kept.body, { status: 200, headers });
 }
 
-export function conditionalReads(send, store = readStore()) {
+function conditionalReads(send) {
+  const store = new Map();
   return async function read(url, init = {}) {
     const key = conditionalReadKey(url, init);
-    const kept = key === null ? undefined : store.get(key, String(url));
+    const kept = key === null ? undefined : store.get(key);
     const response = await send(url, kept === undefined ? init : { ...init, headers: withHeader(init.headers, "If-None-Match", kept.etag) });
     if (kept !== undefined && response.status === 304) return replayNotModified(kept, response);
     const etag = response.headers?.get?.("etag");
     if (key !== null && etag && response.status === 200) {
       const body = await response.clone().text();
       if (!brokenText(body, response.headers.get("content-type"))) {
-        store.set(key, { url: String(url), etag, body, headers: [...response.headers] });
+        store.set(key, { etag, body, headers: [...response.headers] });
       }
     }
     return response;
@@ -140,9 +107,8 @@ export function createGitHub({
   now,
   attemptTimeoutMs,
   latch,
-  store = readStore(process.env.GITHUB_READ_STORE ?? ""),
 }) {
-  const send = conditionalReads(retryServerErrors(fetchImpl, { sleep, random, log, now, attemptTimeoutMs, latch, resendLimited: true }), store);
+  const send = conditionalReads(retryServerErrors(fetchImpl, { sleep, random, log, now, attemptTimeoutMs, latch, resendLimited: true }));
   return async function github(method, apiPath, body, headers = {}, { signal, resendOnce = false } = {}) {
     const response = await requestGitHub({
       send,
