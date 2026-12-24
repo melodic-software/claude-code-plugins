@@ -264,6 +264,7 @@ for p in "${existing_files[@]}"; do
       need_code_comment=1
       ;;
     *)
+      if shell_portability_scope::is_extensionless_script "$p"; then sh_files+=("$p"); fi
       if shell_portability_scope::includes "$p"; then port_files+=("$p"); fi
       ;;
   esac
