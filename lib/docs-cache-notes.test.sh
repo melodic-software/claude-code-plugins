@@ -194,6 +194,15 @@ V1_ID="$(printf 'S1 says "body 1".\n' | DOCS_CACHE_NOW=$((T2 + 5)) dc "$S" note 
 assert_eq "harden: note put against an older pinned ref keeps notes valid on the current page" "$V1_SHA 1 1 2 valid" \
   "$(jq -r .page_sha256 "$S/notes/${KEY:0:16}/$V1_ID") $(has_note "$V2_ID") $(has_note "$V1_ID") $(notes_count) $(dc "$S" note list "$KEY" | awk -F'\t' -v id="$V2_ID" '$1 == id { print $2 }')"
 
+mkdir -p "$TEST_TMPDIR/partial"
+for part in docs-cache-notes.sh docs-cache-notes.jq docs-cache-sections.awk; do
+  cp "$SCRIPT" "$SCRIPT_DIR"/docs-cache-notes.sh "$SCRIPT_DIR"/docs-cache-notes.jq "$SCRIPT_DIR"/docs-cache-sections.awk "$TEST_TMPDIR/partial/"
+  rm "$TEST_TMPDIR/partial/$part"
+  rc=0
+  out="$(bash "$TEST_TMPDIR/partial/docs-cache.sh" --cache-dir "$S" note list "$KEY" 2>&1)" || rc=$?
+  assert_eq "a copy without $part stops and names it" "2 ERROR: $part not found beside docs-cache.sh" "$rc $out"
+done
+
 echo
 if [[ $FAILED -eq 0 ]]; then
   printf 'All %d assertions passed.\n' "$CASE_NUM"

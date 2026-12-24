@@ -152,7 +152,7 @@ mark_checks() {
         need[IDX_BIOME_RATCHET]=1
       fi
       ;;
-    scripts/check-pipefail-grep-q.sh | scripts/pipefail-grep-q-baseline.txt)
+    scripts/check-pipefail-grep-q.sh | scripts/lib/pipefail-grep-q-lexer.awk | scripts/pipefail-grep-q-baseline.txt)
       need[IDX_PIPEFAIL_GREP_Q]=1
       pipefail_full=1
       ;;

@@ -60,6 +60,7 @@ mkdir -p "$mg_repo/scripts/lib" "$mg_repo/docs" "$mg_repo/plugins/alpha/hooks" "
 cp "$ROOT/scripts/run-check-plugins-hygiene.sh" "$mg_repo/scripts/"
 cp "$ROOT/scripts/lib/hygiene-runner.sh" "$mg_repo/scripts/lib/"
 cp "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
+cp "$ROOT/scripts/lib/hygiene-output-tail.awk" "$mg_repo/scripts/lib/"
 cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
 for stub in check-hook-exec-form.sh check-summary-reader-parity.test.sh check-changelog-parity.sh; do
   cat >"$mg_repo/scripts/$stub" <<EOF

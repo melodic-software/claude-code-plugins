@@ -531,6 +531,13 @@ chmod +x "$f/scripts/good-pipefail.sh"
 commit "$f" good-pipefail-shell-script
 run_hook
 expect "a branch adding a clean .sh file passes pipefail-grep-q" 0
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+printf 'BEGIN { exit 1 }\n' >"$f/scripts/lib/pipefail-grep-q-lexer.awk"
+commit "$f" broken-pipefail-lexer
+run_hook
+expect "a branch that changes only the pipefail-grep-q lexer runs the scan" 1 \
+  "pipefail-grep-q could not run (exit 2)"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
 git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
 
 topic

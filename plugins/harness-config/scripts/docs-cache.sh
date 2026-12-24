@@ -324,50 +324,7 @@ dc_map_file() {
   local file="$1" sdir nonl=0 rc=0
   sdir="$(mktemp -d)" || return 1
   [[ ! -s "$file" || "$(tail -c 1 "$file" | wc -l | tr -d ' ')" == 1 ]] || nonl=1
-  LC_ALL=C awk -v d="$sdir" -v nonl="$nonl" '
-    {
-      cum[NR] = cum[NR - 1] + length($0) + 1
-      # CommonMark: fences and ATX headings may be indented 0-3 spaces. A fence
-      # is 3+ backticks (whose info string holds no backtick) or tildes; only a
-      # bare run of the same character, at least as long, closes it.
-      line = $0; sub(/\r$/, "", line)
-      match(line, /^ */)
-      ind = RLENGTH
-      rest = substr(line, ind + 1)
-      ch = substr(rest, 1, 1)
-      run = 0
-      if (ind <= 3 && (ch == "`" || ch == "~")) { match(rest, ch == "`" ? "^`+" : "^~+"); run = RLENGTH }
-      if (fence != "") {
-        if (run >= flen && ch == fence && substr(rest, run + 1) ~ /^[ \t]*$/) fence = ""
-        if (n) print > (d "/" n)
-        next
-      }
-      if (run >= 3 && !(ch == "`" && index(substr(rest, run + 1), "`"))) {
-        fence = ch; flen = run
-      } else if (ind <= 3 && match(rest, /^#+/) && RLENGTH <= 6 && (length(rest) == RLENGTH || substr(rest, RLENGTH + 1, 1) ~ /[ \t]/)) {
-        lvl = RLENGTH
-        h = substr(rest, RLENGTH + 1)
-        gsub(/\t/, " ", h); sub(/[ ]+#+[ ]*$/, "", h); sub(/^[ ]+/, "", h); sub(/[ ]+$/, "", h)
-        for (i = n; i >= 1; i--) if (lv[i] >= lvl && !en[i]) en[i] = NR - 1
-        if (n) close(d "/" n)
-        n++; lv[n] = lvl; st[n] = NR
-        path[lvl] = h
-        for (i = lvl + 1; i <= 6; i++) path[i] = ""
-        p = ""
-        for (i = 1; i <= lvl; i++) if (path[i] != "") p = p (p == "" ? "" : " > ") path[i]
-        hp[n] = p
-        printf "" > (d "/" n)
-        next
-      }
-      if (n) print > (d "/" n)
-    }
-    END {
-      if (n) close(d "/" n)
-      for (i = 1; i <= n; i++) {
-        if (!en[i]) en[i] = NR
-        printf "%d\t%d\t%d\t%d\t%d\t%s\n", i, lv[i], st[i], en[i], cum[en[i]] - cum[st[i] - 1] - (nonl && en[i] == NR), hp[i] > (d "/rows")
-      }
-    }' "$file" || rc=1
+  LC_ALL=C awk -v d="$sdir" -v nonl="$nonl" -f "$DC_LIB_DIR/docs-cache-sections.awk" "$file" || rc=1
   if [[ $rc -eq 0 && -s "$sdir/rows" ]]; then
     (
       cd "$sdir" || exit 1
@@ -546,13 +503,15 @@ dc_escalates() {
     "$cnt" "$asked" "$DC_CFG_escalate_section_percent" "$total" "$DC_CFG_escalate_bytes" "$bytes" >&2
 }
 
-DC_NOTES_LIB="$(dirname "${BASH_SOURCE[0]}")/docs-cache-notes.sh"
-if [[ ! -f "$DC_NOTES_LIB" ]]; then
-  echo "ERROR: docs-cache-notes.sh not found beside docs-cache.sh" >&2
+DC_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for DC_BESIDE in docs-cache-notes.sh docs-cache-notes.jq docs-cache-sections.awk; do
+  [[ ! -f "$DC_LIB_DIR/$DC_BESIDE" ]] || continue
+  echo "ERROR: $DC_BESIDE not found beside docs-cache.sh" >&2
   if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 2; else exit 2; fi
-fi
+done
+unset DC_BESIDE
 # shellcheck source=docs-cache-notes.sh
-. "$DC_NOTES_LIB"
+. "$DC_LIB_DIR/docs-cache-notes.sh"
 
 dc_prune_items() {
   local d dirs=()

@@ -144,6 +144,31 @@ load_registry() {
       exit 2
     fi
   done
+  require_programs_registered
+}
+
+require_programs_registered() {
+  local src program copy plugin beside in_lib
+  local -a scripts=()
+  for src in ${srcs[@]+"${srcs[@]}"}; do
+    [[ "$src" != *.sh ]] || scripts+=("$src")
+  done
+  ((${#scripts[@]} > 0)) || return 0
+  while IFS=: read -r src program; do
+    program="${src%/*}/$program"
+    [[ -f "$program" ]] || continue
+    while IFS= read -r copy; do
+      [[ -n "$copy" ]] || continue
+      plugin="${copy#plugins/}"
+      plugin="plugins/${plugin%%/*}/"
+      beside="${copy%/*}/${program##*/}"
+      in_lib="${plugin}lib/${program##*/}"
+      if [[ "${src_of[$beside]:-}" != "$program" && "${src_of[$in_lib]:-}" != "$program" ]]; then
+        echo "error: $copy reads $program, but no copy of it is registered as $beside or $in_lib. If only $src reads the program, add the row '$src $program' to $parts_registry; otherwise add the row '$program $beside' to $registry. Then run $self. Moving the program back into the shell script is not a fix." >&2
+        exit 2
+      fi
+    done <<<"${copies_of[$src]}"
+  done < <(grep -HoE '[[:alnum:]_.-]+\.(awk|jq)' "${scripts[@]}" | LC_ALL=C sort -u)
 }
 
 render() {
@@ -354,95 +379,7 @@ build_registry_section() {
 
 render_full_registry() {
   local section_file="$1" out_file="$2"
-  awk -v begin="$begin_marker" -v end="$end_marker" -v sec="$section_file" '
-    function append_sec(   line) {
-      while ((getline line < sec) > 0) print line
-      close(sec)
-    }
-    BEGIN {
-      begin_count = 0
-      end_count = 0
-      order_bad = 0
-      aborted = 0
-      while ((getline line < ARGV[1]) > 0) {
-        sub(/\r$/, "", line)
-        if (line == begin) {
-          begin_count++
-        } else if (line == end) {
-          end_count++
-          if (begin_count < end_count) order_bad = 1
-        }
-      }
-      close(ARGV[1])
-      if (begin_count != end_count || begin_count > 1 || order_bad) {
-        aborted = 1
-        printf "error: incomplete or malformed generated markers in %s\n", ARGV[1] > "/dev/stderr"
-        exit 2
-      }
-      marked = (begin_count == 1)
-      in_gen = 0
-      dropping = 0
-      comment_buf = ""
-      out_count = 0
-    }
-    {
-      sub(/\r$/, "")
-      if (marked) {
-        if ($0 == begin) {
-          append_sec()
-          in_gen = 1
-          next
-        }
-        if (in_gen) {
-          if ($0 == end) in_gen = 0
-          next
-        }
-        print $0
-        next
-      }
-      if ($0 ~ /^[[:space:]]*#/) {
-        dropping = 0
-        comment_buf = comment_buf $0 "\n"
-        next
-      }
-      if ($0 ~ /^[[:space:]]*$/) {
-        dropping = 0
-        if (comment_buf != "") {
-          out_lines[++out_count] = comment_buf
-          comment_buf = ""
-        } else if (out_count > 0 && out_lines[out_count] != "") {
-          out_lines[++out_count] = ""
-        }
-        next
-      }
-      if (dropping) next
-      if (comment_buf ~ /Dedicated check:[[:space:]]*scripts\/sync-shared-copies\.sh/) {
-        comment_buf = ""
-        dropping = 1
-        next
-      }
-      if (comment_buf != "") {
-        out_lines[++out_count] = comment_buf
-        comment_buf = ""
-      }
-      out_lines[++out_count] = $0
-    }
-    END {
-      if (aborted) exit 2
-      if (marked) exit 0
-      if (comment_buf != "" && comment_buf !~ /Dedicated check:[[:space:]]*scripts\/sync-shared-copies\.sh/) {
-        out_lines[++out_count] = comment_buf
-      }
-      while (out_count > 0 && out_lines[out_count] == "") out_count--
-      for (i = 1; i <= out_count; i++) {
-        line = out_lines[i]
-        sub(/\n$/, "", line)
-        print line
-      }
-      if (out_count > 0) print ""
-      append_sec()
-    }
-  ' "$cluster_registry" >"$out_file"
+  awk -v begin="$begin_marker" -v end="$end_marker" -v sec="$section_file" -f "$script_dir/lib/cluster-registry-render.awk" "$cluster_registry" >"$out_file"
 }
 
 sync_cluster_registry() {

@@ -7,6 +7,8 @@ SCRIPT="$SELF_DIR/check-pr-require-checks-diff-base.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
+# shellcheck source=lib/fixture-tree.sh
+. "$SELF_DIR/lib/fixture-tree.sh" || exit 2
 
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
@@ -144,6 +146,16 @@ if [[ "$rc" -eq 2 ]]; then
   ok "unknown option exits 2"
 else
   bad "unknown option exits 2" "rc=$rc out=$out"
+fi
+
+partial=""
+fixture_tree::build partial --sut "$SCRIPT"
+rm "$partial/scripts/lib/diff-base-scan.awk"
+out="$(bash "$partial/scripts/check-pr-require-checks-diff-base.sh" --check --root "$f_direct" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 2 && "$out" == *"diff-base-scan.awk failed on .github/workflows/pr-require-checks.yml"* ]]; then
+  ok "a scan that cannot read its program exits 2"
+else
+  bad "a scan that cannot read its program exits 2" "rc=$rc out=$out"
 fi
 
 test_harness::report

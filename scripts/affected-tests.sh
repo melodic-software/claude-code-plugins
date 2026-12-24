@@ -296,45 +296,7 @@ build_tree_index() {
       exit 2
     }
   fi
-  awk '
-    /\.py$/ {
-      b = $0; sub(/.*\//, "", b)
-      if (b ~ /^test_/) next
-      path = $0
-      ln = 0; in_doc = 0; expect = 1; in_hdr = 0; doc_start = 0; delim = ""
-      while ((getline line < path) > 0) {
-        ln++
-        sub(/\r$/, "", line)
-        if (in_doc) {
-          if (index(line, delim) > 0) {
-            print path "\t" doc_start "\t" ln
-            in_doc = 0; expect = 0
-          }
-          continue
-        }
-        if (line ~ /^[ \t]*$/ || line ~ /^[ \t]*#/) continue
-        if (expect && line ~ /^[ \t]*[rRuU]?[rRuU]?("""|'\'''\'''\'')/) {
-          s = line
-          sub(/^[ \t]*[rRuU]?[rRuU]?/, "", s)
-          delim = substr(s, 1, 3)
-          rest = substr(s, 4)
-          if (index(rest, delim) > 0) {
-            print path "\t" ln "\t" ln
-            expect = 0
-          } else {
-            in_doc = 1; doc_start = ln
-          }
-          continue
-        }
-        expect = 0
-        if (line ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t]/) in_hdr = 1
-        if (in_hdr) {
-          sub(/#.*/, "", line)
-          if (line ~ /:[ \t]*$/) { expect = 1; in_hdr = 0 }
-        }
-      }
-      close(path)
-    }' "$WORK_DIR/all-files" >>"$WORK_DIR/generated-blocks" || {
+  awk -f "$SCRIPT_DIR/lib/python-docstring-ranges.awk" "$WORK_DIR/all-files" >>"$WORK_DIR/generated-blocks" || {
     echo "error: scanning Python docstrings failed." >&2
     exit 2
   }
@@ -488,53 +450,7 @@ package_scope_importers() {
     }
   ' "$WORK_DIR/all-files" "$WORK_DIR/all-files" >"$WORK_DIR/scope-files"
   [[ -s "$WORK_DIR/scope-files" ]] || return 0
-  awk -v deps="$deps" -v subpaths="$subpaths" '
-    BEGIN {
-      n = split(deps, list, "\n")
-      for (i = 1; i <= n; i++) if (list[i] != "") want[list[i]] = 1
-      ns = split(subpaths, slist, "\n")
-      npat = 0
-      for (i = 1; i <= ns; i++) {
-        if (slist[i] == "") continue
-        star = index(slist[i], "*")
-        if (star == 0) {
-          want_sub[slist[i]] = 1
-        } else {
-          npat++
-          spref[npat] = substr(slist[i], 1, star - 1)
-          ssuf[npat] = substr(slist[i], star + 1)
-        }
-      }
-    }
-    function matches_subpath(spec,   k, plen, slen) {
-      if (spec in want_sub) return 1
-      for (k = 1; k <= npat; k++) {
-        plen = length(spref[k]); slen = length(ssuf[k])
-        if (length(spec) >= plen + slen &&
-            substr(spec, 1, plen) == spref[k] &&
-            (slen == 0 || substr(spec, length(spec) - slen + 1) == ssuf[k])) {
-          return 1
-        }
-      }
-      return 0
-    }
-    {
-      file = $0; is_test = (file ~ /\.test\.(js|mjs|cjs|ts)$/); found = 0
-      while (!found && (getline line <file) > 0)
-        while (match(line, /(from|import|require|import\.meta\.resolve)[ \t]*\(?[ \t]*["\047][^"\047]+["\047]/)) {
-          spec = substr(line, RSTART, RLENGTH)
-          line = substr(line, RSTART + RLENGTH)
-          sub(/^[^"\047]*["\047]/, "", spec); sub(/["\047]$/, "", spec)
-          if (substr(spec, 1, 1) == "#") {
-            if (matches_subpath(spec)) { print file; found = 1; break }
-          } else if (!is_test) {
-            name = spec
-            if (name ~ /^@/) { split(name, s, "/"); name = s[1] "/" s[2] } else sub(/\/.*/, "", name)
-            if (name in want) { print file; found = 1; break }
-          }
-        }
-      close(file)
-    }' "$WORK_DIR/scope-files"
+  awk -v deps="$deps" -v subpaths="$subpaths" -f "$SCRIPT_DIR/lib/package-importers.awk" "$WORK_DIR/scope-files"
 }
 
 colocated_suites() {

@@ -109,4 +109,36 @@ else
   bad "unchanged_since_base is true only when the diff succeeds and lists nothing"
 fi
 
+mkdir -p "$repo/scripts/lib"
+printf 'awk -f scripts/lib/scan.awk\n. scripts/lib/rows.sh\n' >"$repo/scripts/check-demo.sh"
+printf 'jq -f scripts/lib/rows.jq\n' >"$repo/scripts/lib/rows.sh"
+printf '1\n' | tee "$repo/scripts/lib/scan.awk" "$repo/scripts/lib/rows.jq" >"$repo/scripts/lib/unread.awk"
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m "checker with helper files"
+
+after_edit_of() (
+  cd "$repo" || exit 1
+  DIFF_BASE="$(git rev-parse HEAD)"
+  export DIFF_BASE GITHUB_EVENT_NAME=merge_group
+  printf '2\n' >>"$1"
+  git_test_config "$repo" commit -q -a -m "edit $1"
+  mg_diff::load
+  mg_diff::run_gate demo "demo input" '^docs/adr/' echo ran scripts/check-demo.sh
+  if mg_diff::unchanged_since_base docs/adr scripts/check-demo.sh; then echo unchanged; else echo changed; fi
+)
+for helper in scan.awk rows.sh rows.jq; do
+  out="$(after_edit_of "scripts/lib/$helper")"
+  if [[ "$out" == $'ran scripts/check-demo.sh\nchanged' ]]; then
+    ok "a changed $helper runs the gate of the checker that reads it"
+  else
+    bad "a changed $helper runs the gate of the checker that reads it" "$out"
+  fi
+done
+out="$(after_edit_of scripts/lib/unread.awk)"
+if [[ "$out" == *"skipping demo on merge_group."*$'\nunchanged' ]]; then
+  ok "a changed file that the checker does not read leaves its gate skipped"
+else
+  bad "a changed file that the checker does not read leaves its gate skipped" "$out"
+fi
+
 test_harness::report
