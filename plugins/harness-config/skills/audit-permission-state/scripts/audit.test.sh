@@ -248,4 +248,27 @@ assert_exit "--managed with readable managed policy exits 0" 0 "$rc"
 assert_eq "--managed with readable managed policy reports status=ok" "ok" "$(jq -r '.status' <<<"$MANAGED_READ_OUT")"
 assert_eq "--managed with readable managed policy has empty gaps" "0" "$(jq -r '.gaps | length' <<<"$MANAGED_READ_OUT")"
 
+gap_line() { jq -r --arg code "$1" '.gaps[] | select(.code == $code) | "\(.surface)|\(.detail)"'; }
+managed_gap() {
+  printf '#!/usr/bin/env bash\ncat >/dev/null\n%s\n' "$1" >"$MANAGED_STUB_DIR/managed-conformance.sh"
+  managed_json <<<"user settings invalid-json /tmp/test-home/.claude/settings.json" 2>/dev/null
+}
+GAP_OUT=$(managed_gap 'echo "MANAGED-NOTE: a stub note"')
+assert_eq "an unreadable scope is a gap with its surface and path" \
+  "user:settings|permission surface user:settings status is invalid-json (/tmp/test-home/.claude/settings.json)" \
+  "$(gap_line scope-invalid-json <<<"$GAP_OUT")"
+assert_eq "a conformance run without a summary carries its notes" \
+  "managed-conformance|MANAGED-NOTE: a stub note" "$(gap_line managed-conformance-missing-summary <<<"$GAP_OUT")"
+assert_eq "a silent conformance run says the summary is missing" \
+  "managed-conformance|managed-conformance.sh exited 0 without a summary status line" \
+  "$(managed_gap ':' | gap_line managed-conformance-missing-summary)"
+assert_eq "a failed conformance run is a stage-failed gap" \
+  "managed-conformance|stub broke" "$(managed_gap 'echo "stub broke" >&2; exit 3' | gap_line stage-failed)"
+printf '#!/usr/bin/env bash\n' >"$MANAGED_STUB_DIR/automode-block-lint.sh"
+assert_eq "a silent block lint says the summary is missing" \
+  "automode-block-lint|automode-block-lint.sh exited 0 without a summary status line" \
+  "$(bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --block | gap_line block-lint-missing-summary)"
+assert_contains "a partial block lint names its unusable section" \
+  "$(block_json partial.json | gap_line block-lint-partial)" "automode-block-lint|BLOCK-NOTE: section(s) allow (str)"
+
 report_and_exit
