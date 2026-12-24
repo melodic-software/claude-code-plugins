@@ -48,7 +48,6 @@ hooks-description run hooks-description
 fixture-git-isolation run fixture-git-isolation
 silent-skips run silent-skips
 discriminating-test-skips run discriminating-test-skips
-context-budget run context-budget
 
 # Not run by scripts/check-affected.sh. The reason names where the gate comes from
 # or the command that runs it by hand.

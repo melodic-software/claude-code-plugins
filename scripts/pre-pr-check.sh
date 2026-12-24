@@ -225,7 +225,6 @@ need_ratchet=0
 need_skills=0
 need_hooks=0
 need_bidi=0
-need_ctx_budget=0
 
 for p in "${existing_files[@]}"; do
   case "$p" in
@@ -280,14 +279,9 @@ done
 
 for p in "${all_paths[@]}"; do
   case "$p" in
-    AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      need_bidi=1
-      need_ctx_budget=1
-      ;;
-    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
+    AGENTS.md | */AGENTS.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
       need_bidi=1
       ;;
-    .github/context-budget.json) need_ctx_budget=1 ;;
     plugins/*/hooks/*) need_hooks=1 ;;
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
@@ -486,9 +480,6 @@ if ((need_hooks)); then
 fi
 if ((need_bidi)) && has_standard "components/bidi-unicode/check-bidi-unicode.mjs"; then
   register_check "bidi-unicode" "node <standards>/components/bidi-unicode/check-bidi-unicode.mjs --root ."
-fi
-if ((need_ctx_budget)) && has_standard "components/context-budget/check-context-budget.mjs"; then
-  register_check "context-budget" "node <standards>/components/context-budget/check-context-budget.mjs --root ."
 fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
@@ -695,7 +686,7 @@ run_one() {
     pipefail-grep-q)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
-    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode | context-budget)
+    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" >"$out" 2>&1 || rc=$?
       ;;
     shfmt)

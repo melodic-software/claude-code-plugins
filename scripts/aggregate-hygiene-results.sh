@@ -250,8 +250,8 @@ LOG
     fail "a multi-line table must not be truncated under default limits, got: $out"
 
   {
-    printf '::group::context-budget\n'
-    printf 'context-budget (enforcing): 38 budgeted file(s) checked, 0 findings.\n'
+    printf '::group::artifact-retention\n'
+    printf 'artifact-retention: 0 findings.\n'
     printf '::endgroup::\n'
     printf '%s\n' "$out"
   } >"$tmp/out/repo-hygiene.log"
