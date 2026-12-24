@@ -109,7 +109,7 @@ def capture_fake(scene, out, times=(0,), record=0):
 
 def ffprobe_values(ffprobe, webm, entries, stream=None):
     selector = ["-select_streams", stream] if stream else []
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [
             ffprobe,
             "-v",
@@ -434,9 +434,7 @@ class CaptureTest(unittest.TestCase):
             shutil.copy(CAMPFIRE / "hero_mz.py", work / "hero_mz.py")
             shutil.copy(CAMPFIRE / "scene.html", work / "scene.html")
             shutil.copy(CAMPFIRE / "campfire.wav", work / "campfire.wav")
-            subprocess.check_call(  # noqa: S603  # runs example generator under test with sys.executable
-                [sys.executable, str(work / "hero_mz.py")], cwd=work
-            )
+            subprocess.check_call([sys.executable, str(work / "hero_mz.py")], cwd=work)
             embed.embed(work / "scene.html", work / "campfire.html")
             out = work / "capture"
             err = io.StringIO()
@@ -493,7 +491,7 @@ class CaptureTest(unittest.TestCase):
                 (0, "frame-first.png"),
                 (len(stamps) - 1, "frame-last.png"),
             ):
-                subprocess.check_call(  # noqa: S603  # resolved ffmpeg extracting test webm frames
+                subprocess.check_call(
                     [
                         ffmpeg,
                         "-y",

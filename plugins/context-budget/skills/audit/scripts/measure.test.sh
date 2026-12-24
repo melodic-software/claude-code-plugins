@@ -23,6 +23,13 @@ assert_eq() {
     fail "$4 (got: $1)"
   fi
 }
+assert_has() {
+  if [[ "$1" == *"$2"* ]]; then
+    ok "$3"
+  else
+    fail "$4"
+  fi
+}
 assert_exit() {
   local want="$1" okmsg="$2" failmsg="$3"
   shift 3
@@ -51,7 +58,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 if command -v cygpath >/dev/null 2>&1; then WORK="$(cygpath -m "$WORK")"; fi
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
@@ -211,11 +218,8 @@ assert_eq "$(jsonget "$WORK/row-donly.json" 'j.delta["System tools (deferred)"]'
 node "$ENGINE" compare --before "$WORK/dA.json" --after "$WORK/b.json" --out "$WORK/row-mixed.json" >/dev/null
 assert_eq "$(jsonget "$WORK/row-mixed.json" 'j.delta["System tools"]')" "null" \
   "deferred-only vs full snapshot yields a null System tools delta, never 0" "one-sided System tools delta not null"
-if [[ "$(jsonget "$WORK/row-mixed.json" 'j.unmeasured["System tools"]')" == *"only one run"* ]]; then
-  ok "the null System tools delta carries a reason"
-else
-  fail "null System tools delta has no reason"
-fi
+assert_has "$(jsonget "$WORK/row-mixed.json" 'j.unmeasured["System tools"]')" "only one run" \
+  "the null System tools delta carries a reason" "null System tools delta has no reason"
 assert_eq "$(jsonget "$WORK/row-self.json" 'Object.keys(j.unmeasured).length')" "0" \
   "fully measured runs carry no unmeasured reasons" "unmeasured reasons on a fully measured compare"
 
@@ -354,11 +358,8 @@ if attr vanish "$avanish" --tools AlphaTool,BetaTool --verify-additivity; then
   assert_eq "$(jsonget "$avanish" 'j.additivity.additive')" "null" \
     "an unmeasurable additivity reading reports a null verdict, not a definite negative" \
     "unmeasured additivity published as a boolean verdict"
-  if [[ "$(jsonget "$avanish" 'j.additivity.reasons.join(" ")')" == *"System tools (deferred)"* ]]; then
-    ok "additivity record names the vanished bucket in its reasons"
-  else
-    fail "vanished-bucket reason missing from additivity record"
-  fi
+  assert_has "$(jsonget "$avanish" 'j.additivity.reasons.join(" ")')" "System tools (deferred)" \
+    "additivity record names the vanished bucket in its reasons" "vanished-bucket reason missing from additivity record"
   assert_eq "$(jsonget "$avanish" 'j.additivity.perBucket["System tools"].sumOfParts')" "1600" \
     "per-bucket sum of parts comes off the per-tool prefixDelta values" "per-bucket prefix sumOfParts wrong"
   assert_eq "$(jsonget "$avanish" 'j.additivity.perBucket["System tools"].combinedSaved')" "1600" \
@@ -449,11 +450,8 @@ if attr saturate "$asat" --tools AlphaTool,BetaTool --verify-additivity; then
     "the synthesized prefix bucket has no verdict" "saturated prefix verdict published a boolean"
   assert_eq "$(jsonget "$asat" 'j.additivity.perBucket["System tools (deferred)"].additive')" "true" \
     "a real deferred bucket still gets its verdict" "saturated run dropped the deferred verdict"
-  if [[ "$(jsonget "$asat" 'j.additivity.reasons.join(" ")')" == *"synthesized zero"* ]]; then
-    ok "additivity record names the synthesized zero"
-  else
-    fail "synthesized-zero reason missing from additivity record"
-  fi
+  assert_has "$(jsonget "$asat" 'j.additivity.reasons.join(" ")')" "synthesized zero" \
+    "additivity record names the synthesized zero" "synthesized-zero reason missing from additivity record"
 else
   fail "attribute --verify-additivity (saturate scenario) exited nonzero"
 fi
@@ -518,16 +516,11 @@ if attr skillsig "$askillsig" --tools AlphaTool,BetaTool --verify-additivity; th
     "listing drift still reports the deferred sum of parts" "skillsig deferred sumOfParts wrong"
   assert_eq "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools (deferred)"].combinedSaved')" "500" \
     "listing drift still reports the deferred combined saving" "skillsig deferred combinedSaved wrong"
-  if [[ "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools"].reasons.join(" ")')" == *"skill listing"* ]]; then
-    ok "prefix bucket names the listing mismatch in its reasons"
-  else
-    fail "skillsig prefix reasons missing the listing mismatch"
-  fi
-  if [[ "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools (deferred)"].reasons.join(" ")')" == *"skill listing"* ]]; then
-    fail "skillsig deferred reasons inherited a prefix-only listing mismatch"
-  else
-    ok "deferred bucket does not inherit prefix-only listing reasons"
-  fi
+  assert_has "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools"].reasons.join(" ")')" "skill listing" \
+    "prefix bucket names the listing mismatch in its reasons" "skillsig prefix reasons missing the listing mismatch"
+  assert_eq "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools (deferred)"].reasons.join(" ").includes("skill listing")')" "false" \
+    "deferred bucket does not inherit prefix-only listing reasons" \
+    "skillsig deferred reasons inherited a prefix-only listing mismatch"
 else
   fail "attribute --verify-additivity (skillsig scenario) exited nonzero"
 fi

@@ -83,7 +83,7 @@ def plugin_manifest(directory, name):
 
 
 def run_validator(*args, env=None):
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,

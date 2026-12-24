@@ -97,7 +97,7 @@ new_repo() {
 run() {
   local dir=$1
   shift
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   (cd "$dir" && "$BASH_BIN" "$SCRIPT" "$@" >/dev/null 2>"$TMP/err")
   RC=$?
   ERR="$(cat "$TMP/err")"
@@ -252,7 +252,7 @@ expect_refused "case 9: check refuses a login mismatch" login-mismatch
 mkdir -p "$TMP/nogh"
 ln -s "$BIN/git" "$TMP/nogh/git"
 ln -s "$BASH_BIN" "$TMP/nogh/bash"
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 RC=0
 ERR="$(cd "$REPO_DIR" && PATH="$TMP/nogh" "$BASH_BIN" "$SCRIPT" --login "$LP_LOGIN" \
   --repo example-org/example-repo --branch main 2>&1 >/dev/null)" || RC=$?

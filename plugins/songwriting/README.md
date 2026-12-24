@@ -85,10 +85,11 @@ checked against [`schemas/songwriting.schema.json`](schemas/songwriting.schema.j
 ## Requirements
 
 None beyond Claude Code for the core skills. The optional Datamuse rhyme/vocabulary helper
-(`context/pat-pattison/scripts/datamuse.sh`, used by `/songwriting:rhyme` as a supplement) needs
+(`context/pat-pattison/scripts/datamuse.sh`, a supplement in `/songwriting:rhyme` and the syllable
+counter in `/songwriting:co-write`, `/songwriting:revise` and `/songwriting:workflow`) needs
 `bash`, `curl`, and `jq`, and calls the [Datamuse API](https://www.datamuse.com/api/), the only
 network egress in the plugin. From 2027-02-01 it also needs `DATAMUSE_API_KEY` (see Configuration).
-Without those tools or the key, the skill falls back to internal rhyme generation and labeled hand
+Without those tools or the key, the skills fall back to internal rhyme generation and labeled hand
 counts.
 
 ## License

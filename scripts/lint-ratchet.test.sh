@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: biome.json package-lock.json lib/ratchet.py .github/scripts/pr-require-checks/install-ci-requirements.sh
+# test-scope: biome.json package-lock.json lib/ratchet.py .github/requirements-pyright.txt
 # test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
 set -euo pipefail
 

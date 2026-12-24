@@ -4,15 +4,8 @@ HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$HOOK_DIR/cloud-shfmt.sh"
 # shellcheck source=../lib/real-tool.sh
 source "$HOOK_DIR/../lib/real-tool.sh"
-PASS=0 FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  echo "ok: $*"
-}
-bad() {
-  FAIL=$((FAIL + 1))
-  echo "FAIL: $*" >&2
-}
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 

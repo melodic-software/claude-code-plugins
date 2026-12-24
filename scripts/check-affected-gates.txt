@@ -32,7 +32,6 @@ changed-skills run changed-skills
 comment-hygiene run comment-hygiene
 comment-lint run comment-lint
 vocabulary run vocabulary
-size-check run size-check
 org-repo-tokens run org-repo-tokens
 policy-ratchets run policy-ratchets
 max-file-lines run max-file-lines

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: scripts/fixtures/vendor-gitleaks-rules/* scripts/vendor_gitleaks_rules.py
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -15,7 +16,10 @@ if [[ -z "$MIN_PY" ]]; then
   exit 1
 fi
 
-PYTHON="$(pytest_python::resolve)"
+PYTHON="$(
+  set +e
+  pytest_python::resolve
+)"
 if ! "$PYTHON" -c "import sys; floor = tuple(int(p) for p in '$MIN_PY'.split('.')); raise SystemExit(0 if sys.version_info >= floor else 1)" 2>/dev/null; then
   python_probe::require_to PYTHON "$SCRIPT_DIR/vendor_gitleaks_rules.py"
 fi

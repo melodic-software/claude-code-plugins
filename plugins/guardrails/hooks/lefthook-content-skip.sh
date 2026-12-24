@@ -9,14 +9,17 @@ LEFTHOOK_CONTENT_JOBS=(
   standards-pre-push-content
   standards-pre-push-identity
   standards-gitleaks
+  standards-lint
+  standards-pipeline
+  standards-zizmor
   guardrails-remote-pre-commit-content
   guardrails-remote-pre-push-content
 )
-LEFTHOOK_CONTENT_TAGS=(commit-identity content-scan gitleaks guardrails security)
+LEFTHOOK_CONTENT_TAGS=(actions commit-identity content-scan gitleaks guardrails lint security zizmor)
 
 printf -v _LF_JOBS '|%s' "${LEFTHOOK_CONTENT_JOBS[@]}"
 _LF_JOBS="${_LF_JOBS#|}"
-LEFTHOOK_CONTENT_JOB_ERE="($_LF_JOBS)"
+LEFTHOOK_CONTENT_JOB_ERE="($_LF_JOBS)([^[:alnum:]_-]|$)"
 printf -v _LF_TAGS '|%s' "${LEFTHOOK_CONTENT_TAGS[@]}"
 _LF_TAGS="${_LF_TAGS#|}"
 
@@ -123,7 +126,7 @@ lefthook::config_skips_content() {
   lefthook::flatten_to flat "${text//[\'\"] [\'\"]/$'\n'}"
   LEFTHOOK_CONTENT_FOUND=""
   if [[ "$flat" =~ $LEFTHOOK_CONTENT_JOB_ERE ]]; then
-    LEFTHOOK_CONTENT_FOUND="the job name ${BASH_REMATCH[0]}"
+    LEFTHOOK_CONTENT_FOUND="the job name ${BASH_REMATCH[1]}"
   elif [[ "$flat" =~ $LEFTHOOK_CONFIG_TAG_ERE && "${BASH_REMATCH[0]}" =~ ($_LF_TAGS)[^[:alnum:]_-]?$ ]]; then
     LEFTHOOK_CONTENT_FOUND="the tag ${BASH_REMATCH[1]} in exclude_tags"
   elif lefthook::skips_scan_hook "$flat"; then

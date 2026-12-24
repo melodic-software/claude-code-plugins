@@ -1,6 +1,6 @@
 """Own-sandbox, own-copy, and own-root permission denial classifiers.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import re
 import shlex
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Tuple, Union  # noqa: UP035  # Python 3.8 runtime type aliases
+from typing import Any
 
 from bash_paths import bash_paths
 from bash_reads import (
@@ -45,14 +45,14 @@ from validity_case import (
     under,
 )
 
-DenialKey = Tuple[Any, Any]  # noqa: UP006  # Python 3.8 runtime type alias
-Denial = Tuple[  # noqa: UP006  # Python 3.8 runtime type alias
+DenialKey = tuple[Any, Any]
+Denial = tuple[
     str,
-    Tuple[Union[str, None], ...],  # noqa: UP006, UP007  # Python 3.8 runtime type alias
-    Union[str, None],  # noqa: UP007  # Python 3.8 runtime type alias
+    tuple[str | None, ...],
+    str | None,
     Any,
     DenialKey,
-    Union[Tuple[Union[str, None], ...], None],  # noqa: UP006, UP007  # Python 3.8 runtime type alias
+    tuple[str | None, ...] | None,
 ]
 
 SANDBOX_PLUGIN_DATA = ("config", "plugins", "data")

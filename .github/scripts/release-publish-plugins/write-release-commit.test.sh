@@ -37,7 +37,7 @@ MAIN_SHA="$(git -C "$REPO" rev-parse HEAD)"
 
 printf '1.0.1\n' >"$REPO/plugins/alpha/version.txt"
 printf '{"plugins":[{"name":"alpha","version":"1.0.1"}]}\n' >"$REPO/.claude-plugin/marketplace.json"
-rm "$REPO/.changes/alpha/a.md"
+mv "$REPO/.changes/alpha/a.md" "$REPO/plugins/alpha/CHANGELOG.md"
 
 cat >"$BIN/gh" <<'SH'
 #!/usr/bin/env bash
@@ -61,7 +61,7 @@ out="$(cd "$REPO" && PATH="$BIN:$PATH" GH_LOG="$log" PAYLOAD_COPY="$payload" GIT
   MAIN_SHA="$MAIN_SHA" RELEASED=1 RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"Wrote release commit cccccccccccccccccccccccccccccccccccccccc."* ]] &&
-  jq -e '.variables.input.fileChanges.additions | map(.path) | index("plugins/alpha/version.txt") != null and index(".claude-plugin/marketplace.json") != null' "$payload" >/dev/null &&
+  jq -e '.variables.input.fileChanges.additions | map(.path) | index("plugins/alpha/version.txt") != null and index(".claude-plugin/marketplace.json") != null and index("plugins/alpha/CHANGELOG.md") != null' "$payload" >/dev/null &&
   [[ "$(jq -r '.variables.input.fileChanges.deletions[0].path' "$payload")" == ".changes/alpha/a.md" ]]; then
   ok "stages plugin additions, marketplace.json, and deletions into GraphQL commit payload"
 else

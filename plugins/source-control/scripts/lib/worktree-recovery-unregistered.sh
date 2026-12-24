@@ -43,86 +43,36 @@ recovery_unregistered_fingerprint() {
   printf '%s\n' "$fp_meta" | cksum
 }
 
-recovery_unregistered_archive() {
-  local entry="$1" kind="$2" stamp="$3" archive="$4" tmp list n entries parent_dir base rel
+recovery_unregistered_archive() (
+  local entry="$1" kind="$2" stamp="$3" archive="$4" tmp list root rel entries done=0
   tmp="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$tmp"; ((done)) || rm -f -- "$archive"' EXIT
   list="$tmp/list"
-  if [[ "$kind" == file ]]; then
-    [[ -f "$entry" && ! -L "$entry" ]] || {
-      rm -rf -- "$tmp"
-      return 1
-    }
-    parent_dir="${entry%/*}"
-    [[ "$parent_dir" == "$entry" ]] && parent_dir="."
-    base="${entry##*/}"
-    printf '%s\0' "$base" >"$list"
-    if ! {
-      printf 'unregistered\t%s\nkind\tfile\nstamp\t%s\n' "$entry" "$stamp"
-      (cd -- "$parent_dir" && stat --printf '%s\t%Z\t%n\n' -- "$base") # portability-ok: GNU stat only; elsewhere the write fails and the entry is kept
-    } >"$tmp/MANIFEST.txt" 2>/dev/null ||
-      ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$parent_dir" --null -T "$list" 2>/dev/null ||
-      ! gzip -t -- "$archive" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      rm -f -- "$archive"
-      return 1
-    fi
-    n=1
-  elif [[ "$kind" == dir ]]; then
-    [[ -d "$entry" && ! -L "$entry" ]] || {
-      rm -rf -- "$tmp"
-      return 1
-    }
-    if [[ -n "$(find -P "$entry" ! -type d ! -type f ! -type l -print -quit 2>/dev/null)" ]]; then
-      rm -rf -- "$tmp"
-      return 1
-    fi
-    : >"$list"
-    if ! (
-      set -o pipefail
-      cd -- "$entry" && find -P . ! -path . -print0 | LC_ALL=C sort -z
-    ) >"$tmp/raw" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      return 1
-    fi
+  set -o pipefail
+  if [[ "$kind" == file && -f "$entry" && ! -L "$entry" ]]; then
+    root="${entry%/*}"
+    [[ "$root" == "$entry" ]] && root="."
+    printf '%s\0' "${entry##*/}" >"$list"
+  elif [[ "$kind" == dir && -d "$entry" && ! -L "$entry" ]]; then
+    root="$entry"
+    [[ -z "$(find -P "$entry" ! -type d ! -type f ! -type l -print -quit 2>/dev/null)" ]] || return 1
+    (cd -- "$entry" && find -P . ! -path . -print0 | LC_ALL=C sort -z) >"$tmp/raw" 2>/dev/null || return 1
     while IFS= read -r -d '' rel; do
-      [[ -n "$rel" ]] || continue
-      printf '%s\0' "${rel#./}" >>"$list"
-    done <"$tmp/raw"
-    n="$(tr -cd '\0' <"$list" | wc -c)"
-    if ! {
-      printf 'unregistered\t%s\nkind\tdir\nstamp\t%s\n' "$entry" "$stamp"
-      (cd -- "$entry" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list" # portability-ok: GNU stat only; elsewhere the write fails and the entry is kept
-    } >"$tmp/MANIFEST.txt" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      return 1
-    fi
-    if ((n > 0)); then
-      if ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$entry" --no-recursion --null -T "$list" 2>/dev/null; then
-        rm -rf -- "$tmp"
-        rm -f -- "$archive"
-        return 1
-      fi
-    elif ! tar -czf "$archive" -C "$tmp" MANIFEST.txt 2>/dev/null; then
-      rm -rf -- "$tmp"
-      rm -f -- "$archive"
-      return 1
-    fi
-    if ! gzip -t -- "$archive" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      rm -f -- "$archive"
-      return 1
-    fi
+      printf '%s\0' "${rel#./}"
+    done <"$tmp/raw" >"$list"
   else
-    rm -rf -- "$tmp"
     return 1
   fi
-  entries="$(tar -tzf "$archive" 2>/dev/null | awk 'END { print NR + 0 }')"
-  rm -rf -- "$tmp"
-  ((entries == n + 1)) || {
-    rm -f -- "$archive"
-    return 1
-  }
-}
+  {
+    printf 'unregistered\t%s\nkind\t%s\nstamp\t%s\n' "$entry" "$kind" "$stamp"
+    (cd -- "$root" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list" # portability-ok: GNU stat only; elsewhere the write fails and the entry is kept
+  } >"$tmp/MANIFEST.txt" 2>/dev/null || return 1
+  tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$root" --no-recursion --null -T "$list" 2>/dev/null &&
+    gzip -t -- "$archive" 2>/dev/null || return 1
+  entries="$(tar -tzf "$archive" 2>/dev/null | wc -l)" || return 1
+  ((entries == $(tr -cd '\0' <"$list" | wc -c) + 1)) || return 1
+  done=1
+)
 
 recovery_publish_unregistered() (
   umask 077

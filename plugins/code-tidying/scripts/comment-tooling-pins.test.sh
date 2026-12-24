@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-tidying/evals/fixtures/comment-tooling-seed.sh .github/requirements-ci.txt
 set -euo pipefail
+shopt -s inherit_errexit
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"

@@ -97,7 +97,8 @@ Describe 'Get-NewFindingKey' -Tag 'lib' {
 Describe 'New-RunSnapshot scheduled fields' -Tag 'lib' {
     BeforeAll {
         $script:Base = @{ RunId = '2026-10-01T09:00:00.0000000+00:00'; HostName = 'h'; OsVersion = '10'; Elevated = $false
-            RunMode = 'on-demand'; DryRun = $false }
+            RunMode = 'on-demand'; DryRun = $false
+        }
     }
 
     It 'writes new_finding_keys as a JSON array even when it holds one key, beside discovery_path' {

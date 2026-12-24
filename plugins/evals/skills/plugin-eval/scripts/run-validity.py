@@ -301,7 +301,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 if sys.version_info < MIN_PYTHON:
     if __name__ == "__main__":
         sys.stderr.write(

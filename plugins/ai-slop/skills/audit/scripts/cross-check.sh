@@ -70,7 +70,7 @@ is_allowed() {
   local g
   for g in ${allowed[@]+"${allowed[@]}"}; do
     # shellcheck disable=SC2053
-    [[ $1 == $g || $2 == $g ]] && return 0
+    [[ $1 == $g || ($g == /* && $2 == $g) || ($g == '**/'* && $1 == ${g#'**/'}) ]] && return 0
   done
   return 1
 }

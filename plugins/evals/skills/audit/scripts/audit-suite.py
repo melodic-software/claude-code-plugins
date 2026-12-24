@@ -36,7 +36,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 HERE = Path(__file__).resolve().parent
 CASE_SKILLS_PY = str(HERE.parent.parent.parent / "scripts" / "case_skills.py")

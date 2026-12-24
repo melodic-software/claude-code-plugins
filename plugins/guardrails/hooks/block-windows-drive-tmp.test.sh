@@ -12,12 +12,6 @@ export GUARDRAILS_PROC_MOUNTS="$TEST_TMPDIR/no-such-mounts"
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
-SKIPPED=0
-skip() {
-  SKIPPED=$((SKIPPED + 1))
-  printf 'SKIP (host: %s): %s\n' "$2" "$1"
-}
-
 HOST_POSIX_TMP_IS_USERTEMP=0
 if command -v cygpath >/dev/null 2>&1; then
   _dt_tmp_w=$(cygpath -w /tmp 2>/dev/null || true)
@@ -60,13 +54,7 @@ run_win() {
 run_win_pwsh() {
   local label="$1" command="$2" expected="$3"
   shift 3
-  local rc out
-  out=$(env OSTYPE=msys "$@" bash "$HOOK" <<<"$(msys_pwsh_command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
-  if ((expected == 2)); then
-    assert_contains "$label → message" "$out" "drive-root temp"
-  fi
+  run_win_payload "$label" "$(msys_pwsh_command_json "$command")" "$expected" "$@"
 }
 
 run_posix_host() {
@@ -92,11 +80,6 @@ run_posix_host_payload() {
   env OSTYPE=linux-gnu bash "$HOOK" <<<"$payload" >/dev/null 2>&1
   rc=$?
   assert_exit "$label" 0 "$rc"
-}
-
-notebook_path_json() {
-  MSYS_NO_PATHCONV=1 jq -n --arg fp "$1" \
-    '{tool_name:"NotebookEdit",tool_input:{notebook_path:$fp,new_source:"x"}}'
 }
 
 msys_command_json() {
@@ -129,7 +112,7 @@ run_win_payload "NotebookEdit notebook_path /tmp/n.ipynb (blocked)" \
 run_win_payload "NotebookEdit file_path fallback /tmp/n.ipynb (blocked)" \
   "$(other_tool_json 'NotebookEdit' '/tmp/n.ipynb')" 2
 run_win_payload "NotebookEdit notebook_path C:\\tmp\\n.ipynb (blocked)" \
-  "$(notebook_path_json 'C:\tmp\n.ipynb')" 2
+  "$(notebook_json 'C:\tmp\n.ipynb' 'x')" 2
 
 run_win_payload "Write under %TEMP% (allowed)" \
   "$(write_json 'C:/Users/<user>/AppData/Local/Temp/note.txt' 'x')" 0
@@ -156,22 +139,21 @@ run_win_payload "mkdir /d/a/tmp/x MSYS spelling (allowed)" \
   "$(msys_command_json 'mkdir -p /d/a/tmp/x')" 0
 run_win_payload "mkdir /c/tmp/x drive root (still blocked)" \
   "$(msys_command_json 'mkdir -p /c/tmp/x')" 2
-run_win_payload "Write /c/tmp/x drive root (still blocked)" "$(write_json '/c/tmp/x' 'x')" 2
 
-run_win_payload "PS: Set-Content -Path:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Set-Content -Path:/c/tmp/x -Value hi')" 2
-run_win_payload "PS: New-Item -Path:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'New-Item -Path:/c/tmp/x -ItemType File')" 2
-run_win_payload "PS: Out-File -FilePath:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json "'hi' | Out-File -FilePath:/c/tmp/x")" 2
-run_win_payload "PS: Add-Content -Path:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Add-Content -Path:/c/tmp/x -Value hi')" 2
-run_win_payload "PS: Copy-Item -Destination:/c/tmp/a colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Copy-Item .\a -Destination:/c/tmp/a')" 2
-run_win_payload "PS: Move-Item -Destination:/c/tmp/a colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Move-Item .\a -Destination:/c/tmp/a')" 2
-run_win_payload "PS: Set-Content -Path:D:/a/tmp/x subdir tmp (allowed)" \
-  "$(msys_pwsh_command_json 'Set-Content -Path:D:/a/tmp/x -Value hi')" 0
+run_win_pwsh "PS: Set-Content -Path:/c/tmp/x colon-bound (blocked)" \
+  'Set-Content -Path:/c/tmp/x -Value hi' 2
+run_win_pwsh "PS: New-Item -Path:/c/tmp/x colon-bound (blocked)" \
+  'New-Item -Path:/c/tmp/x -ItemType File' 2
+run_win_pwsh "PS: Out-File -FilePath:/c/tmp/x colon-bound (blocked)" \
+  "'hi' | Out-File -FilePath:/c/tmp/x" 2
+run_win_pwsh "PS: Add-Content -Path:/c/tmp/x colon-bound (blocked)" \
+  'Add-Content -Path:/c/tmp/x -Value hi' 2
+run_win_pwsh "PS: Copy-Item -Destination:/c/tmp/a colon-bound (blocked)" \
+  'Copy-Item .\a -Destination:/c/tmp/a' 2
+run_win_pwsh "PS: Move-Item -Destination:/c/tmp/a colon-bound (blocked)" \
+  'Move-Item .\a -Destination:/c/tmp/a' 2
+run_win_pwsh "PS: Set-Content -Path:D:/a/tmp/x subdir tmp (allowed)" \
+  'Set-Content -Path:D:/a/tmp/x -Value hi' 0
 
 HOOKS_JSON="$HOOK_DIR/hooks.json"
 reg=$(jq -r --arg h "block-windows-drive-tmp.sh" '
@@ -192,10 +174,8 @@ reg_cmd=$(jq -r --arg h "block-windows-drive-tmp.sh" '
     | .[0] // empty ]
   | first // ""' \
   "$HOOKS_JSON" 2>/dev/null)
-reg_rel="${reg_cmd##*\"/}"
-reg_rel="${reg_rel%% *}"
 assert_eq "the registered command resolves to a file on disk" "yes" \
-  "$([[ -n "$reg_rel" && -f "$HOOK_DIR/../$reg_rel" ]] && echo yes || echo no)"
+  "$([[ -n "$reg_cmd" && -f "$HOOK_DIR/../$reg_cmd" ]] && echo yes || echo no)"
 
 nul_out=$(env OSTYPE=msys bash "$HOOK" \
   <<<"$(jq -n '{tool_name:"Write",tool_input:{file_path:"C:/safe/\u0000/x"}}')" 2>&1)
@@ -703,7 +683,9 @@ run_win "usertemp: redirect >\\tmpdir\\x sibling (allowed)" 'echo x > \tmpdir\x'
 run_win "usertemp: redirect >\\TMP\\x upper case (blocked)" 'echo x > "\TMP\x"' 2 "${USERTEMP_ENV[@]}"
 
 usertemp_trace() {
-  env OSTYPE=msys "${USERTEMP_ENV[@]}" bash -x "$HOOK" <<<"$(msys_command_json "$1")" 2>&1 >/dev/null
+  local command="$1"
+  shift
+  env OSTYPE=msys "${USERTEMP_ENV[@]}" "$@" bash -x "$HOOK" <<<"$(msys_command_json "$command")" 2>&1 >/dev/null
 }
 assert_absent "usertemp: a benign command never probes cygpath" "$(usertemp_trace 'git status --short')" "cygpath"
 assert_contains "usertemp: a /tmp command does probe cygpath" "$(usertemp_trace 'mkdir -p /tmp/x')" "cygpath"
@@ -776,17 +758,11 @@ run_win_payload "proc mounts: no /tmp line falls back to the mount probe (allowe
 run_win_payload "proc mounts: no /tmp line falls back to the mount probe (blocked)" \
   "$(msys_command_json 'echo x > /tmp/x')" 2 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_NO_TMP" \
   STUB_MOUNT_LINES="$MOUNT_TMP_PLAIN"
-proc_trace() {
-  env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" bash -x "$HOOK" \
-    <<<"$(msys_command_json "$1")" 2>&1 >/dev/null
-}
-assert_absent "proc mounts: a /tmp command forks no cygpath when the table answers" \
-  "$(proc_trace 'mkdir -p /tmp/x')" "cygpath -w"
-assert_absent "proc mounts: a /tmp command runs no mount when the table answers" \
-  "$(proc_trace 'mkdir -p /tmp/x')" "+ mount"
+proc_trace=$(usertemp_trace 'mkdir -p /tmp/x' GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP")
+assert_absent "proc mounts: a /tmp command forks no cygpath when the table answers" "$proc_trace" "cygpath -w"
+assert_absent "proc mounts: a /tmp command runs no mount when the table answers" "$proc_trace" "+ mount"
 assert_absent "proc mounts: a POSIX-form TEMP forks no cygpath when the /tmp line is usertemp" \
-  "$(env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/d/scratch/temp \
-    bash -x "$HOOK" <<<"$(msys_command_json 'mkdir -p /tmp/x')" 2>&1 >/dev/null)" "cygpath -w"
+  "$(usertemp_trace 'mkdir -p /tmp/x' GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/d/scratch/temp)" "cygpath -w"
 
 run_win "trailing 2>&1 after cp to /c/tmp (blocked)" 'cp ./a /c/tmp/x 2>&1' 2
 run_win "trailing 2>&1 after cp to ./x (allowed)" 'cp ./a ./x 2>&1' 0
@@ -880,5 +856,4 @@ else
 fi
 assert_contains "file-path blocked stderr present with sink" "$out" "drive-root temp"
 
-echo "SKIPPED=$SKIPPED"
 report

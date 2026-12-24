@@ -81,10 +81,10 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
             $result = New-InvalidCatalogEntryResult -Entry $entry -Index 2 `
                 -ErrorMessage 'missing id' `
                 -OccupiedIds @(
-                    'invalid-catalog-entry-2',
-                    'invalid-catalog-entry-2-2',
-                    'invalid-catalog-entry-2-3'
-                )
+                'invalid-catalog-entry-2',
+                'invalid-catalog-entry-2-2',
+                'invalid-catalog-entry-2-3'
+            )
             $result.id | Should -Be 'invalid-catalog-entry-2-4'
             { Assert-CheckResult $result } | Should -Not -Throw
         }

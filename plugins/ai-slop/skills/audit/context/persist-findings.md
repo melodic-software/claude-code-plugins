@@ -111,10 +111,10 @@ skill's own `fix` action completes, in this order:
    this audit run emitted, in the directory the emit wrote to. The script stages the record,
    names it `<TS>-fix-pass-applied-<sha256-12 of the staged bytes>.md`, and prints the path.
    Pass `--rows` and `--outcome` for the fixed count and the fixed/suppressed/reverted totals, and
-   `--not-applied-rows` with one table row (`Location | Finding | Why not applied | Source file`)
-   per reverted or suppressed finding. A fix with no prior findings file has nothing to retire and
-   writes no record. A pass that stops partway writes none either; the next run then re-admits the
-   file.
+   `--not-applied-rows` with the path of a file that holds one table row
+   (`Location | Finding | Why not applied | Source file`) per reverted or
+   suppressed finding. A fix with no prior findings file has nothing to retire and writes no
+   record. A pass that stops partway writes none either; the next run then re-admits the file.
 2. **Re-run the detector and emit a fresh file** for what remains, per "Compose by script".
 
 The fresh file is then the only candidate left, and states only what remains. A non-repository

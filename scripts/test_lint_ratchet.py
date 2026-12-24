@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: biome.json package-lock.json lib/ratchet.py .github/scripts/pr-require-checks/install-ci-requirements.sh
+# test-scope: biome.json package-lock.json lib/ratchet.py .github/requirements-pyright.txt
 # test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
 """Unit tests for scripts/lint-ratchet.py."""
 
@@ -136,7 +136,7 @@ class LintRatchetTest(unittest.TestCase):
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 "TMPDIR": str(temp_dir),
             }
-            process = subprocess.Popen(  # noqa: S603  # runs the script under test
+            process = subprocess.Popen(
                 [sys.executable, str(MODULE_PATH), "pyright", "--root", tmp], env=env
             )
             try:
@@ -170,14 +170,21 @@ class LintRatchetTest(unittest.TestCase):
 FAKE_PYRIGHT = """#!{python}
 import json, pathlib, re, sys
 
+def minor(version):
+    return int(version.split(".")[1])
+
 if sys.argv[1:] == ["--version"]:
     print("pyright {version}")
     raise SystemExit
 try:
-    config = json.loads(pathlib.Path("pyrightconfig.json").read_text())
+    text = pathlib.Path("pyrightconfig.json").read_text()
+    config = json.loads(re.sub("//.*", "", text))
 except ValueError:
     raise SystemExit(3)
 named = sys.argv[sys.argv.index("--outputjson") + 1 :]
+floor = config.get("pythonVersion", "3.14")
+if named[:1] == ["--pythonversion"]:
+    floor, named = named[1], named[2:]
 files = [
     file
     for file in named or map(str, pathlib.Path().rglob("*.py"))
@@ -194,6 +201,7 @@ found = [
     for number, line in enumerate(pathlib.Path(file).read_text().splitlines())
     for rule, message in re.findall(r"(report\\w+|syntax) (\\w+)", line)
     if rule not in config["off"]
+    and not (rule == "reportSince" and minor(floor) >= int(message))
 ]
 print(json.dumps({{"generalDiagnostics": found, "summary": {{"filesAnalyzed": len(files)}}}}))
 raise SystemExit(1 if found else 0)
@@ -231,7 +239,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
     def run_in_repo(
         self, *command: str, **env: str
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # runs git and the script under test
+        return subprocess.run(
             command,
             cwd=self.root,
             env={**os.environ, "PATH": self.path, **env},
@@ -345,6 +353,50 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertIn("pyright exited 3", out)
 
+    def test_a_configuration_the_ratchet_cannot_read_names_its_fix(self) -> None:
+        for config, wanted in (
+            (
+                '{\n"off": [], // note\n"executionEnvironments": []}',
+                "pyrightconfig.json:2 ",
+            ),
+            ('{"off": [], "executionEnvironments": [{}]}', "has no root"),
+        ):
+            with self.subTest(config=config):
+                self.write("pyrightconfig.json", config)
+                code, out = self.pyright("--base-ref", "main")
+                self.assertEqual(code, 2, out)
+                self.assertIn(wanted, out)
+                self.assertIn("Fix: ", out)
+        self.write("pyrightconfig.json", '{"off": [], "executionEnvironments": []}')
+        self.assert_passes()
+
+    def test_a_name_newer_than_the_floor_of_its_folder_is_a_finding(self) -> None:
+        self.command("git", "switch", "-q", "main")
+        environments = [
+            {"root": "lib/newer"},
+            {"root": "lib", "pythonVersion": "3.10"},
+        ]
+        self.write(
+            "pyrightconfig.json",
+            json.dumps(
+                {
+                    "off": [],
+                    "pythonVersion": "3.12",
+                    "executionEnvironments": environments,
+                }
+            ),
+        )
+        self.commit()
+        self.command("git", "switch", "-q", "-C", "change")
+        newer_name = "one = 1  # reportSince 12\n"
+        for path in ("lib/newer/b.py", "scripts/c.py"):
+            self.write(path, newer_name)
+        self.assert_passes()
+        self.write("lib/planted.py", newer_name)
+        self.assert_rises("  lib/planted.py:1 reportSince: 12")
+        self.write("lib/planted.py", "one = 1\n")
+        self.assert_passes()
+
     def test_without_a_base_it_prints_the_total_and_passes(self) -> None:
         self.write("lib/new.py", "one = 1  # reportA first\n")
         code, out = self.pyright()
@@ -413,7 +465,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         for path in (
             "lib/ratchet.py",
             "scripts/lint-ratchet.py",
-            lint_ratchet.PYRIGHT_INSTALLER.relative_to(REPO_ROOT).as_posix(),
+            lint_ratchet.PYRIGHT_REQUIREMENTS.relative_to(REPO_ROOT).as_posix(),
             *paths,
         ):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)

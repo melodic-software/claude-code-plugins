@@ -91,7 +91,7 @@ function Get-ElevatedPassEnvironment {
     $folders = [System.Collections.Generic.List[string]]::new()
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $candidates = @([System.IO.Path]::Join($ProgramFilesPath, 'PowerShell\Modules'), [System.IO.Path]::Join($PSHomePath, 'Modules')) +
-        @("$($SystemVariable['PSModulePath'])".Split(';', [StringSplitOptions]::RemoveEmptyEntries))
+    @("$($SystemVariable['PSModulePath'])".Split(';', [StringSplitOptions]::RemoveEmptyEntries))
     foreach ($folder in $candidates) {
         if ($seen.Add($folder.TrimEnd('\'))) { $folders.Add($folder) }
     }

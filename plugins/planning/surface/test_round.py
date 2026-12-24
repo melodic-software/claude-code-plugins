@@ -34,7 +34,7 @@ SCHEMA_ID = "https://melodic-software.github.io/claude-code-plugins/planning/sur
 
 
 def run_cli(*args, env=None, timeout=60):
-    p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    p = subprocess.run(
         [sys.executable, str(ROUND), *args],
         capture_output=True,
         text=True,
@@ -2256,7 +2256,7 @@ class TestClaudeActivity(DirCase):
         ops = self.file(
             "ops.json", {"ops": [{"op": "wait", "id": "Q3", "waitsOn": waits}]}
         )
-        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        p = subprocess.run(
             [
                 sys.executable,
                 str(ROUND),
@@ -3519,7 +3519,7 @@ with getattr(r, sys.argv[4])(Path(sys.argv[2])):
 
 
 def hold_lock(case, lock, target, seconds):
-    p = subprocess.Popen(  # noqa: S603  # trusted test lock holder via sys.executable
+    p = subprocess.Popen(
         [
             sys.executable,
             "-c",
@@ -3564,7 +3564,7 @@ class TestLock(DirCase):
         self.assertEqual(self.raw(), before)
 
     def apply_later(self, path):
-        p = subprocess.Popen(  # noqa: S603  # trusted local script via sys.executable
+        p = subprocess.Popen(
             [
                 sys.executable,
                 str(ROUND),
@@ -3720,7 +3720,7 @@ class TestRestartsAnOldServer(unittest.TestCase):
             '{"name": "planning", "version": "0.0.0-old"}', encoding="utf-8"
         )
         self.addCleanup(run_round, self.dir, "stop")
-        self.old = subprocess.Popen(  # noqa: S603  # trusted test server via sys.executable
+        self.old = subprocess.Popen(
             [
                 sys.executable,
                 str(old / "interview_server.py"),
@@ -4230,7 +4230,7 @@ class TestDoctor(DirCase):
 @unittest.skipUnless(os.name == "posix", "stop signals a watcher on POSIX only")
 class TestEndWatcher(DirCase):
     def spawn(self, argv):
-        proc = subprocess.Popen(argv)  # noqa: S603  # trusted test helper argv
+        proc = subprocess.Popen(argv)
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
         time.sleep(0.3)
@@ -5101,7 +5101,7 @@ class TestReopen(DirCase):
         self.assertEqual(self.text(), before)
 
     def gate(self):
-        p = subprocess.run(  # noqa: S603  # trusted bash executable from shutil.which
+        p = subprocess.run(
             [
                 shutil.which("bash"),
                 str(HERE.parent / "scripts" / "check-open-questions.sh"),
@@ -5217,7 +5217,7 @@ class TestLedgerCheck(DirCase):
         if ops:
             (self.dir / "ops.json").write_text(json.dumps(ops), encoding="utf-8")
         bash = shutil.which("bash") or "bash"
-        return subprocess.run(  # noqa: S603  # trusted bash executable running local wake.sh
+        return subprocess.run(
             [bash, str(scripts / "wake.sh"), str(self.dir)],
             capture_output=True,
             text=True,
@@ -5617,7 +5617,7 @@ class TestCliHygiene(DirCase):
             )
             stub.chmod(0o755)
         env = {**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
-        p = subprocess.run(  # noqa: S603  # trusted bash executable running local round.sh
+        p = subprocess.run(
             [bash, str(HERE / "round.sh"), "--dir", str(self.dir), "status"],
             capture_output=True,
             text=True,
@@ -5685,7 +5685,7 @@ class TestExitCodes(DirCase):
         bash = shutil.which("bash")
         if not bash:
             self.skipTest("bash is not on PATH")
-        p = subprocess.run(  # noqa: S603  # trusted bash executable running local round.sh
+        p = subprocess.run(
             [bash, str(HERE / "round.sh"), "--help"],
             capture_output=True,
             text=True,
@@ -5723,7 +5723,7 @@ class TestExitCodes(DirCase):
         bash = shutil.which("bash")
         if not bash:
             self.skipTest("bash is not on PATH")
-        p = subprocess.run(  # noqa: S603  # trusted bash executable running local watch.sh
+        p = subprocess.run(
             [bash, str(HERE / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
@@ -6087,7 +6087,7 @@ ROUND_FULL = FIXTURES / "round-file" / "round-full.md"
 
 
 def run_bytes(*args):
-    p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    p = subprocess.run(
         [sys.executable, str(ROUND), *args], capture_output=True, timeout=60
     )
     return p.returncode, p.stdout, p.stderr.decode("utf-8", "replace")
@@ -6605,7 +6605,7 @@ class TestHeldBackHeader(unittest.TestCase):
 
 def git_repo(path):
     git = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603  # trusted git executable in test repo setup
+    subprocess.run(
         [git, "init", "-q", str(path)], check=True, capture_output=True, timeout=60
     )
     return path
@@ -6648,7 +6648,7 @@ class TestCitationLinks(unittest.TestCase):
         return path
 
     def show(self, path, *links, env=None):
-        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        p = subprocess.run(
             [sys.executable, str(ROUND), "show", "--level", "full", *links, str(path)],
             capture_output=True,
             timeout=60,
@@ -6724,7 +6724,7 @@ class TestCitationLinks(unittest.TestCase):
 
     def test_an_unknown_link_form_is_refused(self):
         path = self.write_round(self.tmp / "loose")
-        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        p = subprocess.run(
             [
                 sys.executable,
                 str(ROUND),
@@ -7165,7 +7165,7 @@ class TestInit(LedgerCase):
 
     def test_two_racing_inits_leave_one_owner(self):
         procs = [
-            subprocess.Popen(  # noqa: S603  # trusted local script via sys.executable
+            subprocess.Popen(
                 [
                     sys.executable,
                     str(ROUND),
@@ -7404,7 +7404,7 @@ class TestFmt(LedgerCase):
         )
 
     def check(self, path, *extra):
-        p = subprocess.run(  # noqa: S603  # trusted bash executable from shutil.which
+        p = subprocess.run(
             [
                 shutil.which("bash") or "bash",
                 str(self.CHECK),

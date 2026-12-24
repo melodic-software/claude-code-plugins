@@ -74,6 +74,8 @@ BeforeAll {
         }
     }
 
+    $script:DefaultDetectionKey = Get-FindingKey -Kind 'detection' -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}'
+
     function New-ExclusionChange {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
             Justification = 'Test fixture constructor: builds an object, changes no system state.')]
@@ -114,9 +116,10 @@ Describe 'Test-Defender -- healthy baseline' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- signature age' -Tag 'check' {
+    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+
     It 'WARNs when signature age is between 4 and 7 days' {
         Mock Get-MpComputerStatus { New-MockDefenderComputerStatus -AntivirusSignatureAge 5 }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'WARN'
@@ -124,7 +127,6 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
 
     It 'CRITs when signature age exceeds 7 days' {
         Mock Get-MpComputerStatus { New-MockDefenderComputerStatus -AntivirusSignatureAge 10 }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'CRIT'
@@ -137,7 +139,6 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
                 -AMRunningMode 'Passive Mode' `
                 -RealTimeProtectionEnabled $false
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'INFO'
@@ -150,7 +151,6 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
                 -AMRunningMode 'Passive Mode' `
                 -RealTimeProtectionEnabled $false
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'INFO'
@@ -158,11 +158,12 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- real-time protection' -Tag 'check' {
+    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+
     It 'CRITs when RTP is off in Normal mode' {
         Mock Get-MpComputerStatus {
             New-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'Normal'
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'CRIT'
@@ -172,7 +173,6 @@ Describe 'Test-Defender -- real-time protection' -Tag 'check' {
         Mock Get-MpComputerStatus {
             New-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'Passive Mode'
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'INFO'
@@ -183,7 +183,6 @@ Describe 'Test-Defender -- real-time protection' -Tag 'check' {
         Mock Get-MpComputerStatus {
             New-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'SxS Passive Mode'
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'INFO'
@@ -191,11 +190,12 @@ Describe 'Test-Defender -- real-time protection' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- tamper protection' -Tag 'check' {
+    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+
     It 'WARNs when tamper protection is off (Normal mode)' {
         Mock Get-MpComputerStatus {
             New-MockDefenderComputerStatus -IsTamperProtected $false
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'WARN'
@@ -208,7 +208,6 @@ Describe 'Test-Defender -- tamper protection' -Tag 'check' {
                 -IsTamperProtected $false `
                 -AMRunningMode 'Passive Mode'
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'WARN'
@@ -216,11 +215,12 @@ Describe 'Test-Defender -- tamper protection' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- AM service disabled' -Tag 'check' {
+    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+
     It 'CRITs when AMServiceEnabled is false (Defender not running at all)' {
         Mock Get-MpComputerStatus {
             New-MockDefenderComputerStatus -AMServiceEnabled $false
         }
-        Mock Get-DefenderEventHistory { New-EventHistory }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'CRIT'
@@ -241,7 +241,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
         $result.detail.recent_threat_count | Should -Be 1
         $item = @($result.detail.items)[0]
         $item.severity | Should -Be 'CRIT'
-        $item.key | Should -Be (Get-FindingKey -Kind 'detection' -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}')
+        $item.key | Should -Be $script:DefaultDetectionKey
         $item.threat_name | Should -Be 'Placeholder:Win32/Sample'
         $item.action_succeeded | Should -BeNullOrEmpty
     }
@@ -285,9 +285,8 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'keeps a muted detection listed without raising severity' {
         Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null) }
-        $key = Get-FindingKey -Kind 'detection' -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}'
 
-        $result = Invoke-DefenderWithMuteList -MutedKeys @($key)
+        $result = Invoke-DefenderWithMuteList -MutedKeys @($script:DefaultDetectionKey)
         $result.severity | Should -Be 'OK'
         $result.detail.items_count | Should -Be 1
         $result.detail.muted_count | Should -Be 1
@@ -296,9 +295,8 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'leaves a fully muted CRIT detection out of recent_threat_count and the summary' {
         Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null) }
-        $key = Get-FindingKey -Kind 'detection' -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}'
 
-        $result = Invoke-DefenderWithMuteList -MutedKeys @($key)
+        $result = Invoke-DefenderWithMuteList -MutedKeys @($script:DefaultDetectionKey)
         $result.severity | Should -Be 'OK'
         $result.detail.recent_threat_count | Should -Be 0
         $result.summary | Should -Not -Match 'detection'
@@ -366,9 +364,8 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
                 New-Detection -DaysAgo 1 -ActionSucceeded $null -DetectionId '{00000000-0000-0000-0000-000000000002}'
             )
         }
-        $oldKey = Get-FindingKey -Kind 'detection' -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}'
 
-        $result = Invoke-DefenderWithMuteList -MutedKeys @($oldKey)
+        $result = Invoke-DefenderWithMuteList -MutedKeys @($script:DefaultDetectionKey)
         @($result.detail.items.key | Sort-Object -Unique).Count | Should -Be 2
         $result.severity | Should -Be 'CRIT'
     }

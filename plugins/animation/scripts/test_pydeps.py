@@ -97,7 +97,7 @@ class OnDemandInstall(unittest.TestCase):
         }
 
     def pydeps(self, action, *args, env=None):
-        return subprocess.run(  # noqa: S603  # invokes pydeps.py under test with sys.executable
+        return subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -271,7 +271,7 @@ class Launcher(unittest.TestCase):
                 f.chmod(0o755)
             code = 'import sys, pydeps; pydeps.MIN_PYTHON = (99, 0); sys.exit(pydeps.main(["run", "--", "x.py"]))'
             env = {**os.environ, "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-            r = subprocess.run(  # noqa: S603  # invokes sys.executable in test handover probe
+            r = subprocess.run(
                 [sys.executable, "-c", code],
                 cwd=HERE,
                 env=env,
@@ -291,7 +291,7 @@ class Launcher(unittest.TestCase):
             "import sys, pydeps; pydeps.MIN_PYTHON = (99, 0); pydeps.interpreter = lambda: None; "
             'sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(  # noqa: S603  # invokes sys.executable in test floor check
+        r = subprocess.run(
             [sys.executable, "-c", code],
             cwd=HERE,
             capture_output=True,

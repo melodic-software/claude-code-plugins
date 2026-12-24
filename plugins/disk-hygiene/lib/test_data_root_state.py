@@ -100,7 +100,7 @@ class CrossLanguageParityTests(unittest.TestCase):
         bash_bin = shutil.which("bash")
         self.assertIsNotNone(bash_bin, "bash required for cross-language parity test")
         bash_script = 'for session in "$@"; do printf "%s\\n" "${session//[^a-zA-Z0-9_-]/_}"; done'
-        bash_run = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+        bash_run = subprocess.run(
             [bash_bin, "-c", bash_script, "_", *cases],
             capture_output=True,
             text=True,
@@ -123,7 +123,7 @@ class CrossLanguageParityTests(unittest.TestCase):
             "});\n"
             "process.stdout.write(JSON.stringify(out));\n"
         )
-        node_run = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+        node_run = subprocess.run(
             [
                 node_bin,
                 "--input-type=module",

@@ -337,6 +337,10 @@ assert_has "$res" "proceed=false" "unblock still skips attempt-2 run when attemp
 res="$(run_resolve resolve-unblock.sh env "${WR_REVIEW[@]}" WR_EVENT=pull_request WR_CONCLUSION=startup_failure)"
 assert_has "$res" "proceed=false" "unblock skips startup_failure on on-pull-request-review.yml"
 
+JOBS_NOOP_REUSABLE_TRIGGER="$(jq '(.jobs[].name | select(. == "Resolve Review Trigger")) |= "\(.) / \(.)"' "$FIX_DIR/jobs-50309806716-noop.json" | write_json jobs-noop-reusable-trigger.json)"
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_NOOP_REUSABLE_TRIGGER" "${WR_REVIEW[@]}" WR_EVENT=pull_request WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "unblock skips a no-op review run whose Resolve Review Trigger job runs in a reusable workflow"
+
 res="$(run_resolve resolve-unblock.sh env "${WR_CHECKS_FAILED[@]}" WR_CONCLUSION=stale)"
 assert_has "$res" "proceed=false" "unblock skips stale conclusion on pr-require-checks.yml"
 
@@ -360,5 +364,27 @@ res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_P
   MOCK_JOBS_NOOP_RUN_ID="$NOOP_TWIN_ID" MOCK_JOBS_NOOP_FILE="$JOBS_NOOP_SKIPPED" MOCK_JOBS_FILE="$JOBS_FAIL" MOCK_CHECKS_FILE="$CHECKS_FAIL" MOCK_RUNS_FILE="$RUNS_NOOP_OVER_FAIL" \
   "${WR_CHECKS_FAILED[@]}")"
 assert_has "$res" "proceed=true" "unblock ignores newer no-op review twin so it cannot mask an older failed review run"
+
+PR_ARMED="$(jq '.auto_merge = {"enabled_by":{"login":"kyle-sexton"},"merge_method":"squash"} | .labels = []' "$PR_VALID" | write_json pr-armed.json)"
+UNREADABLE="$TMP_ROOT/unreadable.json"
+MALFORMED="$(printf 'not json\n' | write_json malformed.json)"
+for bad_file in "$UNREADABLE" "$MALFORMED"; do
+  for bad_read in MOCK_JOBS_FILE MOCK_CHECKS_FILE; do
+    bad="$bad_read=${bad_file##*/}"
+    res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_ARMED" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" "$bad_read=$bad_file" "${WR_REVIEW[@]}")"
+    assert_has "$res" "pipeline-outcome=fail" "merge fails the verdict of an armed PR on $bad"
+    assert_has "$res" "verify-hold=true" "merge disarms an armed PR on $bad"
+    res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_ARMED" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" "${PASS_MOCKS[@]}" "$bad_read=$bad_file" EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+    assert_has "$res" "pipeline-outcome=fail" "merge workflow_dispatch fails the verdict of an armed PR on $bad"
+    assert_has "$res" "verify-hold=true" "merge workflow_dispatch disarms an armed PR on $bad"
+    res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" "$bad_read=$bad_file" "${WR_REVIEW[@]}" WR_EVENT=pull_request)"
+    assert_has "$res" "proceed=true" "unblock proceeds on $bad"
+  done
+  res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" MOCK_ARTIFACTS_FILE="$bad_file" "${WR_REVIEW[@]}")"
+  assert_has "$res" "pipeline-outcome=hold" "merge holds on MOCK_ARTIFACTS_FILE=${bad_file##*/}"
+  assert_has "$res" "verify-hold=true" "merge sets verify-hold=true on MOCK_ARTIFACTS_FILE=${bad_file##*/}"
+  res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" "${PASS_MOCKS[@]}" MOCK_CHECKS_FILE="$bad_file" "${WR_CHECKS_FAILED[@]}")"
+  assert_has "$res" "proceed=true" "unblock proceeds from failed checks on MOCK_CHECKS_FILE=${bad_file##*/}"
+done
 
 test_harness::report

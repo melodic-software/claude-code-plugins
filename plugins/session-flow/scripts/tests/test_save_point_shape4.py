@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -46,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import handoff_chain as hc
 
 
-def fails(result) -> list[str]:
+def fails(result: subprocess.CompletedProcess[bytes]) -> list[str]:
     return [line for line in out(result).splitlines() if line.startswith("FAIL: ")]
 
 

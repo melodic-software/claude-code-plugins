@@ -69,7 +69,7 @@ function Test-PathUnder {
     $p = $Path.TrimEnd('\', '/')
     $q = $Parent.TrimEnd('\', '/')
     return $p.Equals($q, [System.StringComparison]::OrdinalIgnoreCase) -or
-        $p.StartsWith($q + '\', [System.StringComparison]::OrdinalIgnoreCase)
+    $p.StartsWith($q + '\', [System.StringComparison]::OrdinalIgnoreCase)
 }
 
 function Get-CloudSyncPrefix {
@@ -114,7 +114,7 @@ function Test-CloudSyncRoot {
         if (Test-PathUnder -Path $Path -Parent $p) { return $true }
     }
     return (($Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) -and
-        (($Attributes -band $script:CloudAttributeMask) -ne 0)
+    (($Attributes -band $script:CloudAttributeMask) -ne 0)
 }
 
 function Get-AllocatedSize {
@@ -335,21 +335,21 @@ function Measure-FolderSize {
         $context.DeadlineMs = $elapsed + [math]::Max(0, ($Budget.LimitMs - $elapsed)) / ($pending.Count - $i + 1)
         $context.CurrentRoot = $p.Record
         $sized = @(foreach ($child in $p.Children) {
-            $walk = Invoke-FolderWalk -Directory $child -Context $context
-            $p.Record.logical_bytes += $walk.Bytes
-            $p.Record.file_count += $walk.FileCount
-            if (-not $walk.Complete) { $p.Record.complete = $false }
-            [pscustomobject]@{
-                input           = $p.Record.input
-                root            = $p.Record.path
-                path            = $child.FullName
-                logical_bytes   = $walk.Bytes
-                allocated_bytes = $null
-                file_count      = $walk.FileCount
-                complete        = $walk.Complete
-                skip_reason     = $null
-            }
-        })
+                $walk = Invoke-FolderWalk -Directory $child -Context $context
+                $p.Record.logical_bytes += $walk.Bytes
+                $p.Record.file_count += $walk.FileCount
+                if (-not $walk.Complete) { $p.Record.complete = $false }
+                [pscustomobject]@{
+                    input           = $p.Record.input
+                    root            = $p.Record.path
+                    path            = $child.FullName
+                    logical_bytes   = $walk.Bytes
+                    allocated_bytes = $null
+                    file_count      = $walk.FileCount
+                    complete        = $walk.Complete
+                    skip_reason     = $null
+                }
+            })
         $ranked = @($sized | Sort-Object -Property @{ Expression = 'logical_bytes'; Descending = $true }, path)
         foreach ($f in @($ranked | Select-Object -First $Top)) { $folders.Add($f) }
 
