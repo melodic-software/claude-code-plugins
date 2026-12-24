@@ -1,3 +1,4 @@
+// test-scope: scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";

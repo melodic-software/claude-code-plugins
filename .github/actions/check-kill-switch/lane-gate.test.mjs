@@ -1,4 +1,4 @@
-// test-scope: .github/automation-lanes.json scripts/ci-deps/package.json .github/workflows/*.yml
+// test-scope: .github/automation-lanes.json scripts/ci-deps/package.json .github/workflows/*.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

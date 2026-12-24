@@ -1,4 +1,4 @@
-// test-scope: .github/*.bash .github/*.sh .github/workflows/*.yml .github/actions/*/action.yml
+// test-scope: .github/*.bash .github/*.sh .github/workflows/*.yml .github/actions/*/action.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";

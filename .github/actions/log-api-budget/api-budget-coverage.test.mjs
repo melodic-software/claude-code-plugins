@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh scripts/ci-deps/package.json
+// test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh scripts/ci-deps/package.json scripts/plugin-bundles/package.json
 // test-scope: .github/workflows/*.yml .github/actions/*.yml .github/actions/*.sh .github/actions/*.mjs .github/actions/*.py
 // test-scope: .github/capabilities/*.ts
 // test-scope: scripts/*.sh scripts/*.mjs scripts/*.py scripts/*.ts
