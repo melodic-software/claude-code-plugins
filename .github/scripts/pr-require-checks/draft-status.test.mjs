@@ -14,7 +14,10 @@ const steps = workflow.jobs["ci-status"].steps;
 const stepNamed = (name) => steps.find((step) => step.name === name);
 
 test("CI Status refuses a draft pull request", () => {
-  assert.equal(stepNamed("Aggregate lane results").with.draft, "refuse");
+  const inputs = stepNamed("Aggregate lane results").with;
+  assert.equal(inputs.draft, "refuse");
+  assert.equal(inputs["fail-on-draft"], undefined);
+  assert.doesNotMatch(inputs["options-json"], /"(?:fail-on-)?draft"/u);
 });
 
 test("marking a draft ready starts a new run", () => {
