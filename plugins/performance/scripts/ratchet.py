@@ -56,9 +56,9 @@ File shape:
 
 Exit: 0 every counter at or below its ceiling; 1 a counter or file above it, or
 a malformed or expired break-glass exception, or a loosened ceilings file without
-a new reason, or a goal that puts a rule at warn with no end date; 2 the ratchet
-could not run (a malformed file, a missing field, a failed command, a base ref
-that git cannot resolve), or add refused the counter.
+a new reason, or a goal that puts a rule at warn with no end date (a past date
+passes); 2 the ratchet could not run (a malformed file, a missing field, a failed
+command, a base ref that git cannot resolve), or add refused the counter.
 """
 
 from __future__ import annotations
@@ -116,27 +116,22 @@ COUNTED = (
     r"(?:findings?|diagnostics?|issues?|problems?|alerts?|events?|spans?|traces?|calls?"
     r"|annotations?|messages?|records?|entries|logs?|lines?|statements?)"
 )
-NOT_A_RULE = (
-    r"(?<![\w./-])(?:hooks?|checks?|scripts?|commands?|process(?:es)?|spawns?|sessions?"
-    r"|(?:one|per|each|every|an?)\s+(?!(?:rule|violation)\b)\w+)"
-)
 WARN_IN_ANOTHER_SENSE = re.compile(
     rf"""
     \b(?:{COUNTED}|(?:no|fewer|of)\ (?:(?:new|more)\ )?rules?)
         (?:[\s=:]+(?:at|of|with|to|on|in|as|set|left|reported|the|level|severity))*
         [\s=:]+{WARN}
-        (?!.*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
-    | {WARN}(?:[\s-](?:only|level|severity))?\s+(?:rules|{COUNTED})\b
+        (?![^.]*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
+    | {WARN}(?:[\s-](?:only|level|severity)|!["'`]?)?\s+(?:rules|{COUNTED})\b
     | (?:\b(?:not|never|no\ longer)|n't)\s+(?:(?:be|stay|set|kept|left|moved)\s+)?
         (?:(?:at|on|to)\s+)?{WARN}
     | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
-    | \bmode\s*[=:]?\s*{WARN}
-    | {WARN}\s+(?:path|branch)\b
-    | {NOT_A_RULE}\s+(?:(?:that|which)\s+)?(?:(?:still|only|currently)\s+)?
-        (?:(?:is|are|runs?|stays?|remains?)\s+)?(?:still\s+)?
-        in\s+(?:the\s+)?{WARN}\s+mode\b
-    | (?<!["'`])(?<!\b(?:in|at|on|to)\ )(?<!\bin\ the\ )(?<![:=]\ ){WARN}\s+mode\b
-    | \b(?:hooks?|checks?|scripts?|that|which|enough\ to
+    | (?<![\w-])(?:hooks?|guards?|scripts?|sessions?|edits?)\s+
+        (?:(?:that|which|is|are|runs?|in|with)\s+)*
+        (?:mode\s*[=:]\s*{WARN}|{WARN}\s+mode\b)
+    | \bfor\s+{WARN}\s+mode\b
+    | {WARN}\s+(?:path|branch|case|verdict|decision|outcome|result|output)\b
+    | \b(?:hooks?|checks?|scripts?|that|which|(?:enough|decides?|chooses?)\ to
         |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
     | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
     | {WARN}\s+(?:and|or)\s+(?:info|error|debug|above|higher)\b
@@ -151,8 +146,7 @@ RULE_AT_WARN = re.compile(
         |(?:set|moved?|changed|switched|turned|lowered|downgraded|back|down)\ to)
         \s+(?:the\s+|an?\s+)?{WARN}
     | \b(?:severity|level)[\s=:]+(?:of\s+)?{WARN}
-    | {WARN}[\s-](?:severity|level|only)\b
-    | \b(?:in|at|on|to)\s+(?:the\s+)?{WARN}\s+mode\b
+    | {WARN}[\s-](?:severity|level|only|mode)\b
     """,
     re.IGNORECASE | re.VERBOSE,
 )
