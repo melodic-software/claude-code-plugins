@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || exit 2
 # shellcheck source=../../scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh" || exit 2
 
-real_python="$(command -v python3)" || exit 2
+real_python="$(python3 -I -c 'import sys; sys.stdout.write(sys.executable)')" || exit 2
 dirname_bin="$(command -v dirname)" || exit 2
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT

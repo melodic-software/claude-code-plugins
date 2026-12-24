@@ -6,7 +6,7 @@ SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 # shellcheck source=test-harness.sh
 . "$SCRIPTS_DIR/lib/test-harness.sh" || exit 2
 
-real_python="$(command -v python3)" || exit 2
+real_python="$(python3 -I -c 'import sys; sys.stdout.write(sys.executable)')" || exit 2
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
