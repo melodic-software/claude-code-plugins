@@ -35,12 +35,7 @@ jobs:
   analyze-telemetry:
     name: Analyze Telemetry
     needs: [verify-trigger]
-    if: >-
-      ${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'schedule'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
+    if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
     cache-mode: none
     permissions:
       actions: read
@@ -49,6 +44,7 @@ jobs:
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@main
     with:
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       lookback-days: ${{ inputs['lookback-days'] || '14' }}
       config-path: automation.json
       broker-url: ${{ vars.LANES_BROKER_URL }}
