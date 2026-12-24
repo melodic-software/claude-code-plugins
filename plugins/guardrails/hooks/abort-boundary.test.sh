@@ -415,6 +415,29 @@ deny_team_repo "$TEAM_OTHER" 'deny_on_crash: [block-no-verify]'
 deny_team_repo "$TEAM_BAD" 'deny_on_crash: [block-dangerous-git'
 deny_team_repo "$TEAM_WT" 'fix_request_post: allow'
 printf 'deny_on_crash: [block-dangerous-git]\n' >"$TEAM_WT/docs/conventions/guardrails.yaml"
+TEAM_CFG_DENY="$TEST_TMPDIR/team-cfg-deny"
+if ! {
+  git init -q "$TEAM_CFG_DENY" && mkdir -p "$TEAM_CFG_DENY/config" &&
+    printf 'deny_on_crash:\n  - block-dangerous-git\n' >"$TEAM_CFG_DENY/config/guardrails.yaml" &&
+    git -C "$TEAM_CFG_DENY" add config/guardrails.yaml &&
+    git -C "$TEAM_CFG_DENY" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m team &&
+    git -C "$TEAM_CFG_DENY" update-ref refs/remotes/origin/main HEAD &&
+    git -C "$TEAM_CFG_DENY" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+}; then
+  bad "fixture: could not build $TEAM_CFG_DENY"
+fi
+TEAM_PARTIAL_CFG="$TEST_TMPDIR/team-partial-cfg"
+if ! {
+  git init -q "$TEAM_PARTIAL_CFG" && mkdir -p "$TEAM_PARTIAL_CFG/config" "$TEAM_PARTIAL_CFG/docs/conventions" &&
+    printf 'fix_request_post: allow\n' >"$TEAM_PARTIAL_CFG/config/guardrails.yaml" &&
+    printf 'deny_on_crash:\n  - block-dangerous-git\n' >"$TEAM_PARTIAL_CFG/docs/conventions/guardrails.yaml" &&
+    git -C "$TEAM_PARTIAL_CFG" add config/guardrails.yaml docs/conventions/guardrails.yaml &&
+    git -C "$TEAM_PARTIAL_CFG" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m team &&
+    git -C "$TEAM_PARTIAL_CFG" update-ref refs/remotes/origin/main HEAD &&
+    git -C "$TEAM_PARTIAL_CFG" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+}; then
+  bad "fixture: could not build $TEAM_PARTIAL_CFG"
+fi
 
 deny_run() {
   local payload="$1"
@@ -452,6 +475,14 @@ for via in direct dispatched; do
   deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_DENY"
   assert_exit "$via: team file names the guard: the abort denies" 2 "$RC"
   assert_contains "$via: team file names the guard: the notice names the file" "$ERR" \
+    "denied because deny_on_crash in docs/conventions/guardrails.yaml names this guard"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_CFG_DENY"
+  assert_exit "$via: config/guardrails.yaml names the guard: the abort denies" 2 "$RC"
+  assert_contains "$via: config/guardrails.yaml names the guard: the notice names config/guardrails.yaml" "$ERR" \
+    "denied because deny_on_crash in config/guardrails.yaml names this guard"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_PARTIAL_CFG"
+  assert_exit "$via: partial config/guardrails.yaml still honors docs/conventions deny_on_crash" 2 "$RC"
+  assert_contains "$via: partial config/guardrails.yaml cites docs/conventions/guardrails.yaml" "$ERR" \
     "denied because deny_on_crash in docs/conventions/guardrails.yaml names this guard"
   deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_OTHER"
   assert_exit "$via: team file names another guard: the abort allows" 0 "$RC"

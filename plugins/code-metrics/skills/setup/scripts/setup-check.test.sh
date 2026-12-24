@@ -63,6 +63,21 @@ out="$(check "$repo" "$home")"
 assert_row "committed team file passes" "$out" "PASS  layer team tracked +committed"
 assert_no_row "no lanes key, no lanes row" "$out" "key lanes"
 
+cfg_repo="$WORK/cfg_repo"
+mkdir -p "$cfg_repo/config"
+git init -q -b main "$cfg_repo"
+printf 'size:\n  file_lines: 420\nlanguages:\n  rust:\n    enabled: true\n' >"$cfg_repo/config/code-metrics.yaml"
+git -C "$cfg_repo" add config/code-metrics.yaml
+git -C "$cfg_repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m cfg
+printf 'size:\n  file_lines: 333\n' >"$cfg_repo/config/code-metrics.local.yaml"
+out="$(check "$cfg_repo" "$home")"
+assert_row "config/code-metrics.yaml is read as the team layer" "$out" "PASS  layer team +.*/config/code-metrics\.yaml parses"
+assert_row "config/code-metrics.local.yaml resolves through resolve-config.py" "$out" "reference file_lines +333 \(layer: local\)"
+assert_contains "unignored config/code-metrics.local.yaml suggests config/**/*.local.*" "$out" "config/**/*.local.*"
+rm -f "$cfg_repo/config/code-metrics.local.yaml"
+out="$(check "$cfg_repo" "$home")"
+assert_row "config/code-metrics.yaml value appears in resolved output" "$out" "reference file_lines +420 \(layer: team\)"
+
 lanes_repo="$WORK/lanes_repo"
 mkdir -p "$lanes_repo/docs/conventions"
 printf 'lanes:\n  go:\n    enabled: false\n' >"$lanes_repo/docs/conventions/code-metrics.yaml"

@@ -24,6 +24,7 @@ const { parse } = await import(pluginUrl("lib/yaml-subset.mjs").href);
 const SKILL = pluginPath("skills/council");
 const SCHEMA = pluginPath("schemas/review.schema.json");
 const FILE = "docs/conventions/review.yaml";
+const FILES = ["config/review.yaml", FILE];
 const KEYS = { lanes: "council_lanes", max_rounds: "council_max_rounds", scores: "council_scores", members: "council_members", panel: "council_panel", rules: "council_rules" };
 const STRUCTURED = new Set(["council_members", "council_panel", "council_rules"]);
 export const DEFAULTS = {
@@ -68,33 +69,42 @@ function repositoryLayer(root, ref) {
   if (real === home || home.startsWith(real.endsWith(sep) ? real : real + sep)) return none(`none (${real} is $HOME or an ancestor of it)`);
   let text;
   let readAt;
-  if (ref !== undefined) {
+  let rel = FILE;
+  if (ref === undefined) {
+    rel = FILES.find((cand) => existsSync(join(real, cand))) ?? FILE;
+    const path = join(real, rel);
+    if (!existsSync(path)) return none(`working tree, no ${FILE}`);
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink() || realpathSync(path) !== path || !stat.isFile()) {
+      return none("working tree", `${rel}: not a regular file inside the repository; repository layer dropped`);
+    }
+    text = readFileSync(path, "utf8");
+    readAt = "working tree";
+  } else {
     if (!/^[A-Za-z0-9._/-]+$/.test(ref) || ref.startsWith("-") || ref.includes("..")) {
       return none(`none (ref ${JSON.stringify(ref)} is outside the allowed characters)`);
     }
     const sha = spawnSync("git", ["-C", real, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { encoding: "utf8" });
     if (sha.status !== 0) return none(`none (${ref} does not exist)`);
     readAt = `${ref} (${sha.stdout.trim()})`;
-    const entry = spawnSync("git", ["-C", real, "ls-tree", ref, "--", FILE], { encoding: "utf8" }).stdout.trim();
-    if (entry === "") return none(`${readAt}, no ${FILE}`);
-    if (!/^100(644|755) blob /.test(entry)) return none(readAt, `${FILE}: the committed entry is not a regular file; repository layer dropped`);
-    const shown = spawnSync("git", ["-C", real, "show", `${ref}:${FILE}`], { encoding: "utf8" });
-    if (shown.status !== 0) return none(`${readAt}, no ${FILE}`);
-    text = shown.stdout;
-  } else {
-    const path = join(real, FILE);
-    if (!existsSync(path)) return none(`working tree, no ${FILE}`);
-    const stat = lstatSync(path);
-    if (stat.isSymbolicLink() || realpathSync(path) !== path || !stat.isFile()) {
-      return none("working tree", `${FILE}: not a regular file inside the repository; repository layer dropped`);
+    let entry = "";
+    for (const cand of FILES) {
+      entry = spawnSync("git", ["-C", real, "ls-tree", ref, "--", cand], { encoding: "utf8" }).stdout.trim();
+      if (entry !== "") {
+        rel = cand;
+        break;
+      }
     }
-    text = readFileSync(path, "utf8");
-    readAt = "working tree";
+    if (entry === "") return none(`${readAt}, no ${FILE}`);
+    if (!/^100(644|755) blob /.test(entry)) return none(readAt, `${rel}: the committed entry is not a regular file; repository layer dropped`);
+    const shown = spawnSync("git", ["-C", real, "show", `${ref}:${rel}`], { encoding: "utf8" });
+    if (shown.status !== 0) return none(`${readAt}, no ${rel}`);
+    text = shown.stdout;
   }
   try {
-    return { doc: parse(text) ?? {}, read_at: readAt, problems: [] };
+    return { doc: parse(text) ?? {}, path: rel, read_at: readAt, problems: [] };
   } catch (e) {
-    return none(readAt, `${FILE}: ${e.message}; repository layer dropped`);
+    return none(readAt, `${rel}: ${e.message}; repository layer dropped`);
   }
 }
 
@@ -135,7 +145,7 @@ export function resolveConfig({ root, ref, userFile }) {
   const user = userLayer(userFile);
   const problems = [...repo.problems, ...user.problems];
   const layers = [
-    { name: FILE, doc: repo.doc ?? {} },
+    { name: repo.path ?? FILE, doc: repo.doc ?? {} },
     { name: "userConfig", doc: user.doc },
   ];
   const candidates = {};
@@ -231,7 +241,10 @@ export function selectPanel({ config, changed, tier, tierReason, risk, riskReaso
     const sets = new Set(a.sets);
     row.route = a.kind === "agent" ? "agent" : m.brief === undefined ? "review" : "adversarial-review";
     let model = m.model;
-    if (model !== undefined) {
+    if (model === undefined) {
+      row.model = a.model_default === "provider" ? "provider setting" : a.model_default;
+      row.model_from = a.model_default === "provider" ? "provider" : "adapter default";
+    } else {
       if (!sets.has("model")) return skip(`a model cannot be set on ${m.provider}`);
       const flag = /^([a-z][a-z0-9-]*)\/flagship$/.exec(model);
       if (flag) {
@@ -245,9 +258,6 @@ export function selectPanel({ config, changed, tier, tierReason, risk, riskReaso
       }
       row.model = model;
       row.model_from = "member";
-    } else {
-      row.model = a.model_default === "provider" ? "provider setting" : a.model_default;
-      row.model_from = a.model_default === "provider" ? "provider" : "adapter default";
     }
     const resolvedModel = model ?? a.model_default;
     row.frontier = (a.frontier ?? []).includes(resolvedModel);
@@ -257,19 +267,19 @@ export function selectPanel({ config, changed, tier, tierReason, risk, riskReaso
       if (Array.isArray(a.briefs) && !a.briefs.includes(m.brief)) return skip(`${m.provider} cannot carry the ${m.brief} brief`);
     }
     const effortSettable = !a.effort_min_version || Boolean(claudeVersion && versionAtLeast(claudeVersion, a.effort_min_version));
-    if (m.effort !== undefined) {
-      if (!sets.has("effort")) return skip(`effort cannot be set on ${m.provider}`);
-      if (!effortSettable) {
-        return skip(`effort cannot be set on this Claude Code version (needs ${a.effort_min_version})`);
-      }
-      row.effort = m.effort;
-    } else {
+    if (m.effort === undefined) {
       const byModel = a.effort_default_by_model;
       const defaultEffort =
         byModel && typeof byModel === "object" && !Array.isArray(byModel) && Object.hasOwn(byModel, resolvedModel) && typeof byModel[resolvedModel] === "string"
           ? byModel[resolvedModel]
           : a.effort_default;
       row.effort = defaultEffort === "provider" || !effortSettable ? "provider setting" : defaultEffort;
+    } else {
+      if (!sets.has("effort")) return skip(`effort cannot be set on ${m.provider}`);
+      if (!effortSettable) {
+        return skip(`effort cannot be set on this Claude Code version (needs ${a.effort_min_version})`);
+      }
+      row.effort = m.effort;
     }
     if (a.sees === "committed" && dirty) return skip("reviews committed changes only; the tree has uncommitted changes");
     if (round > 1 && !sets.has("limit-to-fix")) return skip("cannot be limited to the fix's changes");
