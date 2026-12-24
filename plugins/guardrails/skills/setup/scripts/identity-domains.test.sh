@@ -207,6 +207,12 @@ jq '.machine.facts = []' "$TWO" >"$TEST_TMPDIR/no-os.json"
 run "$TEST_TMPDIR/no-os.json"
 assert_exit "a profile with no os fact: refused" 1 "$RC"
 
+cp "$SCRIPT" "$TEST_TMPDIR/identity-domains.sh"
+RC=0
+ERR=$(bash "$TEST_TMPDIR/identity-domains.sh" --profile "$TWO" 2>&1) || RC=$?
+assert_exit "without its program: refused" 2 "$RC"
+assert_contains "without its program: names the missing file" "$ERR" "cannot read $TEST_TMPDIR/identity-domains.jq"
+
 if [[ -z "$REPO_ROOT" ]]; then
   echo "ok: checkout comparison skipped (not run from a git checkout)"
 else

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/scripts/lib/fence.sh
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE

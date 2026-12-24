@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/scripts/lib/fence.sh
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -110,6 +110,16 @@ if grep -qF 'outcome_sh" --approval-only' "$SUT"; then
   pass "the approval criterion delegates to check-plan-outcome.sh --approval-only"
 else
   fail "the approval criterion delegates to check-plan-outcome.sh --approval-only"
+fi
+
+mkdir -p "$TMP/partial"
+ln -s "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
+partial_out="$(bash "$TMP/partial/check-plan-ready.sh" --help 2>&1)"
+partial_exit=$?
+if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/blast-radius.awk; reinstall the planning plugin" ]]; then
+  pass "a copy without its awk program refuses to run and names it"
+else
+  fail "a copy without its awk program refuses to run and names it (exit $partial_exit, output: $partial_out)"
 fi
 
 printf '\n'

@@ -656,6 +656,19 @@ malformed "a shared exception from its own to" "{$ONE, \"shared_exceptions\": [{
 malformed "a shared exception string on two lines" "{$ONE, \"shared_exceptions\": [\"a\\nb\"]}" \
   "shared_exceptions[0] is not a non-empty one-line string"
 
+mkdir "$TEST_TMPDIR/partial"
+ln -s "$HOOK_DIR"/*.sh "$TEST_TMPDIR/partial/"
+GUARD_UNDER_TEST="$TEST_TMPDIR/partial/block-cross-domain.sh"
+write_map "$TEST_TMPDIR/partial-data" '{"domains": {}}'
+call "$TEST_TMPDIR/partial-data" "$A_ROOT/repo" "ls $B_ROOT"
+assert_exit "missing map program: exit 0" 0 "$GUARD_RC"
+assert_absent "missing map program: no deny" "$GUARD_OUT" permissionDecision
+assert_eq "missing map program: the notice names the program and does not blame the map" \
+  "guardrails block-cross-domain: cannot read its program $TEST_TMPDIR/partial/cross-domain-map.jq, so this guard checks nothing. Reinstall the guardrails plugin." \
+  "$(system_message)"
+DATA="$TEST_TMPDIR/partial-data" tel "missing map program" "$A_ROOT/repo" "ls $B_ROOT" program-unreadable neutral ok
+GUARD_UNDER_TEST="$HOOK"
+
 write_map "$TEST_TMPDIR/bad-dispatched" '{'
 guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- \
   "CLAUDE_PLUGIN_DATA=$TEST_TMPDIR/bad-dispatched" "HOME=$HOME_DIR"
