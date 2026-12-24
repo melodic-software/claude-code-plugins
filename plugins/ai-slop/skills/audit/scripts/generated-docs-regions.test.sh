@@ -19,7 +19,6 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 DOCS=(
   docs/catalog.md
   docs/skill-cheat-sheet.md
-  docs/native-surfaces.md
 )
 
 # shellcheck source=lib/test-helpers.sh

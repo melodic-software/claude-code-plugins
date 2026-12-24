@@ -355,8 +355,6 @@ plugins/harness-ops/lib/spawn_noise.test.sh 1
 plugins/harness-ops/lib/test_spawn_noise.py 1
 plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.sh 1
 plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py 1
-plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.test.sh 1
-plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py 1
 plugins/harness-ops/skills/audit-performance/scripts/audit_performance.test.sh 1
 plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py 1
 plugins/harness-ops/skills/audit-plugin-landscape/scripts/test_landscape_ages.py 1

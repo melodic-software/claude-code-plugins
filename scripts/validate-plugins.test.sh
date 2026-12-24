@@ -68,7 +68,6 @@ fi
 probe="$TMP_ROOT/probe"
 mkdir -p "$probe/scripts/lib" "$TMP_ROOT/checked/plugins/"{one,two}
 cp "$SCRIPT" "$probe/scripts/"
-: >"$probe/scripts/lib/python-probe.sh"
 : >"$probe/scripts/check-publisher-token-alignment.sh"
 write_stub node <<<'#!/usr/bin/env bash'
 write_stub claude <<'STUB'
@@ -87,11 +86,7 @@ else
   fail "one job must validate all three in sequence, got rc=$rc: $out"
 fi
 
-mkdir -p "$probe/plugins/"{one,two} "$probe/plugins/harness-ops/skills/audit-native-overlap/scripts"
-echo 'MIN_PYTHON = (3, 8)' >"$probe/plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py"
-cat >"$probe/scripts/lib/python-probe.sh" <<'STUB'
-python_probe::find_to() { printf -v "$1" "%s" true; }
-STUB
+mkdir -p "$probe/plugins/"{one,two}
 cat >"$probe/scripts/test-plugin-mods.sh" <<'STUB'
 echo "mods: $MOD_TEST_JOBS" >>"$LOG"
 echo "module failure"

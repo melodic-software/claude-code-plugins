@@ -18,7 +18,6 @@ plugins/harness-config/skills/audit-permission-grants/scripts/permission-rule-ch
 plugins/harness-config/skills/audit/scripts/check-effort-pins.test.sh	builds a scratch tree with plugin skill and lane-config files to exercise check-effort-pins.sh's pin kinds
 plugins/harness-config/skills/unhobble/evals/evals.json	eval prompt names a hypothetical plugins/formatter/skills/format/SKILL.md to exercise unhobble's strip plan
 plugins/harness-ops/evals/av-young-store-withholds/	graded samples touch hypothetical plugin skill paths to exercise the young-store withhold grader
-plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py	builds scratch marketplace plugin skills to exercise overlap.py
 plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh	builds a scratch plugins/alpha/skills/one tree to exercise the skill-visibility audit
 plugins/harness-ops/skills/changelog/evals/fixtures/owner-surfaces.md	fixture owner-surface table names a hypothetical plugin skill to exercise the changelog skill's owner routing
 plugins/harness-ops/skills/changelog/scripts/discover-surfaces.test.sh	builds a scratch marketplace with plugin skills to exercise discover-surfaces.sh
