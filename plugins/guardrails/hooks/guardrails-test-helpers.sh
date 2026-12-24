@@ -254,6 +254,37 @@ expect() {
   assert_exit "$label" "$expected" "$GUARD_RC" "$GUARD_ERR"
 }
 
+expect_command() {
+  local label="$1" command="$2" expected="$3"
+  shift 3
+  expect "$label" "$expected" --command "$command" -- "$@"
+}
+expect_pwsh() {
+  local label="$1" command="$2" expected="$3"
+  shift 3
+  expect "$label" "$expected" --tool PowerShell --command "$command" -- "$@"
+}
+
+expect_refusal() {
+  local label="$1" reason="$2"
+  shift 2
+  expect "$label fails closed" 2 "$@"
+  assert_eq "$label: the refusal says why" "$reason" "$GUARD_ERR"
+  assert_eq "$label: nothing on stdout" "" "$GUARD_OUT"
+}
+assert_unreadable_fields_refused() {
+  local payload="$1"
+  shift
+  expect_refusal "a payload whose fields jq cannot read" "BLOCKED: the hook payload could not be parsed." \
+    --payload "$payload" "$@"
+}
+assert_payload_refusals() {
+  assert_unreadable_fields_refused "$@"
+  shift
+  expect_refusal "a NUL byte in a harmless command" \
+    "BLOCKED: the payload carries a NUL byte. Reissue the call without it." --payload "$(nul_payload ls ' -la')" "$@"
+}
+
 expect_both() {
   local label="$1" expected="$2"
   shift 2

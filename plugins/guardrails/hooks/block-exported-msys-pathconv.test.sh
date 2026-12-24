@@ -172,16 +172,7 @@ assert_exit "empty stdin is a skip, not a block" 0 "$rc"
 expect "payload with no command is a skip" 0 --hook "$HOOK" \
   --payload '{"tool_name":"Bash","tool_input":{}}' -- OSTYPE=msys
 
-guard_invoke --hook "$HOOK" --payload '{"tool_name":"Bash","tool_input":"git status"}' -- OSTYPE=msys
-assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
-guard_invoke --hook "$HOOK" --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')" -- OSTYPE=msys
-assert_exit "a NUL byte in a harmless command fails closed" 2 "$GUARD_RC"
-assert_eq "NUL byte: the refusal says why" \
-  "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
-assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
+assert_payload_refusals '{"tool_name":"Bash","tool_input":"git status"}' --hook "$HOOK" -- OSTYPE=msys
 
 expect "kill switch disables the guard" 0 --hook "$HOOK" --command 'export MSYS_NO_PATHCONV=1; git status' \
   -- OSTYPE=msys CLAUDE_PLUGIN_OPTION_BLOCK_EXPORTED_MSYS_PATHCONV_ENABLED=false
