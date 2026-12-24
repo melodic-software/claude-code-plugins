@@ -35,7 +35,7 @@ that status.
    from those `<n>` items. On yes, for each item in turn, claim it ("Claim before the first write"),
    post the comment below, remove the label, then hand the claim back; a failed post leaves that
    item's label in place. When status lives in the field and the item's status is a hold state,
-   set Work status `confirmed` before removing the label ("Lifting a hold" in the tracker seam's
+   set Work status `confirmed` before removing the label ("Setting or lifting a status or hold" in the tracker seam's
    "Reading an item's status"); a failed write leaves its labels and field as they were and is
    reported. Items the operator excludes keep it. The edit applies no other label, so the item ends with no role label, and the objection window of
    triage workflow step 5, which only an autonomous-eligible label edit triggers, does not apply.
