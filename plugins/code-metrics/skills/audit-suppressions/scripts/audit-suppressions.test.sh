@@ -462,6 +462,14 @@ if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
   fi
 fi
 
+mkdir "$TMP/no-python"
+printf '#!/usr/bin/env bash\nexit 1\n' | tee "$TMP/no-python/python3" "$TMP/no-python/python" >"$TMP/no-python/py"
+chmod +x "$TMP/no-python"/*
+no_python="$(PATH="$TMP/no-python:$PATH" bash "$SCRIPT" --repo "$HREPO" --all 2>&1 >/dev/null)"
+assert_eq "no Python exits 2" "2" "$?"
+assert_contains "no Python says what to install" "$no_python" \
+  "Python 3.9+ (3.12+ on Windows) not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again"
+
 compat_json="$(cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json)"
 assert_eq "--json --include-configs keeps code-metrics/suppressions/v1 schema" "code-metrics/suppressions/v1" \
   "$(printf '%s' "$compat_json" | doc_field 'd["schema"]')"
