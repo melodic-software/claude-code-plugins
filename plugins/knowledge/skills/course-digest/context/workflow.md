@@ -51,6 +51,8 @@ Repo → Validate → then Synthesize.
 
 **Output:** `course.json`, with metadata + complete module/lesson tree
 
+**Optional:** `discover-resources.js --course-dir <dir>` then reports each lesson's resource types without extracting; `--sample` checks only the first, middle and last lesson of each module.
+
 **Checkpoint:** Present course structure to user. Ask which modules to process (or confirm "all"). Only mandatory user interaction gate.
 
 ## Phase 2: Extract
