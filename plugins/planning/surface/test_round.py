@@ -52,12 +52,12 @@ def run_round(d, *args, env=None):
     return run_cli("--dir", str(d), *args, env=env)
 
 
-def installed_version():
+def installed_version() -> str:
     manifest = HERE.parent / ".claude-plugin" / "plugin.json"
     return json.loads(manifest.read_text(encoding="utf-8"))["version"]
 
 
-def session(d):
+def session(d: Path) -> dict[str, Any]:
     return json.loads((d / ".interview-session.json").read_text(encoding="utf-8"))
 
 
@@ -155,18 +155,18 @@ class DirCase(unittest.TestCase):
     def q(self, qid):
         return next(x for x in self.doc()["questions"] if x["id"] == qid)
 
-    def group(self, gid):
+    def group(self, gid: str) -> dict[str, Any]:
         return next(g for g in self.doc()["groups"] if g["id"] == gid)
 
     def rp(self, *args, env=None):
         return run_round(self.dir, *args, env=env)
 
-    def raw_file(self, name, data):
+    def raw_file(self, name: str, data: object) -> str:
         path = self.tmp / name
         path.write_text(json.dumps(data), encoding="utf-8")
         return str(path)
 
-    def file(self, name, data):
+    def file(self, name: str, data: Any) -> str:
         return self.raw_file(name, with_restates(data))
 
     def assert_refused(self, *args):
@@ -5600,7 +5600,7 @@ class TestRoundRestate(DirCase):
         body.update(restate)
         return {"questions": [question("Q4", round=2)], "restate": body}
 
-    def post(self, spec):
+    def post(self, spec: dict[str, Any]) -> str:
         return self.raw_file("restate-round.json", spec)
 
     def test_a_round_without_restate_is_refused_naming_the_field(self):
@@ -5663,7 +5663,7 @@ class TestSweepRound(DirCase):
         body["meta"] = {"kind": "sweep"} if meta is None else meta
         return body
 
-    def post(self, spec):
+    def post(self, spec: dict[str, Any]) -> str:
         return self.raw_file("sweep-round.json", spec)
 
     def test_a_sweep_round_with_reconciles_is_posted(self):
