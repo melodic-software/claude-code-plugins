@@ -193,9 +193,8 @@ assert_eq "the fixture remote still serves the fork-only commit by SHA" "0" \
     echo $?
   )"
 pin stranger/guide "$FORK"
-capture subscriptions --root "$t"
-assert_eq "a commit on no branch or tag of the repository is refused" "" "$OUT"
-assert_eq "the fork-only refusal says why" "1" "$(grep -c "$FORK is not reachable from a branch or tag of stranger/guide" <<<"$ERR")"
+assert_eq "a commit on no branch or tag of the repository is refused" "" "$(run subscriptions --root "$t")"
+assert_eq "the fork-only refusal says why" "1" "$(errs subscriptions --root "$t" | grep -c "$FORK is not reachable from a branch or tag of stranger/guide")"
 g -C "$TEST_TMPDIR/git/stranger/guide.git" tag released "$FORK"
 assert_eq "a commit a tag reaches is accepted" "stranger/guide@$FORK" "$(run subscriptions --root "$t" | cut -f1)"
 
