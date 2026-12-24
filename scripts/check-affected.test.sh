@@ -480,7 +480,7 @@ check "--tests installs nothing where node_modules is current" '[[ $RC == 0 && !
 no_lefthook_path=''
 while IFS= read -r -d: path_dir; do
   if [[ -e "$path_dir/lefthook" ]]; then
-    without_lefthook="$(mktemp -d "$tmp/without-lefthook.XXXXXX")"
+    without_lefthook="$(mktemp -d "$tmp/without-lefthook.XXXXXX")" || exit 2
     ln -s "$path_dir"/* "$without_lefthook"
     rm "$without_lefthook/lefthook"
     path_dir="$without_lefthook"
