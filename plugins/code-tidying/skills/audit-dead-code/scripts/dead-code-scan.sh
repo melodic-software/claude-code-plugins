@@ -391,8 +391,6 @@ project_roots() {
 
 analyzer_knip() {
   local root_rel root_abs bin cfg nfiles rows foreign detail k_path k_file k_line k_shape k_name
-  # root_nested is read through a nameref, which shellcheck cannot see.
-  # shellcheck disable=SC2034
   local -a roots=() root_nested=() repo_owned=()
   mapfile -t roots < <(project_roots package.json)
   if [[ ${#roots[@]} -eq 0 ]]; then

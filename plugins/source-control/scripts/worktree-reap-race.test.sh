@@ -17,7 +17,7 @@ source "$SCRIPT_DIR/lib/worktree-facts.sh"
 )
 assert_exit "a truncated process stream is not a clean miss" 2 "$?"
 (
-  # shellcheck disable=SC2329 # The query adapter invokes its first argument.
+  # shellcheck disable=SC2329 # false-positive: holders_win_listing calls it by name
   partial_win() {
     printf '%s\n' 'editor.exe'
     return 1

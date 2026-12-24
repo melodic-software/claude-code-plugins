@@ -314,8 +314,6 @@ cget() {
   [[ "${2:-}" == defer ]] || cache_commit
 }
 
-# Verdict and FAIL-index artifact names (artifactName, failIndexNames):
-# https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-verify/write-verdict.mjs
 pv_base="" pv_on=0
 verdict_read() {
   local v name ref d n before ids_pr

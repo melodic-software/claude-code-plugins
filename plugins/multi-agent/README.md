@@ -153,9 +153,9 @@ frontier fan-outs. The basis for each default is recorded beside it in
 ## Haiku
 
 No role routes to Haiku, by owner decision, and Haiku runs at effort `high`
-wherever it runs. `/multi-agent:route` still resolves a
-role set to `haiku`, or inheriting a Haiku session, and adds a note. The rule
-and its evidence: [`reference/routing-rubric.md`](reference/routing-rubric.md).
+wherever it runs. `/multi-agent:route` fails closed on it: a config layer that
+sets `haiku` is rejected with a note and the layer below supplies the value, and
+a Haiku session model exits 2. The rule and its evidence: [`reference/routing-rubric.md`](reference/routing-rubric.md).
 
 ## Configuration
 

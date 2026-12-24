@@ -12,7 +12,7 @@ comment_lint_merge_base_diff() {
       stage_blob "$merge_base" "$1" "$d"
     fi
   }
-  copy_from_merge_base AGENTS.md && copy_from_merge_base CLAUDE.md || return 2
+  copy_from_merge_base AGENTS.md && copy_from_merge_base CLAUDE.md && copy_from_merge_base automation.json || return 2
   home="$(bash "$tools/plugins/code-tidying/lib/resolve-convention-home.sh" --root "$d" --ref "$merge_base" 2>/dev/null)" || home=""
   [[ -n "$home" && "$home" != /* && "$home" != *..* ]] || home=docs/conventions
   files="$(bash "$tools/plugins/code-tidying/scripts/comment-settings.sh" --files)" || return 2
@@ -20,12 +20,11 @@ comment_lint_merge_base_diff() {
     copy_from_merge_base "${home%/}/$f" || return 2
   done <<<"$files"
   remotes="$(git rev-parse --path-format=absolute --git-common-dir)/info/lefthook-remotes"
-  if [[ ! -f "$d/${home%/}/${policy##*/}" ]]; then
-    if std="$(org_config "$policy" "$d")"; then
-      std="$(cd "${std%"/$policy"}" >/dev/null && pwd)" || return 2
-    elif [[ -d "$remotes" ]]; then
-      mkdir -p "$d/.git/info" && ln -s "$remotes" "$d/.git/info/lefthook-remotes" || return 2
-    fi
+  if std="$(org_config "$policy" "$d")"; then
+    std="$(cd "${std%"/$policy"}" >/dev/null && pwd)" || return 2
+  fi
+  if [[ -d "$remotes" ]]; then
+    mkdir -p "$d/.git/info" && ln -s "$remotes" "$d/.git/info/lefthook-remotes" || return 2
   fi
   (cd "$d" && STANDARDS_DIR="$std" AI_AGENT=ci sh "$tools/$comment_lint") >"$d/.git/lint.log" 2>&1 || rc=$?
   cat "$d/.git/lint.log"

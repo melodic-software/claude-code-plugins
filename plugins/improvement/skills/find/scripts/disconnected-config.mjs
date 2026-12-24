@@ -194,7 +194,6 @@ export function classifyFlagEntry(name, value, line, rawLines) {
 function parseYamlFlags(relPath, rawLines, isNamedFlagsFile) {
   const flags = [];
   let inFlagsSection = isNamedFlagsFile;
-  let sectionIndent = isNamedFlagsFile ? -1 : 0;
   let currentKey = null;
   let currentLine = 1;
   let currentIndent = -1;
@@ -240,12 +239,10 @@ function parseYamlFlags(relPath, rawLines, isNamedFlagsFile) {
       const v = topKey[2].trim();
       if ((k === "flags" || k === "features" || k === "featureFlags") && v === "") {
         inFlagsSection = true;
-        sectionIndent = 0;
         continue;
       }
       if (isNamedFlagsFile) {
         inFlagsSection = true;
-        sectionIndent = -1;
         startOrEmitEntry(k, v, i + 1, 0);
       } else {
         inFlagsSection = false;
@@ -253,7 +250,7 @@ function parseYamlFlags(relPath, rawLines, isNamedFlagsFile) {
       continue;
     }
 
-    if (!inFlagsSection || indent <= sectionIndent) continue;
+    if (!inFlagsSection) continue;
 
     const m = /^\s*([A-Za-z0-9_-]+):\s*(.*)$/.exec(noComment);
     if (!m) continue;
@@ -432,7 +429,6 @@ export function extractConfigKeysOnly(relPath, content) {
 
   if (isComposeFileName(base)) {
     let inServices = false;
-    let servicesIndent = 0;
     let serviceIndent = -1;
     let hasImage = false;
     let hasBuild = false;
@@ -459,11 +455,10 @@ export function extractConfigKeysOnly(relPath, content) {
         flushService();
         serviceIndent = -1;
         inServices = /^services:\s*$/.test(noComment);
-        servicesIndent = indent;
         continue;
       }
 
-      if (!inServices || indent <= servicesIndent) continue;
+      if (!inServices) continue;
 
       if (serviceIndent === -1 || indent <= serviceIndent) {
         flushService();

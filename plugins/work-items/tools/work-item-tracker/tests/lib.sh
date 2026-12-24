@@ -4,6 +4,7 @@
 readonly _WIT_TESTS_LIB_LOADED=1
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
+unset CLAUDE_CODE_REMOTE
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 export GHX_STATE_DIR=/dev/null/gh-reads
 
@@ -24,6 +25,7 @@ fail() {
 
 skip_suite() {
   printf 'SKIP: %s\n' "$1" >&2
+  ((FAILED == 0)) || exit 1
   exit 0
 }
 

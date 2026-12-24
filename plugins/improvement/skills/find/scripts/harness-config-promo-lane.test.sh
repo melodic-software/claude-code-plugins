@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/improvement/skills/find/context/delegation-funnel.md plugins/harness-config/skills/audit-instructions/scripts/instruction-inventory.py
+# test-scope: plugins/improvement/skills/find/context/delegation-funnel.md plugins/harness-config/skills/audit-instructions/scripts/instruction-inventory.py docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -62,13 +62,17 @@ if [[ -f "$INV" ]]; then
   else
     fail "Stage 1 lane emits candidate-handoff/v1 unchanged in shape" "got $ver"
   fi
-  if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA" ]]; then
+  if command -v check-jsonschema >/dev/null 2>&1; then
     if err="$(check-jsonschema --schemafile "$SCHEMA" "$out" 2>&1)"; then
       pass "Stage 1 lane output validates against candidate-handoff.schema.json"
     else
       fail "Stage 1 lane output validates against candidate-handoff.schema.json" "$err"
     fi
+  else
+    printf 'SKIP: check-jsonschema not installed; the lane output schema case did not run\n'
   fi
+else
+  fail "Stage 1 lane script exists" "no file at $INV"
 fi
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"

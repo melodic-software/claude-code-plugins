@@ -13,7 +13,6 @@ hook::sudo_opt_takes_value() {
   esac
 }
 
-# shellcheck disable=SC2034  # cmd and first_token are hook::extract_bash_subject_to's
 hook::_subject_drop_token() {
   cmd="${cmd:${#first_token}}"
   first_token="${cmd%%[![:space:]]*}"
@@ -60,7 +59,6 @@ hook::extract_bash_subject_to() {
   printf -v "$__hu_dest" '%s' "$tool"
 }
 
-# shellcheck disable=SC2034  # result global is consumed by hook::git_resolve_index
 # shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 hook::env_s_split() {
   local s="$1" i c n=${#1} word="" have=0
@@ -108,7 +106,6 @@ hook::env_s_split() {
   ((have)) && HOOK_ENV_S_WORDS+=("$word")
 }
 
-# shellcheck disable=SC2034  # result global is consumed by the sourcing guard
 hook::shell_c_operand() {
   local -a w=("$@")
   local n=${#w[@]} i=0 b t has_c=0

@@ -14,7 +14,6 @@ import { bedName } from './pieces/sound.js'
 import { chosenName, namesOf, type Kind } from './pieces/sound-bank.js'
 import { DEFAULT_STATE } from './scene/lib.js'
 
-/** The settings card's rows are named this, then a count: a new row for each `/bedroom`, so the card stands at the transcript's end. */
 export const CARD_ROW = 'bedroom-card'
 const card = atom({ plugin: 'themes', key: 'bedroom-card' } as const, {}, { shape: 'bedroom-card-1' })
 let isCardOpen = false
@@ -24,25 +23,16 @@ const STEPS = { dim: { by: 10, most: MOST.dim }, glass: { by: 10, most: MOST.gla
 type Stepped = keyof typeof STEPS
 const LOOK: readonly Stepped[] = ['dim', 'glass', 'blur']
 const TOGGLES = ['signal', 'hall'] as const
-/** The time row's order: from the earliest morning light to the latest evening. The phases' own order (PHASES) is the shader's. */
 export const TIME_ORDER = ['predawn', 'dawn', 'morning', 'noon', 'golden', 'dusk', 'evening', 'night'] as const
-/** The title fields, two to a row so each is wide enough for its longest title and its set button. */
 export const TITLE_ROWS: readonly (readonly TitleKey[])[] = [
   ['console', 'tape'],
   ['pennant', 'pennant-top'],
 ]
-/** The sound bank's pickers, a kind's entries together, and the room's things' switch on the last row. */
 export const BANK_ROWS: readonly (readonly Kind[])[] = [
   ['cicadas', 'night', 'rain'],
   ['thunder', 'tv'],
 ]
 
-/**
- * How long a switch's button on the card stays inactive after a press, turning off and turning on, in ms: the half
- * second the app takes to hand the shader a new number, the switch's own change in the shader (a fifth to two fifths
- * of a second), and the console's two-second boot. A switch whose number had to turn back first, or the tape and the
- * console while their change waits its turn, add that wait.
- */
 export const CHANGE_MS: Record<Switch, readonly [number, number]> = {
   tv: [900, 1000],
   tape: [900, 900],
@@ -52,12 +42,6 @@ export const CHANGE_MS: Record<Switch, readonly [number, number]> = {
   lamp: [900, 1000],
   lava: [1100, 1100],
 }
-/**
- * The buttons after the switches that run one of the shader's events now, each through its command: someone passing
- * the door, the hall light behind the door, a lightning strike. One draws dim while its command would only say why not
- * (the hallway off, the weather not a storm); a press then shows that answer. `door` is the hall light's switch, so it
- * carries a check while the light is on, as the time and weather rows mark the one in force; `pass` and `bolt` run once.
- */
 export const EVENT_BUTTONS: readonly { key: string; label: string; words: string; isReady: (ctx: Ctx) => boolean; isOn?: (ctx: Ctx) => boolean }[] = [
   { key: 'event-pass', label: 'pass', words: 'hall pass', isReady: ctx => ctx.setting('hall') },
   { key: 'event-door', label: 'door', words: 'hall light', isReady: ctx => ctx.setting('hall'), isOn: ctx => hallLightOn(ctx.nowMs) },
@@ -65,7 +49,6 @@ export const EVENT_BUTTONS: readonly { key: string; label: string; words: string
 ]
 const changing = new Map<Switch, { cancel: () => void }>()
 
-/** Forgets what was typed into a title's field once the title is set. */
 export function forgetDraft(key: string): void {
   delete drafts[key as TitleKey]
 }
@@ -78,7 +61,6 @@ function amountOf($: EngineInterface, name: Stepped): number {
 
 const wordsOf = (name: Stepped, amount: number): string => (name === 'volume' ? `sound volume ${amount}` : `${name} ${amount}`)
 
-/** Draws the card again from the module's settings: only the hooks that read the atom redraw, never the room. No answer, or one that is the status line, clears the last one. */
 export async function refreshCard($: EngineInterface, said?: string, status?: string): Promise<void> {
   if (!isCardOpen) return
   await update($, card, was => ({ ...was, seen: (was.seen ?? 0) + 1, said: said === undefined || said === status ? undefined : said }))
@@ -125,7 +107,6 @@ async function pressChanging($: EngineInterface, words: string, keys: readonly S
   }
 }
 
-/** Places a new card row at the transcript's end; where no surface draws it, the card shows above the prompt. */
 export async function openCard($: EngineInterface): Promise<void> {
   const count = ((await read($, card)).placed ?? 0) + 1
   const row = `${CARD_ROW}-${count}`
@@ -144,13 +125,11 @@ async function closeCard($: EngineInterface): Promise<void> {
   await update($, card, was => ({ ...was, inBand: false, isAway: true }))
 }
 
-/** At session start: whether a card placed before a reload is still up. */
 export async function readCard($: EngineInterface): Promise<void> {
   const shown = await read($, card)
   isCardOpen = shown.row !== undefined && !shown.isAway
 }
 
-/** The card's state when one is up in this row, or undefined. */
 export async function shownIn($: EngineInterface, id: string | undefined, isBand: boolean): Promise<BedroomCard | undefined> {
   const now = await read($, card)
   if (now.isAway) return undefined
@@ -160,17 +139,6 @@ export async function shownIn($: EngineInterface, id: string | undefined, isBand
 
 type CardElements = Pick<ElementTable<'desktop'>, 'Box' | 'Text' | 'Button' | 'Input'>
 
-/**
- * The settings card, six rows whatever is open, each kept to the conversation's width (about 1,100 px in the app) so
- * none wraps and nothing is cut off at about 390 px of height: the title with the theme, reset, calibrate, titles and
- * Close; the switches, then pass, door and bolt (EVENT_BUTTONS); the time of day from the earliest light to the latest and
- * the weather, two rows that show the four title fields two to a row while titles is on, or the sound bank's pickers
- * while sounds is on; dim, glass and blur with the signal and the hallway; sound with its volume, the bed playing, the
- * sounds button and the last press's answer on one line. The desktop draws a button's `label`, not its children, so
- * each label carries the state it changes, and the chosen time and weather carry a check. Every press runs the command
- * with the words it takes; the card reads the settings afresh at each draw, so it shows a change made by a click in the
- * room or a typed command too. Shader off is a typed command for diagnosis, not a button.
- */
 export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: CardElements, now: BedroomCard) {
   const ctx = ctxOf($)
   const saved = ctx.saved

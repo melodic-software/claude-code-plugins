@@ -1,10 +1,3 @@
-"""A stdio MCP server with two no-op tools for the mcp-tools probe cases.
-
-flagged_noop carries _meta["anthropic/requiresUserInteraction"]: true and
-plain_noop does not. Each returns a fixed marker and touches nothing. The server
-reads one JSON-RPC message per line on stdin and answers each request on stdout.
-"""
-
 from __future__ import annotations
 
 import json

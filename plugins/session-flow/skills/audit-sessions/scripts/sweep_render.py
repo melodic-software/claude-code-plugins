@@ -7,6 +7,10 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
 MAX_LISTED = 5
+STATISTIC = {
+    "cache.write_5m_share": "machine-wide ratio",
+    "hooks.stop_ms": "median of per-session p90",
+}
 
 
 def markdown_code(text: str) -> str:
@@ -123,9 +127,7 @@ def _sessions_line(window: Mapping[str, Any]) -> str:
     return sessions
 
 
-def _metrics_section(
-    data: Mapping[str, Any], statistic: Mapping[str, str]
-) -> list[str]:
+def _metrics_section(data: Mapping[str, Any]) -> list[str]:
     lines = [
         "## Metrics",
         "",
@@ -145,7 +147,7 @@ def _metrics_section(
             " (stale baseline)" if row.get("baseline_stale") else ""
         )
         lines.append(
-            f"| `{metric}` | {value} | {statistic.get(metric, 'median')} | {store_p90} | {fmt_value(row.get('threshold'))} | "
+            f"| `{metric}` | {value} | {STATISTIC.get(metric, 'median')} | {store_p90} | {fmt_value(row.get('threshold'))} | "
             f"{row['unit']} | {row['n']} |"
         )
     stale = [
@@ -220,7 +222,6 @@ def _drift_section(drift: Mapping[str, Any], classes: Sequence[str]) -> list[str
 def render_md(
     data: Mapping[str, Any],
     *,
-    statistic: Mapping[str, str],
     classes: Sequence[str],
     header_md: Callable[[Any], list[str]],
 ) -> str:
@@ -230,7 +231,7 @@ def render_md(
         *header_md(data.get("header") or []),
         _sessions_line(data["window"]),
         "",
-        *_metrics_section(data, statistic),
+        *_metrics_section(data),
         *_findings_section(data),
     ]
     if "judged" in data:

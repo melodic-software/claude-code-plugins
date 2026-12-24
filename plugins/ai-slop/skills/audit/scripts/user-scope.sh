@@ -48,11 +48,12 @@ fi
   echo "$ME: config root not found: $root" >&2
   exit 2
 }
-root="$(CDPATH='' cd -P -- "$root" && { pwd -W 2>/dev/null || pwd; })" ||
+resolved="$(CDPATH='' cd -P -- "$root" && { pwd -W 2>/dev/null || pwd; })" ||
   {
     echo "$ME: cannot enter config root: $root" >&2
     exit 2
   }
+root="$resolved"
 realroot=""
 command -v realpath >/dev/null 2>&1 && realroot="$(realpath -- "$root" 2>/dev/null)"
 if [[ "$realroot" == *[$'\n\t']* ]]; then

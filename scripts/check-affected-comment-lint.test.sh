@@ -20,7 +20,9 @@ fi
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
-planted="$SELF_DIR/../plugins/code-tidying/git-hooks/fixtures/shape2.sh.txt"
+planted="$tmp/planted.sh"
+printf '#!/bin/sh\necho "$1"\n# set the cache up\n' >"$planted"
+chmod +x "$planted"
 mkdir -p "$repo/scripts/lib"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
@@ -64,19 +66,32 @@ cp "$planted" "$repo/tool.sh"
 git_test_config "$repo" commit -q -am planted-tool
 run -- --base lint-base
 check "a committed comment the posture disallows fails comment-lint at its line" \
-  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 
 printf 'comment_posture: necessary\ncomment_lint: off\n' >"$repo/docs/conventions/comment-policy.yaml"
 git_test_config "$repo" commit -q -am lint-off
 run -- --base lint-base
 check "the merge-base's comment_lint level decides, not one the branch sets" \
-  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
+
+git_test_config "$repo" reset -q --hard lint-base
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"block"}}}\n' >"$repo/automation.json"
+printf 'comment_posture: necessary\ncomment_lint: off\n' >"$repo/docs/conventions/comment-policy.yaml"
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m automation-base
+git_test_config "$repo" branch -q automation-base
+cp "$planted" "$repo/tool.sh"
+printf '{"schemaVersion":1}\n' >"$repo/automation.json"
+git_test_config "$repo" commit -q -am planted-tool-automation-off
+run -- --base automation-base
+check "the merge-base's automation.json sets the level, not the one the branch edits" \
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 
 git_test_config "$repo" reset -q --hard lint-base
 cp "$planted" "$repo/tool.sh"
 run -- --uncommitted
 check "an uncommitted comment the posture disallows fails comment-lint under --uncommitted" \
-  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 
 git_test_config "$repo" reset -q --hard lint-base
 mkdir -p "$repo/team-conventions"
@@ -89,7 +104,7 @@ cp "$planted" "$repo/tool.sh"
 git_test_config "$repo" commit -q -am planted-tool-home
 run -- --base home-base
 check "a merge-base whose AGENTS.md points at a non-default home reads its comment_lint level there" \
-  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 
 git_test_config "$repo" reset -q --hard lint-base
 git_test_config "$repo" mv docs/conventions/comment-policy.yaml docs/conventions/comment-policy.org.yaml
@@ -100,17 +115,17 @@ printf 'comment_lint: off\n' >"$repo/docs/conventions/comment-policy.org.yaml"
 git_test_config "$repo" commit -q -am planted-tool-org-off
 run -- --base org-base
 check "the merge-base's org file sets the level, not the org file the branch edits" \
-  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 
 git_test_config "$repo" reset -q --hard lint-base
 git_test_config "$repo" rm -q docs/conventions/comment-policy.yaml
 mkdir -p "$repo/lib" "$repo/docs/conventions"
 cat >"$repo/lib/org-standards.sh" <<'SH'
 #!/usr/bin/env bash
-[[ -n "${FAKE_STANDARDS:-}" ]] && grep -qx 'standards_repository: acme/rules' "$3/docs/conventions/source-control.yaml" &&
+[[ -n "${FAKE_STANDARDS:-}" ]] && grep -qx 'standards_repository: melodic-software/standards' "$3/docs/conventions/source-control.yaml" &&
   printf '%s\n' "$FAKE_STANDARDS"
 SH
-printf 'standards_repository: acme/rules\n' >"$repo/docs/conventions/source-control.yaml"
+printf 'standards_repository: melodic-software/standards\n' >"$repo/docs/conventions/source-control.yaml"
 commit_all "$repo" std-base
 git_test_config "$repo" branch -q std-base
 cp "$planted" "$repo/tool.sh"
@@ -120,14 +135,27 @@ mkdir -p "$tmp/rules/components/comment-policy"
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$tmp/rules/components/comment-policy/comment-policy.org.yaml"
 run FAKE_STANDARDS="$tmp/rules" -- --base std-base
 check "a merge-base that names a standards repository reads its comment_lint level there" \
-  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 run -- --base std-base
 check "a standards repository that cannot be read is a named skip, not a pass" \
-  '[[ $ERR == *"SKIP comment-lint: "*"acme/rules"*"did not run"* && $ERR != *"FAIL comment-lint"* ]]'
-mkdir -p "$repo/.git/info/lefthook-remotes"
-cp -R "$tmp/rules" "$repo/.git/info/lefthook-remotes/rules-main"
+  '[[ $ERR == *"SKIP comment-lint: "*"melodic-software/standards"*"did not run"* && $ERR != *"FAIL comment-lint"* ]]'
+checkout="$repo/.git/info/lefthook-remotes/standards-main"
+git init -q "$checkout"
+git -C "$checkout" config remote.origin.url https://github.com/melodic-software/standards
+cp -R "$tmp/rules/components" "$checkout/"
 run -- --base std-base
 check "the checkout lefthook keeps in the clone serves when the org layer cannot be read" \
-  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
+
+git_test_config "$repo" reset -q --hard std-base
+printf 'comment_lint: report\n' >"$repo/docs/conventions/comment-policy.org.yaml"
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m std-org-base
+git_test_config "$repo" branch -q std-org-base
+cp "$planted" "$repo/tool.sh"
+git_test_config "$repo" commit -q -am planted-tool-std-org
+run -- --base std-org-base
+check "the named standards repository sets the level over a weaker org file in the repository" \
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 
 test_harness::report

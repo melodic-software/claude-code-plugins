@@ -1013,7 +1013,7 @@ def watcher_lease(d, name):
 def release_lease(s, name):
     """POST /api/lease release to the server session s records; the HTTP status."""
     conn = http.client.HTTPConnection("127.0.0.1", int(s["port"]), timeout=10)
-    try:
+    with contextlib.closing(conn):
         conn.request(
             "POST",
             "/api/lease",
@@ -1024,10 +1024,9 @@ def release_lease(s, name):
             },
         )
         resp = conn.getresponse()
-        resp.read()
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            resp.read()
         return resp.status
-    finally:
-        conn.close()
 
 
 CHANNELS_FLAG = "--channels"

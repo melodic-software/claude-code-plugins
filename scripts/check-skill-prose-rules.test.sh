@@ -121,6 +121,12 @@ cat >"$t/plugins/alpha/skills/demo/SKILL.md" <<'MD'
 ```text
 Agents MUST read this.
 ```
+
+````text
+```
+Agents MUST read this too.
+```
+````
 MD
 run_check "$t"
 assert_eq "severity labels, quoted examples, keyword lists and fenced blocks exit 0" "$RC" "0"

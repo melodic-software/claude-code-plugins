@@ -72,7 +72,7 @@ split_items_to() {
   local -
   set -f
   local IFS=$'\x1e'
-  # shellcheck disable=SC2206  # splitting on the record separator with globbing off is the point
+  # shellcheck disable=SC2206  # false-positive: the split is intended, and globbing is off
   __si_out=($2)
 }
 

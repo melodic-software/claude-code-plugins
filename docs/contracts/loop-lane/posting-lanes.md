@@ -23,6 +23,7 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | `on-tidy-code` | tidy branches and PRs | concurrency: `on-tidy-code`, `cancel-in-progress: false` |
 | `on-scan-architecture` | files issues | concurrency: `on-scan-architecture`, `cancel-in-progress: false` |
 | `maintenance-file-dead-links` | one rollup issue | concurrency: `maintenance-file-dead-links`, `cancel-in-progress: false` |
+| `maintenance-bump-pinned-versions` | `version-bump/*` branches and PRs, auto-merge | concurrency: workflow name, `cancel-in-progress: false` |
 | `maintenance-delete-stale-branches` | deletes branches | concurrency: `maintenance-delete-stale-branches`, `cancel-in-progress: false` |
 | `intake-label-outside-actor-activity` | label, Work status, one comment per outside actor | concurrency: `intake-label-outside-actor-<number>`, `cancel-in-progress: false` |
 | `maintenance-monitor-signals` | files issues, escalates PRs | concurrency: `maintenance-monitor-signals`, `cancel-in-progress: false` |

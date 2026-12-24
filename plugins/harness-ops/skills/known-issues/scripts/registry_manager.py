@@ -172,12 +172,10 @@ def _is_stale(
     issue: dict[str, Any],
     today: date,
     days: int,
-    *,
-    missing_is_stale: bool,
 ) -> bool:
     checked = issue.get("last_checked")
     if not checked:
-        return missing_is_stale
+        return True
     try:
         return (today - date.fromisoformat(checked)).days >= days
     except (ValueError, TypeError):
@@ -290,11 +288,7 @@ def action_list(
         filtered = [i for i in filtered if feat in (i.get("feature", "")).lower()]
     if stale_days is not None:
         today = _today()
-        filtered = [
-            i
-            for i in filtered
-            if _is_stale(i, today, stale_days, missing_is_stale=True)
-        ]
+        filtered = [i for i in filtered if _is_stale(i, today, stale_days)]
 
     return _ok(
         "list",
@@ -467,7 +461,7 @@ def action_stats(
     by_category: Counter[str] = Counter(i.get("category", "unknown") for i in issues)
     by_status: Counter[str] = Counter(i.get("status", "unknown") for i in issues)
     today = _today()
-    stale_count = sum(_is_stale(i, today, 8, missing_is_stale=False) for i in issues)
+    stale_count = sum(_is_stale(i, today, 14) for i in issues)
 
     blocking = [
         {
@@ -479,7 +473,7 @@ def action_stats(
         if i.get("category") == "blocking" and i.get("status") == "open"
     ]
 
-    parts = [f"{len(issues)} issues", f"{stale_count} stale (>7d)"]
+    parts = [f"{len(issues)} issues", f"{stale_count} stale (14d+)"]
     if blocking:
         parts.append(f"{len(blocking)} open blocking")
 

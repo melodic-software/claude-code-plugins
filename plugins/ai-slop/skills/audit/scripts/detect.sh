@@ -246,13 +246,12 @@ EM_DASH_ALLOWED_GLOBS=()
 DISABLED_RULES=""
 declare -A RULE_ALLOWED_GLOBS
 
+NUMBER_RE='^[0-9]+([.][0-9]+)?$'
 threshold_for() {
   local key="$1" default="$2" v
   cascade::scalar v ".thresholds.${key}" ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
   v="${v:-$default}"
-  if [[ ! "$v" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-    v="$default"
-  fi
+  [[ "$v" =~ $NUMBER_RE ]] || v="$default"
   printf '%s' "$v"
 }
 
@@ -349,6 +348,7 @@ if [[ "$SHOW_CONFIG" -eq 1 ]]; then
     IFS='|' read -r slug key default _ <<<"$entry"
     _val=""
     cascade::scalar _val ".thresholds.${key}" ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
+    [[ "$_val" =~ $NUMBER_RE ]] || _val="" cascade_scalar_layer=""
     echo "Effective: threshold_${key}=${_val:-$default} (rule $slug) [layer: ${cascade_scalar_layer:-default}]"
   done
   echo "Effective: vocab=$VOCAB [layer: add ${VOCAB_ADD_LAYER:-default}, remove ${VOCAB_REMOVE_LAYER:-default}]"

@@ -102,11 +102,7 @@ REPORT="$(
     --argjson floor_groups "$FLOOR_GROUPS" '
     def count($o): map(select(. == $o)) | length;
     def epoch: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
-    # earliest timestamp of skill $s in a group; null when it never fired there
     def first_ts($s): map(select(.skill == $s) | .ts) | min;
-    # Raw input plus `fromjson?` is what makes a bad row cost only itself.
-    # `jq -s` would fail the ENTIRE file on the first unparsable line, which is
-    # the opposite of the stated posture.
     [ inputs
       | fromjson?
       | select(type == "object")
@@ -119,7 +115,6 @@ REPORT="$(
        else (($last | epoch) - ($first | epoch)) / 86400
        end) as $span_days
     | ($events | group_by(.group)) as $groups
-    # one entry per group where CALLER fired: where CALLEE stands relative to it
     | [ $groups[]
         | first_ts($caller) as $caller_first
         | select($caller_first != null)

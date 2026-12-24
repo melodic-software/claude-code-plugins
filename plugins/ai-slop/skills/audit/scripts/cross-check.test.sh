@@ -17,7 +17,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=30
+EXPECTED_CASES=31
 
 em_dash_rows() {
   local file="$1" line
@@ -78,6 +78,11 @@ assert_not_contains "count: no total without detector output" "$out" "CrossCheck
 printf '%s\t%s\n' dedent.md "$F/dedent.md" >"$TEST_TMPDIR/dedent.tsv"
 out="$(bash "$CROSS" --targets "$TEST_TMPDIR/dedent.tsv" 2>&1)"
 assert_contains "count: a dedented line closes a list-item fence" "$out" "CrossCheck: file=dedent.md em_dash_lines=1"
+mkdir "$TEST_TMPDIR/assign"
+cp "$F/plain.md" "$TEST_TMPDIR/assign/name=x.md"
+printf 'name=x.md\n' >"$TEST_TMPDIR/assign.tsv"
+out="$(cd "$TEST_TMPDIR/assign" && bash "$CROSS" --targets "$TEST_TMPDIR/assign.tsv" 2>&1 </dev/null)"
+assert_contains "count: a relative name holding = is read as a file" "$out" "CrossCheck: file=name=x.md em_dash_lines=2"
 printf '%s\t%s\n' notfence.md "$F/notfence.md" >"$TEST_TMPDIR/notfence.tsv"
 out="$(bash "$CROSS" --targets "$TEST_TMPDIR/notfence.tsv" 2>&1)"
 assert_contains "count: openers the detector rejects stay prose" "$out" "CrossCheck: file=notfence.md em_dash_lines=4"

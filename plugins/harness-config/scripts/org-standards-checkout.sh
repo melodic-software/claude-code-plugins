@@ -1,7 +1,6 @@
 # GENERATED from lib/org-standards-checkout.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# shellcheck disable=SC2310  # every function here answers through its return code; callers branch on it
 
 CACHE="${ORG_STANDARDS_CACHE:-${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}}"
 [[ -z "$CACHE" ]] || [[ -n "${ORG_STANDARDS_CACHE:-}" ]] || CACHE="$CACHE/claude-code-plugins/org-standards"

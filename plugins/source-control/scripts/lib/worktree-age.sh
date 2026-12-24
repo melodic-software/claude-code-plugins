@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # callers read WT_AGE_REFLOG, WT_AGE_COMMIT, WT_AGE_FILE, WT_AGE_EPOCH
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read WT_AGE_REFLOG, WT_AGE_COMMIT, WT_AGE_FILE, WT_AGE_EPOCH
 
 worktree_reflog_epoch() {
   local log_file="$1" line ts=""

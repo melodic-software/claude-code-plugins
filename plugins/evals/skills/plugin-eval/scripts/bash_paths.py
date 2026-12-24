@@ -1,8 +1,3 @@
-"""Bash command path extraction, segmentation, redirect write detection, and search parsing.
-
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -105,8 +100,6 @@ def _rendered(words: Sequence[SegmentWord]) -> tuple[str | None, ...]:
 
 
 def bash_paths(command: object) -> tuple[str | None, ...]:
-    """The paths a Bash command names, adding None when any target is unresolved,
-    cwd-relative, OWN_PROCESS, or unparsable."""
     if not isinstance(command, str):
         return (None,)
     resolved = inline_assignments(command)
@@ -188,8 +181,6 @@ def command_segments(command: object) -> list[CommandSegment] | None:
 
 
 def writes_file(words: Sequence[SegmentWord]) -> bool:
-    """True when a command's words may redirect into a file (excluding fd
-    duplication/close and /dev/null targets)."""
     rendered = _rendered(words)
     for index, word in enumerate(rendered):
         if not isinstance(word, str) or not ("<" in word or ">" in word):

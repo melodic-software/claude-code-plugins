@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-reap.sh and worktree-cleanup.sh which own FACT, DETAIL, and per-repo state
+# shellcheck disable=SC2034,SC2154 # outside-limit: worktree-reap.sh and worktree-cleanup.sh, which source this file, set and read FACT, DETAIL and the per-repository state
 
 worktree_is_detached_branch() {
   [[ "$1" == "(detached)" || "$1" == "-" ]]

@@ -1,5 +1,3 @@
-"""Disk-only `--skills-index` enumeration across caches, marketplaces, and scopes."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -20,7 +18,6 @@ from inventory_lib.frontmatter import frontmatter
 
 
 def _skill_overrides(scopes: dict[str, Path]) -> dict[str, Any]:
-    """Merge `skillOverrides` key-by-key, local over project over user."""
     merged: dict[str, Any] = {}
     for scope in reversed(_SETTINGS_PRECEDENCE):
         found = load_object(scopes[scope]).get("skillOverrides")
@@ -30,7 +27,6 @@ def _skill_overrides(scopes: dict[str, Path]) -> dict[str, Any]:
 
 
 def _skill_files(root: Path, manifest: dict[str, Any]) -> list[Path]:
-    """Return every `SKILL.md` file shipped by the plugin at `root`."""
     declared = _manifest_paths(manifest, "skills")
     found: dict[Path, Path] = {}
     for d in [root / "skills", *(root / p for p in declared or [])]:
@@ -79,7 +75,6 @@ def _plugin_state(
     entry: dict[str, Any],
     manifest: dict[str, Any],
 ) -> str:
-    """Resolve effective plugin state from settings overrides or defaultEnabled."""
     for scope in _SETTINGS_PRECEDENCE:
         if pid in enabled[scope]:
             return "enabled" if enabled[scope][pid] else "disabled"
@@ -209,7 +204,6 @@ def _config_scope_skill_records(
 
 
 def skills_index(root: Path, project_root: Path) -> list[dict[str, Any]]:
-    """Build one record per skill from caches, marketplaces, and config scopes."""
     scopes = _settings_scopes(root, project_root)
     enabled = _enabled_plugin_maps(scopes)
     cache = root / "plugins" / "cache"

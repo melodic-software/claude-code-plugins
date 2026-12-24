@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-tidying/skills/remove-comments/scripts/detect.sh plugins/code-tidying/skills/remove-comments/scripts/detect-comments.py plugins/code-tidying/skills/remove-comments/scripts/lib/comment_lexer.py plugins/code-tidying/scripts/comment-census.py plugins/code-tidying/scripts/code-extensions.txt
+# test-scope: plugins/code-tidying/skills/remove-comments/scripts/detect.sh plugins/code-tidying/skills/remove-comments/scripts/detect-comments.py plugins/code-tidying/skills/remove-comments/scripts/lib/comment_lexer.py plugins/code-tidying/scripts/comment-census.py plugins/code-tidying/scripts/code-extensions.txt plugins/code-tidying/skills/remove-comments/scripts/comment-census.sh plugins/code-tidying/scripts/comment_census_report.py plugins/code-tidying/scripts/comment_lexers.py plugins/code-tidying/scripts/shell_comments.py plugins/code-tidying/scripts/code-shebang.ere
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -161,6 +161,39 @@ then
   pass "Python and TOML triple-quoted regexes avoid catastrophic backtracking"
 else
   fail "Python and TOML triple-quoted regexes avoid catastrophic backtracking" "under 250ms" "exceeded 250ms or failed"
+fi
+
+if python3 -c 'import pygments' >/dev/null 2>&1; then
+  reader_out="$(
+    python3 - "$SCRIPT_DIR/lib/comment_lexer.py" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("comment_lexer", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+for name, text in (
+    ("run_x.sh.tmpl", '{{ if ne .chezmoi.os "windows" -}}\n#!/bin/bash\nx=1 # a\n{{ end -}}\n'),
+    ("dot_x.sh.tmpl", "{{ .a }}\nx=1\n# a\n"),
+    ("a.py", "x = 1\r\n# a\r\ny = 2  # b\r\n"),
+):
+    print(name, *mod.extract_pygments_comments(name, text, text.count("\n") + 1))
+PY
+  )"
+  CENSUS="$TEST_TMPDIR/census"
+  mkdir "$CENSUS"
+  printf 'x = 1\n# a note\n' >"$CENSUS/a.py"
+  census_out="$(bash "$SCRIPT_DIR/comment-census.sh" --layer pygments --json "$CENSUS")"
+  assert_contains "comment-census.sh runs the census and writes its report" "$census_out" '"deduped"'
+  printf '%s\n' "$census_out" >"$TEST_TMPDIR/baseline.json"
+  census_out="$(bash "$SCRIPT_DIR/comment-census.sh" --layer pygments --json --baseline "$TEST_TMPDIR/baseline.json" "$CENSUS")"
+  assert_contains "comment-census.sh compares with an earlier report" "$census_out" '"delta"'
+
+  assert_contains "a template's shebang on its first rendered line is no comment" "$reader_out" "run_x.sh.tmpl {3: ' a'} set()"
+  assert_contains "an ordinary comment in a template is read" "$reader_out" "dot_x.sh.tmpl {3: ' a'} {3}"
+  assert_contains "CRLF text keeps its line numbers and leaves no carriage return" "$reader_out" "a.py {2: ' a', 3: ' b'} {2}"
+else
+  printf 'SKIP: no pygments -- the lexer cases for templates and CRLF text are skipped\n'
 fi
 
 if [[ "$FAILED" -eq 0 ]]; then

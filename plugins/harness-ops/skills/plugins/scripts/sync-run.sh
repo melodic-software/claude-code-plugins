@@ -1135,7 +1135,6 @@ refresh_skip_check() {
   [[ -f "$MARKETPLACES_JSON" ]] || return 0
   # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to fields -r --arg mp "$mp" '
-    # A source key this check does not know could be a pin it would ignore.
     .[$mp] | if type == "object" and (.source | type) == "object"
                 and ((.source | keys) - ["source", "repo", "url", "ref", "path"]) == [] then
       [.installLocation, .source.source, .source.repo, .source.url, .source.ref]
@@ -1432,8 +1431,6 @@ step_in_repo_update() {
       jq_to live_path -r '
           def fold: gsub("\\\\"; "/") | rtrimstr("/");
           (.marketplace.source // "") as $s | (.project_root // "" | fold) as $r
-          # fleet-state folds the project root to lower case after the drive letter
-          # on Windows, where the recorded source keeps its case: compare folded.
           | ($r | test("^[A-Za-z]:")) as $ci
           | def eqp($a; $b): if $ci then ($a | ascii_downcase) == ($b | ascii_downcase) else $a == $b end;
           if ($s | startswith("directory:")) and $r != "" then
@@ -2300,8 +2297,8 @@ DIGEST=""
 ALLOW_DOWNGRADE_JSON="false"
 ((ALLOW_DOWNGRADE == 1)) && ALLOW_DOWNGRADE_JSON="true"
 QUIET_JSON='[]'
-# shellcheck disable=SC2086  # word splitting on the comma-folded list is the point
-json_strings_of QUIET_JSON ${QUIET_AUTO_UPDATE//,/ }
+IFS=$', \t\n' read -r -d '' -a QUIET_MARKETPLACES <<<"$QUIET_AUTO_UPDATE" || true
+json_strings_of QUIET_JSON ${QUIET_MARKETPLACES[@]+"${QUIET_MARKETPLACES[@]}"}
 T_RUN_E=""
 clock_into T_RUN_E
 

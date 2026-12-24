@@ -66,7 +66,7 @@ glob_matches_path() {
   ((${#gparts[@]} == ${#pparts[@]})) || return 1
   for ((i = 0; i < ${#gparts[@]}; i++)); do
     # The unquoted right side is a glob on purpose; quoting would compare literals.
-    # shellcheck disable=SC2053,SC2254
+    # shellcheck disable=SC2053
     [[ "${pparts[i]}" == ${gparts[i]} ]] || return 1
   done
   return 0

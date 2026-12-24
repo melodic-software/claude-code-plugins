@@ -18,10 +18,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.lib.skill_markdown import (  # noqa: E402
-    FENCE_RE,
     SECTION_RE,
     TARGET_RE,
     body_lines,
+    open_fence,
     unguarded_mentions,
 )
 
@@ -39,17 +39,16 @@ def sections(lines):
     found = {"Next": set(), "Related": set()}
     outside = []
     current = None
-    fenced = False
+    fence = ""
     for number, line in lines:
-        if FENCE_RE.match(line):
-            fenced = not fenced
-        heading = None if fenced else SECTION_RE.match(line)
+        fence = open_fence(line, fence)
+        heading = None if fence else SECTION_RE.match(line)
         if heading:
             current = heading.group(1) if heading.group(1) in found else None
             continue
         if current:
             found[current] |= targets(line)
-        elif not fenced:
+        elif not fence:
             outside.append((number, line))
     return found, outside
 

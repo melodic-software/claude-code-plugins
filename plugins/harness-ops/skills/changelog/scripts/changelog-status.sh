@@ -154,8 +154,7 @@ if [[ -z "$last" ]] && ((in_repo)); then
     grep -oE 'address Claude Code v'"$VERSION_RE"'(\.\.v?'"$VERSION_RE"')? changelog' |
     grep -oE "$VERSION_RE" || true)"
   if [[ -n "$subject_versions" ]]; then
-    # shellcheck disable=SC2086
-    last="$(vmax $subject_versions)"
+    last="$(vmax "$subject_versions")"
     [[ -n "$last" ]] && source="git-subject"
   fi
 fi

@@ -127,7 +127,6 @@ test('green after one round: fixers, a re-run and the single final verifier (no 
   assert.equal(result.rounds, 1)
   assert.equal(result.stoppedBecause, 'green')
   assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'fix:1:2', 'run:1', 'verify'])
-  assert.equal(by(calls, 'check:').length, 0)
   assert.equal(result.changes.length, 1)
   assert.equal(result.changes[0].failuresBefore, 2)
   assert.equal(result.changes[0].failuresAfter, 0)
@@ -264,15 +263,14 @@ test('a fixer that throws twice is null; one that throws once is retried', async
 test('every fixer returning null still re-runs and the no-progress stop catches it', async () => {
   const stuck = red(fail('a.test.js', 2))
   const { result, calls } = await run({ command: 'npm test' }, makeReply([stuck], { 'fix:1:1': null, 'fix:2:1': null }))
-  assert.equal(by(calls, 'check:').length, 0)
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'run:1', 'fix:2:1', 'run:2', 'verify:weakening'])
   assert.equal(result.stoppedBecause, 'no-progress')
   assert.deepEqual(result.stalledRootCauses, [])
 })
 
 test('a null fixer before a green re-run still gets the final verifier', async () => {
   const { result, calls } = await run({ command: 'x' }, makeReply([red(fail('a.test.js')), GREEN], { 'fix:1:1': null }))
-  assert.equal(one(calls, 'check:1'), undefined)
-  assert.ok(one(calls, 'verify'))
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'run:1', 'verify'])
   assert.equal(result.green, true)
 })
 
@@ -504,8 +502,7 @@ test('the final verifier\'s tree is judged too', async () => {
 test('re-run still checks the tree when every fixer reports no changed file', async () => {
   const none = { status: 'not-fixed', rootCause: 'r', filesChanged: [] }
   const { calls } = await run({ command: 'x', maxRounds: 1 }, makeReply(TWO_FILES, { 'fix:1:1': none, 'fix:1:2': none }))
-  assert.ok(one(calls, 'run:1'))
-  assert.equal(one(calls, 'check:1'), undefined)
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'fix:1:2', 'run:1', 'verify'])
 })
 
 test('a red first run with no commit id stops before any fixer', async () => {

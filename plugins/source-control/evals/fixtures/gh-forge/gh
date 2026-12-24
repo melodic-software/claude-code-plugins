@@ -18,7 +18,7 @@
 # comments.json (its conversation comments), reviews.json (its reviews) and merged-prs.json (pull requests
 # already merged into the base). The last `pr comment` body is kept in comment-body.md for a grader;
 # `pr comment --help` lists the flags, `--attach` among them, that the evidence step checks for.
-# shellcheck disable=SC2154 # PR_* come from the state file sourced below
+# shellcheck disable=SC2154 # outside-limit: the state file sourced below sets PR_*
 set -uo pipefail
 
 forge="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

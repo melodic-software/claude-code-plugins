@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 COLLECT = SCRIPTS.parents[2] / "scripts" / "collect.py"
@@ -191,3 +193,22 @@ def test_mine_by_start_partitions_adjacent_windows_without_double_counting(
     assert (w1_by_start["sessions"], w2_by_start["sessions"]) == (1, 1)
     assert [e["session_id"] for e in w1_by_start["events"]] == ["s-span"]
     assert [e["session_id"] for e in w2_by_start["events"]] == ["s-boundary"]
+
+
+def test_a_time_without_an_offset_is_read_as_utc(tmp_path: Path) -> None:
+    folder = tmp_path / "audit-sessions" / "store" / "v2" / "local" / "p-demo"
+    folder.mkdir(parents=True)
+    for sid, at in (("before", "2026-09-07T22:00:00"), ("on", "2026-09-08T22:00:00")):
+        record = {
+            "schema": "session-record/v2",
+            "session_id": sid,
+            "time": {"start": at, "end": at},
+        }
+        (folder / f"{sid}.json").write_text(json.dumps(record), encoding="utf-8")
+    args = ("mine", "--data-dir", str(tmp_path), "--since", "2026-09-08")
+    with mock.patch.dict(os.environ, {"TZ": "Etc/GMT+5"}):
+        kept = [
+            data_of(friction(*args, "--until", "2026-09-08", "--session", sid))
+            for sid in ("before", "on")
+        ]
+    assert [data["sessions"] for data in kept] == [0, 1]

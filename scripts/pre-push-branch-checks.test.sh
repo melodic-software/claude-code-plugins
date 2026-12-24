@@ -505,12 +505,6 @@ else
   fail "a docs/catalog.md branch ran unrelated whole-branch checks: $out"
 fi
 git_test_config "$f" reset --hard "$stub_base" >/dev/null
-mkdir -p "$f/docs/upstream"
-printf '# Upstream\n' >"$f/docs/upstream/cursor-pstack.md"
-commit "$f" upstream-cheatsheet-change
-run_hook
-expect "a docs/upstream/* branch triggers cheatsheet" 1 "cheatsheet failed"
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
 mkdir -p "$f/plugins/$PLAIN/.claude-plugin"
 printf '{"name":"%s"}\n' "$PLAIN" >"$f/plugins/$PLAIN/.claude-plugin/plugin.json"
 fragment "$PLAIN" 00000010

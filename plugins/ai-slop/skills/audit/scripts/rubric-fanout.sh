@@ -290,8 +290,10 @@ cmd_plan() {
     key="${key%$'\r'}"
     path="${path%$'\r'}"
     [[ -n "$key" ]] || continue
+    path="${path:-$key}"
+    [[ "$path" == -* ]] && path="./$path"
     keys+=("$key")
-    paths+=("${path:-$key}")
+    paths+=("$path")
   done <"$targets"
   if [[ "${#keys[@]}" -eq 0 ]]; then
     echo "$ME: plan: targets file lists no files; no batches written" >&2

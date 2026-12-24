@@ -1,7 +1,3 @@
-"""Reads `git diff -U0` text into hunks and tells a cut from an edit that keeps every old word.
-Shared by `select_mapping.py`. Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import sys
@@ -44,9 +40,6 @@ DEFAULT_OPTIONS = CutHunkOptions()
 
 
 class Hunk:
-    """One `-U0` hunk. `may_cut` is false when no line it changes counts; `skipped` is true when it
-    lies in a skipped range or only makes an edit no rule runs a case for."""
-
     def __init__(self, span: Span, may_cut: bool, skipped: bool) -> None:
         self.span = span
         self.may_cut = may_cut
@@ -55,8 +48,6 @@ class Hunk:
         self.new_lines: list[str] = []
 
     def is_cut(self) -> bool:
-        """Old words must survive in order; a flip word inserted into a line that keeps old words
-        is a cut, while a wholly new line stays additive."""
         if not self.may_cut:
             return False
         old = _words(self.old_lines)
@@ -75,8 +66,6 @@ class Hunk:
         return index != len(old)
 
     def is_case_edit(self, literal_lines: frozenset[int] | None) -> bool:
-        """Only letter case, emphasis marks or wrapping changes, on no line in `literal_lines` (a
-        Markdown file's frontmatter, fenced code and wrapped literals); None allows none."""
         start, count = self.span[:2]
         return (
             literal_lines is not None
@@ -92,7 +81,6 @@ def _words(lines: Sequence[str]) -> list[str]:
 
 
 def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
-    """`git diff -U0` places an insertion after `old_start`, so a range it opens starts one below."""
     old_start = int(match.group(1))
     old_count = 1 if match.group(2) is None else int(match.group(2))
     new_count = 1 if match.group(4) is None else int(match.group(4))
@@ -107,7 +95,6 @@ def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
 
 
 def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
-    """Each `-U0` hunk, or None for a binary diff."""
     raw_hunks = no_run_text._raw_hunks(diff_text)
     if raw_hunks is None:
         return None
@@ -140,21 +127,11 @@ def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
 def cut_hunks(
     diff_text: str, options: CutHunkOptions = DEFAULT_OPTIONS
 ) -> list[Span] | None:
-    """`(old_start, old_count, new_start, new_count)` of each cut hunk, or None for a binary diff.
-
-    A hunk that edits an existing line is a cut unless every old word survives, in order, in
-    its new lines and no inserted word flips their meaning: a re-wrap or a pure insertion. A hunk
-    whose old lines all sit inside one of `options.skip_old_ranges` (inclusive line pairs) is not a
-    cut, nor one that only changes letter case or emphasis outside `options.literal_lines`, or only
-    deletes whole comment lines (`options.comment_style`), nor, with
-    `options.allow_heading_renames`, one that only renames routing headings."""
     hunks = _parse_hunks(diff_text, options)
     return None if hunks is None else [hunk.span for hunk in hunks if hunk.is_cut()]
 
 
 def adds_words(diff_text: str, options: CutHunkOptions = DEFAULT_OPTIONS) -> bool:
-    """True when a hunk past the skipped prefix, outside the skipped ranges and not a cut puts
-    new words in the file."""
     return any(
         hunk.span[0] + (hunk.span[1] == 0) > options.skip_old_lines_upto
         and not hunk.skipped

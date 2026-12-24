@@ -25,7 +25,6 @@ register_sync_block() {
       [[ -d "$plugin_dir" ]] && expanded+=("$pattern")
       continue
     fi
-    # shellcheck disable=SC2086 # a manifest entry may still be a glob;
     for match in $pattern; do
       [[ -e "$match" ]] && expanded+=("$match")
     done

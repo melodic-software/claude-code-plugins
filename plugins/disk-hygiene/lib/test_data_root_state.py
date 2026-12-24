@@ -13,16 +13,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-LIB_DIR = Path(__file__).resolve().parent
-PLUGIN_ROOT = LIB_DIR.parent
-SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "clean" / "scripts"
-for _dir in (LIB_DIR, SCRIPTS_DIR):
-    if str(_dir) not in sys.path:
-        sys.path.insert(0, str(_dir))
+if str(LIB_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+if str(SCRIPTS_DIR := LIB_DIR.parent / "skills" / "clean" / "scripts") not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
-import data_root_state  # noqa: E402
-import engine_grammar  # noqa: E402
-import guard_launch_monitor  # noqa: E402
+import data_root_state
+import engine_grammar
+import guard_launch_monitor
+
+PLUGIN_ROOT = LIB_DIR.parent
 
 HOOKS_JSON = PLUGIN_ROOT / "hooks" / "hooks.json"
 RESUME_NOTICE_MJS = PLUGIN_ROOT / "hooks" / "resume-notice.mjs"

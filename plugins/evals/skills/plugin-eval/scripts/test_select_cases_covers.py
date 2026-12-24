@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_skills.py plugins/evals/scripts/case_covers.py plugins/evals/skills/validate/scripts/validate-cases.py
-"""covers.txt narrowing tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py."""
-
 import importlib.util
 import json
 import tempfile

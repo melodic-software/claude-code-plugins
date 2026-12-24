@@ -14,7 +14,6 @@ replace_metadata_field() {
   mv "$tmp" "$FRONTMATTER_FILE"
 }
 
-# shellcheck disable=SC2154  # FRONTMATTER_FILE is the caller's
 main() {
   local mode="${1:---check}"
 

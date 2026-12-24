@@ -18,4 +18,6 @@ rc=0
 "$PYTHON" "$SCRIPT_DIR/test_select_cases_compare.py" || rc=$?
 "$PYTHON" "$SCRIPT_DIR/test_select_cases_covers.py" || rc=$?
 "$PYTHON" "$SCRIPT_DIR/test_select_cases_siblings.py" || rc=$?
+"$PYTHON" "$SCRIPT_DIR/test_select_cases_hidden.py" || rc=$?
+"$PYTHON" "$SCRIPT_DIR/test_select_cases_conditioned.py" || rc=$?
 exit "$rc"

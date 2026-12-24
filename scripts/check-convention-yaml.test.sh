@@ -217,8 +217,6 @@ rm "$repo/lib/yaml-subset.awk"
 run_sut
 if [[ $RC -eq 2 && "$ERR" == *yaml-subset.awk* && -z "$LOG" ]]; then ok "$label"; else fail "$label: $(state)"; fi
 
-#      lib/resolve-convention-home.sh: the first backticked token inside the
-#      region is the home, and a declined or absent region leaves docs/conventions.
 region_for() {
   printf '%s\n' '# Team' '' '<!-- BEGIN GENERATED: convention-home -->' \
     "Team conventions live in \`$1\` — read the topic doc there" '<!-- END GENERATED: convention-home -->'

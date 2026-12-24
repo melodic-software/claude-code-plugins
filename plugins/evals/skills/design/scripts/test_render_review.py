@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for render-review.py. Run with pytest, or directly: python3 test_render_review.py"""
-
 import contextlib
 import importlib.util
 import io
@@ -16,7 +14,6 @@ SCRIPT = Path(__file__).resolve().parent / "render-review.py"
 
 
 def run(cases: Any, fmt: str) -> tuple[int, str, str]:
-    """Render `cases` in `fmt`; return (exit code, output text, stderr)."""
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "cases.json"
         source.write_text(json.dumps(cases), encoding="utf-8")

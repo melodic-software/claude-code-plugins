@@ -141,6 +141,18 @@ def test_excerpts_leave_out_automated_sessions(data_dir: Any) -> None:
     assert [line["session"] for line in excerpt_lines(result)] == ["typed"]
 
 
+def test_excerpts_keep_a_named_automated_session(data_dir: Any) -> None:
+    headless = typed(
+        "headless", "2026-09-10T08:00:00Z", "github.com/acme/web", "from a pipeline"
+    )
+    headless["entrypoints"] = ["sdk-cli"]
+    write_store(data_dir, headless)
+    for mode in ("--excerpts", "--correction-candidates"):
+        result = sweep(data_dir, mode, "--session", "headless")
+        assert result.returncode == 0, result.stderr
+        assert [line["session"] for line in excerpt_lines(result)] == ["headless"]
+
+
 def test_suppressed_excerpts_print_nothing_and_exit_1(data_dir: Any) -> None:
     write_store(
         data_dir,

@@ -197,6 +197,11 @@ if grep -q 'plugins/beta/README.md' <<<"$out" && grep -q 'Change it to "four"' <
 else
   fail "failure should name site and corrected word: $out"
 fi
+if grep -qF '"plugins/beta/README.md|<a distinctive substring' <<<"$out"; then
+  ok "failure prints an exemption key without the line number"
+else
+  fail "the suggested exemption key should name the bare path: $out"
+fi
 
 printf 'plugins/beta/README.md|It ships two skills\n' >"$EXEMPTIONS"
 out="$(run)"

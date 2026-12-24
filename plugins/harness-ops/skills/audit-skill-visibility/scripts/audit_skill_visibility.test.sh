@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility_results.py plugins/harness-ops/skills/audit-skill-visibility/tests/fixtures/*
+# test-scope: plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility_results.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_claude_state_file.py plugins/harness-ops/skills/audit-skill-visibility/tests/fixtures/*
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -32,7 +32,7 @@ if [[ -z "$FLOOR_MET" ]]; then
 fi
 
 if [[ "${CI_SKIP_PYTHON_UNIT:-}" != "1" ]]; then
-  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_skill_visibility test_audit_skill_visibility_results)
+  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_skill_visibility test_audit_skill_visibility_results test_claude_state_file)
 fi
 
 FIXTURE="$SCRIPT_DIR/../tests/fixtures/fleet-basic.json"

@@ -54,7 +54,7 @@ _WIZARD_TMP=""
 _cleanup() { if [[ -n "$_WIZARD_TMP" && -f "$_WIZARD_TMP" ]]; then rm -f -- "$_WIZARD_TMP"; fi; }
 
 _WIZARD_EXIT_HANDLERS=()
-# shellcheck disable=SC2310,SC2329  # fatal exits the script directly; library API, run_wizard calls it
+# shellcheck disable=SC2329  # library API, run_wizard calls it
 on_exit() {
   if ! declare -F -- "$1" >/dev/null; then fatal "on_exit: '$1' is not a function"; fi
   _WIZARD_EXIT_HANDLERS+=("$1")
@@ -114,7 +114,6 @@ step() { printf '  %s•%s %s\n' "$BLUE" "$RESET" "$1"; }
 note() { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 warn() { printf '  %s⚠ %s%s\n' "$YELLOW" "$1" "$RESET"; }
 
-# shellcheck disable=SC2310  # warn always succeeds; the || branch is the handled fallback
 open_url() {
   local url="$1"
   if [[ "$url" != https://* ]]; then
@@ -145,14 +144,12 @@ _drain_tty() {
   done
 }
 
-# shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 pause() {
   _drain_tty
   printf '  %s%s%s ' "$DIM" "${1:-Done? Press Enter.}" "$RESET"
   read -r -u 3 _ || fatal "terminal closed at a pause gate, aborting"
 }
 
-# shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 confirm() {
   local reply=""
   _drain_tty
@@ -583,7 +580,6 @@ run_wizard() {
     "Ctrl-C quits. Answers saved in $ENV_FILE are pre-filled on a later run."
 
   # ── EXAMPLE STAGE (fictional provider at mail.example.com): delete it ───
-  # shellcheck disable=SC2154  # ask/ask_secret assign the named variable via printf -v
   stage "Mail provider: sending domain and API token"
   say "This stage records the sending domain and a send-only API token."
   open_url "https://mail.example.com/settings/api"

@@ -75,6 +75,8 @@ skill miss its own prior reports and dismissed-memory):
 bash "<plugin-root>/lib/state-key.sh"
 ```
 
+Without `--root <path>`, the helper keys the current directory; with it, the repository at that path.
+
 The key's shape is `<repo-identity>/<worktree-discriminator>`: the repo's first configured remote
 normalized to `host/owner/repo`, then a hash of the canonicalized worktree root, so two worktrees
 of one repo never share an artifact. The helper owns the whole derivation, including the

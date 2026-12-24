@@ -55,6 +55,9 @@ express, and then it cites the source instead of restating it. When in doubt, it
   3. A code search finds a caller in another repository. It is a contract.
   4. None of these: it is not a contract.
 
+  A contract also stays within the `doc_scope` and `doc_max_lines` settings when a team or org file
+  sets them.
+
 ## What goes, and what takes its place
 
 | Comment | In its place |

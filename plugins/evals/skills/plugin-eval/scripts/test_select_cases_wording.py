@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/select_classifier.py plugins/evals/skills/plugin-eval/scripts/diff_hunks.py plugins/evals/skills/plugin-eval/scripts/case_text.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py
-"""Tests for the wording edits select-cases.py runs no case for: letter-case and emphasis edits, and
-added text, which it lists as owing evidence.
-"""
-
 import json
 import tempfile
 import unittest

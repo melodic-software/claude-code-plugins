@@ -3,7 +3,6 @@
 
 # shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_PLUGIN=spelling
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=spelling
 SP_PYPROJECT='^[[:space:]]*\[tool\.typos(\]|[.])'
 SP_CARGO='^[[:space:]]*\[(workspace|package)\.metadata\.typos(\]|[.])'
@@ -119,7 +118,6 @@ sp__detail_none() {
   fi
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 rt_adapter() {
   [[ "$1" == lint ]] || return 1
   sp__repo_path "$2" "$3"
@@ -141,7 +139,6 @@ rt_adapter() {
   RT_SCRIPT='"$RT_BIN" ${SP_CONFIG:+-c "$SP_CONFIG"} '"${SP_FLAGS[*]}"' -- "$@"'
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f found=1 config_dir="$2" name
   local -a globs=()

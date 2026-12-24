@@ -13,7 +13,6 @@ cd() {
     PWD="$SHARE"
     [[ "$*" != *junction ]] || PWD=/c/deep/a/b/c
     [[ "$*" != *top ]] || PWD=/top
-    # shellcheck disable=SC2329
     pwd() { printf '%s' "$PWD"; }
   else
     builtin cd "$@" || return

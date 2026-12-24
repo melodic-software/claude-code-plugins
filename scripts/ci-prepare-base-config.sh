@@ -22,7 +22,6 @@ PATHS=(
 )
 
 tmp_repo=""
-# shellcheck disable=SC2329 # invoked by trap EXIT below
 cleanup() {
   [[ -z "$tmp_repo" ]] || rm -rf "$tmp_repo"
 }

@@ -29,6 +29,7 @@ it, or it changes what the `necessary` posture keeps. A key that only tunes how
 | `comment_posture` | `comment-policy.yaml` | `comment-policy.local.yaml` | comment lint, `/code-tidying:remove-comments`, `/code-tidying:tidy` |
 | `comment_keep_list` | `comment-policy.yaml` | `comment-policy.local.yaml` | `/code-tidying:remove-comments` |
 | `class_c_max_lines` | `comment-policy.yaml` | `comment-policy.local.yaml` | comment lint, `/code-tidying:remove-comments` |
+| `doc_scope`, `doc_max_lines` | `comment-policy.yaml` | none: team file only | comment lint, `/code-tidying:remove-comments` |
 | `comment_lint`, `comment_lint_allow`, `comment_lint_exclude`, `comment_lint_keep_opening` | `comment-policy.yaml` | none: team file only | comment lint |
 | `comment_edit_scope`, `encode_constraints_unattended`, `apply_local_renames` | `code-tidying.yaml` | `code-tidying.local.yaml` | `/code-tidying:remove-comments` |
 | `tidy_max_open`, `verification`, `verification_skills` | `code-tidying.yaml` | none | the readers in the table above |
@@ -39,20 +40,27 @@ personal override and the org baseline too. `scripts/comment-settings.sh` is the
 comment and remover keys; its `--files` prints the five file names in read order, after
 `source-control.yaml`, which can name a standards repository.
 
-`comment-policy.org.yaml` is the org baseline, the lowest file layer for the policy keys: a sync
-writes it into a repository, and nobody edits it in place. A repository without the file whose
-`<home>/source-control.yaml` sets `standards_repository: <owner>/<repo>` takes the baseline from a
-checkout of that repository, `components/comment-policy/comment-policy.org.yaml` in `STANDARDS_DIR`,
-else in the checkout lefthook keeps in the clone
-(`<git common dir>/info/lefthook-remotes/<repo>-main`); the output then names
-`<owner>/<repo>:components/comment-policy/comment-policy.org.yaml` as the file. Nothing is fetched:
-with no checkout, `comment_lint` and `comment_posture` each get an `invalid` line that says so and
-gives the fix, and the lower layers still apply. The plugin ships no baseline, so a repository with
-neither the file nor the key resolves from its own files. Against the baseline:
+The org baseline is the lowest file layer for the policy keys. A repository whose
+`<home>/source-control.yaml` sets `standards_repository: <owner>/<repo>` takes it from a checkout of
+that repository, `components/comment-policy/comment-policy.org.yaml` in the checkout lefthook keeps in
+the clone (`<git common dir>/info/lefthook-remotes/<repo>-main`, when its origin is that repository);
+for the engine's own source repository ([README](../README.md#comment-lint-git-hook-and-ci)), `STANDARDS_DIR` goes first. The output then names
+`<owner>/<repo>:components/comment-policy/comment-policy.org.yaml` as the file, and the repository's
+own `<home>/comment-policy.org.yaml` is not read: one that differs is named on stderr. Nothing is
+fetched: with no checkout, that own file is the baseline, and without one `comment_lint` and
+`comment_posture` each get an `invalid` line that says so and gives the fix, and the other layers
+still apply. A checkout of that source repository with no valid value for those two keys is an
+error (exit 3). The plugin ships no baseline, so a repository with neither the file nor the key
+resolves from its own files. Against the baseline:
 
 - Each lint list is the org entries, then the team entries, each entry once.
-- The team file may tighten `comment_lint` (`off` < `report` < `block`) and `comment_posture`
-  (`explanatory` < `necessary` < `none`; a deprecated value ranks as the posture it reads as), never
+- A key under `conventions.commentPolicy` in the root `automation.json` replaces the same key of the
+  team file and follows the team file's rules, and `conventions.standardsRepository` there goes
+  before `standards_repository`. Reading it needs `jq` or `node`. `auto_policy_path` in
+  `scripts/comment-settings.sh` holds the names there, for example `lint` for `comment_lint`.
+- The team file may tighten `comment_lint` (`off` < `report` < `block`), `comment_posture`
+  (`explanatory` < `necessary` < `none`; a deprecated value ranks as the posture it reads as),
+  `doc_scope` (`all` < `public` < `none`) and `doc_max_lines` (a lower number), never
   loosen them: a looser team value is named on stderr and the org value stands.
 - For `comment_keep_list` and `class_c_max_lines` the team value wins.
 - The personal override keeps its rules above: it may set `comment_posture`, `comment_keep_list`
@@ -63,7 +71,7 @@ code-tidying file for it. A comment-policy file that sets the key, with a valid 
 so an invalid value there is dropped and never falls through to the code-tidying copy. A personal
 value beats the team value whichever file supplies each. Every run names on stderr each
 code-tidying file that still sets a policy key, with the keys to move, and names a team-only key
-(`comment_lint` or a lint list) in `code-tidying.local.yaml` as one to delete,
+(`comment_lint`, `doc_scope`, `doc_max_lines` or a lint list) in `code-tidying.local.yaml` as one to delete,
 since no personal file supplies it; retirement records
 `code-tidying-r001` and `code-tidying-r002` report the same keys in `/code-tidying:setup check`, and
 `apply` moves them.

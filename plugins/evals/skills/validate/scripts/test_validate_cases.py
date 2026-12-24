@@ -219,7 +219,9 @@ class UnknownKeyFixture(ValidatorTestCase):
     def test_removed_tool_is_diagnosed_not_offered_a_grant(self):
         self.case(
             "removed-tool",
-            prompt=CLEAN_PROMPT.replace("Skill]", "Skill, TaskOutput]"),
+            prompt=CLEAN_PROMPT.replace(
+                "Skill]", "Skill, TaskOutput]\ndisallowed_tools: [Agent]"
+            ),
             graders={"criteria": REGEX_GRADER},
         )
         self.samples("removed-tool", "criteria", ["conftest.py"], ["no"])
@@ -832,20 +834,16 @@ class UnknownGraderOptionFixture(ValidatorTestCase):
             "no-type",
             prompt=CLEAN_PROMPT,
             graders={
-                "criteria": """\
-                ---
-                pattern: "thing"
-                ---
-                """
+                "untyped": '---\npattern: "thing"\n---\n',
+                "listed": '---\ntype: [regex]\npattern: "thing"\n---\n',
             },
         )
         result = self.validate()
-        self.assertEqual(1, result.returncode, result.stdout)
-        self.assertIn(
+        message = (
             'must include "type:" (regex | tool_order | tool_used | file_exists'
-            " | llm | baseline)",
-            result.stdout,
+            " | llm | baseline)"
         )
+        self.assertEqual(2, result.stdout.count(message), result.stderr)
 
 
 class GraderLookAtFixture(ValidatorTestCase):

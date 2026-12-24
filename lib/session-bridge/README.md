@@ -15,7 +15,7 @@ digest's author Q&A).
 | `wake.sh` | One wake: the app's `apply` on `<data_dir>/ops.json`, then the app's `AFTER_APPLY` subcommand when its conf names one (output on stderr, exit code ignored), then `watch.sh` |
 | `test_session_bridge.py` | Tests against a toy app: port, guards, long-poll, lease, event stream, client, `watch.sh` and `wake.sh`, adapter selection, and the channel server over stdio |
 | `view_bridge.py` | The view app: serves a page built by `lib/view-builder.mjs --connect`, takes its actions, shows the session's replies, and lists unhandled actions as PageInput (`status`) |
-| `view-bridge.sh` | The view app's control script (`CONTROL` in its `session-bridge.conf`): runs `view_bridge.py` with the first Python 3 that runs |
+| `view-bridge.sh` | The view app's control script (`CONTROL` in its `session-bridge.conf`): runs `view_bridge.py` with the first Python on PATH that is 3.10 or later |
 | `test_view_bridge.py` | Tests for the view app on the loopback adapter, including the full `ensure-running`, `watch.sh` and `apply` loop |
 
 These are canonical sources. Each carrying plugin gets a generated copy through

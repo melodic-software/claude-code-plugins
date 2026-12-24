@@ -5,11 +5,7 @@ import os
 import pathlib
 import shlex
 import shutil
-import stat
-import subprocess
-import sys
 import tempfile
-import time
 import unittest
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
@@ -1492,6 +1488,15 @@ class RenderTablesTest(unittest.TestCase):
         self.assertNotIn("Trim", actions)
         self.assertNotIn("collect usage", actions)
 
+    def test_a_rejected_settings_file_is_not_reported_as_a_false_entry(self):
+        md = self._never_enabled_md(
+            engine.REJECTED_FILE + "/u/settings.json", name="off:one"
+        )
+        self.assertIn("holds a non-Boolean value", md)
+        self.assertIn("every `enabledPlugins` value true or false", md)
+        self.assertNotIn("entry sets it to false", md)
+        self.assertNotIn("enable the hidden plugins", md)
+
     def test_never_enabled_plugins_are_counted_apart_and_not_a_fix(self):
         """A never-enabled plugin is the operator's install-time choice, not
         a defect: it is counted on its own line and the run recommends
@@ -1513,8 +1518,8 @@ class RenderTablesTest(unittest.TestCase):
         )
         self.assertNotIn("scope not read", reach)
 
-    def _never_enabled_md(self, evidence):
-        row = self._described("off:s0", 50)
+    def _never_enabled_md(self, evidence: str, name: str = "off:s0") -> str:
+        row = self._described(name, 50)
         row["plugin_enabled"] = False
         row["plugin_enabled_evidence"] = evidence
         return engine._render_markdown(self._model([row]))
@@ -1932,6 +1937,12 @@ class NativeSourceTest(unittest.TestCase):
         _, horizon = engine.parse_native({}, first_start=first)
         self.assertEqual(horizon, first)
 
+    def test_a_state_file_that_is_not_an_object_reads_as_no_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp, ".claude.json"))
+            _write_json(path, [])
+            self.assertEqual(engine.collect_native(path), ([], None))
+
 
 class SkillEventsSourceTest(unittest.TestCase):
     def test_splits_rows_by_source_with_a_horizon_each(self):
@@ -2015,82 +2026,6 @@ class ChurnPassthroughTest(unittest.TestCase):
         row = self._row({"commits": 7, "authored_at": "2026-08-12T10:00:00+00:00"})
         self.assertEqual(row["churn"]["commits"], 7)
         self.assertEqual(row["churn"]["authored_at"], "2026-08-12T10:00:00+00:00")
-
-
-def _clear_readonly(func, path, _error):
-    """Retry a removal that failed because Windows marked the file read-only (git's object store)."""
-    Path(path).chmod(stat.S_IWRITE)
-    func(path)
-
-
-def rmtree_force(path):
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=_clear_readonly)
-    else:
-        shutil.rmtree(path, onerror=_clear_readonly)
-
-
-class ChurnGitReaderTest(unittest.TestCase):
-    """Proves the two git mechanics against a real repo, not by assertion.
-
-    Both were verified defects during design: filesystem mtime is CHECKOUT time
-    rather than authoring time, and without `--follow` a renamed file reports
-    only its post-rename history -- this repo demonstrably ports skills between
-    plugins.
-    """
-
-    def setUp(self):
-        if not shutil.which("git"):
-            self.skipTest("git not available")
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(rmtree_force, self.tmp)
-        self.run = lambda *a: subprocess.run(
-            a, cwd=self.tmp, check=True, capture_output=True, text=True
-        )
-        self.run("git", "init", "-q")
-        self.run("git", "config", "user.email", "t@example.com")
-        self.run("git", "config", "user.name", "t")
-        self.run("git", "config", "commit.gpgsign", "false")
-
-    def _write(self, name, text):
-        pathlib.Path(self.tmp, name).write_text(text, encoding="utf-8")
-
-    def test_follow_survives_a_rename_and_plain_log_does_not(self):
-        self._write("old.md", "one")
-        self.run("git", "add", "old.md")
-        self.run("git", "commit", "-qm", "first")
-        self._write("old.md", "two")
-        self.run("git", "add", "old.md")
-        self.run("git", "commit", "-qm", "second")
-        self.run("git", "mv", "old.md", "new.md")
-        self.run("git", "commit", "-qm", "rename")
-
-        followed = engine.read_churn(self.tmp, "new.md")
-        plain = engine.read_churn(self.tmp, "new.md", follow=False)
-        self.assertGreater(
-            followed["commits"],
-            plain["commits"],
-            "--follow must recover history severed by the rename",
-        )
-
-    def test_authored_at_is_committer_date_not_filesystem_mtime(self):
-        self._write("a.md", "one")
-        self.run("git", "add", "a.md")
-        self.run("git", "commit", "-qm", "first")
-        future = time.time() + 86_400 * 30
-        os.utime(f"{self.tmp}/a.md", (future, future))
-
-        churn = engine.read_churn(self.tmp, "a.md")
-        authored = datetime.fromisoformat(churn["authored_at"])
-        self.assertLess(
-            authored.timestamp(),
-            future,
-            "authored_at must come from the committer date, not mtime",
-        )
-
-    def test_untracked_path_is_blank_not_zero(self):
-        self._write("untracked.md", "x")
-        self.assertIsNone(engine.read_churn(self.tmp, "untracked.md"))
 
 
 class ReportPathTest(unittest.TestCase):
@@ -3330,6 +3265,19 @@ class ListingCaptureTest(unittest.TestCase):
             model["listing"]["capture"]["disagrees"],
             ["200k/4", "200k/3", "1M/4", "1M/3"],
         )
+
+    def test_a_line_separator_inside_a_description_does_not_split_the_record(self):
+        listing = {
+            "type": "skill_listing",
+            "names": ["one"],
+            "content": "- one: a\u2028b",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "x.jsonl")
+            record = json.dumps({"attachment": listing}, ensure_ascii=False)
+            path.write_text(record + "\n", encoding="utf-8")
+            capture = engine.read_listing_capture(str(path))
+        self.assertEqual(capture["status"], "read")
 
     def test_an_unrecognized_file_is_not_read(self):
         with tempfile.TemporaryDirectory() as tmp:

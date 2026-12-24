@@ -46,17 +46,17 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-for _beside in (PLUGIN_ROOT / "scripts", PLUGIN_ROOT / "lib"):
-    if str(_beside) not in sys.path:
-        sys.path.insert(0, str(_beside))
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+if str(_LIB := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
+    sys.path.insert(0, str(_LIB))
 
-import census  # noqa: E402  (scripts/census.py)
-import claude_projects  # noqa: E402  (lib/claude_projects.py)
-import publish  # noqa: E402  (scripts/publish.py)
-import transcript_reader  # noqa: E402  (scripts/transcript_reader.py)
-import transcript_run  # noqa: E402  (scripts/transcript_run.py)
-import transcript_sources  # noqa: E402  (scripts/transcript_sources.py)
+import census
+import claude_projects
+import publish
+import transcript_reader
+import transcript_run
+import transcript_sources
 
 SNIPPET_CHARS = 240
 LEAD_CHARS = 80

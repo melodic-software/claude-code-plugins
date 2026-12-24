@@ -7,7 +7,7 @@ fi
 
 check_affected_args=()
 check_stubs=(check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift
+  check-spoke-plugin-root check-cost-figures check-cross-plugin-source-drift
   check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity
   check-changed-skills check-comment-hygiene)
 

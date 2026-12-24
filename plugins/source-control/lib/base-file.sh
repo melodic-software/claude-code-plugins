@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034 # False positive: the sourcing script reads the BASE_FILE_* results.
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read BASE_FILE_*
 
 BASE_FILE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=convention-key.sh

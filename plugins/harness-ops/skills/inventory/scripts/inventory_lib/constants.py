@@ -1,5 +1,3 @@
-"""Shared constants for the Claude Code inventory."""
-
 from __future__ import annotations
 
 MIN_PYTHON = (3, 11)

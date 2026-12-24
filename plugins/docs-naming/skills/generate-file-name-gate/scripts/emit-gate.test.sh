@@ -4,7 +4,7 @@
 # shellcheck disable=SC2016
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/*
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -90,8 +90,6 @@ out="$(PATH="$stub" "$BASH_BIN" "$clean/scripts/check-file-names.sh" --check 2>&
 rc=$?
 assert_eq "git hidden from PATH exits 2" "2" "$rc"
 assert_contains "the reason names git" "$out" "git is required"
-
-pass "emitted checker passes the three contract dimensions"
 
 out="$(timeout 300 bash "$root/scripts/check-file-names.test.sh" 2>&1)"
 rc=$?

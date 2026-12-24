@@ -41,10 +41,9 @@ CLAIM="$HOOK_DIR/../scripts/worktree-claim.sh"
 
 CLAIM_TARGETS=()
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls this by name
 collect_add() {
   local abs
-  # shellcheck disable=SC2310  # the return status IS the verdict; abs is read only on 0
   if worktree_add_target_to abs collect_add "$HOOK_CWD" "$@"; then
     CLAIM_TARGETS+=("$abs")
   fi

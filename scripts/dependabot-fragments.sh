@@ -16,7 +16,6 @@ self="$(basename "$0")"
   exit 2
 }
 ref="${1:-HEAD}"
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! changed_files::verify_base "$ref"; then
   echo "$self: '$ref' is not a commit." >&2
   exit 2
@@ -57,7 +56,6 @@ while IFS= read -r sha; do
       1) continue ;;
       *) exit 2 ;;
     esac
-    # shellcheck disable=SC2310  # the non-zero return IS the answer
     listed_at "$sha" "$plugin" || continue
     grep -q "^\.changes/$plugin/" <<<"$changed" && continue
     path=".changes/$plugin/dependabot-$pr-${sha:0:8}.md"

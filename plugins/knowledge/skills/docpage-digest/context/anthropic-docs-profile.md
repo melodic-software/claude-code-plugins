@@ -14,7 +14,7 @@
 Publisher-specific configuration for `/knowledge:docpage-digest` runs against Anthropic
 documentation properties: the docs hosts `platform.claude.com` and `code.claude.com`, and the
 correlate-only hosts `claude.com/blog`, `claude.dev/blog` and `anthropic.com/engineering`, which
-the upstream-drift convention never accepts as a pointer. Hosts match with or without a leading
+are never accepted as a pointer. Hosts match with or without a leading
 `www.`; the two blog hosts share every blog rule below except their fetch channels; live
 engineering links use `www.anthropic.com`. The pipeline engine in `SKILL.md` stays generic;
 everything here is this publisher's own contract. A second publisher joins as a sibling profile file; engine
@@ -132,8 +132,8 @@ extraction waits for the third (Rule of Three).
   rendered one. This is a
   [noted source artifact, not a repaired one](#archive-reading-conventions): an observation is
   qualified where it is thin, never rewritten. This rule is the fleet-wide
-  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route)'s
-  rung 1, which the upstream-drift convention owns for every surface; the asymmetry above stays
+  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page)'s
+  rung 1; the asymmetry above stays
   here because it is this pipeline's reason for binding the rung to absence claims specifically.
 
 ## Archive-reading conventions

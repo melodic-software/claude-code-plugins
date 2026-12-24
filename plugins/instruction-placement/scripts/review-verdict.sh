@@ -78,7 +78,6 @@ judge() {
   fi
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
-    # shellcheck disable=SC2053  # CTRL is a bracket expression on purpose
     if [[ "$line" == *$CTRL* ]]; then
       REASON="reply holds a control character"
       return 1

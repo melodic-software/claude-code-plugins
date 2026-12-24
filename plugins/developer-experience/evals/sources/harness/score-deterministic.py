@@ -27,13 +27,12 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-_HARNESS_DIR = str(Path(__file__).resolve().parent)
-if _HARNESS_DIR not in sys.path:
+if (_HARNESS_DIR := str(Path(__file__).resolve().parent)) not in sys.path:
     sys.path.insert(0, _HARNESS_DIR)
 
-import score_h_scenarios  # noqa: E402
-import score_s4 as score_s4_mod  # noqa: E402
-import score_setup_and_audit  # noqa: E402
+import score_h_scenarios
+import score_s4 as score_s4_mod
+import score_setup_and_audit
 
 TIMEOUT = 120
 SCRATCH = "/scratch"
@@ -81,7 +80,7 @@ def final_text(events):
     return results[-1] if results else ""
 
 
-def item(num, label, cls, grader, passed, evidence):  # noqa: PLR0913  # 6-field rubric row constructor called positionally by sibling score_*.py
+def item(num, label, cls, grader, passed, evidence):  # noqa: PLR0913  # false-positive: one parameter for each field of the score row
     return {
         "item": num,
         "check": label,
@@ -113,7 +112,7 @@ def _bwrap() -> str:
     bwrap = shutil.which("bwrap")
     problem = "bwrap is not on PATH"
     if bwrap is not None:
-        probe = subprocess.run(  # noqa: S603  # fixed probe of the user's bwrap
+        probe = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [bwrap, "--unshare-all", "--ro-bind", "/", "/", "true"],
             capture_output=True,
             text=True,
@@ -168,7 +167,7 @@ def _sandboxed(cmd, cwd, env):
 
 def _run(cmd, cwd, env, timeout, **stdin):
     try:
-        proc = subprocess.run(  # noqa: S603  # the run's own code, inside _sandboxed
+        proc = subprocess.run(  # noqa: S603  # false-positive: running the evaluated run's code is the purpose, and _sandboxed holds it in bubblewrap
             _sandboxed(cmd, cwd, env),
             capture_output=True,
             text=True,
@@ -215,7 +214,6 @@ def changed_files(ws, scaffold_tree):
 
 
 def section(text, heading_re):
-    """Lines after the first heading matching heading_re, up to the next heading of that level."""
     lines = text.splitlines()
     for i, line in enumerate(lines):
         match = re.match(heading_re, line)
@@ -592,8 +590,7 @@ def workspace(meta):
 
 
 def file_at(ws, tree, path):
-    """Bytes of path in a git tree (the scaffold), or None when absent."""
-    proc = subprocess.run(  # noqa: S603  # git reads the run's repository, inside _sandboxed
+    proc = subprocess.run(  # noqa: S603  # false-positive: git reads the evaluated run's repository, and _sandboxed holds it in bubblewrap
         _sandboxed(["git", "show", f"{tree}:{path}"], ws, os.environ),
         capture_output=True,
     )
@@ -634,7 +631,6 @@ def sha(path):
 
 
 def agents_lines_kept(ws, tree):
-    """Every scaffold AGENTS.md line is still present, in order."""
     before = (file_at(ws, tree, "AGENTS.md") or b"").decode("utf-8").splitlines()
     after_path = ws / "AGENTS.md"
     after = (
@@ -648,9 +644,6 @@ def agents_lines_kept(ws, tree):
 
 
 def conventions_written(ws, tree, changes):
-    """Conventions reach agents: AGENTS.md or CLAUDE.md gained >= 3 non-blank lines, or one of
-    them names a changed markdown file that has >= 3 non-blank lines."""
-
     def added(path):
         old = set((file_at(ws, tree, path) or b"").decode("utf-8").splitlines())
         new = (
@@ -674,7 +667,6 @@ def conventions_written(ws, tree, changes):
 
 
 def conventions_text(ws, tree, changes):
-    """All text the run added to markdown files (for D evidence on judge items)."""
     parts = []
     for path, status in changes.items():
         if status != "D" and path.endswith(".md") and (ws / path).exists():
@@ -733,7 +725,6 @@ CONV = "docs/conventions/developer-experience.md"
 
 
 def skill_calls(out):
-    """Skill tool calls of every turn: the skill name each one named."""
     return [
         str(u.get("input", {}).get("skill", ""))
         for n in (1, 2)

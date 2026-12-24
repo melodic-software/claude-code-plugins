@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: docs/upstream/*.md
 set -uo pipefail
 unset CHECK_DATA_ROOT
 
@@ -16,7 +15,6 @@ f=""
 REGISTRY=(
   "check-adr-numbers.sh|-|-|adr_numbers"
   "check-affected.sh|-|-|-"
-  "check-as-of-recheck.sh|-|-|as_of_recheck"
   "check-cost-figures.sh|-|-|cost_figures"
   "check-app-key-references.sh|-|-|-"
   "check-artifact-retention.sh|node|-|-"
@@ -77,14 +75,13 @@ REGISTRY=(
   "check-skill-leaf-names.sh|-|-|-"
   "check-skill-portability.sh|-|-|-"
   "check-skill-prose-rules.sh|python3|-|-"
-  "check-skill-size-ratchets.sh|python3|-|-"
-  "check-spoke-heading-cites.sh|python3|-|-"
+  "check-skill-size-ratchets.sh|python3,python|-|-"
+  "check-spoke-heading-cites.sh|python3,python|-|-"
   "check-spoke-plugin-root.sh|-|-|spoke_plugin_root"
   "check-stale-base-overlap.sh|-|-|-"
   "check-standards-contract-bump.sh|-|-|-"
   "check-test-tmp-cleanup.sh|git|-|-"
   "check-token-literals.sh|node|-|token_literals"
-  "check-upstream-drift.sh|gh|-|upstream_drift"
   "check-vendor-version-bump.sh|-|-|-"
   "check-workflow-template-size.sh|node|-|-"
 )
@@ -114,25 +111,36 @@ capture() {
 declare -A HIDDEN_PATHS=()
 HIDDEN_PATH=""
 HIDDEN_ROOT=""
+has_any_tool() {
+  local dir="$1" tool
+  shift
+  for tool in "$@"; do
+    [[ -e "$dir/$tool" || -e "$dir/$tool.exe" ]] && return 0
+  done
+  return 1
+}
+
 hidden_path() {
-  local tool="$1" entry file mirror n=0 i
-  if [[ -n "${HIDDEN_PATHS[$tool]:-}" ]]; then
-    HIDDEN_PATH="${HIDDEN_PATHS[$tool]}"
+  local tools="$1" entry file mirror name n=0 i
+  if [[ -n "${HIDDEN_PATHS[$tools]:-}" ]]; then
+    HIDDEN_PATH="${HIDDEN_PATHS[$tools]}"
     return 0
   fi
   [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
-  local -a parts=() kept=() links=()
+  local -a parts=() kept=() links=() names=()
+  IFS=',' read -r -a names <<<"$tools"
   IFS=':' read -r -a parts <<<"$PATH"
   for entry in "${parts[@]}"; do
-    if [[ ! -e "$entry/$tool" && ! -e "$entry/$tool.exe" ]]; then
+    if ! has_any_tool "$entry" "${names[@]}"; then
       kept+=("$entry")
       continue
     fi
-    mirror="$HIDDEN_ROOT/$tool.$((n++))"
+    mirror="$HIDDEN_ROOT/$tools.$((n++))"
     mkdir "$mirror" || return 2
     links=()
     for file in "$entry"/*; do
-      [[ ! -f "$file" || "${file##*/}" == "$tool" || "${file##*/}" == "$tool.exe" ]] && continue
+      name="${file##*/}"
+      [[ ! -f "$file" || ",$tools," == *",${name%.exe},"* ]] && continue
       links+=("$file")
     done
     for ((i = 0; i < ${#links[@]}; i += 500)); do
@@ -141,7 +149,7 @@ hidden_path() {
     kept+=("$mirror")
   done
   HIDDEN_PATH="$(IFS=':' && printf '%s' "${kept[*]}")"
-  HIDDEN_PATHS["$tool"]="$HIDDEN_PATH"
+  HIDDEN_PATHS["$tools"]="$HIDDEN_PATH"
 }
 
 cleanup_hidden_paths() {
@@ -316,16 +324,6 @@ recipe::spoke_plugin_root() {
   capture run_in "$f" bash scripts/check-spoke-plugin-root.sh --check
 }
 
-recipe::as_of_recheck() {
-  local skill=plugins/demo/skills/audit/SKILL.md
-  fixture_tree::build f --sut "$SELF_DIR/check-as-of-recheck.sh" --label as-of-recheck || return 2
-  mkdir -p "$f/${skill%/*}"
-  printf 'Cap 3, as of 2026-01-01; recheck when the cap moves.\n' >"$f/$skill"
-  [[ "$1" == violation ]] && printf 'Cap 3, as of 2026-01-01.\n' >"$f/$skill"
-  printf '# none\n' >"$f/scripts/as-of-recheck-baseline.txt"
-  capture run_in "$f" bash scripts/check-as-of-recheck.sh --check
-}
-
 recipe::cost_figures() {
   local skill=plugins/demo/skills/audit/SKILL.md
   fixture_tree::build f --sut "$SELF_DIR/check-cost-figures.sh" --label cost-figures || return 2
@@ -397,24 +395,6 @@ recipe::pipefail_grep_q() {
   fixture_tree::build f --sut "$SELF_DIR/check-pipefail-grep-q.sh" --git || return 2
   printf '%s\n' "$body" >"$f/scripts/sample.sh"
   capture run_in "$f" bash scripts/check-pipefail-grep-q.sh
-}
-
-recipe::upstream_drift() {
-  local pin=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-  local blob=1111111111111111111111111111111111111111
-  fixture_tree::build f --sut "$SELF_DIR/check-upstream-drift.sh" --label upstream-drift || return 2
-  mkdir -p "$f/docs/upstream" "$f/fx/acme__widgets"
-  # shellcheck disable=SC2016  # literal marker backticks
-  printf '**Last audited upstream state:** `acme/widgets@%s`\n\n- [a](https://github.com/acme/widgets/blob/%s/a.md)\n' \
-    "$pin" "$pin" >"$f/docs/upstream/widgets.md"
-  printf '%s a.md\n' "$blob" >"$f/fx/acme__widgets/$pin.tree"
-  if [[ "$1" == violation ]]; then
-    printf '%s\n' "$head" >"$f/fx/acme__widgets/HEAD"
-    printf '2222222222222222222222222222222222222222 a.md\n' >"$f/fx/acme__widgets/$head.tree"
-  else
-    printf '%s\n' "$pin" >"$f/fx/acme__widgets/HEAD"
-  fi
-  capture run_in "$f" env UPSTREAM_DRIFT_FIXTURE_DIR="$f/fx" bash scripts/check-upstream-drift.sh
 }
 
 recipe::lifecycle_map() {
@@ -499,10 +479,8 @@ declare -A VIOLATION_NEEDLE=(
   [convention_yaml]='docs/conventions/alpha.yaml: no schema'
   [adr_numbers]='0001: docs/adr/0001-first.md, docs/adr/0001-second.md'
   [spoke_plugin_root]='plugins/demo/skills/audit/context/step.md: contains'
-  [as_of_recheck]='plugins/demo/skills/audit/SKILL.md:1: FIX: add a recheck trigger'
   [cost_figures]='plugins/demo/skills/audit/SKILL.md:1: FIX: delete the figure and link the page'
   [pipefail_grep_q]='PIPED EARLY-EXIT GREP:'
-  [upstream_drift]='docs/upstream/widgets.md:3: acme/widgets M a.md'
 )
 
 registered=""
@@ -549,7 +527,7 @@ for row in "${REGISTRY[@]}"; do
   assert_env_failure "$name (no $prereq)"
 done
 
-if ((env_covered >= 11)); then
+if ((env_covered >= 30)); then
   ok "the environment dimension covered $env_covered members"
 else
   fail "the environment dimension covered only $env_covered members; a prerequisite row was dropped rather than a script"
@@ -576,7 +554,7 @@ for row in "${REGISTRY[@]}"; do
   rm -rf "$f"
 done
 
-if ((recipe_covered >= 7)); then
+if ((recipe_covered >= 17)); then
   ok "the clean and violation dimensions covered $recipe_covered members"
 else
   fail "the clean and violation dimensions covered only $recipe_covered members; a recipe was dropped rather than a script"

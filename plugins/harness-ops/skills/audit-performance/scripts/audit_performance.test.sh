@@ -69,7 +69,6 @@ assert hooks["per_tool_call"]["count"] == 4, hooks["per_tool_call"]
 assert hooks["per_tool_call"]["if_gated_rows"] == 2, hooks["per_tool_call"]
 assert hooks["per_tool_call"]["distinct_commands"] == 4, hooks["per_tool_call"]
 
-# PermissionDenied is one of the five events that accept `if`, so it is per tool call.
 assert hooks["by_event"]["PermissionDenied"] == 1, hooks["by_event"]
 assert hooks["other"]["count"] == 0, hooks["other"]
 
@@ -108,9 +107,6 @@ assert "shell-form-hook-names-a-second-shell" in (
     fan_out["statusline"]["invocation_shape_findings"]
 ), fan_out["statusline"]
 
-# Key presence only: fan_out_layer resolves the variable from the RUNNER's own
-# environment, so asserting a value, a source, or a resolution would make this
-# contract run machine-dependent.
 resolution = fan_out["shell_resolution"]
 for key in ("variable", "resolves_to", "note", "findings"):
     assert key in resolution, (key, sorted(resolution))

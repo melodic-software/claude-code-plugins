@@ -1,18 +1,21 @@
 #!/bin/sh
+# shellcheck shell=bash
 case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
-lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
-[ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
-# shellcheck shell=bash source=../lib/git-hooks/check-lib.sh
+for lib in "$here/check-lib.sh" "$here/../lib/check-lib.sh" "$here/../lib/git-hooks/check-lib.sh"; do
+  [ ! -f "$lib" ] || break
+done
+# shellcheck source=../lib/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 
 if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
   cat <<'EOF'
-code-tidying comment-lint: fail a comment a change adds outside the comment posture.
+code-tidying comment-lint: fail a comment a change adds outside the comment posture, or
+one it leaves in place without the link or directive that let it pass (not in a merge).
 
   comment-lint.sh               the staged changes (git runs it as pre-commit)
   comment-lint.sh --worktree    the uncommitted changes against HEAD, untracked files included
@@ -23,16 +26,21 @@ comment_lint_exclude (path globs of files the lint skips, each skip named on std
 * and ? stay within one path segment, ** spans segments), comment_lint_keep_opening
 (path globs, same syntax, of files whose opening comment block passes: the contiguous
 comment lines after an optional shebang and any blank or set - lines).
+doc_scope (all, the default, public or none) and doc_max_lines (default: no limit) say
+which doc comments pass and with how many lines of text at most. What each language keeps:
+https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments
 comment_posture and class_c_max_lines (the most lines a linked comment paragraph may
 run, default 2) come from the team file and the personal override
 <home>/comment-policy.local.yaml; a userConfig value never reaches a git hook.
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
-join the team's, and the team file may tighten its comment_lint and comment_posture,
-never loosen them (a looser team value is named on stderr). A repository without that file
-whose <home>/source-control.yaml sets standards_repository reads it from a checkout of that
-repository; with no checkout, stderr says so and only the repository's own files apply.
+join the team's, and the team file may tighten its comment_lint, comment_posture,
+doc_scope and doc_max_lines, never loosen them (a looser team value is named on stderr).
+Where <home>/source-control.yaml sets standards_repository, the baseline of that repository is
+read instead of that file, from where comment-settings.sh --help says. The one shipped beside
+this lint must be readable; with no checkout of another and no such file, stderr says so and only
+the repository's own files apply.
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
 read as necessary.
 
@@ -40,16 +48,19 @@ Judges the files whose extension code-extensions.txt lists (in any letter case),
 extensionless files whose first line is a code-shebang.ere line (an sh, bash, dash,
 zsh, node or python3 shebang), except one whose first 10 lines hold a comment or docstring line
 matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
-"do not edit" notice; each skip is named on stderr), through the pygments lexer for
-the file's name or shebang (.jsonc read as JSON, .psd1 as PowerShell, .csproj, .props
-and .targets as XML; a .tmpl file as the file it renders to, chezmoi source prefixes
-mapped, with its {{ }} actions blanked and its first non-blank line, and the first
-line of each block branch that can open the render, read as a first line, when the
-rule above admits that file), or POSIX and
-Bash token rules for a shell script. Findings print as
-<path>:<line>: <message> on stderr; block exits 1, report exits 0. A file the comment
-reader fails on is named on stderr while the other files are still judged, and blocks
-like any tool failure.
+"do not edit" notice; in a .tmpl file only one in a {{/* */}} comment counts; each skip is
+named on stderr), through the pygments lexer for
+the file's name or shebang (NAME_LEXERS and OWN_LEXERS in comment-census.py hold the
+lexers that pygments does not choose by itself), or POSIX and
+Bash token rules for a shell script. When that rule admits the file a .tmpl file renders to,
+the template is read as that file: chezmoi source prefixes mapped, {{ }} actions blanked, and
+its first non-blank line, and the first line of each block branch that can open the render,
+read as a first line. A template comment over more than one line is judged whatever the
+template renders to. A TODO passes only when it names its issue, as in TODO(#12),
+or a program prints the text that holds it; a comment that only mentions the word writes to-do. Findings print as
+<path>:<line>: <message> on stderr, then what is not a fix; block exits 1,
+report exits 0. A tool failure exits 2 under both: a file the comment reader fails on is named
+on stderr while the other files are still judged.
 A missing python3, or a python3 that cannot import pygments, follows
 checks.skipmissing (tool names python3 and pygments).
 EOF
@@ -82,6 +93,11 @@ checks_bash_run "$settings" --lint . |
             for (i = 1; i <= n; i++) { list[lists[i]]; printf "" > (d "/" lists[i]) } }
     $1 in list { print substr($0, length($1) + 2) > (d "/" $1); next }
     { print > (d "/settings") }'
+rc=$?
+if ((rc != 0)); then
+  checks_tool_failed comment-settings.sh "$rc" 'reading the comment policy'
+  exit 2
+fi
 level="$(setting comment_lint)"
 case "$level" in
   report | block) ;;
@@ -98,26 +114,34 @@ case "$(setting comment_posture)" in
 esac
 
 checks_require_tool python3 "python 3 from https://www.python.org/downloads/ or the system package manager, then python3 -m pip install pygments"
-pygments_missing() {
-  if checks_skip_listed pygments; then
-    printf 'SKIPPED: pygments (missing)\n' >&2
-    exit 0
-  fi
-  if checks_is_agent; then
-    printf 'FAIL: pygments missing. Install: python3 -m pip install pygments\n' >&2
-    printf 'To skip only while pygments is missing: git -c checks.skipmissing=pygments %s ...\n' "$(checks_git_verb)" >&2
-    exit 1
-  fi
-  printf 'NOTICE: pygments missing, so this check did not run. Install: python3 -m pip install pygments\n' >&2
-  exit 0
-}
 
 exts=" $(tr -d '\r' <"$extensions" | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
 texts="$CHECKS_TMP/text"
 mkdir -p "$texts"
 : >"$CHECKS_TMP/paths"
+template_comments() {
+  awk '{
+    rest = $0
+    text = ""
+    while (rest != "") {
+      if (!inside) {
+        if (!match(rest, /[{][{]-?[ \t]*\/[*]/)) break
+        rest = substr(rest, RSTART + RLENGTH)
+        inside = 1
+      }
+      close_at = index(rest, "*/")
+      text = text " " (close_at ? substr(rest, 1, close_at - 1) : rest)
+      rest = close_at ? substr(rest, close_at + 2) : ""
+      inside = !close_at
+    }
+    if (text != "") print "#" text
+  }'
+}
 generated() {
-  grep -qiE -f "$marker" < <(head -n 10 "$1")
+  case "$1" in
+    *.[tT][mM][pP][lL]) grep -qiE -f "$marker" < <(head -n 10 "$1" | template_comments) ;;
+    *) grep -qiE -f "$marker" < <(head -n 10 "$1") ;;
+  esac
 }
 code_ext() {
   local rc=1
@@ -161,7 +185,7 @@ while IFS= read -r g; do
 done <"$CHECKS_TMP/comment_lint_exclude"
 excluded_by() {
   local i
-  glob=''
+  glob=""
   for i in "${!exclude_res[@]}"; do
     [[ "$1" =~ ${exclude_res[i]} ]] && glob="${excludes[i]}" && return 0
   done
@@ -201,29 +225,121 @@ while IFS= read -r -d '' f; do
 done < <(checks_files)
 [[ -s "$CHECKS_TMP/paths" ]] || exit 0
 
+repository_files() {
+  local l
+  if [[ "$CHECKS_MODE" == pre-push ]]; then
+    while read -r _ l; do
+      git ls-tree -r -z --name-only "$l" -- "$@" 2>/dev/null
+    done <"$CHECKS_TMP/push-ranges"
+  elif [[ "$CHECKS_MODE" == worktree ]]; then
+    git ls-files -co --exclude-standard -z -- "$@"
+  else
+    git ls-files -z -- "$@"
+  fi
+}
+
 budget=()
 max_lines="$(setting class_c_max_lines)"
 [[ "$max_lines" =~ ^[0-9]+$ ]] && budget=(--class-c-max-lines "$max_lines")
 
-checks_changed_lines --skip-reindent
-checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null ||
-  : >"$CHECKS_TMP/diff"
-python3 "$judge" --posture "$posture" --root "$texts" ${budget[@]+"${budget[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
+docs=()
+doc_scope="$(setting doc_scope)"
+[[ -z "$doc_scope" || "$doc_scope" == unset ]] || docs+=(--doc-scope "$doc_scope")
+doc_max_lines="$(setting doc_max_lines)"
+[[ "$doc_max_lines" =~ ^[0-9]+$ ]] && docs+=(--doc-max-lines "$doc_max_lines")
+
+write_context_file() {
+  [[ ! -e "$texts/$1" ]] || return 1
+  [[ "$1" != */* ]] || mkdir -p "$texts/${1%/*}"
+  checks_file_text "$1" >"$texts/$1" && return 0
+  rm -f "$texts/$1"
+  return 1
+}
+extended_configs() {
+  tr -d '\r\n' <"$texts/$1" |
+    grep -oE '"extends"[[:space:]]*:[[:space:]]*("[^"]*"|\[[^]]*\])' |
+    grep -oE '"\.\.?/[^"]*"' | tr -d '"'
+}
+write_configs() {
+  local config folder base found
+  while (($#)); do
+    config="$1"
+    shift
+    write_context_file "$config" || continue
+    folder=.
+    [[ "$config" != */* ]] || folder="${config%/*}"
+    while IFS= read -r base; do
+      while IFS= read -r -d '' found; do
+        case "$found" in
+          *"/${base##*/}" | *"/${base##*/}.json" | "${base##*/}" | "${base##*/}.json") set -- "$@" "$found" ;;
+          *) ;;
+        esac
+      done < <(repository_files ":(literal)$folder/$base" ":(literal)$folder/$base.json" 2>/dev/null)
+    done < <(extended_configs "$config")
+  done
+}
+write_doc_context() {
+  local f folder folders=$'\n/\n'
+  local -a configs=() modules=() packages=()
+  while IFS= read -r -d '' f; do
+    case "${f%.tmpl}" in
+      *.js | *.jsx | *.mjs | *.cjs) configs=(':(glob)**/tsconfig*.json' ':(glob)**/jsconfig*.json') ;;
+      *.ps1 | *.psm1) modules=(':(glob)**/*.psm1' ':(glob)**/*.psd1') ;;
+      *.go) packages=(':(glob)**/*.go') ;;
+      *) continue ;;
+    esac
+    folder="/$f"
+    while folder="${folder%/*}" && [[ -n "$folder" && "$folders" != *$'\n'"$folder/"$'\n'* ]]; do
+      folders+="$folder/"$'\n'
+    done
+  done <"$CHECKS_TMP/paths"
+  set -- ${configs[@]+"${configs[@]}"} ${modules[@]+"${modules[@]}"} ${packages[@]+"${packages[@]}"}
+  (($#)) || return 0
+  while IFS= read -r -d '' f; do
+    folder="/$f"
+    folder="${folder%/*}/"
+    [[ "$folders" == *$'\n'"$folder"$'\n'* ]] || continue
+    case "$f" in
+      *.json) write_configs "$f" ;;
+      *_test.go) ;;
+      *) write_context_file "$f" ;;
+    esac
+  done < <(repository_files "$@")
+}
+((${#docs[@]} == 0)) || write_doc_context
+
+checks_changed_lines --skip-reindent || exit 2
+checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null || {
+  checks_tool_failed git "$?" 'listing the changed lines'
+  exit 2
+}
+orphans=()
+[[ -n "$(checks_merge_heads)" ]] || orphans=(--orphans)
+python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
   <"$CHECKS_TMP/paths" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
 rc=$?
-((rc == 3)) && pygments_missing
+((rc != 3)) || checks_missing_tool pygments "python3 -m pip install pygments"
 cat "$CHECKS_TMP/judge.err" >&2
 if ((rc != 0 && rc != 5)); then
-  [[ "$level" == block ]] || exit 0
   checks_tool_failed comment-lint.py "$rc" 'judging the added comments'
-  exit 1
+  exit 2
 fi
-checks_filter_findings <"$CHECKS_TMP/findings" >"$CHECKS_TMP/blocking"
-[[ -s "$CHECKS_TMP/blocking" ]] && cat "$CHECKS_TMP/blocking" >&2
-[[ "$level" == block ]] || exit 0
+if [[ -s "$CHECKS_TMP/findings" ]]; then
+  cat "$CHECKS_TMP/findings" >&2
+  unrelated=""
+  [[ "$posture" == none ]] || unrelated=" to a source that does not force this code"
+  if grep -qvE '^[^:]*:[0-9]+: TODO without an issue' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix: a link%s, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
+  fi
+  if grep -qE '^[^:]*:[0-9]+: TODO without an issue' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix for a TODO: a name, a date, a link or a directive in the comment, other words for work that is still open, the number of an issue that does not hold it, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
+  fi
+  if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, general text in a parameter, result, error or example part, or a higher doc_max_lines.\n' >&2
+  fi
+fi
 if ((rc == 5)); then
   checks_tool_failed comment-lint.py "$rc" 'reading the files named above'
-  exit 1
+  exit 2
 fi
-[[ -s "$CHECKS_TMP/blocking" ]] || exit 0
-exit 1
+[[ "$level" == report || ! -s "$CHECKS_TMP/findings" ]] || exit 1

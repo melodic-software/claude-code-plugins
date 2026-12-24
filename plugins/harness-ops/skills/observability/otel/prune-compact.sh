@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Requires SCRIPT_DIR, OS_KIND, and err() from the caller.
-# shellcheck disable=SC2154  # SCRIPT_DIR and OS_KIND are set by prune-otel-store.sh before source.
+
+: "${SCRIPT_DIR:?}" "${OS_KIND:?}"
 
 readonly DUCKDB_MAX_OBJECT_SIZE=33554432
 
@@ -245,7 +245,6 @@ mark_cold_clean() {
 mark_cold_clean_briefly() {
   local store_dir="$1"
   [[ -n "$COLD_CLEAN_SNAPSHOT" && -d "$store_dir/cold" ]] || return 0
-  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
   take_sentinel || return 0
   mark_cold_clean "$store_dir" || true
   release_sentinel

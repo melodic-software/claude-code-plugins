@@ -255,8 +255,8 @@ run_mktemp_scratch() {
 }
 for c in "ok:12345" "gh-fail:FAIL" "not-a-zip:TINY" "job:--job 777" "job-fail:--job FAIL"; do
   root="$TEST_TMPDIR/mktemp-${c%%:*}"
-  # shellcheck disable=SC2086  # the case's arguments are split on purpose
-  run_mktemp_scratch "$root" ${c#*:}
+  read -ra scratch_args <<<"${c#*:}"
+  run_mktemp_scratch "$root" "${scratch_args[@]}"
   assert_eq "mktemp scratch leaves nothing behind (${c%%:*})" "" "$(find "$root" -mindepth 1)"
 done
 run_mktemp_scratch "$TEST_TMPDIR/mktemp-cap" 33333 --max-bytes 10

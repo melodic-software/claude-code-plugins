@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/long-tasks/* plugins/evals/skills/plugin-eval/scripts/noise-report.py
-"""Suite for the long-task set: task checks, stream metrics, compare, and the runner.
-
-No test calls a model: the runner test drives run_arm.py with tests/fixtures/fake_claude.py.
-Run directly with: python3 test_long_tasks.py (long-tasks.test.sh runs it in CI).
-"""
-
 import io
 import json
 import os
@@ -22,13 +16,13 @@ from unittest import mock
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT := Path(__file__).resolve().parents[1]))
 
-import compare  # noqa: E402
-import run_arm  # noqa: E402
-import stream_metrics  # noqa: E402
+import compare
+import run_arm
+import stream_metrics
+
+HERE = Path(__file__).resolve().parent
 
 TASK_IDS = (
     "ci-fix-three-failures",
@@ -250,11 +244,6 @@ INIT = ev(
 
 class StreamMetricsTest(unittest.TestCase):
     def test_real_cli_stream_with_foreground_and_background_subagents(self) -> None:
-        """A stream claude -p 2.1.347 produced (paths, socket and plan figures scrubbed).
-        Lead Agent call at 2.463 returns at 7.341: one foreground wait of 4878 ms. The lead
-        ends its turn at 9.094 with a background subagent open, and -p opens the follow-up
-        turn with a second init at 37.592: one background wait of 28498 ms. Both results
-        arrive together at 38.241, the second from the task notification."""
         path = HERE / "fixtures" / "stream-cli-2.1.347-fg-bg.jsonl"
         events = [
             json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
@@ -657,9 +646,6 @@ print(json.dumps({"pass": int(not reached), "reached": reached}))
 
 
 def unsandboxed_workspace_commands() -> Any:
-    """Where bubblewrap cannot start, run grading and the workspace diff directly in the
-    workspace so the runner's flow is still tested; the sandbox has its own tests."""
-
     def command(_task: Json, workspace: Path, argv: list[str]) -> list[str]:
         return ["env", "-C", str(workspace), *argv]
 
@@ -711,7 +697,7 @@ class RunArmTest(unittest.TestCase):
         control = run_arm.prepare_workspace(task, self.out / "control" / "ws")
         self.plant_git_payloads(control, marker)
         subprocess.run(
-            ["git", "-C", str(control), "add", "-A"],  # noqa: S607
+            [shutil.which("git") or "git", "-C", str(control), "add", "-A"],
             capture_output=True,
             stdin=subprocess.DEVNULL,
             timeout=60,

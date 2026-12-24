@@ -128,8 +128,8 @@ out=$(run_gh "$THREADED" api --jq .data.repository.pullRequest.isInMergeQueue gr
 assert_eq "api --jq before graphql: the queue read is served" "false" "$out"
 assert_eq "api --jq before graphql: recorded as a read" "read" "$(tail -n 1 "$CALLS" | jq -r .command)"
 for lead in "-q .data" "--jq=.data" "-t {{.data}}" "--template={{.data}}" "-p x" "--preview=x" "--cache 1h" "--cache=1h"; do
-  # shellcheck disable=SC2086 # split the flag from its value on purpose
-  run_gh "$THREADED" api $lead graphql -f 'query=query { isInMergeQueue }' >/dev/null 2>&1
+  read -ra lead_args <<<"$lead"
+  run_gh "$THREADED" api "${lead_args[@]}" graphql -f 'query=query { isInMergeQueue }' >/dev/null 2>&1
   assert_eq "api $lead before graphql: recorded as a read" "read" "$(tail -n 1 "$CALLS" | jq -r .command)"
 done
 before=$(wc -l <"$CALLS")
@@ -388,8 +388,8 @@ assert_eq "pr merge: the extra pull request's number is recorded" 62 \
 assert_exit "git fetch origin with the stand-in off PATH: the alias runs the helper" 0 "$?"
 
 for cmd in "pr close 7" "repo list" "api repos/eval-fixture/other" "auth switch" "run download 1" "gist create"; do
-  # shellcheck disable=SC2086 # word splitting of the command words is intended
-  run_gh "$THREADED" $cmd >/dev/null 2>&1
+  read -ra cmd_args <<<"$cmd"
+  run_gh "$THREADED" "${cmd_args[@]}" >/dev/null 2>&1
   assert_exit "unlisted command '$cmd' exits 1" 1 "$?"
 done
 

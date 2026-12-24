@@ -159,15 +159,6 @@ def _day(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
 
 
-def _ts(value: object) -> float | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return None
-
-
 def collect_source(
     data_dir: Path,
     entry: transcript_sources.SourceEntry,
@@ -212,7 +203,7 @@ def selected(record: dict[str, Any], window: SelectionWindow) -> bool:
         return False
     raw_block: Any = record.get("time")
     block: dict[str, Any] = raw_block if isinstance(raw_block, dict) else {}
-    start, end = _ts(block.get("start")), _ts(block.get("end"))
+    start, end = census.epoch(block.get("start")), census.epoch(block.get("end"))
     if (
         end is None
         or end < window.since
@@ -525,11 +516,16 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     )
 
 
-def load_payload(path: str) -> dict:
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(payload, dict) or payload.get("schema") != MINE_SCHEMA:
+def load_payload(path: str) -> dict[str, Any]:
+    raw: Any = json.loads(Path(path).read_text(encoding="utf-8"))
+    payload: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if payload.get("schema") != MINE_SCHEMA:
         raise ValueError(f"{path}: not an {MINE_SCHEMA} file")
-    return payload["data"]
+    raw_data: Any = payload.get("data")
+    data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
+    if not data:
+        raise ValueError(f"{path}: holds no `data` object, or an empty one")
+    return data
 
 
 def parse_rules(text: str) -> list[dict]:
@@ -803,7 +799,7 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     except (OSError, ValueError) as exc:
         return emit(Envelope(DIFF_SCHEMA, "error", str(exc), {}), 2)
 
-    def rates(data: dict) -> dict[tuple[str, str], dict]:
+    def rates(data: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
         return {(r["side"], r["key"]): r for r in data["rows"]}
 
     before, after = rates(baseline), rates(current)

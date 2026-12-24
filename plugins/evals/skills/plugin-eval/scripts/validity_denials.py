@@ -1,8 +1,3 @@
-"""Permission denial classification facade and check_denials orchestration.
-
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence

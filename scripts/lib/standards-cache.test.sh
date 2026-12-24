@@ -76,6 +76,10 @@ paths=$'index.ts\nsrc/app.js\nsrc/package-lock.json\nREADME.md\na/b/c.json'
 same "filter_paths matches doublestar + brace globs and applies excludes" \
   "$(standards_cache::filter_paths "$globs" "$excludes" <<<"$paths")" $'index.ts\nsrc/app.js\na/b/c.json'
 
+paths=$'Dockerfile\napp.dockerfile\nsrc/Dockerfile.dev\nsrc/readme.md'
+same "filter_paths reads a wildcard inside a brace group as a wildcard" \
+  "$(standards_cache::filter_paths '**/{Dockerfile,Dockerfile.*,*.dockerfile}' "" <<<"$paths")" $'Dockerfile\napp.dockerfile\nsrc/Dockerfile.dev'
+
 paths=$'a.sh\nb/c.sh\n\nb/d.md'
 same "filter_paths keeps every non-empty path when both glob lists are empty" \
   "$(standards_cache::filter_paths "" "" <<<"$paths")" $'a.sh\nb/c.sh\nb/d.md'

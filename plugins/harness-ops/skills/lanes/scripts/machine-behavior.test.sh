@@ -37,7 +37,6 @@ STUB_BIN="$TMP/bin"
 mkdir -p "$STUB_BIN"
 cat >"$STUB_BIN/git" <<'STUB'
 #!/usr/bin/env bash
-# Ignore a leading `-C <dir>`.
 [[ "$1" == "-C" ]] && shift 2
 case "$*" in
   "worktree list --porcelain")
@@ -68,7 +67,6 @@ cat >"$STUB_BIN/gh" <<'STUB'
 if [[ "$1 $2" == "api user" ]]; then
   login="${STUB_GH_LOGIN-octocat}"
   [[ -z "$login" ]] && echo '{"message":"Bad credentials"}' && exit 1
-  # --jq '.login' or '.id'
   case "$*" in
     *".login"*) echo "$login" ;;
     *".id"*) echo "42" ;;

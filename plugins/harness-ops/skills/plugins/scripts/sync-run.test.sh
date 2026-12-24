@@ -192,9 +192,9 @@ case "$verb" in
       "$(jq -c -n --arg n "$new" '{updateOutcome: "updated", oldVersion: "0.1.0", newVersion: $n}')"
     exit 0
   fi
-  # The registry rewrite below is not safe under the concurrent sweep.
-  until mkdir "$CLAUDE_STUB_LOG.lock" 2>/dev/null; do sleep 0.05; done
-  trap 'rmdir "$CLAUDE_STUB_LOG.lock"' EXIT
+  # https://github.com/uutils/coreutils/blob/0.10.0/src/uu/mkdir/src/mkdir.rs#L342-L359: two racing mkdir calls both exit 0.
+  until (set -C && : >"$CLAUDE_STUB_LOG.lock") 2>/dev/null; do sleep 0.05; done
+  trap 'rm -f "$CLAUDE_STUB_LOG.lock"' EXIT
   # CLAUDE_STUB_MOVE_CATALOG: the catalog moves during the run: this manifest changes,
   # to CLAUDE_STUB_MOVE_CATALOG_VERSION when set.
   [[ -z "${CLAUDE_STUB_MOVE_CATALOG:-}" ]] ||
@@ -3394,6 +3394,7 @@ case_other_paths_and_catalog_move() {
     "$(jq -r '[.groups[].rows[] | select(.id == "epin@market1")] | length' <<<"$cross_plan")"
 
   catalog_move_fixture() {
+    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     user_alpha_fixture "$case_dir" 0.3.0 0.1.0
   }
@@ -4135,7 +4136,6 @@ run_group_worker() {
   FAILED=0
   "case_$g"
   printf '%d\n' "$FAILED" >"$g_dir.failed"
-  ((FAILED == 0))
 }
 
 if ((JOBS == 1 || ${#RUN_GROUPS[@]} == 1)); then

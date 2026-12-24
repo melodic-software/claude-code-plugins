@@ -204,9 +204,8 @@ checks_git_verb() {
   esac
 }
 
-checks_require_tool() {
+checks_missing_tool() {
   local tool="$1" install="$2"
-  command -v "$tool" >/dev/null 2>&1 && return 0
   if checks_skip_listed "$tool"; then
     printf 'SKIPPED: %s (missing)\n' "$tool" >&2
     exit 0
@@ -218,6 +217,10 @@ checks_require_tool() {
   fi
   printf 'NOTICE: %s missing, so this check did not run. Install: %s\n' "$tool" "$install" >&2
   exit 0
+}
+
+checks_require_tool() {
+  command -v "$1" >/dev/null 2>&1 || checks_missing_tool "$@"
 }
 
 checks_remote_head() {

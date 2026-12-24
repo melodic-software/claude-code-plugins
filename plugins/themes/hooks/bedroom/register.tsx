@@ -19,7 +19,6 @@ export { CHANGE_MS } from './card.js'
 export { aspectFrom, hitAt, hitsAt, switchesAt, toViewBox } from './core/clicks.js'
 export { TITLE_CAPS, withTitle } from './core/commands.js'
 
-/** Whether session.start has run: a desktop attaching before it leaves the start to session.start. */
 let isSessionUp = false
 let started = false
 let desktopGone = false
@@ -65,7 +64,6 @@ async function start($: EngineInterface): Promise<void> {
   await ask($, 'the session starting')
 }
 
-/** The bedroom theme: wires the hooks to core/, the settings card and the pieces of this build (pieces/index.ts). */
 export const register = (on: On, options: PluginOptions, gate?: ModEnablement): void => {
   useOptions(options)
   useEnabled(() => (gate ? gate.isEnabled() : true))

@@ -382,7 +382,7 @@ function rule_action(slug) {
   if (slug == "rule-stamp-expired")
     return "Not auto-applicable: re-derive the record against its live basis and restamp, or replace the restatement with a pointer"
   if (slug == "rule-trigger-less-stamp")
-    return "Not auto-applicable: state the observable event that obliges re-derivation (upstream-drift required part 4)"
+    return "Not auto-applicable: state the observable event that obliges re-derivation"
   if (slug == "rule-restated-upstream-fact")
     return "Not auto-applicable: report-only, no fix pass reaches it; replace the restatement with a pointer at the point of use, or with a stamped record (the decision in its own words, a pointer, an as-of date, an observable recheck trigger) when the surface must work offline"
   return "Review by hand"

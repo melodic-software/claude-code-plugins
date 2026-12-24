@@ -728,6 +728,20 @@ def test_diff_reports_fewer_gone_new_and_same(tmp_path):
     assert data["worse"] == 1
 
 
+def test_a_mine_file_without_data_is_an_error_envelope(tmp_path: Path) -> None:
+    mined = tmp_path / "friction.json"
+    schema = '"schema": "audit-friction.mine/v1"'
+    for text in (f"{{{schema}}}", f'{{{schema}, "data": null}}'):
+        mined.write_text(text, encoding="utf-8")
+        for args in (
+            ("cause", "--friction", str(mined)),
+            ("diff", "--current", str(mined), "--baseline", str(mined)),
+        ):
+            result = friction(*args)
+            assert result.returncode == 2, result.stderr
+            assert json.loads(result.stdout)["status"] == "error"
+
+
 def test_diff_finds_the_newest_saved_baseline(store, tmp_path):
     assert (
         friction(

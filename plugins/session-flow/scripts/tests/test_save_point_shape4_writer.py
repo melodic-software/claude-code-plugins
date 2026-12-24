@@ -9,6 +9,7 @@ brief (979 bytes) and of a non-empty below-the-rails note (281 bytes) over the
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ from test_save_point import (
     model_fill,
     new_args,
     out,
+    projects_root,
     run,
 )
 
@@ -155,6 +157,16 @@ def test_bare_new_previous_continues_a_shape4_chain_as_shape5(tmp_path):
     ]
     result = validate(second)
     assert result.returncode == 0, out(result)
+
+
+def test_new_finds_the_transcript_under_claude_config_dir(tmp_path: Path) -> None:
+    args = new_args(make_repo(tmp_path), tmp_path, "--no-previous")
+    at = args.index("--projects-root")
+    del args[at : at + 2]
+    result = run(*args, env={**os.environ, "CLAUDE_CONFIG_DIR": str(tmp_path)})
+    assert result.returncode == 0, err(result)
+    text = Path(out(result).strip()).read_text(encoding="utf-8")
+    assert f"\ntranscript: {projects_root(tmp_path)}/" in text
 
 
 def test_bare_new_on_a_fresh_chain_writes_shape5(tmp_path):

@@ -1,5 +1,3 @@
-"""CLI argument parsing and `--skills-index`."""
-
 from __future__ import annotations
 
 import argparse
@@ -95,7 +93,6 @@ def _emit(text: str, out: str | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for read-only Claude Code ecosystem inventory."""
     if sys.version_info < MIN_PYTHON:
         print(
             f"python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required, running "

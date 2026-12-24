@@ -15,6 +15,7 @@ is exhaustive over the file.
 - [Exempt surfaces](#exempt-surfaces)
 - [Outside-constraint keeps (`necessary`, shipped keep list)](#outside-constraint-keeps-necessary-shipped-keep-list)
 - [ADR pointers](#adr-pointers)
+- [Doc-comment limits](#doc-comment-limits)
 - [Not exempt, but the highest-cost misclassification: route to class C](#not-exempt-but-the-highest-cost-misclassification-route-to-class-c)
 - [Path exclusions](#path-exclusions)
 - [Narrative staging: text is never silently destroyed](#narrative-staging-text-is-never-silently-destroyed)
@@ -64,12 +65,10 @@ revert, never a pass, and so is exit 2: an unmapped extension is an *unproven* e
 tacit pass.
 
 **Exit 2 is the common case on a mixed-language repository, not an edge case.** The shared
-extension list `scripts/code-extensions.txt` admits 43 extensions, and `scripts/code-shebang.ere`
-admits extensionless sh, bash, dash, zsh, node and python3 scripts; `change-shape.py` proves 18 of
-the extensions and `commented-out-code.py` 14, and their union is 18. The 25 neither backend reads,
-`.awk .c .cc .cpp .csproj .css .editorconfig .go .h .hpp .htm .html .java .jsonc .kt .lua .props` <!-- portability-ok: R6 lists the shared extension set, not a stack default -->
-`.psd1 .rb .rs .scss .sql .targets .tmpl .xml`, and the extensionless scripts, reach triage normally and then
-have **no** applicable tier-0 or tier-1 proof, so every deletion and rename in them is a proposal.
+extension list `scripts/code-extensions.txt` and the shebangs in `scripts/code-shebang.ere` admit more
+files than the provers read: `change-shape.py` and `commented-out-code.py` each map their own
+extensions and no extensionless script. A file that neither maps reaches triage normally and then
+has **no** applicable tier-0 or tier-1 proof, so every deletion and rename in it is a proposal.
 Say so in the report rather than reporting those files as clean: a file nothing could prove is not
 a file with nothing to fix.
 
@@ -153,7 +152,7 @@ unless the resolved keep list keeps them. The list:
   reads (`__doc__`, printed help) is input to that program and stays like a machine-read directive
 - Legal and license headers
 - Machine-read directives: shebangs, lint pragmas (`# noqa`, `// eslint-disable`,
-  `#pragma warning`), region markers, editor folds, encoding cookies. In PowerShell that also covers
+  `#pragma warning`), paired `region` markers, editor folds, encoding cookies. In PowerShell that also covers
   `#Requires`, a `<#PSScriptInfo ... #>` block, and the `# SIG # Begin signature block` run, whose
   bytes a signature is computed over. In any file it covers the version pin: the comment trailing
   a `uses:` or `ref:` line pinned to a full commit id (`uses: owner/action@<40-hex id> # v4.2.2`,
@@ -170,9 +169,7 @@ unless the resolved keep list keeps them. The list:
 - Suppression justifications: the reason attached to a lint waiver, a cast-safety claim, or a
   narrowing assertion (`@SuppressWarnings("unchecked") // safe because …`). The waiver is a
   directive and the reason is what makes it reviewable. Removing either breaks the pair
-- `TODO(#issue)` / `FIXME(#issue)` markers tracking real work
-- Lines carrying `remove-comments-ignore`, or the older `dissolve-comments-ignore`, on the line or
-  the line immediately before
+- `TODO(#issue)` markers tracking real work
 
 ## Outside-constraint keeps (`necessary`, shipped keep list)
 
@@ -195,6 +192,32 @@ passes criterion 2 ([triage.md](triage.md)): the record it names is where the re
 finding that record is no ground for deletion. A pointer whose record is missing
 is class A in every posture. A comment that adds the record's reason to the pointer is ordinary
 rationale and is staged and deleted like any other.
+
+## Doc-comment limits
+
+`doc_scope` and `doc_max_lines` say which doc comments may stay and how long one may be. The settings
+line prints both, from the team file and the org baseline only; no personal or per-run value changes
+them. Under `necessary` and `none` they win over the exempt list above and over the keep list, so the
+pass deletes what the comment lint would report; under `explanatory` the lint does not run and they do
+not apply. An unset `doc_scope` is `all` and an unset `doc_max_lines` is no limit: the exempt list then
+decides alone.
+
+- `doc_scope: public`: a doc comment stays only on a name that code outside the repository can reach
+  or that a tool turns into docs or help, such as an exported PowerShell function's. Code in a test
+  folder has no such reader.
+  Pointer: [what stays in each language](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments).
+- `doc_scope: none`: no doc comment stays.
+- `doc_max_lines`: a longer doc comment that may stay is cut to that many lines of text, its first
+  sentence kept and the rest staged. Markers, XML tags, help keywords and
+  the lines on a parameter, a result, an error or an example are not lines of text. A cut in a doc
+  comment that is a comment token is made behind COMMENT-ONLY. A cut in a Python docstring is always
+  a proposal: DOCSTRING-ONLY proves a removal, not new text.
+- Text a program reads stays at any scope and length: a docstring the file prints through `__doc__` or
+  that a command-line library shows, the help of a PowerShell script that runs commands, and JSDoc
+  types that a type checker reads.
+
+A doc comment that goes is deleted behind its usual proof. Making the name public, turning the text
+into an ordinary comment, or joining its lines into longer ones is not a fix.
 
 ## Not exempt, but the highest-cost misclassification: route to class C
 

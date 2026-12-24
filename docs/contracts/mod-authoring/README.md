@@ -24,7 +24,6 @@ adopted with no local limits, the risk accepted, and the rule for converting a p
 - **Terms**: this doc uses the mods pages' words, "hook" for a mod's function and "settings
   hook" for the kind a settings file or `hooks.json` runs; see the note under the title of the
   [overview](https://code.claude.com/docs/en/plugins/mods/overview).
-- **Record shape** for each pointer below: [upstream-drift](../upstream-drift/README.md).
 
 ## Before writing or changing a mod
 
@@ -54,8 +53,10 @@ adopted with no local limits, the risk accepted, and the rule for converting a p
   for the `hooks:` and `calls:` lines, see
   [create: check what Claude Code reads from your mod](https://code.claude.com/docs/en/plugins/mods/create#check-what-claude-code-reads-from-your-mod).
 
-Read Anthropic's maintained mods for working examples before writing your own; licensing and reuse
-terms are recorded in [docs/upstream/claude-code-mods/sources.md](../../upstream/claude-code-mods/sources.md).
+Read Anthropic's maintained mods for working examples before writing your own. Reusing playground
+code needs its [license](https://github.com/anthropics/claude-code-playground/blob/main/LICENSE) terms
+met; read and cite the built-in mods, never copy them
+([license](https://github.com/anthropics/claude-code/blob/main/LICENSE.md)).
 
 - **Pointer**: for sample mods, see the
   [playground `claude-code/mods`](https://github.com/anthropics/claude-code-playground/tree/569c5283d9a0a7ee7938df85bb32e4f48cbb8c86/claude-code/mods)

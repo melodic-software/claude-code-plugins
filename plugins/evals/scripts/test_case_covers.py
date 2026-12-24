@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/scripts/case_covers.py
-"""Unit tests for plugins/evals/scripts/case_covers.py."""
-
 import importlib.util
 import sys
 import unittest

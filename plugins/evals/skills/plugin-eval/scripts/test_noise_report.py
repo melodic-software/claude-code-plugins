@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for noise-report.py.
-
-Every fixture is a small synthetic aggregate-result.json built in a temporary
-directory, in the shape a real `claude plugin eval` result file carries: a
-per-run `score`, a per-run `graders` list joined by name to the case-level
-`graders` definitions, and `with` and `without` arms. No real result file is
-tracked.
-
-The suite is executed by noise-report.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_noise_report.py
-"""
-
 import json
 import subprocess
 import sys

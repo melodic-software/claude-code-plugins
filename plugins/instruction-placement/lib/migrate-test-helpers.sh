@@ -4,7 +4,6 @@
 source "$(dirname "${BASH_SOURCE[0]}")/test-helpers.sh"
 
 UNKNOWN_COMMANDS="$(mktemp)"
-# shellcheck disable=SC2329 # bash invokes this by name when a command is not found
 command_not_found_handle() {
   printf '%s\n' "$1" >>"$UNKNOWN_COMMANDS"
   printf 'FAIL: unknown command in the suite: %s\n' "$1"

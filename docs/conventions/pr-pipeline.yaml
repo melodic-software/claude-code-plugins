@@ -148,6 +148,7 @@ merge:
     reader-runs-per-hour: 4
   check-inputs:
     - scripts/shared-copies.txt
+    - scripts/shared-copy-parts.txt
     - scripts/docs-only-paths.txt
   risk-escalation-minutes: 60
   skip-unchanged:
@@ -406,6 +407,8 @@ merge:
       - glob: ".github/workflows/_upstream-apply-changelog-scrub.yml"
         class: gate
       - glob: ".github/workflows/file-demotion-issues.yml"
+        class: gate
+      - glob: ".github/workflows/maintenance-bump-pinned-versions.yml"
         class: gate
       - glob: ".github/workflows/maintenance-monitor-signals.yml"
         class: gate

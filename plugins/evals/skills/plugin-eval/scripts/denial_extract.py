@@ -1,8 +1,3 @@
-"""Trace denial extraction and cross-run / probe denial matchers.
-
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import json
@@ -118,7 +113,6 @@ def denials(run: Any) -> list[Denial]:
 def network_denials(
     run: Any, skip: AbstractSet[Any] | Sequence[Any] = ()
 ) -> list[Denial]:
-    """With-arm Bash tool_results reporting sandbox outbound network denials."""
     if run.arm != "with":
         return []
     bash: set[Any] = set()

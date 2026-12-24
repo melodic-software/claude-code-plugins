@@ -152,7 +152,10 @@ scan=()
 for i in "${!keys[@]}"; do
   if is_allowed "${keys[$i]}" "${paths[$i]}"; then
     skip[$i]=rule-allowed
-  elif [[ -r "${paths[$i]}" ]]; then
+    continue
+  fi
+  [[ "${paths[$i]}" == /* || "${paths[$i]}" == [A-Za-z]:[/\\]* ]] || paths[i]="./${paths[$i]}"
+  if [[ -r "${paths[$i]}" ]]; then
     scan+=("${paths[$i]}")
   else
     skip[$i]=unreadable

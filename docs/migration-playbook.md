@@ -37,8 +37,7 @@ All schema and behavior claims below were verified against the official docs on 
 project's `settings.json`, on 2026-06-29, against the discover-plugins "Configure team marketplaces"
 guide; the "Extensibility contract v2.1" sections and their smoke tests on 2026-07-12 against Claude
 Code 2.1.207; the Organization section's skill-listing claims on 2026-07-15, and the decomposition/trigger-continuity procedure on 2026-07-16, against the skills doc).
-Re-verify fresh before acting, per
-[a date is never authority](contracts/upstream-drift/README.md#a-date-is-never-authority). Recheck a
+Re-verify fresh before acting: a date is not authority. Recheck a
 section when a Claude Code release note changes the plugin schema, skill-listing, or
 marketplace-settings behavior it states.
 
@@ -705,7 +704,7 @@ Catalog these per migration; they are the usual failures when an in-repo skill b
 For each skill/hook/agent being migrated:
 
 1. **Research fresh.** Read the official docs for every component involved, by the
-   [fetch route](contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route).
+   [fetch route](official-docs.md#reading-a-page).
 2. **Scope one capability.** One cohesive plugin; no grab-bags. If the source is oversized, run
    "Decompose an oversized skill before packaging it" and retain its trigger-migration evidence.
 3. **De-couple from the source repo.** Remove hardcoded paths/names; route project-specifics to the
@@ -778,8 +777,8 @@ A plugin runs code on the consumer's machine and can wire Claude to external sys
 here, whether new or a version bump that adds a trust surface, passes this review** in addition to the migration
 gate above (whose step 6 gates PII/secrets). **Deny by default** any surface below that can't be justified.
 Facts verified against the plugins/MCP reference 2026-07-09 and re-verified against the plugins,
-plugins-reference, and hooks pages 2026-07-17; re-verify per
-[a date is never authority](contracts/upstream-drift/README.md#a-date-is-never-authority).
+plugins-reference, and hooks pages 2026-07-17; re-verify
+before relying on one: a date is not authority.
 Recheck when a Claude Code release note changes hook command substitution, `userConfig`
 interpolation, or what a plugin may bundle.
 

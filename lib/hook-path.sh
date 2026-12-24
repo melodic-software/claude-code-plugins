@@ -63,7 +63,6 @@ hook::_physical_builtin_to() {
   printf -v "$__hu_pb_dest" '%s' "$__hu_pb_out"
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::physical_path_to() {
   local __hu_r=""
   HOOK_PHYSICAL_PATH_UNRESOLVED=0
@@ -82,7 +81,6 @@ hook::physical_path_to() {
   return 1
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::physical_path() {
   local __hu_v __hu_rc=0
   hook::physical_path_to __hu_v "$1" || __hu_rc=$?
@@ -317,7 +315,6 @@ hook::_strip_root_to() {
   printf -v "$1" '%s' "${2:${#__hu_sr_pre}}"
 }
 
-# shellcheck disable=SC2034  # public contract: callers may read HOOK_REPO_RELATIVE_DEGRADED
 hook::repo_relative_path_to() {
   local __hu_rp_dest="$1"
   local __hu_rp_file_n="$2" __hu_rp_root_n="$3" __hu_rp_rel=""

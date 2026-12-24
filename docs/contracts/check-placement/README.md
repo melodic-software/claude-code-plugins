@@ -587,7 +587,6 @@ copies of `hook-utils.sh`), 45 files (`5fdcd660b4`, 24 `.mjs`, 12 workflows); 28
 | `scripts/check-changelog-parity.sh` `--check` + `--check-order` (before; after) | pre-PR check and CI | 18.7 s + 20.6 s; 0.37 s + 1.45 s | whole tree | Windows, Git Bash | 2026-11-21 |
 | `scripts/check-plugin-imports.sh` (before; after) | pre-PR check and CI | 39.2 s; 25.9 s | whole tree | Windows, Git Bash | 2026-11-21 |
 | `scripts/check-cost-figures.sh --check` (before; after) | pre-PR check and CI | 20.1 s; 7.1 s | whole tree | Windows, Git Bash | 2026-11-21 |
-| `scripts/check-as-of-recheck.sh --check` (before; after) | pre-PR check and CI | 6.5 s; 3.1 s | whole tree | Windows, Git Bash | 2026-11-21 |
 | guardrails `pre-push-content` | pre-push | 0.54 s (3 files); 0.67 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |
 | guardrails `pre-commit-content` and `pre-push-content`, files streamed from `git cat-file --batch` with no stream temp file (before; after) | pre-commit; pre-push | 9.98 s; 1.89 s (pre-commit), 10.41 s; 1.87 s (pre-push), p50 of 5; 1 file 0.94-1.10 s either way | 86 files | Windows, Git Bash (`git 2.56.0.windows.4`) | 2026-11-29 |
 | guardrails `reference-verify` | pre-PR check (moved from pre-push) | 43.6-66.8 s (3 files); 47.5 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |

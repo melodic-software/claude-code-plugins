@@ -866,7 +866,7 @@ for value in cred-pw-XYZ hash-pw-XYZ System.Management.Automation.PSCredential S
 done
 # portability-ok: false positive, fixed-string grep with no -P option
 warned="$(grep -Fc 'not a string; the store rung skipped it' "$TEST_TMPDIR/store-nonstring/result-latest.json")"
-if [[ "$code" == 0 && "$leaked" == 0 && "$warned" == 4 ]] &&
+if [[ "$code" == 0 && -s "$transcript" && "$leaked" == 0 && "$warned" == 4 ]] &&
   [[ "$msg" == 'prompt:Secret CRED_A|prompt:Secret HASH_A|prompt:Secret BYTES_A|stage|got:typed-CRED_A|got:typed-HASH_A|got:typed-BYTES_A|prompt:Secret CRED_UNDECLARED|got:typed-CRED_UNDECLARED' ]]; then
   pass "a store secret that is not a string is skipped with a warning, prompted for, and never recorded by type name"
 else

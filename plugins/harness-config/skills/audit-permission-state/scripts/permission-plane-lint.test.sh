@@ -168,13 +168,14 @@ rule user settings allow Bash(git:* push)
 rule project settings allow Bash(command:rm *)
 rule project settings allow Write(file_path:/etc/**)
 rule project settings allow Write(docs/**)
+rule project settings deny Grep(docs/**)
 EOF
 )
 OUT=$(lint "$C6")
 assert_eq "the doubled-backslash path fires once" 1 "$(count_matching "$OUT" '\[C6-winPath\]')"
 assert_eq "the mid-pattern :* fires once" 1 "$(count_matching "$OUT" '\[C6-colonStar\]')"
 assert_eq "both content-field rules fire" 2 "$(count_matching "$OUT" '\[C6-contentField\]')"
-assert_eq "the uncovered path rule fires once" 1 "$(count_matching "$OUT" '\[C6-uncoveredPath\]')"
+assert_eq "a Write and a Grep path rule each fire as uncovered" 2 "$(count_matching "$OUT" '\[C6-uncoveredPath\]')"
 assert_contains "the winPath finding gives the working form" "$OUT" "//c/**"
 assert_contains "every finding carries a severity" "$OUT" "finding error ["
 assert_eq "every finding line has a bracketed check id" \
@@ -190,6 +191,7 @@ rule user settings allow Read(//c/**/.env)
 rule user settings allow Read(/c/Users/x/.env)
 rule user settings deny Write
 rule user settings deny Glob
+rule user settings allow Write(*)
 rule user settings allow Edit(src/**)
 rule user settings allow Read(docs/**)
 rule user settings allow Bash(timeout:30)

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 TARGET_RE = re.compile(r"(?<![\w/.-])/([a-z0-9-]+):([a-z0-9-]+)")
 SECTION_RE = re.compile(r"^## (.+?)[ \t]*$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 IF_ENABLED_RE = re.compile(r"\s*\(if enabled\)")
 
 
@@ -21,6 +21,18 @@ def body_lines(text: str) -> list[tuple[int, str]]:
                 start = idx + 1
                 break
     return [(n + 1, lines[n]) for n in range(start, len(lines))]
+
+
+def open_fence(line: str, fence: str) -> str:
+    """Return the code fence open after ``line``, given the one open before it or ""."""
+    match = FENCE_RE.match(line)
+    if match is None:
+        return fence
+    run = match.group(1)
+    if not fence:
+        return run
+    closes = run.startswith(fence) and not line[match.end() :].strip()
+    return "" if closes else fence
 
 
 def unguarded_mentions(

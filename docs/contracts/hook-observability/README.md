@@ -320,7 +320,7 @@ carrying the exact text sent, so the debug log holds what the model read.
   > unchanged. The clause is narrowed above to the fields that could falsify it.
 
   > A claim that a surface does not exist names the surfaces searched
-  > ([upstream-drift, "Reading the basis"](../upstream-drift/README.md#reading-the-basis-the-fetch-route)).
+  > ([Reading a page](../../official-docs.md#reading-a-page)).
 
 ## Conformance
 

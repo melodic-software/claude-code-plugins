@@ -167,8 +167,9 @@ new_biome_repo "$REPO"
 mkdir -p "$REPO/src" "$REPO/lib"
 printf 'export const a=1;export const b=2\n' >"$REPO/src/fmt.ts"
 OUT=$(run_edit "$REPO/src/fmt.ts")
+RC=$?
 expect "Edit of a subdirectory file: formatted" "$(printf 'export const a = 1;\nexport const b = 2;')" "$(cat "$REPO/src/fmt.ts")"
-expect "a rewrite prints nothing to the model or the user, exit 0" "0|" "$?|$OUT"
+expect "a rewrite prints nothing to the model or the user, exit 0" "0|" "$RC|$OUT"
 
 printf 'export const x = 1;\n' >"$REPO/clean.ts"
 OUT=$(run_edit "$REPO/clean.ts")

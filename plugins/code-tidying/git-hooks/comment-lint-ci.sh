@@ -15,20 +15,23 @@ base fetched. It first clears the repository-local GIT_* variables (GIT_DIR,
 GIT_WORK_TREE, GIT_INDEX_FILE and the rest git rev-parse --local-env-vars
 lists, keeping the git -c settings), which a git hook exports and which would
 point its worktree commands back at the caller's branch, index and files, so
-it finds the clone from the working directory. It adds a detached worktree at <head> without checking files out,
-soft-resets it to the merge base of <head> and <base> so the change is the
-staged diff, and takes the files the lint's settings come from as the merge
-base holds them: AGENTS.md and CLAUDE.md (the convention-home pointer), then
-each file comment-settings.sh --files names, in the home the merge base names.
+it finds the clone from the working directory. It adds a detached worktree at the
+merge base of <head> and <base> without checking files out, and takes the files the
+lint's settings come from as the merge base holds them, checked out under the merge
+base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer),
+automation.json (when present at the repository root), then each file
+comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
-its own level. It runs comment-lint.sh from beside this script there, removes
-the worktree, and exits with the lint's status: 0 clean or report-only, 1 a
-finding under block.
+its own level. It then stages <head>'s files over the merge base, so the change is
+the staged diff, runs comment-lint.sh from beside this script there, removes the
+worktree, and exits with the lint's status: 0 clean or report-only, 1 a finding
+under block, 2 a tool failure under either.
 
 --level prints the comment_lint level those merge-base settings give (off,
 report or block; off when no layer sets a valid one, the invalid value named on
 stderr) and runs no lint, so a CI step can skip installing the lint's
-dependencies when it prints off. It needs no python3.
+dependencies when it prints off. It needs no python3. When comment-settings.sh fails,
+--level prints its message on stderr, no level, and exits with its status.
 
 Needs python3 with pygments importable on PATH.
 Exit 2 on a usage error: a missing argument, a revision that names no commit,
@@ -84,6 +87,7 @@ scratch="$(mktemp -d)"
 tree="$scratch/head"
 cleanup() {
   status=$?
+  cd "$repo"
   git -C "$repo" worktree remove --force "$tree" 2>/dev/null || true
   rm -rf "${scratch:?}"
   git -C "$repo" worktree prune || true
@@ -91,9 +95,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-git -C "$repo" worktree add --quiet --no-checkout --detach "$tree" "$head"
-git -C "$tree" read-tree "$head"
-git -C "$tree" reset --quiet --soft "$base"
+git -C "$repo" worktree add --quiet --no-checkout --detach "$tree" "$base"
+git -C "$tree" read-tree "$base"
 
 from_base() {
   if git -C "$repo" cat-file -e "$base:$1" 2>/dev/null; then
@@ -103,6 +106,7 @@ from_base() {
 
 from_base AGENTS.md
 from_base CLAUDE.md
+from_base automation.json
 home="$("$BASH" "$resolver" --root "$tree" --ref "$base" 2>/dev/null)" || home=""
 if [[ -z "$home" || "$home" == /* || "$home" == *..* ]]; then
   home=docs/conventions
@@ -113,13 +117,19 @@ while IFS= read -r file; do
 done <<<"$files"
 
 if [[ -n "$level_only" ]]; then
-  "$BASH" "$settings" "$tree" 2>/dev/null | awk -F '\t' '
+  "$BASH" "$settings" "$tree" >"$scratch/settings" 2>"$scratch/settings.err" || {
+    status=$?
+    cat "$scratch/settings.err" >&2
+    exit "$status"
+  }
+  awk -F '\t' '
     $1 != "comment_lint" { next }
     $2 == "invalid" { print "comment-lint-ci: comment_lint " $3 > "/dev/stderr"; next }
     { level = $2 }
-    END { print (level == "report" || level == "block") ? level : "off" }'
+    END { print (level == "report" || level == "block") ? level : "off" }' "$scratch/settings"
   exit 0
 fi
 
 cd "$tree"
+git read-tree "$head"
 AI_AGENT=ci sh "$entry"

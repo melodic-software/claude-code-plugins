@@ -15,17 +15,16 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-PLUGIN_ROOT = SCRIPT_DIR.parents[2]
-LIB_DIR = PLUGIN_ROOT / "lib"
+if str(LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+if str(SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-for _path in (LIB_DIR, SCRIPT_DIR):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
+import destructive_guard_core as core
+import guard_powershell_rules
+import guard_shell_rules
 
-import destructive_guard_core as core  # noqa: E402
-import guard_powershell_rules  # noqa: E402
-import guard_shell_rules  # noqa: E402
+PLUGIN_ROOT = LIB_DIR.parent
 
 
 def _load_module(name: str, path: Path) -> ModuleType:

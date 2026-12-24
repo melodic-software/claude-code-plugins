@@ -31,7 +31,7 @@ enum FakeNetSecurityEnabled {
 }
 
 BeforeAll {
-    $script:ScriptPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts' 'firewall.ps1'
+    $script:ScriptPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts/firewall.ps1'
 
     function Get-EnabledGuard {
         param([Parameter(Mandatory)] [string] $Action)
@@ -51,7 +51,7 @@ BeforeAll {
         $text = $ifAst.Clauses[0].Item1.Extent.Text
         return [pscustomobject]@{
             Text  = $text
-            Guard = [scriptblock]::Create($text)
+            Guard = [scriptblock]::Create("param(`$rule) $text")
         }
     }
 }
@@ -60,10 +60,11 @@ Describe 'firewall.ps1' {
     Context 'the Enabled enum this suite stands in for' {
         BeforeDiscovery {
             Import-Module NetSecurity -ErrorAction SilentlyContinue
-            $hasNetSecurity = $null -ne ('Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetSecurity.Enabled' -as [type])
+            $enabledType = 'Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetSecurity.Enabled' -as [type]
+            $script:noNetSecurity = $null -eq $enabledType
         }
 
-        It 'matches the real NetSecurity enum: False is 2, non-zero, and renders "False"' -Skip:(-not $hasNetSecurity) {
+        It 'matches the real NetSecurity enum: False is 2, non-zero, and renders "False"' -Skip:$script:noNetSecurity {
             Import-Module NetSecurity -ErrorAction SilentlyContinue
             $real = 'Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetSecurity.Enabled' -as [type]
             $real | Should -Not -BeNullOrEmpty
@@ -81,13 +82,13 @@ Describe 'firewall.ps1' {
 
         It 'fires for a disabled rule so the rule is re-enabled' {
             $rule = [pscustomobject]@{ Enabled = [FakeNetSecurityEnabled]::False }
-            [bool](& $script:guard.Guard) | Should -BeTrue -Because `
+            [bool](& $script:guard.Guard $rule) | Should -BeTrue -Because `
                 "'$($script:guard.Text)' must treat a disabled rule as needing re-enabling"
         }
 
         It 'does not fire for an already-enabled rule' {
             $rule = [pscustomobject]@{ Enabled = [FakeNetSecurityEnabled]::True }
-            [bool](& $script:guard.Guard) | Should -BeFalse
+            [bool](& $script:guard.Guard $rule) | Should -BeFalse
         }
 
         It 'is not a bare truthiness test' {
@@ -102,13 +103,13 @@ Describe 'firewall.ps1' {
 
         It 'does not fire for an already-disabled rule' {
             $rule = [pscustomobject]@{ Enabled = [FakeNetSecurityEnabled]::False }
-            [bool](& $script:guard.Guard) | Should -BeFalse -Because `
+            [bool](& $script:guard.Guard $rule) | Should -BeFalse -Because `
                 "'$($script:guard.Text)' must not call Disable-NetFirewallRule on a disabled rule"
         }
 
         It 'fires for an enabled rule' {
             $rule = [pscustomobject]@{ Enabled = [FakeNetSecurityEnabled]::True }
-            [bool](& $script:guard.Guard) | Should -BeTrue
+            [bool](& $script:guard.Guard $rule) | Should -BeTrue
         }
 
         It 'is not a bare truthiness test' {
@@ -124,22 +125,22 @@ Describe 'firewall.ps1' {
 
         It 'reads plain "False"/"True" strings the same way' {
             $rule = [pscustomobject]@{ Enabled = 'False' }
-            [bool](& $script:enable.Guard) | Should -BeTrue
-            [bool](& $script:disable.Guard) | Should -BeFalse
+            [bool](& $script:enable.Guard $rule) | Should -BeTrue
+            [bool](& $script:disable.Guard $rule) | Should -BeFalse
 
             $rule = [pscustomobject]@{ Enabled = 'True' }
-            [bool](& $script:enable.Guard) | Should -BeFalse
-            [bool](& $script:disable.Guard) | Should -BeTrue
+            [bool](& $script:enable.Guard $rule) | Should -BeFalse
+            [bool](& $script:disable.Guard $rule) | Should -BeTrue
         }
 
         It 'does not break when Enabled arrives as a plain boolean' {
             $rule = [pscustomobject]@{ Enabled = $false }
-            [bool](& $script:enable.Guard) | Should -BeTrue
-            [bool](& $script:disable.Guard) | Should -BeFalse
+            [bool](& $script:enable.Guard $rule) | Should -BeTrue
+            [bool](& $script:disable.Guard $rule) | Should -BeFalse
 
             $rule = [pscustomobject]@{ Enabled = $true }
-            [bool](& $script:enable.Guard) | Should -BeFalse
-            [bool](& $script:disable.Guard) | Should -BeTrue
+            [bool](& $script:enable.Guard $rule) | Should -BeFalse
+            [bool](& $script:disable.Guard $rule) | Should -BeTrue
         }
     }
 

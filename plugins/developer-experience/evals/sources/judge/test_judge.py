@@ -1,6 +1,4 @@
 # test-scope: plugins/developer-experience/evals/sources/judge/judge.py
-"""Tests for optional --effort passthrough and effort/cli_version recording in judge.py."""
-
 from __future__ import annotations
 
 import importlib.util

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/multi-agent/skills/route/context/vendors.md plugins/multi-agent/reference/vendors.md
-# test-scope: plugins/user-interface/reference/types/web/icons.md docs/upstream/aiforui-course.md
+# test-scope: plugins/user-interface/reference/types/web/icons.md
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
