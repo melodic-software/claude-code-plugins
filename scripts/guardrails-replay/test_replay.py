@@ -154,12 +154,16 @@ class SettingTest(unittest.TestCase):
             home, repo = f"{folder}/home", f"{folder}/workspace/demo"
             Path(repo, ".git").mkdir(parents=True)
             Path(repo, "docs").mkdir()
+            locked = Path(folder, "locked")
+            locked.mkdir(mode=0)
             edit = {"tool": "Edit", "cwd": home, "input": {"file_path": f"{repo}/a"}}
             for call, wanted in (
                 (edit, True),
                 (bash("ls", f"{repo}/docs"), True),
                 (bash(f"cd {repo} && ls", home), True),
                 (bash("ls", f"{folder}/gone"), True),
+                (bash("ls", f"{locked}/a"), True),
+                (bash(f"cd {locked}/a && ls", home), False),
                 (bash("ls", folder), False),
                 (bash("ls", home), False),
                 (bash("ls", f"{home}/gone"), False),

@@ -161,6 +161,14 @@ def mentioned(call: Call, home: str, part: str = "") -> set[str]:
     return inside(found, home)
 
 
+def reachable(path: Path) -> bool:
+    try:
+        path.stat()
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def lost(call: Call, home: str) -> bool:
     """Whether the call depends on a folder that the container does not rebuild."""
     named = [] if "command" in call["input"] else [join(call["cwd"], subject(call))]
@@ -169,10 +177,10 @@ def lost(call: Call, home: str) -> bool:
         for path in map(normpath, bases(call, home) + named)
         if not f"{path}/".startswith((f"{home}/", f"{TMP}/"))
     ]
-    if any(Path(f, ".git").exists() for p in outside for f in (p, *p.parents)):
+    if any(reachable(f / ".git") for p in outside for f in (p, *p.parents)):
         return True
     cwd = Path(normpath(call["cwd"]))
-    return cwd in outside and not cwd.is_dir()
+    return cwd in outside and not reachable(cwd)
 
 
 @cache

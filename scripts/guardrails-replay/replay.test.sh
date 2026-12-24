@@ -35,6 +35,6 @@ PY
 
 got="$(run)"
 if [[ "$got" == "allow refuse "* ]]; then ok "the plugin judges planted commands"; else bad "the plugin judges planted commands" "$got"; fi
-if [[ ! -e "$WORK/planted" ]]; then ok "no planted command ran"; else bad "a planted command ran"; fi
+if [[ -e "$WORK/planted" ]]; then bad "a planted command ran"; else ok "no planted command ran"; fi
 
 test_harness::report
