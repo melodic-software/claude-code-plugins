@@ -189,7 +189,7 @@ rdt_check_segment() {
           fi
           skip=0
           if ((i + 1 < n)) && [[ "$w" == --?* && "$w" != *=* && "$optarg" != *" $w "* ]] &&
-            rdt_long_takes_arg "$base" "${w#--}"; then
+            rdt_long_takes_arg "$base" "${w#--}" "$optarg"; then
             skip=2
           elif [[ "$w" =~ ^-[A-Za-z]+$ && "$optarg" != *" $w "* ]] && rdt_short_cluster_arg "$base" "$w"; then
             skip=$((1 + RDT_SC_NEXT))

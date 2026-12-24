@@ -94,8 +94,7 @@ rdt_sink_check() {
   ((${#herestr[@]} || has)) || return 0
   q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   for w in ${herestr[@]+"${herestr[@]}"}; do
-    rdt_scanned=$((rdt_scanned + ${#w}))
-    ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+    rdt_charge_scan "$w"
     rdt_parse "$w"
   done
   ((has)) && rdt_shell_prog "$prog" "$dec"
@@ -124,8 +123,7 @@ rdt_hd_prog() {
 rdt_shell_prog() {
   local rdt_text_feed="" rdt_seg_feed=none rdt_dec_feed=0 t="$1" d
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
-  rdt_scanned=$((rdt_scanned + ${#t}))
-  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  rdt_charge_scan "$t"
   rdt_scan_substitutions "$t" nested
   rdt_parse "$t"
   if (($2)) && [[ "$t" == *\\* ]]; then
@@ -157,8 +155,7 @@ rdt_scan_body() {
     fi
   fi
   local rdt_span_gate=
-  rdt_scanned=$((rdt_scanned + ${#b}))
-  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "bodies-too-long"
+  rdt_charge_scan "$b" bodies-too-long
   rdt_parse "$b"
 }
 
@@ -182,8 +179,7 @@ rdt_span_unparsable() {
     rdt_names_deleter "${l,,}" || continue
     ((++RDT_SPAN_LINES <= RDT_MAX_SPAN_LINES)) || return 1
     if hook::_bps_shfmt_to out "$l"; then
-      rdt_scanned=$((rdt_scanned + ${#l}))
-      ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "bodies-too-long"
+      rdt_charge_scan "$l" bodies-too-long
       rdt_parse "$l"
     elif [[ "$HOOK_BPS_FAIL" != "shfmt rejects it as bash:"* ]]; then
       return 1
