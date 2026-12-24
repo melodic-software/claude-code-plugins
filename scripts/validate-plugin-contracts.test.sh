@@ -35,8 +35,8 @@ has_fail_line() {
 
 SHARED_OPTIONS="schemas/plugin-option-naming/shared-options.json"
 reset_fixture() {
-  rm -rf "$TMP/plugins" "$TMP/docs" "$TMP/schemas" "$TMP/lib/references"
-  mkdir -p "$TMP/plugins" "$TMP/${SHARED_OPTIONS%/*}"
+  rm -rf "${TMP:?}"/{.changes,.claude-plugin,.git,docs,lib,plugins,schemas,scripts}
+  mkdir -p "$TMP/plugins" "$TMP/scripts" "$TMP/${SHARED_OPTIONS%/*}"
   printf "{}\n" >"$TMP/$SHARED_OPTIONS"
   write_registry
 }
@@ -67,9 +67,14 @@ write_registry() {
   } >"$TMP/lib/references/config-cascade.md"
 }
 
+write_plugin_manifest() {
+  mkdir -p "$TMP/plugins/$1/.claude-plugin"
+  printf '{"version": "0.1.0",\n"name": "%s",\n"description": "fixture"%s}\n' "$1" "$2" \
+    >"$TMP/plugins/$1/.claude-plugin/plugin.json"
+}
+
 make_plugin() {
   local plugin="$1" keys="$2" user_config='' key first=1
-  mkdir -p "$TMP/plugins/$plugin/.claude-plugin"
   if [[ -n "$keys" ]]; then
     for key in $keys; do
       if ((first)); then first=0; else user_config="$user_config, "; fi
@@ -77,8 +82,7 @@ make_plugin() {
     done
     user_config=", \"userConfig\": {$user_config}"
   fi
-  printf '{"version": "0.1.0",\n"name": "%s",\n"description": "fixture"%s}\n' \
-    "$plugin" "$user_config" >"$TMP/plugins/$plugin/.claude-plugin/plugin.json"
+  write_plugin_manifest "$plugin" "$user_config"
 }
 
 write_setup_skill() {
@@ -106,12 +110,16 @@ and reports, and reconfiguration routes through Claude Code's native flow.
 BODY
 }
 
-run_fixture() { (cd "$TMP" && node "$SUT" 2>&1); }
+run_fixture() { (cd "$TMP" && node "$SUT" "$@" 2>&1); }
 
-reset_fixture
-make_plugin alpha alpha_api_key
-carve_out_body | write_setup_skill alpha '[check]'
-out="$(run_fixture)"
+setup_case() {
+  reset_fixture
+  make_plugin alpha alpha_api_key
+  carve_out_body | write_setup_skill alpha "$1" "${2:-true}"
+  out="$(run_fixture)"
+}
+
+setup_case '[check]'
 if grep -q "$OWNS_TRACKED_CONFIG" <<<"$out" ||
   grep -q "$NO_DECLARATION" <<<"$out" ||
   grep -q "$NO_USER_CONFIG" <<<"$out"; then
@@ -122,10 +130,7 @@ fi
 
 SETUP_NOT_DISABLED='setup skills must set disable-model-invocation: true'
 for spelling in true yes YES on 1 'true # class (ii)'; do
-  reset_fixture
-  make_plugin alpha alpha_api_key
-  carve_out_body | write_setup_skill alpha '[check]' "$spelling"
-  out="$(run_fixture)"
+  setup_case '[check]' "$spelling"
   if grep -q "$SETUP_NOT_DISABLED" <<<"$out"; then
     fail "setup skill spelling '$spelling' should satisfy the gate: $out"
   else
@@ -133,10 +138,7 @@ for spelling in true yes YES on 1 'true # class (ii)'; do
   fi
 done
 for spelling in false no maybe '"true"'; do
-  reset_fixture
-  make_plugin alpha alpha_api_key
-  carve_out_body | write_setup_skill alpha '[check]' "$spelling"
-  out="$(run_fixture)"
+  setup_case '[check]' "$spelling"
   if has_fail_line "$SETUP_NOT_DISABLED"; then
     ok "setup skill spelling '$spelling' fails the gate"
   else
@@ -170,7 +172,6 @@ for shape in "disk-hygiene pass $OPTIONAL_POLICY" 'disk-hygiene fail Check-only:
 done
 
 reset_fixture
-mkdir -p "$TMP/lib/references"
 {
   echo '# Consumer config cascade (fixture)'
   echo
@@ -275,7 +276,6 @@ else
 fi
 
 reset_fixture
-mkdir -p "$TMP/lib/references"
 printf '# Consumer config cascade (fixture)\n\nNo Implementers section here.\n' \
   >"$TMP/lib/references/config-cascade.md"
 make_plugin alpha alpha_api_key
@@ -287,19 +287,7 @@ else
   fail "a restructured registry should fail rather than silently skip: $out"
 fi
 
-reset_fixture
-mkdir -p "$TMP/lib/references"
-{
-  echo '# Consumer config cascade (fixture)'
-  echo
-  echo '## Implementers'
-  echo
-  echo '| Surface | Consumer config path | Layers | Conformance |'
-  echo '|---|---|---|---|'
-} >"$TMP/lib/references/config-cascade.md"
-make_plugin alpha alpha_api_key
-carve_out_body | write_setup_skill alpha '[check]'
-out="$(run_fixture)"
+setup_case '[check]'
 if has_fail_line "$REGISTRY_EMPTY"; then
   ok "an Implementers table naming no surfaces fails the gate"
 else
@@ -677,14 +665,23 @@ else
   ok "harness-config carries the helper and references it without a manifest"
 fi
 
+r002_covered() {
+  out="$(run_fixture)"
+  if [[ -z "$(retirement_failure_lines)" ]]; then ok "$1"; else fail "${2:-$1}: $out"; fi
+}
+r002_uncovered() {
+  out="$(run_fixture)"
+  if has_fail_line "${R_EVAL_UNCOVERED}alpha-r002" && ! grep -q "${R_EVAL_UNCOVERED}alpha-r001" <<<"$out"; then
+    ok "$1"
+  else
+    fail "${2:-$1}: $out"
+  fi
+}
+
 conforming_retirements_fixture
 write_evals alpha alpha-r001
-out="$(run_fixture)"
-if has_fail_line "${R_EVAL_UNCOVERED}alpha-r002" && ! grep -q "${R_EVAL_UNCOVERED}alpha-r001" <<<"$out"; then
-  ok "an id no eval names fails by id, and a covered id does not"
-else
-  fail "an uncovered record id should fail by name: $out"
-fi
+r002_uncovered "an id no eval names fails by id, and a covered id does not" \
+  "an uncovered record id should fail by name"
 
 conforming_retirements_fixture
 write_evals alpha alpha-r0010
@@ -723,12 +720,8 @@ graders:
     pattern: 'alpha-r002[^\n]*migrat'
     target: 'last_message'
 YAML
-out="$(run_fixture)"
-if [[ -z "$(retirement_failure_lines)" ]]; then
-  ok "suite cases cover every record with no evals.json present"
-else
-  fail "a prompt.md body and a grader pattern should cover the ids: $out"
-fi
+r002_covered "suite cases cover every record with no evals.json present" \
+  "a prompt.md body and a grader pattern should cover the ids"
 
 conforming_retirements_fixture
 rm -rf "$TMP/plugins/alpha/skills/setup/evals"
@@ -745,30 +738,14 @@ graders:
     type: 'regex'
     pattern: 'clean'
 YAML
-out="$(run_fixture)"
-if has_fail_line "${R_EVAL_UNCOVERED}alpha-r002" && ! grep -q "${R_EVAL_UNCOVERED}alpha-r001" <<<"$out"; then
-  ok "an id named only in a suite case's descriptions is not covered"
-else
-  fail "a description-only id should fail, and the prompt.md id should not: $out"
-fi
+r002_uncovered "an id named only in a suite case's descriptions is not covered" \
+  "a description-only id should fail, and the prompt.md id should not"
 
 r002_fixture() {
   conforming_retirements_fixture
   rm -rf "$TMP/plugins/alpha/skills/setup/evals"
   write_suite_case alpha covers-r001 'Run /alpha:setup check; alpha-r001 is planted.' <<<'name: covers-r001'
   write_suite_case alpha probe
-}
-r002_covered() {
-  out="$(run_fixture)"
-  if [[ -z "$(retirement_failure_lines)" ]]; then ok "$1"; else fail "$1: $out"; fi
-}
-r002_uncovered() {
-  out="$(run_fixture)"
-  if has_fail_line "${R_EVAL_UNCOVERED}alpha-r002" && ! grep -q "${R_EVAL_UNCOVERED}alpha-r001" <<<"$out"; then
-    ok "$1"
-  else
-    fail "$1: $out"
-  fi
 }
 
 r002_fixture <<'YAML'
@@ -988,12 +965,8 @@ write_suite_case alpha setup-migrate-config 'Run /alpha:setup apply; alpha-r002 
 schema_version: "1.1"
 name: setup-migrate-config
 YAML
-out="$(run_fixture)"
-if [[ -z "$(retirement_failure_lines)" ]]; then
-  ok "an evals.json case and a suite case together cover the manifest"
-else
-  fail "coverage split across evals.json and a suite case should pass: $out"
-fi
+r002_covered "an evals.json case and a suite case together cover the manifest" \
+  "coverage split across evals.json and a suite case should pass"
 
 conforming_retirements_fixture
 printf '{not json\n' >"$TMP/plugins/alpha/skills/setup/evals/evals.json"
@@ -1005,7 +978,7 @@ else
   fail "an invalid evals.json should fail and leave its ids uncovered: $out"
 fi
 
-run_fixture_with_base() { (cd "$TMP" && VALIDATE_CONTRACTS_BASE_REF="$1" node "$SUT" 2>&1); }
+run_fixture_with_base() { VALIDATE_CONTRACTS_BASE_REF="$1" run_fixture; }
 fixture_git() { git_test_config "$TMP" "$@"; }
 commit_fixture() {
   rm -rf "$TMP/.git"
@@ -1126,7 +1099,6 @@ if has_fail_line "$R_APPEND_ONLY" && grep -q 'record "alpha-r002" was present at
 else
   fail "a branch deleting a record present at the merge-base should fail append-only: $out"
 fi
-rm -rf "$TMP/.git"
 
 SKILLS_UNRESOLVED='resolves to no SKILL.md'
 SKILLS_DISABLED='cannot be preloaded'
@@ -1150,7 +1122,7 @@ write_preloadable_skill() {
 
 write_agent() {
   local plugin="$1" agent="$2"
-  mkdir -p "$TMP/plugins/$plugin/agents"
+  mkdir -p "$(dirname "$TMP/plugins/$plugin/agents/$agent")"
   {
     echo '---'
     printf 'name: %s\n' "$agent"
@@ -1194,14 +1166,15 @@ else
   fail "an unresolvable skills: entry should fail the gate: $out"
 fi
 
-reset_fixture
-make_plugin alpha ''
-write_preloadable_skill alpha explore true
-write_agent alpha explorer <<'YAML'
-skills:
-  - alpha:explore
-YAML
-out="$(run_fixture)"
+preload_case() {
+  reset_fixture
+  make_plugin alpha ''
+  write_preloadable_skill alpha explore "$1"
+  write_agent alpha explorer <<<$'skills:\n  - alpha:explore'
+  out="$(run_fixture)"
+}
+
+preload_case true
 if has_fail_line "$SKILLS_DISABLED" && grep -q 'alpha:explore' <<<"$out"; then
   ok "a \`skills:\` entry targeting a disable-model-invocation skill fails the gate"
 else
@@ -1209,14 +1182,7 @@ else
 fi
 
 for spelling in yes ON 1 'true # class (i)'; do
-  reset_fixture
-  make_plugin alpha ''
-  write_preloadable_skill alpha explore "$spelling"
-  write_agent alpha explorer <<'YAML'
-skills:
-  - alpha:explore
-YAML
-  out="$(run_fixture)"
+  preload_case "$spelling"
   if has_fail_line "$SKILLS_DISABLED"; then
     ok "a preload target spelled '$spelling' fails the gate"
   else
@@ -1224,14 +1190,7 @@ YAML
   fi
 done
 for spelling in no OFF 0; do
-  reset_fixture
-  make_plugin alpha ''
-  write_preloadable_skill alpha explore "$spelling"
-  write_agent alpha explorer <<'YAML'
-skills:
-  - alpha:explore
-YAML
-  out="$(run_fixture)"
+  preload_case "$spelling"
   if grep -q "$SKILLS_DISABLED" <<<"$out"; then
     fail "a preload target spelled '$spelling' should pass the guard: $out"
   else
@@ -1323,19 +1282,11 @@ A_DUPLICATE='model: appears more than once'
 A_MALFORMED='model: line is malformed'
 
 make_agent() {
-  local plugin="$1" name="$2" model_line="$3"
-  mkdir -p "$TMP/plugins/$plugin/agents"
   {
-    echo '---'
-    printf 'name: %s\n' "$name"
-    printf 'description: "Fixture agent %s."\n' "$name"
     echo 'tools: "Read"'
-    if [[ -n "$model_line" ]]; then printf '%s\n' "$model_line"; fi
+    if [[ -n "$3" ]]; then printf '%s\n' "$3"; fi
     echo 'effort: high'
-    echo '---'
-    echo
-    echo 'Fixture body.'
-  } >"$TMP/plugins/$plugin/agents/$name.md"
+  } | write_agent "$1" "$2"
 }
 
 agent_fail_line() {
@@ -1345,6 +1296,14 @@ agent_fail_line() {
 agent_any_fail() {
   agent_fail_line "$1" "$A_NO_MODEL" || agent_fail_line "$1" "$A_BARE_INHERIT" ||
     agent_fail_line "$1" "$A_DUPLICATE" || agent_fail_line "$1" "$A_MALFORMED"
+}
+
+expect_agent_fail() {
+  if agent_fail_line "$1" "$2"; then ok "$3"; else fail "$4: $out"; fi
+}
+
+expect_agent_clean() {
+  if agent_any_fail "$1"; then fail "$3: $out"; else ok "$2"; fi
 }
 
 reset_fixture
@@ -1375,7 +1334,6 @@ make_agent alpha prefixed-key 'modelFoo: x'
 make_agent alpha nested-model $'metadata:\n  model: opus'
 make_agent alpha hash-in-quotes 'model: "a#b"'
 make_agent alpha spaced-comment 'model: opus  # the reviewer tier'
-mkdir -p "$TMP/plugins/alpha/agents/review"
 make_agent alpha review/nested-no-model ''
 make_agent alpha block-literal $'model: |-\n  inherit'
 make_agent alpha block-folded $'model: >\n  inherit'
@@ -1397,129 +1355,89 @@ make_agent alpha glued-hash 'model: inherit#reason: x'
 } >"$TMP/plugins/alpha/agents/bom-opus.md"
 out="$(run_fixture)"
 
-if agent_fail_line no-model "$A_NO_MODEL"; then
-  ok "an agent definition with no model line fails the gate"
-else
-  fail "an agent with no model line should fail: $out"
-fi
+expect_agent_fail no-model "$A_NO_MODEL" \
+  "an agent definition with no model line fails the gate" \
+  "an agent with no model line should fail"
 
-if agent_fail_line bare-inherit "$A_BARE_INHERIT"; then
-  ok "model: inherit with no stated reason fails the gate"
-else
-  fail "a bare model: inherit should fail: $out"
-fi
+expect_agent_fail bare-inherit "$A_BARE_INHERIT" \
+  "model: inherit with no stated reason fails the gate" \
+  "a bare model: inherit should fail"
 
-if agent_any_fail reasoned-inherit; then
-  fail "model: inherit with a trailing reason comment should pass: $out"
-else
-  ok "model: inherit with a trailing # reason: comment passes"
-fi
+expect_agent_clean reasoned-inherit \
+  "model: inherit with a trailing # reason: comment passes" \
+  "model: inherit with a trailing reason comment should pass"
 
-if agent_any_fail named-alias; then
-  fail "an explicit model alias should pass: $out"
-else
-  ok "an agent naming an explicit model alias passes"
-fi
+expect_agent_clean named-alias \
+  "an agent naming an explicit model alias passes" \
+  "an explicit model alias should pass"
 
-if agent_any_fail crlf-opus; then
-  fail "a CRLF-terminated agent naming a model should pass: $out"
-else
-  ok "a CRLF-terminated agent definition naming a model passes"
-fi
+expect_agent_clean crlf-opus \
+  "a CRLF-terminated agent definition naming a model passes" \
+  "a CRLF-terminated agent naming a model should pass"
 
-if agent_fail_line body-model "$A_NO_MODEL"; then
-  ok "a model line outside the frontmatter does not count"
-else
-  fail "a model line in the body only should fail as missing: $out"
-fi
+expect_agent_fail body-model "$A_NO_MODEL" \
+  "a model line outside the frontmatter does not count" \
+  "a model line in the body only should fail as missing"
 
-if agent_any_fail quoted-inherit; then
-  fail "a quoted inherit with a reason comment should pass: $out"
-else
-  ok "model: \"inherit\" with a trailing # reason: comment passes"
-fi
+expect_agent_clean quoted-inherit \
+  "model: \"inherit\" with a trailing # reason: comment passes" \
+  "a quoted inherit with a reason comment should pass"
 
-if agent_fail_line empty-reason "$A_BARE_INHERIT"; then
-  ok "model: inherit with an empty # reason: fails as bare inherit"
-else
-  fail "an empty reason comment should fail as bare inherit: $out"
-fi
+expect_agent_fail empty-reason "$A_BARE_INHERIT" \
+  "model: inherit with an empty # reason: fails as bare inherit" \
+  "an empty reason comment should fail as bare inherit"
 
-if agent_fail_line capital-inherit "$A_BARE_INHERIT"; then
-  ok "model: Inherit is compared case-insensitively and fails as bare inherit"
-else
-  fail "model: Inherit should fail as bare inherit: $out"
-fi
+expect_agent_fail capital-inherit "$A_BARE_INHERIT" \
+  "model: Inherit is compared case-insensitively and fails as bare inherit" \
+  "model: Inherit should fail as bare inherit"
 
-if agent_fail_line prefixed-key "$A_NO_MODEL"; then
-  ok "a modelFoo: key does not count as a model line"
-else
-  fail "a modelFoo: key alone should fail as missing: $out"
-fi
+expect_agent_fail prefixed-key "$A_NO_MODEL" \
+  "a modelFoo: key does not count as a model line" \
+  "a modelFoo: key alone should fail as missing"
 
-if agent_fail_line nested-model "$A_NO_MODEL"; then
-  ok "an indented model: under a nested key does not count"
-else
-  fail "an indented nested model: should fail as missing: $out"
-fi
+expect_agent_fail nested-model "$A_NO_MODEL" \
+  "an indented model: under a nested key does not count" \
+  "an indented nested model: should fail as missing"
 
-if agent_any_fail bom-opus; then
-  fail "a BOM-prefixed agent naming a model should pass: $out"
-else
-  ok "a BOM-prefixed agent definition naming a model passes"
-fi
+expect_agent_clean bom-opus \
+  "a BOM-prefixed agent definition naming a model passes" \
+  "a BOM-prefixed agent naming a model should pass"
 
-if agent_any_fail hash-in-quotes; then
-  fail "a quoted model value containing # should pass: $out"
-else
-  ok "a quoted model value containing # is kept whole and passes"
-fi
+expect_agent_clean hash-in-quotes \
+  "a quoted model value containing # is kept whole and passes" \
+  "a quoted model value containing # should pass"
 
-if agent_any_fail spaced-comment; then
-  fail "a model value followed by whitespace and a # comment should pass: $out"
-else
-  ok "a model value followed by whitespace and a # comment passes"
-fi
+expect_agent_clean spaced-comment \
+  "a model value followed by whitespace and a # comment passes" \
+  "a model value followed by whitespace and a # comment should pass"
 
-if agent_fail_line 'review[/\\]nested-no-model' "$A_NO_MODEL"; then
-  ok "an agent nested under agents/<dir>/ with no model line fails the gate"
-else
-  fail "a nested agent with no model line should fail: $out"
-fi
+expect_agent_fail 'review[/\\]nested-no-model' "$A_NO_MODEL" \
+  "an agent nested under agents/<dir>/ with no model line fails the gate" \
+  "a nested agent with no model line should fail"
 
 for name in block-literal block-folded; do
-  if agent_fail_line "$name" "$A_MALFORMED"; then
-    ok "a block-scalar model value ($name) fails as malformed"
-  else
-    fail "a block-scalar model value ($name) should fail as malformed: $out"
-  fi
+  expect_agent_fail "$name" "$A_MALFORMED" \
+    "a block-scalar model value ($name) fails as malformed" \
+    "a block-scalar model value ($name) should fail as malformed"
 done
 
 for name in null-word null-tilde null-capital; do
-  if agent_fail_line "$name" "$A_NO_MODEL"; then
-    ok "a YAML null model value ($name) fails as missing"
-  else
-    fail "a YAML null model value ($name) should fail as missing: $out"
-  fi
+  expect_agent_fail "$name" "$A_NO_MODEL" \
+    "a YAML null model value ($name) fails as missing" \
+    "a YAML null model value ($name) should fail as missing"
 done
 
-if agent_fail_line duplicate-model "$A_DUPLICATE"; then
-  ok "two model: keys in one frontmatter fail as a duplicate"
-else
-  fail "duplicate model: keys should fail: $out"
-fi
+expect_agent_fail duplicate-model "$A_DUPLICATE" \
+  "two model: keys in one frontmatter fail as a duplicate" \
+  "duplicate model: keys should fail"
 
-if agent_fail_line no-space-colon "$A_MALFORMED"; then
-  ok "model:opus with no whitespace after the colon fails as malformed"
-else
-  fail "model:opus should fail as malformed: $out"
-fi
+expect_agent_fail no-space-colon "$A_MALFORMED" \
+  "model:opus with no whitespace after the colon fails as malformed" \
+  "model:opus should fail as malformed"
 
-if agent_fail_line glued-hash "$A_MALFORMED"; then
-  ok "model: inherit#reason: x with no whitespace before # fails as malformed"
-else
-  fail "a # glued to the value should fail as malformed: $out"
-fi
+expect_agent_fail glued-hash "$A_MALFORMED" \
+  "model: inherit#reason: x with no whitespace before # fails as malformed" \
+  "a # glued to the value should fail as malformed"
 
 write_arg_body() {
   local plugin="$1" skill="$2" hint="$3"
@@ -1596,20 +1514,32 @@ fi
 HINT_DOC='scripts/plugin-contracts/argument-hint.mjs'
 HINT_MALFORMED='argument-hint is malformed'
 
-hint_case() {
+hint_fixture() {
+  local name="$1" hint n=0
+  shift
   reset_fixture
   make_plugin hintfix ""
-  printf 'Body.\n' | write_arg_body hintfix "$1" "$2"
+  for hint in "$@"; do
+    printf 'Body.\n' | write_arg_body hintfix "$name-$n" "$hint"
+    n=$((n + 1))
+  done
+}
+
+hint_case() {
+  hint_fixture "$1" "$2"
   out="$(run_fixture)"
 }
 
-for good in "[on|off]" \
-  "[low|medium|high|xhigh|max|ultra] [--fix] [--comment] [pr#|branch|path]" \
-  "[reconnect <server>|enable|disable [<server>|all]]" \
-  "[check|apply] [args]" "<check|apply> [--mode <name>]" "[<dir>]... [path ...]" \
-  "check" "--plan-file <path> [--apply]" "[scan|caches|aliases…] [args]"; do
-  hint_case ok "$good"
-  if grep -q 'hintfix/skills/ok/SKILL.md' <<<"$out"; then
+good_hints=("[on|off]"
+  "[low|medium|high|xhigh|max|ultra] [--fix] [--comment] [pr#|branch|path]"
+  "[reconnect <server>|enable|disable [<server>|all]]"
+  "[check|apply] [args]" "<check|apply> [--mode <name>]" "[<dir>]... [path ...]"
+  "check" "--plan-file <path> [--apply]" "[scan|caches|aliases…] [args]")
+hint_fixture ok "${good_hints[@]}"
+out="$(run_fixture)"
+for n in "${!good_hints[@]}"; do
+  good="${good_hints[n]}"
+  if grep -q "hintfix/skills/ok-$n/SKILL.md" <<<"$out"; then
     fail "a conforming argument-hint should be silent ($good): $out"
   else
     ok "a conforming argument-hint draws neither a failure nor a warning: $good"
@@ -1618,18 +1548,18 @@ done
 
 hint_case empty ""
 if has_fail_line 'argument-hint must be omitted' && grep -q "$HINT_DOC" <<<"$out" &&
-  grep -q 'hintfix/skills/empty/SKILL.md' <<<"$out"; then
+  grep -q 'hintfix/skills/empty-0/SKILL.md' <<<"$out"; then
   ok "an empty-string argument-hint fails and names the owner doc"
 else
   fail "an empty-string argument-hint should fail: $out"
 fi
 
 for commented in '"" # none' '# none'; do
-  hint_case commented x
-  skill_md="$TMP/plugins/hintfix/skills/commented/SKILL.md"
+  hint_fixture commented x
+  skill_md="$TMP/plugins/hintfix/skills/commented-0/SKILL.md"
   sed "s/^argument-hint: \"x\"\$/argument-hint: $commented/" "$skill_md" >"$skill_md.new" && mv "$skill_md.new" "$skill_md"
   out="$(run_fixture)"
-  if has_fail_line 'argument-hint must be omitted' && grep -q 'hintfix/skills/commented/SKILL.md' <<<"$out"; then
+  if has_fail_line 'argument-hint must be omitted' && grep -q 'hintfix/skills/commented-0/SKILL.md' <<<"$out"; then
     ok "an argument-hint that is only a YAML comment fails as empty: $commented"
   else
     fail "an argument-hint that is only a YAML comment should fail as empty ($commented): $out"
@@ -1637,7 +1567,7 @@ for commented in '"" # none' '# none'; do
 done
 
 hint_case long "$(printf 'x%.0s' {1..101})"
-if grep -q "^warning: .*hintfix/skills/long/SKILL.md.*101 characters, over the 100-character budget.*$HINT_DOC" <<<"$out" &&
+if grep -q "^warning: .*hintfix/skills/long-0/SKILL.md.*101 characters, over the 100-character budget.*$HINT_DOC" <<<"$out" &&
   ! has_fail_line 'budget'; then
   ok "an over-budget argument-hint warns and does not fail"
 else
@@ -1645,22 +1575,13 @@ else
 fi
 
 hint_case edge "$(printf 'x%.0s' {1..100})"
-if grep -q 'hintfix/skills/edge/SKILL.md' <<<"$out"; then
+if grep -q 'hintfix/skills/edge-0/SKILL.md' <<<"$out"; then
   fail "a 100-character argument-hint is inside the budget: $out"
 else
   ok "a 100-character argument-hint is inside the budget"
 fi
 
-while IFS=$'\t' read -r shape reason; do
-  hint_case bad "$shape"
-  if grep -qF "hintfix/skills/bad/SKILL.md: $HINT_MALFORMED: $reason ($HINT_DOC)" <<<"$out" &&
-    grep -q "^warning: .*hintfix/skills/bad/SKILL.md" <<<"$out" &&
-    ! has_fail_line "$HINT_MALFORMED"; then
-    ok "a malformed argument-hint warns ($reason): $shape"
-  else
-    fail "a malformed argument-hint should warn '$reason' without failing ($shape): $out"
-  fi
-done <<'SHAPES'
+mapfile -t rows <<'SHAPES'
 [check] — [apply]	em dash
 [check]. Default: apply	Default: prose
 [plan | apply]	spaced pipe
@@ -1687,9 +1608,21 @@ check|apply	alternatives outside [] or <>
 [scan…|all]	… not closing a shortened set
 <path>…	… not closing a shortened set
 SHAPES
+hint_fixture bad "${rows[@]%%$'\t'*}"
+out="$(run_fixture)"
+for n in "${!rows[@]}"; do
+  IFS=$'\t' read -r shape reason <<<"${rows[n]}"
+  if grep -qF "hintfix/skills/bad-$n/SKILL.md: $HINT_MALFORMED: $reason ($HINT_DOC)" <<<"$out" &&
+    grep -q "^warning: .*hintfix/skills/bad-$n/SKILL.md" <<<"$out" &&
+    ! has_fail_line "$HINT_MALFORMED"; then
+    ok "a malformed argument-hint warns ($reason): $shape"
+  else
+    fail "a malformed argument-hint should warn '$reason' without failing ($shape): $out"
+  fi
+done
 
 hint_case flag "[--mode <name>] [--options <file>]"
-if grep -q "hintfix/skills/flag/SKILL.md.*placeholder" <<<"$out"; then
+if grep -q "hintfix/skills/flag-0/SKILL.md.*placeholder" <<<"$out"; then
   fail "a literal --mode flag is not a placeholder slot: $out"
 else
   ok "a literal --mode or --options flag is not a placeholder slot"
@@ -1697,10 +1630,7 @@ fi
 
 LEADING_CHECK='must declare check as the leading action'
 for good in '[check]' '[check|apply]' '<check|apply> [remove]' '[check] [verify-api]'; do
-  reset_fixture
-  make_plugin alpha alpha_api_key
-  carve_out_body | write_setup_skill alpha "$good"
-  out="$(run_fixture)"
+  setup_case "$good"
   if grep -q "$LEADING_CHECK" <<<"$out"; then
     fail "a setup hint leading with $good should pass the leading-check contract: $out"
   else
@@ -1708,10 +1638,7 @@ for good in '[check]' '[check|apply]' '<check|apply> [remove]' '[check] [verify-
   fi
 done
 for bad in 'check' 'check | apply' 'check [verify-api]' '[apply|check]' '[checker]'; do
-  reset_fixture
-  make_plugin alpha alpha_api_key
-  carve_out_body | write_setup_skill alpha "$bad"
-  out="$(run_fixture)"
+  setup_case "$bad"
   if has_fail_line "$LEADING_CHECK.*$HINT_DOC"; then
     ok "a setup hint of $bad fails the leading-check contract and names the owner doc"
   else
@@ -1792,17 +1719,19 @@ fi
 
 OPT_DOC='scripts/plugin-contracts/option-naming.mjs'
 
-write_plugin_manifest() {
-  mkdir -p "$TMP/plugins/$1/.claude-plugin"
-  printf '{"version": "0.1.0",\n"name": "%s",\n"description": "fixture"%s}\n' "$1" "$2" \
-    >"$TMP/plugins/$1/.claude-plugin/plugin.json"
-}
-
-option_case() {
+options_case() {
+  local row type title description user_config='' n=0
+  for row in "$@"; do
+    IFS=$'\t' read -r type title description _ <<<"$row"
+    user_config+="${user_config:+, }\"opt$n\": {\"type\": \"$type\", \"title\": \"$title\", \"description\": \"$description\"}"
+    n=$((n + 1))
+  done
   reset_fixture
-  write_plugin_manifest optfix ", \"userConfig\": {\"opt\": {\"type\": \"$1\", \"title\": \"$2\", \"description\": \"$3\"}}"
+  write_plugin_manifest optfix ", \"userConfig\": {$user_config}"
   out="$(run_fixture)"
 }
+
+option_case() { options_case "$1"$'\t'"$2"$'\t'"$3"; }
 
 reset_fixture
 write_plugin_manifest optfix ', "displayName": "Opt Fix"'
@@ -1818,21 +1747,13 @@ mkdir -p "$TMP/.claude-plugin"
 printf '{"plugins": [{"name": "optfix", "source": "./plugins/optfix", "displayName": "Opt Fix"}, {"name": "clean", "source": "./plugins/clean"}]}\n' \
   >"$TMP/.claude-plugin/marketplace.json"
 out="$(run_fixture)"
-rm -rf "$TMP/.claude-plugin"
 if has_fail_line 'plugin entry "optfix" must not set displayName' && ! grep -q 'plugin entry "clean"' <<<"$out"; then
   ok "a displayName in a marketplace entry fails, and only that entry"
 else
   fail "a displayName in a marketplace entry should fail for that entry only: $out"
 fi
 
-while IFS=$'\t' read -r type title description; do
-  option_case "$type" "$title" "$description"
-  if grep -q 'optfix' <<<"$out"; then
-    fail "a conforming option should be silent ($title): $out"
-  else
-    ok "a conforming option draws neither a failure nor a warning: $title"
-  fi
-done <<'GOOD'
+mapfile -t rows <<'GOOD'
 boolean	Bash-format hook	Runs the hook after each edit.
 string	API token	The token the plugin sends.
 number	30-day window (days)	How far back to look.
@@ -1843,16 +1764,17 @@ string	API URL	Two acronyms side by side.
 boolean	Block-Windows-tmp guard	A proper noun after the first word.
 string	Allow-list	Permits ps-unparsable-* tokens and a bare * alone.
 GOOD
-
-while IFS=$'\t' read -r type title description problem; do
-  option_case "$type" "$title" "$description"
-  if grep -qF "warning: plugins/optfix/.claude-plugin/plugin.json: userConfig \"opt\" $problem ($OPT_DOC)" <<<"$out" &&
-    ! has_fail_line 'userConfig "opt"'; then
-    ok "an option warns without failing: $problem"
+options_case "${rows[@]}"
+for n in "${!rows[@]}"; do
+  IFS=$'\t' read -r _ title _ <<<"${rows[n]}"
+  if grep 'optfix' <<<"$out" | grep -qvE "userConfig \"opt[^$n]\""; then
+    fail "a conforming option should be silent ($title): $out"
   else
-    fail "an option should warn '$problem' without failing: $out"
+    ok "a conforming option draws neither a failure nor a warning: $title"
   fi
-done <<'SHAPES'
+done
+
+mapfile -t rows <<'SHAPES'
 string	output directory	Where files go.	title "output directory": not sentence case
 string	-Output directory	Where files go.	title "-Output directory": not sentence case
 string	OUTPUT DIRECTORY	Where files go.	title "OUTPUT DIRECTORY": not sentence case
@@ -1870,6 +1792,16 @@ string	Output directory	Uses *strict* mode.	description contains *emphasis*
 string	Output directory	See [the docs](https://x.test).	description contains a markdown link
 string	Output directory	Where files go — always.	description contains an em dash
 SHAPES
+options_case "${rows[@]}"
+for n in "${!rows[@]}"; do
+  IFS=$'\t' read -r _ _ _ problem <<<"${rows[n]}"
+  if grep -qF "warning: plugins/optfix/.claude-plugin/plugin.json: userConfig \"opt$n\" $problem ($OPT_DOC)" <<<"$out" &&
+    ! has_fail_line "userConfig \"opt$n\""; then
+    ok "an option warns without failing: $problem"
+  else
+    fail "an option should warn '$problem' without failing: $out"
+  fi
+done
 
 reset_fixture
 mkdir -p "$TMP/plugins/opt-fix/.claude-plugin"
@@ -1883,7 +1815,7 @@ else
 fi
 
 option_case string "Twenty-nine characters long x" "A title one over the limit."
-if has_fail_line 'userConfig "opt" title "Twenty-nine characters long x" is 29 characters, over the 28-character limit'; then
+if has_fail_line 'userConfig "opt0" title "Twenty-nine characters long x" is 29 characters, over the 28-character limit'; then
   ok "a 29-character title not in the baseline fails, naming plugin, key, title and length"
 else
   fail "a 29-character title not in the baseline should fail: $out"
@@ -1896,16 +1828,15 @@ else
 fi
 
 TITLE_BASELINE='scripts/plugin-option-title-baseline.txt'
-write_title_baseline() {
-  mkdir -p "$TMP/scripts"
-  printf '%s\n' '# fixture baseline' "$@" >"$TMP/$TITLE_BASELINE"
+write_baseline() {
+  mkdir -p "$(dirname "$TMP/$1")"
+  printf '%s\n' '# fixture baseline' "${@:2}" >"$TMP/$1"
 }
 reset_fixture
 write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}, "fixed": {"type": "string", "title": "Short now"}, "renamed": {"type": "string", "title": "Thirty characters long title x"}}'
-write_title_baseline 'alpha/held Twenty-nine characters long x' 'alpha/fixed Twenty-nine characters long was' \
+write_baseline "$TITLE_BASELINE" 'alpha/held Twenty-nine characters long x' 'alpha/fixed Twenty-nine characters long was' \
   'alpha/renamed Twenty-nine characters long y' 'alpha/gone Twenty-nine characters long z' 'beta/opt' 'not-a-row'
 out="$(run_fixture)"
-rm -f "$TMP/$TITLE_BASELINE"
 if ! grep -q 'title "Twenty-nine characters long x" is 29 characters' <<<"$out" &&
   has_fail_line "stale row for alpha/fixed: its title is 28 characters or fewer now; remove the row" &&
   has_fail_line "stale row for alpha/renamed: the title is now \"Thirty characters long title x\"; a changed title must fit 28 characters, so remove the row and shorten it" &&
@@ -1920,10 +1851,10 @@ fi
 
 reset_fixture
 write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}}'
-write_title_baseline 'alpha/held Twenty-nine characters long x'
+write_baseline "$TITLE_BASELINE" 'alpha/held Twenty-nine characters long x'
 commit_fixture
 write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}, "added": {"type": "string", "title": "Twenty-nine characters long y"}}'
-write_title_baseline 'alpha/held Twenty-nine characters long x' 'alpha/added Twenty-nine characters long y'
+write_baseline "$TITLE_BASELINE" 'alpha/held Twenty-nine characters long x' 'alpha/added Twenty-nine characters long y'
 out="$(run_fixture_with_base HEAD)"
 if has_fail_line "row alpha/added Twenty-nine characters long y is not in the base copy at HEAD; the baseline only shrinks, so shorten the title instead" &&
   ! grep -q 'row alpha/held Twenty-nine characters long x is not in the base copy' <<<"$out" &&
@@ -1933,7 +1864,7 @@ else
   fail "a baseline row absent from the base copy should fail: $out"
 fi
 write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters, now much longer"}}'
-write_title_baseline 'alpha/held Twenty-nine characters, now much longer'
+write_baseline "$TITLE_BASELINE" 'alpha/held Twenty-nine characters, now much longer'
 out="$(run_fixture_with_base HEAD)"
 if has_fail_line "row alpha/held Twenty-nine characters, now much longer is not in the base copy at HEAD; the baseline only shrinks, so shorten the title instead"; then
   ok "a held row whose title and baseline text were both edited fails against the base copy"
@@ -1942,10 +1873,8 @@ else
 fi
 rm -f "$TMP/$TITLE_BASELINE"
 commit_fixture
-write_title_baseline 'alpha/held Twenty-nine characters long x'
+write_baseline "$TITLE_BASELINE" 'alpha/held Twenty-nine characters long x'
 out="$(run_fixture_with_base HEAD)"
-rm -f "$TMP/$TITLE_BASELINE"
-rm -rf "$TMP/.git"
 if grep -qxF "validate-plugin-contracts: $TITLE_BASELINE has no copy at HEAD; its shrink-only check against the base skipped" <<<"$out" &&
   ! grep -q 'is not in the base copy' <<<"$out"; then
   ok "with no base copy of the title baseline, the shrink-only comparison says so in one line and is skipped"
@@ -1970,9 +1899,8 @@ long_shared='Twenty-nine characters long x'
 write_plugin_manifest alpha ", \"userConfig\": {\"output_dir\": {\"type\": \"directory\", \"title\": \"$long_shared\"}}"
 write_plugin_manifest beta ", \"userConfig\": {\"output_dir\": {\"type\": \"directory\", \"title\": \"$long_shared\"}}"
 printf '{"output_dir": {"title": "%s"}}\n' "$long_shared" >"$TMP/$SHARED_OPTIONS"
-write_title_baseline "alpha/output_dir $long_shared" "beta/output_dir $long_shared"
+write_baseline "$TITLE_BASELINE" "alpha/output_dir $long_shared" "beta/output_dir $long_shared"
 out="$(run_fixture)"
-rm -f "$TMP/$TITLE_BASELINE"
 if has_fail_line "entry \"output_dir\" title \"$long_shared\" is 29 characters, over the 28-character limit; a shared title is never baselined"; then
   ok "a shared-options.json title over 28 characters fails even when every plugin copy is baselined"
 else
@@ -1996,7 +1924,7 @@ else
 fi
 
 option_case string "Output directory" "$(printf 'x%.0s' {1..301})"
-if grep -qF 'userConfig "opt" description is 301 characters, over the 300-character budget' <<<"$out" &&
+if grep -qF 'userConfig "opt0" description is 301 characters, over the 300-character budget' <<<"$out" &&
   ! has_fail_line 'description is'; then
   ok "a 301-character description warns without failing"
 else
@@ -2096,10 +2024,6 @@ else
 fi
 
 SKILL_DESC_BASELINE='scripts/skill-description-baseline.txt'
-write_skill_desc_baseline() {
-  mkdir -p "$TMP/scripts"
-  printf '%s\n' '# fixture baseline' "$@" >"$TMP/$SKILL_DESC_BASELINE"
-}
 skill_with_len() {
   local pad
   printf -v pad '%*s' "$2" ''
@@ -2125,7 +2049,7 @@ skill_with_len held/SKILL.md 340
 skill_with_len grew/SKILL.md 341
 skill_with_len shrunk/SKILL.md 315
 skill_with_len under/SKILL.md 280
-write_skill_desc_baseline \
+write_baseline "$SKILL_DESC_BASELINE" \
   'plugins/skfix/skills/held/SKILL.md 340 # held at ceiling' \
   'plugins/skfix/skills/grew/SKILL.md 340' \
   'plugins/skfix/skills/shrunk/SKILL.md 340' \
@@ -2136,7 +2060,6 @@ write_skill_desc_baseline \
   'plugins/skfix/skills/huge/SKILL.md 1025' \
   'not-a-row'
 out="$(run_fixture)"
-rm -f "$TMP/$SKILL_DESC_BASELINE"
 if ! grep -qE '^- .*held.SKILL.md:' <<<"$out" &&
   ! grep -q 'stale row for plugins/skfix/skills/held/SKILL.md' <<<"$out" &&
   grep -qE '^- .*grew.SKILL.md: skill description is 341 characters, over its baselined ceiling of 340 in scripts/skill-description-baseline\.txt \(target <= 300\)' <<<"$out" &&
@@ -2155,10 +2078,10 @@ fi
 reset_fixture
 write_plugin_manifest skfix ''
 skill_with_len held/SKILL.md 340
-write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340'
+write_baseline "$SKILL_DESC_BASELINE" 'plugins/skfix/skills/held/SKILL.md 340'
 commit_fixture
 skill_with_len added/SKILL.md 320
-write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340' 'plugins/skfix/skills/added/SKILL.md 320'
+write_baseline "$SKILL_DESC_BASELINE" 'plugins/skfix/skills/held/SKILL.md 340' 'plugins/skfix/skills/added/SKILL.md 320'
 out="$(run_fixture_with_base HEAD)"
 if has_fail_line 'row plugins/skfix/skills/added/SKILL\.md 320 is not in the base copy at HEAD; the baseline only shrinks' &&
   ! grep -q 'row plugins/skfix/skills/held/SKILL.md' <<<"$out"; then
@@ -2168,7 +2091,7 @@ else
 fi
 rm -rf "$TMP/plugins/skfix/skills/added"
 skill_with_len held/SKILL.md 345
-write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 345'
+write_baseline "$SKILL_DESC_BASELINE" 'plugins/skfix/skills/held/SKILL.md 345'
 out="$(run_fixture_with_base HEAD)"
 if has_fail_line 'row plugins/skfix/skills/held/SKILL\.md raised from 340 to 345 since HEAD; the baseline only shrinks'; then
   ok "a raised skill description baseline ceiling fails against the base copy"
@@ -2176,7 +2099,7 @@ else
   fail "a raised skill description baseline ceiling should fail against the base copy: $out"
 fi
 skill_with_len held/SKILL.md 320
-write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 320'
+write_baseline "$SKILL_DESC_BASELINE" 'plugins/skfix/skills/held/SKILL.md 320'
 out="$(run_fixture_with_base HEAD)"
 if ! grep -qE '^- .*(skill-description-baseline|skfix/skills/)' <<<"$out"; then
   ok "tightening a baselined skill description and lowering its baseline row passes against the base copy"
@@ -2186,10 +2109,8 @@ fi
 rm -f "$TMP/$SKILL_DESC_BASELINE"
 commit_fixture
 skill_with_len held/SKILL.md 340
-write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340'
+write_baseline "$SKILL_DESC_BASELINE" 'plugins/skfix/skills/held/SKILL.md 340'
 out="$(run_fixture_with_base HEAD)"
-rm -f "$TMP/$SKILL_DESC_BASELINE"
-rm -rf "$TMP/.git"
 if grep -qxF "validate-plugin-contracts: $SKILL_DESC_BASELINE has no copy at HEAD; its shrink-only check against the base skipped" <<<"$out" &&
   ! grep -q 'is not in the base copy' <<<"$out"; then
   ok "with no base copy of the skill description baseline, the shrink-only comparison says so in one line and is skipped"
@@ -2211,7 +2132,6 @@ if grep -qE '^- \.changes.autonomy.linked\.md: autonomy plugin must not name the
 else
   fail "an autonomy fragment naming the org should fail: $out"
 fi
-rm -rf "$TMP/.changes" "$TMP/scripts/org-agnosticism-tokens.txt"
 
 ANCHOR_FIX='link the section the pointer rests on'
 write_anchor_file() {
@@ -2239,10 +2159,8 @@ else
   ok "an anchored docs link, an issue link, a code-span URL, a Google Docs document, a PDF and a fixture file draw no advisory"
 fi
 
-mkdir -p "$TMP/scripts/docs-anchor-baselines"
-printf '%s\n' '# fixture baseline' 'plugins/anchorfix/skills/pointer/SKILL.md 2' \
-  'plugins/anchorfix/agents/helper.md 2 # one link anchored since' 'plugins/anchorfix/skills/clean/SKILL.md 1' \
-  >"$TMP/scripts/docs-anchor-baselines/anchorfix.txt"
+write_baseline scripts/docs-anchor-baselines/anchorfix.txt 'plugins/anchorfix/skills/pointer/SKILL.md 2' \
+  'plugins/anchorfix/agents/helper.md 2 # one link anchored since' 'plugins/anchorfix/skills/clean/SKILL.md 1'
 out="$(run_fixture)"
 if ! grep -q 'advisory: plugins/anchorfix/' <<<"$out" &&
   ! grep -qE '^- .*stale row for plugins/anchorfix/' <<<"$out" &&
@@ -2254,7 +2172,7 @@ else
   fail "per-plugin docs-anchor baseline should silence held counts and emit non-blocking advisories for stale rows: $out"
 fi
 
-out="$(cd "$TMP" && node "$SUT" --strict-stale 2>&1 || true)"
+out="$(run_fixture --strict-stale)"
 if has_fail_line 'stale row for plugins/anchorfix/agents/helper.md: 1 line\(s\) carry an anchorless docs-page link, not 2; lower the row to 1' &&
   has_fail_line 'stale row for plugins/anchorfix/skills/clean/SKILL.md: it has no anchorless docs-page link now; remove the row' &&
   ! grep -q 'stale row for plugins/anchorfix/skills/pointer/' <<<"$out"; then
@@ -2270,7 +2188,7 @@ printf '%s\n' '---' 'description: "Fixture."' '---' 'See https://code.claude.com
 printf '%s\n' '# sibling baseline' 'plugins/sibling/skills/other/SKILL.md 1' \
   >"$TMP/scripts/docs-anchor-baselines/sibling.txt"
 sibling_before="$(cat "$TMP/scripts/docs-anchor-baselines/sibling.txt")"
-out="$(cd "$TMP" && node "$SUT" --tighten-docs-anchor-baseline 2>&1)"
+out="$(run_fixture --tighten-docs-anchor-baseline)"
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qx 'plugins/anchorfix/skills/pointer/SKILL.md 2' "$TMP/scripts/docs-anchor-baselines/anchorfix.txt" &&
@@ -2300,7 +2218,7 @@ if ! grep -qE '^- .*empty baseline file' <<<"$out" &&
 else
   fail "empty docs-anchor file should emit advisory by default: $out"
 fi
-out="$(cd "$TMP" && node "$SUT" --strict-stale 2>&1 || true)"
+out="$(run_fixture --strict-stale)"
 if has_fail_line 'empty baseline file'; then
   ok "empty per-plugin docs-anchor baseline file fails --strict-stale"
 else
@@ -2314,13 +2232,12 @@ if has_fail_line 'legacy flat baseline scripts/docs-anchor-baseline\.txt exists'
 else
   fail "legacy flat docs-anchor-baseline.txt coexistence should fail: $out"
 fi
-out="$(cd "$TMP" && DOCS_ANCHOR_BASELINE="$TMP/scripts/docs-anchor-baseline.txt" node "$SUT" 2>&1 || true)"
+out="$(DOCS_ANCHOR_BASELINE="$TMP/scripts/docs-anchor-baseline.txt" run_fixture)"
 if ! grep -q 'legacy flat baseline' <<<"$out" && ! grep -q 'advisory: plugins/anchorfix/skills/pointer/' <<<"$out"; then
   ok "explicit single-file DOCS_ANCHOR_BASELINE env override stays supported"
 else
   fail "explicit DOCS_ANCHOR_BASELINE single-file override failed: $out"
 fi
-rm -rf "$TMP/scripts/docs-anchor-baselines" "$TMP/scripts/docs-anchor-baseline.txt"
 
 UNRENDERED='names option "alpha_lane", whose value reaches the model only where SKILL.md renders it'
 write_option_skill() {
