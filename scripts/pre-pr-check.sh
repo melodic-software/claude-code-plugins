@@ -422,7 +422,7 @@ register_check() {
   check_fixes+=("$2")
 }
 
-((${#existing_files[@]})) && register_check "exec-bit" "git update-index --chmod=+x -- <file> && chmod +x <file>"
+((${#existing_files[@]})) && register_check "exec-bit" "run the command that each line above states. If nothing runs the file directly, remove the shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 shellcheck_rc="$(resolve_cfg .shellcheckrc)"
 shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
@@ -565,11 +565,11 @@ run_exec_bit() {
     if [[ -n "$entry" ]]; then
       mode="${entry%% *}"
       if [[ "$mode" == "100644" ]]; then
-        printf '%s: shebang file has git index mode 100644; run: git update-index --chmod=+x -- "%s"\n' "$p" "$p"
+        printf '%s has a shebang but git index mode is 100644. Fix: run "chmod +x -- %s && git update-index --chmod=+x -- %s", then commit.\n' "$p" "${p@Q}" "${p@Q}"
         bad=1
       fi
     elif [[ ! -x "$p" ]]; then
-      printf '%s: untracked shebang file is not executable; run: chmod +x "%s"\n' "$p" "$p"
+      printf '%s has a shebang but is not executable. Fix: run "chmod +x -- %s".\n' "$p" "${p@Q}"
       bad=1
     fi
   done
