@@ -16,7 +16,7 @@ mkdir -p "$TMP/repo/plugins/animation" "$TMP/repo/plugins/playwright/skills/demo
   "$TMP/repo/lib/media-render" "$TMP/repo/plugins/explainer-video" \
   "$TMP/repo/.github/scripts/pr-require-checks" "$TMP/repo/.github/scripts/lib" \
   "$TMP/repo/plugins/testing/skills/check-visual-parity/scripts" \
-  "$TMP/repo/node_modules/playwright" "$TMP/bin" "$TMP/home" "$TMP/rt"
+  "$TMP/bin" "$TMP/home" "$TMP/rt"
 
 for d in plugins/animation plugins/playwright/skills/demo-video lib/media-render; do
   printf 'pkg==1.0.0\n' >"$TMP/repo/$d/requirements.in"
@@ -25,26 +25,17 @@ done
 printf 'playwright==1.50.0\n' >>"$TMP/repo/lib/media-render/requirements.in"
 printf 'playwright==1.50.0\n' >>"$TMP/repo/lib/media-render/requirements.txt"
 printf 'playwright==1.50.0\n' >"$TMP/repo/plugins/explainer-video/requirements.in"
-: >"$TMP/calls.log"
-printf 'echo relock-check >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/pr-require-checks/dependency-relock.mjs"
 printf 'echo install-lefthook >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/pr-require-checks/install-lefthook.sh"
 printf 'echo install-ffmpeg >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/lib/install-pinned-ffmpeg.sh"
 cp "$ROOT/.github/scripts/lib/install-pinned-duckdb.sh" "$TMP/repo/.github/scripts/lib/install-pinned-duckdb.sh"
 printf 'echo install-visualcheck $* >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/plugins/testing/skills/check-visual-parity/scripts/visual-compare.sh"
-printf 'echo node-playwright $* >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/node_modules/playwright/cli.js"
 
-cat >"$TMP/bin/node" <<EOF
+for tool in node npm python; do
+  cat >"$TMP/bin/$tool" <<EOF
 #!/usr/bin/env bash
-printf 'node %s\n' "\$*" >>"$TMP/calls.log"
+printf '$tool %s\n' "\$*" >>"$TMP/calls.log"
 EOF
-cat >"$TMP/bin/npm" <<EOF
-#!/usr/bin/env bash
-printf 'npm %s\n' "\$*" >>"$TMP/calls.log"
-EOF
-cat >"$TMP/bin/python" <<EOF
-#!/usr/bin/env bash
-printf 'python %s\n' "\$*" >>"$TMP/calls.log"
-EOF
+done
 cat >"$TMP/bin/sha256sum" <<EOF
 #!/usr/bin/env bash
 cat >/dev/null
@@ -62,10 +53,17 @@ mkdir -p "$TMP/home/.cache/ci-tools"
 printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5-amd64.gz"
 printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5-arm64.gz"
 
-PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" RUNNER_ARCH=X64 GITHUB_WORKSPACE="$TMP/repo" \
-  GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=false \
-  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation duckdb visualcheck browser lefthook demovideo mediarender" >/dev/null
-rc=$?
+run_setup() {
+  local needs=$1
+  shift
+  : >"$TMP/calls.log"
+  : >"$TMP/ghpath"
+  (cd "$TMP/repo" && env PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$TMP/repo" \
+    GITHUB_PATH="$TMP/ghpath" "$@" bash "$SCRIPT" "$needs") >/dev/null
+  rc=$?
+}
+
+run_setup "animation duckdb visualcheck browser lefthook demovideo mediarender" RUNNER_ARCH=X64 PLAYWRIGHT_CACHE_HIT=false
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&
@@ -80,24 +78,14 @@ else
   bad "installs every requested toolchain and updates GITHUB_PATH (X64)" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
-: >"$TMP/calls.log"
-: >"$TMP/ghpath"
-PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" RUNNER_ARCH=ARM64 GITHUB_WORKSPACE="$TMP/repo" \
-  GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=true \
-  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "duckdb" >/dev/null
-rc=$?
+run_setup "duckdb" RUNNER_ARCH=ARM64 PLAYWRIGHT_CACHE_HIT=true
 if [[ "$rc" -eq 0 ]] && grep -qF "$TMP/rt/duckdb" "$TMP/ghpath"; then
   ok "installs ARM64 cached DuckDB and updates GITHUB_PATH"
 else
   bad "installs ARM64 cached DuckDB and updates GITHUB_PATH" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
-: >"$TMP/calls.log"
-: >"$TMP/ghpath"
-PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$TMP/repo" \
-  GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=true \
-  bash -c 'cd "$1" && bash "$2" ""' _ "$TMP/repo" "$SCRIPT" >/dev/null
-rc=$?
+run_setup "" PLAYWRIGHT_CACHE_HIT=true
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt' "$TMP/calls.log" &&
   ! grep -qE 'install-(ffmpeg|lefthook|visualcheck)|node_modules/playwright/cli\.js|duckdb' "$TMP/calls.log"; then
@@ -106,12 +94,7 @@ else
   bad "base-only invocation skips conditional toolchains" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
-: >"$TMP/calls.log"
-: >"$TMP/ghpath"
-PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$TMP/repo" \
-  GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=true \
-  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "browser mediarender" >/dev/null
-rc=$?
+run_setup "browser mediarender" PLAYWRIGHT_CACHE_HIT=true
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log"; then
