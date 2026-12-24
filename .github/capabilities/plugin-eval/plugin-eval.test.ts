@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/plugin-eval/check-compare-inputs.ts .github/capabilities/plugin-eval/check-pr-human-author.ts .github/capabilities/plugin-eval/build-compare-arms.ts .github/capabilities/plugin-eval/check-compare-arm-artifacts.ts .github/capabilities/plugin-eval/post-compare-record.ts .github/workflows/pr-run-plugin-evals.yml
+// test-scope: .github/capabilities/plugin-eval/check-compare-inputs.ts .github/capabilities/plugin-eval/check-pr-human-author.ts .github/capabilities/plugin-eval/build-compare-arms.ts .github/capabilities/plugin-eval/check-compare-arm-artifacts.ts .github/capabilities/plugin-eval/post-compare-record.ts .github/workflows/pr-run-plugin-evals.yml .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
