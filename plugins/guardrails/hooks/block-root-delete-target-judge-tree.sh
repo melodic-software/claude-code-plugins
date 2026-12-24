@@ -145,7 +145,7 @@ rdt_tree_to() {
   printf -v "$1" '%s' "$out"
 }
 
-rdt_allowed() {
+rdt_in_roots() {
   local t="$1" deep="$2" link="${3:-0}" c i rest seg
   if ((deep == 0)); then
     [[ -n "$RDT_SPC" && "$t" == "$RDT_SPC" ]] && return 1
@@ -188,7 +188,7 @@ rdt_allowed() {
 
 rdt_allowed_beside_tree() {
   local RDT_TREEC=""
-  rdt_allowed "$1" 0 "$2"
+  rdt_in_roots "$1" 0 "$2"
 }
 
 rdt_within() {
@@ -246,6 +246,7 @@ rdt_worktrees() {
   local top="$1" line gd com f
   local -a regs=()
   RDT_WT=()
+  RDT_WT_GD=()
   [[ -n "$top" ]] || return 0
   if [[ -d "$top/.git" ]]; then
     com="$top/.git"
@@ -260,7 +261,10 @@ rdt_worktrees() {
     return 0
   fi
   rdt_lex_to com "$com"
-  [[ "$com" == ?*/.git ]] && RDT_WT+=("${com%/*}")
+  if [[ "$com" == ?*/.git ]]; then
+    RDT_WT+=("${com%/*}")
+    RDT_WT_GD+=("$com")
+  fi
   rdt_glob_on
   regs=("$com"/worktrees/* "$com"/worktrees/.[!.]* "$com"/worktrees/..?*)
   rdt_glob_off
@@ -269,15 +273,108 @@ rdt_worktrees() {
     rdt_read_line_to line "$f/gitdir" || continue
     rdt_is_abs "$line" || line="$f/$line"
     rdt_lex_to line "$line"
-    [[ "$line" == ?*/.git ]] && RDT_WT+=("${line%/*}")
+    if [[ "$line" == ?*/.git ]]; then
+      RDT_WT+=("${line%/*}")
+      RDT_WT_GD+=("$f")
+    fi
   done
   return 0
 }
 
-# shellcheck disable=SC2034 # false-positive: RDT_PROT is read by rdt_judge_pending in judge.sh
+# shellcheck disable=SC2154 # false-positive: k, targets and tx belong to rdt_judge_pending, which calls this
+rdt_allowed() {
+  RDT_WHY=""
+  rdt_in_roots "$@" && return 0
+  ((${tx[k]:-0} == 0 && $2 == 0)) || return 1
+  rdt_own_worktree "${targets[k]}"
+}
+
+# shellcheck disable=SC2034 # false-positive: RDT_WHY is read by messages.sh
+rdt_own_worktree() {
+  local t="$1" i d w="" gd="" h line rc=0
+  [[ "$TOOL_NAME" == Bash && "$t" != *$'\n'* ]] || return 1
+  for ((i = 0; i < ${#RDT_WT[@]}; i++)); do
+    d="${RDT_RES[${RDT_WT[i]}]:-}"
+    [[ -n "$d" && "$t" == "$d"/?* && ${#d} -gt ${#w} ]] || continue
+    w="$d"
+    gd="${RDT_WT_GD[i]}"
+  done
+  [[ -n "$w" ]] && ! rdt_root_like "$w" || return 1
+  if [[ -n "$RDT_HOME" ]]; then
+    rdt_resolve_all "$RDT_HOME"
+    h="${RDT_RES[$RDT_HOME]}"
+    rdt_within "$h" "$w" && return 1
+  fi
+  if [[ -d "$w/.git" ]]; then
+    [[ "$w/.git" -ef "$gd" ]] || return 1
+  else
+    rdt_read_line_to line "$w/.git" && [[ "$line" == "gitdir: "?* ]] || return 1
+    line="${line#gitdir: }"
+    rdt_is_abs "$line" || line="$w/$line"
+    [[ "$line" -ef "$gd" ]] || return 1
+  fi
+  RDT_WHY=", in a locked worktree of this repository"
+  [[ ! -e "$gd/locked" && ! -L "$gd/locked" ]] || return 1
+  RDT_WHY=", in a repository of its own inside another worktree"
+  [[ "/${t#"$w"/}/" != */.[Gg][Ii][Tt]/* ]] || return 1
+  d="$t"
+  [[ -L "$d" ]] && d="${d%/*}"
+  while [[ "$d" != "$w" ]]; do
+    [[ ! -e "$d/.git" && ! -L "$d/.git" ]] || return 1
+    d="${d%/*}"
+  done
+  RDT_WHY=", in another worktree of this repository, where a delete passes only in a command that holds nothing but cd and rm"
+  rdt_only_cd_rm || return 1
+  RDT_WHY=", in another worktree of this repository, whose state git did not report"
+  rdt_worktree_git_to line "$gd" "$w" status --porcelain --untracked-files=all --ignore-submodules=none -- "${t#"$w"/}" || return 1
+  [[ -z "$line" ]] || rc=1
+  if ((rc == 0)); then
+    rdt_worktree_git_to line "$gd" "$w" ls-files -v -- "${t#"$w"/}" || return 1
+    [[ ! $'\n'"$line" =~ $'\n'[a-zS]' ' ]] || rc=1
+  fi
+  ((rc == 0)) && RDT_WHY="" && return 0
+  RDT_WHY=", which holds modified or untracked files in another worktree of this repository"
+  return 1
+}
+
+# shellcheck disable=SC2034 # false-positive: RDT_BOUND_UNSET is read by rdt_bounded_to in resolve.sh
+rdt_worktree_git_to() {
+  local __wg_dest="$1" __wg_gd="$2" __wg_w="$3" __wg_left __wg_rc=0
+  local RDT_BOUND_UNSET=(GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
+    GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS)
+  shift 3
+  rdt_remaining_to __wg_left
+  rdt_bounded_to "$__wg_dest" "$__wg_left" git --no-pager --no-optional-locks --literal-pathspecs -c core.fsmonitor=false \
+    -c core.hooksPath=/dev/null -C "$__wg_w" --git-dir="$__wg_gd" --work-tree="$__wg_w" "$@" || __wg_rc=$?
+  ((__wg_rc == 124)) && rdt_block "too-slow"
+  return "$__wg_rc"
+}
+
+rdt_only_cd_rm() {
+  local rdt_plain=1
+  [[ "$COMMAND" != *[\(\)\`]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
+  hook::bash_parse_segments "$COMMAND" rdt_plain_segment
+  ((rdt_plain))
+}
+
+# shellcheck disable=SC2154 # false-positive: hook::bash_parse_segments sets the HOOK_SEG arrays
+rdt_plain_segment() {
+  local r
+  case "${1-}" in
+    cd | rm | '') ;;
+    *) rdt_plain=0 ;;
+  esac
+  for ((r = 0; r < ${#HOOK_SEG_REDIR_OP[@]}; r++)); do
+    [[ "${HOOK_SEG_REDIR_OP[r]}" == '>&' && "${HOOK_SEG_REDIR_TARGET[r]}" =~ ^[0-9]$ ]] ||
+      [[ "${HOOK_SEG_REDIR_OP[r]}" != '<<'* && "${HOOK_SEG_REDIR_TARGET[r]}" == /dev/null ]] || rdt_plain=0
+  done
+}
+
+# shellcheck disable=SC2034 # false-positive: RDT_PROT is read by rdt_judge_pending in judge.sh, RDT_FORCED_RM by messages.sh
 rdt_protected() {
   local c="$1" real="$2" deep="$3" pat="$4" link="$5" p rest i t intmp free=0
   RDT_PROT=""
+  RDT_FORCED_RM=${6:-0}
   if ((RDT_WIN)); then
     while [[ "$c" == */*[.\ ] && "${c##*/}" != . && "${c##*/}" != .. ]]; do c="${c%?}"; done
     while [[ "$real" == */*[.\ ] && "${real##*/}" != . && "${real##*/}" != .. ]]; do real="${real%?}"; done

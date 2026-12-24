@@ -39,6 +39,7 @@ RDT_SNAME=()
 RDT_CLAUDEC=()
 RDT_GLOB=()
 RDT_WT=()
+RDT_WT_GD=()
 RDT_LINKS=()
 
 MAX_RESOLVED_WALKS=256
@@ -134,6 +135,8 @@ rdt_init_state() {
   RDT_IN_HD=0
   RDT_HOMEC=""
   RDT_PROT=""
+  RDT_WHY=""
+  RDT_FORCED_RM=0
   RDT_PROT_A=()
   RDT_PROT_A_HOME=-1
   RDT_JSPC=""

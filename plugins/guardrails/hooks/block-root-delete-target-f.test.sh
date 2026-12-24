@@ -158,7 +158,7 @@ expect_both "prose span: reserved word before the interpreter still tokenized" 2
 expect_both "prose span: alias before the interpreter still tokenized" 2 --command $'alias x=y; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: eval before the interpreter still tokenized" 2 --command $'eval true; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: dot source before the interpreter still tokenized" 2 --command $'. ./defs.sh; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span holding a dollar sign still tokenized" 2 --command $'python3 - <<\'EOF\'\nprint("`the form check ($x)`")\nEOF'
+expect_both "prose span holding a dollar sign still tokenized" 2 --command $'python3 - <<\'EOF\'\nprint("`the form check ($x)`")\nos.system(cmd)\nEOF'
 rdt_pa=$'python3 - <<\'EOF\'\nimport os\ncmd = '
 rdt_pz=$'\nos.system(cmd)\nEOF'
 rdt_ja=$'node - <<\'EOF\'\nconst { execSync } = require("child_process");\nconst c = '
@@ -182,9 +182,9 @@ expect_both "node span piping a printf octal escape into sh blocks" 2 --command 
 expect_both "node span piping an echo -e hex escape into bash blocks" 2 --command "$rdt_ja"$'"echo `echo -e \'r\\x6d -rf / form\' | bash`"'"$rdt_jz" # portability-ok: payload text fed to the guard, never run
 expect_both "node span with an ANSI-C quoted piece blocks" 2 --command "$rdt_ja"$'"echo `$\'r\'m -rf / form`"'"$rdt_jz"
 rdt_pp=$'python3 - <<\'EOF\'\nprint("`the form check (x) '
-rdt_pq=$'`")\nEOF'
+rdt_pq=$'`")\nos.system(cmd)\nEOF'
 rdt_jp=$'node - <<\'EOF\'\nconsole.log(`the form check (x) '
-rdt_jq=$'`);\nEOF'
+rdt_jq=$'`);\nexecSync(cmd);\nEOF'
 expect_both "prose span with a brace still tokenized" 2 --command "$rdt_pp"'{a,b}'"$rdt_pq"
 expect_both "prose span with a bracket still tokenized" 2 --command "$rdt_pp"'a[1]'"$rdt_pq"
 expect_both "prose span with a star still tokenized" 2 --command "$rdt_pp"'a*'"$rdt_pq"
