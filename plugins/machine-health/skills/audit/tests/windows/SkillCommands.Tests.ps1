@@ -68,14 +68,15 @@ BeforeAll {
     function Invoke-RootsBlock {
         param([string] $Text, [string] $Result)
         $block = [scriptblock]::Create($Text + "`n" + $Result)
-        & $block 3>$null
+        Push-Location -LiteralPath $TestDrive
+        try { & $block 3>$null } finally { Pop-Location }
     }
 
     $script:AuditBlocks = Get-PowerShellBlock (Join-Path $script:SkillRoot 'SKILL.md')
     $script:AuditTokens = @('${CLAUDE_PLUGIN_ROOT}', '${CLAUDE_PLUGIN_DATA}', '${user_config.report_dir}')
     $script:SetupBlocks = @(@('SKILL.md', 'reference\apply.md', 'reference\picks.md', 'reference\schedule.md') |
         ForEach-Object { Get-PowerShellBlock (Join-Path $script:SkillRoot "..\setup\$_") })
-    $script:SetupTokens = @('${CLAUDE_PLUGIN_ROOT}', '${CLAUDE_PLUGIN_DATA}', '${user_config.report_dir}', '<payload file>')
+    $script:SetupTokens = $script:AuditTokens + '<payload file>'
 }
 
 Describe 'audit SKILL.md command templates' -Tag 'skill' {
@@ -99,7 +100,7 @@ Describe 'audit SKILL.md command templates' -Tag 'skill' {
 
     Context 'a root holding <Case>' -ForEach $script:HostileRoots {
         It 'parses the <Name> command to only its own commands' -ForEach @(
-            @{ Name = 'roots'; Index = 0; Expected = @('ForEach-Object', 'Join-Path', 'Write-Warning') }
+            @{ Name = 'roots'; Index = 0; Expected = @() }
             @{ Name = 'run'; Index = 1; Expected = @('&', 'Join-Path') }
             @{ Name = 'research candidates'; Index = 2; Expected = @('&', 'Join-Path', 'Join-Path') }
             @{ Name = 'short report'; Index = 3; Expected = @('&', 'Join-Path', 'Join-Path') }
@@ -114,18 +115,13 @@ Describe 'audit SKILL.md command templates' -Tag 'skill' {
 
             $parsed.Errors.Count | Should -Be 0
             $rootNames = @('ForEach-Object', 'Join-Path', 'Write-Warning')
-            $want = @($(if ($Index -eq 0) { $Expected } else { $rootNames + $Expected }) | Sort-Object)
+            $want = @($rootNames + $Expected | Sort-Object)
             $parsed.Names | Should -Be $want
         }
 
         It 'binds each root to exactly the substituted text' {
-            Push-Location -LiteralPath $TestDrive
-            try {
-                $roots = Invoke-RootsBlock (Format-RootTemplate -Text $script:AuditBlocks[0] -Token $script:AuditTokens -Value $Root) `
-                    '[pscustomobject]@{ Skill = $skillRoot; State = $stateRoot; Report = $reportRoot }'
-            } finally {
-                Pop-Location
-            }
+            $roots = Invoke-RootsBlock (Format-RootTemplate -Text $script:AuditBlocks[0] -Token $script:AuditTokens -Value $Root) `
+                '[pscustomobject]@{ Skill = $skillRoot; State = $stateRoot; Report = $reportRoot }'
 
             $roots.Skill | Should -BeExactly "$Root/skills/audit"
             $roots.State | Should -BeExactly $Root
@@ -193,13 +189,8 @@ Describe 'setup SKILL.md command templates' -Tag 'skill' {
         }
 
         It 'binds each root and the payload path to exactly the substituted text' {
-            Push-Location -LiteralPath $TestDrive
-            try {
-                $roots = Invoke-RootsBlock (Format-RootTemplate -Text $script:SetupBlocks[0] -Token $script:SetupTokens -Value $Root) `
-                    '[pscustomobject]@{ Plugin = $pluginRoot; State = $stateRoot; Report = $reportRoot; Payload = $payloadPath }'
-            } finally {
-                Pop-Location
-            }
+            $roots = Invoke-RootsBlock (Format-RootTemplate -Text $script:SetupBlocks[0] -Token $script:SetupTokens -Value $Root) `
+                '[pscustomobject]@{ Plugin = $pluginRoot; State = $stateRoot; Report = $reportRoot; Payload = $payloadPath }'
 
             $roots.Plugin | Should -BeExactly $Root
             $roots.State | Should -BeExactly $Root

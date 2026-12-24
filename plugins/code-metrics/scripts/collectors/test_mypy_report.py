@@ -311,16 +311,15 @@ class MypyReportCollectTests(unittest.TestCase):
             )
 
     def test_collect_removes_the_report_directory_it_asked_mypy_for(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            make_stub(Path(tmp))
-            before = set(Path(tempfile.gettempdir()).glob("*"))
-            collect(tmp)
-            leaked = [
-                p
-                for p in set(Path(tempfile.gettempdir()).glob("*")) - before
-                if (p / "any-exprs.txt").exists()
-            ]
-            self.assertEqual(leaked, [])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            tempfile.TemporaryDirectory() as adapter_tmp,
+        ):
+            log = Path(tmp) / "argv.log"
+            make_stub(Path(tmp), StubOptions(argv_log=log))
+            collect(tmp, env_extra={"TMPDIR": adapter_tmp})
+            self.assertIn(Path(adapter_tmp).name, log.read_text(encoding="utf-8"))
+            self.assertEqual(list(Path(adapter_tmp).iterdir()), [])
 
     def test_a_reporting_exit_code_still_yields_a_row_and_a_label(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

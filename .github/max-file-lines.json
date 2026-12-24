@@ -388,10 +388,6 @@
       "maxLines": 2386,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/guardrails/hooks/block-noncanonical-commit.test.sh": {
-      "maxLines": 1147,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/guardrails/hooks/block-root-delete-target.test.sh": {
       "maxLines": 1212,
       "reason": "Legacy oversize test suite pending split"
@@ -820,10 +816,6 @@
       "maxLines": 1080,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/session-flow/skills/audit-sessions/scripts/tests/test_friction_scan.py": {
-      "maxLines": 1015,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/session-flow/skills/audit-sessions/scripts/tests/test_sweep.py": {
       "maxLines": 1113,
       "reason": "Legacy oversize test suite pending split"
@@ -966,10 +958,6 @@
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_dependabot.py": {
       "maxLines": 2298,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_gh_rate_guard.py": {
-      "maxLines": 1029,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_gh.py": {

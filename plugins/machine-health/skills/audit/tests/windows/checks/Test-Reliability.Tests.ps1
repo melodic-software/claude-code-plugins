@@ -3,6 +3,13 @@
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Reliability' -AsObject 'Invoke-ReliabilityAsObject' -MockHelpers
+
+    function New-StabilityWeek {
+        param([double] $Index)
+        1..7 | ForEach-Object {
+            New-MockReliabilityStabilityMetric -SystemStabilityIndex $Index -TimeGenerated (Get-Date).AddDays(-$_)
+        }
+    }
 }
 
 Describe 'Test-Reliability -- baseline' -Tag 'check' {
@@ -20,9 +27,7 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
     It 'reports OK when stability is high and no records' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.8 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                New-StabilityWeek 9.8
             } else { @() }
         }
         $result = Invoke-ReliabilityAsObject
@@ -32,9 +37,7 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
     It 'reports WARN when average stability is < 7' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 6.0 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                New-StabilityWeek 6.0
             } else { @() }
         }
         $result = Invoke-ReliabilityAsObject
@@ -86,9 +89,7 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
     It 'reports CRIT when a hardware-class record is present' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                New-StabilityWeek 9.0
             } else {
                 @(
                     New-MockReliabilityRecord -SourceName 'Disk' -ProductName 'Windows' -EventIdentifier 7 `
@@ -128,9 +129,7 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         $source = $Source
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                New-StabilityWeek 9.0
             } else {
                 1..5 | ForEach-Object {
                     New-MockReliabilityRecord -SourceName $source -ProductName 'MockApp' -TimeGenerated (Get-Date).AddHours(-$_)

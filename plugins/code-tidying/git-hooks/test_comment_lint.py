@@ -375,6 +375,19 @@ class Shape7DocComment(unittest.TestCase):
             [],
         )
 
+    def test_swagger_xml_doc_on_endpoint_passes_while_restating_comment_fails(self):
+        text = (
+            "/// <summary>Returns an order.</summary>\n"
+            '/// <response code="200">The order summary.</response>\n'
+            '[HttpGet("{id:guid}")]\n'
+            "public ActionResult<OrderResponse> GetOrder(Guid id)\n"
+            "{\n"
+            "    // return the order\n"
+            "    return Ok(OrderLookup.Find(id));\n"
+            "}\n"
+        )
+        self.assertEqual(flagged("OrdersController.cs", text), [6])
+
     def test_jsdoc_block_passes(self):
         self.assertEqual(
             flagged(

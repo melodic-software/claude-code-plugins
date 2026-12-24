@@ -3,12 +3,11 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from shape4_chain import SIDS
-from test_save_point import err, hop_file, make_repo, new_args, out, run
-from test_save_point_shape4_writer import body, hop, prose
+from test_save_point import amend, err, hop_file, make_repo, new_after, out, run
+from test_save_point_shape4_writer import AMENDED_AT, body, hop, prose
 
 
 def test_retry_new_refuses_to_erase_a_moved_section(tmp_path):
@@ -20,17 +19,7 @@ def test_retry_new_refuses_to_erase_a_moved_section(tmp_path):
     own = hop_file(second.parent, first.name, 2, SIDS[1])
     before = own.read_bytes()
 
-    retry = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(first),
-            sid=SIDS[1],
-            now="2026-09-03T10:00:00Z",
-            shape="4",
-        )
-    )
+    retry = new_after(repo, tmp_path, first, now="2026-09-03T10:00:00Z", shape="4")
 
     assert retry.returncode == 1, err(retry) + out(retry)
     assert "Observations (h2)" in err(retry), err(retry)
@@ -44,17 +33,7 @@ def test_retry_new_rewrites_a_hop_file_with_nothing_moved(tmp_path):
     repo = make_repo(tmp_path)
     first = hop(repo, tmp_path)
     hop(repo, tmp_path, first, k=2)
-    retry = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(first),
-            sid=SIDS[1],
-            now="2026-09-03T10:00:00Z",
-            shape="4",
-        )
-    )
+    retry = new_after(repo, tmp_path, first, now="2026-09-03T10:00:00Z", shape="4")
     assert retry.returncode == 0, err(retry)
     assert Path(out(retry).strip()).is_file()
 
@@ -78,18 +57,14 @@ def moved_trail_hop(tmp_path: Path) -> Path:
     return path
 
 
-def amend(path: Path, tmp_path: Path, payload: dict):
-    file = tmp_path / "amend.json"
-    file.write_text(json.dumps(payload), encoding="utf-8")
-    return run("amend", str(path), "--json", str(file), "--now", "2026-09-01T11:00:00Z")
-
-
 def test_amend_appends_into_a_moved_direction_changes_body(tmp_path):
     path = moved_trail_hop(tmp_path)
     pointer = body(path, "Direction changes")
     late = "- [h1] turn 400: the owner dropped the export step (user-initiated)"
 
-    result = amend(path, tmp_path, {"append": {"Direction changes": [late]}})
+    result = amend(
+        path, tmp_path, {"append": {"Direction changes": [late]}}, now=AMENDED_AT
+    )
 
     assert result.returncode == 0, err(result) + out(result)
     assert body(path, "Direction changes") == pointer
@@ -140,7 +115,9 @@ def test_amend_refuses_an_unsettled_claim_appended_to_a_moved_body(tmp_path):
     before = (path.read_bytes(), own.read_bytes())
     late = "- [h1] turn 400: UNVERIFIED the owner dropped the export (user-initiated)"
 
-    result = amend(path, tmp_path, {"append": {"Direction changes": [late]}})
+    result = amend(
+        path, tmp_path, {"append": {"Direction changes": [late]}}, now=AMENDED_AT
+    )
 
     assert result.returncode == 1, err(result) + out(result)
     assert "FAIL: Direction changes: " in err(result), err(result)
@@ -156,6 +133,7 @@ def test_amend_retires_a_trail_entry_from_a_moved_direction_changes_body(tmp_pat
         path,
         tmp_path,
         {"retire": [{"ref": "[h1]#1", "reason": "reverted by the owner"}]},
+        now=AMENDED_AT,
     )
 
     assert result.returncode == 0, err(result) + out(result)
@@ -176,7 +154,9 @@ def test_amend_rewrites_a_moved_observations_body_behind_its_pointer(tmp_path):
     assert pointer.startswith("- Moved: ")
     own = hop_file(path.parent, path.name, 1, SIDS[0])
 
-    result = amend(path, tmp_path, {"sections": {"Observations": "- Rewritten."}})
+    result = amend(
+        path, tmp_path, {"sections": {"Observations": "- Rewritten."}}, now=AMENDED_AT
+    )
 
     assert result.returncode == 0, err(result) + out(result)
     assert body(path, "Observations") == pointer
@@ -193,7 +173,10 @@ def test_amend_rewrites_a_moved_trail_keeping_its_entries(tmp_path):
     late = "- [h1] turn 400: the owner dropped the export step (user-initiated)"
 
     result = amend(
-        path, tmp_path, {"sections": {"Direction changes": "\n".join([*TRAIL, late])}}
+        path,
+        tmp_path,
+        {"sections": {"Direction changes": "\n".join([*TRAIL, late])}},
+        now=AMENDED_AT,
     )
 
     assert result.returncode == 0, err(result) + out(result)
@@ -208,7 +191,10 @@ def test_amend_refuses_a_moved_trail_rewrite_that_drops_an_entry(tmp_path):
     before = (path.read_bytes(), own.read_bytes())
 
     result = amend(
-        path, tmp_path, {"sections": {"Direction changes": "\n".join(TRAIL[1:])}}
+        path,
+        tmp_path,
+        {"sections": {"Direction changes": "\n".join(TRAIL[1:])}},
+        now=AMENDED_AT,
     )
 
     assert result.returncode == 1, err(result) + out(result)

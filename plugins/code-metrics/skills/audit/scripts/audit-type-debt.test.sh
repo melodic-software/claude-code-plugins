@@ -74,11 +74,11 @@ SCOPE="plugins/code-metrics/scripts/fixtures/sources"
 mkdir -p "$PROJECT/${SCOPE%/*}"
 cp -R "$SOURCES" "$PROJECT/$SCOPE"
 
+missing=""
 for fixture in cm-sample.ts cm_sample.py cm-sample.sh cm-sample.go CmSample.cs; do
-  [[ -f "$SOURCES/$fixture" ]] ||
-    fail "the language fixture $fixture exists" "a file at $SOURCES/$fixture" "missing"
+  [[ -f "$SOURCES/$fixture" ]] || missing+="$SOURCES/$fixture "
 done
-pass "the five language fixtures are present"
+assert_eq "the five language fixtures are present" "" "$missing"
 
 out="$(cd "$PROJECT" && PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SCOPE")"
 rc=$?

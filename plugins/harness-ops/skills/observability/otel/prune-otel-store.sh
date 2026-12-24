@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 readonly DEFAULT_CC_OTEL_RETENTION_DAYS=7
 readonly DEFAULT_CC_OTEL_BODY_RETENTION_DAYS=2

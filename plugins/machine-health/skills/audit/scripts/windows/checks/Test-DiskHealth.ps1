@@ -87,7 +87,7 @@ $CheckBody = {
         Get-PhysicalDisk -ErrorAction Stop | ForEach-Object {
             $disk = $_
             $unhealthy = $disk.HealthStatus -ne 'Healthy' -or
-                ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online'))
+            ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online'))
             $healthSev = $unhealthy ? 'CRIT' : 'OK'
 
             $counter = Get-PhysicalDiskReliability -Disk $disk

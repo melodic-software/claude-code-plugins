@@ -45,6 +45,9 @@ runs:
       SHELLCHECK_CACHE_DIR: ~/.cache/ci-tools
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
+  - name: Install the linters of the shared git hooks at the versions ci-workflows pins
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint
   - name: Save the pinned tool downloads
     if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
     uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

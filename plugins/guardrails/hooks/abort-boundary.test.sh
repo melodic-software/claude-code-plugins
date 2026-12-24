@@ -424,53 +424,53 @@ deny_team_repo "$TEAM_BAD" 'deny_on_crash: [block-dangerous-git'
 deny_team_repo "$TEAM_WT" 'fix_request_post: allow'
 printf 'deny_on_crash: [block-dangerous-git]\n' >"$TEAM_WT/docs/conventions/guardrails.yaml"
 
+deny_run() {
+  local payload="$1"
+  local -a launch=(bash "$DENY_BDG")
+  shift
+  [[ "$via" == direct ]] || launch=(bash "$DISPATCH" "$HOOK_DIR/block-no-verify.sh" "$DENY_BDG")
+  run_hook "$@" -- feed_run "$payload" "${launch[@]}"
+}
 for via in direct dispatched; do
-  deny_run() {
-    if [[ "$via" == direct ]]; then
-      run_hook "$@" -- feed_run "$BASH_FORCE_PUSH" bash "$DENY_BDG"
-    else
-      run_hook "$@" -- feed_run "$BASH_FORCE_PUSH" bash "$DISPATCH" "$HOOK_DIR/block-no-verify.sh" "$DENY_BDG"
-    fi
-  }
-  deny_run
+  deny_run "$BASH_FORCE_PUSH"
   assert_exit "$via: deny_on_crash unset: the abort allows" 0 "$RC"
   assert_contains "$via: deny_on_crash unset: the notice says the call was not checked" "$ERR" "$ALLOWED"
   assert_contains "$via: deny_on_crash unset: the user sees the notice" "$(json_field "$OUT" .systemMessage)" "$ALLOWED"
 
-  deny_run "$DENY_OPT=block-dangerous-git"
+  deny_run "$BASH_FORCE_PUSH" "$DENY_OPT=block-dangerous-git"
   assert_exit "$via: option names the guard: the abort denies" 2 "$RC"
   assert_contains "$via: option names the guard: the notice says the call was denied" "$ERR" "$DENIED"
   assert_contains "$via: option names the guard: the notice says how to turn it off" "$ERR" \
     "remove block-dangerous-git from deny_on_crash in /plugin configure"
   assert_eq "$via: option names the guard: exactly one notice line" 1 "$(count_notices "$ERR")"
 
-  deny_run "$DENY_OPT= block-no-verify , block-dangerous-git "
+  deny_run "$BASH_FORCE_PUSH" "$DENY_OPT= block-no-verify , block-dangerous-git "
   assert_exit "$via: option lists the guard among others, spaced: the abort denies" 2 "$RC"
 
-  deny_run "$DENY_OPT=block-no-verify"
+  deny_run "$BASH_FORCE_PUSH" "$DENY_OPT=block-no-verify"
   assert_exit "$via: option names another guard: the abort allows" 0 "$RC"
   assert_contains "$via: option names another guard: the notice is unchanged" "$ERR" "$ALLOWED"
 
-  deny_run "$DENY_OPT=all,*,block-dangerous-gi,cli-flag-verify"
+  deny_run "$BASH_FORCE_PUSH" "$DENY_OPT=all,*,block-dangerous-gi,cli-flag-verify"
   assert_exit "$via: unknown names are never all: the abort allows" 0 "$RC"
   assert_contains "$via: unknown names, and a guard that gates no tool call, are reported" "$ERR" \
     "deny_on_crash names no guard that gates a tool call: all * block-dangerous-gi cli-flag-verify; ignored."
   assert_contains "$via: the report reaches the user" "$(json_field "$OUT" .systemMessage)" "block-dangerous-gi cli-flag-verify; ignored."
 
-  deny_run "CLAUDE_PROJECT_DIR=$TEAM_DENY"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_DENY"
   assert_exit "$via: team file names the guard: the abort denies" 2 "$RC"
   assert_contains "$via: team file names the guard: the notice names the file" "$ERR" \
     "denied because deny_on_crash in docs/conventions/guardrails.yaml names this guard"
-  deny_run "CLAUDE_PROJECT_DIR=$TEAM_OTHER"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_OTHER"
   assert_exit "$via: team file names another guard: the abort allows" 0 "$RC"
-  deny_run "CLAUDE_PROJECT_DIR=$TEAM_WT"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_WT"
   assert_exit "$via: a team file only in the working tree does not count" 0 "$RC"
-  deny_run "CLAUDE_PROJECT_DIR=$TEAM_BAD"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_BAD"
   assert_exit "$via: a team file that does not parse keeps the abort an allow" 0 "$RC"
   assert_contains "$via: a team file that does not parse says so" "$ERR" "does not parse"
-  deny_run "CLAUDE_PROJECT_DIR=$TEAM_OTHER" "$DENY_OPT=block-dangerous-git"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_OTHER" "$DENY_OPT=block-dangerous-git"
   assert_exit "$via: either layer naming the guard denies" 2 "$RC"
-  deny_run "CLAUDE_PROJECT_DIR=$TEAM_DENY" "$DENY_OPT=block-dangerous-git"
+  deny_run "$BASH_FORCE_PUSH" "CLAUDE_PROJECT_DIR=$TEAM_DENY" "$DENY_OPT=block-dangerous-git"
   assert_exit "$via: both layers name the guard: the abort denies" 2 "$RC"
   assert_contains "$via: both layers name the guard: the notice cites both" "$ERR" \
     "denied because the deny_on_crash option and deny_on_crash in docs/conventions/guardrails.yaml both name this guard"
@@ -478,11 +478,7 @@ for via in direct dispatched; do
     "remove block-dangerous-git from deny_on_crash in /plugin configure and from deny_on_crash in docs/conventions/guardrails.yaml on the default branch"
   assert_eq "$via: both layers name the guard: exactly one notice line" 1 "$(count_notices "$ERR")"
 
-  if [[ "$via" == direct ]]; then
-    run_hook "$DENY_OPT=block-dangerous-git" -- feed_run "$BASH_BENIGN" bash "$DENY_BDG"
-  else
-    run_hook "$DENY_OPT=block-dangerous-git" -- feed_run "$BASH_BENIGN" bash "$DISPATCH" "$HOOK_DIR/block-no-verify.sh" "$DENY_BDG"
-  fi
+  deny_run "$BASH_BENIGN" "$DENY_OPT=block-dangerous-git"
   assert_exit "$via: option set, no abort: the call is allowed" 0 "$RC"
   assert_silent "$via: option set, no abort: nothing is written" "$ERR$OUT"
 done
@@ -503,56 +499,50 @@ stub() {
     printf '%s\n' "$@"
   } >"$TEST_TMPDIR/$name"
 }
+run_stub() {
+  stub "$@"
+  run_hook -- bash "$TEST_TMPDIR/$1"
+}
 for code in 0 2; do
-  stub "pass$code.sh" 'guard::abort_boundary stub-pass PreToolUse open 0 2' "exit $code"
-  run_hook -- bash "$TEST_TMPDIR/pass$code.sh"
+  run_stub "pass$code.sh" 'guard::abort_boundary stub-pass PreToolUse open 0 2' "exit $code"
   assert_exit "chosen status $code passes through unchanged" "$code" "$RC"
   assert_silent "chosen status $code produces no output" "$ERR$OUT"
 done
 for code in 1 3 70 127; do
-  stub "conv$code.sh" 'guard::abort_boundary stub-conv PreToolUse open 0 2' "exit $code"
-  run_hook -- bash "$TEST_TMPDIR/conv$code.sh"
+  run_stub "conv$code.sh" 'guard::abort_boundary stub-conv PreToolUse open 0 2' "exit $code"
   assert_exit "unchosen status $code becomes the open posture (0)" 0 "$RC"
   assert_contains "unchosen status $code is named" "$ERR" "guardrails stub-conv: ${NOTICE}${code}); this call was not checked"
 done
-stub "closed.sh" 'guard::abort_boundary stub-closed PreToolUse closed 0 2' 'exit 3'
-run_hook -- bash "$TEST_TMPDIR/closed.sh"
+run_stub "closed.sh" 'guard::abort_boundary stub-closed PreToolUse closed 0 2' 'exit 3'
 assert_exit "closed posture turns an abort into a block (2)" 2 "$RC"
 assert_contains "closed posture names itself on stderr" "$ERR" "guardrails stub-closed: ${NOTICE}3); fail-closed"
 assert_silent "closed posture writes no stdout document (stdout is not read on exit 2)" "$OUT"
-stub "closed-pass.sh" 'guard::abort_boundary stub-closed PreToolUse closed 0 2' 'exit 0'
-run_hook -- bash "$TEST_TMPDIR/closed-pass.sh"
+run_stub "closed-pass.sh" 'guard::abort_boundary stub-closed PreToolUse closed 0 2' 'exit 0'
 assert_exit "closed posture still passes a chosen 0 through" 0 "$RC"
 assert_silent "closed posture chosen 0 is silent" "$ERR$OUT"
-stub "released.sh" 'guard::abort_boundary stub-rel PreToolUse open 0 2' 'guard::abort_boundary_release' 'exit 3'
-run_hook -- bash "$TEST_TMPDIR/released.sh"
+run_stub "released.sh" 'guard::abort_boundary stub-rel PreToolUse open 0 2' 'guard::abort_boundary_release' 'exit 3'
 assert_exit "released boundary lets 3 through" 3 "$RC"
 assert_silent "released boundary is silent" "$ERR$OUT"
-stub "noevent.sh" 'guard::abort_boundary stub-noev "" open 0' 'exit 1'
-run_hook -- bash "$TEST_TMPDIR/noevent.sh"
+run_stub "noevent.sh" 'guard::abort_boundary stub-noev "" open 0' 'exit 1'
 assert_exit "empty event: still the open posture" 0 "$RC"
 assert_eq "empty event: systemMessage only" "" "$(json_field "$OUT" .hookSpecificOutput)"
 assert_contains "empty event: systemMessage present" "$(json_field "$OUT" .systemMessage)" "guardrails stub-noev:"
-stub "badposture.sh" 'guard::abort_boundary stub-bad PreToolUse maybe 0 2' 'exit 1'
-run_hook -- bash "$TEST_TMPDIR/badposture.sh"
+run_stub "badposture.sh" 'guard::abort_boundary stub-bad PreToolUse maybe 0 2' 'exit 1'
 assert_exit "unknown posture word falls back to open" 0 "$RC"
 assert_contains "unknown posture word is named at install" "$ERR" "posture maybe is not open or closed; using open"
-stub "quote.sh" 'guard::abort_boundary "stub-\"q\"" PreToolUse open 0' 'exit 1'
-run_hook -- bash "$TEST_TMPDIR/quote.sh"
+run_stub "quote.sh" 'guard::abort_boundary "stub-\"q\"" PreToolUse open 0' 'exit 1'
 if printf '%s' "$OUT" | jq -e . >/dev/null 2>&1; then
   ok "a quote in the hook name is escaped into valid JSON"
 else
   bad "a quote in the hook name broke the document: $OUT"
 fi
 # shellcheck disable=SC2016  # the stub body must carry a literal, unexpanded $
-stub "unbound.sh" 'guard::abort_boundary stub-unbound PreToolUse open 0 2' ': "$STUB_UNBOUND_VARIABLE"' 'exit 0'
-run_hook -- bash "$TEST_TMPDIR/unbound.sh"
+run_stub "unbound.sh" 'guard::abort_boundary stub-unbound PreToolUse open 0 2' ': "$STUB_UNBOUND_VARIABLE"' 'exit 0'
 assert_exit "set -u abort in a stub fails open" 0 "$RC"
 assert_contains "set -u abort in a stub is named with rc=1" "$ERR" "guardrails stub-unbound: ${NOTICE}1); this call was not checked"
 
 verdict_case() {
-  stub "verdict.sh" "HOOK_JQ_FIELDS_NUL=$3" "guard::payload_verdict $2" 'exit $?'
-  run_hook -- bash "$TEST_TMPDIR/verdict.sh"
+  run_stub "verdict.sh" "HOOK_JQ_FIELDS_NUL=$3" "guard::payload_verdict $2" 'exit $?'
   assert_exit "payload_verdict: $1" "$4" "$RC"
   assert_eq "payload_verdict: $1, stderr" "$5" "$ERR"
   assert_silent "payload_verdict: $1, stdout" "$OUT"
@@ -565,18 +555,16 @@ verdict_case "a missing jq (status 1) lets the call through" 1 0 3 ""
 verdict_case "any other status lets the call through" 5 1 3 ""
 
 # shellcheck disable=SC2016  # the stub body must carry a literal, unexpanded $
-stub "reenter-unbound.sh" 'guard::abort_boundary stub-reenter PreToolUse open 0 2' \
+run_stub "reenter-unbound.sh" 'guard::abort_boundary stub-reenter PreToolUse open 0 2' \
   'guard::_abort_json_escape_to() { : "${STUB_HANDLER_BODY_FAILURE?handler body failure}"; }' \
   'exit 3'
-run_hook -- bash "$TEST_TMPDIR/reenter-unbound.sh"
 assert_eq "handler body failure (unbound): exactly one notice line" 1 "$(count_notices "$ERR")"
 assert_contains "handler body failure (unbound): bash's own error follows the notice" "$ERR" "handler body failure"
 assert_exit "handler body failure (unbound): the pending status ends the process, no loop, no fail-open" 3 "$RC"
 assert_silent "handler body failure (unbound): no half-built document on stdout" "$OUT"
-stub "reenter-exit.sh" 'guard::abort_boundary stub-reenter PreToolUse open 0 2' \
+run_stub "reenter-exit.sh" 'guard::abort_boundary stub-reenter PreToolUse open 0 2' \
   'guard::_abort_json_escape_to() { exit 99; }' \
   'exit 3'
-run_hook -- bash "$TEST_TMPDIR/reenter-exit.sh"
 assert_eq "handler body exit: exactly one notice line" 1 "$(count_notices "$ERR")"
 assert_exit "handler body exit: that exit is final" 99 "$RC"
 

@@ -25,22 +25,6 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 # shellcheck source=markdown-format-test-helpers.sh
 source "$HERE/markdown-format-test-helpers.sh"
 
-DEFAULT_CFG='{ "config": { "default": true, "MD013": false } }'
-n=0
-new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
-  if [[ "${1:-}" != NONE ]]; then
-    printf '%s\n' "${1:-$DEFAULT_CFG}" >"$REPO/.markdownlint-cli2.jsonc"
-  fi
-  printf '# Seed\n' >"$REPO/seed.md"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
-}
-
 HINT='markdown-format: fix the findings markdownlint-cli2 reported above, or adjust the repository markdownlint config.'
 HTML='a.md:3: MD033/no-inline-html Inline HTML [Element: b]'
 RAW="$(printf '# T\n\ntext')"
@@ -81,14 +65,8 @@ printf '# C\n\ntext' >"$REPO/sub/c.md"
 git -C "$REPO" add a.md
 expect "a config with globs: only the staged file is reported" "1||$HTML
 $HINT" "$(check "$REPO")"
-expect "a config with fix: true and globs leaves an unstaged file it names as written" "$(printf '# B\n\ntextx')" "$(
-  cat "$REPO/b.md"
-  printf x
-)"
-expect "a config with fix: true and globs leaves an unstaged nested file as written" "$(printf '# C\n\ntextx')" "$(
-  cat "$REPO/sub/c.md"
-  printf x
-)"
+expect_file "a config with fix: true and globs leaves an unstaged file it names as written" $'# B\n\ntext' "$REPO/b.md"
+expect_file "a config with fix: true and globs leaves an unstaged nested file as written" $'# C\n\ntext' "$REPO/sub/c.md"
 
 new_repo
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
@@ -203,7 +181,7 @@ expect "unapproved executable config, agent commit: exit 0" "0" "$?"
 expect "an agent is told the verdict and never the approval command" \
   "$GATE_LEAD .markdownlint-cli2.cjs; it can run repository code and is not approved. Approval is the user's." "$out"
 out="$(cd "$REPO" && CLAUDE_PLUGIN_DATA="$DATA" bash "$CHECK" 2>&1)"
-marker="$(printf '%s' "$out" | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
+marker="$(approval_marker <<<"$out")"
 expect "the approval store is the git directory even when CLAUDE_PLUGIN_DATA names another" yes \
   "$([[ -n "$marker" && "$marker" == "$(cd "$REPO" && pwd -P)"/.git/markdown-format/trust-approvals/md-* ]] && echo yes)"
 expect "--worktree prints no trust notice" "0||" "$(check "$REPO" --worktree)"
@@ -271,52 +249,56 @@ git -C "$REPO" add a.md
 expect "a config that extends a sibling file lints under the extended rules" "1||$HTML
 $HINT" "$(check "$REPO")"
 
+NOOP_RULE='module.exports = { names: ["no-op"], description: "no-op", tags: ["x"], parser: "none", function: () => {} };'
+style_pkg() {
+  mkdir -p "$1/my-style"
+  printf '{ "name": "my-style", "main": "style.json" }\n' >"$1/my-style/package.json"
+  printf '{ "default": false, "MD033": %s }\n' "$2" >"$1/my-style/style.json"
+}
+noop_pkg() {
+  mkdir -p "$1/noop-rule"
+  printf '%s\n' "$NOOP_RULE" >"$1/noop-rule/index.js"
+}
+
 new_repo NONE
-printf 'module.exports = { names: ["no-op"], description: "no-op", tags: ["x"], parser: "none", function: () => {} };\n' >"$REPO/rule.cjs"
+printf '%s\n' "$NOOP_RULE" >"$REPO/rule.cjs"
 printf '{ "config": { "default": true, "MD013": false }, "customRules": ["./rule.cjs"] }\n' >"$REPO/.markdownlint-cli2.jsonc"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m cfg --no-verify
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
-marker="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
-mkdir -p "$marker"
+approve_config "$CHECK"
 expect "an approved config naming a relative customRules module lints" "1||$HTML
 $HINT" "$(check "$REPO")"
 
 new_repo NONE
-mkdir -p "$REPO/node_modules/noop-rule"
-printf 'module.exports = { names: ["no-op"], description: "no-op", tags: ["x"], parser: "none", function: () => {} };\n' >"$REPO/node_modules/noop-rule/index.js"
+noop_pkg "$REPO/node_modules"
 printf 'node_modules/\n' >"$REPO/.gitignore"
 printf '{ "config": { "default": true, "MD013": false }, "customRules": ["noop-rule"] }\n' >"$REPO/.markdownlint-cli2.jsonc"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m cfg --no-verify
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
-marker="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
-mkdir -p "$marker"
+approve_config "$CHECK"
 expect "an approved config naming an installed customRules package lints" "1||$HTML
 $HINT" "$(check "$REPO")"
 expect "every mirror is removed after the run" "" "$(left_mirrors "$REPO")"
 
 new_repo NONE
-mkdir -p "$REPO/node_modules/noop-rule"
-printf 'module.exports = { names: ["no-op"], description: "no-op", tags: ["x"], parser: "none", function: () => {} };\n' >"$REPO/node_modules/noop-rule/index.js"
+noop_pkg "$REPO/node_modules"
 printf 'node_modules/\n' >"$REPO/.gitignore"
 printf 'config:\n  default: true\n  MD013: false\ncustomRules:\n  - noop-rule\n' >"$REPO/.markdownlint-cli2.yaml"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m cfg --no-verify
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
-marker="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
-mkdir -p "$marker"
+approve_config "$CHECK"
 expect "an approved YAML config naming a customRules package unquoted lints" "1||$HTML
 $HINT" "$(check "$REPO")"
 
 for style in 'my-style' '"my-style"' "'my-style'"; do
   new_repo NONE
-  mkdir -p "$REPO/node_modules/my-style"
-  printf '{ "name": "my-style", "main": "style.json" }\n' >"$REPO/node_modules/my-style/package.json"
-  printf '{ "default": false, "MD033": true }\n' >"$REPO/node_modules/my-style/style.json"
+  style_pkg "$REPO/node_modules" true
   printf 'node_modules/\n' >"$REPO/.gitignore"
   printf 'extends: %s\n' "$style" >"$REPO/.markdownlint.yaml"
   git -C "$REPO" add -A
@@ -345,15 +327,6 @@ expect "each file runs in a mirror under the node_modules nearest its config" "$
 $P/sub/node_modules/.cache/markdown-format/lint." "$(sed 's/lint\..*/lint./' "$WORK/stub-dirs" 2>/dev/null | sort)"
 expect "every mirror is removed after a failed run" "" "$(left_mirrors "$REPO")"
 
-style_pkg() {
-  mkdir -p "$1/my-style"
-  printf '{ "name": "my-style", "main": "style.json" }\n' >"$1/my-style/package.json"
-  printf '{ "default": false, "MD033": %s }\n' "$2" >"$1/my-style/style.json"
-}
-noop_pkg() {
-  mkdir -p "$1/noop-rule"
-  printf 'module.exports = { names: ["no-op"], description: "no-op", tags: ["x"], parser: "none", function: () => {} };\n' >"$1/noop-rule/index.js"
-}
 SUB_HTML='sub/a.md:3: MD033/no-inline-html Inline HTML [Element: b]'
 
 for root_nm in empty none; do
@@ -378,8 +351,7 @@ $HINT" "$(check "$REPO")"
   git -C "$REPO" commit -q -m cfg --no-verify
   printf '# T\n\n<b>x</b>\n' >"$REPO/sub/a.md"
   git -C "$REPO" add sub/a.md
-  marker="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
-  mkdir -p "$marker"
+  approve_config "$CHECK"
   expect "an approved nested config naming a customRules package only its own node_modules holds lints, root node_modules $root_nm" "1||$SUB_HTML
 $HINT" "$(check "$REPO")"
   expect "every mirror is removed after a nested run, root node_modules $root_nm" "" "$(left_mirrors "$REPO")"
@@ -426,8 +398,7 @@ git -C "$REPO" add -A
 git -C "$REPO" commit -q -m cfg --no-verify
 printf '# T\n\n<b>x</b>\n' >"$REPO/sub/a.md"
 git -C "$REPO" add sub/a.md
-marker="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
-mkdir -p "$marker"
+approve_config "$CHECK"
 expect "a root config loads the root node_modules copy of a package a nested node_modules also holds" "1||sub/a.md:1: MD901/ver-one version one
 $SUB_HTML
 $HINT" "$(check "$REPO")"
@@ -505,11 +476,7 @@ rm "$REPO/a.md"
 expect "--worktree: no uncommitted change passes" "0||" "$(check "$REPO" --worktree)"
 
 NOMD="$WORK/nomd"
-mkdir -p "$NOMD"
-for t in git bash sed awk cat mktemp rm dirname grep tr readlink env sh node ln mkdir; do
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(real_tool::path "$t")" >"$NOMD/$t"
-  chmod +x "$NOMD/$t"
-done
+tool_path_dir "$NOMD" git bash sed awk cat mktemp rm dirname grep tr readlink env sh node ln mkdir
 MDHELP='npm i -D markdownlint-cli2, or another method at https://github.com/DavidAnson/markdownlint-cli2'
 new_repo
 printf '# T\n\ntext' >"$REPO/a.md"
@@ -530,8 +497,7 @@ expect "missing markdownlint-cli2, --worktree: an agent fails as at commit time"
 
 new_repo
 mkdir -p "$REPO/node_modules/.bin"
-printf '#!/bin/sh\nexec "%s" "$@"\n' "$REAL_MD" >"$REPO/node_modules/.bin/markdownlint-cli2"
-chmod +x "$REPO/node_modules/.bin/markdownlint-cli2"
+exec_shim "$REAL_MD" "$REPO/node_modules/.bin/markdownlint-cli2"
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOMD" bash "$CHECK" 2>&1)"

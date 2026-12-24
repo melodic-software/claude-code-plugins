@@ -54,6 +54,13 @@ BeforeAll {
         return $path
     }
 
+    function Initialize-ClaudeRoot {
+        $base = Join-Path $script:tmpDir 'base'
+        $script:root = Join-Path $base 'claude'
+        New-Item -ItemType Directory -Path $script:root -Force | Out-Null
+        $env:CLAUDE_CODE_TMPDIR = $base
+    }
+
     function Invoke-ClaudeTempRootWith {
         param([hashtable] $Parameters)
         return ConvertFrom-CheckOutput (& $script:ScriptPath @Parameters)
@@ -115,12 +122,11 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
     }
 
     Context 'root present' {
+        BeforeEach { Initialize-ClaudeRoot }
+
         It 'reports OK for a small recent tree' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $null = New-SessionDir -Root $root -ProjectKey 'D--repos-x' -SessionId 'aaa' -FileCount 2
-            $null = New-SessionDir -Root $root -ProjectKey 'D--repos-x' -SessionId 'bbb' -FileCount 1
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
+            $null = New-SessionDir -Root $script:root -ProjectKey 'D--repos-x' -SessionId 'aaa' -FileCount 2
+            $null = New-SessionDir -Root $script:root -ProjectKey 'D--repos-x' -SessionId 'bbb' -FileCount 1
 
             $result = Invoke-ClaudeTempRootAsObject
             { Assert-CheckResult $result } | Should -Not -Throw
@@ -132,12 +138,9 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'counts session directories across project keys, not project keys alone' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $null = New-SessionDir -Root $root -ProjectKey 'key-one' -SessionId 'aaa'
-            $null = New-SessionDir -Root $root -ProjectKey 'key-two' -SessionId 'bbb'
-            $null = New-SessionDir -Root $root -ProjectKey 'key-two' -SessionId 'ccc'
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
+            $null = New-SessionDir -Root $script:root -ProjectKey 'key-one' -SessionId 'aaa'
+            $null = New-SessionDir -Root $script:root -ProjectKey 'key-two' -SessionId 'bbb'
+            $null = New-SessionDir -Root $script:root -ProjectKey 'key-two' -SessionId 'ccc'
 
             $result = Invoke-ClaudeTempRootAsObject
             $result.detail.project_key_count | Should -Be 2
@@ -145,10 +148,7 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'warns on an old session directory even when the tree is small' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $null = New-SessionDir -Root $root -ProjectKey 'key' -SessionId 'old' -AgeDays 20
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
+            $null = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'old' -AgeDays 20
 
             $result = Invoke-ClaudeTempRootAsObject
             { Assert-CheckResult $result } | Should -Not -Throw
@@ -158,12 +158,9 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'measures age at the session level, not the project-key level' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $null = New-SessionDir -Root $root -ProjectKey 'key' -SessionId 'fresh'
-            (Get-Item -LiteralPath (Join-Path $root 'key') -Force).CreationTime =
+            $null = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'fresh'
+            (Get-Item -LiteralPath (Join-Path $script:root 'key') -Force).CreationTime =
                 (Get-Date).AddDays(-40)
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
 
             $result = Invoke-ClaudeTempRootAsObject
             $result.detail.oldest_session_age_days | Should -Be 0
@@ -171,10 +168,7 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'routes remediation to disk-hygiene and never remediates itself' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $sessionPath = New-SessionDir -Root $root -ProjectKey 'key' -SessionId 'old' -AgeDays 20
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
+            $sessionPath = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'old' -AgeDays 20
 
             $result = Invoke-ClaudeTempRootAsObject
             $result.detail.remediation_route | Should -Be 'disk-hygiene:clean'
@@ -184,10 +178,10 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
     }
 
     Context 'incomplete walk' {
+        BeforeEach { Initialize-ClaudeRoot }
+
         It 'reports UNKNOWN instead of a threshold verdict when a path cannot be read' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $session = New-SessionDir -Root $root -ProjectKey 'key' -SessionId 'aaa' -FileCount 1
+            $session = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'aaa' -FileCount 1
             $blocked = Join-Path $session 'blocked'
             New-Item -ItemType Directory -Path $blocked -Force | Out-Null
             Set-Content -LiteralPath (Join-Path $blocked 'hidden.bin') -Value 'unmeasurable'
@@ -203,7 +197,6 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
             } catch {
                 Set-ItResult -Skipped -Because 'the harness could not apply a deny ACL'
             }
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
 
             try {
                 $result = Invoke-ClaudeTempRootAsObject
@@ -224,9 +217,7 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'does not follow a junction out of the tree' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $session = New-SessionDir -Root $root -ProjectKey 'key' -SessionId 'aaa' -FileCount 1
+            $session = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'aaa' -FileCount 1
 
             $outside = Join-Path $script:tmpDir 'outside'
             New-Item -ItemType Directory -Path $outside -Force | Out-Null
@@ -239,7 +230,6 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
             } catch {
                 Set-ItResult -Skipped -Because 'the harness could not create a junction'
             }
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
 
             $result = Invoke-ClaudeTempRootAsObject
             { Assert-CheckResult $result } | Should -Not -Throw
@@ -249,8 +239,7 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'streams one session directory and stops inside it once the walk budget runs out' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            $session = New-SessionDir -Root $root -ProjectKey 'key' -SessionId 'aaa' -FileCount 50
+            $session = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'aaa' -FileCount 50
             Mock Get-ChildItem { throw 'a directory must be streamed, never collected whole' }
 
             $measured = Measure-SessionTree -Path $session -Stopwatch (New-TickingClock) -BudgetSeconds 10
@@ -263,13 +252,12 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'streams one project key and stops among its sessions once the walk budget runs out' {
-            $root = Join-Path $script:tmpDir 'base\claude'
             1..50 | ForEach-Object {
-                $null = New-SessionDir -Root $root -ProjectKey 'key' -SessionId "s$_"
+                $null = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId "s$_"
             }
             Mock Get-ChildItem { throw 'a directory must be streamed, never collected whole' }
 
-            $walk = Measure-TempRootTree -Root $root -Stopwatch (New-TickingClock) `
+            $walk = Measure-TempRootTree -Root $script:root -Stopwatch (New-TickingClock) `
                 -BudgetSeconds 10 -Now (Get-Date)
             $walk.Truncated | Should -BeTrue
             $walk.ProjectKeyCount | Should -Be 1
@@ -280,14 +268,12 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'counts hidden and system files, as Get-ChildItem -Force did' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            $session = New-SessionDir -Root $root -ProjectKey 'key' -SessionId 'aaa' -FileCount 1
+            $session = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'aaa' -FileCount 1
             $hidden = Join-Path $session '.hidden'
             Set-Content -LiteralPath $hidden -Value 'x' -NoNewline
             if ($IsWindows) {
                 (Get-Item -LiteralPath $hidden -Force).Attributes = 'Hidden, System'
             }
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
 
             $result = Invoke-ClaudeTempRootAsObject
             $result.detail.file_count | Should -Be 2
@@ -296,11 +282,7 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
     }
 
     Context 'background-task output files' {
-        BeforeEach {
-            $script:root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $script:root -Force | Out-Null
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
-        }
+        BeforeEach { Initialize-ClaudeRoot }
 
         It 'warns and names a task output at or above the per-file threshold' {
             $session = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'aaa'
@@ -522,13 +504,12 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
     }
 
     Context 'schema conformance' {
+        BeforeEach { Initialize-ClaudeRoot }
+
         It 'emits a duration within the schema cap on a populated tree' {
-            $root = Join-Path $script:tmpDir 'base\claude'
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
             1..5 | ForEach-Object {
-                $null = New-SessionDir -Root $root -ProjectKey 'key' -SessionId "s$_" -FileCount 3
+                $null = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId "s$_" -FileCount 3
             }
-            $env:CLAUDE_CODE_TMPDIR = Join-Path $script:tmpDir 'base'
 
             $result = Invoke-ClaudeTempRootAsObject
             { Assert-CheckResult $result } | Should -Not -Throw

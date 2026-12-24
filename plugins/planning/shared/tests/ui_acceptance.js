@@ -278,9 +278,17 @@ async function main() {
     await railQ(bo, Q2T).click();
     await railQ(cy, Q2T).click();
     await railQ(host, Q1T).click();
-    await host.locator(".vf-round-cur .vf-send").click();
     const sendAnyway = host.locator("dialog.vf-cdlg[open] button", { hasText: "Send anyway" });
-    if (await sendAnyway.isVisible().catch(() => false)) await sendAnyway.click();
+    const sendRound = async () => {
+      await host.locator(".vf-round-cur .vf-send").click();
+      if (await sendAnyway.isVisible().catch(() => false)) await sendAnyway.click();
+    };
+    const sendAndAck = async () => {
+      await sendRound();
+      await until(host, () => window.Core.snapshot().round.status === "sent");
+      s.apply(B.dir, [{ op: "ack-round", round: 1 }]);
+    };
+    await sendRound();
     ok("round lifecycle: after Send, guests see Waiting for Claude", await until(bo, () => document.querySelector(".vf-next .vf-steps [aria-current=step]")?.textContent === "Waiting for Claude"), await curStep(bo));
     const cancelBtn = host.locator(".vf-cancel-send").first();
     ok("round lifecycle: the owner gets Cancel while it waits", await cancelBtn.waitFor({ timeout: 8000 }).then(() => true, () => false));
@@ -294,17 +302,13 @@ async function main() {
     await host.locator("dialog[open] button", { hasText: "Cancel sending" }).click();
     ok("round lifecycle: Cancel works, and guests see the round open again", await toastHas(bo, /cancelled\. It is open again/)
       && await until(bo, () => window.Core.snapshot().round.status === "open" && !document.getElementById("vf-answer").disabled), await bo.evaluate(() => window.Core.snapshot().round.status));
-    await host.locator(".vf-round-cur .vf-send").click();
-    if (await sendAnyway.isVisible().catch(() => false)) await sendAnyway.click();
-    await until(host, () => window.Core.snapshot().round.status === "sent");
-    s.apply(B.dir, [{ op: "ack-round", round: 1 }]);
+    await sendAndAck();
     ok("round lifecycle: once Claude picks it up, the page shows Claude is working", await until(bo, () => document.querySelector(".vf-next .vf-steps [aria-current=step]")?.textContent === "Claude is working"), await curStep(bo));
     ok("round lifecycle: while Claude is working the owner has no Cancel", await until(host, () => window.Core.snapshot().round.status === "working"
       && ![...document.querySelectorAll("button")].some(b => b.offsetParent && /^Cancel sending$/.test(b.textContent.trim()))));
-    const later = async route => { const r = await route.fetch(); const j = await r.json().catch(() => null); return j?.serverTime ? route.fulfill({ response: r, json: { ...j, serverTime: j.serverTime + 300 } }) : route.fulfill({ response: r }); };
-    await bo.route("**/api/state?*", later);
+    await bo.route("**/api/state?*", waitLater);
     ok("round lifecycle: five minutes into working, the step says how long", await until(bo, () => /^Claude is working · 5 min$/.test(document.querySelector(".vf-next .vf-steps [aria-current=step]")?.textContent || ""), null, 15000), await curStep(bo));
-    await bo.unroute("**/api/state?*", later);
+    await bo.unroute("**/api/state?*", waitLater);
     const toView = async (page, label) => {
       const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label }), more = page.locator(".vf-viewopts");
       if (!(await b.isVisible()) && (await more.isVisible())) await more.click();
@@ -326,10 +330,7 @@ async function main() {
       && await until(bo, () => !document.getElementById("vf-answer").disabled && !document.querySelector(".vf-next .vf-steps")?.offsetParent),
       await curStep(bo));
     await toView(host, "Focus");
-    await host.locator(".vf-round-cur .vf-send").click();
-    if (await sendAnyway.isVisible().catch(() => false)) await sendAnyway.click();
-    await until(host, () => window.Core.snapshot().round.status === "sent");
-    s.apply(B.dir, [{ op: "ack-round", round: 1 }]);
+    await sendAndAck();
     await until(host, () => window.Core.snapshot().round.status === "working");
     const propId = await host.evaluate(() => window.Core.snapshot().proposals.find(p => p.text === "Should we bring partners?").id);
     const REASON = "Not about the venue";
@@ -381,25 +382,19 @@ async function main() {
     await vo.evaluate(t => window.Core.answerCiting("Q1", t), MARK);
     ok("announced: a guest on the question hears that a new answer arrived", await until(vg, () => window.__said.some(m => /new answer/i.test(m))),
       await vg.evaluate(() => JSON.stringify(window.__said)));
-    const seg = async (page, label) => {
-      const b = page.locator(".vf-bar .vf-seg-btn", { hasText: label }), more = page.locator(".vf-viewopts");
-      if (!(await b.isVisible()) && (await more.isVisible())) await more.click();
-      await b.click();
-      return until(page, m => document.querySelector(".vf-center")?.dataset.mode === m, label.toLowerCase(), 5000);
-    };
     const inFocus = await until(vg, t => [...document.querySelectorAll(".vf-card")].some(c => c.offsetParent && c.textContent.includes(t)), MARK);
-    const inCompare = (await seg(vg, "Compare")) && await until(vg, t => document.querySelector(".vf-board")?.innerText.includes(t), MARK);
-    const inTree = (await seg(vg, "Tree")) && await until(vg, () => /View question 1\?\s+Open\s+1 answer\b/.test(document.querySelector(".vf-tree")?.innerText || "")
+    const inCompare = (await toView(vg, "Compare")) && await until(vg, t => document.querySelector(".vf-board")?.innerText.includes(t), MARK);
+    const inTree = (await toView(vg, "Tree")) && await until(vg, () => /View question 1\?\s+Open\s+1 answer\b/.test(document.querySelector(".vf-tree")?.innerText || "")
       && /View question 2\?\s+Open\s+no answers yet/.test(document.querySelector(".vf-tree")?.innerText || ""));
     ok("views: the same answer shows in Focus and Compare, and Tree counts it on its question", inFocus && inCompare && inTree, JSON.stringify({ inFocus, inCompare, inTree }));
-    await seg(vo, "Compare");
+    await toView(vo, "Compare");
     const edgeOk = await until(vo, () => {
       const b = document.querySelector(".vf-board"), r = b.getBoundingClientRect();
       const off = [...b.children].filter(c => { const x = c.getBoundingClientRect(); return x.right > r.right + 1 || x.left < r.left - 1; }).length;
       return off > 0 && !!document.querySelector(".vf-fade-r.vf-on, .vf-fade-l.vf-on") && [...document.querySelectorAll(".vf-edge")].some(e => !e.hidden && e.offsetParent);
     });
     ok("views: Compare at 1024 wide has columns off screen and shows the edge indicator", edgeOk);
-    await seg(vg, "Focus");
+    await toView(vg, "Focus");
     await railQ(vg, "View question 2?").click();
     await vg.fill("#vf-answer", Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n"));
     const grownStill = await settled(vg, { rects: true });

@@ -175,6 +175,7 @@ runs:
           uv.lock
           requirements*.txt
           .node-version
+          .npmrc
           .python-version
           .shellcheckrc
         skill_checker:

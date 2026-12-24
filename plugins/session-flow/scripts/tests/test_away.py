@@ -135,6 +135,12 @@ HOOK_INPUTS = {
         "prompt": "check the build",
     },
 }
+HOOK_EVENTS = {
+    "PermissionRequest": "permission_request_bash",
+    "Elicitation": "elicitation_form",
+    "Stop": "stop",
+    "UserPromptSubmit": "user_prompt_typed",
+}
 
 CLASSIFIER_TEXT = (
     "Error: Permission for this action was denied by the Claude Code auto mode classifier. Reason: "
@@ -690,13 +696,7 @@ def test_warn_auto_continue_off(ctx):
 
 
 def test_hook_inactive_silent(ctx):
-    events = {
-        "PermissionRequest": "permission_request_bash",
-        "Elicitation": "elicitation_form",
-        "Stop": "stop",
-        "UserPromptSubmit": "user_prompt_typed",
-    }
-    for event, fixture in events.items():
+    for event, fixture in HOOK_EVENTS.items():
         assert ctx.hook(event, fixture) == "", f"{event} with no state prints nothing"
     assert not ctx.data.exists(), "a lookup creates nothing"
 
@@ -706,9 +706,11 @@ def test_hook_inactive_silent(ctx):
     )
     ctx.cli("end")
     for event in ("PermissionRequest", "Elicitation", "Stop"):
-        assert ctx.hook(event, events[event]) == "", f"{event} after end prints nothing"
+        assert ctx.hook(event, HOOK_EVENTS[event]) == "", (
+            f"{event} after end prints nothing"
+        )
     ctx.cli("deliver")
-    for event, fixture in events.items():
+    for event, fixture in HOOK_EVENTS.items():
         assert ctx.hook(event, fixture) == "", f"{event} after deliver prints nothing"
 
 
@@ -732,16 +734,20 @@ def test_hook_bad_input_exits_zero(ctx):
     assert (result.returncode, result.stdout) == (0, "")
 
 
-def test_hook_finds_state_without_plugin_data_env(ctx):
-    """A skill-frontmatter hook gets no CLAUDE_PLUGIN_DATA; under --plugin-dir the root is not derivable."""
-    ctx.data = ctx.config / "plugins" / "data" / "session-flow-inline"
-    ctx.start()
+def hook_without_plugin_data(ctx: Away) -> subprocess.CompletedProcess[str]:
     payload = dict(
         HOOK_INPUTS["permission_request_bash"], session_id=SESSION, cwd=str(ctx.repo)
     )
     env = ctx.env()
     env.pop("CLAUDE_PLUGIN_DATA")
-    result = ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+    return ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+
+
+def test_hook_finds_state_without_plugin_data_env(ctx):
+    """A skill-frontmatter hook gets no CLAUDE_PLUGIN_DATA; under --plugin-dir the root is not derivable."""
+    ctx.data = ctx.config / "plugins" / "data" / "session-flow-inline"
+    ctx.start()
+    result = hook_without_plugin_data(ctx)
     assert result.returncode == 0, result.stderr
     decision = json.loads(result.stdout)["hookSpecificOutput"]["decision"]
     assert decision["behavior"] == "deny", (
@@ -750,12 +756,7 @@ def test_hook_finds_state_without_plugin_data_env(ctx):
 
 
 def test_hook_without_state_anywhere_stays_silent(ctx):
-    payload = dict(
-        HOOK_INPUTS["permission_request_bash"], session_id=SESSION, cwd=str(ctx.repo)
-    )
-    env = ctx.env()
-    env.pop("CLAUDE_PLUGIN_DATA")
-    result = ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+    result = hook_without_plugin_data(ctx)
     assert result.returncode == 0 and result.stdout == "", (
         "no state for the session means no decision"
     )
@@ -774,12 +775,7 @@ def test_hook_fallback_skips_foreign_and_broken_roots(ctx):
     (data / "session-flow-file").write_text("", encoding="utf-8")
     ctx.data = data / "session-flow-inline"
     ctx.start()
-    payload = dict(
-        HOOK_INPUTS["permission_request_bash"], session_id=SESSION, cwd=str(ctx.repo)
-    )
-    env = ctx.env()
-    env.pop("CLAUDE_PLUGIN_DATA")
-    result = ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+    result = hook_without_plugin_data(ctx)
     decision = json.loads(result.stdout)["hookSpecificOutput"]["decision"]
     assert decision["behavior"] == "deny", (
         "a corrupt state, a file and a non-session-flow name do not stop the search"
@@ -1006,10 +1002,10 @@ def test_wrapper_relays_decision_and_fails_open(ctx):
     )
 
 
-def started_with_tasks(ctx: Away, tasks: str) -> Path:
+def started_with_tasks(ctx: Away, tasks: str, *extra: str) -> Path:
     task = ctx.repo / "tasks.md"
     task.write_text(tasks, encoding="utf-8")
-    ctx.start("--kind", "trip", "--task-file", str(task))
+    ctx.start("--kind", "trip", "--task-file", str(task), *extra)
     fill_report(ctx.report())
     return task
 

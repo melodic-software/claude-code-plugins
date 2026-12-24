@@ -63,10 +63,12 @@ Describe 'Get-FirefoxExtension' -Tag 'lib' {
         Register-FxFile 'Profiles\ab12.default-release\extensions.json' (@{ addons = @(
                     (Get-TestAddon -Id 'one@example.test' -Origins @('<all_urls>'))
                     (Get-TestAddon -Id 'theme@example.test' -Type 'theme')
-                ) } | ConvertTo-Json -Depth 6)
+                )
+            } | ConvertTo-Json -Depth 6)
         $script:Fake[(Join-Path $abs 'extensions.json')] = (@{ addons = @(
                     (Get-TestAddon -Id 'two@example.test' -Location 'app-system-share' -SignedState 0 -Foreign $true -Active $false)
-                ) } | ConvertTo-Json -Depth 6)
+                )
+            } | ConvertTo-Json -Depth 6)
 
         $r = Get-FirefoxExtension -FirefoxRoot $script:Root
         $r.ReadState | Should -Be 'ok'

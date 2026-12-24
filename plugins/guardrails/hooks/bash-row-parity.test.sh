@@ -102,40 +102,47 @@ rows_for() {
       end' "$(native "$ROOT")/hooks/hooks.json"
 }
 
-declare -A ROWS=()
+ROW_TOOLS=() ROW_KINDS=() ROW_STARTS=() ROW_COUNTS=() ROW_WORDS=()
+add_row() {
+  local tool="$1" row_json="$2" form arg
+  local -a launch=()
+  form=$(jq -r '.form' <<<"$row_json")
+  if [[ "$form" == exec ]]; then
+    while IFS= read -r arg; do
+      launch+=("$arg")
+    done < <(jq -r '.argv[]' <<<"$row_json")
+    ((${#launch[@]} > 0)) || return 0
+  else
+    [[ "$form" == bash ]] || form="sh"
+    launch=("$form" -c "$(jq -r '.cmd' <<<"$row_json")")
+  fi
+  ROW_TOOLS+=("$tool")
+  ROW_KINDS+=("$(jq -r '.kind' <<<"$row_json")")
+  ROW_STARTS+=("${#ROW_WORDS[@]}")
+  ROW_COUNTS+=("${#launch[@]}")
+  ROW_WORDS+=("${launch[@]}")
+}
 for tool in Bash PowerShell Monitor; do
-  ROWS[$tool]="$(rows_for "$tool")"
-  [[ -n "${ROWS[$tool]}" ]] || {
+  rows="$(rows_for "$tool")"
+  [[ -n "$rows" ]] || {
     bad "hooks.json under $ROOT has no PreToolUse row for $tool"
     report
     exit 1
   }
+  while IFS= read -r row_json; do
+    add_row "$tool" "$row_json"
+  done <<<"$rows"
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass kind form cmd input twin row_json
+  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass i input
   local -a launch
-  twin=$(jq -c '.tool_name = "Bash" | .tool_input = {command: .tool_input.command}' <<<"$payload")
-  while IFS= read -r row_json; do
-    [[ -n "$row_json" ]] || continue
-    kind=$(jq -r '.kind' <<<"$row_json")
-    form=$(jq -r '.form' <<<"$row_json")
-    if [[ "$form" == exec ]]; then
-      launch=()
-      while IFS= read -r arg; do
-        launch+=("$arg")
-      done < <(jq -r '.argv[]' <<<"$row_json")
-      ((${#launch[@]} > 0)) || continue
-    else
-      cmd=$(jq -r '.cmd' <<<"$row_json")
-      if [[ "$form" == bash ]]; then
-        launch=(bash -c "$cmd")
-      else
-        launch=(sh -c "$cmd")
-      fi
-    fi
+  for i in "${!ROW_TOOLS[@]}"; do
+    [[ "${ROW_TOOLS[i]}" == "$tool" ]] || continue
+    launch=("${ROW_WORDS[@]:ROW_STARTS[i]:ROW_COUNTS[i]}")
     input=$payload
-    [[ "$kind" == twin ]] && input=$twin
+    [[ "${ROW_KINDS[i]}" != twin ]] ||
+      input=$(jq -c '.tool_name = "Bash" | .tool_input = {command: .tool_input.command}' <<<"$payload")
     rc=0
     out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR/tmp" \
       CLAUDE_PLUGIN_ROOT="$(native "$ROOT")" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data" \
@@ -162,7 +169,7 @@ judge() {
     elif ((rc != 0)) && [[ "$decision" != deny ]]; then
       decision="exit-$rc"
     fi
-  done <<<"${ROWS[$tool]}"
+  done
   JUDGED_DECISION="$decision"
   JUDGED_LINES="$(normalize "$said" | LC_ALL=C sort -u | sed '/^$/d')"
 }

@@ -29,6 +29,7 @@ from typing import Any
 from unittest import mock
 
 from support import (
+    FIXTURES,
     NO_CONNECTOR_PAGE,
     SHARE,
     WINDOWS,
@@ -60,6 +61,49 @@ ENSURE_KEYS = [
     "tunnel",
     "watch",
 ]
+
+
+def cf_runs(args: Path) -> list[str]:
+    return args.read_text(encoding="utf-8").splitlines() if args.exists() else []
+
+
+def listening(case: unittest.TestCase, port: int = 0) -> socket.socket:
+    s = socket.socket()
+    case.addCleanup(s.close)
+    s.bind(("127.0.0.1", port))
+    s.listen()
+    return s
+
+
+def new_guest_link(case: ShareCase, old: str) -> Any:
+    return wait_for(
+        lambda: (u := share(case.d, "url")[1]["guestUrl"]) != old and u,
+        seconds=30,
+        step=0.5,
+    )
+
+
+def owner_state(case: ShareCase, port: int, path: str = "/api/state?since=0") -> Any:
+    owner = {"X-Owner-Token": case.owner_token()}
+    return call(port, "GET", path, headers=owner)[2]
+
+
+def share_sh(
+    d: Path, *args: str, environ: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+        [
+            shutil.which("bash") or "bash",
+            str(SHARE.with_name("share.sh")),
+            "--dir",
+            str(d),
+            *args,
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        env=environ or env(),
+    )
 
 
 def text_q(qid):
@@ -271,30 +315,32 @@ class TestStopStatusUrl(Running):
             ' summary-batch summaries=0 dropped=1 counts={"use:vf-chat":2} data=[]', log
         )
 
-    def test_stop_server_lets_the_server_exit_before_any_force_end(self):
-        """The shutdown route, not a TERM: by the time the fallback runs, the server has exited of itself."""
-        s, real, seen = self.session_record(), detached.stop, []
+    def stop_spy(self) -> tuple[list[bool], Any]:
+        real: Any = detached.stop
+        seen: list[bool] = []
 
-        def stop(pid, marker, *args, **kwargs):
+        def stop(pid: int, marker: str, *args: Any, **kwargs: Any) -> Any:
             seen.append(detached.alive(pid, marker))
             return real(pid, marker, *args, **kwargs)
 
-        with mock.patch.object(share_cli.detached, "stop", side_effect=stop):
+        return seen, mock.patch.object(share_cli.detached, "stop", side_effect=stop)
+
+    def test_stop_server_lets_the_server_exit_before_any_force_end(self):
+        """The shutdown route, not a TERM: by the time the fallback runs, the server has exited of itself."""
+        s = self.session_record()
+        seen, spy = self.stop_spy()
+        with spy:
             self.assertTrue(share_cli.stop_server(self.d.resolve(), s))
         self.assertEqual(seen, [False])
         self.assertIsNone(share_cli.bridge.ping(s["port"]))
 
     def test_stop_server_force_ends_a_server_whose_shutdown_request_fails(self):
-        s, real, seen = self.session_record(), detached.stop, []
-
-        def stop(pid, marker, *args, **kwargs):
-            seen.append(detached.alive(pid, marker))
-            return real(pid, marker, *args, **kwargs)
-
+        s = self.session_record()
+        seen, spy = self.stop_spy()
         refused = share_cli.Refused(2, "the server did not answer")
         with (
             mock.patch.object(share_cli, "call", side_effect=refused),
-            mock.patch.object(share_cli.detached, "stop", side_effect=stop),
+            spy,
         ):
             self.assertTrue(share_cli.stop_server(self.d.resolve(), s))
         self.assertEqual(seen, [True])
@@ -644,21 +690,7 @@ class TestLogsSummary(unittest.TestCase):
         self.assertEqual(out["repeatsUnmatched"], 0)
 
     def test_text_reads_the_same_counts_and_share_sh_prints_it(self):
-        bash = shutil.which("bash")
-        p = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
-            [
-                bash,
-                str(Path(share_cli.__file__).with_name("share.sh")),
-                "--dir",
-                str(self.d),
-                "logs",
-                "--summary",
-            ],
-            capture_output=True,
-            encoding="utf-8",
-            timeout=60,
-            env=env(),
-        )
+        p = share_sh(self.d, "logs", "--summary")
         self.assertEqual(p.returncode, 0, p.stderr)
         for want in (
             "Summaries: 5 in 2 batches from 4 page views (1 of them the owner's, left out of the timings). 1 more did not fit in their batch.",
@@ -1089,9 +1121,7 @@ class TestRestartFromE27acc5(ShareCase):
     starts, survives `share.sh restart` as it was, and then takes an upload: its keys are all optional."""
 
     def test_a_state_e27acc5_wrote_survives_restart_and_takes_an_upload(self):
-        fixture = (
-            Path(__file__).resolve().parent / "fixtures" / "state-written-e27acc5.json"
-        )
+        fixture = FIXTURES / "state-written-e27acc5.json"
         detached.make_private_dir(self.d)
         detached.write_private(
             self.d / "state.json", fixture.read_text(encoding="utf-8")
@@ -1142,26 +1172,14 @@ class TestTunnelRestart(Running):
     ):
         cf = tunnel.read(self.d)
         detached.stop(cf["pid"], cf["marker"])
-        new = wait_for(
-            lambda: (
-                (u := share(self.d, "url")[1]["guestUrl"]) != self.first["guestUrl"]
-                and u
-            ),
-            seconds=30,
-            step=0.5,
-        )
+        new = new_guest_link(self, self.first["guestUrl"])
         self.assertRegex(
             new,
             r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com/#join=[A-Za-z0-9_-]{12}$",
         )
         code, out, _ = share(self.d, "ensure-running")
         self.assertEqual((code, out["guestUrl"], out["shareChanged"]), (0, new, True))
-        _, _, snap = call(
-            self.guest_port(),
-            "GET",
-            "/api/state",
-            headers={"X-Owner-Token": self.owner_token()},
-        )
+        snap = owner_state(self, self.guest_port(), "/api/state")
         self.assertIn("changedAt", snap["share"])
 
 
@@ -1242,13 +1260,6 @@ class TestAdoptTunnel(ShareCase):
         ]
         return share(self.d, *args, *extra, environ=env(FAKE_CF_ARGS=str(self.args)))
 
-    def runs(self):
-        return (
-            self.args.read_text(encoding="utf-8").splitlines()
-            if self.args.exists()
-            else []
-        )
-
     def test_adopt_keeps_the_guest_link_and_cloudflared(self):
         code, out, err = self.ensure()
         self.assertEqual(code, 0, err)
@@ -1262,13 +1273,8 @@ class TestAdoptTunnel(ShareCase):
             (rec["pid"], rec["url"], rec["port"], rec["adopted"]),
             (self.cf.pid, self.url, self.port, True),
         )
-        self.assertEqual(len(self.runs()), 1)
-        _, _, snap = call(
-            self.port,
-            "GET",
-            "/api/state?since=0",
-            headers={"X-Owner-Token": self.owner_token()},
-        )
+        self.assertEqual(len(cf_runs(self.args)), 1)
+        snap = owner_state(self, self.port)
         self.assertEqual(snap["me"]["role"], "owner")
 
     def test_restart_keeps_the_port_the_adopted_tunnel_the_link_and_the_state(self):
@@ -1283,34 +1289,18 @@ class TestAdoptTunnel(ShareCase):
         )
         self.assertEqual(tunnel.read(self.d)["pid"], self.cf.pid)
         self.assertIsNone(self.cf.poll())
-        _, _, snap = call(
-            self.port,
-            "GET",
-            "/api/state?since=0",
-            headers={"X-Owner-Token": self.owner_token()},
-        )
+        snap = owner_state(self, self.port)
         self.assertEqual(snap["me"]["role"], "owner")
-        self.assertEqual(len(self.runs()), 1)
+        self.assertEqual(len(cf_runs(self.args)), 1)
 
     def test_an_adopted_tunnel_that_exits_is_restarted_and_the_new_link_recorded(self):
         code, first, err = self.ensure()
         self.assertEqual(code, 0, err)
         self.cf.kill()
         self.cf.wait()
-        new = wait_for(
-            lambda: (
-                (u := share(self.d, "url")[1]["guestUrl"]) != first["guestUrl"] and u
-            ),
-            seconds=30,
-            step=0.5,
-        )
+        new = new_guest_link(self, first["guestUrl"])
         self.assertRegex(new, r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com/")
-        _, _, snap = call(
-            self.port,
-            "GET",
-            "/api/state?since=0",
-            headers={"X-Owner-Token": self.owner_token()},
-        )
+        snap = owner_state(self, self.port)
         self.assertIn("changedAt", snap["share"])
 
     def test_the_flags_may_come_from_defaults_json(self):
@@ -1337,10 +1327,7 @@ class TestAdoptTunnel(ShareCase):
         self.assertIsNone(self.cf.poll())
 
     def test_a_busy_port_is_refused_with_exit_2(self):
-        busy = socket.socket()
-        busy.bind(("127.0.0.1", self.port))
-        busy.listen()
-        self.addCleanup(busy.close)
+        listening(self, self.port)
         code, _, err = self.ensure()
         self.assertEqual(code, 2)
         self.assertIn("busy", err)
@@ -1659,10 +1646,7 @@ class TestNamedTunnel(ShareCase):
         code, _, err = self.ensure()
         self.assertEqual(code, 0, err)
         code, _, err = share(self.d, "stop")
-        busy = socket.socket()
-        busy.bind(("127.0.0.1", self.port))
-        busy.listen()
-        self.addCleanup(busy.close)
+        listening(self, self.port)
         code, _, err = share(
             self.d,
             "ensure-running",
@@ -1705,31 +1689,43 @@ class TestNamedTunnelLease(ShareCase):
         for f in (self.token, self.api):
             Path(f).chmod(0o600)
 
-    def ensure(self, cf, *, lease=None, api=True):
-        """ensure-running with no --guest-port, the lease probe sent to `lease` (default the fake Cloudflare edge) and
-        the API to the fake; a server tunnel check, which no test here makes, would stay on loopback too."""
-        args = [
+    def argv(
+        self,
+        *extra: str,
+        run_file: str | None = None,
+        api_file: str | None = None,
+        routed: bool = True,
+    ) -> list[str]:
+        return [
             "ensure-running",
+            *extra,
             "--tunnel-hostname",
             self.HOST,
             "--tunnel-token-file",
-            str(self.token),
-        ] + (["--tunnel-api-token-file", str(self.api)] if api else [])
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
+            str(run_file or self.token),
+            *(["--tunnel-api-token-file", str(api_file or self.api)] if routed else []),
+        ]
+
+    def cf_env(self, cf: FakeCloudflare, **extra: str) -> dict[str, str]:
+        return env(
+            **{
+                "FAKE_CF_ARGS": str(self.args),
+                "SHARED_LEASE_ORIGIN": cf.url,
+                "SHARED_CF_API": cf.url,
+                **extra,
+            }
+        )
+
+    def ensure(self, cf, *, lease=None, api=True):
+        """ensure-running with no --guest-port, the lease probe sent to `lease` (default the fake Cloudflare edge) and
+        the API to the fake; a server tunnel check, which no test here makes, would stay on loopback too."""
+        environ = self.cf_env(
+            cf,
             SHARED_LEASE_ORIGIN=lease or cf.url,
-            SHARED_CF_API=cf.url,
             SHARED_PROBE_ORIGIN=cf.url,
             SHARED_PROBE_SECONDS="3",
         )
-        return share(self.d, *args, environ=environ)
-
-    def cf_runs(self):
-        return (
-            self.args.read_text(encoding="utf-8").splitlines()
-            if self.args.exists()
-            else []
-        )
+        return share(self.d, *self.argv(routed=api), environ=environ)
 
     def test_a_free_link_starts_the_named_tunnel_routed_to_the_actual_guest_port(self):
         cf = FakeCloudflare(self)
@@ -1760,7 +1756,8 @@ class TestNamedTunnelLease(ShareCase):
             ],
         )
         self.assertEqual(
-            self.cf_runs(), [f"tunnel --no-autoupdate run --token-file {self.token}"]
+            cf_runs(self.args),
+            [f"tunnel --no-autoupdate run --token-file {self.token}"],
         )
         self.assertNotIn("must name", err)
         seen = [json.dumps(out), err] + [
@@ -1789,7 +1786,7 @@ class TestNamedTunnelLease(ShareCase):
             f"named tunnel {self.HOST}: another interview session already serves", err
         )
         self.assertEqual(cf.puts, [])
-        self.assertNotIn("run --token-file", " ".join(self.cf_runs()))
+        self.assertNotIn("run --token-file", " ".join(cf_runs(self.args)))
 
     def test_a_link_whose_answer_shows_no_free_tunnel_falls_back_to_a_quick_tunnel(
         self,
@@ -1818,7 +1815,9 @@ class TestNamedTunnelLease(ShareCase):
             err,
         )
         self.assertNotIn("tunnelFallback", out)
-        self.assertEqual((held.probes, len(cf.puts), len(self.cf_runs())), ([], 1, 1))
+        self.assertEqual(
+            (held.probes, len(cf.puts), len(cf_runs(self.args))), ([], 1, 1)
+        )
 
     def test_a_route_the_api_refuses_falls_back_to_a_quick_tunnel(self):
         cf = FakeCloudflare(self, api_status=403)
@@ -1840,27 +1839,11 @@ class TestNamedTunnelLease(ShareCase):
     def test_an_unexpanded_api_token_option_is_the_unset_default(self):
         cf = FakeCloudflare(self)
         port = free_port()
-        args = [
-            "ensure-running",
-            "--guest-port",
-            str(port),
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(self.token),
-            "--tunnel-api-token-file",
-            "${user_config.tunnel_api_token_file}",
-        ]
-        code, out, err = share(
-            self.d,
-            *args,
-            environ=env(
-                FAKE_CF_ARGS=str(self.args),
-                SHARED_LEASE_ORIGIN=cf.url,
-                SHARED_CF_API=cf.url,
-                SHARED_PROBE_ORIGIN=cf.url,
-            ),
+        args = self.argv(
+            "--guest-port", str(port), api_file="${user_config.tunnel_api_token_file}"
         )
+        environ = self.cf_env(cf, SHARED_PROBE_ORIGIN=cf.url)
+        code, out, err = share(self.d, *args, environ=environ)
         self.assertEqual((code, out["tunnel"]), (0, "named"), err)
         self.assertNotIn("tunnelFallback", out)
         self.assertIn(f"must name http://127.0.0.1:{port};", err)
@@ -1877,7 +1860,7 @@ class TestNamedTunnelLease(ShareCase):
             "another machine runs its tunnel (1 other connector connected)",
         )
         self.assertEqual(cf.puts, [])
-        self.assertNotIn("run --token-file", " ".join(self.cf_runs()))
+        self.assertNotIn("run --token-file", " ".join(cf_runs(self.args)))
 
     def test_a_connector_with_no_open_connection_is_not_counted(self):
         cf = FakeCloudflare(
@@ -1939,24 +1922,8 @@ class TestNamedTunnelLease(ShareCase):
             {"service": "http_status:404"},
         ]
         cf = FakeCloudflare(self, config={"ingress": rules})
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
-            SHARED_LEASE_ORIGIN=cf.url,
-            SHARED_CF_API=cf.url,
-        )
-        code, out, err = share(
-            self.d,
-            "ensure-running",
-            "--guest-port",
-            str(port),
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(self.token),
-            "--tunnel-api-token-file",
-            str(self.api),
-            environ=environ,
-        )
+        args = self.argv("--guest-port", str(port))
+        code, out, err = share(self.d, *args, environ=self.cf_env(cf))
         self.assertEqual((code, out["tunnel"], cf.puts), (0, "named", []), err)
 
     def test_a_connector_that_came_up_while_this_one_started_ends_it(self):
@@ -1967,29 +1934,14 @@ class TestNamedTunnelLease(ShareCase):
         cf = FakeCloudflare(
             self, connections=[[], [connector(ours), connector(theirs)]]
         )
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
-            FAKE_CF_CONNECTOR=ours,
-            SHARED_LEASE_ORIGIN=cf.url,
-            SHARED_CF_API=cf.url,
-        )
-        code, out, err = share(
-            self.d,
-            "ensure-running",
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(self.token),
-            "--tunnel-api-token-file",
-            str(self.api),
-            environ=environ,
-        )
+        environ = self.cf_env(cf, FAKE_CF_CONNECTOR=ours)
+        code, out, err = share(self.d, *self.argv(), environ=environ)
         self.assertEqual((code, out["tunnel"]), (0, "quick"), err)
         self.assertEqual(
             out["tunnelFallback"],
             "another machine runs its tunnel (1 other connector connected) as it started here",
         )
-        self.assertEqual(len(self.cf_runs()), 2)
+        self.assertEqual(len(cf_runs(self.args)), 2)
         self.assertIsNone(tunnel.retired(self.d))
 
     def test_a_route_another_machine_rewrote_while_this_one_started_ends_it(self):
@@ -2010,23 +1962,8 @@ class TestNamedTunnelLease(ShareCase):
     def test_this_sessions_own_connector_is_not_another_machine(self):
         ours = "0b0b0b0b-0000-4000-8000-00000000000b"
         cf = FakeCloudflare(self, connections=[[], [connector(ours)]])
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
-            FAKE_CF_CONNECTOR=ours,
-            SHARED_LEASE_ORIGIN=cf.url,
-            SHARED_CF_API=cf.url,
-        )
-        code, out, err = share(
-            self.d,
-            "ensure-running",
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(self.token),
-            "--tunnel-api-token-file",
-            str(self.api),
-            environ=environ,
-        )
+        environ = self.cf_env(cf, FAKE_CF_CONNECTOR=ours)
+        code, out, err = share(self.d, *self.argv(), environ=environ)
         self.assertEqual((code, out["tunnel"]), (0, "named"), err)
         self.assertEqual(tunnel.read(self.d)["connector"], ours)
 
@@ -2034,23 +1971,8 @@ class TestNamedTunnelLease(ShareCase):
         cf = FakeCloudflare(
             self, connections=[[], [connector("0a0a0a0a-0000-4000-8000-00000000000a")]]
         )
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
-            FAKE_CF_CONNECTOR="unreadable",
-            SHARED_LEASE_ORIGIN=cf.url,
-            SHARED_CF_API=cf.url,
-        )
-        code, out, err = share(
-            self.d,
-            "ensure-running",
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(self.token),
-            "--tunnel-api-token-file",
-            str(self.api),
-            environ=environ,
-        )
+        environ = self.cf_env(cf, FAKE_CF_CONNECTOR="unreadable")
+        code, out, err = share(self.d, *self.argv(), environ=environ)
         self.assertEqual((code, out["tunnel"]), (0, "quick"), err)
         self.assertIn("logged no Connector ID", out["tunnelFallback"])
 
@@ -2059,10 +1981,8 @@ class TestNamedTunnelLease(ShareCase):
         cf = FakeCloudflare(
             self, connections=[[], [connector("0a0a0a0a-0000-4000-8000-00000000000a")]]
         )
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
-            SHARED_LEASE_ORIGIN=cf.url,
-            SHARED_CF_API=cf.url,
+        environ = self.cf_env(
+            cf,
             SHARED_PROBE_ORIGIN=f"http://127.0.0.1:{port}",
             SHARED_PROBE_SECONDS="3",
         )
@@ -2070,17 +1990,7 @@ class TestNamedTunnelLease(ShareCase):
             self.d, "ensure-running", "--guest-port", str(port), environ=environ
         )
         self.assertEqual((code, first["tunnel"]), (0, "quick"), err)
-        code, out, err = share(
-            self.d,
-            "ensure-running",
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(self.token),
-            "--tunnel-api-token-file",
-            str(self.api),
-            environ=environ,
-        )
+        code, out, err = share(self.d, *self.argv(), environ=environ)
         self.assertEqual(
             (code, out["tunnel"], out["guestUrl"]), (0, "quick", first["guestUrl"]), err
         )
@@ -2093,21 +2003,8 @@ class TestNamedTunnelLease(ShareCase):
     ):
         ours = "0b0b0b0b-0000-4000-8000-00000000000b"
         cf = FakeCloudflare(self)
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
-            FAKE_CF_CONNECTOR=ours,
-            SHARED_LEASE_ORIGIN=cf.url,
-            SHARED_CF_API=cf.url,
-        )
-        args = [
-            "ensure-running",
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            str(self.token),
-            "--tunnel-api-token-file",
-            str(self.api),
-        ]
+        environ = self.cf_env(cf, FAKE_CF_CONNECTOR=ours)
+        args = self.argv()
         code, first, err = share(self.d, *args, environ=environ)
         self.assertEqual((code, first["tunnel"]), (0, "named"), err)
         cf.connections = [connector(ours)]
@@ -2137,22 +2034,14 @@ class TestNamedTunnelLease(ShareCase):
         )
         self.assertNotIn("tunnelFallback", out)
         self.assertIn("its running tunnel keeps serving this session", err)
-        self.assertEqual(len(self.cf_runs()), 1)
+        self.assertEqual(len(cf_runs(self.args)), 1)
 
     def test_a_routed_session_run_again_without_the_flags_stays_routed(self):
         cf = FakeCloudflare(self)
         code, first, err = self.ensure(cf)
         self.assertEqual(code, 0, err)
         self.assertEqual(tunnel.read(self.d)["apiTokenFile"], str(self.api))
-        code, out, err = share(
-            self.d,
-            "ensure-running",
-            environ=env(
-                FAKE_CF_ARGS=str(self.args),
-                SHARED_LEASE_ORIGIN=cf.url,
-                SHARED_CF_API=cf.url,
-            ),
-        )
+        code, out, err = share(self.d, "ensure-running", environ=self.cf_env(cf))
         self.assertEqual(
             (code, out["tunnel"], out["guestUrl"]), (0, "named", first["guestUrl"]), err
         )
@@ -2161,26 +2050,12 @@ class TestNamedTunnelLease(ShareCase):
     def test_token_files_may_start_with_a_tilde_and_resolve_under_home(self):
         cf = FakeCloudflare(self)
         home = self.root
-        args = [
-            "ensure-running",
-            "--tunnel-hostname",
-            self.HOST,
-            "--tunnel-token-file",
-            "~/tunnel.token",
-            "--tunnel-api-token-file",
-            "~/api.token",
-        ]
-        environ = env(
-            FAKE_CF_ARGS=str(self.args),
-            SHARED_LEASE_ORIGIN=cf.url,
-            SHARED_CF_API=cf.url,
-            HOME=str(home),
-            USERPROFILE=str(home),
-        )
+        args = self.argv(run_file="~/tunnel.token", api_file="~/api.token")
+        environ = self.cf_env(cf, HOME=str(home), USERPROFILE=str(home))
         code, out, err = share(self.d, *args, environ=environ)
         self.assertEqual((code, out["tunnel"]), (0, "named"), err)
         self.assertEqual(
-            self.cf_runs(),
+            cf_runs(self.args),
             [f"tunnel --no-autoupdate run --token-file {home / 'tunnel.token'}"],
         )
         self.assertEqual(tunnel.read(self.d)["apiTokenFile"], str(home / "api.token"))
@@ -2262,10 +2137,7 @@ class TestLinkHolder(unittest.TestCase):
             )
 
     def test_a_timeout_holds_it_uncertainly(self):
-        silent = socket.socket()
-        silent.bind(("127.0.0.1", 0))
-        silent.listen()
-        self.addCleanup(silent.close)
+        silent = listening(self)
         with mock.patch.object(share_cli, "LEASE_SECONDS", 0.3):
             why, sure = self.holder(
                 origin=f"http://127.0.0.1:{silent.getsockname()[1]}"
@@ -2307,19 +2179,8 @@ def socket_free(port):
     "share.sh runs under Git Bash there; the Python entry point is tested above",
 )
 class TestShareSh(ShareCase):
-    def run_sh(self, *args, environ=None):
-        sh = Path(__file__).resolve().parent.parent / "share.sh"
-        bash_exe = shutil.which("bash") or "bash"
-        return subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
-            [bash_exe, str(sh), "--dir", str(self.d), *args],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=environ or env(),
-        )
-
     def test_share_sh_runs_share_py(self):
-        p = self.run_sh("status")
+        p = share_sh(self.d, "status")
         self.assertEqual(p.returncode, 1)
         self.assertIn("no such data dir", p.stderr)
 
@@ -2330,7 +2191,7 @@ class TestShareSh(ShareCase):
         (planted / "sitecustomize.py").write_text(
             f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8"
         )
-        p = self.run_sh("status", environ=env(PYTHONPATH=str(planted)))
+        p = share_sh(self.d, "status", environ=env(PYTHONPATH=str(planted)))
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertFalse(marker.exists())
 
@@ -2454,10 +2315,7 @@ class TestLives(Running):
         )
 
     def test_stop_leaves_the_owners_server_on_a_port_running_and_says_so(self):
-        dev = socket.socket()
-        dev.bind(("127.0.0.1", 0))
-        dev.listen()
-        self.addCleanup(dev.close)
+        dev = listening(self)
         port = dev.getsockname()[1]
         _, rec = self.started(port=port)
         self.assertNotIn("server", rec)

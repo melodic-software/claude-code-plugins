@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 if ((BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 1))); then
   echo "::error::run-python-partition.sh requires Bash 5.1+ for wait -n -p (found ${BASH_VERSION:-unknown})" >&2
