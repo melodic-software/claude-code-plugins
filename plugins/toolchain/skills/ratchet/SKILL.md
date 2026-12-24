@@ -144,6 +144,8 @@ ratchet `unjustified` to stop new suppressions without a reason, or `suppression
 one. With no path it reads every file git does not ignore, so a fresh checkout counts exactly what
 was committed. The vendored scanner needs Python 3.11 or later and exits 2 with a one-line message
 below it, so the CI job must provide that version.
+The scanner imports `suppression_lex.py` from its own folder: vendor that file beside it the same way,
+or the counter stops with an import error.
 
 ## 4. Record the ceiling
 

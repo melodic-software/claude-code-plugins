@@ -265,6 +265,17 @@ printf '%s\n' '[SuppressMessage("Usage", "CA2200")]' 'class M {}' >"$S/m.cs"
 printf '%s\n' 'A long line. <!-- markdownlint-disable-line MD013 -->' >"$S/n.md"
 printf '%s\n' 'package o' 'func f() { g() //nolint' '}' >"$S/o.go"
 printf '%s\n' '/* istanbul ignore next */' >"$S/p.js"
+printf '%s\n' '// biome-ignore lint/style/noVar' >"$S/q.js"
+printf '%s\n' '-- stylua: ignore' >"$S/r.lua"
+printf '%s\n' 'x = 1  # spellchecker:disable-line' >"$S/s.py"
+printf '%s\n' 'a: b # yamllint disable-line' >"$S/t.yml"
+printf '%s\n' 'x := y // #nosec G204' >"$S/u.go"
+printf '%s\n' '# mypy: ignore-errors' '# The stubs are not published.' '# mypy: ignore-errors' >"$S/v.py"
+printf '%s\n' '# shellcheck disable=all # split on purpose' >"$S/w.sh"
+printf '%s\n' '# shellcheck disable=SC2086,all' >"$S/x.sh"
+printf '%s\n' '# shellcheck disable=SC2086,SC1090-SC1099 # split on purpose' >"$S/y.sh"
+printf '%s\n' '<!-- markdownlint-configure-file { "MD013": false } -->' >"$S/z.md"
+printf '%s\n' 'cat <<EOF' 'token=x # gitleaks:''allow' 'EOF' >"$S/za.sh"
 gs add -A
 gs commit -q -m slots
 out="$(cd "$S" && bash "$SCRIPT" --findings --all </dev/null)"
@@ -288,6 +299,56 @@ assert_not_contains "nolint: no Justification argument offered" "$act" 'Justific
 act="$(field "$SFILE" p.js:1 7)"
 assert_contains "coverage exclusion: the reason is text after the directive" "$act" 'write the reason as text after the directive on the same line'
 assert_not_contains "coverage exclusion: no rule id asked for" "$act" 'rule id'
+
+above='in a comment on the line directly above, because the tool reads the whole comment as the directive'
+act="$(field "$SFILE" q.js:1 7)"
+assert_contains "biome: the reason goes after a colon" "$act" 'write the reason after `: ` at the end of the directive'
+assert_not_contains "biome: no -- slot offered" "$act" ' -- '
+assert_not_contains "biome: no line above offered" "$act" 'directly above'
+act="$(field "$SFILE" u.go:1 7)"
+assert_contains "gosec: the reason goes after --" "$act" 'write the reason after ` -- ` at the end of the directive'
+assert_not_contains "gosec: no colon slot offered" "$act" '`: `'
+assert_not_contains "gosec: no line above offered" "$act" 'directly above'
+for loc in r.lua:1 s.py:1 t.yml:1 v.py:1; do
+  act="$(field "$SFILE" "$loc" 7)"
+  assert_contains "$loc: the tool reads the whole comment, so the reason goes above it" "$act" "write the reason $above"
+  assert_not_contains "$loc: no place on the same line offered" "$act" 'same line'
+  assert_not_contains "$loc: no place in the directive offered" "$act" 'end of the directive'
+done
+act="$(field "$SFILE" z.md:1 7)"
+assert_contains "markdownlint-configure-file: the reason goes above it" "$act" 'write the reason in a comment on the line directly above;'
+assert_not_contains "markdownlint-configure-file: no second comment offered" "$act" 'same line'
+assert_not_contains "typos: no rule id asked for" "$(field "$SFILE" s.py:1 7)" 'rule id'
+for loc in v.py:1 v.py:3; do
+  assert_contains "$loc: mypy's form that names a code is offered" "$(field "$SFILE" "$loc" 7)" 'use `# mypy: disable-error-code="<code>"`'
+done
+assert_contains "a wildcard with a reason is reported by name" "$(field "$SFILE" w.sh:1 6)" \
+  'rule-no-rule-id: shellcheck suppression of the wildcard `all`, reason "split on purpose"'
+assert_contains "a wildcard beside a rule id is named with it" "$(field "$SFILE" x.sh:1 6)" \
+  'rule-no-reason: shellcheck suppression of SC2086, the wildcard `all`, no reason on the line'
+assert_contains "a wildcard with no reason: its replacement and the reason are asked for" "$(field "$SFILE" x.sh:1 7)" \
+  'replace the wildcard `all` with the rule ids you mean to silence and write the reason in a comment after the directive on the same line'
+assert_contains "a code range with a reason: its replacement is asked for" "$(field "$SFILE" y.sh:1 7)" \
+  'Replace the wildcard `SC1090-SC1099` with the rule ids the stated reason is about'
+assert_contains "the report table shows the wildcard" "$out" '| y.sh | 1 | shellcheck | SC2086, SC1090-SC1099 | no |'
+assert_eq "a candidate carries the wildcard beside the rule ids" "['SC2086'] ['all'] False" \
+  "$(cd "$S" && bash "$SCRIPT" --unattended --json --all | doc_field '" ".join("%s %s %s" % (c["metrics"]["rules"], c["metrics"]["wildcards"], c["metrics"]["justified"]) for c in d["candidates"] if c["locations"][0]["path"] == "x.sh")')"
+
+printf '%s\n' '// biome-ignore lint/style/noVar: generated' >"$S/q.js"
+printf '%s\n' '-- Generated.' '-- stylua: ignore' >"$S/r.lua"
+printf '%s\n' '# A name.' 'x = 1  # spellchecker:disable-line' >"$S/s.py"
+printf '%s\n' '# A long URL.' 'a: b # yamllint disable-line rule:line-length' >"$S/t.yml"
+printf '%s\n' 'x := y // #nosec G204 -- constant' >"$S/u.go"
+printf '%s\n' '# The stubs are not published.' '# mypy: disable-error-code="import"' >"$S/v.py"
+printf '%s\n' '# shellcheck disable=SC2086 # split on purpose' >"$S/w.sh"
+printf '%s\n' '# shellcheck disable=SC2086,SC2046 # split on purpose' >"$S/x.sh"
+printf '%s\n' '# shellcheck disable=SC2086 # split on purpose' >"$S/y.sh"
+printf '%s\n' '<!-- The tables are generated. -->' '<!-- markdownlint-configure-file { "MD013": false } -->' >"$S/z.md"
+printf '%s\n' 'cat <<EOF' "token=x # gitleaks:""allow the fixture's key is fake" 'EOF' >"$S/za.sh"
+fixed="$(cd "$S" && bash "$SCRIPT" --json --all)"
+assert_eq "following each Action clears its row" \
+  "q.js:True r.lua:True s.py:True t.yml:True u.go:True v.py:True w.sh:True x.sh:True y.sh:True z.md:True za.sh:True" \
+  "$(printf '%s' "$fixed" | doc_field '" ".join("%s:%s" % (r["file"], r["justified"]) for r in d["suppressions"] if r["file"][0] >= "q")')"
 
 gf checkout -q --detach
 err="$(cd "$F" && bash "$SCRIPT" --findings 2>&1 >/dev/null)"
