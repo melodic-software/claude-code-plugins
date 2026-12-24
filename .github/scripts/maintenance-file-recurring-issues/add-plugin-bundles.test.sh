@@ -29,7 +29,7 @@ out="$(bash "$REPO/$SCRIPT" "$TREE" 2>&1)"
 rc=$?
 added="$(diff -rq "$REPO" "$TREE" | grep -v ': \.git$\|: \.dist$')"
 if [[ $rc -eq 0 && "$added" == "Only in $TREE/plugins/demo: lib" && "$(cat "$TREE/plugins/demo/lib/helper.sh")" == helper ]]; then
-  ok "adds the bundled files to the copy and changes nothing else"
+  ok "adds the bundled files to the copy"
 else
   fail "bundled files: rc=$rc out='$out' added='$added'"
 fi
