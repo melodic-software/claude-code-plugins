@@ -1,27 +1,9 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
-  const errors = [];
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("pageerror", e => errors.push(String(e)));
-  const base = "http://127.0.0.1:__PORT__/";
+  const {R, ok, errors, base, until, untilPicked, pickWith} = prelude(page);
   const text = async s => (await page.textContent(s).catch(() => "")) || "";
-  const until = (fn, timeout, arg = null) => page.waitForFunction(fn, arg, {timeout}).then(() => true, () => false);
   const focused = () => page.evaluate(() => { const a = document.activeElement; return a.name === "choice" ? "radio " + a.value : a.id || a.tagName; });
   const labels = () => page.$$eval("#choices .choice b", els => els.map(e => e.textContent));
-  const pick = async id => {
-    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
-    const selected = () => until(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, 4000, id);
-    await until(s => !!document.querySelector(s), 8000, b);
-    for (let i = 0; i < 4; i++) {
-      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
-      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
-        await selected();
-        return;
-      }
-    }
-    await page.click(b);
-    await selected();
-  };
+  const pick = pickWith(untilPicked);
   const nudgeVisible = () => page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
   const patched = change => async route => { const res = await route.fetch(), body = await res.json(); change(body); await route.fulfill({response: res, json: body}); };
   const setMeta = (body, fields) => { body.questions.meta = {...body.questions.meta, ...fields}; };
@@ -48,7 +30,7 @@ async page => {
   });
   await page.route("**/api/state", withLedger({rev: 7, rows: ["Q2"]}));
   await nudgeVisible();
-  const drifted = await until(() => /^Ledger: 1 row out of sync$/.test(document.getElementById("ledgerLine").textContent), 8000);
+  const drifted = await until(() => /^Ledger: 1 row out of sync$/.test(document.getElementById("ledgerLine").textContent), null, 8000);
   ok("a ledger that disagrees on one row reads Ledger: 1 row out of sync in the header", drifted && !(await page.evaluate(() => document.getElementById("ledgerLine").hidden)), await text("#ledgerLine"));
   const chip = await text('.rail-list .qbtn[data-q="E1"] .chip.s-accept');
   ok("an accepted row with two unticked commitments reads Accepted, 2 to confirm on the rail", chip === "Accepted, 2 to confirm", chip);
@@ -57,7 +39,7 @@ async page => {
   await page.unroute("**/api/state");
   await page.route("**/api/state", withLedger({rev: 8, rows: []}));
   await nudgeVisible();
-  const matched = await until(() => /^Ledger in sync, rev 8$/.test(document.getElementById("ledgerLine").textContent), 8000);
+  const matched = await until(() => /^Ledger in sync, rev 8$/.test(document.getElementById("ledgerLine").textContent), null, 8000);
   ok("a ledger that matches reads Ledger in sync, rev 8", matched, await text("#ledgerLine"));
   await page.unroute("**/api/state");
   await nudgeVisible(); await page.waitForTimeout(400);
@@ -73,13 +55,13 @@ async page => {
   });
   await page.route("**/api/state", withPaths(SHA));
   await nudgeVisible(); await pick("E1");
-  await until(() => !!document.querySelector('.alts .alt a[href*="/blob/"]'), 8000);
+  await until(() => !!document.querySelector('.alts .alt a[href*="/blob/"]'), null, 8000);
   const pinned = await pathLinks();
   ok("with meta.commit, a path in the recommendation, a commitment and an alternative links to the file at that commit", JSON.stringify(pinned) === JSON.stringify({rec: [BLOB("plugins/rec.py") + "#L12"], commit: [BLOB("docs/commit.md")], alt: [BLOB("lib/alt.js")]}), JSON.stringify(pinned));
   await page.unroute("**/api/state");
   await page.route("**/api/state", withPaths(""));
   await nudgeVisible();
-  await until(() => !document.querySelector('a[href*="/blob/"]') && /docs\/commit\.md/.test(document.body.textContent), 8000);
+  await until(() => !document.querySelector('a[href*="/blob/"]') && /docs\/commit\.md/.test(document.body.textContent), null, 8000);
   const unpinned = await pathLinks();
   ok("  with no meta.commit, the same paths stay plain text", JSON.stringify(unpinned) === JSON.stringify({rec: [], commit: [], alt: []}), JSON.stringify(unpinned));
   await page.unroute("**/api/state");
@@ -93,7 +75,7 @@ async page => {
     toggle: document.getElementById("liteToggle")?.textContent ?? null, rec: !!document.querySelector(".recbox"), discl: !!document.getElementById("discl"), commits: document.querySelectorAll(".crow").length, choices: document.querySelectorAll("#choices .choice").length}));
   await page.route("**/api/state", lightning);
   await nudgeVisible(); await pick("E1");
-  await until(() => !!document.querySelector("#lite"), 8000);
+  await until(() => !!document.querySelector("#lite"), null, 8000);
   let lc = await liteCard();
   ok("lightning: a major question's short card reads (major), the bold answer, its basis after a dash and the other options' letters", lc.lite === "(major) Yes - Every run downloads the same 2 GB today (or: a No, b Only on main)", JSON.stringify(lc));
   ok("  its Flips if line stands on its own and each commitment keeps its own row", JSON.stringify(lc.lines) === JSON.stringify(["Flips if: the cache misses more than half the time."]) && lc.commits === 2, JSON.stringify(lc));
@@ -108,7 +90,7 @@ async page => {
   ok("a withheld question's short card says Withheld and why, with no options", lc.lite === "Withheld - a load test on the shared build pool would settle it.", JSON.stringify(lc));
   await page.unroute("**/api/state");
   await nudgeVisible(); await page.waitForTimeout(400);
-  ok("without meta.style the page shows the full card and no short-card control", await until(() => !document.getElementById("liteToggle") && !!document.querySelector(".recbox, .blk h4"), 8000));
+  ok("without meta.style the page shows the full card and no short-card control", await until(() => !document.getElementById("liteToggle") && !!document.querySelector(".recbox, .blk h4"), null, 8000));
 
   await pick("E1");
   await page.focus('#choices input[value="1"]');
@@ -144,21 +126,21 @@ async page => {
 
   await page.context().setOffline(true);
   await nudgeVisible();
-  const off = await until(() => /^Connection lost/.test(document.getElementById("pill").textContent), 8000);
+  const off = await until(() => /^Connection lost/.test(document.getElementById("pill").textContent), null, 8000);
   await page.waitForTimeout(200);
   const shut = await page.evaluate(() => ({radios: [...document.querySelectorAll("#choices input")].every(r => r.disabled), save: document.querySelector("[data-save]").disabled, talk: [...document.querySelectorAll('#talkRow [data-act="rephrase"], #talkRow [data-research]')].every(b => b.disabled), hint: document.getElementById("saveHint").textContent}));
   ok("offline, the radios, Save, Rephrase and Research are disabled and the dock says why", off && shut.radios && shut.save && shut.talk && /^Not connected\. Your draft is kept/.test(shut.hint), JSON.stringify(shut));
   ok("offline, the pasted draft stays in the note box", (await page.inputValue("#note")) === "dictated words");
   await page.context().setOffline(false);
   await nudgeVisible();
-  const back = await until(() => !/^Connection lost/.test(document.getElementById("pill").textContent), 10000);
+  const back = await until(() => !/^Connection lost/.test(document.getElementById("pill").textContent), null, 10000);
   await page.waitForTimeout(200);
   const open = await page.evaluate(() => ({radios: [...document.querySelectorAll("#choices input")].every(r => !r.disabled), hint: document.getElementById("saveHint").textContent}));
   ok("back online, the radios are enabled again", back && open.radios && !/Not connected/.test(open.hint), JSON.stringify(open));
 
   await page.route("**/api/state", patched(body => { body.instance = "restarted-" + body.instance; }));
   await nudgeVisible();
-  const restarted = await until(() => /^Server restarted/.test(document.getElementById("pill").textContent), 8000);
+  const restarted = await until(() => /^Server restarted/.test(document.getElementById("pill").textContent), null, 8000);
   await page.waitForTimeout(200);
   const gone = await page.evaluate(() => ({radios: [...document.querySelectorAll("#choices input")].every(r => r.disabled), save: document.querySelector("[data-save]").disabled, hint: document.getElementById("saveHint").textContent}));
   ok("after a server restart, the radios and Save are disabled and the dock says to reload", restarted && gone.radios && gone.save && /^The server restarted\. Reload/.test(gone.hint), JSON.stringify(gone));

@@ -1,12 +1,5 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
-  const errors = [];
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("pageerror", e => errors.push(String(e)));
-  const base = "http://127.0.0.1:__PORT__/";
-  const events = async () => (await (await page.request.get(base + "api/state")).json()).responses.events;
-  const sel = async () => page.evaluate(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q || (document.querySelector('.sumbtn[aria-current="true"]') ? "summary" : null));
-  const until = (fn, arg, timeout = 8000) => page.waitForFunction(fn, arg, {timeout, polling: 50}).then(() => true).catch(() => false);
+  const {R, ok, errors, base, events, sel, until, waitSaved, untilPicked, pickWith} = prelude(page);
   const waitEvents = async (minLen, ms = 10000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
@@ -16,20 +9,7 @@ async page => {
     }
     return events();
   };
-  const waitSaved = () => until(() => { const t = document.getElementById("toast")?.textContent || ""; return !!t && t !== "Saving." && (!window.__io || window.__io.pending === 0); }, null, 10000);
-  const pick = async id => {
-    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
-    await until(s => !!document.querySelector(s), b, 8000);
-    for (let i = 0; i < 4; i++) {
-      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
-      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
-        await until(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, 4000);
-        return;
-      }
-    }
-    await page.click(b);
-    await until(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, 4000);
-  };
+  const pick = pickWith(untilPicked);
   try {
   await until(() => /Changed by Claude/.test(document.querySelector("#choices .choice.rec")?.textContent || ""), null, 8000);
   ok("revised text is on screen", /Changed by Claude/.test(await page.textContent("#choices .choice.rec")));
