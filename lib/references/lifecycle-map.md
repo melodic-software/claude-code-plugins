@@ -5,7 +5,7 @@ a merged pull request and on into post-merge, release and maintenance work. An a
 one workflow in `.github/workflows/`, or one distinct job or activity inside one. An attended task
 is a step a person runs in their own Claude Code session. Post-deployment tasks stay off the map
 until a production repository exists. The rules each lane follows live
-in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
+in [the PR pipeline contract](pr-pipeline.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
 This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-24, every
@@ -52,9 +52,9 @@ So the table has only the step and what it produces.
 
 | Step | What it produces |
 |---|---|
-| [`/planning:wayfind`](../../../plugins/planning/skills/wayfind/SKILL.md) | a map of decision items on the tracker for an effort too large for one session |
-| [`/planning:interview`](../../../plugins/planning/skills/interview/SKILL.md) | a locked brief: goal, constraints, criteria and done |
-| [`/planning:plan`](../../../plugins/planning/skills/plan/SKILL.md) | an implementation plan in `PLAN.md` |
+| [`/planning:wayfind`](../../plugins/planning/skills/wayfind/SKILL.md) | a map of decision items on the tracker for an effort too large for one session |
+| [`/planning:interview`](../../plugins/planning/skills/interview/SKILL.md) | a locked brief: goal, constraints, criteria and done |
+| [`/planning:plan`](../../plugins/planning/skills/plan/SKILL.md) | an implementation plan in `PLAN.md` |
 | File the issue | a new issue, which is where [Intake](#intake) starts |
 
 ## Intake
@@ -240,10 +240,10 @@ keeps a lane transcript artifact.
 - **The structure fits one page.** The tables above hold every automated task in six stages,
   one row each, plus four attended steps.
 - **Live state already has read-only views**:
-  - [`/work-items:morning-brief`](../../../plugins/work-items/skills/morning-brief/SKILL.md) shows
+  - [`/work-items:morning-brief`](../../plugins/work-items/skills/morning-brief/SKILL.md) shows
     queue counts, merge-ready pull requests, parked decisions, each lane's failures, turn headroom
     and model use.
-  - [`/work-items:measure-delivery`](../../../plugins/work-items/skills/measure-delivery/SKILL.md)
+  - [`/work-items:measure-delivery`](../../plugins/work-items/skills/measure-delivery/SKILL.md)
     reports the delivery trend.
 - **Most per-run facts are already recorded.** Most model tasks write a lane-outcome record for
   each run (see [Filling the columns](#filling-the-columns)).
@@ -254,7 +254,7 @@ keeps a lane transcript artifact.
 
 `scripts/lane-transcripts/lifecycle-columns.mjs` produces both columns over a stated window and
 prints one cell per task; a person pastes the cells into the rows above
-([how it reads them](../../../scripts/lane-transcripts/README.md#lifecycle-map-columns)).
+([how it reads them](../../scripts/lane-transcripts/README.md#lifecycle-map-columns)).
 
 - **Work per run**: from the lane-outcome records in each run's check-run annotations, read
   through `.github/scripts/lib/lane-outcome.mjs` and summed per run, and from the GitHub Actions
@@ -275,7 +275,7 @@ prints one cell per task; a person pastes the cells into the rows above
   transcripts. CI seals each transcript to the `LANE_TRANSCRIPT_PUBLIC_KEY` variable's key, and
   only the owner's machine holds the matching private key, so this column is filled by an
   attended local run on that machine, never in CI. The scheduled
-  [transcript pull](../../../scripts/lane-transcripts/README.md) opens the transcripts into the
+  [transcript pull](../../scripts/lane-transcripts/README.md) opens the transcripts into the
   local sink; the count reads the sink, prints only skill and subagent names with counts, and
   refuses to run when `CI` or `GITHUB_ACTIONS` is set:
 
@@ -288,3 +288,10 @@ prints one cell per task; a person pastes the cells into the rows above
   runs in a `ci-workflows` reusable names that reusable. Only the counted cells are committed; no
   transcript, key or transcript text enters the repository. A task with no model reads "none: no model". A model task whose workflow uploads no transcript
   names that.
+
+## Named readers
+
+- `scripts/check-lifecycle-map.sh` (CI parity gate for workflows and marketplace plugins)
+- `scripts/sync-hold-floor.py` and `scripts/run-lint-repo-hygiene.sh`
+- `scripts/lane-transcripts/README.md`
+- `plugins/source-control/skills/babysit-prs/scripts/engine.test.sh` and `tests/test_{floor_paths,merge_holds_sync}.py`

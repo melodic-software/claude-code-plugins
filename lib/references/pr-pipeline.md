@@ -5,10 +5,10 @@ Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`, `con
 ## Canonical sources
 
 - **ADR:** [ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)
-- **Config:** [`automation.json`](../../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
+- **Config:** [`automation.json`](../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
 - **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability map](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-capability-map.md))
-- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json)
+- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml), [`pr-pipeline.schema.json`](../../docs/conventions/pr-pipeline/pr-pipeline.schema.json)
 
 ## Lanes
 
@@ -27,7 +27,7 @@ Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/c
 
 ## zizmor self-repository ignores
 
-`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths where `$/` (the running commit `github.sha`) cannot provably load the same commit under every trigger, plus local reusable calls. Every inline ignore points here with `see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores`.
+`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths where `$/` (the running commit `github.sha`) cannot provably load the same commit under every trigger, plus local reusable calls. Every inline ignore points here with `see lib/references/pr-pipeline.md#zizmor-self-repository-ignores`.
 
 A `./.base/` call moves to `$/` (dropping the inline ignore) only when every trigger that can run its job provably checks out `github.sha` into `.base`. Where `.base` holds the live `main` tip resolved at runtime (`resolve-branch-tip`), `./.base/` stays kept because `main` can advance or a dispatch can run off a different ref.
 
@@ -53,7 +53,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Stages
 
-[`automation.json`](../../../automation.json) (`stages`); [`pr-pipeline.schema.json`](pr-pipeline.schema.json).
+[`automation.json`](../../automation.json) (`stages`); [`pr-pipeline.schema.json`](../../docs/conventions/pr-pipeline/pr-pipeline.schema.json).
 
 ### Activities
 
@@ -61,11 +61,11 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Limits
 
-[`automation.json`](../../../automation.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml).
+[`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml).
 
 ### Models
 
-`ci-workflows` `shared/configuration` (stage defaults), [`automation.json`](../../../automation.json) (`execution.stages`, exceptions) and `standards/components/model-routing/` for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
+`ci-workflows` `shared/configuration` (stage defaults), [`automation.json`](../../automation.json) (`execution.stages`, exceptions) and `standards/components/model-routing/` for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
 
 ### Funding
 
@@ -110,15 +110,15 @@ OIDC broker (`azure-iac`; `.github/actions/request-lane-token`).
 
 ### Loop caps
 
-[`automation.json`](../../../automation.json) (`workAdmission`); `ci-workflows` `admit-work-items.yml`.
+[`automation.json`](../../automation.json) (`workAdmission`); `ci-workflows` `admit-work-items.yml`.
 
 ### Attended work
 
-[loop-lane](../../contracts/loop-lane/README.md).
+[loop-lane](../../docs/contracts/loop-lane/README.md).
 
 ### Patch rules
 
-Retired with `resolve-config`; active grant checks live in [`automation.json`](../../../automation.json).
+Retired with `resolve-config`; active grant checks live in [`automation.json`](../../automation.json).
 
 ### Native auto-merge
 
@@ -139,7 +139,7 @@ GitHub merge queue; `.github/workflows/on-pull-request-merge.yml` (`stages.merge
 
 ### The Merge-Risk line
 
-[`automation.json`](../../../automation.json) (`stages.merge-risk`).
+[`automation.json`](../../automation.json) (`stages.merge-risk`).
 
 ### The pr-merge lane
 
@@ -151,7 +151,7 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 
 ### The local babysit lane
 
-[`plugins/source-control/skills/babysit-prs`](../../../plugins/source-control/skills/babysit-prs/SKILL.md).
+[`plugins/source-control/skills/babysit-prs`](../../plugins/source-control/skills/babysit-prs/SKILL.md).
 
 ### The monitoring lane
 
@@ -159,7 +159,7 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 
 ### Changing this config
 
-Edit [`automation.json`](../../../automation.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml) retires in Slice 4i.
+Edit [`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml) retires in Slice 4i.
 
 ### Concurrency
 
@@ -172,6 +172,13 @@ Replaced by `.github/workflows/on-work-admission.yml`, `.github/workflows/on-tel
 ### Adoption
 
 Tracked in `control-hub#39`.
+
+## Named readers
+
+- `docs/plugin-philosophy.md`, `docs/conventions/source-control.md`, `lib/references/lifecycle-map.md`
+- `docs/contracts/{config-cascade,enforcement-ladder,execution-target}/README.md` and `docs/contracts/loop-lane/*`
+- `.github/lane-funding.schema.json`, `.github/scripts/post-merge-demotion-alert/report.mjs`, `.github/scripts/pr-merge/merge-holds.test.mjs`
+- `plugins/autonomy/reference/guardrails/work-classes.md`, `plugins/source-control/skills/pull-request/reference/{create,create-body-and-gate,merge}.md`, `plugins/work-items/skills/triage/context/sweep.md`
 
 ### Classifier gaps
 

@@ -3,7 +3,7 @@
 When `/review:reviewer-media` builds a narrated walkthrough for a pull request, and the values it
 hands the voice, the renderer and the pull-request `media` action. This file is the owner doc for
 the `reviewer-media` cascade concern. The team layer is
-[`reviewer-media.yaml`](reviewer-media.yaml), validated by
+[`docs/conventions/reviewer-media.yaml`](../../docs/conventions/reviewer-media.yaml), validated by
 `plugins/review/schemas/reviewer-media.schema.json`.
 
 ## The policy
@@ -55,7 +55,7 @@ run builds on it again.
 
 The stitcher and the frame stylesheet are `/explainer-video:produce` settings in its own team file.
 
-Layers resolve per the [config-cascade convention](../contracts/config-cascade/README.md), a later
+Layers resolve per the [config-cascade convention](../../docs/contracts/config-cascade/README.md), a later
 layer replacing an earlier one key by key:
 
 1. defaults, above;
@@ -93,3 +93,8 @@ The job needs `pull-requests: write` and `issues: write` (labels and the failure
 `contents: read`. Inputs: the action's
 [README](https://github.com/actions/upload-artifact#outputs) for its outputs, and
 [the retention limits](https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/storing-and-sharing-data-from-a-workflow#configuring-a-custom-artifact-retention-period).
+
+## Named readers
+
+- `plugins/review/README.md`, `plugins/review/skills/reviewer-media/SKILL.md`, and `plugins/review/schemas/reviewer-media.schema.json`
+- `plugins/source-control/skills/pull-request/reference/{monitor-loop-and-fixes,ready-for-review-publish}.md`

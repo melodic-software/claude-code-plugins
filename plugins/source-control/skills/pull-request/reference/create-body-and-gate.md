@@ -206,7 +206,7 @@ number (`#N closes when the export ships`, never `Closes #N when`). Read the iss
 that one-line form. The `Summary` (or the first scaffold section)
 names the part this PR delivers, which is what the review/spec-verify lane judges a `Refs:` pull
 request by; the section is for reviewers
-([`docs/conventions/pr-pipeline/README.md` § Verifier verdict](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/README.md#verifier-verdict)).
+([`lib/references/pr-pipeline.md` § Verifier verdict](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/pr-pipeline.md#verifier-verdict)).
 
 **Glossary on an unattended run.** An unattended change (the runs §2.4.3's "An
 unattended run follows the resolved state" lists) names new code from the project's glossary, read

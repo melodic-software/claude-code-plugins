@@ -972,7 +972,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Seam phrasing (presence-gated fallbacks), and references to Claude Code's own surfaces | [`docs/contracts/seam-phrasing/`](contracts/seam-phrasing/README.md) |
 | Routing as data: route rows, detection by name, team routing layer, degradation | [`docs/contracts/routing-as-data/`](contracts/routing-as-data/README.md) |
 | Loop-lane topology, escalation, capability tiers, loop invariants | [`docs/contracts/loop-lane/`](contracts/loop-lane/README.md) |
-| PR pipeline: stages, CI lane boundaries, activity contract, merge rungs, config schema | [`docs/conventions/pr-pipeline/`](conventions/pr-pipeline/README.md) |
+| PR pipeline: stages, CI lane boundaries, activity contract, merge rungs, config schema | [`lib/references/pr-pipeline.md`](../lib/references/pr-pipeline.md) |
 | Execution target: which host runs each local-lane stage, the cloud launch rule, the stage-start probe and fallback | [`docs/contracts/execution-target/`](contracts/execution-target/README.md) |
 | Workspace environment: the `setup`, `up`, `info` and `down` commands a consumer declares per worktree, read from the default branch | [`docs/contracts/workspace-environment/`](contracts/workspace-environment/README.md) |
 | Shell test-helper duplication and exit-code divergence | [`docs/contracts/shell-test-helpers/`](contracts/shell-test-helpers/README.md) |
@@ -1591,7 +1591,7 @@ dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leave
 dispatch or the session. Every other agent pins the level its lane rule above gives it. In
 `plugins/implementation`, `phase-verifier` pins `medium` (measured exception to the `high` review
 rule, holding the `>= medium` verifier floor; see
-[effort-calibration.md](conventions/effort-calibration.md));
+[effort-calibration.md](../lib/references/effort-calibration.md));
 `implementer` pins `medium`, because a phase brief is scoped feature work; and `scoped-implementer`
 pins `medium`, because a plan routes only well-scoped work to it. The per-pin rows below give every
 other
@@ -1620,7 +1620,7 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
   level, which the [effort floor](#effort-floor) rules out for a code-changing lane. We pin both
   `implementer` and `phase-verifier` at `medium`: `implementer` follows model config's `medium`
   row, and `phase-verifier` holds the `>= medium` floor based on the paired verification sweep in
-  [effort-calibration.md](conventions/effort-calibration.md). Model
+  [effort-calibration.md](../lib/references/effort-calibration.md). Model
   config is the source we follow, because a docs section outranks a blog post under the
   [skill review rules](review/skills-and-agents.md).
 
@@ -1638,7 +1638,7 @@ mechanical work follows the `medium` row.
 | `discovery` `intent-tracer` | `opus` | `high` | `high` | Reconstructed rationale feeds decisions |
 | `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
 | `discovery` `researcher` | `opus` | `high` | `high` | Research that feeds decisions |
-| `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured exception in [effort-calibration.md](conventions/effort-calibration.md) (holds the `>= medium` verifier floor; see `/instruction-placement:realign` for per-call overrides on older Opus models) |
+| `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured exception in [effort-calibration.md](../lib/references/effort-calibration.md) (holds the `>= medium` verifier floor; see `/instruction-placement:realign` for per-call overrides on older Opus models) |
 | `performance` `go-faster-sweeper` | `opus` | `medium` | `medium` | Checks each named area of the development process and records findings |
 | `planning` `plan-reviewer` | `opus` | `medium` | `medium` | A review lane held to `medium` by its [recorded exception](#named-agent-bar), not by the review rule |
 | `planning` `upload-reader` | `opus` | `medium` | `medium` | Reads and summarizes one uploaded file it is handed |

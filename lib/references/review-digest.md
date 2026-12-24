@@ -2,7 +2,7 @@
 
 When `/review:explain-change` builds or offers a change digest for a pull request. This file is
 the owner doc for the `review-digest` cascade concern. The team layer is
-[`review-digest.yaml`](review-digest.yaml), validated by
+[`docs/conventions/review-digest.yaml`](../../docs/conventions/review-digest.yaml), validated by
 `plugins/review/schemas/review-digest.schema.json`; this file holds the policy prose.
 
 ## The policy
@@ -47,7 +47,7 @@ plan or a `/review:quality-gate downstream` pass, as LOW, MEDIUM, HIGH, or CRITI
 ## The keys and their layers
 
 Layers resolve per the
-[config-cascade convention](../contracts/config-cascade/README.md), per-key override, a later layer replacing
+[config-cascade convention](../../docs/contracts/config-cascade/README.md), per-key override, a later layer replacing
 an earlier one key by key:
 
 1. `userConfig`: the review plugin's options `digest_policy`, `digest_max_files`,
@@ -76,7 +76,7 @@ is reported and ignored. Lists replace whole. No key is policy-floor: each one o
 reader is offered a view.
 
 Where a built page goes is the `medium` key of the
-[rendered-views concern](../contracts/rendered-views/README.md#the-rendered-views-settings), not a key
+[rendered-views concern](../../docs/contracts/rendered-views/README.md#the-rendered-views-settings), not a key
 here. The skill's shipped default is `artifact`, so with no setting deciding `medium` the page is
 published as a private Artifact on claude.ai, but only when the repository's visibility is
 `PUBLIC` and no hunk looks like a credential. Otherwise the page stays a local file and the reader
@@ -84,3 +84,9 @@ is told the opt-in: the review plugin's `medium` option set to `artifact`, which
 the visibility. A team `artifact` or `hosted` value is ignored with a notice: a team file never
 publishes. The session names claude.ai as the destination before it publishes. A reader who keeps
 digests on their machine sets the review plugin's `medium` option to `file`.
+
+## Named readers
+
+- `plugins/review/skills/explain-change/SKILL.md` and `plugins/review/schemas/review-digest.schema.json`
+- `plugins/source-control/skills/pull-request/reference/ready-for-review-publish.md`
+- `lib/references/reviewer-media.md`

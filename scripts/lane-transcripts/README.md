@@ -221,7 +221,7 @@ change adds the setting or enforces it.
 ## Lifecycle map columns
 
 `lifecycle-columns.mjs` produces the Work per run and Skill use columns of the
-[lifecycle map](../../docs/conventions/lifecycle-map/README.md). It prints one JSON object with a
+[lifecycle map](../../lib/references/lifecycle-map.md). It prints one JSON object with a
 `cell` per task, keyed `<workflow file>` or `<workflow file> <activity>`; a person pastes the
 cells into the map's rows, so a rerun never edits the map.
 

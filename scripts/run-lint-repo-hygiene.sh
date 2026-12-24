@@ -147,7 +147,7 @@ gate_lifecycle_map() {
   # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   if mg_diff::unchanged_since_base \
     .claude-plugin/marketplace.json '.github/workflows' \
-    docs/conventions/lifecycle-map/README.md scripts/check-lifecycle-map.sh \
+    lib/references/lifecycle-map.md scripts/check-lifecycle-map.sh \
     scripts/list-standards-synced-paths.sh \
     .github/workflows/pr-require-checks.yml; then
     echo "::notice::No lifecycle-map input changed since $DIFF_BASE; the scheduled run scans the whole tree."
@@ -277,7 +277,7 @@ run_one_gate() {
         python3 scripts/sync-config-cascade-semantics.py --check
       ;;
     gather-block)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-gather-block)|^docs/conventions/gather-block/|^plugins/.*/skills/.*/SKILL\.md$' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-gather-block)|^plugins/.*/skills/.*/SKILL\.md$' \
         python3 scripts/sync-gather-block.py --check
       ;;
     code-metrics-config-reference)

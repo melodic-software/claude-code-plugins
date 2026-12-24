@@ -48,7 +48,7 @@ itself. Move both into `.work/lanes/` to clear the warning.
 Each example lane's level is our choice for the work the lane does. `decide` pins `high` for
 interactive decisions where verification matters. `work`, `work-2` and `babysit` pin `medium`:
 `work`/`work-2` still render the fail-closed admission verdict and pin `medium` as a measured
-exception (`docs/conventions/effort-calibration.md`) overriding the default verdict-lane rule in
+exception (`lib/references/effort-calibration.md`) overriding the default verdict-lane rule in
 `docs/plugin-philosophy.md`, and `babysit` coordinates and hands fixing to workers. A pinned lane
 does not follow a later change to its model's default level.
 

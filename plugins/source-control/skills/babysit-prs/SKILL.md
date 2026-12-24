@@ -21,7 +21,7 @@ Current login: !`gh api user --jq .login 2>/dev/null || echo "unknown"`
 <!-- portability-ok: harness-executed pre-computed context; changing the command changes what the skill loads -->
 Own open PRs here: !`gh pr list --state open --author "@me" --limit 200 --json number --jq 'length' 2>/dev/null || echo "unknown"`
 
-Branch and working tree: run two separate Bash calls (`git branch --show-current`, then `git status --porcelain`), treating failure as unknown; keep them out of `## Pre-computed context` ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Branch and working tree: run two separate Bash calls (`git branch --show-current`, then `git status --porcelain`), treating failure as unknown; keep them out of `## Pre-computed context` ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 
 ## Purpose
 

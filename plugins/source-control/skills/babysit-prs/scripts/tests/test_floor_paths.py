@@ -1,4 +1,4 @@
-# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/workflows/* docs/conventions/pr-pipeline.yaml docs/conventions/lifecycle-map/README.md
+# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/workflows/* docs/conventions/pr-pipeline.yaml lib/references/lifecycle-map.md
 
 from __future__ import annotations
 

@@ -34,11 +34,11 @@ mkdir -p "$STANDARDS_DIR/distribution"
 printf '{"targets":{"melodic-software/claude-code-plugins":[".github/workflows/synced.yml"]}}\n' \
   >"$STANDARDS_DIR/distribution/dest-paths.json"
 
-MAP_REL=docs/conventions/lifecycle-map/README.md
+MAP_REL=lib/references/lifecycle-map.md
 
 make_fixture() {
   local dir="$1"
-  mkdir -p "$dir/.github/workflows" "$dir/.claude-plugin" "$dir/docs/conventions/lifecycle-map"
+  mkdir -p "$dir/.github/workflows" "$dir/.claude-plugin" "$dir/lib/references"
   : >"$dir/.github/workflows/ci.yml"
   : >"$dir/.github/workflows/triage.yml"
   : >"$dir/.github/workflows/verify.yml"

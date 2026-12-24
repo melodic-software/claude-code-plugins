@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/melodic-software/claude-code-plugins/.github/lane-funding.schema.json",
   "title": "Lane funding",
-  "description": "Which funding role pays for each Claude lane, the role's target secrets, and the secrets each lane's job reads today. Contract: docs/conventions/pr-pipeline/README.md, Funding.",
+  "description": "Which funding role pays for each Claude lane, the role's target secrets, and the secrets each lane's job reads today. Contract: lib/references/pr-pipeline.md, Funding.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "org", "roles"],
