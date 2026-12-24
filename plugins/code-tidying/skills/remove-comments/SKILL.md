@@ -38,7 +38,7 @@ Arguments: `$ARGUMENTS`
 Each key resolves through four layers, lowest first, a later one winning: the default below,
 `userConfig`, the team layer, and the personal override. For the comment policy keys
 (`comment_posture`, `comment_keep_list`, `class_c_max_lines`) the team layer is
-`conventions.commentPolicy` in the root `automation.json`, then `<home>/comment-policy.yaml`, over the
+`conventions.commentPolicy` in the root `automation.json`, else `<home>/comment-policy.yaml`, over the
 org baseline, whose posture it may only tighten, and the personal override is
 `<home>/comment-policy.local.yaml`; the others use `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
 repository's bound convention home, else `docs/conventions` (the settings line above, from

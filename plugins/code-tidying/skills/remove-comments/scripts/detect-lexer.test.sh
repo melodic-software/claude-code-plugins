@@ -183,11 +183,17 @@ PY
   CENSUS="$TEST_TMPDIR/census"
   mkdir "$CENSUS"
   printf 'x = 1\n# a note\n' >"$CENSUS/a.py"
-  census_out="$(bash "$SCRIPT_DIR/comment-census.sh" --layer pygments --json "$CENSUS")"
-  assert_contains "comment-census.sh runs the census and writes its report" "$census_out" '"deduped"'
-  printf '%s\n' "$census_out" >"$TEST_TMPDIR/baseline.json"
-  census_out="$(bash "$SCRIPT_DIR/comment-census.sh" --layer pygments --json --baseline "$TEST_TMPDIR/baseline.json" "$CENSUS")"
-  assert_contains "comment-census.sh compares with an earlier report" "$census_out" '"delta"'
+  census() {
+    bash "$SCRIPT_DIR/comment-census.sh" --layer pygments --json "$@" "$CENSUS"
+  }
+  values='import json, sys; report = json.load(sys.stdin); print(json.dumps([report["deduped"][key] for key in ("files", "lines", "comment_lines", "comment_bytes")] + [report.get("delta")]))'
+  census >"$TEST_TMPDIR/baseline.json"
+  assert_contains "comment-census.sh counts files, lines and comments" \
+    "$(python3 -c "$values" <"$TEST_TMPDIR/baseline.json")" '[1, 2, 1, 8, null]'
+  printf 'y = 2  # more\n' >>"$CENSUS/a.py"
+  assert_contains "comment-census.sh reports the change from an earlier report" \
+    "$(census --baseline "$TEST_TMPDIR/baseline.json" | python3 -c "$values")" \
+    '[1, 3, 2, 14, {"approx_tokens": 1, "comment_bytes": 6, "comment_lines": 1}]'
 
   assert_contains "a template's shebang on its first rendered line is no comment" "$reader_out" "run_x.sh.tmpl {3: ' a'} set()"
   assert_contains "an ordinary comment in a template is read" "$reader_out" "dot_x.sh.tmpl {3: ' a'} {3}"
