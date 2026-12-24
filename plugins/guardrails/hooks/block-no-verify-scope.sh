@@ -39,17 +39,20 @@ def reads($more):
     elif $c == "command" then ($a[0] // {} | stat) == "-v"
     elif $c == "git" then git_reads($more)
     else false end;
+def longs($re): plain_words and all(.[]; stat | (startswith("--") | not) or . == "--" or test("^--(" + $re + ")(=[A-Za-z0-9_./*,:@-]*)?$"));
 def quiet:
   (.[0] | stat) as $c | .[1:] as $a
   | if $c | IN("cat", "head", "tail", "wc", "cmp", "sha256sum", "shellcheck", "true", "false", ":", "pwd", "sleep", "which", "test", "[",
       "sort", "sed", "command") then true
-    elif $c | IN("ls", "du") then ($a | lacks("^--t"))
-    elif $c | IN("grep", "egrep", "fgrep") then ($a | lacks("^--(l|g)"))
-    elif $c == "rg" then ($a | lacks("^--(rep|context-s|field|hyper|path-s)|^-[^-]*r"))
+    elif $c | IN("ls", "du") then ($a | longs("all|almost-all|recursive|directory|human-readable|size|total|summarize|max-depth|colou?r"))
+    elif $c | IN("grep", "egrep", "fgrep") then ($a | longs("ignore-case|line-number|recursive|include|exclude|exclude-dir|files-with-matches|files-without-match|count|only-matching|extended-regexp|fixed-strings|perl-regexp|word-regexp|line-regexp|invert-match|quiet|silent|no-messages|max-count|after-context|before-context|context|colou?r|with-filename|no-filename|text"))
+    elif $c == "rg" then ($a | longs("ignore-case|smart-case|case-sensitive|line-number|no-line-number|hidden|no-ignore|glob|iglob|type|type-not|files|files-with-matches|files-without-match|count|only-matching|fixed-strings|pcre2|multiline|word-regexp|line-regexp|invert-match|quiet|no-messages|max-count|max-depth|after-context|before-context|context|colou?r|heading|no-heading|with-filename|no-filename|follow|text|sort"))
+      and ($a | lacks("^-[^-]*r"))
     elif $c == "find" then ($a | lacks("^-printf"))
-    elif $c == "diff" then ($a | lacks("^--(la|.*format)|^-[^-]*[LD]"))
+    elif $c == "diff" then ($a | longs("brief|recursive|unified|context|side-by-side|new-file|report-identical-files|ignore-case|ignore-all-space|ignore-space-change|ignore-blank-lines|text|minimal|exclude|colou?r"))
+      and ($a | lacks("^-[^-]*[LD]"))
     elif $c == "git" then all($a[]; stat | IN("rev-parse", "check-ignore", "describe", "for-each-ref") | not)
-      and ($a | lacks("^--(for|pr|sr|ds|lin|dat|b[ar]|con)"))
+      and ($a | longs("no-pager|stat|shortstat|numstat|summary|name-only|name-status|oneline|cached|staged|follow|colou?r|no-color|graph|all|decorate|short|porcelain|branch|branches|tags|remotes|untracked-files|ignored|abbrev-commit|max-count|since|until|after|before|author|grep|merges|no-merges|first-parent|reverse|patch|no-patch|exit-code|quiet|check|word-diff|unified|function-context|diff-filter|find-renames|ignore-all-space|ignore-space-change|others|modified|deleted|exclude-standard|error-unmatch|full-name|line-number|ignore-case|count|files-with-matches|is-ancestor|no-ext-diff|no-textconv"))
     else false end;
 def no_write: (.Op | IN("<", "<<<")) or (.Op == ">&" and (.Word | stat | IN("1", "2")))
   or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat) == "/dev/null");
