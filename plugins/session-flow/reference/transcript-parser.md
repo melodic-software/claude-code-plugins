@@ -53,5 +53,5 @@ JSON on stdout: `status` and `summary`, then per session a `data` block (session
 tokens, tool usage and rejections, compactions, turn durations, stop reasons, files modified,
 subagents, errors). The several-session and chain forms add `sessions`, an `aggregate` block and a
 `chain_coverage` block; `--legs` adds `legs` and an `aggregate` block, with each leg's `data`
-carrying `result` and `timing_source`. The script's docstring has every field. Exit codes: 0
+carrying `result` and `timing_source`. `--help` prints every field. Exit codes: 0
 success, 1 warning, 2 error.

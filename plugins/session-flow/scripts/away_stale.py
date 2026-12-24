@@ -1,6 +1,3 @@
-"""`away.py stale`: list the leftover entries under `<plugin data>/away/`, and clear them,
-keeping each report as `deliver` does, only when the caller passes --yes."""
-
 from __future__ import annotations
 
 import argparse
@@ -47,9 +44,6 @@ def _status_text(state: Mapping | None) -> str:
 
 
 def stale_entries(root: Path, plugin_root: Path) -> list[StaleEntry]:
-    """Leftover entries under away/: an expired absence, or any non-live entry untouched for over
-    a day (no or unreadable state, ended without showing the report, or delivered). A live absence
-    is never listed."""
     try:
         directories = sorted(
             p
@@ -108,9 +102,6 @@ def _age_text(age: timedelta) -> str:
 
 
 def clear_entry(root: Path, plugin_root: Path, session: str) -> Path | None:
-    """Remove one stale entry, keeping its report as `deliver` does; a report.md with no state
-    moves to away-reports/ through the same path. None, and nothing removed, when the entry is no
-    longer stale under the lock (live again, or touched since it was listed)."""
     paths = away.session_paths(root, session, plugin_root)
     now = datetime.now(timezone.utc)
     try:

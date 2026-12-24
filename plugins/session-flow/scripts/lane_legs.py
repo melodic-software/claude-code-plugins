@@ -24,7 +24,6 @@ its trailing number, 1 when it has none, and null on any other leg.
 Output: JSON on stdout, `{sink, runs, unmatched, pruned_legs}`, runs newest first, each with its
 legs oldest first and each leg's transcript as an absolute path, null once pruned. Nothing here
 opens a transcript. Exit 0 with at least one run, 1 with none, 2 on a usage or sink error.
-Stdlib only; Python 3.10+.
 """
 
 from __future__ import annotations
@@ -163,7 +162,9 @@ def group_runs(rows: list[dict], sink: Path) -> list[dict]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="lane_legs.py", description=__doc__.splitlines()[0]
+        prog="lane_legs.py",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--sink", required=True, type=Path)
     parser.add_argument("runs", nargs="*")

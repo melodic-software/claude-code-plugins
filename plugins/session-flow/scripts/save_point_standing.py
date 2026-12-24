@@ -276,22 +276,18 @@ def _check_standing(doc: Doc, f: Findings, root: str, standing: str | None) -> D
 
 
 def index_rel(chain_root: str) -> str:
-    """`archive/<chain-root-stem>/retired-index.md`: retired-entries index."""
     return f"{ARCHIVE_DIR}/{_stem(chain_root)}/{INDEX_FILE}"
 
 
 def _is_pointer(line: str) -> bool:
-    """A line naming an archive file and a retire heading."""
     return bool(HOP_NAME_RE.search(line)) and any(h in line for h in RETIRE_HEADINGS)
 
 
 def _index_lines(text: str) -> list[str]:
-    """The retire pointers an index's text holds, in file order."""
     return [line for line in text.splitlines() if line.startswith(POINTER_PREFIX)]
 
 
 def _index_pointer(doc: Doc) -> str | None:
-    """The index file Review before you continue names, or None."""
     return next(
         (
             line[len(INDEX_PREFIX) :].strip()
@@ -303,7 +299,6 @@ def _index_pointer(doc: Doc) -> str | None:
 
 
 def _read_index(doc: Doc) -> tuple[str | None, str | None]:
-    """The index `doc` names and its text (None when unreadable or foreign)."""
     rel = _index_pointer(doc)
     if rel is None:
         return None, None
@@ -316,7 +311,6 @@ def _read_index(doc: Doc) -> tuple[str | None, str | None]:
 
 
 def _index_doc(doc: Doc, text: str) -> Doc:
-    """`doc` with its index line replaced by the index's pointers."""
     lines = list(doc.lines)
     for i, line in enumerate(lines):
         if line.startswith(INDEX_PREFIX):
@@ -332,7 +326,6 @@ def _index_header(root: str) -> list[str]:
 def _split_index(
     hot: list[str], rel: str, term: str, prior: str | None, header: list[str]
 ) -> tuple[list[str], str | None]:
-    """Move each retire pointer line out of Review before you continue into the index."""
     content = _contents(hot)
     span = section_span(content, "Review before you continue")
     if span is None:
@@ -371,7 +364,6 @@ def _split_index(
 def _index_split(
     hot: list[str], handoffs: Path, doc: Doc, term: str
 ) -> tuple[list[str], Path, str | None, bytes | None]:
-    """`_split_index` against the chain's index on disk."""
     root = doc.frontmatter.get("chain_root", "")
     rel = index_rel(root)
     target = handoffs / rel

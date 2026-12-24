@@ -907,7 +907,6 @@ class KeyedOptions:
 
 
 def keyed(session_id: str, start: str, end: str, **options: Any) -> dict[str, Any]:
-    """A store record carrying the fields the ticket rollup reads."""
     opts = KeyedOptions(**options)
     rec = record(session_id, start=start, **{"tokens.main": opts.output})
     rec["time"]["end"] = end
@@ -1015,7 +1014,7 @@ def test_history_prompts_only_in_excerpts(data_dir):
         == 1
     )
     friction = SCRIPTS.parents[1] / "audit-friction" / "scripts" / "friction.py"
-    mined = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    mined = subprocess.run(
         [
             sys.executable,
             str(friction),

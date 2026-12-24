@@ -1,23 +1,4 @@
 #!/usr/bin/env python3
-"""Inject the resume procedure when a pasted resume prompt starts with its handoff directive.
-
-The UserPromptSubmit hook reads the prompt and looks for one anchored `Read @<absolute path to
-<TS>-handoff-<topic>.md>, ...` directive: the prompt's first line, or, when the prompt is a typed
-`/goal` paste, its last line (the goal region ends in the directive). The file must exist. On a
-match it prints `reference/resume.md` as added context and records the handoff in this session's
-focus file through focus.py; a focus file that already names this handoff means the procedure was
-injected, so a second paste stays silent. A quoted or indented directive, a non-handoff `Read @`
-and an ordinary prompt print nothing.
-
-    resume_hook.py hook UserPromptSubmit   (hook input on stdin; always exits 0)
-
-`resume_context_enabled` gates the injection: the user's own value
-(`CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED`) wins when set, else `session-flow.yaml` in the
-repository's convention home, else on (docs/contracts/hook-enablement/README.md, "Precedence"). An invalid value is named on stderr and dropped. The focus-file write follows
-`compact_focus_enabled`, which focus.py resolves; with it off no marker is written, so each paste
-injects. Logs go to stderr only. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,12 +9,11 @@ import traceback
 from collections.abc import Mapping
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve()
-sys.path.insert(0, str(SCRIPT.parent))
-import focus  # noqa: E402
-import plugin_paths  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import focus
+import plugin_paths
 
-PLUGIN_ROOT = SCRIPT.parent.parent
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 RESUME_MD = PLUGIN_ROOT / "reference" / "resume.md"
 SETTING = "resume_context_enabled"
 OPTION_ENV = "CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED"

@@ -1,8 +1,3 @@
-"""Write graded runs as a `claude plugin eval` result, for plugin-eval's `noise-report.py`.
-
-Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import json
@@ -11,17 +6,6 @@ from typing import Any
 
 
 def write_report(graded_runs: list[dict[str, Any]], path: str | Path, arm: str) -> None:
-    """Write one arm's graded runs as a plugin eval result, every run in the `with` arm.
-
-    `noise-report.py --baseline` compares two such files case by case, so each arm gets
-    its own file with the same case names. A graded run is
-    `{"case": <name>, "probes": {<probe id>: <passed>}, "error": <str|None>}`; one with
-    `nondelivery` is left out, so accuracy and its margin come from delivered runs and
-    `report`'s non-delivery check gates the rest. `noise-report.py` compares only files
-    that name the same models, so each name that all the runs share is written too. A
-    reader on another model than the writer decides the score as well, so both are named.
-    """
-
     def shared(key: str) -> str | None:
         names = {run.get(key) for run in graded_runs}
         return names.pop() if len(names) == 1 else None

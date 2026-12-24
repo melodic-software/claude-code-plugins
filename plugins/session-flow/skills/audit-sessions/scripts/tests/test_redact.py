@@ -1,9 +1,3 @@
-"""Tests for redact.py over vendor/gitleaks/gitleaks-rules.json (beside LICENSE-gitleaks).
-
-No secret, email, or home path is written literally here: each is assembled at run time, through
-`"".join` so the compiler cannot fold the fragments into a whole token inside the .pyc.
-"""
-
 from __future__ import annotations
 
 import functools

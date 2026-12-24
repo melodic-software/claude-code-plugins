@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/session-flow/scripts/**
-"""TDD tests for session-flow harness effort handling:
-effort passthrough, cli_version, duration_ms, capped classification, and
-resume_eval report effort-mismatch warning.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -21,17 +16,15 @@ from pathlib import Path
 from typing import Any, cast
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-FIXTURES = HERE / "fixtures"
-SCRIPTS = HERE.parent
-for _entry in (HERE, SCRIPTS):
-    if str(_entry) not in sys.path:
-        sys.path.insert(0, str(_entry))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import claude_cli  # noqa: E402
-import harness_telemetry  # noqa: E402
-import hop_chain  # noqa: E402
-import resume_eval  # noqa: E402
+import claude_cli
+import harness_telemetry
+import hop_chain
+import resume_eval
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def _load_fixture_json(name: str) -> Any:
@@ -705,8 +698,6 @@ class ResumeEvalEffortTests(unittest.TestCase):
 
 
 class StoppedChainRowTests(unittest.TestCase):
-    """Rows `execute_chain` records for the hop that stopped a run and the hops after it."""
-
     def _rows(self, *, tamper: bool) -> list[dict[str, str]]:
         with tempfile.TemporaryDirectory(prefix="hop-stop-") as raw:
             root = Path(raw)

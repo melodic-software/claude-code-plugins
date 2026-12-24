@@ -1,11 +1,5 @@
 # test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
 # test-scope: plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py
-"""Contract tests for the `id_reuse` check (PLAN.md AC2): a handoff file stamped
-`checks: 3` or higher that reuses an id retired anywhere earlier in its chain for a
-different entry fails `validate`. Expected values come from AC2's wording and the
-Design's check rules: same id with different text fails, same text does not, and an
-older stamp keeps its old verdict."""
-
 from __future__ import annotations
 
 import re
@@ -47,7 +41,6 @@ def _id_reuse_lines(result) -> list[str]:
 
 
 def _with_transcript(tmp_path: Path, sid: str) -> None:
-    """A transcript for `sid` beside the fixture ones, so its hop validates strict."""
     projects = tmp_path / "projects" / "-work-repo"
     (projects / f"{sid}.jsonl").write_bytes((projects / f"{SID_C}.jsonl").read_bytes())
 
@@ -62,8 +55,6 @@ def _restamp(path: Path, checks: int) -> None:
 
 
 def rule_retired_at_hop2(tmp_path: Path, listing: str) -> Path:
-    """Hops 1 to 4 of one shape-3 chain: [R2] retired at hop 2, hops 3 and 4 carry
-    only [R1]; returns hop 4, which validates clean."""
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     hop1 = s3_hop(repo, tmp_path, sid=SID_A, now="2026-09-01T10:00:00Z")

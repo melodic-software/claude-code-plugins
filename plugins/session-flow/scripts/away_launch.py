@@ -19,7 +19,6 @@ def _setting(path: Path, *keys: str) -> object:
 
 
 def managed_base() -> Path:
-    """The managed-settings.json this platform reads, as lib/managed-scope.sh locates it."""
     if sys.platform == "darwin":
         return Path("/Library/Application Support/ClaudeCode/managed-settings.json")
     if sys.platform == "win32":
@@ -32,7 +31,6 @@ def managed_base() -> Path:
 
 
 def managed_files(base: Path) -> list[Path]:
-    """The base file, then its managed-settings.d drop-ins in name order, hidden and non-JSON skipped."""
     try:
         dropins = sorted(
             p
@@ -45,7 +43,6 @@ def managed_files(base: Path) -> list[Path]:
 
 
 def _first_set(files: list[Path], *keys: str) -> tuple[Path | None, object]:
-    """The first file that sets the key, and its value."""
     for path in files:
         value = _setting(path, *keys)
         if value is not None:
@@ -63,8 +60,7 @@ def launch_warnings(
     )
     managed_set = managed_files(managed or managed_base())[::-1]
     warnings = []
-    # A project or local file that sets the key turns the feature off when managed and user leave it
-    # unset: https://code.claude.com/docs/en/settings-reference#autocontinueatusagelimit
+    # https://code.claude.com/docs/en/settings-reference#autocontinueatusagelimit
     path, value = _first_set([*managed_set, user], "autoContinueAtUsageLimit")
     if value is not None:
         off = path if value is False else None

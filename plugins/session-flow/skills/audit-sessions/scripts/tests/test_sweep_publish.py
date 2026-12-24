@@ -244,7 +244,6 @@ def write_diagnostics(
 def seed_collection(
     data_dir: Path, tmp_path: Path
 ) -> tuple[Path, list[str], str, Path]:
-    """A store whose one ingest run, 20 days ago, read host-a-wsl cleanly and left host-b-wsl an unreachable gap."""
     write_store(data_dir, record("s-header"))
     finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"

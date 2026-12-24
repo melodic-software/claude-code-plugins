@@ -113,7 +113,6 @@ def _folds(line: str, hop: int) -> bool:
 
 
 def _id_specs(shape: int | None) -> tuple[IdSpec, ...]:
-    """The id families a file of `shape` holds; shape 3's for a shape with none."""
     spec = SHAPES.get(shape) if isinstance(shape, int) else None
     return spec.id_specs if spec is not None and spec.id_specs else S3.id_specs
 
@@ -123,7 +122,6 @@ def _family(prefix: str) -> IdSpec:
 
 
 def _converted_commands(pred: Doc | None, hop: int, date: str) -> list[str]:
-    """Convert shape-4 Pending commands to `user · when now` shape-5 reminders."""
     if pred is None or REMINDERS in _id_specs(pred.shape):
         return []
     held = [
@@ -155,7 +153,6 @@ def _check_reminders(doc: Doc, f: Findings) -> None:
 
 
 def _recurring_entries(lines: list[str]) -> list[list[str]]:
-    """Each `[loop]`, `[cron]`, `[monitor]` or `[off-thread]` entry with its body."""
     entries: list[list[str]] = []
     current: list[str] | None = None
     for line in lines:

@@ -1,28 +1,4 @@
 #!/usr/bin/env python3
-"""Read per-subagent dispatch turn rows from the audit-sessions store.
-
-    dispatches.py --data-dir D [--sources-file F] [--agent-type A,B]
-                  [--since YYYY-MM-DD] [--ceiling N]
-
-Reads only the `session-record/v2` files `collect.py` wrote, across every source's
-partition; it never opens a transcript. Prints one `audit-sessions.dispatches/v1`
-JSON envelope on stdout:
-
-- `data.header`: collection gaps and stale/uncollected sources from
-  `transcript_sources.store_header`, plus one `Not read by this skill:` line for
-  each source holding stored records that lack `subagents.dispatches` (older or
-  carried-over records, kept readable rather than dropped silently).
-- `data.dispatches`: completed dispatches matching `--agent-type` (when given)
-  and `--since`, sorted by `(date, agentType)`, each with `agentType`, `complete`,
-  `date`, `turns`, `hit_ceiling`, `resumed` and `source`.
-- `data.unfinished`: matching dispatches below `--ceiling` with no final
-  `stop_reason` (or `tool_use`).
-- `data.sessions_read` and `data.sessions_missing_dispatches`.
-
-Exit 0 = pass, 2 = error (bad arguments, malformed sources file, unreadable or
-wrong-schema store record), 3 = no store under `--data-dir`. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -32,12 +8,10 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-_SCRIPTS = str(Path(__file__).resolve().parent)
-if _SCRIPTS not in sys.path:
-    sys.path.insert(0, _SCRIPTS)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import census  # noqa: E402  (beside this script)
-import transcript_sources  # noqa: E402  (beside this script)
+import census
+import transcript_sources
 
 SCHEMA = "audit-sessions.dispatches/v1"
 
@@ -65,7 +39,6 @@ def collect_dispatches(
     since: str | None,
     ceiling: int,
 ) -> tuple[list[dict], int, dict[str, int]]:
-    """Extract dispatch rows, unfinished count and per-source count of records lacking `subagents.dispatches`."""
     rows: list[dict] = []
     unfinished = 0
     missing_by_source: Counter[str] = Counter()

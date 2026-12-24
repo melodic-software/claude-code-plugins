@@ -1,13 +1,3 @@
-"""The repository settings session-flow reads from its convention home.
-
-- `resolve_convention_home(repo_top, home)` is the folder a repository keeps its conventions in: the
-  one its `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None.
-- `read_session_flow_yaml(repo_top, home)` is that folder's `session-flow.yaml` as a dict, empty
-  when there is none.
-
-Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import re
@@ -22,7 +12,6 @@ _YAML_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(.*)$")
 
 
 def _parse_convention_home_region(text: str) -> str | None:
-    """Return the bound repo-relative home path, ``'declined'``, or None when absent/invalid."""
     in_region = False
     found: str | None = None
     saw_declined = False
@@ -91,8 +80,6 @@ def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
 
 
 def convention_home_dir(top: Path, when_declined: Path | None = None) -> Path | None:
-    """The folder `top`'s `AGENTS.md` or `CLAUDE.md` binds, else `docs/conventions` whether or not
-    it exists; `when_declined` for a declined home, None when the bound folder is not usable."""
     for candidate_name in ("AGENTS.md", "CLAUDE.md"):
         binding = _convention_binding_in_doc(top, candidate_name)
         if binding == "declined":
@@ -106,7 +93,6 @@ def convention_home_dir(top: Path, when_declined: Path | None = None) -> Path | 
 def resolve_convention_home(
     repo_top: Path | None, home: Path | None = None
 ) -> Path | None:
-    """Resolve a repository's ADR 0075 convention home, or fallback ``docs/conventions``."""
     if repo_top is None:
         return None
     top = repo_top.resolve()
@@ -181,7 +167,6 @@ def _parse_session_flow_yaml_lines(lines: list[str]) -> dict[str, object]:
 def read_session_flow_yaml(
     repo_top: Path | None, home: Path | None = None
 ) -> dict[str, object]:
-    """Read top-level scalars and string lists from ``<convention_home>/session-flow.yaml``."""
     conv_home = resolve_convention_home(repo_top, home)
     if conv_home is None:
         return {}

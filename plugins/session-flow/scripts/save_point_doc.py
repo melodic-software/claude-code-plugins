@@ -37,7 +37,6 @@ class RefusedError(Exception):
 
 
 def _universal(text: str) -> str:
-    """`text` as `Path.read_text` returns it: every `\\r\\n` and lone `\\r` a `\\n`."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
@@ -46,7 +45,6 @@ def _text_lines(text: str) -> list[str]:
 
 
 def _line_parts(line: str) -> tuple[str, str]:
-    """One `splitlines(keepends=True)` element split into content and terminator."""
     for terminator in ("\r\n", "\n", "\r"):
         if line.endswith(terminator):
             return line[: -len(terminator)], terminator
@@ -54,7 +52,6 @@ def _line_parts(line: str) -> tuple[str, str]:
 
 
 def line_term(lines: list[str]) -> str:
-    """The first line's terminator, `\\n` when there is none."""
     return (_line_parts(lines[0])[1] if lines else "") or "\n"
 
 
@@ -77,8 +74,6 @@ def _same_file(a: str, b: Path) -> bool:
 
 
 class _UnparsableShape:
-    """Sentinel for a non-integer `handoff_shape` frontmatter value."""
-
     __slots__ = ()
 
     def __repr__(self) -> str:
@@ -105,7 +100,6 @@ class Doc:
 
     @property
     def shape(self) -> int | _UnparsableShape | None:
-        """None when absent (shape 1); int otherwise; UNPARSABLE_SHAPE if invalid."""
         raw = self.frontmatter.get("handoff_shape")
         if raw is None:
             return None
@@ -163,7 +157,6 @@ def _ends_opening_ask(line: str) -> bool:
 
 
 def without_ask(body: list[str]) -> Iterator[str]:
-    """`body` without its opening-ask and next-action blocks."""
     skip = False
     for line in body:
         if skip and not _ends_opening_ask(line):
@@ -174,7 +167,6 @@ def without_ask(body: list[str]) -> Iterator[str]:
 
 
 def move_pointer(body: list[str], title: str) -> MovePointer | None:
-    """The pointer that is all `body` holds, when it moves `title`."""
     held = [line for line in body if line.strip()]
     pointer = MovePointer.parse(held[0]) if len(held) == 1 else None
     return pointer if pointer is not None and pointer.moves(title) else None
@@ -198,7 +190,6 @@ def _section_end(doc: Doc, title: str) -> int:
 
 
 def _value_lines(value: str) -> list[str]:
-    """Split on `\\n` only so lone `\\r` is not treated as a line break."""
     return value.replace("\r\n", "\n").split("\n")
 
 
@@ -310,7 +301,6 @@ class Findings:
         self.unvalidated = False
 
     def carry(self, soft: bool) -> Callable[[str], None]:
-        """The reporter for a predecessor-derived check: WARN when `soft`."""
         return functools.partial(self.warn if soft else self.fail, kind=CheckKind.CARRY)
 
     def warn(self, message: str, kind: CheckKind = CheckKind.MALFORMED) -> None:
@@ -353,7 +343,6 @@ def _parse_prior_rows(body: list[str] | None) -> list[str]:
 
 
 def prior_rows(doc: Doc, f: Findings, previous: str | None) -> list[str] | None:
-    """The Prior sessions rows after hop 1, or None when there are none to compare."""
     body = doc.section("Prior sessions")
     if body is None:
         return None
@@ -390,7 +379,6 @@ def _stem(name: str) -> str:
 
 
 def own_hop_path(doc: Doc) -> Path:
-    """The archive file of the hop `doc` describes."""
     return hop_file_path(
         doc.path.parent,
         doc.frontmatter.get("chain_root", ""),

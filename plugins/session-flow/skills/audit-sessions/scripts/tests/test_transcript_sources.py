@@ -33,7 +33,6 @@ def test_no_file_without_config_dir_reads_home_dot_claude():
 
 
 def fleet(**extra) -> dict:
-    """Two invented hosts: host-a is the reading host (Windows side through its WSL), host-b is reached over ssh."""
     return {
         "schema": "transcript-sources/v1",
         "sources": [
@@ -171,7 +170,7 @@ SCRIPT = PLUGIN_SCRIPTS / "transcript_sources.py"
 def cli(
     *args: str, stdin: str = "", env: dict | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         input=stdin,
         capture_output=True,
@@ -346,7 +345,6 @@ def diag_record(
     gaps: list[dict],
     kind: str = "ingest",
 ) -> None:
-    """One diagnostics record finished at `finished`, each source given as (name, gap count, cleanupPeriodDays)."""
     path.write_text(
         json.dumps(
             {

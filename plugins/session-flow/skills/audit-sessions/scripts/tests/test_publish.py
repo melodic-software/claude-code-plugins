@@ -1,5 +1,3 @@
-"""Tests for publish.py, the fail-closed loader of the publish redactor, over invented hosts."""
-
 from __future__ import annotations
 
 import json

@@ -1,5 +1,3 @@
-"""Tests for plugin_eval_result.py. test_resume_eval.py runs noise-report.py on its files."""
-
 from __future__ import annotations
 
 import json
@@ -12,7 +10,6 @@ OPUS = "claude-opus-5-6"
 
 
 def _written(tmp_path: Path, *changes: dict[str, str]) -> dict[str, Any]:
-    """The report of one row per change, each row on one model apart from its change."""
     names = {"model": OPUS, "judge_model": OPUS, "reader_model": OPUS}
     row = {"case": "re-a", "probes": {"p0": True}, "cli_version": "2.1.357", **names}
     path = tmp_path / "r.json"

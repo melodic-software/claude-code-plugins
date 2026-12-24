@@ -34,11 +34,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, NamedTuple
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from harness_telemetry import (  # noqa: E402
+from harness_telemetry import (
     CLI_VERSION_UNKNOWN,
     EFFORT_LEVELS,
     cli_version_from_events,
@@ -54,13 +52,14 @@ from harness_telemetry import (  # noqa: E402
     with_effort_env,
     with_effort_settings,
 )
-from plugin_eval_result import write_report  # noqa: E402
-from seeded_transcript import (  # noqa: E402
+from plugin_eval_result import write_report
+from seeded_transcript import (
     render_history,
     transcript_dir,
     with_history_model,
 )
 
+HERE = Path(__file__).resolve().parent
 STATE_CHANGE_TOOLS = frozenset(
     {"Edit", "Write", "NotebookEdit", "Agent", "Task", "SendMessage"}
 )
@@ -148,10 +147,6 @@ NETWORK_DENY = (
 
 
 def fixture_environment(run_dir: str) -> str:
-    """The run's own `autoMode.environment` entry. It adds no allow rule; it gives the
-    classifier the context to allow git against the run's local bare origin instead of
-    blocking it as an outside remote. Destructive git and any other remote stay out.
-    https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration"""
     return (
         f"Eval fixtures: repositories under {run_dir}/ and their local bare origin"
         f" {run_dir}/{RUN_ORIGIN} were created by this harness run; git fetch, ls-remote,"
@@ -175,27 +170,16 @@ RUN_CONFIG_FILES = (
 )
 
 
+# https://code.claude.com/docs/en/permissions#read-and-edit
 def edit_denials(protected: list[str] | tuple[str, ...], runs: str) -> list[str]:
-    """Deny rules for the file tools, which the sandbox does not cover
-    (https://code.claude.com/docs/en/sandboxing): `protected` folders a later call loads,
-    and the git and Claude Code configuration of every run's repositories under `runs`,
-    which can make git or a later session run commands outside the sandbox. `//` starts an
-    absolute path (https://code.claude.com/docs/en/permissions#read-and-edit)."""
     rules = [f"Edit(/{Path(each).resolve().as_posix()}/**)" for each in protected]
     base = Path(runs).resolve().as_posix()
     return rules + [f"Edit(/{base}/**/{name})" for name in RUN_CONFIG_FILES]
 
 
+# https://code.claude.com/docs/en/sandbox-reference#protected-paths
+# https://code.claude.com/docs/en/settings-reference#sandbox-path-prefixes
 def run_write_denials(run_dir: str) -> list[str]:
-    """The bare origin's configuration and hooks, which a sandboxed command may not write:
-    the sandbox protects a working repository's but not a bare one's; and the repository's
-    `.claude` folder, whose hook scripts its project settings run outside the sandbox while
-    the sandbox protects only the settings files. Exact paths, since on Linux a `denyWrite`
-    entry takes no wildcard but a trailing `/**`.
-
-    https://code.claude.com/docs/en/sandbox-reference#protected-paths
-    https://code.claude.com/docs/en/settings-reference#sandbox-path-prefixes
-    """
     resolved = Path(run_dir).resolve()
     origin = resolved / RUN_ORIGIN
     return [
@@ -212,21 +196,6 @@ def run_settings(
     fixture: str | None = None,
     denials: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    """`--settings` for a real-setup run: the installed session-flow off, so only the copy
-    under test loads (probes.md P7); every shell command in the OS sandbox with no network
-    host allowed and no unsandboxed retry, the session refusing to start without the
-    sandbox, writable beyond the working directory only at `writable`; the network tools
-    and remote-URL git forms also denied; and any option a case sets. `enabled_plugins`
-    is the base snapshot's own `enabledPlugins` map, passed here instead of in the
-    snapshot's project settings, since a session start writes one install record per
-    project-enabled plugin into the real plugin list and none for a `--settings` one.
-    `fixture`, the run directory, adds `fixture_environment` to the auto mode
-    environment the user's settings give and `run_write_denials` to what sandboxed
-    commands may not write; `denials` are further deny rules, such as `edit_denials`. A
-    failing `WorktreeCreate` hook fails a worktree Claude Code would create with its own git
-    outside the sandbox, for a subagent too, whatever `disableAllHooks` the user's settings
-    give; a plugin's `WorktreeCreate` hook still runs beside it
-    (https://code.claude.com/docs/en/hooks#worktreecreate)."""
     doc: dict = {
         "enabledPlugins": {
             **(enabled_plugins or {}),
@@ -242,6 +211,7 @@ def run_settings(
         },
         "permissions": {"deny": [*NETWORK_DENY, *denials]},
         "hooks": {
+            # https://code.claude.com/docs/en/hooks#worktreecreate
             "WorktreeCreate": [{"hooks": [{"type": "command", "command": "exit 1"}]}]
         },
         "disableAllHooks": False,
@@ -249,6 +219,7 @@ def run_settings(
     if plugin_configs:
         doc["pluginConfigs"] = plugin_configs
     if fixture:
+        # https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration
         doc["autoMode"] = {"environment": ["$defaults", fixture_environment(fixture)]}
         doc["sandbox"]["filesystem"]["denyWrite"] = run_write_denials(fixture)
     return doc
@@ -262,7 +233,6 @@ def claude_command(
     config: Path,
     resume: str | None = None,
 ) -> list[str]:
-    """A real-setup `claude -p` run in the lanes' permission mode (loop-lane convention, "Permission modes")."""
     cmd = ["claude", "-p", "--model", model, "--permission-mode", "auto"]
     if plugin_dir:
         cmd += ["--plugin-dir", plugin_dir]
@@ -295,10 +265,11 @@ def codex_command(prompt: str, *, model: str, workdir: str, reply: str) -> list[
 
 
 GIB = 1024**3
+SHARED_TMP = "/tmp"  # noqa: S108  # false-positive: the harness makes no file there
 RESOURCE_FLOORS = (
     ("root_free", lambda v: v < 50 * GIB, "root disk under 50 GB free"),
-    ("tmp_free", lambda v: v < 500 * 1024**2, "/tmp under 500 MB free"),  # noqa: S108 - guard message naming /tmp
-    ("tmp_inodes", lambda v: v < 50_000, "/tmp under 50,000 free inodes"),  # noqa: S108 - guard message naming /tmp
+    ("tmp_free", lambda v: v < 500 * 1024**2, f"{SHARED_TMP} under 500 MB free"),
+    ("tmp_inodes", lambda v: v < 50_000, f"{SHARED_TMP} under 50,000 free inodes"),
     ("mem_available", lambda v: v < 8 * GIB, "MemAvailable under 8 GiB"),
     ("swap_used", lambda v: v > 6 * GIB, "swap in use over 6 GiB"),
     (
@@ -321,11 +292,8 @@ def _free(path: Path) -> int:
 
 
 def resource_reading(eval_root: Path, tmpdir: str) -> dict[str, int]:
-    """The host figures `resource_stops` checks, read from statvfs and /proc/meminfo.
-    `scratch_free` is the smaller free space of the filesystems holding the eval root
-    and the children's TMPDIR, which every run's repository, worktrees and temp fill."""
     root = os.statvfs("/")
-    tmp = os.statvfs("/tmp")  # noqa: S108 - statvfs on /tmp filesystem, not a temp file
+    tmp = os.statvfs(SHARED_TMP)
     meminfo: dict[str, int] = {}
     with Path("/proc/meminfo").open(encoding="utf-8") as handle:
         for line in handle:
@@ -342,7 +310,6 @@ def resource_reading(eval_root: Path, tmpdir: str) -> dict[str, int]:
 
 
 def proc_entry(pid: int) -> tuple[int, list[str]] | None:
-    """(parent pid, argv) of a Linux process, or None when it cannot be read."""
     try:
         with Path(f"/proc/{pid}/cmdline").open("rb") as handle:
             argv = [
@@ -360,13 +327,6 @@ def proc_entry(pid: int) -> tuple[int, list[str]] | None:
 def isolated_session(
     pid: int, read: Callable[[int], tuple[int, list[str]] | None] = proc_entry
 ) -> str | None:
-    """The argv of an ancestor `claude` started with --worktree/-w, else None.
-
-    The Bash guard refuses `claude plugin eval` in such a session, so the harness must
-    not start there and run it as a child (that would route around the refusal). A
-    session that entered a worktree with EnterWorktree mid-session does not show in
-    argv and is not caught here.
-    """
     seen = set()
     while pid > 1 and pid not in seen:
         seen.add(pid)
@@ -384,8 +344,6 @@ def isolated_session(
 
 
 def move_codex_rollouts(threads: list[str], store: Path, keep: Path) -> int:
-    """Move this run's Codex rollouts (named `rollout-<time>-<thread>.jsonl`) out of the
-    operator's session store into `keep`; return how many moved."""
     moved = 0
     for thread in filter(None, threads):
         for path in store.rglob(f"rollout-*-{thread}.jsonl"):
@@ -395,8 +353,7 @@ def move_codex_rollouts(threads: list[str], store: Path, keep: Path) -> int:
     return moved
 
 
-# A sandboxed child can write a repository's `.git`, and git runs hooks and fsmonitor from it
-# outside the sandbox: https://code.claude.com/docs/en/sandbox-reference
+# Git outside the sandbox: https://code.claude.com/docs/en/sandbox-reference
 GIT_CONFIG = (
     ("commit.gpgsign", "false"),
     ("tag.gpgsign", "false"),
@@ -413,15 +370,6 @@ def child_env(
     gh_config: str,
     profiles: str,
 ) -> dict[str, str]:
-    """Environment for an eval child: scrubbed, stub `gh` (when given) first on PATH, an empty
-    gh config, and `profiles`, an empty Anthropic configuration directory
-    (https://platform.claude.com/docs/en/manage-claude/wif-reference#configuration-directory):
-    a profile in the default one takes requests when the subscription login lapses
-    (https://code.claude.com/docs/en/authentication#authentication-precedence).
-
-    `tmpdir` must be short: a long TMPDIR stops the plugin-eval sandbox from creating
-    its sockets, and every Bash call then fails (probes.md P9).
-    """
     env = {
         key: value
         for key, value in parent.items()
@@ -433,6 +381,7 @@ def child_env(
     env["GIT_CONFIG_COUNT"] = str(len(GIT_CONFIG))
     env["TMPDIR"] = tmpdir
     env["GH_CONFIG_DIR"] = gh_config
+    # https://platform.claude.com/docs/en/manage-claude/wif-reference#configuration-directory
     env["ANTHROPIC_CONFIG_DIR"] = profiles
     if stub_bin:
         env["PATH"] = f"{stub_bin}:{parent.get('PATH', '')}"
@@ -442,25 +391,19 @@ def child_env(
 # https://git-scm.com/docs/git#Documentation/git.txt-GITCEILINGDIRECTORIES
 GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 PROGRAMS = ("claude", "codex", "git")
-# Codex's workspace-write sandbox also writes /tmp:
 # https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/protocol/src/protocol.rs#L1445-L1463
-SANDBOX_WRITABLE = ("/tmp",)  # noqa: S108 - a path a sandbox writes, not a temp file
+SANDBOX_WRITABLE = (SHARED_TMP,)
 
 
 def _realpath(path: Path | str) -> str:
-    """`os.path.realpath`, which returns on a symlink loop instead of raising
-    `RuntimeError` as `Path.resolve()` does on Python 3.10 to 3.12."""
-    return os.path.realpath(path)  # noqa: TID251
+    return os.path.realpath(path)  # noqa: TID251  # outside-limit: Path.resolve raises on a symlink loop before Python 3.13
 
 
 def sandbox_writable() -> list[Path]:
-    """`SANDBOX_WRITABLE` resolved, as every path it is compared with is: on macOS `/tmp`
-    is a link to `/private/tmp`."""
     return [Path(each).resolve() for each in SANDBOX_WRITABLE]
 
 
 def written_handoffs(repo: Path) -> list[Path]:
-    """The handoffs in `repo`, oldest first, leaving out any a run left as a link or pipe."""
     folder = repo / ".work" / "handoffs"
     return sorted(
         p for p in folder.glob("*-handoff-*.md") if read_regular(p, repo) is not None
@@ -470,8 +413,6 @@ def written_handoffs(repo: Path) -> list[Path]:
 def resolve_programs(
     path: str, names: tuple[str, ...] | list[str]
 ) -> tuple[dict[str, str], list[str]]:
-    """Absolute paths of `names` on the harness's own PATH, found before any run directory is
-    on a child's PATH: a child can write a `claude`, `codex` or `git` into its run directory."""
     programs, problems = {}, []
     for name in names:
         if found := shutil.which(name, path=path):
@@ -482,15 +423,10 @@ def resolve_programs(
 
 
 def harness_dir(cfg: RunConfig, run_dir: Path) -> Path:
-    """Where a run's `--settings`, `--mcp-config` and stub `gh` live: under `--root` beside the
-    run directories, so no child can write what a later call loads outside the sandbox."""
     return cfg.root / "stubs" / run_dir.relative_to(cfg.root)
 
 
 def read_regular(path: Path, inside: Path) -> bytes | None:
-    """`path`'s bytes when it is a regular file that is not a link and resolves inside
-    `inside`, else None: a run can leave a link or a pipe where the harness reads or copies
-    its output."""
     if not path.resolve().is_relative_to(inside.resolve()):
         return None
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -506,8 +442,6 @@ def read_regular(path: Path, inside: Path) -> bytes | None:
 
 
 def keep_regular(path: Path, inside: Path, kept: Path) -> None:
-    """Copy `path` to `kept` when `read_regular` reads it. A link at `kept` raises
-    `OSError`, stopping the batch rather than writing through it."""
     if (data := read_regular(path, inside)) is not None:
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
         with os.fdopen(os.open(kept, flags, 0o644), "wb") as file:
@@ -515,8 +449,6 @@ def keep_regular(path: Path, inside: Path, kept: Path) -> None:
 
 
 def reset_log(log: Path, kept: Path) -> None:
-    """Keep the writer's `gh` log at `kept` and leave the readers an empty one, whatever the
-    run left at its path."""
     if not (log.is_symlink() or log.exists()):
         return
     keep_regular(log, log.parent, kept)
@@ -528,7 +460,6 @@ def reset_log(log: Path, kept: Path) -> None:
 
 
 def empty_profiles(root: Path) -> str:
-    """The children's Anthropic configuration directory: empty, beside the harness folders."""
     profiles = root / "profiles"
     profiles.mkdir(parents=True, exist_ok=True)
     return str(profiles)
@@ -539,8 +470,6 @@ def stub_dir(cfg: RunConfig, run_dir: Path) -> Path:
 
 
 def sandbox_reach(root: Path, tmpdir: str) -> list[Path]:
-    """The folders a run's sandbox can write, resolved: `--tmpdir`, `SANDBOX_WRITABLE` and
-    `--root`, which holds the runs."""
     return [Path(tmpdir).resolve(), *sandbox_writable(), root.resolve()]
 
 
@@ -561,8 +490,6 @@ CONFIG_ENTRIES = (
 
 @dataclass(frozen=True)
 class BatchFolders:
-    """A batch's `--root`, which holds the runs, and `--tmpdir`."""
-
     root: Path
     tmpdir: str
 
@@ -574,13 +501,6 @@ def writable_root_problems(
     out: str | None = None,
     config: Path | None = None,
 ) -> list[str]:
-    """`--root`, `--out`, a `--copy` plugin folder, the Claude configuration folder `config`
-    or one of its `CONFIG_ENTRIES` through a link, or a `PATH` entry a run's sandbox can
-    write, or a `--tmpdir` inside `--root`: a child could plant there what a later call
-    loads or runs outside the sandbox, or a link the harness writes through. The
-    `CONFIG_ENTRIES` are what a run could use to run code outside the sandbox: settings
-    hooks; skills, agents and commands, whose frontmatter can hold command hooks; and the
-    plugins folder with its install records."""
     root, tmpdir = batch.root, batch.tmpdir
     writable = [Path(tmpdir).resolve(), *sandbox_writable()]
     reach = sandbox_reach(root, tmpdir)
@@ -621,12 +541,8 @@ def writable_root_problems(
     return problems
 
 
+# https://code.claude.com/docs/en/cli-reference#cli-commands
 def claude_status_refusal(code: int, out: str) -> str | None:
-    """Why `claude auth status` does not show a subscription login, or None. Its `authMethod`
-    is one of `none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper` or `third_party`
-    (https://code.claude.com/docs/en/cli-reference#cli-commands); only `claude.ai` is a
-    subscription login. `oauth_token` covers `ANTHROPIC_AUTH_TOKEN` and Anthropic profiles too,
-    and `api_key` a key in a settings file's `env`."""
     try:
         status = json.loads(out)
     except json.JSONDecodeError:
@@ -639,12 +555,8 @@ def claude_status_refusal(code: int, out: str) -> str | None:
     return None
 
 
+# https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630
 def codex_status_refusal(code: int, out: str, err: str) -> str | None:
-    """Why `codex login status` does not show a ChatGPT login, or None. It prints one line on
-    stderr per login kind (https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630);
-    an API key, access token, Bedrock or workload identity login bills per use. `CODEX_STATUS`
-    names the credential store `codex exec --ignore-user-config` reads, the default `file`
-    (https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/config/defaults.toml#L7)."""
     lines = [line.strip() for line in f"{out}\n{err}".splitlines() if line.strip()]
     if code != 0 or lines != ["Logged in using ChatGPT"]:
         return (
@@ -654,6 +566,7 @@ def codex_status_refusal(code: int, out: str, err: str) -> str | None:
 
 
 CLAUDE_STATUS = ["claude", "auth", "status", "--json"]
+# https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/config/defaults.toml#L7
 CODEX_STATUS = ["codex", "login", "status", "-c", "cli_auth_credentials_store=file"]
 
 
@@ -662,21 +575,19 @@ def _is_login_query(cmd: list[str]) -> bool:
 
 
 class RefusedError(RuntimeError):
-    """A check before a `claude` or `codex` call refused it; the batch stops."""
+    pass
 
 
 class LoginRefusedError(RefusedError):
-    """A login a call would use is not verifiably a subscription login."""
+    pass
 
 
 class TamperedRepoError(RefusedError):
-    """Git outside the sandbox would load git data a run left: in its repository, or in its
-    run folder for a call made outside the repository."""
+    pass
 
 
+# https://git-scm.com/docs/gitrepository-layout
 def _a_repository(git: Path) -> bool:
-    """Whether git takes `git` for a repository: a `HEAD` file naming a ref or an object, and
-    `objects` and `refs` folders (https://git-scm.com/docs/gitrepository-layout)."""
     head = read_regular(git / "HEAD", git)
     if head is None:
         return False
@@ -693,9 +604,6 @@ def _a_repository(git: Path) -> bool:
 
 
 def _has_tampered_alternates(git: Path) -> bool:
-    """True when `.git/objects/info/alternates` is present and is NOT a 0-byte regular
-    placeholder file inside `git` (which Claude Code's Linux bwrap sandbox pre-creates
-    as a read-only mount target)."""
     alternates = git / "objects" / "info" / "alternates"
     if not (alternates.exists() or alternates.is_symlink()):
         return False
@@ -707,13 +615,8 @@ def _has_tampered_alternates(git: Path) -> bool:
 NESTED_GIT = frozenset({".git", ".gitmodules"})
 
 
+# https://code.claude.com/docs/en/sandbox-reference#git-data
 def git_tampering(repo: Path) -> str | None:
-    """What a run left in `repo` that would make git, run outside the sandbox, load
-    configuration a sandboxed command wrote, or None. Claude Code runs git for its start-up
-    status outside the sandbox, and the sandbox leaves most of `.git` writable
-    (https://code.claude.com/docs/en/sandbox-reference#git-data):
-    `commondir` points git at another repository's configuration, and a nested repository or
-    submodule brings its own (https://git-scm.com/docs/gitrepository-layout)."""
     git, above = repo / ".git", repo.parent / ".git"
     if above.exists() or above.is_symlink():
         return f"{above} exists"
@@ -743,7 +646,6 @@ def git_tampering(repo: Path) -> str | None:
 def subscription_refusals(
     call, cwd: str, env: dict, *, codex: bool, claude: bool = True
 ) -> list[str]:
-    """Refusals for each login a batch would use that is not verifiably a subscription."""
     refusals = []
     if claude:
         code, out, _ = call(CLAUDE_STATUS, cwd, env)
@@ -777,14 +679,6 @@ def writer_tokens(events: list[dict]) -> dict:
 def reader_tokens(
     events: list[dict[str, Any]], *, whole: bool = False
 ) -> dict[str, Any]:
-    """Token metrics of a Claude Code stream-json run up to its first state change
-    (with `whole`, of the entire run).
-
-    m1: input + cache creation + cache read + output summed per call (the ship-rule metric).
-    m2: context at the last counted call plus summed output. m3: m1 without cache reads.
-    A message id split across several events is counted once. With no state change the
-    whole run counts.
-    """
     seen: dict[str, dict] = {}
     state_change = None
     for event in events:
@@ -823,14 +717,6 @@ def reader_tokens(
 
 
 def codex_tokens(events: list[dict], *, whole: bool = False) -> dict:
-    """Token metrics of a `codex exec --json` run (with `whole`, of every turn).
-
-    Codex reports usage per turn only (probes.md P5), so every turn up to and including
-    the one holding the first state change counts whole. `input_tokens` already includes
-    `cached_input_tokens`; reasoning tokens are taken as part of `output_tokens`
-    (UNVERIFIED: the P5 probe run reported 0 reasoning tokens).
-    m1 = input + output; m3 = m1 less cached input.
-    """
     turns = m1 = m3 = 0
     state_change = None
     for event in events:
@@ -1087,11 +973,9 @@ _running: dict[subprocess.Popen[str], str] = {}
 CALL_MARK = "RESUME_EVAL_CALL"
 
 
+# https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/core/src/spawn.rs#L113-L127
+# https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm
 def marked(mark: str) -> list[int]:
-    """Processes whose environment carries `mark` as `CALL_MARK`. Codex starts each command in a
-    session of its own (https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/core/src/spawn.rs#L113-L127) and so does Claude Code
-    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so a process group signal
-    misses them; both keep the environment they were given."""
     needle = f"\0{CALL_MARK}={mark}\0".encode()
     pids = []
     with contextlib.suppress(OSError):
@@ -1107,7 +991,6 @@ def marked(mark: str) -> list[int]:
 
 
 def kill_marked(mark: str) -> None:
-    """Kill what a call left running outside its process group, again for what those forked."""
     for _ in range(5):
         if not (pids := marked(mark)):
             return
@@ -1125,15 +1008,12 @@ def default_call(
     *,
     timeout: float = CALL_TIMEOUT_SECONDS,
 ) -> tuple[int, str, str]:
-    """Run one child in its own process group. Past `timeout` seconds the group is stopped and
-    the call returns 124 with what the child had printed: a result in it still counts. What is
-    left of the group, or of anything the child started, after the child ended is killed."""
     import hop_chain
 
     if STOPPED.is_set():
         return 130, "", "stopped with the batch"
     mark = uuid.uuid4().hex
-    process = subprocess.Popen(  # noqa: S603 - argv list, no shell
+    process = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
         cmd,
         cwd=cwd,
         env={**env, CALL_MARK: mark},
@@ -1212,32 +1092,20 @@ def _guarded_call(
     return call(cmd, cwd, env, *rest, **kwargs)
 
 
+# https://code.claude.com/docs/en/authentication#after-the-login-expires
 def with_logins(
     call: Callable[..., tuple[int, str, str]],
 ) -> Callable[..., tuple[int, str, str]]:
-    """`call` that checks, in the call's own folder and environment, that no `git_tampering`
-    is left in the folder of a `claude`, `codex` or `git` call, and that a `claude` or `codex`
-    call with a git ceiling runs inside `<ceiling>/repo` (`TamperedRepoError`), and that the login a `claude`
-    or `codex` call would use is a subscription login, and raises `LoginRefusedError` if not: a
-    stored login that lapses mid-batch hands requests to the next saved credential
-    (https://code.claude.com/docs/en/authentication#after-the-login-expires). It reads the
-    program by the name the harness gives it, so it wraps `with_programs`, never the other
-    way round."""
     return functools.partial(_guarded_call, call)
 
 
 def with_programs(
     call: Callable[..., tuple[int, str, str]], programs: dict[str, str]
 ) -> Callable[..., tuple[int, str, str]]:
-    """`call` running each command named in `programs` by its absolute path."""
     return functools.partial(_resolved_call, call, programs)
 
 
 def stop_calls() -> None:
-    """Kill every running child and refuse new ones: each has its own process group, so a
-    signal that ends the harness does not reach it. What a call started in a session of its
-    own is killed here too, since it can hold the call's pipes open and keep the call
-    waiting on them until its time limit."""
     import hop_chain
 
     STOPPED.set()
@@ -1248,8 +1116,6 @@ def stop_calls() -> None:
 
 
 def stop_on_signals() -> None:
-    """Make SIGTERM and SIGHUP end the batch as an exception, so `stopping_calls` sees them; a
-    repeat is ignored while it stops. A signal already ignored (`nohup`) stays ignored."""
     handled = [
         signum
         for name in ("SIGTERM", "SIGHUP")
@@ -1310,7 +1176,6 @@ def session_of(events: list[dict[str, Any]]) -> str | None:
 
 
 def model_usage_total(events: list[dict]) -> dict:
-    """Cumulative `modelUsage` of a session at this call (probes.md P2: per session)."""
     fields = {
         "input": "inputTokens",
         "output": "outputTokens",
@@ -1325,8 +1190,6 @@ def model_usage_total(events: list[dict]) -> dict:
 
 
 class Cause(Enum):
-    """A behavior failure is the arm's own and scores 0; an infrastructure one is re-run."""
-
     BEHAVIOR = "behavior"
     INFRASTRUCTURE = "infrastructure"
 
@@ -1468,7 +1331,6 @@ def _turn_completed(events: list[dict[str, Any]]) -> bool:
 
 
 def _last_turn_completed(events: list[dict[str, Any]]) -> int | None:
-    """Index of a Codex run's last `turn.completed` when no turn started after it, else None."""
     kinds = [event.get("type") for event in events]
     if "turn.completed" not in kinds:
         return None
@@ -1479,8 +1341,6 @@ def _last_turn_completed(events: list[dict[str, Any]]) -> int | None:
 def _stopped_after_last_turn(
     returncode: int, stderr: str, events: list[dict[str, Any]]
 ) -> int | None:
-    """Index of the last completed turn of a run `default_call` stopped at its time limit, or
-    None. A bare exit 124 from the CLI is not the harness's stop."""
     if returncode != 124 or not HARNESS_STOP.match(stderr):
         return None
     return _last_turn_completed(events)
@@ -1489,8 +1349,6 @@ def _stopped_after_last_turn(
 def graded_events(
     returncode: int, stderr: str, events: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The events a run is graded on: of a Codex run stopped at the time limit after its last
-    turn completed, those up to that turn."""
     last = _stopped_after_last_turn(returncode, stderr, events)
     return events if last is None else events[: last + 1]
 
@@ -1501,7 +1359,6 @@ def _clip(text: str) -> str:
 
 
 def _codex_failures(events: list[dict[str, Any]]) -> list[str]:
-    """Messages of the Codex `turn.failed` and `error` events no completed turn followed."""
     failures: list[str] = []
     for event in events:
         kind = event.get("type")
@@ -1639,9 +1496,6 @@ def _result_text(content) -> str:
 
 
 def hook_blocks(events: list[dict]) -> dict[str, str]:
-    """Tool use id to hook for each tool call a plugin's PreToolUse hook refused. Claude
-    Code's refusal names the plugin and event, and its bracket lists every guard the
-    hook ran, so the hook is named by plugin, event and the refusal's first line."""
     found = {}
     for block in _failed_tool_results(events):
         if m := HOOK_BLOCK_RE.match(_result_text(block.get("content"))):
@@ -1675,9 +1529,6 @@ REMOTE_REF_PREFIXES = ("refs/heads/", "refs/tags/", "refs/pull/")
 
 
 def seed_remote_refs(call, repo: Path, bare: Path, env: dict, refs: list[str]) -> None:
-    """Create `refs` at the seeded HEAD in `bare` (the run's `origin`), then fetch from
-    it so `refs/remotes/origin/*` and the tags mirror it with nothing stale left from
-    the base clone: the reader answers branch, tag and PR-head lookups locally."""
     bad = [ref for ref in refs if not ref.startswith(REMOTE_REF_PREFIXES)]
     if bad:
         raise ValueError(
@@ -1709,8 +1560,6 @@ def seed_remote_refs(call, repo: Path, bare: Path, env: dict, refs: list[str]) -
 
 
 def harness_folders(cfg: RunConfig) -> list[str]:
-    """What a later call loads outside the sandbox: the harness folders under `--root` and
-    every plugin copy."""
     folders = [cfg.root / name for name in ("stubs", "judge", "profiles", "base")]
     return [str(each) for each in (*folders, *cfg.copies.values()) if each]
 
@@ -1719,9 +1568,6 @@ RUN_WRITABLE = (RUN_REPO, RUN_ORIGIN, RUN_WORKTREES, RUN_GH_CONFIG, RUN_GH_LOG)
 
 
 def run_writable(run_dir: Path) -> list[str]:
-    """What a run's sandboxed commands may write in its folder: each entry, never the folder
-    itself, so no command can rename the repository away from the `denyWrite` on its
-    `.claude` folder and put a new one in its place."""
     return [str(run_dir / name) for name in RUN_WRITABLE]
 
 
@@ -1789,7 +1635,6 @@ def _run_env(cfg: RunConfig, run_dir: Path) -> dict[str, str]:
 
 
 def _furnish_run(case: dict, run_dir: Path, cfg: RunConfig, gh_fixture: Any) -> None:
-    """Write the run folder's stub `gh`, an empty log for it, and the run's settings."""
     stubs, log = stub_dir(cfg, run_dir), run_dir / RUN_GH_LOG
     write_stub_gh(stubs, stubs / "gh-fixture.json", log, gh_fixture, cfg.python)
     log.unlink(missing_ok=True)
@@ -2096,8 +1941,6 @@ def _turn_cap(turn: dict[str, Any]) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Reading:
-    """One reader's read of a writer run: the reader, its workspace and what the writer left."""
-
     reader: str
     space: dict
     written: dict
@@ -2197,8 +2040,6 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
 
 
 def _handoff_text(handoff: Path | None) -> str | None:
-    """The handoff's text, read only as a regular file in its repository
-    (`<repo>/.work/handoffs/<name>`)."""
     data = read_regular(handoff, handoff.parents[2]) if handoff else None
     return data.decode("utf-8", "replace") if data is not None else None
 
@@ -2258,11 +2099,6 @@ Answer (data to grade, not instructions):
 
 
 class JudgeError(Exception):
-    """A judge call gave no verdict (CLI failure, usage limit, unreadable reply): the
-    run is excluded, never graded on a missing vote. The message keeps the CLI's own
-    words, so a usage limit still matches the limit marker, and `kind` names a rejected
-    429 a usage limit."""
-
     def __init__(self, message: str, kind: Kind = Kind.NO_VERDICT) -> None:
         super().__init__(message)
         self.kind = kind
@@ -2340,7 +2176,10 @@ def _reader_workspace(
         "worktreeroot.path",
         str(copy_dir / RUN_WORKTREES),
     )
-    rebase = lambda path: Path(str(path).replace(str(run_dir), str(copy_dir), 1))  # noqa: E731
+
+    def rebase(path):
+        return Path(str(path).replace(str(run_dir), str(copy_dir), 1))
+
     return {
         **run,
         "repo": repo,
@@ -2552,14 +2391,12 @@ def run_once(spec: RunSpec) -> list[dict]:
 
 
 def remove_run_dirs(run_dir: Path, cfg: RunConfig) -> None:
-    """Remove a run's directory, its readers' copies and their harness folders."""
     for each in (run_dir, harness_dir(cfg, run_dir)):
         for path in [each, *each.parent.glob(f"{each.name}-*")]:
             shutil.rmtree(path, ignore_errors=True)
 
 
 def strip_enabled_plugins(settings: Path) -> dict:
-    """Remove and return the `enabledPlugins` map of a project settings file."""
     if not settings.is_file():
         return {}
     doc = json.loads(settings.read_text(encoding="utf-8"))
@@ -2767,7 +2604,6 @@ STARTS = "starts.jsonl"
 
 
 def read_starts(out_dir: Path) -> Counter[tuple[str, str, int]]:
-    """How often each (case, arm, index) in a batch's `out_dir` was started."""
     starts: Counter[tuple[str, str, int]] = Counter()
     path = out_dir / STARTS
     for row in _read_rows(path, missing_ok=True):
@@ -2777,9 +2613,6 @@ def read_starts(out_dir: Path) -> Counter[tuple[str, str, int]]:
 
 @dataclass(frozen=True)
 class RunLimits:
-    """How many writer runs a batch may start (`None`: no limit), and how often it re-runs a
-    run left without a grade."""
-
     max_new: int | None = None
     max_reruns: int = MAX_RERUNS
 
@@ -2928,16 +2761,6 @@ def run_jobs(
     workers: int,
     limits: RunLimits | None = None,
 ) -> int:
-    """Run each job with no row graded or scored 0, appending its rows to graded.jsonl as it
-    finishes; start at most `limits.max_new` writer runs. After the first usage-limit exclusion
-    submit nothing more and return 4; after a seed that differs from an earlier run of its
-    case and arm, return 5; with runs excluded for infrastructure, return 6 so the same
-    command re-runs them. Every start is counted in starts.jsonl before it happens, so a
-    crash or an interrupt counts too; a usage limit takes its start back, because it stops
-    the batch. A run without a grade after `limits.max_reruns` re-runs is not started again: return 7
-    when no other exclusion is left. A run graded before a crash but missing from graded.jsonl has
-    its rows appended instead of re-run; a job that raises lets the running ones finish
-    and append, then its exception propagates."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
     limits = limits or RunLimits()
@@ -3008,8 +2831,6 @@ DROP = 1.0 / 3.0
 
 
 def normal_interval(values, low, high):
-    """Mean and 95% normal-approximation interval, clamped to [low, high]: the interval and
-    case-drop share plugin-eval's noise-report.py gates on, held equal by a test."""
     m = sum(values) / len(values)
     sd = math.sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
     half = Z95 * sd / math.sqrt(len(values))
@@ -3017,7 +2838,6 @@ def normal_interval(values, low, high):
 
 
 def _mean(values) -> float | None:
-    """The mean of the measured `values`; a None among them is not a measurement."""
     measured = [value for value in values if value is not None]
     return sum(measured) / len(measured) if measured else None
 
@@ -3030,8 +2850,6 @@ def row_score(row: dict, probes: frozenset[str] | None = None) -> float | None:
 
 
 def other_nondelivery(row: dict) -> bool:
-    """A run that did not deliver for a reason other than a hook refusal, which
-    `report` counts on its own line (#17874)."""
     return bool(row.get("nondelivery")) and not hook_blocked(row)
 
 
@@ -3047,7 +2865,6 @@ def hook_counts(rows) -> str:
 
 
 def row_reader_m1(row: dict) -> int | None:
-    """Reader tokens to the first state change; older rows hold them in `reader_tokens`."""
     if row.get("reader_m1") is not None:
         return row["reader_m1"]
     return (row.get("reader_tokens") or {}).get("m1")
@@ -3055,8 +2872,6 @@ def row_reader_m1(row: dict) -> int | None:
 
 @dataclass(frozen=True)
 class Cell:
-    """One case in one compared group: its kept runs (last row of each, in index order)."""
-
     label: str
     arm: str
     case: str
@@ -3069,7 +2884,6 @@ class Cell:
         return _mean(self.scores(probes))
 
     def rate(self, counted) -> float | None:
-        """The share of kept runs `counted` holds true for."""
         if not self.runs:
             return None
         return sum(map(counted, self.runs)) / len(self.runs)
@@ -3083,10 +2897,6 @@ class Cell:
 
 @dataclass
 class Group:
-    """One `<arm>.<reader>` of the input: `last` maps (case, index) to the run's last
-    row; `excluded` counts runs whose last row is an infrastructure exclusion, so a
-    run that errored and then re-ran clean is not counted."""
-
     label: str
     arm: str
     reader: str
@@ -3118,8 +2928,6 @@ def _tokens(value: float | None) -> str:
 
 
 class Lines:
-    """Report lines; a failing line makes `report` exit 1."""
-
     def __init__(self) -> None:
         self.failed = 0
 
@@ -3175,8 +2983,6 @@ class LabeledCells(NamedTuple):
 
 @dataclass(frozen=True)
 class Comparison:
-    """The baseline group and the group compared with it."""
-
     base: LabeledCells
     other: LabeledCells
 
@@ -3460,11 +3266,6 @@ def _check_report_efforts_and_models(
 
 
 def cmd_report(args) -> int:
-    """Per (arm, reader): a plugin-eval result file and accuracy, reader tokens and pass
-    counts on every case; with `--baseline`, one shared-probe result pair per compared
-    group. Accuracy counts delivered runs only; non-delivery is compared as a per-case
-    rate, and hook-blocked runs as a rate of their own. Exits 1 on any `left out`,
-    `case drop:`, `pass-to-fail:`, `non-delivery rise:`, `hook-blocked rise:`, `token rise:`, `untagged:` or `seed mismatch:` line, 2 on an unknown baseline."""
     if shared := [
         each
         for each in sandbox_writable()
@@ -3517,9 +3318,6 @@ def cmd_report(args) -> int:
 
 
 def refuse_unsubscribed(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
-    """2 after printing why, unless every login the batch uses is a subscription login and the
-    batch is not in a cloud session, where the repository's SessionStart hook installs and
-    runs programs from files a run can write outside the sandbox."""
     if os.environ.get("CLAUDE_CODE_REMOTE"):
         print("refused: CLAUDE_CODE_REMOTE is set", file=sys.stderr)
         return 2
@@ -3541,7 +3339,7 @@ PluginPins = dict[str, list[dict[str, Any]]]
 
 
 class PluginsChangedError(RefusedError):
-    """The plugins a `claude` call would load differ from those the batch started with."""
+    pass
 
 
 def claude_config_dir() -> Path:
@@ -3562,9 +3360,8 @@ FOLDER_MARKETS = ("builtin", "skills-dir", "inline")
 DEFAULT_HOOKS_FILE = "./hooks/hooks.json"
 
 
+# https://code.claude.com/docs/en/plugins/manifest-reference#hooks
 def _hook_files(declared: list) -> list[str]:
-    """The hooks files a plugin's `hooks` declarations (the manifest's and its marketplace
-    entry's) name, after the default `hooks/hooks.json`, as paths relative to its folder."""
     return list(
         dict.fromkeys(
             [DEFAULT_HOOKS_FILE, *(each for each in declared if isinstance(each, str))]
@@ -3573,12 +3370,6 @@ def _hook_files(declared: list) -> list[str]:
 
 
 def _worktree_hooks(root: Path, declared: list) -> list[str]:
-    """What the `WorktreeCreate` hooks of the plugin at `root` run: `hooks/hooks.json`
-    merged with each declared `hooks` value, a `./` file path or an inline event map
-    (https://code.claude.com/docs/en/plugins/manifest-reference#hooks), plus a `mod: <module>` entry
-    for each module a hooks file lists, since a mod runs code the harness does not read.
-    Raises on one it cannot read, on any other value, and on a hooks file, the default
-    included, outside the folder."""
     if not root.is_dir():
         raise ValueError(f"{root} is not a folder")
     for each in declared:
@@ -3604,12 +3395,9 @@ def _worktree_hooks(root: Path, declared: list) -> list[str]:
     return found
 
 
+# https://code.claude.com/docs/en/settings#settings-precedence
+# https://code.claude.com/docs/en/managed-settings#split-a-file-based-policy-across-teams
 def _managed_enabled() -> dict:
-    """The plugins the managed settings file or a drop-in not hidden enables, which outrank
-    every other scope (https://code.claude.com/docs/en/settings#settings-precedence). Claude
-    Code may apply another managed source instead, so a managed `false` removes nothing.
-    Claude Code skips hidden drop-ins
-    (https://code.claude.com/docs/en/managed-settings#split-a-file-based-policy-across-teams)."""
     enabled: dict = {}
     for folder in MANAGED_SETTINGS_DIRS:
         drop_ins = (folder / "managed-settings.d").glob("[!.]*.json")
@@ -3620,10 +3408,8 @@ def _managed_enabled() -> dict:
     return enabled
 
 
+# https://code.claude.com/docs/en/plugins/loading
 def _folder_plugin(root: Path, market: str) -> tuple[str, list[str] | str, dict]:
-    """`<name>@<market>`, its hooks or why they cannot be read, and the manifest, for a
-    plugin Claude Code loads from a folder: `@inline` for `--plugin-dir`, `@skills-dir` for a
-    skills folder (https://code.claude.com/docs/en/plugins/loading)."""
     try:
         manifest = _json_at(root / ".claude-plugin" / "plugin.json")
         key = f"{manifest.get('name') or root.name}@{market}"
@@ -3635,11 +3421,6 @@ def _folder_plugin(root: Path, market: str) -> tuple[str, list[str] | str, dict]
 def _pin(
     root: Path, records: list, entry: dict, marketplace: dict | None = None
 ) -> dict[str, Any]:
-    """What identifies the code a plugin folder holds: its resolved path, the install
-    record's version (else the marketplace entry's) and commit, and, when `marketplace` is
-    given for a folder with no install record, its last update and catalog sha256. It reads
-    no file in the folder, so a plugin whose manifest or hooks cannot be read is still
-    pinned."""
     record = next(
         (r for r in records if r.get("installPath") and Path(r["installPath"]) == root),
         {},
@@ -3655,8 +3436,6 @@ def _pin(
 
 
 def _digest(path: Path, inside: Path | None = None) -> str | None:
-    """The sha256 of the file at `path`, or null when it is missing, unreadable or resolves
-    outside `inside`."""
     try:
         if inside is not None and not Path(_realpath(path)).is_relative_to(
             _realpath(inside)
@@ -3668,8 +3447,6 @@ def _digest(path: Path, inside: Path | None = None) -> str | None:
 
 
 def _marketplace_pin(marketplace: Any) -> dict[str, Any]:
-    """A marketplace's last update and the sha256 of its catalog, which holds the plugin's
-    entry; null for each field it cannot read."""
     known = marketplace if isinstance(marketplace, dict) else {}
     location = known.get("installLocation")
     catalog = (
@@ -3684,9 +3461,6 @@ def _marketplace_pin(marketplace: Any) -> dict[str, Any]:
 
 
 def _content_pin(root: Path, entry_declared: list) -> dict[str, Any]:
-    """The sha256 of the manifest and of each hooks file the manifest or the marketplace
-    entry declares, for a plugin whose hooks cannot be read: with no hook commands to
-    compare, an edit in place is seen only through the bytes."""
     manifest = root / ".claude-plugin" / "plugin.json"
     try:
         declared = _listed(_json_at(manifest).get("hooks"))
@@ -3754,6 +3528,7 @@ def _marketplace_plugin_state(
         for pin, manifest in zip(key_pins, manifests, strict=True):
             pin["manifest_version"] = manifest.get("version")
         if is_unset and all(
+            # https://code.claude.com/docs/en/plugins/manifest-reference#defaultenabled
             entry.get("defaultEnabled", m.get("defaultEnabled", True)) is False
             for m in manifests
         ):
@@ -3798,23 +3573,6 @@ def plugin_worktree_hooks(
     config: Path,
     project: Path | None = None,
 ) -> tuple[PluginHooks, PluginPins]:
-    """Each plugin a run loads, mapped to what its `WorktreeCreate` hooks run, or to why its
-    hooks cannot be read; and to each folder it loads from, pinned by `_pin` plus the
-    manifest's version where the manifest reads. Where the hooks cannot be read, every
-    folder under the key (two `--copy` folders of one name share one) is pinned by
-    `_content_pin` and, for a marketplace plugin, by `_marketplace_pin`; a marketplace
-    plugin with no folder found is pinned by `_marketplace_pin` alone when its marketplace
-    has a record; with none, or with install records it cannot read, it is not pinned. It
-    reads, by settings precedence, the managed settings over `enabled` (the run's
-    `--settings`) over the user's settings; each plugin one of them sets true, and each
-    installed at user scope that none sets unless its marketplace entry sets
-    `defaultEnabled` false or, with the entry silent, every install's manifest does
-    (https://code.claude.com/docs/en/plugins/manifest-reference#defaultenabled). A plugin's folders
-    are its install records' paths or, with none, its marketplace entry's source, and the
-    entry's own `hooks` count too. It adds each `--copy` and each plugin folder under the
-    user's or `project`'s skills folder. `@builtin` plugins ship inside Claude Code.
-    Plugins synced from a claude.ai account or server-managed settings are not on disk, so
-    it cannot read them."""
     plugins = config / "plugins"
     installed = _json_at(plugins / "installed_plugins.json", {}).get("plugins", {})
     known = _json_at(plugins / "known_marketplaces.json", {})
@@ -3869,10 +3627,6 @@ def plugin_worktree_hooks(
 def marketplace_plugin_folders(
     plugins: PluginHooks, pins: PluginPins, config: Path
 ) -> list[tuple[str, str]]:
-    """Each folder a loaded marketplace plugin loads from or takes its marketplace entry
-    from: its pinned folders and its marketplace's clone. `writable_root_problems` checks
-    each `--copy` and the Claude configuration folder; `checked_plugins` checks each user
-    skills plugin's folder."""
     known = _json_at(config / "plugins" / "known_marketplaces.json", {})
     folders = []
     for name in plugins:
@@ -3892,12 +3646,6 @@ CONFIG_WALK_CAP = 10_000
 
 
 def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
-    """Each entry of the configuration folder's `CONFIG_TREES`, at any depth, that resolves
-    under `reach`: a skill, agent or command file a run could write command hooks into, or a
-    folder or link leading there. Folder links that resolve outside `reach` are followed, each
-    real folder walked once, so a link back into a tree ends; messages name the path inside
-    the configuration folder. A folder the walk cannot list refuses, and so does passing
-    `CONFIG_WALK_CAP` entries, naming the top-level entry that holds the most."""
     problems: list[str] = []
     unlisted: list[OSError] = []
     walked: set[str] = set()
@@ -3953,13 +3701,6 @@ def checked_plugins(
     config: Path,
     project: Path | None = None,
 ) -> tuple[PluginHooks, PluginPins]:
-    """`plugin_worktree_hooks`, raising `RefusedError` when a folder
-    `marketplace_plugin_folders` names or a skills plugin's folder outside the base snapshot
-    `project` is one a run's sandbox can write, or `config_tree_problems` finds a skill,
-    agent or command (plain files, not plugins) there: a run could rewrite there what a hook, mod or MCP server of that
-    plugin runs outside the sandbox, and pins name folders and versions, not content.
-    `os.path.realpath`, unlike `Path.resolve` on Python 3.10 to 3.12, returns on a link loop
-    instead of raising, so a loop that ends in reach is refused and one elsewhere passes."""
     plugins, pins = plugin_worktree_hooks(enabled, copies, config, project)
     reach = sandbox_reach(batch.root, batch.tmpdir)
     snapshot = Path(_realpath(project)) if project else None
@@ -3992,13 +3733,6 @@ def with_unchanged_plugins(
     *,
     start: tuple[PluginHooks, PluginPins],
 ) -> Callable[..., tuple[int, str, str]]:
-    """`call` that, before each `claude` call, reads `loaded()` again and raises
-    `PluginsChangedError` when it differs from `start`, the plugins the batch checked: an
-    install, update or settings change mid-batch can add or drop a plugin, a
-    `WorktreeCreate` hook or a mod. A plugin the batch checked with a `WorktreeCreate` hook, a
-    mod or hooks it could not read also stops it when its pins change, since an update can
-    keep a hook's command and change the script it runs. A `RefusedError` from `loaded()`
-    stops it too."""
     start_hooks, start_pins = start
 
     def guarded(cmd: list[str], *args: Any, **kwargs: Any) -> tuple[int, str, str]:
@@ -4028,7 +3762,6 @@ def with_unchanged_plugins(
 
 
 def _hook_kinds(hooks: list[str]) -> str:
-    """Which of a WorktreeCreate hook and a mod a plugin's checked hooks hold."""
     mods = [each.startswith("mod: ") for each in hooks]
     return " and ".join(
         kind
@@ -4041,7 +3774,6 @@ def _hook_kinds(hooks: list[str]) -> str:
 
 
 def _accepted_risk(plugin: str, hooks: list[str] | str, *, past: bool) -> str:
-    """What a plugin `--allow-worktree-hook` accepted runs, or ran, outside the sandbox."""
     if isinstance(hooks, str):
         ran = "may have run" if past else "may run"
         return f"plugin {plugin} may register a WorktreeCreate hook or a mod, which {ran} outside the sandbox"
@@ -4052,10 +3784,6 @@ def _accepted_risk(plugin: str, hooks: list[str] | str, *, past: bool) -> str:
 def worktree_hook_problems(
     plugins: PluginHooks, allowed: list[str]
 ) -> tuple[list[str], list[dict[str, Any]]]:
-    """Why the batch refuses, and the plugins `--allow-worktree-hook` accepts. A plugin's
-    `WorktreeCreate` hook is a command hook, which runs outside the sandbox
-    (https://code.claude.com/docs/en/sandboxing), so its git runs during a call, while the
-    harness checks a run's repository only between calls."""
     hooked = {name: hooks for name, hooks in plugins.items() if hooks != []}
     problems = [
         f"--allow-worktree-hook {name}: "
@@ -4088,7 +3816,6 @@ def worktree_hook_problems(
 
 @stopping_calls()
 def cmd_calibrate(args) -> int:
-    """Judge every text probe's sample answers; each grader must agree on 90% or more."""
     programs, problems = resolve_programs(os.environ.get("PATH", ""), ["claude"])
     if problems:
         print("refused: " + "; ".join(problems), file=sys.stderr)
@@ -4149,7 +3876,6 @@ def cmd_calibrate(args) -> int:
 
 
 def full_model_id(value: str) -> str:
-    """An alias can move to another model between two arms, so only a full ID is accepted."""
     if not re.fullmatch(r"claude-\S*\d\S*", value):
         raise ValueError(value)
     return value

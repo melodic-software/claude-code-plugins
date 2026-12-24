@@ -1,11 +1,4 @@
 # test-scope: plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/reader/subagents/*
-"""Unit tests for transcript_reader.py, the one reader of Claude Code transcript JSONL.
-
-Drives the public interface only: `iter_records`, `record_kind`, `UsageLedger`, `is_typed_turn`
-and `iter_subagents`. Fixtures under `fixtures/reader/` are synthetic; CRLF and unterminated
-inputs are generated at test time because `.gitattributes` normalizes committed files to LF.
-"""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -416,7 +409,6 @@ REMINDER = "<system-reminder>\nToday's date is 2026-10-04.\n</system-reminder>\n
 
 
 def desktop(content: object, **fields) -> dict:
-    """A Claude Desktop user record: typed by the person, yet written with promptSource sdk."""
     return user(content, origin={"kind": "human"}, promptSource="sdk", **fields)
 
 

@@ -12,16 +12,14 @@ from typing import Any
 
 import pytest
 
-_HARNESS_DIR = Path(__file__).resolve().parent
-for _p in (str(_HARNESS_DIR), str(_HARNESS_DIR.parent)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import handoff_chain  # noqa: E402
-import resume_cases  # noqa: E402
-import resume_eval  # noqa: E402
-import save_point  # noqa: E402
-from hop_chain import between_rails, frontmatter_value, save_point_in_process  # noqa: E402
+import handoff_chain
+import resume_cases
+import resume_eval
+import save_point
+from hop_chain import between_rails, frontmatter_value, save_point_in_process
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 SAVE_POINT = Path(__file__).resolve().parents[1] / "save_point.py"
@@ -165,7 +163,7 @@ def test_every_hop_validates_and_the_next_hop_builds_clean(built, name, tmp_path
     )
     shutil.copytree(chain[0].parent, tmp_path / "mem" / "handoffs")
     (tmp_path / "mem" / ".gitignore").write_text("*\n", encoding="utf-8")
-    made = subprocess.run(  # noqa: S603 -- test invokes local save_point.py with sys.executable
+    made = subprocess.run(
         [
             sys.executable,
             str(SAVE_POINT),
@@ -238,7 +236,7 @@ def test_history_reads_are_real_slices(built, name):
         if t["role"] == "tool" and str(newest) in json.dumps(t["input"])
     ]
     assert reads
-    numbered = subprocess.run(  # noqa: S603 -- test runs resolved cat on fixture file
+    numbered = subprocess.run(
         [_which("cat"), "-n", str(newest)],
         capture_output=True,
         text=True,
@@ -249,7 +247,7 @@ def test_history_reads_are_real_slices(built, name):
             start = turn["input"].get("offset", 1)
             limit = turn["input"].get("limit")
             end = "$" if limit is None else str(start + limit - 1)
-            want = subprocess.run(  # noqa: S603 -- test runs resolved sed on numbered fixture output
+            want = subprocess.run(
                 [_which("sed"), "-n", f"{start},{end}p"],
                 input=numbered,
                 capture_output=True,
@@ -257,7 +255,7 @@ def test_history_reads_are_real_slices(built, name):
                 encoding="utf-8",
             ).stdout
         else:
-            want = subprocess.run(  # noqa: S603 -- test runs resolved bash for fixture slice check
+            want = subprocess.run(
                 [_which("bash"), "-c", turn["input"]["command"]],
                 capture_output=True,
                 text=True,

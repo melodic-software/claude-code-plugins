@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Parse Claude Code JSONL transcript(s) and extract quantitative metrics.
 
-Zero external dependencies — stdlib only.
-
-Usage (single-session, backward compatible):
+Usage (one session):
     python parse_transcript.py <session_id> <base_path>
 
-Usage (multi-session, new):
+Usage (several sessions):
     python parse_transcript.py --sessions <sid1> <sid2> ... --base <base_path>
     python parse_transcript.py --chain-from <handoff-file> --base <base_path>
 
@@ -20,20 +18,10 @@ Usage (sealed CI lane legs):
     is_error, num_turns, duration_ms, api_error_status, models, permission_denials) and
     `timing_source` (`timestamps`, `result` or `none`). Exit 0 when any leg parsed, else 2.
 
-Arguments:
-    session_id    Single UUID session identifier (positional, backward compat)
-    base_path     Base directory containing session JSONL files (positional)
-    --sessions    Multiple UUIDs to parse + aggregate (first = current, rest = chained prior).
-                  Space-separated or comma-joined; both forms mean the same list.
-    --chain-from  Walk session chain via handoff frontmatter (previous_handoff)
-                  starting from the given handoff journal entry file; emits aggregated multi-session output
-    --base        Base directory containing session JSONL files (required with --sessions / --chain-from)
-    --help        Print help and exit 0
-
 Output:
     JSON to stdout.
 
-    Single-session shape (existing — preserved):
+    Single-session shape:
         {"status": "...", "summary": "...", "data": {...}}
 
     Multi-session shape:
@@ -77,10 +65,10 @@ Output:
         }
 
 Exit codes:
-    0 = success (or partial chain — some SIDs missing transcripts, but at
+    0 = success (or partial chain: some SIDs missing transcripts, but at
         least one transcript or subagent record found)
     1 = warnings (e.g., no transcript found for the only SID but subagents exist)
-    2 = error (e.g., invalid arguments, no files at all — including a
+    2 = error (e.g., invalid arguments, no files at all, including a
         multi-session parse where every SID resolves to nothing)
 """
 
@@ -95,12 +83,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
-_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parent)
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import handoff_chain  # noqa: E402  (beside this script)
-import transcript_reader  # noqa: E402  (beside this script)
+import handoff_chain
+import transcript_reader
 
 
 def parse_timestamp(ts_str: str) -> datetime | None:
@@ -140,7 +126,6 @@ _PLUGIN_SKILL = re.compile(r"[^:\s]+:[^:\s]+")
 
 
 def _count_typed_plugin_skill(text: str, metrics: dict[str, Any]) -> None:
-    """Count a user-typed `/<plugin>:<skill>`, which never reaches the Skill tool."""
     for match in _TYPED_COMMAND.finditer(text):
         metrics["plugin_skills"][match.group(1)] += 1
 
@@ -330,12 +315,6 @@ def _handle_main_event(
 def parse_main_transcript(
     filepath: Path, lane_leg: bool = False
 ) -> dict[str, Any] | None:
-    """Collect metrics from a main transcript read through the shared transcript reader.
-
-    Tokens count once per assistant message; `human_messages` counts typed turns only. With
-    `lane_leg`, the file is a sealed lane leg: its subagents' messages arrive inline, marked
-    `isSidechain`, so they are tallied apart from the main thread, and its last result message is
-    kept."""
     if not filepath.is_file():
         return None
 
@@ -406,13 +385,6 @@ def parse_main_transcript(
 
 
 def _compute_turn_deltas_ms(timestamps: list[str]) -> list[int]:
-    """Wall-clock deltas between consecutive assistant events in milliseconds.
-
-    CC's system.turn_duration events are emitted sparsely (1-5 per session)
-    and don't reflect every assistant turn. Deriving from assistant-event
-    timestamps gives one delta per turn-pair (N-1 deltas for N turns) and
-    measures end-to-end cycle time (user wait + tool exec + agent thinking).
-    """
     deltas: list[int] = []
     prev: datetime | None = None
     for ts in timestamps:
@@ -641,7 +613,6 @@ _AGGREGATE_TOTALS = {
 def _aggregate(
     blocks: list[dict[str, Any]],
 ) -> tuple[dict[str, int], Counter[str], set[str]]:
-    """The summed totals, tool counts and models of several sessions' or legs' `data`."""
     totals = {
         key: sum(data[section][field] for data in blocks)
         for key, (section, field) in _AGGREGATE_TOTALS.items()
@@ -657,12 +628,6 @@ def _aggregate(
 def _scan_project(
     base_path: Path, session_ids: list[str], topic: str | None
 ) -> tuple[int, int | None, list[dict[str, Any]]]:
-    """One pass over <base>/*.jsonl: (unrequested transcripts that mention
-    `topic`, every transcript in the directory or None when it is unreadable,
-    fork candidates).
-
-    A fork copies its parent's records, uuids included, into a new transcript that
-    no handoff points at, so uuid overlap is the only link back to the chain."""
     try:
         paths = sorted(p for p in base_path.glob("*.jsonl") if p.is_file())
     except OSError:
@@ -861,7 +826,8 @@ def _parse_legacy_or_argparse(argv: list[str]) -> argparse.Namespace:
 
     parser = argparse.ArgumentParser(
         prog="parse_transcript.py",
-        description="Parse Claude Code JSONL transcript(s) and emit metrics JSON.",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--base", type=Path, help="Base directory containing session JSONL files"

@@ -1,9 +1,5 @@
 # test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/scripts/tests/shape4_chain.py
 # test-scope: plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py
-"""A journey read from a mid-chain handoff file, or from one branch of a fork, holds
-that file and its older hops only. Expected values are the session ids and hop
-numbers each test writes: hop k of a chain is session `SIDS[k - 1]`."""
-
 from __future__ import annotations
 
 import sys
@@ -12,10 +8,9 @@ from pathlib import Path
 from shape4_chain import SIDS, s4_chain
 from test_save_point import make_repo, s3_hop
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
-import handoff_chain  # noqa: E402
-import parse_transcript  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import handoff_chain
+import parse_transcript
 
 
 def walk(path: Path) -> tuple[list[int | None], list[str]]:

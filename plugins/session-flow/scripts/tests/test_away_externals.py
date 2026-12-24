@@ -1,7 +1,4 @@
 # test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/fixtures/workflow-agent-denied-call.jsonl plugins/session-flow/scripts/tests/test_away.py
-"""Contract tests for the away report's external actions: which commands count, and which agents'
-transcripts are read."""
-
 from __future__ import annotations
 
 import itertools
@@ -18,15 +15,10 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
-    os.environ.pop(_leaked_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-del _leaked_var
 
-import away  # noqa: E402
-import away_report  # noqa: E402
-from test_away import (  # noqa: E402
+import away
+import away_report
+from test_away import (
     CLASSIFIER_TEXT,
     MAIN_TRANSCRIPT,
     SESSION,
@@ -37,6 +29,12 @@ from test_away import (  # noqa: E402
     tool_use,
     write_jsonl,
 )
+
+for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
+    os.environ.pop(_leaked_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_var
 
 EXTERNAL = [
     ("curl -X POST https://example.invalid", True),
@@ -261,8 +259,6 @@ READABLE = [
 
 
 def workflow_call(uid: str, time: str, command: str) -> list[dict[str, Any]]:
-    """A Bash call and its denial, from a real Workflow agent's transcript: the
-    fixture keeps Claude Code's fields and has its values replaced."""
     text = (
         Path(__file__).parent / "fixtures" / "workflow-agent-denied-call.jsonl"
     ).read_text(encoding="utf-8")
@@ -293,8 +289,6 @@ def cut_at_tail(head: str, cut: str, tail: str) -> str:
 
 
 class ReportTests(unittest.TestCase):
-    """What a refreshed report lists, from a session's own files."""
-
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -724,8 +718,6 @@ class ReportTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
-    """Which commands count as external actions, and what is hidden in them."""
-
     def test_is_external(self) -> None:
         for command, external in EXTERNAL:
             with self.subTest(command):

@@ -1,14 +1,4 @@
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json
-"""Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
-
-Records are synthetic, written from the transcript shapes the reader documents, except two captured
-fixtures replayed with ids and paths replaced: the observer refusal (Claude Code 2.1.332,
-`fixtures/friction/observer-denial.jsonl`), and three `user-rejected` denials (2.1.319 to 2.1.330,
-`fixtures/friction/user-rejected-kinds.jsonl`): a headless no-rule-match refusal, a headless hook
-refusal, and a person declining at a prompt. The end-to-end path
-(collect.py writing a record's `friction` block) is covered by the audit-friction suite.
-"""
-
 from __future__ import annotations
 
 import json
@@ -349,11 +339,11 @@ def test_event_key_skips_empty_parts():
 
 
 def test_block_redacts_tool_agent_source_and_reason_type_and_keeps_plain_values():
-    secret = "dev@example.com"
+    address = "dev@example.com"
     scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("sub", secret)
+    scan.start_file("sub", address)
     for use_id, name, source, reason_type in (
-        ("t1", secret, secret, secret),
+        ("t1", address, address, address),
         ("t2", "Bash", "config", "rule"),
     ):
         scan.add(call(use_id, name, command="git status"))

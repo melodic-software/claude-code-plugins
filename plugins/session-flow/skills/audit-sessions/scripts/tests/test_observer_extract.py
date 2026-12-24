@@ -1,6 +1,3 @@
-"""Finding and rule keys below are the output of findingKey and ruleKey in
-hooks/observer-live.ts, run under node 24, so they check the Python port."""
-
 from __future__ import annotations
 
 import functools
@@ -267,7 +264,7 @@ def write_jsonl(path: Path, rows: list[Row]) -> Path:
 
 
 def run(script: Path, *args: str) -> tuple[int, Row]:
-    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    result = subprocess.run(
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,
@@ -550,8 +547,6 @@ CAPTURED = Path(__file__).resolve().parent / "fixtures" / "observer-captured"
 
 
 class CapturedTest(unittest.TestCase):
-    """Records captured from a real session (Claude Code 2.1.346), their text replaced."""
-
     def test_captured_records_place_each_delivery_shape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -39,7 +39,6 @@ CAPTURE_META = json.loads(
 def _split_captured_turns() -> tuple[
     dict[str, object], list[list[dict[str, object]]], list[dict[str, object]]
 ]:
-    """Split the sanitized captured subagent transcript into `(prompt, tool_turns, final_turn)`."""
     prompt = CAPTURE_SUB[0]
     groups: list[list[dict]] = []
     cur_id: str | None = None
@@ -114,7 +113,6 @@ def _write_jsonl(path: Path, records: list[dict[str, object]]) -> None:
 def _derive_captured_session(
     projects: Path, proj: str, sid: str, dispatches: list[dict]
 ) -> None:
-    """Materialize a session and subagent transcripts cloned from the sanitized Claude Code capture."""
     proj_dir = projects / proj
     proj_dir.mkdir(parents=True, exist_ok=True)
     main_lines = [

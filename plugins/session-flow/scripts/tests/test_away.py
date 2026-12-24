@@ -1,13 +1,4 @@
 # test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh
-"""Contract tests for away.py: the step-away state, report, check and hook entry.
-
-The CLI and every hook run as a subprocess with a temp HOME, config dir and plugin data root, so
-the real ~/.claude is never read or written. Hook inputs follow the documented shapes
-(https://code.claude.com/docs/en/hooks), and the transcript records are written by hand in the
-shape session-flow's transcript_reader reads. Both live here rather than under fixtures/, whose
-manifest test_save_point.py pins.
-"""
-
 from __future__ import annotations
 
 import json
@@ -23,6 +14,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import away
+import away_launch
 
 for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
     os.environ.pop(_leaked_var, None)
@@ -42,10 +37,6 @@ HEADINGS = (
     "Found",
     "Additional notes",
 )
-
-sys.path.insert(0, str(SCRIPTS))
-import away  # noqa: E402
-import away_launch  # noqa: E402
 
 DEFAULTS = {
     "away_night_start": "21:00",
@@ -312,7 +303,7 @@ class Away:
         cwd: Path | None = None,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted away script
+        return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             input=stdin,
             capture_output=True,
@@ -377,9 +368,7 @@ class Away:
 def git(*args: str) -> None:
     git_bin = shutil.which("git")
     assert git_bin is not None
-    subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
-        [git_bin, *args], check=True, capture_output=True, timeout=30
-    )
+    subprocess.run([git_bin, *args], check=True, capture_output=True, timeout=30)
 
 
 @pytest.fixture
@@ -744,7 +733,6 @@ def hook_without_plugin_data(ctx: Away) -> subprocess.CompletedProcess[str]:
 
 
 def test_hook_finds_state_without_plugin_data_env(ctx):
-    """A skill-frontmatter hook gets no CLAUDE_PLUGIN_DATA; under --plugin-dir the root is not derivable."""
     ctx.data = ctx.config / "plugins" / "data" / "session-flow-inline"
     ctx.start()
     result = hook_without_plugin_data(ctx)
@@ -972,7 +960,7 @@ def test_wrapper_relays_decision_and_fails_open(ctx):
     ctx.start()
 
     def run(env: dict[str, str]):
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted hook wrapper
+        return subprocess.run(
             [
                 shutil.which("bash"),
                 str(wrapper),

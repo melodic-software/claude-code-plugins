@@ -1,8 +1,3 @@
-"""The transcript `resume_eval.py` seeds for a `claude --resume` child: its folder and its lines.
-
-Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import json
@@ -16,7 +11,6 @@ from claude_projects import encode_project_slug, resolve_projects_dir
 
 
 def transcript_dir(cwd: Path, env: dict[str, str]) -> Path:
-    """Directory where a Claude Code child run with `env` in `cwd` keeps its transcripts."""
     return resolve_projects_dir(env=env) / encode_project_slug(str(cwd))
 
 
@@ -27,14 +21,6 @@ def render_history(
     parent: str | None = None,
     salt: str = "",
 ) -> list[str]:
-    """Render synthetic turns as a parent-chained transcript `claude --resume` loads whole.
-
-    Without the uuid/parentUuid chain a resume sees only the last line (probes.md P4).
-    The lines name no model; `with_history_model` adds it.
-    A turn is `{"role": "user"|"assistant", "text": ...}` or
-    `{"role": "tool", "name": ..., "input": {...}, "result": ...}`.
-    """
-
     def assistant(
         index: int, content: list[dict[str, Any]], stop: str
     ) -> dict[str, Any]:
@@ -96,7 +82,6 @@ def render_history(
 
 
 def with_history_model(lines: list[str], model: str) -> list[str]:
-    """Return rendered transcript lines with assistant message models stamped to `model`."""
     updated: list[str] = []
     for line in lines:
         record: dict[str, Any] = json.loads(line)

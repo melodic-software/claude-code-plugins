@@ -34,7 +34,6 @@ def write_script(path: Path, body: str) -> Path:
 
 
 def make_host(tmp_path, monkeypatch):
-    """An invented host's configuration directory holding the multi fixture's two proj-a sessions."""
     work = tmp_path / "work" / "repo"
     work.mkdir(parents=True)
     config = tmp_path / "host-a" / "config"
@@ -92,7 +91,6 @@ def lock_options(tmp_path: Path) -> dict:
 
 
 def held(records: list[dict]) -> list[dict]:
-    """What a caller that stored these records sends back: each fingerprint with its stored policy."""
     return [
         {
             "project": r["project"],
@@ -153,8 +151,8 @@ def test_local_read_does_not_need_python3_on_path(host, tmp_path: Path):
 
 def test_remote_repo_identity(host, tmp_path):
     config, work = host
-    subprocess.run([shutil.which("git") or "git", "init", "-q", str(work)], check=True)  # noqa: S603 -- test fixture runs trusted subprocess argv
-    local = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    subprocess.run([shutil.which("git") or "git", "init", "-q", str(work)], check=True)
+    local = subprocess.run(
         [shutil.which("bash") or "bash", str(STATE_KEY), "--root", str(work)],
         capture_output=True,
         text=True,
@@ -194,7 +192,6 @@ def test_redaction_rules_shipped(host, tmp_path):
 
 
 def wait_for(child: subprocess.Popen, predicate) -> list[dict]:
-    """The child's messages up to the first one `predicate` accepts; the child is killed after 30 s."""
     deadline = threading.Timer(30, child.kill)
     deadline.start()
     seen: list[dict] = []
@@ -293,7 +290,7 @@ def test_two_remote_readers(host, tmp_path: Path):
         f'while [ ! -e "{release}" ]; do sleep 0.05; done\nexec {shutil.which("bash")} "$@"\n',
     )
     env = {**os.environ, "PATH": f"{gate}{os.pathsep}{os.environ['PATH']}"}
-    first = subprocess.Popen(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    first = subprocess.Popen(
         transcript_run.command(None),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -317,7 +314,7 @@ def test_two_remote_readers(host, tmp_path: Path):
 def test_stalled_caller_holds_no_lock(host, tmp_path):
     config, _ = host
     options = lock_options(tmp_path)
-    stalled = subprocess.Popen(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    stalled = subprocess.Popen(
         transcript_run.command(None), stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
     stalled.stdin.write(transcript_run.manifest({"config_dir": str(config), **options}))
@@ -462,7 +459,7 @@ def test_imports_without_fcntl_resource(tmp_path):
         f"lock = transcript_run.local_lock({lock_options(tmp_path)['lock_name']!r}, platform='win32')\n"
         "print(lock.mechanism, lock.acquired, transcript_run.peak_rss_bytes())\n"
     )
-    done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    done = subprocess.run(
         [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60
     )
     assert done.returncode == 0, done.stderr
@@ -605,7 +602,7 @@ def _unshare_net_works() -> bool:
     if unshare is None:
         return False
     return (
-        subprocess.run(  # noqa: S603 -- test fixture checks resolved unshare binary
+        subprocess.run(
             [unshare, "-rn", "true"],
             capture_output=True,
             timeout=30,
@@ -630,7 +627,7 @@ def test_local_reader_in_another_network_namespace_sees_the_file_lock(host, tmp_
         "data_lock": str(Path(data) / transcript_run.DATA_LOCK_FILE),
     }
     try:
-        done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        done = subprocess.run(
             [
                 shutil.which("unshare") or "unshare",
                 "-rn",

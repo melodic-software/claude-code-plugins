@@ -1,14 +1,4 @@
 # test-scope: plugins/session-flow/scripts/tests/fixtures/projects/-work-repo/*.jsonl plugins/session-flow/scripts/away.py plugins/session-flow/scripts/away_files.py plugins/session-flow/scripts/away_launch.py plugins/session-flow/scripts/away_report.py plugins/session-flow/scripts/away_schedule.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/shape4_chain.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
-"""Contract tests for American spelling in what `fill`, `amend` and the away report write.
-
-The stub `typos` replays the JSON line shape typos-cli 1.52.2 prints for
-`typos --locale en-us --format json -` (one object per finding: type, path,
-line_num, byte_offset in UTF-8 bytes, typo, corrections) and reports only when
-called with `--locale en-us`. Like the repo's typos config, it skips the line
-after an ignore-next-line directive. Its two British forms and their American
-corrections are the ones real typos 1.52.2 gives for them under that locale.
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,9 +12,8 @@ from test_away import Away
 from test_save_point import err, make_repo, out, run
 from test_save_point_shape4_writer import body, fill, new
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
-import dialect  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import dialect
 
 UK_COLOR, UK_MODELED = "colour", "modelled"  # spellchecker:disable-line
 AMERICAN = {UK_COLOR: "color", UK_MODELED: "modeled"}
