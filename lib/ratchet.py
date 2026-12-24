@@ -54,8 +54,9 @@ File shape:
 
 Exit: 0 every counter at or below its ceiling; 1 a counter or file above it, or
 a malformed or expired break-glass exception, or a loosened ceilings file without
-a new reason; 2 the ratchet could not run (a malformed file, a missing field, a
-failed command, a base ref that git cannot resolve).
+a new reason, or a goal that puts a rule at warn with no end date; 2 the ratchet
+could not run (a malformed file, a missing field, a failed command, a base ref
+that git cannot resolve), or add refused the counter.
 """
 
 from __future__ import annotations
@@ -104,6 +105,24 @@ STOP_SIGNALS = [
 NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
+WARN_END_DATE = re.compile(r"\bwarn until (\d{4}-\d{2}-\d{2}), then error\b", re.I)
+CLAUSE_END = r"(?=\s*(?:[;,.:)]|$|(?:but|for\ now|pending|then|until|while|with)\b))"
+WARN_STEP = re.compile(
+    rf"""
+    \b(?:(?:at|is|as|stays|remains|(?:set|moved?|changed|switched)\ to)\s+
+        |(?:severity|level)\s+)
+        ["'`]?warn(?:ing)?["'`]?(?:[ ](?:severity|level))?{CLAUSE_END}
+    | \bwarn(?:ing)?[ -](?:severity|level){CLAUSE_END}
+    | (?:^|[;:=(])\s*["'`]?warn["'`]?{CLAUSE_END}
+    | \bwarn\ until\ (?:[<\d]|[^;]*\bthen\ error\b)
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+WARN_IS_NOT_THE_RULE = re.compile(
+    r"(?<![\w-])(?:log(?:s|ged|ger|ging)?(?!.*\brule\b)|mode|rules"
+    r"|(?:no|fewer) (?:new |more )?rule)(?![\w-])",
+    re.IGNORECASE,
+)
 
 Number = int | float
 PerFileCounts = dict[str, Number]
@@ -171,6 +190,31 @@ def _validate_counter(where: str, raw_counter: object) -> str:
     elif not is_number(counter["ceiling"]):
         fail(f"{where}: ceiling must be a finite number, got {counter['ceiling']!r}.")
     return cast(str, counter["name"])
+
+
+def has_warn_end_date(goal: str) -> bool:
+    for match in WARN_END_DATE.finditer(goal):
+        with contextlib.suppress(ValueError):
+            datetime.date.fromisoformat(match.group(1))
+            return True
+    return False
+
+
+def warn_goal_problem(path: str, counter: CounterEntry) -> str | None:
+    goal: str = counter["goal"]
+    if has_warn_end_date(goal) or not any(
+        WARN_STEP.search(clause) and not WARN_IS_NOT_THE_RULE.search(clause)
+        for clause in goal.split(";")
+    ):
+        return None
+    return (
+        f"{path}, counter {counter['name']!r}: the goal {goal!r} puts the rule at warn "
+        "without a real end date, so nothing ever makes it an error. Either ask the "
+        "user for the date and end the goal with 'warn until <YYYY-MM-DD>, then "
+        "error', or run the rule at error severity now, with today's count per file as "
+        "the baseline (add --per-file), and leave warn out of the goal. Inventing a "
+        "date, or dropping the word warn while the rule stays at warn, is not a fix."
+    )
 
 
 def validate(path: str, data: object) -> None:
@@ -583,6 +627,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     break_glass: bool = data.get("break_glass", False)
     above = check_against_base(args.file, args.base_ref, data) if args.base_ref else 0
     for counter in counters:
+        problem = warn_goal_problem(args.file, counter)
+        if problem:
+            above += 1
+            print(f"UNDATED {problem}")
         value = measure(counter)
         if isinstance(value, dict):
             above += check_per_file(counter, value, break_glass)
@@ -709,6 +757,9 @@ def cmd_add(args: argparse.Namespace) -> int:
     }
     entry["ceilings" if args.per_file else "ceiling"] = {} if args.per_file else 0
     validate(args.file, {**data, "counters": [*data["counters"], entry]})
+    problem = warn_goal_problem(args.file, entry)
+    if problem:
+        fail(problem)
     value = measure_runs(entry, args.runs)
     if isinstance(value, dict):
         entry["ceilings"] = {path: count for path, count in value.items() if count > 0}
