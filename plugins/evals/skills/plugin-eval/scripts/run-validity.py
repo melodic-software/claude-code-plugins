@@ -388,6 +388,8 @@ under = _validity_case.under
 trace_errored = _validity_case.trace_errored
 is_denial = _validity_case.is_denial
 init_line = _validity_case.init_line
+line_blocks = _validity_case.line_blocks
+message_blocks = _validity_case.message_blocks
 result_text = _validity_case.result_text
 grader_input_match = _validity_case.grader_input_match
 skill_graders = _validity_case.skill_graders
@@ -786,18 +788,14 @@ def bash_state(run):
     if run.trace is None:
         return UNKNOWN, 0
     bash, absent, ran = set(), set(), False
-    for line in run.trace:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
-                bash.add(block.get(USE_ID))
-            elif (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and block.get(RESULT_USE_ID) in bash
-            ):
-                if tool_absent(block):
-                    absent.add(block.get(RESULT_USE_ID))
-                elif not is_denial(block) and not sandbox_failed(block):
-                    ran = True
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
+            bash.add(block.get(USE_ID))
+        elif block.get(BLOCK_TYPE) == TOOL_RESULT and block.get(RESULT_USE_ID) in bash:
+            if tool_absent(block):
+                absent.add(block.get(RESULT_USE_ID))
+            elif not is_denial(block) and not sandbox_failed(block):
+                ran = True
     if ran:
         return RAN, len(absent)
     tools = init_tools(run)
@@ -907,38 +905,37 @@ def shell_failure(run):
     sandbox = sandbox_dir(run)
     workspace = run_workspace(run, sandbox)
     failed_ids, commands = set(), {}
-    for line in run.trace or []:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
-                commands[block.get(USE_ID)] = as_dict(block.get(USE_INPUT)).get(
-                    BASH_COMMAND
-                )
-            elif (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and block.get(RESULT_USE_ID) in commands
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
+            commands[block.get(USE_ID)] = as_dict(block.get(USE_INPUT)).get(
+                BASH_COMMAND
+            )
+        elif (
+            block.get(BLOCK_TYPE) == TOOL_RESULT
+            and block.get(RESULT_USE_ID) in commands
+        ):
+            use_id = block.get(RESULT_USE_ID)
+            if is_denial(block):
+                del commands[use_id]
+                continue
+            if block.get(RESULT_ERROR) is not True:
+                continue
+            reads = only_reads(commands[use_id])
+            if any(
+                in_run_sandbox(p, sandbox)
+                and (rooted(p) or not reads)
+                and not sandbox_protected(p, workspace)
+                for p in read_only_targets(block.get(CONTENT))
             ):
-                use_id = block.get(RESULT_USE_ID)
-                if is_denial(block):
-                    del commands[use_id]
-                    continue
-                if block.get(RESULT_ERROR) is not True:
-                    continue
-                reads = only_reads(commands[use_id])
-                if any(
-                    in_run_sandbox(p, sandbox)
-                    and (rooted(p) or not reads)
-                    and not sandbox_protected(p, workspace)
-                    for p in read_only_targets(block.get(CONTENT))
-                ):
-                    return (
-                        READ_ONLY_FS,
-                        "a Bash call hit a read-only file system in the run's"
-                        " workspace or TMPDIR",
-                    )
-                if sandbox_failed(block):
-                    return SANDBOX_START, "the shell sandbox failed to start"
-                if not has_output(block.get(CONTENT)):
-                    failed_ids.add(use_id)
+                return (
+                    READ_ONLY_FS,
+                    "a Bash call hit a read-only file system in the run's"
+                    " workspace or TMPDIR",
+                )
+            if sandbox_failed(block):
+                return SANDBOX_START, "the shell sandbox failed to start"
+            if not has_output(block.get(CONTENT)):
+                failed_ids.add(use_id)
     if len(commands) >= MIN_BASH_CALLS and failed_ids == commands.keys():
         return ALL_BASH_FAILED, f"all {len(commands)} Bash calls failed"
     return None
@@ -1071,7 +1068,7 @@ def load_failure(run):
             for text in user_texts(line)
         ):
             return SLASH_LOAD_FAILED
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
+        for block in line_blocks(line):
             if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == SKILL_TOOL:
                 skill_calls.add(block.get(USE_ID))
             elif (
@@ -1368,34 +1365,31 @@ def start_failures(run):
     the Bash command, or the name of another tool; typed is true for a command
     not found the run's own shell printed, false for one a script printed."""
     calls, found = {}, []
-    for line in run.trace or []:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE:
-                calls[block.get(USE_ID)] = block
-                continue
-            if block.get(BLOCK_TYPE) != TOOL_RESULT or is_denial(block):
-                continue
-            use = as_dict(calls.get(block.get(RESULT_USE_ID)))
-            bash = use.get(USE_NAME) == BASH_TOOL
-            if not bash and block.get(RESULT_ERROR) is not True:
-                continue
-            call = (
-                as_dict(use.get(USE_INPUT)).get(BASH_COMMAND)
-                if bash
-                else use.get(USE_NAME)
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE:
+            calls[block.get(USE_ID)] = block
+            continue
+        if block.get(BLOCK_TYPE) != TOOL_RESULT or is_denial(block):
+            continue
+        use = as_dict(calls.get(block.get(RESULT_USE_ID)))
+        bash = use.get(USE_NAME) == BASH_TOOL
+        if not bash and block.get(RESULT_ERROR) is not True:
+            continue
+        call = (
+            as_dict(use.get(USE_INPUT)).get(BASH_COMMAND) if bash else use.get(USE_NAME)
+        )
+        call = " ".join(str(call).split())
+        text = result_text(block.get(CONTENT))
+        found.extend(
+            (m.group(1), "is not a valid shim", True, call, False)
+            for m in SHIM_ERROR.finditer(text)
+        )
+        for m in NOT_FOUND.finditer(text):
+            program = m.group("bash") or m.group("zsh")
+            typed = m.group("prefix") in RUN_SHELLS
+            found.append(
+                (program, "command not found", program in INTERPRETERS, call, typed)
             )
-            call = " ".join(str(call).split())
-            text = result_text(block.get(CONTENT))
-            found.extend(
-                (m.group(1), "is not a valid shim", True, call, False)
-                for m in SHIM_ERROR.finditer(text)
-            )
-            for m in NOT_FOUND.finditer(text):
-                program = m.group("bash") or m.group("zsh")
-                typed = m.group("prefix") in RUN_SHELLS
-                found.append(
-                    (program, "command not found", program in INTERPRETERS, call, typed)
-                )
     return found
 
 
@@ -1671,17 +1665,16 @@ def own_skill_ran(run: Run, own: list[str]) -> bool:
         if name.lstrip("/") == skill or name.lstrip("/") not in others
     ]
     calls: list[object] = []
-    for line in run.trace or []:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == SKILL_TOOL:
-                if as_dict(block.get(USE_INPUT)).get("skill") in names:
-                    calls.append(block.get(USE_ID))
-            elif (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and block.get(RESULT_USE_ID) in calls
-                and block.get(RESULT_ERROR) is not True
-            ):
-                return True
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == SKILL_TOOL:
+            if as_dict(block.get(USE_INPUT)).get("skill") in names:
+                calls.append(block.get(USE_ID))
+        elif (
+            block.get(BLOCK_TYPE) == TOOL_RESULT
+            and block.get(RESULT_USE_ID) in calls
+            and block.get(RESULT_ERROR) is not True
+        ):
+            return True
     return False
 
 

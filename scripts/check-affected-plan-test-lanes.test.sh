@@ -16,7 +16,9 @@ trap 'rm -rf "$tmp"' EXIT
 
 install_noop_stubs() {
   local dir="$1" s
-  mkdir -p "$dir/scripts" "$dir/plugins/code-metrics/skills/audit/scripts"
+  mkdir -p "$dir/scripts/lib" "$dir/plugins/code-metrics/skills/audit/scripts"
+  cp "$SELF_DIR/lib/run-checks-excludes.sh" "$dir/scripts/lib/"
+  echo '{}' >"$dir/automation.json"
   for s in check-shell-portability check-changelog-fragments check-stale-base-overlap \
     check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift \
     check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity \

@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCANNER="$SCRIPT_DIR/suppression-scan.py"
 PY="${PYTHON:-python3}"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -619,6 +619,13 @@ printf '%s\n' 'fn f() {}' >"$UR/new.rs"
 printf '%s\n' 'y = 2  # noqa: E741' >"$UR/b.py"
 ug add -A
 ug commit -q -m topic
+printf 'a = 1\rb = 2\n' >"$UR/lone-cr.py"
+ug add -A
+ug commit -q -m cr
+printf 'import os  # noqa: F401\n' >>"$UR/lone-cr.py"
+ug commit -q -am topic
+out="$(cd "$UR" && "$PY" "$SCANNER" --diff HEAD~1 | summarize)"
+assert_eq "--diff reports an added line after a lone CR" "lone-cr.py:3 noqa F401 no" "$out"
 (cd "$UR" && "$PY" "$SCANNER" --diff main --unread-to "$TEST_TMPDIR/unread-diff.txt" >/dev/null)
 assert_eq "--diff names only the changed files with no kind" "new.rs" "$(cat "$TEST_TMPDIR/unread-diff.txt")"
 
@@ -628,6 +635,15 @@ printf '#!/usr/bin/env python3\rx = "sh"  # noqa: E501\r' >"$CR/tool"
 out="$(cd "$CR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/unread-cr.txt" tool | summarize)"
 assert_eq "an extensionless CR-only file reads its python shebang" "tool:2 noqa E501 no" "$out"
 assert_eq "and is not named as unread" "" "$(cat "$TEST_TMPDIR/unread-cr.txt")"
+
+printf 'a = 1\n\f\n# x\342\200\250y\nimport os  # noqa: F401\n' >"$CR/form-feed.py"
+out="$(cd "$CR" && "$PY" "$SCANNER" form-feed.py | summarize)"
+assert_eq "a form feed or Unicode line separator does not shift line numbers" "form-feed.py:4 noqa F401 yes" "$out"
+
+printf '// header\342\200\250/* eslint-disable no-alert */\n\n// eslint-disable-next-line no-console\n' >"$CR/separator.js"
+out="$(cd "$CR" && "$PY" "$SCANNER" separator.js | summarize)"
+assert_eq "a line separator ends a JavaScript line comment without shifting line numbers" "separator.js:1 eslint no-alert yes
+separator.js:3 eslint no-console no" "$out"
 
 out="$(cd "$UNR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/no-such-dir/x.txt" . 2>/dev/null)"
 assert_eq "an --unread-to file that cannot be written exits 2 with nothing on stdout" "2:" "$?:$out"
@@ -661,6 +677,24 @@ chmod 644 "$TREE/a.js"
 assert_eq "--help exits 0" 0 "$?"
 grep -q -- '--correctness-rules' "$TEST_TMPDIR/help"
 assert_eq "--help names --correctness-rules" 0 "$?"
+
+lookup_setting() {
+  { env -u NODEFAULTCURRENTDIRECTORYINEXEPATH "$PY" -c '
+import os, runpy, shutil, sys
+find, seen = shutil.which, set()
+def which(name):
+    seen.add(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))
+    return find(name)
+shutil.which = which
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    print(seen, file=sys.stderr)
+' "$@" >/dev/null; } 2>&1
+}
+assert_eq "the Windows git lookup skips the working directory" "{'1'}" "$(cd "$REPO" && lookup_setting "$SCANNER" --count)"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

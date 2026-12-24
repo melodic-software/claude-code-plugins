@@ -67,10 +67,8 @@ EOF
 git -C "$repo" add -A
 git -C "$repo" commit -qm fixture
 
-assert_exit "--help exits 0" 0 "$(
-  bash "$EMIT" --help >/dev/null 2>&1
-  echo $?
-)"
+bash "$EMIT" --help >/dev/null 2>&1
+assert_exit "--help exits 0" 0 "$?"
 assert_exit "no args exits 2" 2 "$(
   bash "$EMIT" 2>/dev/null
   echo $?

@@ -84,19 +84,6 @@ else
   bad "the note is not the expected one: $status"
 fi
 
-relocate() {
-  local seq=${1:-1} made script raw got
-  made=$(node "$bridge/relocate-note.mjs" --dir "$d" --seq "$seq" --url "$url")
-  script=$(printf '%s' "$made" | python3 -c 'import json, sys; print(json.load(sys.stdin)["script"])')
-  rm -f -- "$d/shots/$seq.png"
-  raw=$(code "$script")
-  got=$(printf '%s\n' "$raw" | result)
-  if [[ -n "$got" ]]; then
-    printf '%s\n' "$got"
-  else
-    printf 'no result: %s\n' "$(printf '%s' "$raw" | head -c 600)" >&2
-  fi
-}
 pixels() {
   python3 -c '
 import base64, json, sys
@@ -150,8 +137,4 @@ check "with the element gone, no rung matches and the stored box is shot, positi
   'assert r["matched"] is None and r["positionOnly"] and r["shot"]; assert all(not x["hit"] for x in r["rungs"])' "$out"
 if [[ -s "$d/shots/1.png" ]]; then ok "the position-only shot is shots/1.png"; else bad "no position-only shot"; fi
 
-if ((fails)); then
-  echo "relocate-browser: $fails failed"
-  exit 1
-fi
-echo "relocate-browser: all passed"
+browser_report relocate-browser

@@ -3,7 +3,7 @@
 # shellcheck disable=SC2016  # fixture bodies are literal shell content in single quotes; expansion is never wanted
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -1146,7 +1146,7 @@ rm -f "$f" "$EMPTY_TOKENS"
 
 tok="$(one_token_list 'stat[[:space:]]+-c')"
 f="$(tmpsh 'echo hello')"
-scan_tmp="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+scan_tmp="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 TMPDIR="$scan_tmp" SHELL_PORTABILITY_TOKENS="$tok" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1
 rc=$?
 left="$(ls -A "$scan_tmp")"
@@ -1462,7 +1462,7 @@ else
 fi
 rm -f "$f"
 
-f="$(tmpsh 't=$(mktemp -dp "$d" tmp.XXXXXX)')"
+f="$(tmpsh 't=$(mktemp -dp "$d" tmp.XXXXXX)')" || exit 2
 if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
   fail "shipped list should flag mktemp -dp combined cluster: $out"
 else
@@ -2614,7 +2614,7 @@ else
 fi
 rm -f "$f"
 
-probe_dir="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+probe_dir="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 mkdir -p "$probe_dir/bin"
 printf '#!/usr/bin/env bash\n[[ "${1:-}" == --version ]] && { echo "fake-a 1"; exit 0; }\nexit 0\n' >"$probe_dir/bin/fake-a"
 printf '#!/usr/bin/env bash\n[[ "${1:-}" == --version ]] && { echo "fake-b 1"; exit 0; }\nexit 3\n' >"$probe_dir/bin/fake-b"

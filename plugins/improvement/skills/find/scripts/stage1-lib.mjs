@@ -181,41 +181,25 @@ export function runGitReadOnly(root, args) {
   return runReadOnlyCmd("git", ["-C", root, ...args]);
 }
 
+function remoteInfoOf(rawHost, rawPath) {
+  const host = rawHost.toLowerCase();
+  const pathPart = rawPath.replace(/^\/+/, "").replace(/\.git$/i, "");
+  const parts = pathPart.split("/").filter(Boolean);
+  if (parts.length < 2) return { host, owner: null, repoName: null, identity: `${host}/${pathPart}` };
+  return { host, owner: parts[0], repoName: parts.slice(1).join("/"), identity: `${host}/${parts.join("/")}` };
+}
+
 export function parseGitRemoteUrl(raw) {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const scp = /^(?:[^@\s/]+@)?([A-Za-z0-9.-]+):([^\s]+)$/.exec(trimmed);
-  if (scp && !trimmed.includes("://")) {
-    const host = scp[1].toLowerCase();
-    const pathPart = scp[2].replace(/^\/+/, "").replace(/\.git$/i, "");
-    const parts = pathPart.split("/").filter(Boolean);
-    if (parts.length >= 2) {
-      return {
-        host,
-        owner: parts[0],
-        repoName: parts.slice(1).join("/"),
-        identity: `${host}/${parts.join("/")}`,
-      };
-    }
-    return { host, owner: null, repoName: null, identity: `${host}/${pathPart}` };
-  }
-
+  const scp = trimmed.includes("://") ? null : /^(?:[^@\s/]+@)?([A-Za-z0-9.-]+):([^\s]+)$/.exec(trimmed);
+  if (scp) return remoteInfoOf(scp[1], scp[2]);
   try {
     const parsed = new URL(trimmed);
-    const host = parsed.hostname.toLowerCase();
-    const pathPart = parsed.pathname.replace(/^\/+/, "").replace(/\.git$/i, "");
-    const parts = pathPart.split("/").filter(Boolean);
-    if (parts.length >= 2) {
-      return {
-        host,
-        owner: parts[0],
-        repoName: parts.slice(1).join("/"),
-        identity: `${host}/${parts.join("/")}`,
-      };
-    }
-    return host ? { host, owner: null, repoName: null, identity: `${host}/${pathPart}` } : null;
+    const info = remoteInfoOf(parsed.hostname, parsed.pathname);
+    return info.host || info.owner ? info : null;
   } catch {
     return null;
   }
@@ -224,26 +208,24 @@ export function parseGitRemoteUrl(raw) {
 export function resolveGitRemoteInfo(root) {
   const check = runGitReadOnly(root, ["rev-parse", "--is-inside-work-tree"]);
   if (check.error || check.status !== 0 || check.stdout.trim() !== "true") {
-    return { isGitRepo: false, remoteName: null, parsed: null, isGitHub: false };
+    return { isGitRepo: false, parsed: null, isGitHub: false };
   }
-  let remoteName = "origin";
   let urlRun = runGitReadOnly(root, ["remote", "get-url", "origin"]);
   if (urlRun.status !== 0 || !urlRun.stdout.trim()) {
     const listRun = runGitReadOnly(root, ["remote"]);
     const first = listRun.status === 0 ? listRun.stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean) : null;
     if (!first) {
-      return { isGitRepo: true, remoteName: null, parsed: null, isGitHub: false };
+      return { isGitRepo: true, parsed: null, isGitHub: false };
     }
-    remoteName = first;
-    urlRun = runGitReadOnly(root, ["remote", "get-url", remoteName]);
+    urlRun = runGitReadOnly(root, ["remote", "get-url", first]);
     if (urlRun.status !== 0 || !urlRun.stdout.trim()) {
-      return { isGitRepo: true, remoteName, parsed: null, isGitHub: false };
+      return { isGitRepo: true, parsed: null, isGitHub: false };
     }
   }
   const parsed = parseGitRemoteUrl(urlRun.stdout);
   const host = parsed?.host ?? "";
   const isGitHub = host === "github.com" || host.endsWith(".github.com");
-  return { isGitRepo: true, remoteName, parsed, isGitHub };
+  return { isGitRepo: true, parsed, isGitHub };
 }
 
 export function resolveRepoIdentity(root, remoteInfo = null) {
@@ -304,8 +286,6 @@ export function makeGap(code, surface, detail) {
 }
 
 export function buildEnvelope({
-  plugin = "improvement",
-  skill = "find",
   script,
   repo,
   startedMs,
@@ -334,7 +314,7 @@ export function buildEnvelope({
 
   return {
     schema_version: SCHEMA_VERSION,
-    producer: { plugin, skill, script },
+    producer: { plugin: "improvement", skill: "find", script },
     repo,
     status,
     elapsed_ms: Math.max(0, Math.round(Date.now() - startedMs)),
@@ -379,7 +359,7 @@ export function readTextSafe(fullPath, maxBytes = 1024 * 1024) {
   }
 }
 
-export function walkRepoFiles(root, { maxFiles = 5000, skipDirs = SKIP_DIRS } = {}) {
+export function walkRepoFiles(root, { maxFiles = 5000 } = {}) {
   const files = [];
   let truncated = false;
 
@@ -399,7 +379,7 @@ export function walkRepoFiles(root, { maxFiles = 5000, skipDirs = SKIP_DIRS } = 
       if (entry.isSymbolicLink()) continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (skipDirs.has(entry.name)) continue;
+        if (SKIP_DIRS.has(entry.name)) continue;
         visit(full);
         if (truncated) return;
       } else if (entry.isFile()) {
@@ -432,19 +412,21 @@ export function isContainerFileName(name) {
 
 export function readRecordedEcosystems(root) {
   const dir = join(root, "docs", "conventions", "ecosystems");
-  const found = [];
+  const relByEcosystem = new Map();
   try {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      if (!/\.ya?ml$/i.test(entry.name)) continue;
-      found.push({
-        ecosystem: entry.name.replace(/\.ya?ml$/i, "").toLowerCase(),
-        rel: `docs/conventions/ecosystems/${entry.name}`,
-      });
+    const names = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name))
+      .map((entry) => entry.name)
+      .sort(cmp);
+    for (const name of names) {
+      const ecosystem = name.replace(/(?:\.(?:org|local))?\.ya?ml$/i, "").toLowerCase();
+      relByEcosystem.set(ecosystem, `docs/conventions/ecosystems/${name}`);
     }
   } catch {
   }
-  return found.sort((a, b) => cmp(a.ecosystem, b.ecosystem));
+  return [...relByEcosystem]
+    .map(([ecosystem, rel]) => ({ ecosystem, rel }))
+    .sort((a, b) => cmp(a.ecosystem, b.ecosystem));
 }
 
 export function classifyRepoFiles(files) {
@@ -544,9 +526,8 @@ export function listContainerImages(relPath, content) {
     const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(stripped);
     if (!m) continue;
     const image = m[1];
+    if (image.toLowerCase() !== "scratch" && !stageAliases.has(image.toLowerCase())) images.push({ image, line: idx + 1 });
     if (m[2]) stageAliases.add(m[2].toLowerCase());
-    if (image.toLowerCase() === "scratch" || stageAliases.has(image.toLowerCase())) continue;
-    images.push({ image, line: idx + 1 });
   }
   return images;
 }

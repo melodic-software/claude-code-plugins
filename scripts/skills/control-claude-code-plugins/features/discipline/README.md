@@ -24,8 +24,9 @@ The skills of `plugins/discipline`. Each one is driven with `<plugin-dir>` set t
 
 ## Sub-features
 
-- [discipline/tighten-your-output](tighten-your-output/README.md)
-- [discipline/wait-what](wait-what/README.md)
+- discipline | features/discipline/README.md | entry points: 4 | sources: plugins/discipline/skills/*/SKILL.md
+- discipline/tighten-your-output | features/discipline/tighten-your-output/README.md | entry points: 4 | sources: plugins/discipline/skills/tighten-your-output/SKILL.md
+- discipline/wait-what | features/discipline/wait-what/README.md | entry points: 4 | sources: plugins/discipline/skills/wait-what/SKILL.md
 
 ## Entry points
 

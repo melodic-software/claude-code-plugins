@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from handoff_chain import HOP_FILE_SHAPES, IdSpec
+from handoff_chain import HOP_FILE_SHAPES, IdSpec, trim_blank
 from save_point_chain import _american, _next_span, _sibling, _successor, load_handoff
 from save_point_doc import (
     SIZE_KINDS,
@@ -21,7 +21,6 @@ from save_point_doc import (
     _parse_now,
     _posix,
     _section_end,
-    _trim_blank,
     _universal,
     _value_lines,
     end_last_line,
@@ -301,7 +300,7 @@ def _apply_section_rewrites(buf: AmendBuffers, sections: dict[str, str]) -> int 
         end = next(e for name, _, e in current.sections if name == heading)
         filled = [i for i in range(start + 1, end) if current.lines[i].strip()]
         old = current.lines[filled[0] : filled[-1] + 1] if filled else []
-        new = _trim_blank(_value_lines(value))
+        new = trim_blank(_value_lines(value))
         if not new:
             return _die(1, f"section {title!r}: an empty body is never written")
         if new == old:

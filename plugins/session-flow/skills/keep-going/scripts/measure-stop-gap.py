@@ -104,7 +104,7 @@ def _parse_transcript_line(line: str) -> tuple[dict[str, Any], datetime] | None:
 def measure(path: Path, now: datetime) -> dict:
     """Return the measurement, or raise ValueError when the gap is unknown."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8").split("\n")
     except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"cannot read transcript {path}: {exc}") from exc
     assistants: list[datetime] = []

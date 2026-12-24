@@ -789,7 +789,7 @@ def _linux_mount_points(
 ) -> frozenset[str]:
     """Read Linux mount points for standalone CLI runs; empty set when unavailable."""
     try:
-        text = mountinfo.read_text(encoding="utf-8", errors="replace")
+        text = mountinfo.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return frozenset()
     found: set[str] = set()

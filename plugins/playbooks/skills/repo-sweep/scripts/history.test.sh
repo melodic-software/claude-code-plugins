@@ -3,14 +3,13 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/history.sh"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/history.sh"
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/test-helpers.sh
-source "${_sd%/*/*/*}/lib/test-helpers.sh"
-unset _sd
+source "${HERE%/*/*/*}/lib/test-helpers.sh"
 
 mkdir -p "$TMP/bin" "$TMP/gh"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -25,7 +24,6 @@ chmod +x "$TMP/bin/gh"
 printf '#!/usr/bin/env bash\necho "2.1.283 (Claude Code)"\n' >"$TMP/bin/claude"
 chmod +x "$TMP/bin/claude"
 
-gitf() { git -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 repo="$TMP/repo"
 mkdir -p "$repo"
 gitf -C "$repo" init --quiet
@@ -131,8 +129,4 @@ assert_contains "a live GitHub cool-down falls back to commit trailers" "$out" "
 assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent \
   "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
-if ((FAILED)); then
-  printf '%d FAILED\n' "$FAILED" >&2
-  exit 1
-fi
-printf 'history.test.sh: all passed\n'
+finish history.test.sh

@@ -3,6 +3,7 @@
 
 const URL_PATTERN =
   /https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z]{2,}\b(?:[-a-zA-Z0-9@:%._+~#?&/=]*)/gi;
+const URL_ORIGIN_PATTERN = /^[^/?#]+\/\/[^/?#]+/;
 const TRAILING_URL_PUNCTUATION_PATTERN = /[),.;]+$/;
 
 /**
@@ -49,7 +50,9 @@ export function summarizeHeatmap(heatmap) {
     return { present: false, peakCount: 0 };
   }
 
-  const values = /** @type {Record<string, unknown>} */ (heatmap).values;
+  const values = Array.isArray(heatmap)
+    ? heatmap
+    : /** @type {Record<string, unknown>} */ (heatmap).values;
   return { present: true, peakCount: Array.isArray(values) ? values.length : 0 };
 }
 
@@ -65,7 +68,7 @@ export function deduplicateHarvestedLinks(links) {
   const unique = [];
 
   for (const link of links) {
-    const key = link.url.toLowerCase();
+    const key = link.url.replace(URL_ORIGIN_PATTERN, (origin) => origin.toLowerCase());
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(link);

@@ -59,9 +59,9 @@ import re
 import sys
 from pathlib import Path
 
-# `from __future__ import annotations` needs Python 3.7:
-# https://docs.python.org/3/library/__future__.html
-MIN_PYTHON = (3, 7)
+# `zip(strict=True)` needs Python 3.10:
+# https://docs.python.org/3/library/functions.html#zip
+MIN_PYTHON = (3, 10)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEFAULTS = (
@@ -292,11 +292,11 @@ def main(argv: list[str]) -> int:
 
     try:
         defaults_text = args.defaults.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         return cannot_run(args.defaults, error)
     try:
         doc_text = args.doc.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         return cannot_run(args.doc, error)
     try:
         defaults = json.loads(defaults_text)

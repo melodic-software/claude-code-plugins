@@ -39,7 +39,7 @@ NO_PATH=""
 path_without() {
   local dir i
   local -a parts=()
-  dir="$(mktemp -d)" || return 2
+  dir="$(mktemp -d)" || exit 2
   MIRRORS+=("$dir")
   IFS=':' read -r -a parts <<<"$PATH"
   for ((i = ${#parts[@]} - 1; i >= 0; i--)); do

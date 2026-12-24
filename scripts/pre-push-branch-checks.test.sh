@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh scripts/sync-plugin-options-docs.py
-# test-scope: scripts/generate-marketplace.mjs scripts/generate-catalog.mjs
+# test-scope: scripts/generate-marketplace.mjs .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/package.json scripts/generate-catalog.mjs
 # test-scope: scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/fragment-plugins.txt scripts/lib/*
 # test-scope: scripts/lint-ratchet.py scripts/run-ruff.sh ruff.toml biome.json
 # test-scope: scripts/node-subprojects.txt scripts/outside-node-packages.txt scripts/outside-node-exclusions.txt
@@ -50,7 +50,9 @@ snapshot() {
       ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
       ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' \
       ':(exclude).github/lint-ratchets.json' \
-      ':(exclude).github/requirements-ci.txt' &&
+      ':(exclude).github/requirements-ci.txt' \
+      ':(exclude).github/capabilities/package.json' \
+      ':(exclude).github/capabilities/plugin-release/marketplace-projector.ts' &&
     tree="$(git_test_config "$dir" write-tree)" &&
     git_test_config "$dir" update-ref refs/heads/main "$(git_test_config "$dir" commit-tree "$tree" -p "$REAL_HEAD" -m "fixture: plugin files the hook reads")" &&
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&

@@ -89,6 +89,13 @@ describe("createNodeGitPort", () => {
       assert.equal(new TextDecoder().decode(blob ?? new Uint8Array()), "tracked\n");
       assert.equal(gitPort.readBlobAtRef("HEAD", "plugins/alpha/missing.txt"), null);
 
+      const batch = gitPort.readBlobsByOid?.([tree[0]?.oid ?? "", "0".repeat(40)]);
+      assert.equal(batch?.size, 1);
+      assert.equal(
+        new TextDecoder().decode(batch?.get(tree[0]?.oid ?? "") ?? new Uint8Array()),
+        "tracked\n",
+      );
+
       assert.throws(
         () => gitPort.listTreeAtRef("refs/heads/does-not-exist", "plugins"),
         /git ls-tree failed/u,

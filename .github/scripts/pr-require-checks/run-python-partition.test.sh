@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/run-python-partition.sh
+# test-scope: .github/scripts/pr-require-checks/run-python-partition.sh scripts/ensure-assembled-plugins.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

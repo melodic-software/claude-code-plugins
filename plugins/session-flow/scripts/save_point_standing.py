@@ -10,10 +10,12 @@ from handoff_chain import (
     STANDING_PREFIX,
     STANDING_SECTIONS,
     section_of,
+    section_span,
     section_spans,
     standing_pointer,
     standing_rel,
     standing_rels,
+    trim_blank,
 )
 from save_point_chain import _sibling, _successor
 from save_point_doc import (
@@ -29,7 +31,6 @@ from save_point_doc import (
     _section_end,
     _section_lines,
     _stem,
-    _trim_blank,
     own_hop_path,
     parse_doc,
 )
@@ -93,7 +94,7 @@ def _verbatim_ask(root: Doc) -> list[str] | None:
         if _ends_opening_ask(line):
             break
         block.append(line)
-    block = _trim_blank(block)
+    block = trim_blank(block)
     return block if inline or len(block) > 1 else None
 
 
@@ -103,7 +104,7 @@ def _dereferenced_goal(pred: Doc, root: str) -> list[str]:
         for line in _section_lines(pred, "Original goal")
         if not line.startswith("**Next action serves it by:**")
     ]
-    lines = _trim_blank(lines)
+    lines = trim_blank(lines)
     at = next((i for i, line in enumerate(lines) if line.startswith(ASK_POINTER)), None)
     if at is not None:
         root_doc = _sibling(
@@ -142,7 +143,7 @@ def _standing_doc(doc: Doc, text: str) -> Doc | None:
         held = section_of(text, title)
         if held is None:
             return None
-        lines[start + 1 : end] = ["", *_trim_blank(held), ""]
+        lines[start + 1 : end] = ["", *trim_blank(held), ""]
     return replace(_doc_from_lines(doc.path, lines), size=doc.size)
 
 
@@ -182,13 +183,6 @@ def _contents(raw: list[str]) -> list[str]:
     return [_line_parts(line)[0] for line in raw]
 
 
-def _span_of(content: list[str], title: str) -> tuple[int, int] | None:
-    return next(
-        ((at, end) for name, at, end in section_spans(content, 0) if name == title),
-        None,
-    )
-
-
 def _split_standing(
     hot: list[str], rel: str, term: str, header: list[str]
 ) -> tuple[list[str], str]:
@@ -198,7 +192,7 @@ def _split_standing(
     for title, at, end in sorted(section_spans(content, 0), key=lambda s: -s[1]):
         if title not in STANDING_SECTIONS:
             continue
-        held[title] = _trim_blank(content[at + 1 : end])
+        held[title] = trim_blank(content[at + 1 : end])
         out[at + 1 : end] = [term, f"{STANDING_PREFIX}{rel}#{title}{term}", term]
     text = list(header)
     for title in STANDING_SECTIONS:
@@ -219,7 +213,7 @@ def _join_standing(hot: list[str], text: str, term: str) -> list[str] | None:
             return None
         out[at + 1 : end] = [
             term,
-            *(line + term for line in _trim_blank(held)),
+            *(line + term for line in trim_blank(held)),
             term,
         ]
     return out
@@ -227,7 +221,7 @@ def _join_standing(hot: list[str], text: str, term: str) -> list[str] | None:
 
 def _page_standing(hot: list[str], held: int) -> list[str]:
     content = _contents(hot)
-    span = _span_of(content, "Resume prompt")
+    span = section_span(content, "Resume prompt")
     if span is None:
         return hot
     out = list(hot)
@@ -340,7 +334,7 @@ def _split_index(
 ) -> tuple[list[str], str | None]:
     """Move each retire pointer line out of Review before you continue into the index."""
     content = _contents(hot)
-    span = _span_of(content, "Review before you continue")
+    span = section_span(content, "Review before you continue")
     if span is None:
         return hot, prior
     found = [

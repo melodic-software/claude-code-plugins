@@ -34,33 +34,16 @@ mk_repo() {
   write_comment_only "$dir/plugins/p/comment.test.sh"
 }
 
+commit_case() {
+  git_test_config "$1" add -A >/dev/null
+  git_test_config "$1" commit -qm case >/dev/null
+}
+
 run_case() {
   local label="$1" expected="$2" setup="$3"
   shift 3
-  local repo out rc s
-  mk_repo repo || {
-    fail "$label: fixture build failed"
-    return
-  }
-  (cd "$repo" && eval "$setup") || {
-    fail "$label: setup failed"
-    return
-  }
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm case >/dev/null
-  out="$(bash "$repo/scripts/check-test-tmp-cleanup.sh" --check 2>&1)"
-  rc=$?
-  if [[ $rc -ne $expected ]]; then
-    fail "$label: expected rc=$expected, got rc=$rc: $out"
-    return
-  fi
-  for s in "$@"; do
-    if ! grep -qF -- "$s" <<<"$out"; then
-      fail "$label: '$s' not named in output: $out"
-      return
-    fi
-  done
-  ok "$label"
+  test_harness::check_case mk_repo check-test-tmp-cleanup.sh "$label" "$expected" \
+    "$setup && commit_case \"\$PWD\"" "$@"
 }
 
 run_case "clean suites pass" 0 ":"
@@ -90,8 +73,7 @@ run_case "JS suites with a removal hook, the helper, or a folder under a cleaned
 repo=""
 if mk_repo repo; then
   write_offender "$repo/plugins/p/bad.test.sh"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm case >/dev/null
+  commit_case "$repo"
   test_harness::assert_discover_quiet "$repo/scripts/check-test-tmp-cleanup.sh"
 else
   fail "discover mode: fixture build failed"

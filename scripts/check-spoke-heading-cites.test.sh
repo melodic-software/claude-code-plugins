@@ -39,11 +39,8 @@ EOF
 run_check() {
   local dir="$1"
   shift
-  if (($# == 0)); then
-    CHECK_DATA_ROOT="$dir" bash "$ROOT/scripts/check-spoke-heading-cites.sh" --check 2>&1
-  else
-    CHECK_DATA_ROOT="$dir" bash "$ROOT/scripts/check-spoke-heading-cites.sh" "$@" 2>&1
-  fi
+  (($#)) || set -- --check
+  CHECK_DATA_ROOT="$dir" bash "$ROOT/scripts/check-spoke-heading-cites.sh" "$@" 2>&1
 }
 
 r1="$TMP_ROOT/r1"

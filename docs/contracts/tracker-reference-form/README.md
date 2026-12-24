@@ -3,7 +3,7 @@
 Owner doc for how a tracker reference is written inside a **code comment**. The rule is enforced
 in CI by the `check-comment-markers` composite action, which this repository consumes from
 `melodic-software/ci-workflows` at `main`, through
-[`.github/actions/pr-require-checks/lint-repo/action.yml`](../../../.github/actions/pr-require-checks/lint-repo/action.yml). ci-workflows' main is the version of
+[`.github/workflows/_pr-run-checks.yml`](../../../.github/workflows/_pr-run-checks.yml). ci-workflows' main is the version of
 the policy in force; this doc describes its shape, and the action remains the source of truth.
 
 Run `bash scripts/check-comment-hygiene.sh origin/main <files>` before pushing. It applies the same
@@ -37,8 +37,8 @@ Only to an allowlist of code extensions: the `extensions` input of the action's
 likewise outside the allowlist.
 
 A few files that must carry the banned markers as test corpus, such as `code-tidying`'s
-`remove-comments` `detect.test.sh` and `residue-snippet.py`, are excluded by path. The list is the
-`exclude:` input in the `lint-repo` action linked above.
+`remove-comments` `detect.test.sh` and `residue-snippet.py`, are excluded by path. The list is
+`checks.runChecks.commentHygieneExclude` in [`automation.json`](../../../automation.json).
 
 ## What this convention is not
 

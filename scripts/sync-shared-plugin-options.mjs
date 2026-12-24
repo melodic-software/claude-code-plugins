@@ -21,7 +21,7 @@ function manifests(root) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function skipStringLiteral(text, start) {
+export function skipStringLiteral(text, start) {
   let i = start + 1;
   while (i < text.length && text[i] !== '"') {
     i += text[i] === "\\" ? 2 : 1;

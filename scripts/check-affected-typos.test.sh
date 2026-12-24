@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt .github/actions/pr-require-checks/lint-repo/action.yml
+# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt scripts/lib/run-checks-excludes.sh automation.json
 # shellcheck disable=SC2016
 set -uo pipefail
 
@@ -13,26 +13,15 @@ unset CI STANDARDS_DIR
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
-workflow="$repo/.github/workflows/pr-require-checks.yml"
-mkdir -p "$repo/scripts" "${workflow%/*}" "$tmp/bin"
+mkdir -p "$repo/scripts/lib" "$tmp/bin"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
+cp "$SELF_DIR/lib/run-checks-excludes.sh" "$repo/scripts/lib/"
 : >"$repo/_typos.toml"
-cat >"$workflow" <<'YAML'
-jobs:
-  lint-repo:
-    steps:
-      - name: Spell-check
-        id: typos
-        with:
-          config: _typos.toml
-          exclude: plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/**
-      - name: Machine paths
-        id: machine_paths
-        with:
-          exclude: >-
-            :(exclude)vendor/**
-YAML
+settings() {
+  printf '{"checks": {"runChecks": {"typos": %s, "typosExclude": "%s"}}}\n' "${2:-true}" "$1" >"$repo/automation.json"
+}
+settings 'plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/**'
 printf '#!/usr/bin/env bash\necho "typos ran: $*" >&2\nexit "${STUB_TYPOS:-0}"\n' >"$tmp/bin/typos"
 chmod +x "$tmp/bin/typos"
 export PATH="$tmp/bin:$PATH"
@@ -81,73 +70,27 @@ check "in CI an unreadable standards org layer fails typos instead of falling ba
   '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"standards org layer"* && $ERR != *"typos ran"* ]]'
 run STUB_TYPOS=1 -- --base base
 check "on a workstation the same run falls back to the tree's _typos.toml" '[[ $ERR == *"typos ran: --config "*"/_typos.toml"* ]]'
-pre_typos="$(git_test_config "$repo" rev-parse HEAD)"
-sed -i.bak 's|exclude: plugins/.*|& legacy/samples/**|' "$workflow" && rm -f "$workflow.bak"
+settings 'plugins/*/tools/*/vendor/** legacy/samples/**'
 git_test_config "$repo" commit -q -am typos-exclude
 run STUB_TYPOS=1 -- --base base
-check "typos takes an exclusion the branch adds to the workflow" \
-  '[[ $ERR == *"--exclude plugins/*/tools/*/vendor/** --exclude legacy/samples/** "* ]]'
-sed -i.bak 's|exclude: plugins/.*|exclude:|' "$workflow" && rm -f "$workflow.bak"
+check "typos gets only the exclusions that the base and the branch both hold, as in CI" \
+  '[[ $ERR == *"--force-exclude --exclude plugins/*/tools/*/vendor/** -- "* ]]'
+settings ''
 git_test_config "$repo" commit -q -am typos-no-globs
-run -- --base base
-check "a workflow typos step with no exclude globs fails typos closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"no exclude globs"* && $ERR != *"typos ran"* ]]'
-sed -i.bak '/^ *exclude:$/d' "$workflow" && rm -f "$workflow.bak"
-git_test_config "$repo" commit -q -am typos-no-exclude
-run -- --base base
-check "a typos step with no exclude fails closed, not reading the next step's" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"no exclude globs"* && $ERR != *"typos ran"* ]]'
-sed -i.bak 's|config: _typos.toml|&\
-          exclude: >-\
-            folded/**|' "$workflow" && rm -f "$workflow.bak"
-git_test_config "$repo" commit -q -am typos-folded
 run STUB_TYPOS=1 -- --base base
-check "a folded typos exclude is read, as the composite splits it" \
-  '[[ $ERR == *"typos ran: --config "*" --force-exclude --exclude folded/** -- "* ]]'
-typos_options_workflow() {
-  cat >"$workflow" <<YAML
-jobs:
-  lint-repo:
-    steps:
-      - name: Spell-check
-        id: typos
-        with:
-          options-json: $1
-      - name: Machine paths
-        id: machine_paths
-        with:
-          exclude: >-
-            :(exclude)vendor/**
-YAML
-  git_test_config "$repo" commit -q -am "$2"
-}
-typos_options_workflow "\${{ format('{{\"standards-ref\":{0},\"paths\":{1},\"exclude\":\"opt/** plugins/*/vendor/**\"}}', toJSON(steps.standards.outputs.sha || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}" typos-options-format
-run STUB_TYPOS=1 -- --base base
-check "a typos exclude inside a format() options-json is read, as the composite reads it" \
-  '[[ $ERR == *"typos ran: --config "*"/_typos.toml --force-exclude --exclude opt/** --exclude plugins/*/vendor/** -- "* ]]'
-: >"$repo/alt-typos.toml"
-git_test_config "$repo" add alt-typos.toml
-typos_options_workflow "'{\"config\":\"alt-typos.toml\",\"exclude\":\"lit/**\"}'" typos-options-literal
-run STUB_TYPOS=1 -- --base base
-check "the typos config and exclude inside a literal options-json are read" \
-  '[[ $ERR == *"typos ran: --config "*"/alt-typos.toml --force-exclude --exclude lit/** -- "* ]]'
-typos_options_workflow "\${{ format('{{\"exclude\":{0}}}', toJSON(vars.TYPOS_EXCLUDE)) }}" typos-options-expression
+check "with no exclusions typos reads every changed file" '[[ $ERR == *"/_typos.toml --force-exclude -- "* ]]'
+settings '' false
+git_test_config "$repo" commit -q -am typos-off
+off="$(git_test_config "$repo" rev-parse HEAD)"
+settings 'legacy/samples/**'
+git_test_config "$repo" commit -q -am typos-on
+run STUB_TYPOS=1 -- --base "$off"
+check "a branch that switches typos on brings its own exclusions, as in CI" \
+  '[[ $ERR == *"--force-exclude --exclude legacy/samples/** -- "* ]]'
+git_test_config "$repo" rm -q automation.json
+git_test_config "$repo" commit -q -m typos-no-settings
 run -- --base base
-check "a typos exclude that only CI can evaluate fails typos closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"no exclude globs"* && $ERR != *"typos ran"* ]]'
-git_test_config "$repo" rm -q .github/workflows/pr-require-checks.yml
-git_test_config "$repo" commit -q -m typos-no-workflow
-run -- --base base
-check "a missing workflow fails typos closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"pr-require-checks.yml"* && $ERR != *"typos ran"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_typos"
-
-mkdir -p "$repo/.github/actions/pr-require-checks/lint-repo"
-cp "$SELF_DIR/../.github/actions/pr-require-checks/lint-repo/action.yml" "$repo/.github/actions/pr-require-checks/lint-repo/"
-git_test_config "$repo" add .github/actions/pr-require-checks/lint-repo/action.yml
-git_test_config "$repo" commit -q -m own-lint-workflow
-run STUB_TYPOS=1 -- --base base
-check "this repository's own lint workflow gives the typos check exclude globs" \
-  '[[ $ERR == *"typos ran: --config "*" --force-exclude --exclude "* && $ERR != *"no exclude globs"* ]]'
+check "a missing automation.json fails typos closed" \
+  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"HEAD has no such file"* && $ERR != *"typos ran"* ]]'
 
 test_harness::report

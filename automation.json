@@ -45,87 +45,29 @@
       "yamllint"
     ],
     "runChecks": {
-      "policyRatchets": true,
-      "commentLint": true,
-      "maxFileLines": true,
-      "biome": true,
-      "ruff": true,
       "golangci": false,
-      "knip": false,
-      "vulture": true,
-      "astGrep": true,
-      "osvScanner": true,
-      "osvScannerMode": "auto",
-      "markdown": true,
       "markdownExtraGlobs": ".changes/**/*.md",
-      "actionlint": true,
-      "execBit": true,
-      "eolRenormalize": true,
-      "lycheeOffline": false,
+      "lycheeOfflineExclude": "(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\\.md$",
       "checkJsonschema": true,
       "checkJsonschemaFiles": ".github/dependabot.yml",
       "checkJsonschemaBuiltinSchema": "vendor.dependabot",
       "shellcheck": false,
       "pyright": false,
-      "typos": false,
+      "typosPaths": ". .changes",
+      "typosExclude": "plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/**",
       "gitleaks": false,
-      "editorconfig": false,
-      "machineSpecificPaths": false,
-      "commentHygiene": false,
+      "machineSpecificPathsExclude": ":(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/** :(exclude)plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.manifest.json :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh :(exclude)plugins/source-control/scripts/worktree-create.test.sh",
+      "commentHygieneExclude": ":(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh :(exclude)plugins/implementation/evals/im-repo-dispatch-chains-dispatch/scaffold.sh :(exclude)plugins/implementation/evals/implement-light-skips-verifier/scaffold.sh :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh",
       "psscriptanalyzer": false
-    },
-    "ratchets": {
-      "mode": "enforcing",
-      "maxInlineRunLines": 3,
-      "maxInlineScriptLines": 3,
-      "maxParams": 5,
-      "bidiUnicode": "error",
-      "noDeepParentTraversal": "error",
-      "cantFailTests": "error",
-      "banEnvScripts": "error",
-      "banIfFormatPacking": "error",
-      "maxIfOperators": 4,
-      "maxWorkflowInputs": 7,
-      "maxActionInputs": 7,
-      "zeroWorkflowComments": "error",
-      "maxWorkflowLines": 500,
-      "requireJobTimeout": "error",
-      "requireShaPins": "error",
-      "contextBudgetsKb": {
-        "prompts": 3,
-        "spokes": 5
-      }
     },
     "staticAnalysis": {
       "mode": "enforcing",
       "tools": {
-        "ruff": {
-          "enabled": true,
-          "mode": "enforcing"
-        },
-        "biome": {
-          "enabled": true,
-          "mode": "enforcing"
-        },
-        "vulture": {
-          "enabled": true,
-          "mode": "enforcing"
-        },
-        "yamllint": {
-          "enabled": true,
-          "mode": "enforcing"
-        },
         "knip": {
-          "enabled": false,
-          "mode": "auto"
+          "enabled": false
         },
         "osv-scanner": {
-          "enabled": true,
           "mode": "auto"
-        },
-        "ast-grep": {
-          "enabled": true,
-          "mode": "enforcing"
         },
         "ty": {
           "enabled": false
@@ -140,89 +82,56 @@
     ]
   },
   "execution": {
-    "defaultHarness": "claude-code",
     "stages": {
       "work-triage": {
-        "enabled": true,
         "profile": {
           "workType": "triage"
         },
         "effort": "medium"
       },
       "exploration": {
-        "enabled": true,
         "profile": {
           "workType": "exploration"
-        },
-        "effort": "medium"
+        }
       },
       "research": {
-        "enabled": true,
         "profile": {
           "workType": "research"
-        },
-        "effort": "high"
+        }
       },
       "work-implementation": {
-        "enabled": true,
         "profile": {
           "workType": "coding"
-        },
-        "effort": "medium",
-        "escalateOn": [
-          "deterministic-failure"
-        ]
+        }
       },
       "code-review": {
-        "enabled": true,
         "profile": {
-          "workType": "review",
-          "capabilityTier": "frontier"
+          "workType": "review"
         },
-        "effort": "medium",
-        "mode": "enforcing",
-        "escalateOn": [
-          "findings"
-        ],
         "incremental": {
           "allowTestOnlyDelta": true
         }
       },
       "security-review": {
-        "enabled": true,
         "profile": {
           "workType": "security"
-        },
-        "effort": "high",
-        "mode": "enforcing",
-        "escalateOn": [
-          "findings"
-        ]
+        }
       },
       "pull-request-unblocking": {
-        "enabled": true,
         "profile": {
           "workType": "coding",
-          "capabilityTier": "frontier"
-        },
-        "effort": "medium",
-        "escalateOn": [
-          "deterministic-failure"
-        ]
+          "capabilityTier": "strong"
+        }
       },
       "code-simplification": {
-        "enabled": true,
         "profile": {
           "workType": "simplification"
-        },
-        "effort": "medium"
+        }
       },
       "code-tidying": {
-        "enabled": true,
         "profile": {
           "workType": "tidying"
-        },
-        "effort": "low"
+        }
       }
     }
   },
@@ -230,42 +139,18 @@
     "checks": {
       "enabled": true
     },
-    "work-triage": {
-      "enabled": true
-    },
-    "exploration": {
-      "enabled": true
-    },
-    "research": {
-      "enabled": true
-    },
-    "work-implementation": {
-      "enabled": true,
-      "escalateOn": [
-        "deterministic-failure"
-      ]
-    },
     "code-review": {
-      "enabled": true,
-      "mode": "enforcing",
       "escalateOn": [
         "findings"
       ]
     },
     "security-review": {
-      "enabled": true,
-      "mode": "enforcing",
       "escalateOn": [
         "findings"
       ]
     },
     "spec-verify": {
-      "enabled": true,
-      "mode": "advisory",
-      "skipPaths": [
-        "docs/**",
-        "**/*.md"
-      ]
+      "enabled": true
     },
     "merge-risk": {
       "enabled": true,
@@ -275,15 +160,8 @@
         "billing"
       ],
       "semanticClassifier": {
-        "enabled": true,
-        "mode": "advisory"
+        "enabled": true
       }
-    },
-    "pull-request-unblocking": {
-      "enabled": true,
-      "escalateOn": [
-        "deterministic-failure"
-      ]
     },
     "merge": {
       "enabled": true
@@ -291,20 +169,10 @@
     "work-admission": {
       "enabled": true
     },
-    "code-simplification": {
-      "enabled": true
-    },
-    "code-tidying": {
-      "enabled": true
-    },
     "telemetry-analysis": {
       "enabled": true
     },
-    "architecture-scanning": {
-      "enabled": true
-    },
     "mutation-testing": {
-      "enabled": true,
       "setupCommand": "bash scripts/setup-env.sh",
       "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1); test -n \"$f\" || exit 0; bash scripts/run-covering-tests.sh \"$f\"; rc=$?; test \"$rc\" -eq 2 && exit 0; exit \"$rc\"",
       "mutateGlobs": [
@@ -356,392 +224,30 @@
     "sink": "jsonl-artifact"
   },
   "capabilities": {
-    "run-checks": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only"
-      ],
-      "activities": {
-        "run-checks": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
-    "admit-work-items": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "admit-work-items": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "admit-conwip": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "triage": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "triage-work-item": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "triage-work-item": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "triage": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "explore": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push"
-      ],
-      "activities": {
-        "explore": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "research": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push"
-      ],
-      "activities": {
-        "research": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "_commit-investigation": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push"
-      ],
-      "activities": {
-        "explore": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "research": {
-          "enabled": true,
-          "effect": "branch-push"
-        }
-      }
-    },
-    "implement-work-item": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "implement-work-item": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "resolve-issue": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        }
-      }
-    },
-    "review-pull-request": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "pull-request-write"
-      ],
-      "activities": {
-        "review-pull-request": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        },
-        "label": {
-          "enabled": true,
-          "effect": "label"
-        },
-        "code-review": {
-          "enabled": true,
-          "effect": "read-only"
-        },
-        "security-review": {
-          "enabled": true,
-          "effect": "read-only"
-        },
-        "spec-verify": {
-          "enabled": true,
-          "effect": "read-only"
-        },
-        "merge-risk-classifier": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
-    "unblock-pull-request": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "unblock": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        }
-      }
-    },
-    "merge-pull-request": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "merge-queue"
-      ],
-      "activities": {
-        "merge": {
-          "enabled": true,
-          "effect": "merge-queue"
-        }
-      }
-    },
-    "simplify-code": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "simplify-code": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "simplify": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        }
-      }
-    },
-    "tidy-code": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "tidy-code": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "tidy": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        }
-      }
-    },
-    "scan-architecture": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "scan-architecture": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "file-architecture-findings": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "run-mutation-tests": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "run-mutation-tests": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "analyze-telemetry": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "issue-write"
-      ],
-      "activities": {
-        "analyze-telemetry": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "verify-trigger": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only"
-      ],
-      "activities": {
-        "verify-trigger": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
-    "run-agent-stage": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "run-agent-stage": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
     "upstream-apply-changelog": {
-      "enabled": true,
       "allowedEffects": [
         "read-only",
         "issue-write"
       ],
       "activities": {
         "apply-changelog": {
-          "enabled": true,
           "effect": "read-only"
         },
         "publish-changelog-intake": {
-          "enabled": true,
           "effect": "issue-write"
         }
       }
     },
-    "recover-red-main": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "push-red-main-revert": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-red-main-revert-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        }
-      }
-    },
     "file-demotion-issues": {
-      "enabled": true,
       "allowedEffects": [
         "branch-push",
         "pull-request-write"
       ],
       "activities": {
         "push-red-main-revert": {
-          "enabled": true,
           "effect": "branch-push"
         },
         "open-red-main-revert-pr": {
-          "enabled": true,
           "effect": "pull-request-write"
         }
       }
