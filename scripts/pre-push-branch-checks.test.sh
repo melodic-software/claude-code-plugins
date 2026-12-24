@@ -544,9 +544,7 @@ EOF
 commit "$f" ruff-strict-violation
 run_hook
 expect "a new Python file with a strict Ruff violation stops the push" 1 \
-  "ABOVE  ruff-violations: scripts/strict_ruff_violation.py violations=1 > ceiling 0" \
-  "scripts/strict_ruff_violation.py:5 S607:" \
-  "lint-ratchet-ruff failed; fix:"
+  "scripts/strict_ruff_violation.py:5:" "a noqa, a per-file ignore or an exclude is not a fix"
 
 topic
 cat >"$f/scripts/strict_ruff_clean.py" <<'EOF'
@@ -558,9 +556,9 @@ def add(a: int, b: int) -> int:
 EOF
 commit "$f" ruff-strict-clean
 run_hook
-expect "a clean new Python file passes the pre-push lint ratchet" 0
+expect "a clean new Python file passes the pre-push Ruff check" 0
 if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
-  ok "the clean Python branch ran lint-ratchet-ruff without skipping or failing"
+  ok "the clean Python branch ran Ruff without skipping or failing"
 else
   fail "the clean Python branch skipped or failed a check: $out"
 fi

@@ -737,10 +737,4 @@ ALLOWLIST = [
         "lane-dead-code-analyzer",
         "Run `dead-code-scan.sh --analyzer <name>` (`--lane` is gone).",
     ),
-    path(
-        "lane-hunt-scope",
-        "plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py",
-        "plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py",
-        "Hunt one rotated lane at a time.",
-    ),
 ]

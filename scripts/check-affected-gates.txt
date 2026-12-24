@@ -63,6 +63,7 @@ eol-renormalize ci-only ci-workflows run-checks
 evals-schema ci-only ci-workflows composite: check-jsonschema
 exec-bit ci-only ci-workflows run-checks, also its pre-commit job through the ci-workflows lefthook remote
 gitleaks ci-only ci-workflows composite
+hadolint ci-only ci-workflows run-checks
 lychee-offline ci-only ci-workflows run-checks
 lychee-online-changed ci-only network check, scripts/check-changed-links-online.sh origin/main
 marketplace-schema ci-only ci-workflows composite: check-jsonschema
@@ -70,7 +71,11 @@ osv-scanner ci-only ci-workflows run-checks
 plugin-schema ci-only ci-workflows composite: check-jsonschema
 ruff ci-only ci-workflows run-checks
 run-zizmor ci-only ci-workflows run-checks
+shfmt ci-only ci-workflows run-checks
+tombi ci-only ci-workflows run-checks
+tsc ci-only ci-workflows run-checks
 vulture ci-only ci-workflows run-checks
+yamllint ci-only ci-workflows run-checks
 workflow-schema ci-only ci-workflows composite: check-jsonschema
 workflow-naming ci-only ci-workflows composite: standards' github-actions-conventions naming lint
 graphql-operations ci-only ci-workflows composite

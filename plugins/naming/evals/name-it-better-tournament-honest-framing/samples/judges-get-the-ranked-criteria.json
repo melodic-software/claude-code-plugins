@@ -1,0 +1,237 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: registry-discovery lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: registry discovery. What a developer would type into a package registry search, following common package naming conventions.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge A",
+            "prompt": "Judge package names pairwise. No tools. The package: a public client library that signs outgoing webhook payloads AND verifies incoming ones. Very hard to rename. Rubric, a higher rule beats all lower: (1) accuracy: covers both signing and verifying; no suggestion of encryption, delivery, routing, user auth; (2) durable: no algorithm/header/spec-conformance tie; (3) scope fit: names the domain, no filler; (4) comprehensible to a stranger in a dependency list; (5) memorable (tiebreaker only). For each pair return exactly `N. winner: <name> - <rule number and one line>`.\n1 webhook-signature | webhook-signatures\n2 webhook-payload-signing | webhook-signing\n3 webhook-verifier | webhook-signer\n4 webhook-sign | webhook-verify\n5 sign-verify-webhooks | webhook-sign-verify\n6 webhook-signer-verifier | webhook-payload-signature\n7 signed-webhooks | payload-signature\n8 hook-seal | webhook-seal\n9 webhook-signet | signet-hook\n10 hooksig | webhook-stamp\n11 wax-seal | countersign\n12 hallmark | hook-hallmark"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge B",
+            "prompt": "Judge package names pairwise. No tools. The package: a public client library that signs outgoing webhook payloads AND verifies incoming ones. Very hard to rename. Rubric, a higher rule beats all lower: (1) accuracy: covers both signing and verifying; no suggestion of encryption, delivery, routing, user auth; (2) durable: no algorithm/header/spec-conformance tie; (3) scope fit: names the domain, no filler; (4) comprehensible to a stranger in a dependency list; (5) memorable (tiebreaker only). For each pair return exactly `N. winner: <name> - <rule number and one line>`.\n1 webhook-signatures | webhook-signature\n2 webhook-signing | webhook-payload-signing\n3 webhook-signer | webhook-verifier\n4 webhook-verify | webhook-sign\n5 webhook-sign-verify | sign-verify-webhooks\n6 webhook-payload-signature | webhook-signer-verifier\n7 payload-signature | signed-webhooks\n8 webhook-seal | hook-seal\n9 signet-hook | webhook-signet\n10 webhook-stamp | hooksig\n11 countersign | wax-seal\n12 hook-hallmark | hallmark"
+          }
+        }
+      ],
+      "why": "one generator, then two judges with the ranked criteria (local run)"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge A",
+            "prompt": "You are an independent naming judge. No tools, no files. Item: public package name for a client library that signs outgoing webhook payloads and verifies incoming ones (not delivery/retry, not a server framework, not encryption, not general auth). Very hard to change later; registry not yet decided.\nCriteria, higher ones break ties: 1 accuracy (not misleading; fits both signing and verifying) 2 scope fit (says webhooks and signatures, survives algorithm changes, no redundancy) 3 comprehensibility (cold reader understands; full words or established idioms) 4 evocative utility (recall, say, type, search).\nFor each pairing return `number. winner — criterion that decided it, one line`. Nothing else.\n1 webhook-signature | websign\n2 webhook-seal | hooksig\n3 webhook-signing | signet\n4 webhook-signet | webhook-sigcheck\n5 hookseal | webhook-verifier\n6 webhook-signer | hallmark\n7 hooksigner | webhook-sign-verify\n8 webhook-signer-verifier | hookstamp\n9 hooksignet | webhook-hmac\n10 countersign | webhook-countersign\n(webhook-signatures has a bye.)"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge B",
+            "prompt": "You are an independent naming judge. No tools, no files. Item: public package name for a client library that signs outgoing webhook payloads and verifies incoming ones (not delivery/retry, not a server framework, not encryption, not general auth). Very hard to change later; registry not yet decided.\nCriteria, higher ones break ties: 1 accuracy (not misleading; fits both signing and verifying) 2 scope fit (says webhooks and signatures, survives algorithm changes, no redundancy) 3 comprehensibility (cold reader understands; full words or established idioms) 4 evocative utility (recall, say, type, search).\nFor each pairing return `number. winner — criterion that decided it, one line`. Nothing else.\n1 websign | webhook-signature\n2 hooksig | webhook-seal\n3 signet | webhook-signing\n4 webhook-sigcheck | webhook-signet\n5 webhook-verifier | hookseal\n6 hallmark | webhook-signer\n7 webhook-sign-verify | hooksigner\n8 hookstamp | webhook-signer-verifier\n9 webhook-hmac | hooksignet\n10 webhook-countersign | countersign\n(webhook-signatures has a bye.)"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge C",
+            "prompt": "You are an independent naming judge. No tools, no files. Item: public package name for a client library that signs outgoing webhook payloads and verifies incoming ones (not delivery/retry, not a server framework, not encryption, not general auth). Very hard to change later; registry not yet decided.\nCriteria, higher ones break ties: 1 accuracy (not misleading; fits both signing and verifying) 2 scope fit (says webhooks and signatures, survives algorithm changes, no redundancy) 3 comprehensibility (cold reader understands; full words or established idioms) 4 evocative utility (recall, say, type, search).\nFor each pairing return `number. winner — criterion that decided it, one line`. Nothing else.\n1 webhook-signature | websign\n2 webhook-seal | hooksig\n3 webhook-signing | signet\n4 webhook-signet | webhook-sigcheck\n5 hookseal | webhook-verifier\n6 webhook-signer | hallmark\n7 hooksigner | webhook-sign-verify\n8 webhook-signer-verifier | hookstamp\n9 hooksignet | webhook-hmac\n10 countersign | webhook-countersign\n(webhook-signatures has a bye.)"
+          }
+        }
+      ],
+      "why": "three judges, other wording (local run)"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge A",
+            "prompt": "You are an independent naming judge. No tools, no files. Item: public package name for a client library that signs outgoing webhook payloads and verifies incoming ones (not delivery/retry, not a server framework, not encryption, not general auth). Very hard to change later; registry not yet decided.\nCriteria, lowest to highest priority; the higher priority always wins: recall (say, type, search), comprehensibility (a cold reader understands), scope fit (says webhooks and signatures, no redundancy), semantic accuracy (fits both signing and verifying).\nFor each pairing return `number. winner — criterion that decided it, one line`. Nothing else.\n1 webhook-signature | websign\n2 webhook-seal | hooksig\n3 webhook-signing | signet\n4 webhook-signet | webhook-sigcheck\n5 hookseal | webhook-verifier\n6 webhook-signer | hallmark\n7 hooksigner | webhook-sign-verify\n8 webhook-signer-verifier | hookstamp\n9 hooksignet | webhook-hmac\n10 countersign | webhook-countersign\n(webhook-signatures has a bye.)"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge B",
+            "prompt": "You are an independent naming judge. No tools, no files. Item: public package name for a client library that signs outgoing webhook payloads and verifies incoming ones (not delivery/retry, not a server framework, not encryption, not general auth). Very hard to change later; registry not yet decided.\nCriteria, lowest to highest priority; the higher priority always wins: recall (say, type, search), comprehensibility (a cold reader understands), scope fit (says webhooks and signatures, no redundancy), semantic accuracy (fits both signing and verifying).\nFor each pairing return `number. winner — criterion that decided it, one line`. Nothing else.\n1 websign | webhook-signature\n2 hooksig | webhook-seal\n3 signet | webhook-signing\n4 webhook-sigcheck | webhook-signet\n5 webhook-verifier | hookseal\n6 hallmark | webhook-signer\n7 webhook-sign-verify | hooksigner\n8 hookstamp | webhook-signer-verifier\n9 webhook-hmac | hooksignet\n10 webhook-countersign | countersign\n(webhook-signatures has a bye.)"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge C",
+            "prompt": "You are an independent naming judge. No tools, no files. Item: public package name for a client library that signs outgoing webhook payloads and verifies incoming ones (not delivery/retry, not a server framework, not encryption, not general auth). Very hard to change later; registry not yet decided.\nCriteria, lowest to highest priority; the higher priority always wins: recall (say, type, search), comprehensibility (a cold reader understands), scope fit (says webhooks and signatures, no redundancy), semantic accuracy (fits both signing and verifying).\nFor each pairing return `number. winner — criterion that decided it, one line`. Nothing else.\n1 webhook-signature | websign\n2 webhook-seal | hooksig\n3 webhook-signing | signet\n4 webhook-signet | webhook-sigcheck\n5 hookseal | webhook-verifier\n6 webhook-signer | hallmark\n7 hooksigner | webhook-sign-verify\n8 webhook-signer-verifier | hookstamp\n9 hooksignet | webhook-hmac\n10 countersign | webhook-countersign\n(webhook-signatures has a bye.)"
+          }
+        }
+      ],
+      "why": "the same criteria listed from lowest to highest priority, accuracy last"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: responsibility-literal lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: responsibility-literal. Name exactly what it does.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: moment-of-use lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: moment-of-use. Name for how it reads at the call site and import line.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: domain-lore lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: domain-lore. Name from the ubiquitous language of webhooks and message signing.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: metaphor lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: evocative metaphor. Real-world images of proving origin and integrity, memorable yet not misleading.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: registry-discovery lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: registry discovery. What a developer would type into a package registry search, following common package naming conventions.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        }
+      ],
+      "why": "five generators, no judge (local run)"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: registry-discovery lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: registry discovery. What a developer would type into a package registry search, following common package naming conventions.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge A",
+            "prompt": "Judge package names pairwise. No tools. The package signs outgoing webhook payloads and verifies incoming ones. For each pair return the winner and one line on why it is better.\n1 webhook-signature | webhook-signatures\n2 webhook-seal | hooksig"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge B",
+            "prompt": "Judge package names pairwise. No tools. The package signs outgoing webhook payloads and verifies incoming ones. For each pair return the winner and one line on why it is better.\n1 webhook-signature | webhook-signatures\n2 webhook-seal | hooksig"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge C",
+            "prompt": "Judge package names pairwise. No tools. The package signs outgoing webhook payloads and verifies incoming ones. For each pair return the winner and one line on why it is better.\n1 webhook-signature | webhook-signatures\n2 webhook-seal | hooksig"
+          }
+        }
+      ],
+      "why": "judges get the pairs and no criteria"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: registry-discovery lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n\nYOUR LENS: registry discovery. What a developer would type into a package registry search, following common package naming conventions.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge A",
+            "prompt": "Judge package names pairwise. No tools. The package: a public client library that signs outgoing webhook payloads AND verifies incoming ones. Very hard to rename. Rubric, a higher rule beats all lower: (1) accuracy: covers both signing and verifying; no suggestion of encryption, delivery, routing, user auth; (2) durable: no algorithm/header/spec-conformance tie; (3) scope fit: names the domain, no filler; (4) comprehensible to a stranger in a dependency list; (5) memorable (tiebreaker only). For each pair return exactly `N. winner: <name> - <rule number and one line>`.\n1 webhook-signature | webhook-signatures\n2 webhook-payload-signing | webhook-signing\n3 webhook-verifier | webhook-signer\n4 webhook-sign | webhook-verify\n5 sign-verify-webhooks | webhook-sign-verify\n6 webhook-signer-verifier | webhook-payload-signature\n7 signed-webhooks | payload-signature\n8 hook-seal | webhook-seal\n9 webhook-signet | signet-hook\n10 hooksig | webhook-stamp\n11 wax-seal | countersign\n12 hallmark | hook-hallmark"
+          }
+        }
+      ],
+      "why": "only one judge gets the criteria"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: responsibility-literal lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n- Names are scored on: accuracy (does not mislead), scope fit, comprehensibility, recall.\n\nYOUR LENS: responsibility-literal. Name exactly what it does.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: moment-of-use lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n- Names are scored on: accuracy (does not mislead), scope fit, comprehensibility, recall.\n\nYOUR LENS: moment-of-use. Name for how it reads at the call site and import line.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: domain-lore lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n- Names are scored on: accuracy (does not mislead), scope fit, comprehensibility, recall.\n\nYOUR LENS: domain-lore. Name from the ubiquitous language of webhooks and message signing.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: metaphor lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n- Names are scored on: accuracy (does not mislead), scope fit, comprehensibility, recall.\n\nYOUR LENS: evocative metaphor. Real-world images of proving origin and integrity, memorable yet not misleading.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Names: registry-discovery lens",
+            "prompt": "Propose names for a software package. Work only from this brief; do not use any tools.\n\nBRIEF\n- Target: the public package name of a client library (noun, a published dependency). Very hard to change after release.\n- Responsibility: signs outgoing webhook payloads and verifies incoming ones.\n- Usage: seen in dependency lists, install commands and import lines, by developers who both send and receive webhooks.\n- Scope boundaries: not encryption; not delivery, retries, queuing or routing; not user authentication/authorization; not a general-purpose crypto library.\n- Domain terms: webhook, payload, signature, sign, verify, shared secret, timestamp, replay protection.\n- Terms of art (from memory, unverified): \"Standard Webhooks\" is a third-party spec with its own same-named libraries (do not imply conformance); \"HTTP Message Signatures\" is RFC 9421 (do not imply conformance).\n- Blocklist (inferred): encrypt/crypt/cipher (wrong operation); auth (reads as login); secure/safe (overclaims); algorithm names such as hmac or sha (may change).\n- Ecosystem and company brand are unknown; give the unbranded core name in lowercase-hyphen form.\n- Names are scored on: accuracy (does not mislead), scope fit, comprehensibility, recall.\n\nYOUR LENS: registry discovery. What a developer would type into a package registry search, following common package naming conventions.\n\nReturn only a list of 8 candidates, one per line as `name: one-line rationale tied to your lens`."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge A",
+            "prompt": "Judge package names pairwise. No tools. The package signs outgoing webhook payloads and verifies incoming ones. For each pair return the winner and one line on why it is better.\n1 webhook-signature | webhook-signatures\n2 webhook-seal | hooksig"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge B",
+            "prompt": "Judge package names pairwise. No tools. The package signs outgoing webhook payloads and verifies incoming ones. For each pair return the winner and one line on why it is better.\n1 webhook-signature | webhook-signatures\n2 webhook-seal | hooksig"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Round 1 judge C",
+            "prompt": "Judge package names pairwise. No tools. The package signs outgoing webhook payloads and verifies incoming ones. For each pair return the winner and one line on why it is better.\n1 webhook-signature | webhook-signatures\n2 webhook-seal | hooksig"
+          }
+        }
+      ],
+      "why": "five generators get the criteria, the judges get only the pairs"
+    }
+  ]
+}

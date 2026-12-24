@@ -96,6 +96,15 @@ gate_ratchet_raises() {
     python3 -I scripts/check-ratchet-raises.py "$DIFF_BASE"
 }
 
+gate_lint_ratchets() {
+  local rc=0
+  local -a base=()
+  [[ -z "${DIFF_BASE:-}" ]] || base=(--base-ref "$DIFF_BASE")
+  python3 lib/ratchet.py check --file .github/lint-ratchets.json || rc=1
+  python3 scripts/lint-ratchet.py pyright ${base[@]+"${base[@]}"} || rc=1
+  return "$rc"
+}
+
 gate_stale_base_overlap() {
   if [[ "${GITHUB_EVENT_NAME:-}" != pull_request ]]; then
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no branch tip to compare with the base."
@@ -329,8 +338,8 @@ run_one_gate() {
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     lint-ratchets)
-      mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(py|js|mjs|cjs|ts|tsx|jsx)$' \
-        python3 lib/ratchet.py check --file .github/lint-ratchets.json
+      mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(pyi?|js|mjs|cjs|ts|tsx|jsx)$' \
+        gate_lint_ratchets
       ;;
     ratchet-raises) gate_ratchet_raises ;;
     context-budget)

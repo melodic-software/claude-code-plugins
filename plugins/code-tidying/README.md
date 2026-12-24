@@ -228,7 +228,6 @@ join both files' entries, and the team file may raise the org `comment_lint`, ne
 | `comment_lint_allow` | `[]` | Extended regular expressions (matched with `grep -E`) for the repository's own comment markers, such as a gate's `# silent-skip-ok:`, and for a tool directive the built-in list lacks. A comment whose text matches one passes. |
 | `comment_lint_exclude` | `[]` | Repository-relative path globs of files the lint skips, each skip named on stderr; no other check reads it. `*` and `?` match within one path segment, `**` spans segments (`**/` also matches none), and every other character is literal. For files whose comments are not the repository's own, such as vendored copies kept byte-identical; keep each entry as narrow as those files need and state its justification in a comment beside it. |
 | `comment_lint_keep_opening` | `[]` | Repository-relative path globs, in `comment_lint_exclude`'s syntax, of files whose opening comment block passes: the comment lines after an optional shebang and any blank or `set -` lines, up to the first other line. Every other comment in the file is judged as before. For a summary a person reads before running the file, such as an eval scaffold's; keep each entry as narrow as those files need and state its justification in a comment beside it. |
-| `comment_adr_dir` | `docs/adr` | Repository-relative folder of the decision records. A one-line ADR pointer (`ADR-0042`, or a path into the folder) passes only when its record exists there. A value outside the repository is ignored and the default applies. |
 
 The posture comes from `comment_posture` in the team file and its personal override. A git hook
 runs outside Claude Code, so a `userConfig` posture never reaches it; unset reads as `auto`, which
@@ -292,7 +291,7 @@ below` is judged. Under
 Under `none`, all but 8 and 10 pass. Any other added comment prints
 `<path>:<line>: comment outside the <posture> posture: delete it and hold its rule in a name, a type
 or a test, or cite the outside source that forces this code; /code-tidying:remove-comments fixes it`.
-A cited outside constraint passes through its link or RFC number, an ADR pointer through its record.
+A cited outside constraint passes through its link or RFC number.
 
 The lint also judges paths the comment pass excludes by default, such as a workflow file or a hook
 manager's config. Fix a finding there by hand, or run the pass with its `override` argument.
@@ -336,7 +335,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `hard_exclusions` | string | `"enforce"` | How tidy, remove-comments, and batch-simplify treat the GLOBAL HARD path list. enforce (default) drops a listed path before triage; advisory reports it per path and never blocks, so a run may edit lint config, agent config, CI workflows, and hook chains. |
 | `comment_posture` | string | `"auto"` | Which comments remove-comments keeps. auto (default): necessary. none: only directives, license headers, TODO(#issue) and public doc comments. necessary: those plus the keep list (comment_keep_list). explanatory: whatever passes the earn-its-keep test. |
-| `comment_keep_list` | string | `"default"` | What the necessary posture keeps above the floor. default: the shipped list (cited outside constraints, public API doc comments, exit-code lists that a tool or caller reads, and ADR pointers). A repository-relative path: that file's criteria replace the shipped list; the floor always stays. |
+| `comment_keep_list` | string | `"default"` | What the necessary posture keeps above the floor. default: the shipped list (cited outside constraints, public API doc comments, and exit-code lists that a tool or caller reads). A repository-relative path: that file's criteria replace the shipped list; the floor always stays. |
 | `comment_edit_scope` | string | `"diff"` | Which comments remove-comments triages on the uncommitted and branch scope rungs. diff (default): only comments on the lines the change adds. files: every comment in each changed file. An explicit target and the repository rung are always whole files. |
 | `encode_constraints_unattended` | boolean | `false` | When true, an unattended remove-comments run may encode a constraint comment as a test, assertion or lint rule without asking, behind its tier's gate. When false (default), it offers the encoding in its report. |
 | `class_c_max_lines` | number, *min 1, max 40* | `2` | Lines a kept (class-C) comment may run before remove-comments rewrites it terser, staging any removed narrative for the commit message. A genuinely load-bearing multi-line contract may exceed it when the report says why. |

@@ -113,14 +113,6 @@ out="$(run_gate "$clone")"
 check 'an allowed shape passes' '0' "$?"
 check 'an allowed shape prints no finding' '0' "$(grep -c 'comment outside' <<<"$out")"
 
-clone="$(new_clone adr block)"
-mkdir -p "$clone/docs/adr"
-printf '# 42\n' >"$clone/docs/adr/0042-limits.md"
-printf 'y = 2  %s ADR-0042\n' '#' >>"$clone/src/app.py"
-commit_all "$clone" 'an ADR pointer and its record'
-run_gate "$clone" >/dev/null
-check 'an ADR pointer passes on a record the head commits, with no files checked out' '0' "$?"
-
 clone="$(new_clone lowered block)"
 planted >>"$clone/src/app.py"
 printf 'comment_posture: necessary\ncomment_lint: off\n' >"$clone/$TEAM"

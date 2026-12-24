@@ -1133,7 +1133,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "scripts/affected-tests.sh": {
-      "maxLines": 1642,
+      "maxLines": 1238,
       "reason": "Legacy oversize source file pending split"
     },
     "scripts/affected-tests.test.sh": {

@@ -50,6 +50,10 @@ for skip in plain.md upstream/snapshot.md CHANGELOG.md .changes/ evals/case.md u
   fi
   assert_lacks "leaves out $skip" "$out" "$skip"
 done
+printf 'Nothing relevant here.\n' >"$R/z.md"
+git -C "$R" add z.md
+"$SCRIPT_DIR/list-targets.sh" --root "$R" >/dev/null
+assert_eq 'exits 0 when the last file holds no claim' 0 "$?"
 for i in $(seq 1 12); do printf 'Use haiku.\n' >"$R/docs/x/f$i.md"; done
 git -C "$R" add docs
 out="$("$SCRIPT_DIR/list-targets.sh" --root "$R")"

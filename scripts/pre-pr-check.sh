@@ -528,7 +528,7 @@ if ((need_cheatsheet)) && [[ -f "$ROOT/scripts/generate-cheatsheet.mjs" ]]; then
   register_check "cheatsheet" "node scripts/generate-cheatsheet.mjs --root ."
 fi
 if ((need_ratchet)) && [[ -f "$ROOT/lib/ratchet.py" && -f "$ROOT/.github/lint-ratchets.json" ]]; then
-  register_check "lint-ratchets" "python3 lib/ratchet.py check --file .github/lint-ratchets.json"
+  register_check "lint-ratchets" "python3 lib/ratchet.py check --file .github/lint-ratchets.json; python3 scripts/lint-ratchet.py pyright --base-ref ${mb:-HEAD}"
 fi
 
 if ((list_only)); then
@@ -877,6 +877,7 @@ run_one() {
     lint-ratchets)
       require_tool python3 "$out" || return 3
       python3 "$ROOT/lib/ratchet.py" check --file "$ROOT/.github/lint-ratchets.json" >"$out" 2>&1 || rc=$?
+      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" >>"$out" 2>&1 || rc=$?
       ;;
     *)
       printf 'pre-pr-check: unknown check: %s\n' "$name" >"$out"

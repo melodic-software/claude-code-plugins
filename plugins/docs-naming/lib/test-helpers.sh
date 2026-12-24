@@ -50,3 +50,15 @@ new_fixture() {
   cp -R "$TEST_TMPDIR/template/$variant" "$dest"
   printf '%s' "$dest"
 }
+
+crlf_jq_dir() {
+  local dir
+  dir="$(mktemp -d "$1/crlf-jq.XXXXXX")" || exit 2
+  printf '#!/usr/bin/env bash\nREAL=%q\n' "$(command -v jq)" >"$dir/jq"
+  cat >>"$dir/jq" <<'EOF'
+set -o pipefail
+"$REAL" "$@" | sed $'s/$/\r/'
+EOF
+  chmod +x "$dir/jq"
+  printf '%s' "$dir"
+}

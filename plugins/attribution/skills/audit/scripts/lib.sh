@@ -10,12 +10,19 @@ source "$_CFG_LIB/opt-value.sh"
 
 json_str_to() {
   local -n _js_dest="$1"
-  local _js="$2"
+  local _js="$2" _js_code _js_hex _js_char
   _js="${_js//\\/\\\\}"
   _js="${_js//\"/\\\"}"
   _js="${_js//$'\t'/\\t}"
   _js="${_js//$'\r'/\\r}"
   _js="${_js//$'\n'/\\n}"
+  if [[ "$_js" == *[[:cntrl:]]* ]]; then
+    for _js_code in {1..31}; do
+      printf -v _js_hex '%02x' "$_js_code"
+      printf -v _js_char '%b' "\\x$_js_hex"
+      _js="${_js//"$_js_char"/\\u00$_js_hex}"
+    done
+  fi
   # shellcheck disable=SC2034  # nameref: writes the caller's variable
   _js_dest="\"$_js\""
 }
@@ -306,3 +313,4 @@ function keyword_window(line,   low, pos, wlen) {
   return ""
 }
 '
+STAMP_AWK+="$(<"${BASH_SOURCE[0]%/*}/operands.awk")"

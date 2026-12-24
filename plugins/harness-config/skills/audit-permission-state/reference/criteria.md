@@ -118,9 +118,10 @@ domain. Each is read where it is native and readable; where its tool is missing 
 `skipped` with a notice and every other result is unaffected.
 
 `HKCU` is not a peer of `HKLM`. The reader treats it as lowest policy priority, used only when no
-admin-level source exists (pointer: [Compose every managed source](https://code.claude.com/docs/en/managed-settings#compose-every-managed-source)),
-so the first key that **exists** ends the search and the rest are not consulted. An existing key
-that yields nothing readable is reported unread, never as permission to fall through.
+admin-level source sets a policy key (pointer: [How Claude Code combines managed sources](https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources)),
+so the first key that **exists** ends the search and the rest are not consulted, except that an
+`HKLM` value with no policy key passes the search on to `HKCU`. An existing key that yields nothing
+readable is reported unread, never as permission to fall through.
 
 ## The one thing that is not a contest
 
@@ -206,10 +207,14 @@ run of `inert` records.
   reader can see them. The merge is the effective set the settings **files** define. With the lock
   set in managed settings, the merge drops every rule the user, project, local and `--settings`
   files carry, of all three kinds; the command-line and session rules the lock keeps are outside any
-  file, so outside the merge, and which ones it keeps is the entry's to say. The merge applies the
-  lock only when a managed `conf` record carries
-  `allowManagedPermissionRulesOnly true`. Pointer: when deciding what the lock drops, fetch
+  file, so outside the merge, and which ones it keeps is the entry's to say. The merge reads the lock
+  from the managed `allowManagedPermissionRulesOnly` `conf` records: a file or drop-in `false`,
+  quoted or not, turns off a lock that an earlier record turned on, a registry `false` does not,
+  `null` changes nothing, and any other value turns the lock on. Pointers: when deciding what the lock
+  drops, fetch
   [settings reference: allowManagedPermissionRulesOnly](https://code.claude.com/docs/en/settings-reference#allowmanagedpermissionrulesonly)
+  live; when deciding how a value that is not a Boolean reads, fetch
+  [managed settings: keys that fail closed](https://code.claude.com/docs/en/managed-settings#keys-that-fail-closed)
   live.
 - **Rules are compared by exact text, and the error direction is known.** A deny like
   `Bash(aws *)` wins over each call it covers, a call that a narrower allow like `Bash(aws s3 ls)`

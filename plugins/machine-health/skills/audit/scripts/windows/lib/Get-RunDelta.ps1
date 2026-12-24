@@ -20,6 +20,8 @@ at-a-glance table is still per-check and carries per-check trend arrows
 from Invoke-TrendAnalysis.
 #>
 
+. (Join-Path $PSScriptRoot 'ConvertTo-DetailMarkdown.ps1')
+
 function Get-RunDelta {
     [CmdletBinding()]
     [OutputType([string])]
@@ -37,7 +39,7 @@ function Get-RunDelta {
 
     $prior = $HistoryTail[-1]
     if (-not $prior.PSObject.Properties['severity_counts']) {
-        return "no comparable data in prior run $($prior.run_id)"
+        return "no comparable data in prior run $(Format-MarkdownCell $prior.run_id)"
     }
 
     $deltas = [System.Collections.Generic.List[string]]::new()
@@ -67,7 +69,7 @@ function Get-RunDelta {
     }
 
     if ($deltas.Count -eq 0) {
-        $priorDate = $prior.run_id ? ($prior.run_id -split 'T')[0] : 'prior run'
+        $priorDate = $prior.run_id ? ((Format-MarkdownCell $prior.run_id) -split 'T')[0] : 'prior run'
         $base = "no change vs $priorDate"
     } else {
         $base = ($deltas -join ', ')

@@ -14,8 +14,7 @@ Run, in CI, the pre-commit jobs a local commit here does not run, on a change's 
   that no loaded config defines fails.
 - Each plugin job scripts/plugin-hook-ci-jobs.txt lists, when the change touches
   plugins/*/git-hooks/, plugins/*/lib/git-hooks/, an asset a plugin's git-hooks/entries.json
-  lists, lib/git-hooks/, .lefthook/, that list or this script. One marked every-change also
-  runs on any other change that matches its glob.
+  lists, lib/git-hooks/, .lefthook/, that list or this script.
 
 Checks <head> out in a throwaway worktree, soft-resets it to the merge base of <head>
 and <base> so the change is the staged diff, and runs each job there in config order, as
@@ -104,19 +103,19 @@ elif [[ -f "$ROOT/$plugin_list" ]]; then
   plugin_rows=()
   read_list::into plugin_rows "$ROOT/$plugin_list" --comments inline || exit 2
   for row in "${plugin_rows[@]}"; do
-    read -r name when rest <<<"$row"
-    if [[ -n "$rest" || (-n "$when" && "$when" != every-change) ]]; then
-      echo "EXCLUDED HOOK JOBS: $plugin_list: want <job or group> [every-change], got: $row. Fix: write the row in that form. Not a fix: deleting the row of a job that still exists." >&2
+    read -r name rest <<<"$row"
+    if [[ -n "$rest" ]]; then
+      echo "EXCLUDED HOOK JOBS: $plugin_list: want one job or group on each line, got: $row. Fix: keep only its name. Not a fix: deleting the row of a job that still exists." >&2
       exit 2
     fi
-    listed[$name]=${when:-hook-change}
+    listed[$name]=1
   done
 fi
 
 jobs=()
 for cfg in "${plugin_configs[@]}"; do
   [[ -f "$cfg" ]] || continue
-  while IFS=$'\037' read -r _ ev name _ kind script group _ _ _ globs _; do
+  while IFS=$'\037' read -r _ ev name _ kind script group _; do
     [[ "$ev" == pre-commit && "$kind" == script ]] || continue
     group="${group#:}"
     key=$name
@@ -129,7 +128,7 @@ for cfg in "${plugin_configs[@]}"; do
       echo "EXCLUDED HOOK JOBS: ${cfg#"$ROOT"/} gives $name the script $script, but .lefthook/pre-commit/$script is missing or runs no plugin script. Fix: add that shim, as the other files in .lefthook/pre-commit/ do, or correct the script name. Not a fix: taking $name off $plugin_list." >&2
       exit 2
     }
-    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"${listed[$key]}"$'\037'$'\037'"$globs"$'\037')
+    jobs+=("plugin"$'\037'"$name"$'\037'"$target")
   done < <(standards_cache::hook_jobs "" "$cfg")
 done
 
@@ -220,17 +219,15 @@ run_job() {
 }
 for line in "${jobs[@]}"; do
   IFS=$'\037' read -r kind name target how args globs excludes <<<"$line"
-  mapfile -t matched < <(matching_files "$globs" "$excludes")
   if [[ "$kind" == plugin ]]; then
-    if [[ "$hook_change" == false && "$how" != every-change ]]; then
+    if [[ "$hook_change" == false ]]; then
       skip_job "$name" "the change touches no plugin hook code"
-    elif [[ "$hook_change" == false ]] && ((${#matched[@]} == 0)); then
-      skip_job "$name" "no matching changed files"
     else
       run_job "$name" "$target" sh "$wt/$target"
     fi
     continue
   fi
+  mapfile -t matched < <(matching_files "$globs" "$excludes")
   cmd=("$how" "$std_link/.lefthook/pre-commit/$target")
   if [[ "$args" == *"{staged_files}"* ]]; then
     ((${#matched[@]})) || {

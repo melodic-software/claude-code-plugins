@@ -9,7 +9,43 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_
 _REAL_WORKTREE_ROOT="$(git config --global --includes --type=path --get worktreeroot.path 2>/dev/null || true)"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+if [[ -z "${RUNNER_TEMP:-}" ]]; then
+  RUNNER_TEMP="$(mktemp -d)" || exit 2
+  _PRIVATE_RUNNER_TEMP="$RUNNER_TEMP"
+  _SUITE_EXIT_TRAP=''
+
+  trap() {
+    if ((BASH_SUBSHELL > 0)) || [[ $# -eq 0 || "$1" == -[lpP]* ]]; then
+      set -- trap "$@"
+      builtin "$@"
+      return
+    fi
+    [[ "$1" != -- ]] || shift
+    (($# > 1)) || set -- - "$@"
+    local action="$1" signal
+    local -a other_signals=()
+    shift
+    for signal in "$@"; do
+      case "$signal" in
+        0 | EXIT | exit) _SUITE_EXIT_TRAP="${action#-}" ;;
+        *) other_signals+=("$signal") ;;
+      esac
+    done
+    ((${#other_signals[@]} == 0)) || builtin trap -- "$action" "${other_signals[@]}"
+  }
+
+  _leave_suite() {
+    local _suite_status=$? _suite_exit_trap="$_SUITE_EXIT_TRAP"
+    _SUITE_EXIT_TRAP=''
+    rm -rf -- "${_PRIVATE_RUNNER_TEMP:?}"
+    if (exit "$_suite_status"); then eval "$_suite_exit_trap"; else eval "$_suite_exit_trap"; fi
+  }
+
+  _earlier_exit_trap="$(builtin trap -p EXIT)"
+  eval "$_earlier_exit_trap"
+  builtin trap _leave_suite EXIT
+fi
+export RUNNER_TEMP
 unset GHX_BIN
 
 : "${FAILED:=0}"
