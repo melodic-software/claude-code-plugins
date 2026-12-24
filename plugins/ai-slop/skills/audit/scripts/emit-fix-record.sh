@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit: 0 on success, 2 on usage error.
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/opt-value.sh

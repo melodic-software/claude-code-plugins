@@ -311,7 +311,7 @@ unset PB_GITHUB_ROOT
 
 LANE="example-lane[bot]"
 lane_run() {
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   (cd "$1" && shift && PB_LOGIN="$LANE" PB_RECORD_PUSH=1 bash "$PUSH_BRANCH" "$@") >/dev/null 2>&1
   RC=$?
 }
@@ -374,13 +374,13 @@ check "lane, idle branch: exits non-zero" "$(nonzero)" "nonzero"
 check "lane, idle branch: nothing pushed" "$(lane_dest)" "NONE"
 
 wc=$(make_clone operator)
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 (cd "$wc" && PB_LOGIN=operator-example bash "$PUSH_BRANCH") >/dev/null 2>&1
 check "operator: the remote received the branch by plain git" "$(has_branch "$WORKDIR/operator/origin")" "yes"
 check "operator: no identity preflight" "$([[ -f $LOG/preflight.argv ]] && echo ran || echo none)" "none"
 
 wc=$(make_clone login-fail)
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 (cd "$wc" && PB_LOGIN_FAIL=1 bash "$PUSH_BRANCH") >/dev/null 2>&1
 check "login read failed: exit 0 on the operator path" "$?" "0"
 check "login read failed: the remote received the branch by plain git" "$(has_branch "$WORKDIR/login-fail/origin")" "yes"
@@ -503,7 +503,7 @@ diverge() {
 sync_run() {
   local wc="$1"
   shift
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   OLD_TIP=$(git -C "$wc" rev-parse HEAD)
   (cd "$wc" && bash "$PUSH_BRANCH" "$@") >/dev/null 2>"$LOG/err"
   RC=$?
