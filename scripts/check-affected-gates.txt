@@ -73,7 +73,6 @@ run-zizmor ci-only ci-workflows run-checks
 shfmt ci-only ci-workflows run-checks
 tombi ci-only ci-workflows run-checks
 tsc ci-only ci-workflows run-checks
-vulture ci-only ci-workflows run-checks
 yamllint ci-only ci-workflows run-checks
 workflow-schema ci-only ci-workflows composite: check-jsonschema
 workflow-naming ci-only ci-workflows composite: standards' github-actions-conventions naming lint
