@@ -151,11 +151,9 @@ assert_contains "declared order wins over disk order" "$FIRST" "[zulu]"
 
 S="$TEST_TMPDIR/verbatim"
 write_slice_index "$S" kid
-# shellcheck disable=SC2016  # the backticks are literal fixture content, not an expansion
 write_child_index "$S/kid" '"Keeps  spacing, a # mark, and `ticks` verbatim"'
 run_script "$S" >/dev/null
 BODY=$(generated_body "$S")
-# shellcheck disable=SC2016  # asserting the literal backticks survived
 assert_contains "abstract is mirrored verbatim" "$BODY" 'Keeps  spacing, a # mark, and `ticks` verbatim'
 
 S="$TEST_TMPDIR/zero"

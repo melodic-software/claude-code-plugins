@@ -113,7 +113,6 @@ trusted_list() {
 }
 
 baseline_only() {
-  # shellcheck disable=SC2016 # JavaScript, not shell
   node --input-type=module -e 'import { readFileSync } from "node:fs";
     import { pathToFileURL } from "node:url";
     const [user, files, appId, baselineFile, module] = process.argv.slice(1);

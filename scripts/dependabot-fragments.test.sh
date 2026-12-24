@@ -42,7 +42,6 @@ commit "$f" "fix(alpha): a person's change (#8)"
 out="$(run "$f")"
 rc=$?
 want_path=".changes/alpha/dependabot-7-${sha:0:8}.md"
-# shellcheck disable=SC2016  # the backticks are Markdown in the expected fragment
 want='---
 bump: patch
 ---

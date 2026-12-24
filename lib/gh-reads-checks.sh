@@ -25,7 +25,6 @@ all_pages() {
 }
 
 # A check run carries no workflow or event: https://docs.github.com/en/rest/actions/workflow-runs
-# shellcheck disable=SC2016 # a jq program
 rows_prog='
   def s: if . == null then "" else tostring end;
   ([.[].workflow_runs[]? | {key: (.check_suite_id | s), value: {workflow: (.name | s), event: (.event | s)}}]

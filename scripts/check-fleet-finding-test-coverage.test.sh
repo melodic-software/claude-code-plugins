@@ -150,7 +150,6 @@ write_registry_collector() {
   shift
   {
     printf '#!/usr/bin/env bash\n'
-    # shellcheck disable=SC2016 # deliberate: the emitted stub must expand this, not this shell
     printf 'if [[ "${1:-}" == "--print-finding-registry" ]]; then\n'
     for kind in "${PAD_KINDS[@]}" "$@"; do
       printf '  printf %%s"\\n" "%s\tHIGH\tno\tno\tsynthetic disposition"\n' "$kind"

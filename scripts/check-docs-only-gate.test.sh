@@ -231,12 +231,10 @@ xform_insert_after "$base" 'echo "      - name: neither is this"' '          bas
 expect "a re-resolution inside a block scalar is still seen" 1 "invoked from 2 job(s)" --check "$f"
 
 f="$scratch/second-invocation-same-job.yml"
-# shellcheck disable=SC2016 # `$BASE_REF` is fixture text, not a shell variable.
 xform_insert_after "$base" 'run: scripts/check-docs-only.sh "origin/$BASE_REF"' '        run: scripts/check-docs-only.sh "origin/HEAD"' "$f"
 expect "a second invocation in the resolver job is a second resolution" 1 "invoked 2 times" --check "$f"
 
 f="$scratch/step-output.yml"
-# shellcheck disable=SC2016 # `${{ }}` must reach the fixture verbatim.
 xform_replace_line "$base" "run: echo not-applicable" '        run: echo ${{ steps.detect.outputs.docs_only }}' "$f"
 expect "a surviving step-level docs_only read is a second answer" 1 "step-level docs_only output is still read" --check "$f"
 
@@ -267,13 +265,11 @@ xform_insert_after "$scratch/_nocoe.yml" "- name: Check out" "        id: detect
 expect "continue-on-error on a sibling step does not satisfy the detect step" 1 "missing 'continue-on-error: true'" --check "$f"
 
 f="$scratch/detect-runs-nothing.yml"
-# shellcheck disable=SC2016 # `$BASE_REF` is fixture text, not a shell variable.
 xform_replace_line "$base" 'run: scripts/check-docs-only.sh "origin/$BASE_REF"' '        run: echo nothing' "$scratch/_nodetect.yml"
 xform_insert_after "$scratch/_nodetect.yml" "run: bash scripts/check-docs-only.test.sh" '        run: scripts/check-docs-only.sh "origin/main"' "$f"
 expect "a detect step that runs something else is rejected" 1 "does not invoke the docs-only detector" --check "$f"
 
 f="$scratch/decoy-invocation.yml"
-# shellcheck disable=SC2016 # fixture text; `$BASE_REF` and `$GITHUB_OUTPUT` stay literal.
 xform_replace_line "$base" 'run: scripts/check-docs-only.sh "origin/$BASE_REF"' '        run: |
           # was: scripts/check-docs-only.sh "origin/$BASE_REF"
           echo "docs_only=true" >> "$GITHUB_OUTPUT"' "$f"
@@ -543,22 +539,18 @@ xform_insert_after "$base" "  gamma:" "    if: \${{ !cancelled() }}\n    env:\n 
 expect "a data read does not excuse a gated consumer carrying !cancelled()" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job 'gamma'" --check "$f"
 
 f="$scratch/data-matrix.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions || '\''["none"]'\'') }}' "$f"
 expect "the matrix sized from bash_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-python.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.python_partitions || '\''["none"]'\'') }}' "$f"
 expect "the matrix sized from python_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-shards.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.selection_partitions || '\''["none"]'\'') }}' "$f"
 expect "the matrix sized from selection_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-no-default.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions) }}' "$f"
 expect "the matrix read without its default is rejected" 1 "outside the aggregator feed template" --check "$f"
 

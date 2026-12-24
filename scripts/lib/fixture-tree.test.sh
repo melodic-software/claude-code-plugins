@@ -130,7 +130,6 @@ if [[ -f "$root_sut/scripts/lib/read-list.sh" && ! -e "$root_sut/scripts/lib/awk
 else
   fail "expected read-list.sh and no awk-probe.sh, got: $(ls -A "$root_sut/scripts/lib" 2>&1)"
 fi
-# shellcheck disable=SC2016 # the probe expands $0 itself
 printf '#!/usr/bin/env bash\n. "$(dirname "$0")/lib/gate-entry.sh"\n' >"$probe_home/probe-entry.sh"
 fixture_tree::build root_closure --sut "$probe_home/probe-entry.sh"
 if [[ -f "$root_closure/scripts/lib/gate-entry.sh" && -f "$root_closure/scripts/lib/changed-files.sh" &&

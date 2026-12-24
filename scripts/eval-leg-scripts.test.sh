@@ -203,7 +203,6 @@ check_shared_installer typos https://github.com/crate-ci/typos/releases/download
 
 mkdir -p "$T/leg/.base" "$T/npm" "$T/tools"
 touch "$T/leg/.base/package.json" "$T/leg/.base/package-lock.json"
-# shellcheck disable=SC2016
 printf '#!/bin/sh\necho "npm $*"\n[ "$1" != audit ] || exit "$AUDIT_RC"\n' >"$T/npm/npm"
 chmod +x "$T/npm/npm"
 cd "$T/leg" || exit 1

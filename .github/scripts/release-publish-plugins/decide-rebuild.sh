@@ -102,8 +102,6 @@ decide() {
   id="$(jq -r .id <<<"$pr")"
   mergeable="$(jq -r '.mergeable // "UNKNOWN"' <<<"$pr")"
   printf 'found=true\nid=%s\nnumber=%s\nhead=%s\n' "$id" "$number" "$head" >>"$GITHUB_OUTPUT"
-  # A failed lookup stops the run here, before any ref write.
-  # shellcheck disable=SC2016  # the $ names are GraphQL variables, not shell
   node_json="$(gh api graphql -f id="$id" \
     -f query='query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue timelineItems(last: 25, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { __typename ... on RemovedFromMergeQueueEvent { reason createdAt beforeCommit { oid } } ... on HeadRefForcePushedEvent { afterCommit { parents(first: 1) { nodes { oid } } } } } } } } }' \
     --jq '.data.node')"

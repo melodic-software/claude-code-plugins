@@ -12,7 +12,6 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 2
 fi
 
-# shellcheck disable=SC2016  # single quotes are deliberate: the token is matched literally, never expanded
 TOKEN='${user_config.'
 
 errors=0

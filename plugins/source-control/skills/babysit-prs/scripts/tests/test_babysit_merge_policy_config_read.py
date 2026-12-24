@@ -34,6 +34,7 @@ from babysit_merge_policy_fixtures import (
     config_fake,
     file_payload,
 )
+from diff_risk import MAX_COUNT
 
 RETIRED_SOURCE_CONTROL = ".claude/source-control.md"
 
@@ -297,6 +298,74 @@ class ReadConfigAt(unittest.TestCase):
                 config = policy.read_config_at(REPO, SHA)
                 self.assertEqual((config.rung, config.max_changed_lines), ("off", None))
                 self.assertTrue(config.notes)
+
+    def test_a_number_out_of_range_names_the_range_and_the_fix(self) -> None:
+        for block, setting, allowed in (
+            (
+                "merge:\n  diff-check:\n",
+                "merge.diff-check.max-changed-lines",
+                f"from 1 to {MAX_COUNT}",
+            ),
+            (
+                "merge:\n  diff-check:\n",
+                "merge.diff-check.max-changed-files",
+                f"from 1 to {MAX_COUNT}",
+            ),
+            (
+                "merge:\n",
+                "merge.max-in-flight",
+                f"from 1 to {policy.MAX_IN_FLIGHT_CEILING}",
+            ),
+            (
+                "merge:\n",
+                "merge.max-queue-ejections",
+                f"from 1 to {policy_models.MAX_QUEUE_EJECTIONS_LIMIT}",
+            ),
+            (
+                "merge:\n",
+                "merge.quarantine-days",
+                f"from 1 to {policy_models.MAX_QUARANTINE_DAYS}",
+            ),
+            ("merge:\n", "merge.risk-escalation-minutes", "of 0 or more"),
+            ("merge:\n", "merge.max-verify-fails", "of 1 or more"),
+            ("merge:\n", "merge.verify-cap-attempts", "of 0 or more"),
+            (
+                "adoption:\n",
+                "adoption.idle-hours",
+                f"from 1 to {policy_types.MAX_ADOPTION_IDLE_HOURS}",
+            ),
+            (
+                "red-main:\n",
+                "red-main.confirm-wait-minutes",
+                f"from 0 to {policy_models.MAX_CONFIRM_WAIT_MINUTES}",
+            ),
+        ):
+            with self.subTest(setting=setting):
+                indent = " " * 2 * setting.count(".")
+                key = setting.rpartition(".")[2]
+                config_fake(self, f"{block}{indent}{key}: lots\n")
+                (note,) = policy.read_config_at(REPO, SHA).notes
+                self.assertTrue(note.startswith(f"{setting} 'lots' "), note)
+                self.assertIn(f"whole number {allowed}", note)
+                self.assertIn(
+                    ". To fix it, write such a number, in digits with no leading zero, "
+                    f"for {setting} in {policy.CONFIG_PATH} ",
+                    note,
+                )
+                self.assertIn("on the default branch", note)
+                self.assertIn("Not a fix: ", note)
+                config_fake(self, f"{block}{indent}{key}: 1\n")
+                self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
+
+    def test_a_number_with_a_leading_zero_is_told_to_drop_it(self) -> None:
+        for setting in ("max-in-flight", "max-verify-fails"):
+            with self.subTest(setting=setting):
+                config_fake(self, f"merge:\n  {setting}: 05\n")
+                (note,) = policy.read_config_at(REPO, SHA).notes
+                self.assertIn("'05' is not a whole number ", note)
+                self.assertIn(", in digits with no leading zero, ", note)
+                config_fake(self, f"merge:\n  {setting}: 5\n")
+                self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
 
     def test_a_hidden_file_raises(self) -> None:
         gh = config_fake(self, None)

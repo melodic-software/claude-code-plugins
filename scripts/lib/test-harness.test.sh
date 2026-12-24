@@ -272,8 +272,6 @@ run_mutated_self_test() {
       grep -v '^[[:space:]]*return 1$' "$HARNESS" >"$copied_h"
       ;;
     drop-fail-increment)
-      # Literal increment text from fail(); $(( must not expand here.
-      # shellcheck disable=SC2016
       grep -Fv '_test_harness_fail=$((_test_harness_fail + 1))' "$HARNESS" >"$copied_h"
       ;;
     *)

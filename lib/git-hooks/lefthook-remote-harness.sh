@@ -106,7 +106,6 @@ lr_static() {
     wrapper="$TOP/.lefthook/$event/$script"
     expect "$name: its script is $NAME-<entry>.sh under .lefthook/$event/" yes \
       "$([[ -f "$wrapper" && "$script" == "$NAME-${name#"$NAME"-remote-}.sh" ]] && echo yes)"
-    # shellcheck disable=SC2016 # matches the wrapper's literal text
     line="$(sed -n 's#^exec sh "${src%/\*}/../remote-entry.sh" \([a-z-]*\) \([a-z0-9-]*\) "${src%/\*}/\([^"]*\)"\( "\$@"\)\{0,1\}$#\1 \2 \3#p' "$wrapper" 2>/dev/null)"
     tail='"\$@"'
     [[ "$event" == pre-commit ]] && tail='[^@]"'
@@ -124,7 +123,6 @@ lr_static() {
       mkdir -p "$root/.lefthook/$event" "$(dirname "$root/.lefthook/$event/$target")"
       cp "$wrapper" "$root/.lefthook/$event/$script"
       cp "$TOP/.lefthook/remote-entry.sh" "$root/.lefthook/remote-entry.sh"
-      # shellcheck disable=SC2016 # the stub's own text
       printf '#!/bin/sh\necho "ran $*"\n[ -z "${LR_FAIL:-}" ]\n' >"$root/.lefthook/$event/$target"
     done
     passed=ok
@@ -149,7 +147,6 @@ lr_static() {
     printf '#!/bin/sh\necho tr >>"%s"\nexec "%s" "$@"\n' "$guard/tr.log" "$(command -v tr)" >"$guard/bin/tr" && chmod +x "$guard/bin/tr"
     out="$(PATH="$guard/bin:$PATH" "$SH" "$win" ok </dev/null 2>&1)"
     expect "$name: a run through its script from a backslash path reaches the entry script and calls no tr" "ran $passed|" "$out|$(cat "$guard/tr.log")"
-    # shellcheck disable=SC2016 # matches the shim's literal text
     expect "$name: its script runs no command substitution before exec" "" "$(sed '/^exec /,$d' "$wrapper" | grep -E '\$\(|`')"
     entry="${script#"$NAME"-}"
     expect "$name: not a shared-copy job name" yes "$([[ "$name" != "$NAME-${entry%.sh}" ]] && echo yes)"

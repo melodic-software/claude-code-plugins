@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2016,SC2154,SC2034 # false-positive: docs-cache.sh sources this file; jq filters and backticks are literal, and docs-cache.sh sets and reads these globals
+# shellcheck disable=SC2154,SC2034 # false-positive: docs-cache.sh sources this file, and sets and reads these globals
 
 dc_block_open() {
   DC_NONCE="$(head -c 32 /dev/urandom 2>/dev/null | dc_sha256 | cut -c1-16)"

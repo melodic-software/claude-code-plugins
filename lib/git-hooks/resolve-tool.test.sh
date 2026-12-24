@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # commands and expected scripts are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 

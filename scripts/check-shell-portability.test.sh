@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # portability-scope: this suite IS check-shell-portability.sh's own fixture
-# shellcheck disable=SC2016  # fixture bodies are literal shell content in single quotes; expansion is never wanted
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)" || exit 2

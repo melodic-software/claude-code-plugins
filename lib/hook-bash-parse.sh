@@ -40,7 +40,6 @@ hook::_bps_chars() {
 }
 
 HOOK_BIND_SPECIAL_RE='^(_.*|.*PATH|BASH.*|COMP.*|READLINE.*|HIST.*|IFS|HOME|PWD|OLDPWD|ENV|SHELL.*|SHLVL|TMPDIR|DIRSTACK|FUNCNAME|GROUPS|UID|EUID|PPID|RANDOM|SRANDOM|SECONDS|LINENO|EPOCHSECONDS|EPOCHREALTIME|OPTARG|OPTIND|REPLY|MAPFILE|PIPESTATUS|GLOBIGNORE|POSIXLY_CORRECT|LANG|LC_.*|TERM|TMOUT)$'
-# shellcheck disable=SC2016  # jq program, not a shell expansion
 HOOK_BIND_JQ='
 def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
 def lit: .Parts[0].Value;
@@ -99,7 +98,6 @@ hook::_bps_find_shfmt() {
 hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
-  # shellcheck disable=SC2016  # a regex that matches a literal $
   local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out __hb_sh
   local -a __hb_to=()
   [[ "$1" =~ $__hb_re ]] || return 1
@@ -131,7 +129,6 @@ hook::bash_parse_segments_uncached() {
   hook::bash_parse_segments_shfmt "$1" "$2"
 }
 
-# shellcheck disable=SC2016  # jq program, not a shell expansion
 HOOK_BPS_JQ='
 def q: @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027");
 def span: ["S", "\(.Pos.Offset):\(.End.Offset)"];
@@ -345,7 +342,6 @@ hook::_bps_budget_left() {
   printf -v "$1" '%d.%03d' $((__hu_bl_ms / 1000)) $((__hu_bl_ms % 1000))
 }
 
-# shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
 hook::_bps_syntax_hint() {
   local LC_ALL=C __hu_sh_l __hu_sh_c __hu_sh_i __hu_sh_n __hu_sh_pre __hu_sh_cmd=''
   local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]][^;&|)]*$' __hu_sh_tok="^([^\\'\"]*)(\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")"
@@ -382,7 +378,6 @@ hook::_bps_syntax_hint() {
   esac
 }
 
-# shellcheck disable=SC2016  # the `$` spellings are literal advice and regex text, not expansions
 hook::_bps_zsh_hint() {
   local __hu_zh="a zsh-only construct: write it in bash syntax"
   local __hu_split='[$][{]=[A-Za-z_]' __hu_flags='[$][{][(][^)]*[)]' __hu_sw='[$][{][~^][A-Za-z_]'

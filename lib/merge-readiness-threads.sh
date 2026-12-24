@@ -7,7 +7,6 @@ _mg_threads_graphql() {
   [[ "${MG_REPO%%/*}" == '{owner}' ]] && of=-F
   [[ "${MG_REPO#*/}" == '{repo}' ]] && rf=-F
   local -a page
-  # shellcheck disable=SC2016  # GraphQL variables, not shell
   local q='query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{isResolved path line originalLine comments(first:1){nodes{body url}}}}}}}'
   while :; do
     ((++pages <= MG_MAX_PAGES)) || {
@@ -16,7 +15,6 @@ _mg_threads_graphql() {
     }
     page=("$of" o="${MG_REPO%%/*}" "$rf" r="${MG_REPO#*/}" -F n="$MG_NUM")
     [[ -n "$cursor" ]] && page+=(-f c="$cursor")
-    # shellcheck disable=SC2016  # jq string interpolation, not shell
     _mg_api graphql -f query="$q" "${page[@]}" --jq '
       .data.repository.pullRequest.reviewThreads as $t
       | if $t == null then error("no reviewThreads in the response") else . end

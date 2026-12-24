@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/lib/hook-configs.sh
-# shellcheck disable=SC2016  # fixture bodies are literal JSON with ${user_config.*} tokens; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

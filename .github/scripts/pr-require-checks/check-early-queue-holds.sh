@@ -29,7 +29,6 @@ fi
 merge_group_branch="${BASH_REMATCH[2]}"
 own_pr="${BASH_REMATCH[3]}"
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell
 queue_raw=$(gh api graphql -f query='query($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){mergeQueue(branch:$b){entries(first:100){totalCount nodes{position pullRequest{number}}}}}}' \
   -F o="${GITHUB_REPOSITORY%%/*}" -F r="${GITHUB_REPOSITORY#*/}" -F b="$merge_group_branch") || {
   echo "::error::could not read the merge queue of '$merge_group_branch' for #$own_pr; failing closed."
@@ -102,7 +101,6 @@ while IFS=$'\t' read -r pos pr own_pos; do
       + if $discussion then {comments: $comments, reviews: $reviews} else {} end' \
     >"$RUNNER_TEMP/queue-holds.json" || leave "the reads of #$pr do not parse"
 
-  # shellcheck disable=SC2016 # JavaScript, not shell
   reasons=$(node --input-type=module -e 'import { execFileSync } from "node:child_process";
     import { readFileSync } from "node:fs";
     import { pathToFileURL } from "node:url";

@@ -18,9 +18,7 @@ git_init_test_repo "$REPO" || exit 1
 
 write() { printf '%s\n' "$2" >"$REPO/$1"; }
 write lib/base.sh 'base_fn() { :; }'
-# shellcheck disable=SC2016 # fixture source text, expanded by the fixture
 write scripts/mid-tool.sh '. "$(dirname "$0")/../lib/base.sh"'
-# shellcheck disable=SC2016 # fixture source text, expanded by the fixture
 write scripts/top.sh '. "$(dirname "$0")/mid-tool.sh"'
 write scripts/unrelated.sh 'echo unrelated'
 write scripts/notes.md 'base.sh is described here'

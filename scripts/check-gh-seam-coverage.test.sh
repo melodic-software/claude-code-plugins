@@ -11,7 +11,6 @@ SUT="$SELF_DIR/check-gh-seam-coverage.sh"
 
 P=plugins/p/scripts
 BASELINE=scripts/gh-seam-coverage-baseline.txt
-# shellcheck disable=SC2016 # literal script text
 flagged_forms=(
   'n=$(gh pr view 7 --json number -q .number)'
   'while gh pr view 1 >/dev/null; do sleep 1; done'
@@ -27,7 +26,6 @@ flagged_forms=(
   'echo 1 | xargs gh pr view'
   'x=`gh api user`'
 )
-# shellcheck disable=SC2016 # literal script text
 unflagged_forms=(
   'command -v gh >/dev/null'
   'echo "undo gh api user"'
@@ -50,7 +48,6 @@ mk_tree() {
   for i in "${!unflagged_forms[@]}"; do
     printf '#!/usr/bin/env bash\n%s\n' "${unflagged_forms[$i]}" >"$dir/$P/unflagged-$i.sh"
   done
-  # shellcheck disable=SC2016 # literal script text
   printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/gh.sh"\ngh api user | jq .login\n' >"$dir/$P/seamed.sh"
   printf '#!/usr/bin/env bash\n# GENERATED from lib/gh.sh by scripts/sync-shared-copies.sh.\ngh api user\n' >"$dir/plugins/p/lib/gh.sh"
   for i in "$P/x.test.sh" "$P/fixtures/x.sh" plugins/p/evals/x.sh; do

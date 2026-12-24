@@ -22,7 +22,6 @@ skill() {
     >"$TMP/plugins/$1/skills/$2/SKILL.md"
 }
 
-# shellcheck disable=SC2016  # backticks are literal markdown
 skill alpha match '# Match
 
 Run `/beta:x` (if enabled); otherwise read the file.
@@ -46,7 +45,6 @@ skill alpha differ '# Differ
 - Done: /alpha:match.
 - Stale: /beta:x.'
 
-# shellcheck disable=SC2016  # see above
 skill alpha stray '# Stray
 
 Hand off to `/beta:x fix`, then /beta:x (if enabled).'

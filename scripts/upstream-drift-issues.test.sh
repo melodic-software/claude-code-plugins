@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py plugins/source-control/skills/babysit-prs/scripts/babysit_util.py plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py
-# shellcheck disable=SC2016  # stub source and expected code spans are literal text; expansion is never wanted
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2

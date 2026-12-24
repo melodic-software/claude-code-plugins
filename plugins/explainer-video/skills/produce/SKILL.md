@@ -46,8 +46,8 @@ bundle or beside the markdown record they explain
 
 ## Loop
 
-1. Prepare `<dir>/storyboard.json` (version 1). The docstring of
-   `${CLAUDE_PLUGIN_ROOT}/scripts/media_timeline.py` lists its fields and what is refused.
+1. Prepare `<dir>/storyboard.json` (version 1).
+   [reference/storyboard.md](../../reference/storyboard.md) lists its fields and what is refused.
    - When given a **topic**, plan three to six moments across one or more chapters and write
      `<dir>/storyboard.json`. `${CLAUDE_PLUGIN_ROOT}/scripts/fixtures/storyboard.json` is a working
      storyboard in the expected shape. Choose from the built-in HTML templates (`title`, `diagram`,

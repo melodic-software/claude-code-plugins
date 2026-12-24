@@ -75,7 +75,6 @@ for f in "${!listed[@]}"; do
 done
 
 if ((${#offenders[@]} == 0)); then
-  # shellcheck disable=SC2016  # the tokens are literal text in the message
   printf 'check-spoke-plugin-root: no unbaselined skill spoke names a path through ${CLAUDE_PLUGIN_ROOT} or ${CLAUDE_SKILL_DIR} (%d baselined).\n' \
     "${#listed[@]}"
   exit 0

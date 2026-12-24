@@ -9,7 +9,6 @@ write_summary() {
 }
 
 ejections_on_head() {
-  # shellcheck disable=SC2016
   jq -c '
     (.timelineItems.nodes // []) as $nodes
     | ([$nodes | to_entries[] | select(.value.__typename == "HeadRefForcePushedEvent") | .key] | max // -1) as $last_fp

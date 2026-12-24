@@ -11,7 +11,6 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 2
 fi
 
-# shellcheck disable=SC2016
 EXEMPT_HOOKS='[
   {"plugin": "discovery", "args": ["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs", "discovery:docs-fetcher"]},
   {"plugin": "multi-agent", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/drift-checker-fetch-gate.mjs"]},
@@ -19,7 +18,6 @@ EXEMPT_HOOKS='[
   {"plugin": "multi-agent", "args": ["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs", "multi-agent:registry-fetcher"]}
 ]'
 
-# shellcheck disable=SC2016
 HAS_HOOK='
   def argv:
     if (.args? | type) == "array" then .args

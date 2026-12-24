@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: lib/git-hooks/check-lib.sh
-# shellcheck disable=SC2016 # each snippet is single-quoted on purpose: in_repo evaluates it in an inner bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
@@ -473,7 +472,6 @@ expect "pre-commit files in an octopus merge: only the path that differs from bo
 SHIMS="$WORK/shims"
 mkdir "$SHIMS"
 for t in awk git; do
-  # shellcheck disable=SC2016 # $* and $SHIM_FAIL expand when the shim runs
   printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
     "$t" "$(command -v "$t")" >"$SHIMS/$t"
   chmod +x "$SHIMS/$t"
@@ -525,7 +523,6 @@ expect "a failing awk in the binary test fails the hook" \
 
 ARGV_SHIMS="$WORK/argv-shims"
 mkdir "$ARGV_SHIMS"
-# shellcheck disable=SC2016 # $@, $a and $n expand when the stub runs
 printf '#!/bin/sh\nn=0\nfor a in "$@"; do\n  case "$a" in *.txt) n=$((n + 1)) ;; esac\ndone\nif [ "$n" -gt 2 ]; then echo "git: $n paths on argv" >&2; exit 2; fi\nexec %s "$@"\n' \
   "$(command -v git)" >"$ARGV_SHIMS/git"
 chmod +x "$ARGV_SHIMS/git"

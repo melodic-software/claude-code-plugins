@@ -18,7 +18,6 @@ note() { printf 'org-standards: %s\n' "$(printable "$1")" >&2; }
 
 GIT_ISOLATE=(-c core.hooksPath=/dev/null -c core.fsmonitor=false -c http.followRedirects=false)
 
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
 ESCAPE='
 function esc(s, tab,    out) {
   if (!ORDS) { for (ORDS = 1; ORDS < 256; ORDS++) ORD[sprintf("%c", ORDS)] = ORDS }
@@ -404,7 +403,6 @@ review_drops() {
 show() { awk -v drop=" ${2:-} " "$ESCAPE"' index(drop, " " FNR " ") { next } { sub(/\r$/, ""); print esc($0, 1) }' "$1"; }
 
 CITE_RE='^[A-Za-z0-9][A-Za-z0-9._/-]*\.md#[A-Za-z0-9][A-Za-z0-9._-]*$'
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
 SPANS='
 index(drop, " " FNR " ") { next }
 {
@@ -443,7 +441,6 @@ frontmatter() {
   awk '{ sub(/\r$/, "") } NR == 1 { if ($0 != "---") exit; print ""; next } $0 == "---" { exit } { print }' "$1"
 }
 
-# shellcheck disable=SC2016  # an awk program run ahead of yaml-subset.awk: ORS appends each record's line, and END reads the parser's keyseen so a key is found under any spelling it accepts
 NUMBERED='
 { ORS = "\t" NR "\n" }
 END {
@@ -468,7 +465,6 @@ key_line() {
     text=$(printf '%s\n' "$text" | awk -v l="$err" 'NR == l { print ""; next } { print }')
   done
 }
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
 VALUE_ON_KEY_LINE='function on_key_line(s) { sub(/^[^:]*:[ \t]*/, "", s); return s != "" && s !~ /^#/ }'
 
 list_ranges() {

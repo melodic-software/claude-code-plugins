@@ -18,7 +18,6 @@ if [[ "$CIRCUIT_TRIPPED" == true || "$CIRCUIT_ACTION" == trip-blocker || "$CIRCU
   exit 0
 fi
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 node_json="$(gh api graphql -f id="$PR_ID" \
   -f query='query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue timelineItems(last: 25, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { __typename ... on RemovedFromMergeQueueEvent { reason createdAt beforeCommit { oid } } ... on HeadRefForcePushedEvent { createdAt } } } } } }' \
   --jq '.data.node')"
@@ -58,7 +57,6 @@ if [[ -n "$ahead" ]]; then
   write_summary "- **Queue outcome:** Deferred PR #$PR_NUMBER behind overlapping queued PR(s): ${ahead//$'\n'/; }."
   exit 0
 fi
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 if [[ -n "$queue" ]]; then
   gh api graphql -f id="$PR_ID" -f head="$HEAD_SHA" \
     -f query='mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { position } } }' \

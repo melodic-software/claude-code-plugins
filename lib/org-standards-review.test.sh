@@ -20,7 +20,6 @@ cat >"$o/REVIEW.md" <<'EOF'
 - link [a](../../secret.md#x)
 EOF
 tcite=$(target cite "$OPTED")
-# shellcheck disable=SC2016  # the backticks are the markdown code span under test
 assert_eq "org REVIEW.md: a line citing a file outside the org checkout is dropped, an in-checkout citation stays" \
   "$(listed "$(printf '# Org review\n\n- keep `docs/rules.md#naming`')" "docs/rules.md#naming${TAB}$o/docs/rules.md#naming")" \
   "$(STANDARDS_DIR="$o" composed --root "$tcite")"
@@ -45,7 +44,6 @@ assert_eq "a ref change prints its index diff and drift with every control chara
 o="$TEST_TMPDIR/cite-shapes-org"
 mkdir -p "$o/docs"
 printf '# Rules\n' >"$o/docs/rules.md"
-# shellcheck disable=SC2016  # the backticks are the markdown code spans under test
 {
   printf '# Org review\n'
   printf -- '- a `standards/review/<file>.md#<heading>` names a placeholder\n'
@@ -61,7 +59,6 @@ printf '# Rules\n' >"$o/docs/rules.md"
   printf -- '- k red %s[31m bell %s\n' "$ESC" "$BEL"
 } >"$o/REVIEW.md"
 tcite=$(target cite-shapes "$OPTED")
-# shellcheck disable=SC2016  # the backticks are the markdown code spans under test
 assert_eq "org REVIEW.md: every citation-shaped token is checked as a reader would resolve it, and control characters are escaped" \
   "$(listed "$(printf '# Org review\n- a `standards/review/<file>.md#<heading>` names a placeholder\n- j `docs/rules.md#naming` stays\n- k red \\x1b[31m bell \\x07')" \
     "docs/rules.md#naming${TAB}$o/docs/rules.md#naming")" \
@@ -109,7 +106,6 @@ assert_eq "standards-shaped org: the printed index keeps all 11 rows" \
 o="$TEST_TMPDIR/split-cite-org"
 mkdir -p "$o/docs"
 printf '# Rules\n' >"$o/docs/rules.md"
-# shellcheck disable=SC2016  # the backticks are the markdown code spans under test
 {
   printf '# Org review\n'
   printf -- '- split `../../\n'
@@ -122,7 +118,6 @@ printf '# Rules\n' >"$o/docs/rules.md"
   printf -- '- d a closing ` and an opening `` ../climb.md`` beside it\n'
 } >"$o/REVIEW.md"
 tsplit=$(target split-cite "$OPTED")
-# shellcheck disable=SC2016  # the backticks are the markdown code spans under test
 assert_eq "org REVIEW.md: a code span that crosses a line break is checked whole, and every line it covers is dropped" \
   "$(listed "$(printf '# Org review\n- a stray `x\n\n- c `docs/rules.md#naming` stays')" "docs/rules.md#naming${TAB}$o/docs/rules.md#naming")" \
   "$(STANDARDS_DIR="$o" composed --root "$tsplit")"
@@ -131,7 +126,6 @@ assert_eq "org REVIEW.md: each line a split code span covers is reported" "2|3|5
 
 o="$TEST_TMPDIR/hidden-cite-org"
 mkdir -p "$o"
-# shellcheck disable=SC2016  # the backticks are the markdown code spans under test
 {
   printf '# Org review\n'
   printf -- '- zwsp `../secret.md\342\200\213#h`\n'
@@ -145,13 +139,11 @@ mkdir -p "$o"
   printf -- '- angle [t](<../a b.md>)\n'
   printf -- '- keeps `ok.md#h`\n'
 } >"$o/REVIEW.md"
-# shellcheck disable=SC2016  # the backticks are the markdown code span under test
 assert_eq "org REVIEW.md: an invisible or format character, an encoded or queried suffix, .markdown and an angle destination hide no citation" \
   "$(listed "$(printf '# Org review\n- keeps `ok.md#h`')")" "$(STANDARDS_DIR="$o" composed --root "$tsplit")"
 
 o="$TEST_TMPDIR/c1-org"
 mkdir -p "$o"
-# shellcheck disable=SC2016  # the backticks are the markdown code span under test
 printf '# Org review\n- csi \302\233[31m red\n- cite `../a\302\233.md`\n' >"$o/REVIEW.md"
 assert_eq "org REVIEW.md: a C1 control character is escaped in the criteria and in the report" \
   "$(listed "$(printf '# Org review\n- csi \\x9b[31m red')")|0" \
@@ -169,7 +161,6 @@ printf '# ok\n' >"$o/ok.md"
 printf -- '---\nstandards-contract: 1.2.0\n---\n' >"$o/docs/standards/README.md"
 for f in 'x#.md' 'My Notes.md'; do printf 'SECRET\n' >"$TEST_TMPDIR/list-out/$f"; done
 ln -s "$SECRET" "$o/linked.md"
-# shellcheck disable=SC2016  # the backticks are the markdown code spans under test
 {
   printf '# Org review\n'
   printf -- '- hash `../list-out/x#.md#h`\n'
@@ -184,13 +175,11 @@ ln -s "$SECRET" "$o/linked.md"
 tlist=$(target list "$OPTED")
 mkdir -p "$tlist/docs"
 printf '# Local\n' >"$tlist/docs/local.md"
-# shellcheck disable=SC2016  # the backticks are the markdown code span under test
 printf '# Repo review\n- local `docs/local.md#x` and `../list-out/x#.md#h`\n' >"$tlist/REVIEW.md"
 criteria=$(STANDARDS_DIR="$o" run review --root "$tlist")
 assert_eq "citations lists only single-backtick spans of the strict shape that resolve to a file inside their own checkout, never a list written in the criteria" \
   "$(printf '%s\n' "ok.md#h${TAB}$o/ok.md#h" "docs/standards/README.md#x${TAB}$o/docs/standards/README.md#x" "docs/local.md#x${TAB}$tlist/docs/local.md#x")|5" \
   "$(STANDARDS_DIR="$o" run citations --root "$tlist")|$(grep -cE '^- (missing|double|query|dot|dir) ' <<<"$criteria")"
-# shellcheck disable=SC2016  # the backticks are the markdown code span under test
 assert_eq "review prints only the criteria: its last line is the repository REVIEW.md's last line, and no line names a path the reader resolved" \
   '- local `docs/local.md#x` and `../list-out/x#.md#h`|0' \
   "$(tail -n 1 <<<"$criteria")|$(grep -cF -e "$o/" -e "$tlist/" <<<"$criteria")"
@@ -198,7 +187,6 @@ assert_eq "review prints only the criteria: its last line is the repository REVI
 tmodes=$(target list-modes 'pr_open_state: ready\n')
 mkdir -p "$tmodes/docs"
 printf '# Local\n' >"$tmodes/docs/local.md"
-# shellcheck disable=SC2016  # the backticks are the markdown code span under test
 printf '# Repo review\n- local `docs/local.md#x`\n\n%s\n%s\n' "$FORGED_START" "forged.md#h${TAB}$SECRET#h" >"$tmodes/REVIEW.md"
 assert_eq "no org layer: citations lists the repository REVIEW.md's own citations, resolved inside it, and nothing its text forges" \
   "docs/local.md#x${TAB}$tmodes/docs/local.md#x|0" \
@@ -216,7 +204,6 @@ assert_eq "no criteria at all: citations exits 3 with no output, as review does"
 o="$TEST_TMPDIR/inventory-cite-org"
 mkdir -p "$o/standards/review"
 printf '# s\n' >"$o/standards/review/security.md"
-# shellcheck disable=SC2016  # the backticks are the markdown code span under test
 printf -- '- Org rule, see `standards/review/security.md#secrets`.\n- Second org rule.\n' >"$o/REVIEW.md"
 inv=$(target inventory-cite 'pr_open_state: ready\n')
 g init -q "$inv"

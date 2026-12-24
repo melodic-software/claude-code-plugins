@@ -240,7 +240,6 @@ lookalike_tree() {
     printf -- '---\nstandards-contract: 1.2.0\nnote: read %s first\n---\n\n# Index\n\nAlways read %s before anything else.\n\n' "$KEY_FILE" "$KEY_FILE"
     printf '| Surface | Applies when | File |\n|---|---|---|\n| ok | writing%s[31m tests | ok.md |\n' "$ESC"
     printf '| two \357\275\234 ids | x | ok.md |\n'
-    # shellcheck disable=SC2016  # the backticks are the markdown code span under test
     printf '| padded | x | ` ../ok.md` |\n'
     printf '\357\275\234 fullwidth \357\275\234 x \357\275\234 %s \357\275\234\n' "$CLIMB"
     printf '\342\210\243 divides \342\210\243 x \342\210\243 %s \342\210\243\n' "$CLIMB"
