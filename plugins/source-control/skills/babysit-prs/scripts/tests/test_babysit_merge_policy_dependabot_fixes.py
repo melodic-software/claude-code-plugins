@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import pathlib
 import sys
 import unittest
+from collections.abc import Callable
 from typing import Any, ClassVar
 from unittest import mock
 
@@ -36,13 +36,49 @@ from babysit_merge_policy_fixtures import (
 
 
 class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCase):
-    def test_the_lanes_app_fix_commit_counts_only_after_a_review(self) -> None:
-        fix = dependabot_commit(
-            author=("agent-lanes[bot]", "1+agent-lanes[bot]@users.noreply.github.com"),
-            message="fix: adapt [dependabot skip]",
+    FIX_MESSAGE = "fix: adapt [dependabot skip]"
+
+    def app_commit(self, message: str = FIX_MESSAGE) -> dict[str, Any]:
+        return dependabot_commit(
+            author=(IDENTITY, "1+agent-lanes[bot]@users.noreply.github.com"),
+            message=message,
             login=IDENTITY,
             sha=self.HEAD,
         )
+
+    @staticmethod
+    def commit_detail(
+        message: str, *, verified: bool = True, reason: str = "valid"
+    ) -> dict[str, Any]:
+        return {
+            "commit": {
+                "message": message,
+                "verification": {"verified": verified, "reason": reason},
+            }
+        }
+
+    @staticmethod
+    def serve_fix_tree(
+        gh: GhFake,
+        paths: list[str],
+        mode_at: Callable[[str, str], dict[str, Any] | None],
+    ) -> None:
+        def tree(variables: dict[str, str]) -> dict[str, Any]:
+            ref, at = variables["e"].split(":", 1)
+            entries = [
+                {
+                    "name": path.rpartition("/")[2],
+                    **(mode_at(ref, path) or {"type": "blob", "mode": 0o100644}),
+                }
+                for path in paths
+                if path.rpartition("/")[0] == at
+            ]
+            return {"repository": {"object": {"entries": entries}}}
+
+        gh.graphql["FixTree"] = tree
+
+    def test_the_lanes_app_fix_commit_counts_only_after_a_review(self) -> None:
+        fix = self.app_commit()
         gh = self.fake(commits=[dependabot_commit(), fix])
         self.lane_fix(gh, ["package.json"])
         self.assertEqual(
@@ -50,22 +86,10 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             f"dependabot-review:commit-not-dependabot:{'e' * 12};"
             "review-verdict-missing",
         )
-        pushes = [
-            {
-                "activity_type": "push",
-                "after": self.HEAD,
-                "actor": {"login": IDENTITY, "type": "Bot"},
-            },
-            {
-                "activity_type": "branch_creation",
-                "after": "d" * 40,
-                "actor": {"login": "dependabot[bot]", "type": "Bot"},
-            },
-        ]
         major = [dependabot_commit("semver-major"), fix]
         fixed = [{"filename": "package-lock.json"}, {"filename": "package.json"}]
         gh = self.fake(
-            commits=major, comments=[self.marker()], pushes=pushes, files=fixed
+            commits=major, comments=[self.marker()], pushes=self.PUSHES, files=fixed
         )
         self.lane_fix(gh, ["package.json"])
         result = self.eligibility(hold_majors=False)
@@ -73,7 +97,10 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         for path in (".github/workflows/ci.yml", ".github/scripts/x.mjs", "src/x.js"):
             with self.subTest(path=path):
                 gh = self.fake(
-                    commits=major, comments=[self.marker()], pushes=pushes, files=fixed
+                    commits=major,
+                    comments=[self.marker()],
+                    pushes=self.PUSHES,
+                    files=fixed,
                 )
                 self.lane_fix(gh, [path])
                 self.assertEqual(
@@ -154,27 +181,10 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
                     text if text is not None else side.get(name, "")
                 )
 
-        def tree(variables: dict[str, str]) -> dict[str, Any]:
-            at = variables["e"].split(":", 1)[1]
-            entries = [
-                {
-                    "name": p.rsplit("/", 1)[-1],
-                    **(modes or {}).get(p, {"type": "blob", "mode": 0o100644}),
-                }
-                for p in paths
-                if (p.rsplit("/", 1)[0] if "/" in p else "") == at
-            ]
-            return {"repository": {"object": {"entries": entries}}}
-
-        gh.graphql["FixTree"] = tree
+        self.serve_fix_tree(gh, paths, lambda _ref, path: (modes or {}).get(path))
 
     def lane_fix_reason(self, paths: list[str], **options: Any) -> str | None:
-        fix = dependabot_commit(
-            author=("agent-lanes[bot]", "1+agent-lanes[bot]@users.noreply.github.com"),
-            message="fix: adapt [dependabot skip]",
-            login=IDENTITY,
-            sha=self.HEAD,
-        )
+        fix = self.app_commit()
         gh = self.fake(
             commits=[dependabot_commit("semver-major"), fix],
             comments=[self.marker()],
@@ -283,8 +293,6 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         )
         self.assertIn("fix-unreadable:requirements.txt", str(reason))
 
-    FIX_MESSAGE = "fix: adapt [dependabot skip]"
-
     def fixed_patch(
         self,
         *,
@@ -295,12 +303,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         def manifest(version: str) -> str:
             return json.dumps({"devDependencies": {"x": version}})
 
-        commit = fix or dependabot_commit(
-            author=("agent-lanes[bot]", "1+agent-lanes[bot]@users.noreply.github.com"),
-            message=self.FIX_MESSAGE,
-            login=IDENTITY,
-            sha=self.HEAD,
-        )
+        commit = fix or self.app_commit()
         gh = self.fake(
             commits=[dependabot_commit("semver-patch"), commit],
             comments=comments,
@@ -370,12 +373,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
     ) -> Any:
         paths = paths or ["lib/cdn-pins/pins.json", self.CDN_TARGETS[0]]
         listing = files or [{"filename": p, "status": "modified"} for p in paths]
-        sync = dependabot_commit(
-            author=("agent-lanes[bot]", "1+agent-lanes[bot]@users.noreply.github.com"),
-            message=self.SYNC_MESSAGE,
-            login=IDENTITY,
-            sha=self.HEAD,
-        )
+        sync = self.app_commit(self.SYNC_MESSAGE)
         gh = self.fake(
             commits=[dependabot_commit("semver-patch"), sync],
             comments=[self.marker()],
@@ -388,10 +386,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             "parents": [{"sha": self.PARENT}],
             "author": {"login": IDENTITY},
             "committer": {"id": 19864447},
-            "commit": {
-                "message": self.SYNC_MESSAGE,
-                "verification": {"verified": True, "reason": "valid"},
-            },
+            **self.commit_detail(self.SYNC_MESSAGE),
             **(detail or {}),
         }
         record = {
@@ -403,21 +398,11 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         )
         gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = []
 
-        def tree(variables: dict[str, str]) -> dict[str, Any]:
-            ref, at = variables["e"].split(":", 1)
-            entries = [
-                {
-                    "name": f["filename"].rsplit("/", 1)[-1],
-                    **(modes or {}).get(
-                        (ref, f["filename"]), {"type": "blob", "mode": 0o100644}
-                    ),
-                }
-                for f in listing
-                if f["filename"].rpartition("/")[0] == at
-            ]
-            return {"repository": {"object": {"entries": entries}}}
-
-        gh.graphql["FixTree"] = tree
+        self.serve_fix_tree(
+            gh,
+            [f["filename"] for f in listing],
+            lambda ref, path: (modes or {}).get((ref, path)),
+        )
         return self.eligibility()
 
     def assert_sync_refused(self, result: Any, reason: str) -> None:
@@ -464,12 +449,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
                 self.assert_sync_refused(
                     self.cdn_sync(modes=modes), f"cdn-sync-mode:{target}"
                 )
-        message = {
-            "commit": {
-                "message": "Sync the CDN pins",
-                "verification": {"verified": True, "reason": "valid"},
-            }
-        }
+        message = self.commit_detail("Sync the CDN pins")
         self.assert_sync_refused(self.cdn_sync(detail=message), "cdn-sync-message")
 
     def test_a_cdn_pins_sync_commit_carries_the_sync_rows_subject_and_trailer(
@@ -501,23 +481,15 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             ),
         ):
             with self.subTest(label):
-                detail = {
-                    "commit": {
-                        "message": text,
-                        "verification": {"verified": True, "reason": "valid"},
-                    }
-                }
+                detail = self.commit_detail(text)
                 self.assert_sync_refused(self.cdn_sync(detail=detail), reason)
 
     def test_a_cdn_pins_sync_commit_is_the_lanes_apps_with_one_parent(
         self,
     ) -> None:
-        unsigned = {
-            "commit": {
-                "message": self.SYNC_MESSAGE,
-                "verification": {"verified": False, "reason": "unsigned"},
-            }
-        }
+        unsigned = self.commit_detail(
+            self.SYNC_MESSAGE, verified=False, reason="unsigned"
+        )
         for label, detail in (
             ("another author", {"author": {"login": "maintainer"}}),
             ("no author account", {"author": None}),
@@ -568,18 +540,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
                     sha=self.HEAD,
                 ),
             ),
-            (
-                "lanes-app-without-skip",
-                dependabot_commit(
-                    author=(
-                        "agent-lanes[bot]",
-                        "1+agent-lanes[bot]@users.noreply.github.com",
-                    ),
-                    message="fix: adapt",
-                    login=IDENTITY,
-                    sha=self.HEAD,
-                ),
-            ),
+            ("lanes-app-without-skip", self.app_commit("fix: adapt")),
         ):
             with self.subTest(commit=label):
                 result = self.fixed_patch(comments=[self.marker()], fix=fix)
@@ -590,12 +551,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         self.assertEqual(result.reason, "pushed-by:maintainer")
 
     def test_an_unreadable_fix_commit_file_list_refuses(self) -> None:
-        fix = dependabot_commit(
-            author=("agent-lanes[bot]", "1+agent-lanes[bot]@users.noreply.github.com"),
-            message="fix: adapt [dependabot skip]",
-            login=IDENTITY,
-            sha=self.HEAD,
-        )
+        fix = self.app_commit()
         for answer in (500, {"files": [{"filename": f"f{i}"} for i in range(300)]}):
             with self.subTest(answer=type(answer).__name__):
                 gh = self.fake(
@@ -623,14 +579,12 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
             "type": "Bot",
         }
         tier = policy.dependabot.Classification("auto")
-        stack = contextlib.ExitStack()
-        self.addCleanup(stack.close)
-        stack.enter_context(
+        self.enterContext(
             mock.patch.object(
                 policy_queue, "in_flight", return_value=policy.InFlight(True, None)
             )
         )
-        self.read = stack.enter_context(
+        self.read = self.enterContext(
             mock.patch.object(
                 policy_dependabot,
                 "dependabot_eligibility",
@@ -639,18 +593,10 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
             )
         )
         for other in ("lane_eligibility", "eligibility"):
-            stack.enter_context(
+            self.enterContext(
                 mock.patch.object(policy, other, side_effect=AssertionError)
             )
-        return policy.assess(
-            REPO,
-            1,
-            acting_login=IDENTITY,
-            authority="pr-merge",
-            post_merge=passed,
-            lane_kill_switch="proceed",
-            lane_rung_cap="",
-        )
+        return self.lane_assess(post_merge=passed)
 
     def test_enforce_merges_while_the_lane_is_report_only(self) -> None:
         result = self.assess_mode("enforce")
@@ -691,8 +637,6 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.assertEqual(result.reason, "ineligible:dependabot-review:major:x")
 
     def test_the_rung_still_binds_the_class(self) -> None:
-        self.readable()
-        result = None
         with mock.patch.object(
             policy_controls, "rung_cap", return_value=policy.RungCap("off", "x")
         ):
