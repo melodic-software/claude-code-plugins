@@ -19,7 +19,6 @@ import contextlib
 import dataclasses
 import io
 import json
-import os
 import pathlib
 import shutil
 import subprocess
@@ -28,32 +27,20 @@ import unittest
 from typing import Any
 from unittest import mock
 
-for _leaked_git_var in (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_PREFIX",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_CONFIG",
-):
-    os.environ.pop(_leaked_git_var, None)
-del _leaked_git_var
-
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
-import babysit_merge_policy_lane as policy_lane  # noqa: E402
-import babysit_postmerge as pm  # noqa: E402
-import babysit_verify_evidence as ve  # noqa: E402
-import test_babysit_merge_unattended as unttd  # noqa: E402
-from babysit_merge_escalations import close_capped  # noqa: E402
-from babysit_merge_policy_eligibility import Eligibility  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_issue_status as policy_issue_status
+import babysit_merge_policy_lane as policy_lane
+import babysit_postmerge as pm
+import babysit_verify_evidence as ve
+import test_babysit_merge_unattended as unttd
+from babysit_merge_escalations import close_capped
+from babysit_merge_policy_eligibility import Eligibility
+from babysit_merge_policy_fixtures import (
     HUMANS,
     IDENTITY,
     ISSUE_HOLDS,
@@ -65,23 +52,23 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     bot,
     config_fake,
 )
-from babysit_merge_policy_issue_status import (  # noqa: E402
+from babysit_merge_policy_issue_status import (
     issue_status_reader,
     status_label_names,
 )
-from babysit_merge_policy_models import (  # noqa: E402
+from babysit_merge_policy_models import (
     IssueStatusConfig,
     PipelineConfig,
 )
-from babysit_merge_policy_shared import Promotion  # noqa: E402
-from babysit_merge_policy_types import CONFIG_PATH, PolicyReadError  # noqa: E402
-from babysit_merge_policy_vouch import ADMISSION_ROLE  # noqa: E402
-from babysit_merge_policy_yaml import _ISSUE_STATUS, _issue_status_config  # noqa: E402
-from babysit_postmerge_remediate import remediate as pm_remediate  # noqa: E402
-from babysit_verify_evidence_capped_close import capped_close as ve_capped_close  # noqa: E402
-from babysit_verify_evidence_cli import main as ve_main  # noqa: E402
-from repo_config_fake import file_payload  # noqa: E402  # outside-limit: needs the path set above
-from test_babysit_capped_close import (  # noqa: E402  # outside-limit: needs the path set above
+from babysit_merge_policy_shared import Promotion
+from babysit_merge_policy_types import CONFIG_PATH, PolicyReadError
+from babysit_merge_policy_vouch import ADMISSION_ROLE
+from babysit_merge_policy_yaml import _ISSUE_STATUS, _issue_status_config
+from babysit_postmerge_remediate import remediate as pm_remediate
+from babysit_verify_evidence_capped_close import capped_close as ve_capped_close
+from babysit_verify_evidence_cli import main as ve_main
+from repo_config_fake import file_payload
+from test_babysit_capped_close import (
     CLOSE_PR,
     COMMENT_ISSUE,
     COMMENT_PR,
@@ -89,20 +76,20 @@ from test_babysit_capped_close import (  # noqa: E402  # outside-limit: needs th
     World,
     comment,
 )
-from test_babysit_capped_close import HEAD as CAPPED_HEAD  # noqa: E402
-from test_babysit_capped_close import ISSUE as CAPPED_ISSUE  # noqa: E402
-from test_babysit_capped_close import PR as CAPPED_PR  # noqa: E402
-from test_babysit_capped_close import REPO as CAPPED_REPO  # noqa: E402
-from test_babysit_postmerge import (  # noqa: E402
+from test_babysit_capped_close import HEAD as CAPPED_HEAD
+from test_babysit_capped_close import ISSUE as CAPPED_ISSUE
+from test_babysit_capped_close import PR as CAPPED_PR
+from test_babysit_capped_close import REPO as CAPPED_REPO
+from test_babysit_postmerge import (
     OTHER_SHA,
     CheckCase,
     FakeGh,
     completed,
     identity_merge,
 )
-from test_babysit_postmerge import REPO as PM_REPO  # noqa: E402
+from test_babysit_postmerge import REPO as PM_REPO
 
-from tests.node_gate import needs_node  # noqa: E402
+from tests.node_gate import needs_node
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")

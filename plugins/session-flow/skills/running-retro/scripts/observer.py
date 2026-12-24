@@ -36,14 +36,14 @@ from pathlib import Path
 from shutil import which
 from typing import Any
 
-_PLUGIN_DIR = Path(__file__).resolve().parents[3]
-_PLUGIN_SCRIPTS = str(_PLUGIN_DIR / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
 
-import plugin_paths  # noqa: E402  (plugin-level scripts/plugin_paths.py)
-from claude_cli import permission_prompts_args  # noqa: E402  (plugin-level scripts/claude_cli.py)
-from transcript_reader import decode_line  # noqa: E402  (plugin-level scripts/transcript_reader.py)
+import plugin_paths
+from claude_cli import permission_prompts_args
+from transcript_reader import decode_line
+
+_PLUGIN_DIR = _SCRIPTS.parent
 
 
 def user_config_default(key: str) -> str:

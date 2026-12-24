@@ -6,12 +6,11 @@ import re
 import sys
 from pathlib import Path
 
-_LIB_DIR = Path(__file__).resolve().parents[4] / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[4] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import engine_grammar  # noqa: E402
-import policy_cascade  # noqa: E402
+import engine_grammar
+import policy_cascade
 
 SCHEMA_VERSION = 1
 ENGINE_ID = "disk-hygiene-python-1"

@@ -24,11 +24,10 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import session_bridge as sb  # noqa: E402
+import session_bridge as sb
 
 TIMEOUT = 10
 
