@@ -175,13 +175,13 @@ rdt_span_prose() {
 
 # shellcheck disable=SC2034,SC2154 # false-positive: hook::_bps_shfmt_to fills out and sets HOOK_BPS_FAIL
 rdt_span_unparsable() {
-  local out l k=0 rdt_span_gate=
+  local out l rdt_span_gate=
   hook::_bps_shfmt_to out "$1" && return 1
   [[ "$HOOK_BPS_FAIL" == "shfmt rejects it as bash:"* ]] || return 1
   [[ "$1" == *$'\n'* ]] || return 0
   while IFS= read -r l; do
     rdt_names_deleter "${l,,}" || continue
-    ((++k <= RDT_MAX_SPAN_LINES)) || return 1
+    ((++RDT_SPAN_LINES <= RDT_MAX_SPAN_LINES)) || return 1
     if hook::_bps_shfmt_to out "$l"; then
       rdt_scanned=$((rdt_scanned + ${#l}))
       ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "bodies-too-long"
@@ -193,11 +193,12 @@ rdt_span_unparsable() {
   return 0
 }
 
-RDT_MAX_SPAN_LINES=16
+RDT_MAX_SPAN_LINES=32
+RDT_SPAN_LINES=0
 RDT_MAX_SPANS=32
 RDT_SPANS=0
 RDT_PY_MODS='(os|os\.path|sys|re|json|pathlib|textwrap|string|datetime|time|math|collections|itertools|functools|shutil|tempfile|glob|fnmatch|csv|io|difflib|hashlib|copy|enum|random|statistics|decimal|fractions|html|urllib\.parse|base64|struct|unicodedata|tomllib|argparse|pprint)'
-RDT_PY_REACH='(^|[^A-Za-z0-9_])_*(system|popen|exec|eval|compile|spawn|posix_spawn|fork|startfile|breakpoint|getattr|setattr|globals|locals|vars|modules|builtins|importlib|inspect|ctypes|subprocess|pty|asyncio|FunctionType|Formatter|getframe|current_frames|[a-z]+_frame|f_builtins|f_globals|f_locals)[A-Za-z0-9_]*'
+RDT_PY_REACH='(^|[^A-Za-z0-9_])_*(system|popen|exec|eval|compile|spawn|posix_spawn|fork|startfile|breakpoint|getattr|setattr|globals|locals|vars|modules|builtins|importlib|inspect|operator|attrgetter|methodcaller|ctypes|subprocess|pty|asyncio|FunctionType|Formatter|getframe|current_frames|[a-z]+_frame|f_builtins|f_globals|f_locals)[A-Za-z0-9_]*'
 RDT_JS_MODS='(node:)?(fs|fs/promises|path|os|util|url|assert|crypto|querystring|buffer|zlib)'
 RDT_JS_REACH='(^|[^A-Za-z0-9_$])_*(eval|Function|AsyncFunction|GeneratorFunction|constructor|child_process|exec|spawn|fork|vm|module|mainModule|binding|process|createRequire|worker_threads|Worker|cluster|global|globalThis|Reflect|Proxy|WebAssembly|getOwn[A-Za-z]*|getPrototypeOf|prototype|__[a-z]+)[A-Za-z0-9_]*'
 RDT_JS_COMPUTED='([]A-Za-z0-9_$)}"'\''`.][[:space:]]*\[[[:space:]]*([^0-9[:space:]]|[0-9]+[^]0-9]))|(\][[:space:]]*:)|([{,][[:space:]]*\[)|\\[ux]'

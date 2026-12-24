@@ -39,6 +39,6 @@ way to start a shell or evaluate code:
 - **Node:** every `require` and `import` names a module such as `fs` or `path`, and no name such as
   `child_process`, `eval`, `Function` or `constructor` and no computed member access occurs.
 
-When the guard cannot tell, or after 32 such texts that name a delete command, it refuses as before. Text that Bash can parse is always judged, so
+When the guard cannot tell, or after 32 such texts or lines that name a delete command, it refuses as before. Text that Bash can parse is always judged, so
 `` `rm -rf /` `` in such a program is refused. Perl and Ruby run backticks themselves, so nothing
 changes there.
