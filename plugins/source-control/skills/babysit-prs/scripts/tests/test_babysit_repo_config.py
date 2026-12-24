@@ -21,6 +21,26 @@ from repo_config_fake import RepoConfigFake, file_response
 
 YAML_CALL = ["api", f"repos/o/r/contents/{rc.YAML_CONFIG_PATH}"]
 RETIRED_PATH = ".claude/source-control.md"
+REFUSED_YAML = (
+    (
+        "babysit_merge_method: squash\nother: {a: b}\n",
+        "(line 2: flow mapping ({...}) is outside the subset; use block style)",
+    ),
+    (
+        'babysit_merge_method: "a\\tb"\nbabysit_loop_tier: "a\\tb"\n',
+        " holds a control character)",
+    ),
+)
+
+
+def assert_names_the_line_and_the_fix(
+    case: unittest.TestCase, error: Exception, where: str
+) -> None:
+    message = str(error)
+    case.assertIn(f"o/r: {rc.YAML_CONFIG_PATH} is not in the YAML subset", message)
+    case.assertIn(where, message)
+    case.assertIn("To fix it, write each key once, in block style, ", message)
+    case.assertIn("Not a fix: ", message)
 
 
 def _fail(stderr: str, stdout: str = "") -> subprocess.CompletedProcess[str]:
@@ -420,10 +440,14 @@ class PolicyYamlTests(YamlCase):
         )
 
     def test_a_rejected_yaml_is_an_error(self) -> None:
-        gh = self.fake(yaml="babysit_merge_method: squash\n")
-        with self.assertRaises(rc.RepoConfigError):
-            rc.resolve("o/r", {}, yaml_values=lambda _text, _keys: None)
-        self.assertEqual(gh.calls, [YAML_CALL])
+        for yaml, where in REFUSED_YAML:
+            with self.subTest(yaml=yaml):
+                rc.reset_cache()
+                gh = self.fake(yaml=yaml)
+                with self.assertRaises(rc.RepoConfigError) as raised:
+                    rc.resolve("o/r", {})
+                assert_names_the_line_and_the_fix(self, raised.exception, where)
+                self.assertEqual(gh.calls, [YAML_CALL])
 
     def test_an_invalid_yaml_value_is_an_error(self) -> None:
         for yaml in (
@@ -508,10 +532,26 @@ class LoopKeyTests(YamlCase):
                 self.assertTrue(loop.adopted)
 
     def test_a_rejected_yaml_raises(self) -> None:
-        gh = self.fake(yaml="babysit_loop_merge: c2-mechanical\n")
-        with self.assertRaises(rc.RepoConfigError):
-            rc.resolve_loop_keys("o/r", yaml_values=lambda _text, _keys: None)
-        self.assertEqual(gh.calls, [YAML_CALL])
+        for yaml, where in REFUSED_YAML:
+            with self.subTest(yaml=yaml):
+                gh = self.fake(yaml=yaml)
+                with self.assertRaises(rc.RepoConfigError) as raised:
+                    rc.resolve_loop_keys("o/r")
+                assert_names_the_line_and_the_fix(self, raised.exception, where)
+                self.assertEqual(gh.calls, [YAML_CALL])
+
+    def test_the_stated_fix_of_a_key_that_is_not_scalar_clears_it(self) -> None:
+        self.fake("babysit_loop_tier:\n  - worker\n")
+        with self.assertRaisesRegex(
+            rc.RepoConfigError,
+            "o/r: babysit_loop_tier is not a scalar value. To fix it, write one "
+            f"value on the line of babysit_loop_tier in {rc.YAML_CONFIG_PATH} on the "
+            "default branch. Not a fix: removing the setting.",
+        ):
+            rc.resolve_loop_keys("o/r")
+        self.fake("babysit_loop_tier: worker\n")
+        loop = rc.resolve_loop_keys("o/r")
+        self.assertEqual(loop.values["babysit_loop_tier"], "worker")
 
     def test_an_invalid_value_raises(self) -> None:
         for yaml in (

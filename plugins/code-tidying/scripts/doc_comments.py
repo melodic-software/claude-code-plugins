@@ -396,14 +396,44 @@ def _imports_cli(nodes: list[ast.AST]) -> bool:
 
 
 def _listed_names(tree: ast.Module) -> set[str] | None:
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and "__all__" in map(_last_name, node.targets):
-            return {
-                item.value
-                for item in ast.walk(node.value)
-                if isinstance(item, ast.Constant) and isinstance(item.value, str)
-            }
-    return None
+    listed = [value for node in _module_code(tree) for value in _put_in_all(node)]
+    if not listed:
+        return None
+    return {
+        item.value
+        for value in listed
+        for item in ast.walk(value)
+        if isinstance(item, ast.Constant) and isinstance(item.value, str)
+    }
+
+
+def _module_code(scope: ast.AST) -> Iterator[ast.AST]:
+    for node in _children(scope):
+        if not isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield node
+            yield from _module_code(node)
+
+
+def _put_in_all(node: ast.AST) -> list[ast.expr]:
+    match node:
+        case ast.Assign(targets=targets, value=value) if any(map(_is_all, targets)):
+            return [value]
+        case ast.AnnAssign(target=target, value=ast.expr() as value) if _is_all(target):
+            return [value]
+        case ast.AugAssign(target=target, op=ast.Add(), value=value) if _is_all(target):
+            return [value]
+        case ast.Expr(
+            value=ast.Call(
+                func=ast.Attribute(value=changed, attr="extend" | "append"), args=args
+            )
+        ) if _is_all(changed):
+            return args
+        case _:
+            return []
+
+
+def _is_all(node: ast.expr) -> bool:
+    return isinstance(node, ast.Name) and node.id == "__all__"
 
 
 _BLOCKS = {

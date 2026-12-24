@@ -80,7 +80,6 @@ DEFAULT_LAYER = "default"
 
 GhRunner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 RepoLayer = dict[str, str | frozenset[str]]
-YamlReader = Callable[[str, list[tuple[str, bool]]], dict[str, list[str]] | None]
 
 
 class RepoConfigError(RuntimeError):
@@ -115,11 +114,54 @@ def yaml_writes(text: str, key: str) -> bool:
     return re.search(rf"^{key}[ \t]*:", text, re.M) is not None
 
 
-def parse_yaml_policy(text: str, yaml_values: YamlReader | None = None) -> RepoLayer:
-    yaml_values = yaml_values or _policy_yaml_values
-    found = yaml_values(text, [(key, key in LIST_KEYS) for key in POLICY_KEYS])
+def fix_text(
+    found: str,
+    fix: str,
+    not_a_fix: str = "removing the setting",
+    path: str = YAML_CONFIG_PATH,
+    then: str = "",
+) -> str:
+    return (
+        f"{found}. To fix it, {fix} in {path} on the default branch{then}. "
+        f"Not a fix: {not_a_fix}."
+    )
+
+
+def subset_text(
+    refused: str,
+    effect: str = "",
+    not_a_fix: str = "removing a setting",
+    then: str = "",
+) -> str:
+    return fix_text(
+        f"{YAML_CONFIG_PATH} is not in the YAML subset that is read here "
+        f"({refused}){effect}",
+        "write each key once, in block style, with values on one line and no "
+        "{...}, anchor, tag, tab indentation, control character or `---`,",
+        not_a_fix,
+        then=then,
+    )
+
+
+def scalar_text(key: str) -> str:
+    return fix_text(
+        f"{key} is not a scalar value", f"write one value on the line of {key}"
+    )
+
+
+def choice_text(key: str, value: str, allowed: tuple[str, ...]) -> str:
+    return fix_text(
+        f"{key} {value!r} is not one of {allowed}",
+        f"write one of those values for {key}",
+        "removing the setting, or a value picked to pass one change",
+    )
+
+
+def parse_yaml_policy(text: str) -> RepoLayer:
+    keys = [(key, key in LIST_KEYS) for key in POLICY_KEYS]
+    found = _policy_yaml_values(text, keys)
     if found is None:
-        raise RepoConfigError("the shared YAML reader rejects it")
+        raise RepoConfigError(subset_text(_shared_yaml_refusal(text, keys)))
     layer: RepoLayer = {}
     for key in POLICY_KEYS:
         items = [item.strip() for item in found.get(key) or [] if item.strip()]
@@ -129,12 +171,18 @@ def parse_yaml_policy(text: str, yaml_values: YamlReader | None = None) -> RepoL
         elif items:
             layer[key] = items[0]
         if not layer.get(key) and yaml_writes(text, key):
-            shape = "a list" if key in LIST_KEYS else "a scalar value"
-            raise RepoConfigError(f"{key} is not {shape}")
+            raise RepoConfigError(
+                fix_text(
+                    f"{key} is not a list with an item",
+                    f"write {key} with one `- ` item on each line below it",
+                )
+                if key in LIST_KEYS
+                else scalar_text(key)
+            )
     method = layer.get("babysit_merge_method")
     if method is not None and method not in MERGE_METHODS:
         raise RepoConfigError(
-            f"babysit_merge_method {method!r} is not one of {MERGE_METHODS}"
+            choice_text("babysit_merge_method", str(method), MERGE_METHODS)
         )
     return layer
 
@@ -265,15 +313,14 @@ def _fetch_file(
 def fetch_repo_config(
     owner_repo: str,
     gh_runner: GhRunner | None = None,
-    yaml_values: YamlReader | None = None,
 ) -> RepoLayer:
     yaml_text = _fetch_file(owner_repo, YAML_CONFIG_PATH, gh_runner)
     if yaml_text is None:
         return {}
     try:
-        layer = parse_yaml_policy(yaml_text, yaml_values)
+        layer = parse_yaml_policy(yaml_text)
     except RepoConfigError as exc:
-        raise RepoConfigError(f"{owner_repo}: {YAML_CONFIG_PATH}: {exc}") from exc
+        raise RepoConfigError(f"{owner_repo}: {exc}") from exc
     ignored = (key for key in USER_CONFIG_ONLY_KEYS if yaml_writes(yaml_text, key))
     return {**layer, **dict.fromkeys(ignored, "")}
 
@@ -297,12 +344,11 @@ def resolve(
     owner_repo: str,
     fallback: Mapping[str, str | None],
     gh_runner: GhRunner | None = None,
-    yaml_values: YamlReader | None = None,
 ) -> EffectiveConfig:
     cache_key = owner_repo.casefold()
     if cache_key not in _cache:
         try:
-            _cache[cache_key] = fetch_repo_config(owner_repo, gh_runner, yaml_values)
+            _cache[cache_key] = fetch_repo_config(owner_repo, gh_runner)
         except RepoConfigError as exc:
             _cache[cache_key] = exc
     layer = _cache[cache_key]
@@ -327,13 +373,17 @@ class LoopConfig:
     adopted: bool
 
 
-def _loop_value(key: str, value: str, where: str) -> str:
+def _loop_value(key: str, value: str, owner_repo: str) -> str:
     allowed = LOOP_KEYS[key]
     if allowed is None:
         if not re.fullmatch(r"[1-9][0-9]*", value):
-            raise RepoConfigError(f"{where}: {key} {value!r} is not a positive integer")
+            problem = fix_text(
+                f"{key} {value!r} is not a positive integer",
+                f"write such a number, in digits with no leading zero, for {key}",
+            )
+            raise RepoConfigError(f"{owner_repo}: {problem}")
     elif value not in allowed:
-        raise RepoConfigError(f"{where}: {key} {value!r} is not one of {allowed}")
+        raise RepoConfigError(f"{owner_repo}: {choice_text(key, value, allowed)}")
     return value
 
 
@@ -345,7 +395,16 @@ def _shared_yaml_values(
     try:
         return policy._concern_values(text, keys, keep_slash=keep_slash)
     except policy.PolicyReadError as exc:
-        raise RepoConfigError(str(exc)) from exc
+        raise RepoConfigError(f"{YAML_CONFIG_PATH}: {exc}") from exc
+
+
+def _shared_yaml_refusal(text: str, keys: list[tuple[str, bool]]) -> str:
+    import babysit_merge_policy as policy
+
+    try:
+        return policy.yaml_refusal(text, keys)
+    except policy.PolicyReadError as exc:
+        raise RepoConfigError(f"{YAML_CONFIG_PATH}: {exc}") from exc
 
 
 def _policy_yaml_values(
@@ -357,25 +416,24 @@ def _policy_yaml_values(
 def resolve_loop_keys(
     owner_repo: str,
     gh_runner: GhRunner | None = None,
-    yaml_values: YamlReader | None = None,
 ) -> LoopConfig:
-    yaml_values = yaml_values or _shared_yaml_values
     values: dict[str, str] = {}
     sources: dict[str, str] = {}
     adopted = False
     yaml_text = _fetch_file(owner_repo, YAML_CONFIG_PATH, gh_runner)
     if yaml_text is not None:
-        where = f"{owner_repo}: {YAML_CONFIG_PATH}"
-        found = yaml_values(yaml_text, [(key, False) for key in LOOP_KEYS])
+        keys = [(key, False) for key in LOOP_KEYS]
+        found = _shared_yaml_values(yaml_text, keys)
         if found is None:
-            raise RepoConfigError(f"{where}: the shared YAML reader rejects it")
+            refused = _shared_yaml_refusal(yaml_text, keys)
+            raise RepoConfigError(f"{owner_repo}: {subset_text(refused)}")
         for key in LOOP_KEYS:
             items = found.get(key) or []
             if items:
-                values[key] = _loop_value(key, items[0], where)
+                values[key] = _loop_value(key, items[0], owner_repo)
                 sources[key] = YAML_CONFIG_PATH
             elif yaml_writes(yaml_text, key):
-                raise RepoConfigError(f"{where}: {key} is not a scalar value")
+                raise RepoConfigError(f"{owner_repo}: {scalar_text(key)}")
         adopted = bool(values or LOOP_YAML_KEY_RE.search(yaml_text))
     defaults = {
         **LOOP_DEFAULTS,

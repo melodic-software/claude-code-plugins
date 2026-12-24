@@ -112,6 +112,10 @@ class ConcernValuesAnswers(unittest.TestCase):
         )
         self.assertEqual(len(self.argvs), 2)
 
+    def test_a_failed_parse_names_the_line(self) -> None:
+        with self.assertRaisesRegex(policy.PolicyReadError, "line 2: tab indentation"):
+            policy.yaml_records("a:\n\tb: 1\n")
+
     def test_a_given_runner_reads_every_time(self) -> None:
         keys = [("merge.rung", False)]
         text = "merge:\n  rung: given\n"
