@@ -3,13 +3,9 @@ from __future__ import annotations
 import calendar
 import json
 import math
-import sys
 import time
 from pathlib import Path
 from typing import Any, cast
-
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 import exporters as _exporters
 from interview_responses import (

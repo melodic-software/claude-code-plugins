@@ -134,6 +134,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
+from typing import Any
 
 if not sys.dont_write_bytecode:
     sys.dont_write_bytecode = True
@@ -213,12 +214,14 @@ from round_store import (
     CONTEXT_CAP,
     EXIT_REFUSED,
     TEXT_CAP,
+    add_history,
     find,
     load,
     log_activity,
     now,
     prepare,
     read_input,
+    require_positive,
     save,
     sidecar_lock,
     warn,
@@ -520,14 +523,12 @@ def add_question(doc, q, repoint=False, latest=None, earlier=None):
             f"{q['id']} named no stage; used stage {q['stage']!r}, round {q['round']}, "
             "the newest question's (pass --stage to choose)"
         )
-    q.setdefault("history", []).append({"at": now(), "by": "claude", "text": "Asked."})
+    add_history(q, "Asked.")
     touched, notes = [q], []
     if q.get("supersedes"):
         old = find(doc, q["supersedes"])
         old["supersededBy"] = q["id"]
-        old.setdefault("history", []).append(
-            {"at": now(), "by": "claude", "text": f"Superseded by {q['id']}."}
-        )
+        add_history(old, f"Superseded by {q['id']}.")
         touched.append(old)
         notes, moved = repoint_dependents(doc, q, old, repoint)
         touched += moved
@@ -600,7 +601,9 @@ def upstream_ids(doc, start):
     return seen
 
 
-def repoint_dependents(doc, new, old, repoint):
+def repoint_dependents(
+    doc: dict[str, Any], new: dict[str, Any], old: dict[str, Any], repoint: bool
+) -> tuple[list[str], list[dict[str, Any]]]:
     users = [
         x
         for x in doc["questions"]
@@ -628,15 +631,12 @@ def repoint_dependents(doc, new, old, repoint):
         if not x["dependsOn"]:
             del x["dependsOn"]
         (dropped if cycle else moved).append(x)
-        x.setdefault("history", []).append(
-            {
-                "at": now(),
-                "by": "claude",
-                "kind": "depends",
-                "text": f"Dependencies: {old['id']} dropped, {new['id']} depends on this question."
-                if cycle
-                else f"Dependencies: {old['id']} -> {new['id']}.",
-            }
+        add_history(
+            x,
+            f"Dependencies: {old['id']} dropped, {new['id']} depends on this question."
+            if cycle
+            else f"Dependencies: {old['id']} -> {new['id']}.",
+            "depends",
         )
     notes = []
     if moved:
@@ -786,9 +786,7 @@ def op_propose(d, doc, a):
     at = now()
     q["proposed"] = {"at": at, **({} if a.fromSeq is None else {"fromSeq": a.fromSeq})}
     asked = "" if a.fromSeq is None else f" from your ask (#{a.fromSeq})"
-    q["history"] = [
-        {"at": at, "by": "claude", "kind": "propose", "text": f"Proposed{asked}."}
-    ]
+    add_history(q, f"Proposed{asked}.", "propose", at)
     doc.pop("finished", None)
     doc["questions"].append(q)
     return [q], f"proposed {a.id}"
@@ -1394,13 +1392,9 @@ def op_archive(_d, doc, a):
         label = HOLD_LABELS.get(q.get("waitingBy"), HOLD_LABELS["claude"])
         clear_hold(q)
         if held:
-            q.setdefault("history", []).append(
-                {"at": at, "by": "claude", "text": f"No longer {label}."}
-            )
+            add_history(q, f"No longer {label}.", at=at)
         q["archived"] = {"why": a.why, "at": at}
-        q.setdefault("history", []).append(
-            {"at": at, "by": "claude", "kind": "archive", "text": f"Archived: {a.why}"}
-        )
+        add_history(q, f"Archived: {a.why}", "archive", at)
     return qs, f"archived {', '.join(a.ids)}"
 
 
@@ -1422,15 +1416,13 @@ def op_reconfirm(d, doc, a):
     for q in qs:
         if q["id"] in unchecked:
             q["checkedAgainst"] = [*q["checkedAgainst"], *unchecked[q["id"]]]
-        q.setdefault("history", []).append(
-            {
-                "at": at,
-                "by": "claude",
-                "kind": "reconfirm",
-                "text": f"Reconfirmed after {', '.join(by[q['id']])} changed: {why}",
-                "reviewSeq": r.get("seq", 0),
-                "rev": doc["rev"] + 1,
-            }
+        add_history(
+            q,
+            f"Reconfirmed after {', '.join(by[q['id']])} changed: {why}",
+            "reconfirm",
+            at,
+            reviewSeq=r.get("seq", 0),
+            rev=doc["rev"] + 1,
         )
     return qs, f"reconfirmed {', '.join(ids)}"
 
@@ -1587,7 +1579,7 @@ def op_wait(d, doc, a):
             f"{label[0].upper()}{label[1:]}: {waits}",
             f"{a.id} {label}: {waits}",
         )
-    q.setdefault("history", []).append({"at": now(), "by": "claude", "text": line})
+    add_history(q, line)
     return [q], msg
 
 
@@ -1611,9 +1603,7 @@ def op_confirm_commitments(_d, doc, a):
         kept.setdefault(i, {"index": i, "reason": reason, "at": at})
     q["commitsConfirmed"] = [kept[i] for i in sorted(kept)]
     what = f"{len(wanted)} commitment{'s' if len(wanted) != 1 else ''}"
-    q.setdefault("history", []).append(
-        {"at": at, "by": "claude", "text": f"Confirmed {what}: {reason}"}
-    )
+    add_history(q, f"Confirmed {what}: {reason}", at=at)
     return [q], f"confirmed {what} on {a.id}: {reason}"
 
 
@@ -1788,8 +1778,7 @@ def cmd_add_round(d, a):
         spec.get("restate"),
     )
     if a.cap is not None:
-        if a.cap < 1:
-            sys.exit(f"refused: --cap must be 1 or more, not {a.cap}")
+        require_positive("--cap", a.cap)
         n = len(a.questions) if isinstance(a.questions, list) else 0
         if n > a.cap:
             sys.exit(
