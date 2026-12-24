@@ -487,7 +487,7 @@ def write_cache(entry, reply, meta, say=print):
         )
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"reply": reply, "meta": meta}, f)
-        os.replace(tmp, entry)  # noqa: PTH105  # outside-limit: test_elevenlabs patches elevenlabs.os.replace
+        Path(tmp).replace(entry)
         tmp = None
     except OSError as e:
         say(
