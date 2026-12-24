@@ -1,4 +1,5 @@
 import contextlib
+import importlib.machinery
 import importlib.util
 import io
 import json
@@ -7,13 +8,14 @@ import sys
 import tempfile
 import unittest
 from typing import Any
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import backends
+import palette
+import render
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import backends  # noqa: E402
-import palette  # noqa: E402
-import render  # noqa: E402
-
 Png = tuple[int, int, list[list[tuple[int, ...]]]]
 
 
@@ -23,6 +25,20 @@ def load(name, relative):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class CopiedWalkerTest(unittest.TestCase):
+    def test_blacksmith_finds_kit_from_a_folder_directly_under_the_root(self):
+        source = ROOT / "examples/walker/blacksmith.py"
+        copied = pathlib.Path(source.anchor) / "copied-walker" / source.name
+        loader = importlib.machinery.SourceFileLoader("blacksmith", str(source))
+        spec = importlib.util.spec_from_file_location(
+            "blacksmith", copied, loader=loader
+        )
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "path", sys.path.copy()):
+            loader.exec_module(module)
+        self.assertEqual(module.HERE, copied.parent)
 
 
 class ExampleSheetTest(unittest.TestCase):

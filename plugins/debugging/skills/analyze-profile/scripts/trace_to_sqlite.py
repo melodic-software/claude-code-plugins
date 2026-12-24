@@ -1,37 +1,7 @@
 #!/usr/bin/env python3
-"""Convert one captured profile into a SQLite file for querying.
-
-    trace_to_sqlite.py --in <file> --out <db> [--format auto|chrome-trace|cpuprofile|heapsnapshot]
-
-Reads one Chrome trace-event file (optionally gzipped), V8 .cpuprofile or V8
-.heapsnapshot and writes the tables below to <out>.partial, renamed to <out>
-only after every row is in. It refuses to overwrite <out>. Every string value
-is checked before insert, and text matching SECRET is stored as <REDACTED>:
-GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_ and github_pat_), AWS access key
-ids (AKIA, ASIA; not the secret access key) and the value after `Bearer`.
-Nothing else is redacted: passwords, other vendors' keys, cookies, session ids
-and personal data pass through, so the output must still be reviewed by hand.
-Input larger than MAX_INPUT_BYTES, after any gzip decompression, is refused
-without reading past the limit. Every value from the file is bound as a SQL
-parameter and nothing is ever passed to a shell.
-
-Tables (all present in every output, empty when the format has none):
-  meta(key, value)                                   format, source file name
-  events(seq, name, cat, ph, ts, dur, pid, tid, args) chrome-trace events
-  frames(profile, id, parent, name, url, line, col)   call-tree nodes, 1-based line/col
-  samples(profile, seq, frame, delta_us, ts)          one row per CPU sample; ts is the
-                                                     profile startTime plus the deltas so far
-  nodes(idx, node_id, type, name, self_size, edge_count)  heap objects
-  edges(seq, from_idx, to_idx, type, name)            heap references
-
-Exit 0 with a JSON summary on stdout; exit 2 on any usage or input error, with
-a one-line reason on stderr and nothing on stdout or at <out>.
-"""
-
 import argparse
 import gzip
 import json
-import os
 import re
 import sqlite3
 import sys
@@ -67,7 +37,7 @@ INDEXES = (
 
 
 class InputError(Exception):
-    """The input cannot be read as the requested format."""
+    pass
 
 
 def clean(value):
@@ -317,7 +287,7 @@ def convert(src, out, fmt):
             con.close()
         if out.exists():
             raise InputError(f"{out.name} appeared during the run; not overwriting it")
-        os.replace(partial, out)  # noqa: PTH105  # test_trace_to_sqlite patches module.os.replace
+        partial.replace(out)
     except OverflowError as exc:
         raise InputError(f"{src.name} holds a number SQLite cannot store") from exc
     except RecursionError as exc:

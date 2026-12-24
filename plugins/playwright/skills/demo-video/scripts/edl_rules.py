@@ -1,5 +1,3 @@
-"""The timing rules an edit plan must keep. Each function returns one sentence per broken rule."""
-
 import itertools
 from collections.abc import Iterable, Sequence
 from typing import Any
@@ -9,7 +7,6 @@ from edl_segments import Segment, Window
 
 
 def source_rules(segments: list[Segment], forbidden: list[Window]) -> list[str]:
-    """No segment shows source inside a navigation or loading window."""
     return [
         f"{sg['kind']}/{sg['step']} shows source inside a navigation or loading window"
         for sg in segments
@@ -21,7 +18,6 @@ def source_rules(segments: list[Segment], forbidden: list[Window]) -> list[str]:
 def camera_moves(
     cam: Sequence[dict[str, Any]],
 ) -> list[tuple[float, float, list[float], list[float]]]:
-    """(start, end, rect before, rect after) of each camera move."""
     return [
         (p["t"], q["t"], p["rect"], q["rect"])
         for p, q in itertools.pairwise(cam)
@@ -36,7 +32,6 @@ def camera_rules(
     cfg: dict[str, Any],
     width: int,
 ) -> list[str]:
-    """Camera moves keep the motion limits, rest between each other, and stay clear of every page change."""
     motion, fps = cfg["motion"], cfg["output"]["fps"]
     still, cam_clear = motion["min_still_between_moves"], cfg["pacing"]["cam_clear"]
     moves = camera_moves(cam)

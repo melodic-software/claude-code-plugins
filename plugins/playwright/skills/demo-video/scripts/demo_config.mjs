@@ -2,7 +2,6 @@ import fs from 'node:fs';
 
 const DEFAULTS = new URL('./defaults.json', import.meta.url);
 
-/** defaults.json with the keys of an override file (same shape) replacing the defaults, refusing unknown ones. */
 export function loadConfig(override) {
   const cfg = JSON.parse(fs.readFileSync(DEFAULTS, 'utf8'));
   for (const [section, values] of Object.entries(override ? JSON.parse(fs.readFileSync(override, 'utf8')) : {})) {
@@ -16,7 +15,6 @@ export function loadConfig(override) {
   return cfg;
 }
 
-/** The slow-down factor for page animations: DEMO_ANIMATION_SLOW, else capture.animation_slow. */
 export function animationSlow(cfg, env = process.env) {
   const f = Number(env.DEMO_ANIMATION_SLOW || cfg.capture.animation_slow);
   if (!Number.isFinite(f) || f < 1 || f > 1e6)

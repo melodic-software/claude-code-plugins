@@ -1,7 +1,4 @@
 # test-scope: plugins/playwright/skills/demo-video/scripts/demo-video-run.sh plugins/playwright/skills/demo-video/scripts/test_*.py
-"""The pure arithmetic behind an edit: frame seeking, even stepped frames, segment cuts, the crop box and the
-click ring. Standard library only."""
-
 import re
 import unittest
 from collections.abc import Sequence
@@ -15,8 +12,6 @@ from stepped_frames import uneven_frames
 
 
 class FrameSeek(unittest.TestCase):
-    """The seek time and short-read check quality_control.py's rgb() uses; standard library only."""
-
     def test_seek_time_pins_the_first_and_last_frame(self):
         self.assertEqual(seek_time(0, 30), "0.0000")
         self.assertEqual(seek_time(338, 30), "11.2500")
@@ -40,8 +35,6 @@ class FrameSeek(unittest.TestCase):
 
 
 class SteppedFrames(unittest.TestCase):
-    """The evenness check on a step recorded frame by frame; standard library only."""
-
     def test_an_eased_curve_at_even_times_passes(self):
         progress = {k / 30: [(k / 12) ** 3] for k in range(13)}
         self.assertEqual(uneven_frames(sorted(progress), progress, 30), [])
@@ -58,8 +51,6 @@ class SteppedFrames(unittest.TestCase):
 
 
 class SegmentCut(unittest.TestCase):
-    """Cutting a loading or navigation window out of a segment; standard library only."""
-
     def test_a_paced_segment_keeps_its_duration_across_the_parts(self):
         self.assertEqual(
             cut_segment((0, 4), [(1, 3)], 0.5), [(0, 1, 0.25), (3, 4, 0.25)]
@@ -89,8 +80,6 @@ class SegmentCut(unittest.TestCase):
 
 
 class CropGeometry(unittest.TestCase):
-    """The component crop's box; standard library only."""
-
     PW, PH, PAD = 1920, 1080, 48
 
     def test_an_interior_component_gets_the_padding_on_every_side(self):
@@ -153,9 +142,6 @@ class CropGeometry(unittest.TestCase):
 
 
 class RippleGeometry(unittest.TestCase):
-    """The click ring produce.py draws; standard library only. Today's ring, unscaled, has
-    stroke 3z and gap (3 + 9 grow)z."""
-
     FW, FH = 1920, 1080
     SMALL = (900, 500, 60, 30)
 
@@ -249,8 +235,6 @@ class RippleGeometry(unittest.TestCase):
 
 
 class DemoVideoPartitionContract(unittest.TestCase):
-    """Every test_*.py module alongside demo-video-run.sh must belong to a declared part."""
-
     def test_every_test_module_assigned_in_demo_video_run(self):
         here = Path(__file__).resolve().parent
         runner = (here / "demo-video-run.sh").read_text(encoding="utf-8")

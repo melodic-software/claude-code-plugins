@@ -1,7 +1,3 @@
-"""Shared pieces of the demo-video pipeline: the one config home (defaults.json plus an optional
-override file), content-ink analysis of a capture, the gutter test for a camera rect, the eased-move
-timing rule, the cursor path, the page-change measure and the caption pill geometry. build_edl.py, produce.py and quality_control.py import it."""
-
 import bisect
 import itertools
 import json
@@ -34,7 +30,6 @@ FONT_CANDIDATES = (
 
 
 def load_config(override: str | Path | None = None) -> Any:
-    """defaults.json, with any keys of the override file (same shape) replacing the defaults."""
     cfg = json.loads(DEFAULTS.read_text())
     if override:
         for section, values in json.loads(
@@ -67,9 +62,6 @@ def cursor_point(
     bow: Sequence[float] | None,
     u: float,
 ) -> tuple[float, ...]:
-    """Where the cursor is at time share `u` of a move: cubic ease-in-out along a Bezier path whose handles sit
-    off the straight line by the signed fractions `bow` ([start, end]) of the travel; no bow is a straight line.
-    cursor_path.mjs holds the same expression for the recorder, operation for operation."""
     u = min(max(u, 0.0), 1.0)
     e = (
         4 * u * u * u
@@ -91,7 +83,6 @@ def cursor_point(
 
 
 def rect_at(cam: Sequence[Mapping[str, Any]], t: float) -> list[float]:
-    """The camera rect at output time `t`."""
     for p, q in itertools.pairwise(cam):
         if p["t"] <= t <= q["t"]:
             u = 0 if q["t"] == p["t"] else smooth((t - p["t"]) / (q["t"] - p["t"]))
@@ -102,7 +93,6 @@ def rect_at(cam: Sequence[Mapping[str, Any]], t: float) -> list[float]:
 def cursor_at(
     start: Mapping[str, float], moves: Sequence[Mapping[str, Any]], st: float
 ) -> tuple[float, ...]:
-    """Where the cursor is at source time `st`."""
     pos: tuple[float, ...] = (start["x"], start["y"])
     for m in moves:
         if st < m["t"]:
@@ -117,7 +107,6 @@ def cursor_at(
 def capture_index(
     ftimes: Sequence[float], forbidden: Sequence[Sequence[float]], st: float
 ) -> int:
-    """The capture shown for source time `st`: the latest one, or the first after a forbidden window it falls in."""
     i = max(0, bisect.bisect_right(ftimes, st) - 1)
     for a0, a1 in forbidden:
         if a0 < ftimes[i] < a1:
@@ -126,7 +115,6 @@ def capture_index(
 
 
 def first_captures(cap: Path, frames: Sequence[Mapping[str, Any]]) -> list[Path]:
-    """The file to read for each frame: the first one with the same digest, so a still page is one file."""
     first: dict[str, Path] = {}
     return [
         first.setdefault(f.get("digest", f["file"]), cap / f["file"]) for f in frames
@@ -142,8 +130,6 @@ def _try_truetype(candidate: str, size: int) -> Any | None:
 
 @lru_cache(maxsize=16)
 def font(size, path=None):
-    """A TrueType font at `size`: the given path, the first common system font found, else Pillow's
-    bundled default (Pillow >= 10.1), so rendering never depends on one machine's font set."""
     for candidate in (path, *FONT_CANDIDATES) if path else FONT_CANDIDATES:
         loaded = _try_truetype(candidate, size)
         if loaded is not None:
@@ -152,7 +138,6 @@ def font(size, path=None):
 
 
 def pill_width(text: str, cfg: Any, font_path: str | None = None) -> int:
-    """Output px width of a caption pill: badge, gap, text, end padding."""
     c = cfg["captions"]
     return int(font(c["font_size"], font_path).getlength(text) + c["pill_h"] + 36)
 
@@ -172,9 +157,6 @@ def move_duration(
     width: float,
     motion: Mapping[str, float],
 ) -> float:
-    """Shortest duration >= nominal (and >= min_move_duration) for an eased move from rect r0 to r1
-    that keeps zoom and pan rates and accelerations within the motion limits. Zoom is measured as
-    d ln(scale)/dt; pan as content speed in frame widths per second."""
     z0, z1 = width / r0[2], width / r1[2]
     dz = abs(math.log(z1 / z0))
     dp = pan_travel(r0, r1, width)
@@ -197,7 +179,6 @@ def move_duration(
 
 
 def pan_travel(r0: Sequence[float], r1: Sequence[float], width: float) -> float:
-    """Content travel of a move, in frame widths at the tighter of the two zooms."""
     c0 = (r0[0] + r0[2] / 2, r0[1] + r0[3] / 2)
     c1 = (r1[0] + r1[2] / 2, r1[1] + r1[3] / 2)
     return (
@@ -211,7 +192,7 @@ def clip_duration(path: str | Path) -> float:
     ffprobe = shutil.which("ffprobe")
     if ffprobe is None:
         raise FileNotFoundError("ffprobe executable not found on PATH")
-    out = subprocess.run(  # noqa: S603  # resolved ffprobe binary querying clip duration
+    out = subprocess.run(  # noqa: S603  # false-positive: ffprobe from PATH with fixed options and one clip path
         [
             ffprobe,
             "-v",
@@ -230,11 +211,6 @@ def clip_duration(path: str | Path) -> float:
 
 
 class Ink:
-    """Content mask of a capture at CSS resolution: pixels with a horizontal luminance step (glyph
-    strokes, edges), closed across word gaps so a text line is one run, with an integral image for
-    O(1) area counts. With content_box, only that box counts as content (an open modal over a
-    dimmed page)."""
-
     def __init__(
         self,
         path: str | Path,
@@ -286,7 +262,6 @@ def union_ink(
     height: int,
     word_gap: int,
 ) -> Ink:
-    """One Ink holding the content of every (capture, content box) in keys, duplicates skipped."""
     distinct = list(dict.fromkeys((str(p), tuple(m) if m else None) for p, m in keys))
     ink = Ink(distinct[0][0], width, height, word_gap, distinct[0][1])
     for path, mb in distinct[1:]:
@@ -302,8 +277,6 @@ def _change_view(path):
 
 
 def page_change(a: str | Path, b: str | Path) -> float:
-    """Share of pixels that differ between two captures (480x270 gray, step > 24). quality_control.py treats a
-    change at or above quality_control.nav_change_min as a page cut the camera must be still across."""
     if str(a) == str(b):
         return 0.0
     return float((np.abs(_change_view(str(a)) - _change_view(str(b))) > 24).mean())
@@ -316,8 +289,6 @@ def edge_ink(
     size: tuple[int, int],
     tol: float = 0.5,
 ) -> dict[str, float]:
-    """Ink under each edge of rect that is not the page boundary: {edge: count}. A gutter-snapped
-    rect has (near) zero on every such edge, so no text line or block is cut by the frame."""
     width, height = size
     x0, y0, w, h = rect
     x1, y1 = x0 + w, y0 + h

@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import assets  # noqa: E402
-import check  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assets
+import check
 
+HERE = Path(__file__).resolve().parent
 sys.modules.pop("pydeps", None)
 
 REVISION = "abc123abc123abc123"
@@ -33,8 +33,6 @@ def age_month(*paths: Path) -> None:
 
 
 class Served(unittest.TestCase):
-    """A fixture manifest served from a file:// source."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -154,8 +152,6 @@ class Fetch(Served):
 
 
 class ModelDir(Served):
-    """The model_dir option moves the kokoro-<revision> set; unset, the path is <data>/models as before."""
-
     def test_unset_keeps_the_data_directory_path(self):
         for unset in (None, "", "   ", "${user_config.model_dir}"):
             with self.subTest(unset=unset):
@@ -330,8 +326,6 @@ class Check(unittest.TestCase):
 
 
 class OpenAIModelRow(unittest.TestCase):
-    """The openai-model row against /v1/models/<id> answers captured from OpenAI (fixtures/openai-models.json)."""
-
     CAPTURED = json.loads(
         (HERE / "fixtures" / "openai-models.json").read_text(encoding="utf-8")
     )

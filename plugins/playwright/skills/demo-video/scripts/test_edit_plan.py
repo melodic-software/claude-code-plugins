@@ -1,5 +1,3 @@
-"""The edit plan build_edl.py writes or refuses, with no video rendered."""
-
 import json
 import shutil
 import unittest

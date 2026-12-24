@@ -142,7 +142,6 @@ def header_value(csa, line: str) -> str:
 
 
 def load_parser():
-    """Load check-source-applicability.py, the one sidecar-header parser."""
     path = Path(__file__).resolve().with_name("check-source-applicability.py")
     spec = importlib.util.spec_from_file_location("check_source_applicability", path)
     if spec is None or spec.loader is None:

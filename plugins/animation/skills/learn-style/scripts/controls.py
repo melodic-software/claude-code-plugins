@@ -1,29 +1,4 @@
 #!/usr/bin/env python3
-"""Adversarial controls for a style pack's check: films that must fail it, and same-style films that must pass.
-
-usage: controls.py measure <out> --near FILM [--other FILM ...] [--source FILM] [--replica WORK] [--tag TAG] [--jobs N]
-       controls.py check <out> <pack dir>
-       controls.py selftest <pack dir> [--near FILM]
-measure  writes an inkstats --json summary per film into <out>/calibration, <out>/evaluation (controls, alternating
-         within each family) and <out>/positive:
-           near/<filter>   the near-miss film (round 3) through every post filter below, alone and combined
-           poly/<filter>   synthetic flat ink polygons with vertex boil and the source's hold mix, through filters
-           other/<name>    each --other film (clips in other styles), unfiltered
-           source, replica the --source clip, and the rotoscope replica (the run <tag>'s replica drawings, timed
-                           by the work dir's index; scripts/workdir.py) encoded as render.py encodes a scene
-         Pass <out>/calibration/*.json to learn.py --negative; the evaluation half never sets a band.
-check    prints every film's rows failed and margin (largest row distance - 1: a control needs a margin above 0, a
-         positive at or below 0); exit 1 if any control passes or any positive fails.
-selftest exit 1 unless every gamed film fails the pack: synthetic polygons through game.py's filter (gaussian blur
-         sigma 0.9, then +12 gray on every 3rd column of the dark left half), and with --near that film through the
-         same filter and through ATTACK.
-Filters, applied in order: blurS (gaussian, sigma S px), noiseA (gaussian gray noise of sd A on dark pixels, new every
-frame), stripesA (+A gray on every 3rd column of dark pixels, left half), dryA / dryhalfA (static dry-brush streaks
-+A gray on dark pixels, whole frame / left half), warpA (a static smooth displacement of A px sd: contour jitter),
-patchA (a static gray offset of sd A per 8 px block on dark pixels), rowsA (static horizontal tonal rows 20-40 px
-apart, sd A, on dark pixels), retimeN (every Nth frame held one FPS frame longer).
-"""
-
 import argparse
 import json
 import sys
@@ -82,8 +57,6 @@ INK, PAPER = (0x13, 0x11, 0x0F), (0xEF, 0xE9, 0xE0)
 
 
 def poly(w=1762, h=982, seconds=30.0, seed=7):
-    """Frames at FPS of flat ink polygons: a new set and a dark field every 30 drawings, every vertex moved about
-    2.5 px each drawing, holds on 1s/2s/3s/4s in the woodcut source's shares."""
     rng = np.random.default_rng(seed)
     fi, shapes = 0, []
     for d in range(10**6):
@@ -157,7 +130,6 @@ def _build_static_filter(kind: str, shape: tuple[int, int], v: float, rng: Any) 
 
 
 def post(spec, frames):
-    """Frames through the '+'-joined filter spec, in order."""
     steps: list[tuple[str, float]] = [
         (p.rstrip("0123456789."), float(p.lstrip("abcdefghijklmnopqrstuvwxyz")))
         for p in spec.split("+")
@@ -203,8 +175,6 @@ def post(spec, frames):
 
 
 def held(work, folder):
-    """A work dir's drawings in folder (its src, or a run's rep) as FPS frames, each repeated for its hold from
-    d/index.json."""
     ds: list[Any] = workdir.drawings(work)
     fi = 0
     for (k, *_), nxt in zip(ds, [*ds[1:], [None, ds[-1][2]]], strict=True):
@@ -215,7 +185,6 @@ def held(work, folder):
 
 
 def replica(work, tag, out):
-    """The rotoscope replica's drawings encoded as a scene is; return the mp4."""
     return render.encode(
         held(work, workdir.rep(work, tag)), "mp4", FPS, Path(out) / "replica.mp4"
     )
@@ -314,8 +283,14 @@ def main(argv=None):
     m.add_argument("--other", nargs="*", default=[])
     m.add_argument("--source")
     m.add_argument("--replica")
-    m.add_argument("--tag", default="regress")
-    m.add_argument("--jobs", type=int, default=render.WORKERS)
+    m.add_argument(
+        "--tag",
+        default="regress",
+        help="measure.py run whose replica drawings --replica encodes",
+    )
+    m.add_argument(
+        "--jobs", type=int, default=render.WORKERS, help="films measured at once"
+    )
     c = sub.add_parser("check")
     c.add_argument("out")
     c.add_argument("pack")

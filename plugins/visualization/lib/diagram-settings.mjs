@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Resolves `hosted_canvas` and prints `hosted_canvas: <value> (<layer>)`, after one line per problem
- * found. Exit 0 always prints a value; exit 2 is a usage error.
- *
- *   node diagram-settings.mjs hosted_canvas --option <user_config value>
- *
- * `deny` from any layer wins, and the team file is read from the default branch too, so a branch cannot
- * drop the team's `deny`. A file or a default-branch read that fails counts as `deny`.
- */
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -27,8 +18,6 @@ const git = (cwd, ...args) => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
-/** {root}: the repository whose files count, null outside a work tree, at $HOME or above it.
- * {root: null, failed}: git could not tell, so a repository's settings may exist unread. */
 function project() {
   const start = process.env.CLAUDE_PROJECT_DIR || process.cwd();
   const inside = runGit(start, ["rev-parse", "--is-inside-work-tree"]);
@@ -43,7 +32,6 @@ function project() {
   return { root: homeInside ? null : root };
 }
 
-/** The team file at origin's default branch: {text} (null when absent there), or {failed: the step}. */
 function committedTeamFile(root) {
   const symref = git(root, "ls-remote", "--symref", "origin", "HEAD");
   if (symref === null) return { failed: "git ls-remote --symref origin HEAD did not answer" };
@@ -59,7 +47,6 @@ function committedTeamFile(root) {
   return text === null ? { failed: `${TEAM_FILE} could not be read at commit ${sha}` } : { text };
 }
 
-/** Lowest layer first: {source, value} when it sets the key, {source, invalid} when its value or file is bad. */
 function read(option, root, team) {
   const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, schema: SCHEMA, userConfig: { [KEY]: option }, team });
   const sources = { userConfig: `the ${KEY} option`, team: team?.path ?? TEAM_FILE, local: `docs/conventions/${PLUGIN}.local.yaml` };

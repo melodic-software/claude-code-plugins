@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Render traced drawings and measure each against its source drawing, at 1:1.
-
-usage: measure.py <work> [--only K0-K1] [--tag name] [--mode a|b] [--brush JSON] [--brushes FILE]
-                  [--no-render] [--workers N] [--playwright-core DIR]
-Renders roto.js through scripts/render.py (with <work> served as an extra root for its JSON), then writes to <work>/out/<tag>/ (tag defaults to the mode):
-  rep/   the replica drawings         heat/  XOR heatmaps: red = replica-only ink, blue = source-only ink
-  ab/    source above replica, 1:1    table-K0-K1.md one row per drawing       (layout: scripts/workdir.py)
-and appends a one-line summary to <work>/learnings.md.
-Metrics (gray = RGB2GRAY of both images; T = the drawing's threshold):
-  xor      % of frame pixels whose ink/paper state (gray < T) disagrees
-  floor    % of source pixels within FLOOR_GRAY levels of T: the band codec noise decides, a copy cannot predict
-  rep/src  replica-only and source-only XOR pixels; their ratio is the first diagnostic (reference/method.md)
-  ssim     grayscale SSIM (Wang 2004: 11x11 gaussian sigma 1.5, K1 .01, K2 .03), mean over the frame
-  ssim_e   the same SSIM map averaged over the edge band (pixels within 2 px of a source ink edge)
-  paper_err, paper_d  mean abs and signed replica-source RGB over source paper (gray > T + 16): tint the gray metrics miss
-Exit 0 only if every drawing has xor <= FLOOR_X * floor, ssim >= SSIM_MIN and ssim_e >= SSIME_MIN.
-"""
-
 import argparse
 import dataclasses
 import datetime
@@ -28,12 +10,12 @@ from typing import Any
 import cv2
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "scripts"))
-import render  # noqa: E402
-import workdir  # noqa: E402
-from decode import MID  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+import render
+import workdir
+from decode import MID
 
+HERE = Path(__file__).resolve().parent
 FLOOR_GRAY, FLOOR_X, SSIM_MIN, SSIME_MIN = 4, 1.2, 0.980, 0.980
 BRUSH = json.loads((HERE / "brush.json").read_text(encoding="utf-8"))
 
@@ -41,7 +23,6 @@ BRUSH = json.loads((HERE / "brush.json").read_text(encoding="utf-8"))
 def replicas(
     work: Any, ks: Any, rep_dir: Any, options: render.RenderOptions | None = None
 ) -> None:
-    """Render drawings ks through roto.js into rep_dir, with work served for its JSON."""
     render.render(
         HERE / "roto.js",
         rep_dir,
@@ -66,7 +47,6 @@ def ssim_map(a: Any, b: Any) -> Any:
 
 
 def paper(src: Any, rep: Any, threshold: float) -> tuple[float, Any]:
-    """Mean abs and mean signed replica-source RGB over source paper (BGR images in)."""
     pm = cv2.cvtColor(src, cv2.COLOR_BGR2GRAY) > threshold + MID
     if not pm.any():
         return 0.0, np.zeros(3)
@@ -75,7 +55,6 @@ def paper(src: Any, rep: Any, threshold: float) -> tuple[float, Any]:
 
 
 def load_pair(k: int, work: Path, out: Path) -> tuple[Any, ...]:
-    """Drawing k's trace d, then the source and the replica: BGR images, gray images and ink masks (gray < d["T"])."""
     d = json.loads(workdir.trace(work, k).read_text(encoding="utf-8"))
     src, rep = (
         cv2.imread(str(workdir.source(work, k))),
@@ -89,7 +68,6 @@ def load_pair(k: int, work: Path, out: Path) -> tuple[Any, ...]:
 
 
 def heatmap(ms: Any, mr: Any) -> Any:
-    """The XOR heatmap of the source and replica ink masks: red replica-only, blue source-only, gray shared."""
     heat = np.full((*ms.shape, 3), 255, np.uint8)
     heat[ms & mr] = (200, 200, 200)
     heat[mr & ~ms] = (0, 0, 255)
@@ -168,7 +146,11 @@ def main(argv=None):
     ap.add_argument("--mode", default="b")
     ap.add_argument("--brush", default="")
     ap.add_argument("--brushes", help='JSON file {"k": {brush}} inside <work>')
-    ap.add_argument("--no-render", action="store_true")
+    ap.add_argument(
+        "--no-render",
+        action="store_true",
+        help="measure the replicas an earlier run left under the tag",
+    )
     ap.add_argument("--workers", type=int, default=render.WORKERS)
     ap.add_argument("--playwright-core", type=render.prereq.playwright_dir)
     a = ap.parse_args(argv)

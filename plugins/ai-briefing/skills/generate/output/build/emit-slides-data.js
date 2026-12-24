@@ -16,23 +16,12 @@ const SEPARATOR = "(?:-+>|→|[–—]|-)";
 
 const WINDOW_RANGE = new RegExp(`(${ISO_INSTANT})\\s*${SEPARATOR}\\s*(${ISO_INSTANT})`);
 
-/**
- * Parse a briefing header window into its two endpoints.
- *
- * @param {string} windowStr e.g. "2026-04-24T19:00:00Z → 2026-05-05T20:30:00Z (~11 days)"
- * @returns {{ open: string, close: string } | null} null when no range is present
- */
 export function parseWindowRange(windowStr) {
   if (typeof windowStr !== "string") return null;
   const m = windowStr.match(WINDOW_RANGE);
   return m ? { open: m[1], close: m[2] } : null;
 }
 
-/**
- * @param {string} openIso
- * @param {string} closeIso
- * @returns {string} "YYYY-MM-DD to YYYY-MM-DD (~N days)"
- */
 export function formatWindow(openIso, closeIso) {
   const a = new Date(openIso);
   const b = new Date(closeIso);

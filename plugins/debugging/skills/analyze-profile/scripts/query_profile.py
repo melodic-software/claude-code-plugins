@@ -1,41 +1,4 @@
 #!/usr/bin/env python3
-"""Run one read-only SQL query against a database trace_to_sqlite.py wrote.
-
-    query_profile.py <db> <sql> [--param NAME=VALUE ...]
-
-Prints a header row and then one tab-separated row per result. The database is
-opened read-only and an authorizer allows only reading tables and calling
-functions, so ATTACH, VACUUM, PRAGMA and every write are refused before they
-run. Named parameters (:idx) are bound from --param values (an integer, else a
-finite decimal, else text), never pasted into
-the SQL. Exit 0 on success, 2 on a usage error, a missing database, a refused
-statement or an SQL error, with a one-line reason on stderr.
-
-Two subcommands read converted heap snapshots (a database whose meta format is
-heapsnapshot). A database file named compare or retainers is passed as ./compare.
-
-    query_profile.py compare <before.db> <after.db> [--limit N]
-
-Prints which heap types grew between two snapshots: a header row, then one row
-per type and name with the columns type, name, before_n, after_n, delta_n,
-before_bytes, after_bytes, delta_bytes. A type and name in one snapshot only
-counts 0 in the other. Rows run by delta_bytes, then delta_n (largest first),
-then type, then name, and stop at --limit (default 20). Exit 0.
-
-    query_profile.py retainers <db> <idx>
-
-Prints the shortest path that skips weak edges from the root (idx 0) to the
-node <idx>, as a header row and one row per node from the object (depth 0) up to
-the root, with the columns depth, idx, node_id, type, name, via. via is the
-type:name of the edge that row's node uses to point at the row above. Equal
-paths break on the lowest edge seq. Exit 0 with the path, 1 when no path
-reaches the root, with a one-line reason on stderr and nothing on stdout.
-
-Both subcommands exit 2, with a one-line reason on stderr and nothing on stdout,
-for a usage error, a missing database, a database that is not a heap snapshot,
-an SQL error, or (retainers) an <idx> that is not a node.
-"""
-
 import argparse
 import collections
 import contextlib
@@ -78,8 +41,6 @@ def number_or_text(value):
 
 
 class RefusedError(Exception):
-    """A subcommand stops with this exit code and one stderr line."""
-
     def __init__(self, message, code=2):
         super().__init__(message)
         self.code = code

@@ -4,7 +4,6 @@ import gzip
 import importlib.util
 import io
 import json
-import os
 import shutil
 import sqlite3
 import subprocess
@@ -489,15 +488,15 @@ class WritesAtomically(TempDirCase):
         module = load_module()
         out = self.tmp / "renamed.db"
         seen = []
-        real_replace = os.replace
+        real_replace = Path.replace
 
         def fake_replace(src, dst):
             seen.append((Path(src), Path(dst), Path(src).exists(), Path(dst).exists()))
-            real_replace(src, dst)
+            return real_replace(src, dst)
 
         stdout = io.StringIO()
         with (
-            mock.patch.object(module.os, "replace", side_effect=fake_replace),
+            mock.patch.object(Path, "replace", fake_replace),
             contextlib.redirect_stdout(stdout),
         ):
             status = module.main(["--in", str(CPUPROFILE), "--out", str(out)])
@@ -509,7 +508,7 @@ class WritesAtomically(TempDirCase):
         module = load_module()
         out = self.tmp / "stopped.db"
         with (
-            mock.patch.object(module.os, "replace", side_effect=KeyboardInterrupt),
+            mock.patch.object(Path, "replace", side_effect=KeyboardInterrupt),
             self.assertRaises(KeyboardInterrupt),
         ):
             module.main(["--in", str(CPUPROFILE), "--out", str(out)])
@@ -550,8 +549,6 @@ def node(node_id, name, parent=None):
 
 
 class FormatPageQueries(TempDirCase):
-    """The format pages' queries keep two profiles of one trace apart."""
-
     def two_profile_db(self):
         trace = self.write_json(
             "two.trace.json",
@@ -597,8 +594,6 @@ class FormatPageQueries(TempDirCase):
 
 
 class SamplesOnTheTraceClock(TempDirCase):
-    """samples.ts is the profile's startTime plus the deltas up to that sample."""
-
     def test_trace_samples_carry_trace_clock_ts_and_join_events(self):
         trace = self.write_json(
             "clock.trace.json",

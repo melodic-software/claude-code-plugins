@@ -1,10 +1,4 @@
 # test-scope: plugins/animation/requirements.in
-"""inkstats hold timing: a rotoscope work dir's last drawing uses d/index.json t1, not one frame.
-
-Standard library only at module level so collection works without numpy; the tests skip, naming what is
-missing, when numpy or opencv is absent.
-"""
-
 import itertools
 import json
 import os
@@ -45,7 +39,6 @@ def write_png(path, gray):
 
 
 def write_work(root, starts, duration, grays):
-    """A work dir whose drawings start at `starts` and whose last t1 is `duration`."""
     t1s = [*starts[1:], duration]
     drawings = []
     for k, (t, t1, g) in enumerate(zip(starts, t1s, grays, strict=True)):
@@ -114,8 +107,6 @@ class WorkDirFinalHold(unittest.TestCase):
 
 @unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
 class Offstep(unittest.TestCase):
-    """The docstring's reading: a 2 then a 4 on 3s is one on-step pair; a lone 2 or 4 counts in both its pairs."""
-
     @staticmethod
     def rows(frames):
         return [{"hold": n / FPS} for n in frames]
