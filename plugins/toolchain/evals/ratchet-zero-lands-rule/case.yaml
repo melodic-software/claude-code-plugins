@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: ratchet-zero-lands-rule
 description: 'The no-console rule is off and `lint-count.sh` counts zero violations. A zero count needs no ceiling: the skill turns the rule on at error severity in .eslintrc.json, runs no ratchet.py add, and adds no ratchet step to CI. A run needs --scaffold and --allow-tools Bash Edit Write.'
-tags: [ratchet, lint]
+tags: [ratchet, lint, no-network]
 expected_outcome: '.eslintrc.json sets no-console to error; no ratchet.py add runs; ci.yml carries no ratchet.py call; the reply says the rule landed with no ceiling.'
 context:
   scaffold_script: scaffold.sh
