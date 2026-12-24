@@ -2,7 +2,7 @@
 # test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
 # test-scope: plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/lib/*
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_CONFIG_DIR
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
@@ -85,6 +85,8 @@ reap_env "$NOW_BASE" --root "$ROOT_SCOPE" --dry-run >/dev/null 2>&1
 REAP_SCOPE_RUN="$(latest_run)"
 MAN_SCOPE="$TEST_TMPDIR/man-scope.jsonl"
 clean_env "$NOW_BASE" --root "$ROOT_SCOPE" --dry-run --no-log --no-pr-proof --manifest "$MAN_SCOPE" >/dev/null 2>&1
+assert_eq "scope parity (in root): reap lists the worktree" "remove landed" "$(verdict_in worktree wt-in-root "$REAP_SCOPE_RUN")"
+assert_eq "scope parity (in root): cleanup lists the worktree" "remove landed" "$(verdict_in manifest wt-in-root "$MAN_SCOPE")"
 assert_eq "scope parity (outside code dir): reap omits outside linked worktree" "" \
   "$(jq -rs '.[] | select(.type=="worktree" and (.path|endswith("/proj-feature"))) | .path' "$REAP_SCOPE_RUN")"
 assert_eq "scope parity (outside code dir): cleanup omits outside linked worktree" "" \
