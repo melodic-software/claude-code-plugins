@@ -28,7 +28,6 @@ FILENAME == f_cache {
     if (!(rk in checked_ikey)) {
       pres_i[++npres_i] = ridx
       pres_hdr[ridx] = rwsec "\037" rk
-      keep_pres[ridx] = 1
     }
   } else if ($1 == "F") {
     ridx = $2; rrel = $3; rsig = $4; rblob = $5
@@ -36,7 +35,7 @@ FILENAME == f_cache {
     if (rk == "" || rrel == "" || rsig == "" || rblob == "") next
     cached_sig[rk "\037" rrel] = rsig
     cached_blob[rk "\037" rrel] = rblob
-    if (ridx in keep_pres) {
+    if (ridx in pres_hdr) {
       pres_f[++npres_f] = ridx "\037" rrel "\037" rsig "\037" rblob
     }
   }
@@ -50,7 +49,6 @@ FILENAME == f_tree {
   meta = substr($0, 1, tb - 1)
   if (index(meta, " blob ") == 0) next
   path_rel = substr($0, tb + 1)
-  check_ctrl(path_rel)
   nparts = split(meta, mp_arr, " ")
   blob = mp_arr[nparts]
   n_own = 0

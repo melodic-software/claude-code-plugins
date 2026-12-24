@@ -119,7 +119,6 @@ JSON
 DATA="$TMP/data"
 
 state_comment() {
-  # shellcheck disable=SC2016  # backticks are the literal markdown fence of the telemetry fixture
   printf '<!-- harness-ops:lane-telemetry marker=%s -->\nlane: x\n\n```json\n{"schema":"x@1","cycle":9,"loop_started_at":"2026-07-23T15:00:00Z","restart_request":%s}\n```\n' "$1" "$2"
 }
 
@@ -460,7 +459,6 @@ RACE_LOG="$TMP/lock-race.log"
 : >"$RACE_LOG"
 race_pids=()
 for _ in $(seq 16); do
-  # shellcheck disable=SC2016  # the inner script expands its own variables
   bash -c 'source "$1"; LOCK_DIR="$2"
     for _ in $(seq 200); do
       take_lock_dir || continue
@@ -854,7 +852,6 @@ OUT="$(run_network --app-slug 'Bad Slug')"
 RC=$?
 assert_eq "an invalid --app-slug is rejected" "3" "$RC"
 
-# shellcheck disable=SC2016 # the literal, unexpanded placeholder is the input
 PLACEHOLDER_SLUG='${user_config.lane_app_slug}'
 for UNSET_SLUG in "$PLACEHOLDER_SLUG" ''; do
   : >"$LAUNCH_LOG"

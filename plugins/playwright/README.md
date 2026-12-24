@@ -96,14 +96,14 @@ integrates the reference changes and opens the pull request that closes it.
 
 ## Why this wraps the upstream skill
 
-Verdict: keep the wrapper. Microsoft's own skill, `@playwright/cli` 0.1.25
-(checked 2026-11-22; recheck when a newer `@playwright/cli` release changes its `SKILL.md`
+Verdict: keep the wrapper. Microsoft's own skill, `@playwright/cli` 0.1.27
+(checked 2026-12-24; recheck when a newer `@playwright/cli` release changes its `SKILL.md`
 description, length, or reference layout), falls short of the skill-authoring guidance this
 marketplace follows:
 
 - Its description is one short sentence with no trigger phrases, so the model
   has little to route on.
-- Its `SKILL.md` body is 497 lines, close to the size the skill-authoring
+- Its `SKILL.md` is 529 lines, over the 500 the skill-authoring
   guidance tells authors to stay under, and carries the whole command reference
   inline, so every invocation loads all of it. For that size guidance, see
   [Skills: Add supporting files](https://code.claude.com/docs/en/skills#add-supporting-files).
@@ -129,8 +129,7 @@ of more than three people need a [paid license](https://www.remotion.dev/docs/li
 /plugin install playwright@melodic-software
 ```
 
-Then verify prerequisites with `/playwright:setup check` or
-`node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`.
+Then verify prerequisites with `/playwright:setup check` (see [Prerequisite](#prerequisite)).
 
 ## Configuration
 
@@ -145,8 +144,8 @@ to set these keys, checked against
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the SessionStart `install-python-deps` hook installs demo-video's hash-locked Python packages (numpy, Pillow) into the plugin data directory. A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default ([hook enablement](../../docs/contracts/hook-enablement/README.md)). |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much of `/playwright:demo-video`'s independent frame review (step 8) runs: `light` and `off` skip the quality judgment and report the video as not independently judged for quality, but the fresh-context check for secrets and personal data in the frames still runs and still gates posting. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
+| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the SessionStart `install-python-deps` hook installs demo-video's hash-locked Python packages (numpy, Pillow) into the plugin data directory. A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default (resolved by `hooks/hook-enabled.sh`). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much of `/playwright:demo-video`'s independent frame review (step 8) runs: `light` and `off` skip the quality judgment and report the video as not independently judged for quality, but the fresh-context check for secrets and personal data in the frames still runs and still gates posting. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../lib/references/verification-level.md)). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

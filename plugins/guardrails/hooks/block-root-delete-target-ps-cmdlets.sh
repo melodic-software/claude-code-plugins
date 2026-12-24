@@ -82,7 +82,6 @@ rdt_ps_cmd_from() {
   done
 }
 
-# shellcheck disable=SC2016  # literal `$(` grouping; invoked from rdt_ps_statement
 rdt_ps_ri_check() {
   local -a __w=("$@")
   local __i=0 __rec=0 __param __att __vm
@@ -183,7 +182,6 @@ rdt_ps_split_commas_to() {
   return 0
 }
 
-# shellcheck disable=SC2016  # a literal `$(` grouping
 rdt_ps_path_value() {
   case "$1" in
     '') rdt_block "empty-operand" ;;
@@ -192,7 +190,6 @@ rdt_ps_path_value() {
   esac
 }
 
-# shellcheck disable=SC2016  # literal `$_` and `$psitem` patterns
 rdt_ps_move_check() {
   local __kind="$1" __i __n __v __e __fp="" __pos=0 __multi=0
   shift
@@ -260,7 +257,7 @@ rdt_ps_move_check() {
     esac
   done
   [[ "$__kind" == set ]] && ((__multi == 0)) && return 0
-  # shellcheck disable=SC2034  # rdt_ps_lvl_item belongs to rdt_ps_walk in ps-walk.sh
+  # shellcheck disable=SC2034 # false-positive: rdt_ps_lvl_item belongs to rdt_ps_walk in ps-walk.sh
   ((__multi == 2)) && rdt_ps_lvl_item=1
   for __e in ${__el[@]+"${__el[@]}"}; do rdt_ps_path_value "$__e"; done
   return 0

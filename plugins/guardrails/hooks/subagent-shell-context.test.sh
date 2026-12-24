@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/hooks.json
-# shellcheck disable=SC2016  # expected guidance strings contain literal $VAR and $(...) text
 
 set -uo pipefail
 

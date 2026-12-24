@@ -3,6 +3,28 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.5] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The vocabulary page links the upstream skill direct.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Run the long awk programs of the map scripts and manifest readers from their own `.awk` files beside the scripts. Commands, records, rendered files and exit codes are unchanged.
+
+- Scripts carry fewer comments and fewer lint suppressions.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `map-containers` and `map-dependencies` follow a project reference whose path has brackets, whatever folders the current directory holds.
+
 ## [8.0.4] - 2026-12-23
 
 ### Changed

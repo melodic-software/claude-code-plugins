@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/hooks.json
-# shellcheck disable=SC2016  # commands under test carry literal $ spellings
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/prerequisites.json
 # test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/*.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -542,7 +541,7 @@ idw_each deny "an &> redirection, which the parse splits" 'echo x &> ~/.gitconfi
 idw_each deny "an &>> redirection" 'echo x &>>~/.gitconfig'
 idw_each deny "a >| redirection" 'echo x >| ~/.gitconfig'
 idw_each deny "perl -pi.bak" "perl -pi.bak -e 's/a/b/' ~/.gitconfig"
-idw_each deny "sed -Ei.bak" "sed -Ei.bak 's/a/b/' ~/.gitconfig" # portability-ok: command text the guard reads, never run
+idw_each deny "sed -Ei.bak" "sed -Ei.bak 's/a/b/' ~/.gitconfig"
 idw_each deny "rsync -t is --times, the last operand is the destination" 'rsync -t /placeholder/template ~/.gitconfig'
 idw_each deny "PowerShell: Copy-Item -Dest" 'Copy-Item C:\placeholder\template -Dest ~\.gitconfig' PowerShell
 idw_each deny "PowerShell: Copy-Item -Destination:<path>" 'Copy-Item C:\placeholder\template -Destination:~\.gitconfig' PowerShell
@@ -656,6 +655,19 @@ malformed "a shared exception from its own to" "{$ONE, \"shared_exceptions\": [{
   "shared_exceptions[0].from holds its to"
 malformed "a shared exception string on two lines" "{$ONE, \"shared_exceptions\": [\"a\\nb\"]}" \
   "shared_exceptions[0] is not a non-empty one-line string"
+
+mkdir "$TEST_TMPDIR/partial"
+ln -s "$HOOK_DIR"/*.sh "$TEST_TMPDIR/partial/"
+GUARD_UNDER_TEST="$TEST_TMPDIR/partial/block-cross-domain.sh"
+write_map "$TEST_TMPDIR/partial-data" '{"domains": {}}'
+call "$TEST_TMPDIR/partial-data" "$A_ROOT/repo" "ls $B_ROOT"
+assert_exit "missing map program: exit 0" 0 "$GUARD_RC"
+assert_absent "missing map program: no deny" "$GUARD_OUT" permissionDecision
+assert_eq "missing map program: the notice names the program and does not blame the map" \
+  "guardrails block-cross-domain: cannot read its program $TEST_TMPDIR/partial/cross-domain-map.jq, so this guard checks nothing. Reinstall the guardrails plugin." \
+  "$(system_message)"
+DATA="$TEST_TMPDIR/partial-data" tel "missing map program" "$A_ROOT/repo" "ls $B_ROOT" program-unreadable neutral ok
+GUARD_UNDER_TEST="$HOOK"
 
 write_map "$TEST_TMPDIR/bad-dispatched" '{'
 guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- \

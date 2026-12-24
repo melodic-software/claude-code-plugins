@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies and hooks.json commands are literal shell text carrying ${CLAUDE_PLUGIN_OPTION_*}/${CLAUDE_PLUGIN_ROOT}; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

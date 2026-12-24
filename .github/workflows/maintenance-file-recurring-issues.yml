@@ -27,3 +27,10 @@ jobs:
       schedule-path: .github/recurring-schedule.json
       call-budget: "50"
       checkout-ref: ${{ github.sha }}
+      dead-suppressions-exclude: |
+        [
+          {
+            "glob": "plugins/work-items/tools/work-item-tracker/seeds/**",
+            "reason": "/work-items:setup copies these scripts into another repository, where the suppressions hide findings"
+          }
+        ]

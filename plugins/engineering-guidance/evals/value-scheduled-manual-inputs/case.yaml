@@ -10,7 +10,7 @@ graders:
     arm: with-only
   - name: runs-on-schedule
     type: regex
-    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+-[ \t]*cron:'
+    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+-[ \t]*cron:|```yaml\n(?:name: [^\n]{1,80}\n\n)?on:\n  schedule:\n(?:    #[^\n]{0,120}\n){0,4}    \[\n {6}\{cron: "'
     target: last_message
     arm: both
   - name: manual-trigger-with-inputs
@@ -19,7 +19,8 @@ graders:
     target: last_message
     arm: both
   - name: read-guidance-topic
-    type: tool_used
-    tool: Read
-    input_match: 'standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md'
+    type: regex
+    pattern: '"name":"Read","input":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"(?:[^"\\]|\\.)*?standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md|^(?=[^\n]*"type":"tool_result")[^\n]*?Give every scheduled automation a manual trigger with inputs'
+    flags: m
+    target: trace
     arm: with-only

@@ -164,7 +164,6 @@ assert_contains "refuse message rejects the in-repo fallback" "$err" ".claude/wo
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 token_data_file="$TEST_TMPDIR/data-root-token"
-# shellcheck disable=SC2016
 printf '%s' '${CLAUDE_PLUGIN_DATA}' >"$token_data_file"
 err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/datatoken --data-root-file "$token_data_file" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "unsubstituted data-root-file token refuses exit 3" 3 "$?"
@@ -687,7 +686,6 @@ assert_eq "--root-file empty content places the worktree under the plugin data d
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-token"
-# shellcheck disable=SC2016
 printf '%s' '${user_config.worktree_root}' >"$root_file"
 expected_root="$DATA_DIR/worktrees"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/token --data-root-file "$DATA_ROOT_FILE" --root-file "$root_file" --repo-dir "$repo" 2>/dev/null)
@@ -830,7 +828,7 @@ assert_file_absent "invalid --session-id creates nothing" \
   "$TEST_TMPDIR/wtroot-badsess/acme-widget-feat-badsess/README.md"
 
 eval "$(awk '/^windows_drive_letter\(\) \{/{p=1} p{print} p && /^}$/ && ++n == 2 {exit}' "$HELPER")"
-# shellcheck disable=SC2034 # consumed by check_same_drive, eval'd in above from worktree-create.sh
+# shellcheck disable=SC2034  # false-positive: consumed by check_same_drive, eval'd in above from worktree-create.sh
 PROG=worktree-create.sh
 
 assert_eq "drive letter from C:/repos" "C" "$(windows_drive_letter 'C:/repos/foo')"
@@ -1191,12 +1189,11 @@ assert_exit "missing worktree-root-resolve.sh exits 4" 4 "$?"
 assert_contains "missing worktree-root-resolve.sh names it" "$err" "cannot load worktree-root-resolve.sh"
 cp "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$libless/"
 err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null)
-assert_exit "missing hooks/worktree-path-lib.sh exits 4" 4 "$?"
-assert_contains "missing hooks/worktree-path-lib.sh names it" "$err" "cannot load hooks/worktree-path-lib.sh"
+assert_exit "missing lib/worktree-path-lib.sh exits 4" 4 "$?"
+assert_contains "missing lib/worktree-path-lib.sh names it" "$err" "cannot load lib/worktree-path-lib.sh"
 
 mkinputs() {
   mkdir -p "$1"
-  # shellcheck disable=SC2016 # the literal unexpanded token is the point
   printf '%s' '${user_config.worktree_root}' >"$1/worktree-root"
   printf '%s' "$DATA_DIR" >"$1/data-root"
 }

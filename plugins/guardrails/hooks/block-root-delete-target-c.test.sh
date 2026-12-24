@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
@@ -300,7 +299,6 @@ rdt_psi() {
     expect_both "PS indirection: $label: $c" "$want" --tool PowerShell --command "$c" "$@"
   done
 }
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 rdt_psi 'a drive root blocks' 2 'C:\'
 rdt_psi 'HOME blocks' 2 '$HOME'
 rdt_psi 'outside the tree blocks' 2 'D:\rdt-x\y' "${RDT_CWD[@]}"
@@ -414,7 +412,6 @@ rdt_mv() {
     expect_both "moves: PS $label: ${f//TGT/$tp}" "$want" --tool PowerShell --command "${f//TGT/"$tp"}" "$@"
   done
 }
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 rdt_mv 'a root blocks' 2 / 'C:\'
 rdt_mv 'HOME blocks' 2 '$HOME' '$HOME'
 rdt_mv 'outside the tree blocks' 2 /opt/nonexistent-rdt/x 'D:\rdt-x\y' "${RDT_CWD[@]}"

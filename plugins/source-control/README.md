@@ -232,7 +232,7 @@ it, and the dotfiles fan-out harness reports those spawns as `RAN(best-effort)` 
 
 #### Measured cost
 
-Its share of the [hook budget](../../docs/contracts/hook-budget/README.md),
+Its share of the [hook budget](../../lib/references/hook-budget.md),
 counted as kernel process creations rather than wall time: the host that
 reported this hook timing out pays 0.3-0.9 s per spawn, so wall time there says
 more about contention than about the hook. Counted with
@@ -255,7 +255,7 @@ with no headroom, and proves itself non-vacuous against three mutants.
 #### Telemetry (opt-in)
 
 The hook emits one structured
-[hook-telemetry](../../docs/contracts/hook-telemetry/README.md) envelope per
+[hook-telemetry](../../lib/references/hook-telemetry.md) envelope per
 run to whatever `HOOK_TELEMETRY_SINK` names. Carrying `status` (`blocked` on a
 block, `ok` otherwise), `duration_ms`, and a `data` payload of labels only: the
 outcome and which body form was read (`body-literal`, `body-file`,
@@ -446,7 +446,8 @@ off.
 ## Requirements
 
 - **shfmt v3.14.x (v3.14.1 or later, below v3.15.0)**, which the PR-linkage and worktree gates
-  read commands through. Without it the gates deny the commands they read, naming the cause. The
+  read commands through. Without it the gates deny the commands they read, naming the cause. They
+  also read simple zsh words, and refuse other zsh syntax. The
   setup check warns on v3.15.0 and later, which rejects some valid bash
   ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)); use v3.14.x.
 - **Node.js** on `PATH`, installed yourself: every hook row launches through

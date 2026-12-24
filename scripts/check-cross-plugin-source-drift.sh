@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
@@ -11,19 +11,20 @@ registry="scripts/cross-plugin-source-registry.txt"
 declare -A cluster_entries=()
 declare -A cluster_status=()
 
-list_plugin_files() {
-  if [[ -e .git ]] && command -v git >/dev/null 2>&1; then
-    git -c core.quotepath=false ls-files --cached --others --exclude-standard -- plugins
-  else
-    find plugins -type f
-  fi
-}
+list_plugin_files=(find plugins -type f)
+if [[ -e .git ]] && command -v git >/dev/null 2>&1; then
+  list_plugin_files=(git -c core.quotepath=false ls-files --cached --others --exclude-standard -- plugins)
+fi
 
+plugin_clusters="$("${list_plugin_files[@]}" | LC_ALL=C awk -f "$SCRIPT_DIR/lib/plugin-file-clusters.awk")" || {
+  echo "check-cross-plugin-source-drift: listing or clustering the plugin files failed, so no verdict is available. Fix the error printed above." >&2
+  exit 2
+}
 while IFS=$'\t' read -r rel plugin full; do
   full="${full%$'\r'}"
   [[ -n "$rel" && -f "$full" && ! -L "$full" ]] || continue
   cluster_entries["$rel"]+="${plugin}:${full}"$'\n'
-done < <(list_plugin_files | LC_ALL=C awk -f "$SCRIPT_DIR/lib/plugin-file-clusters.awk")
+done <<<"$plugin_clusters"
 
 load_cluster() {
   entries=()
@@ -112,7 +113,7 @@ fi
 declare -A registered
 registry_entries=()
 if [[ -f "$registry" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case; the library reports it
   read_list::into registry_entries "$registry" --comments inline || exit 2
   path_entries=()
   for line in ${registry_entries[@]+"${registry_entries[@]}"}; do

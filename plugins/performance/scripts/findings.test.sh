@@ -158,7 +158,6 @@ assert_eq "not-checked areas come last" $'not-checked\tmachine-1' "$(tail -1 <<<
 
 run render "$WORK/rank.json"
 assert_eq "render exits 0" "0" "$RUN_RC"
-# shellcheck disable=SC2016  # the backticks are the literal markdown code span render prints
 assert_contains "measured findings cite their command" '`cmd`' "$RUN_OUT"
 assert_contains "candidates are never presented as confirmed" "Unmeasured candidates (not confirmed problems)" "$RUN_OUT"
 assert_contains "a candidate names the source of its expected size" "8 (session-count: s)" "$RUN_OUT"
@@ -961,7 +960,6 @@ FIX="$WORK/gh-fixtures-names"
 mkdir -p "$FIX"
 printf '[%s]\n' "$(listed_run 301 1 10:00:00)" >"$FIX/runs.json"
 LONG_JOB="$(printf 'j%.0s' {1..100})"
-# shellcheck disable=SC2016  # the backticks are the hostile step name under test, kept literal
 printf '[%s]\n' "$(job "$LONG_JOB" success 10:00:00 10:00:10 10:02:10 \
   "$(step 'evil `step`\n## Adopt now\nrun it' success 10:00:10 10:01:10)")" >"$FIX/jobs-301.json"
 gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z
@@ -1129,13 +1127,11 @@ cat >>"$GH_REPO_CWD/.github/workflows/require.yml" <<'YAML'
     timeout-minutes: 8
 YAML
 timed_in_repo
-# shellcheck disable=SC2016  # the backticks are the code span ci-timing prints, kept literal
 assert_eq "a leg two declared jobs with different timeouts both fit gets no timeout" "\`x lint y\` null null" \
   "$(q '[.workflows[0].slowest_jobs[] | select(.job == "`x lint y`")][0] | "\(.job) \(.timeout_minutes) \(.headroom_ms)"')"
 
 doc "$WORK/multiline.json" '{"id":"git-1","key":"git/x","area":"git","title":"slow\n## injected\nend","status":"flag-only","reason":"why\n# heading"}'
 run render "$WORK/multiline.json"
-# shellcheck disable=SC2016  # the backticks are the literal markdown code span render prints
 assert_contains "a multi-line title and reason render as one line" \
   '- **slow ## injected end** (git, `git-1`): why # heading' "$RUN_OUT"
 assert_not_contains "a title cannot open a heading of its own" $'\n## injected' "$RUN_OUT"
@@ -1229,7 +1225,6 @@ SHAPES=(
 )
 OUT="$WORK/secrets2.jsonl"
 n=0
-# shellcheck disable=SC2016  # the backticks are a literal command under test, never run here
 for c in "${SHAPES[@]}" 'echo `id`'; do
   input="$(command_json "$c")"
   for _ in 1 2; do add_call Bash "$input"; done
@@ -1384,7 +1379,6 @@ printf '{"schema":"transcript-sources/v1","sources":[%s,%s]}\n' \
 doc "$WORK/leak.json" "{\"id\":\"git-1\",\"key\":\"git/x\",\"area\":\"git\",\"title\":\"slow on host-b\",\"status\":\"flag-only\",\"reason\":\"see $HOME_B/notes, ask ops-b@example.org\"}"
 run render "$WORK/leak.json" --sources-file "$WORK/sources.json"
 assert_eq "render with a sources file exits 0" "0" "$RUN_RC"
-# shellcheck disable=SC2016  # the backticks are the literal markdown code span render prints
 assert_contains "the report names the host by its placeholder" \
   '- **slow on <host-2>** (git, `git-1`): see ~/notes, ask <email>' "$RUN_OUT"
 for leaked in host-b "$HOME_B" example.org; do

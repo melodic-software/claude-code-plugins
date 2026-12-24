@@ -218,7 +218,7 @@ MAIL_API_TOKEN`, `write_env`, and `set_secret`, in that order.
    First run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin wizard --skill generate` and
    copy its line into what you show at step 3
-   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
    At every level, check the secret-capturing library mechanically before the subagent runs:
    `diff <(sed -n '1,/^# STAGES:/p' "${CLAUDE_SKILL_DIR}/template.sh") <(sed -n '1,/^# STAGES:/p' <script>)`
    must print nothing; any output is a fix, never a finding to approve. Under `light`, and `off`,

@@ -7,6 +7,42 @@ import { PRIMARY_MANIFEST_PATH } from "../plugin-bundles/bundle-manifest.ts";
 import { emptyResult } from "./context.mjs";
 
 const BUNDLE_MANIFEST_REL = PRIMARY_MANIFEST_PATH;
+const MARKETPLACE_REL = ".claude-plugin/marketplace.json";
+
+function verifyBundledPluginsPinnedInCatalog(ctx, entries, fail) {
+  const marketplaceFull = join(ctx.root, ...MARKETPLACE_REL.split("/"));
+  if (!existsSync(marketplaceFull)) {
+    return;
+  }
+  let catalog;
+  try {
+    catalog = JSON.parse(ctx.read(marketplaceFull));
+  } catch {
+    return;
+  }
+  if (!Array.isArray(catalog?.plugins)) {
+    return;
+  }
+  const sourceByPlugin = new Map();
+  for (const entry of catalog.plugins) {
+    if (entry && typeof entry.name === "string") {
+      sourceByPlugin.set(entry.name, entry.source);
+    }
+  }
+  const bundledPlugins = [...new Set(entries.map((entry) => entry.plugin))].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  for (const plugin of bundledPlugins) {
+    if (!sourceByPlugin.has(plugin)) continue;
+    const source = sourceByPlugin.get(plugin);
+    if (typeof source !== "object" || source === null || source.source !== "git-subdir") {
+      fail(
+        marketplaceFull,
+        `plugin "${plugin}" has entries in ${BUNDLE_MANIFEST_REL} but its catalog source is not a git-subdir pin (cut over ${MARKETPLACE_REL} to git-subdir before migrating copies out of main)`,
+      );
+    }
+  }
+}
 
 function verifyBundleDestinationsUncommitted(ctx, entries, fail) {
   for (const entry of entries) {
@@ -45,6 +81,7 @@ export function checkBundleHygiene(ctx) {
     return result;
   }
 
+  verifyBundledPluginsPinnedInCatalog(ctx, manifest.entries, fail);
   verifyBundleDestinationsUncommitted(ctx, manifest.entries, fail);
   return result;
 }

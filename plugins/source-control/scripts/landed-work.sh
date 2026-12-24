@@ -5,7 +5,8 @@
 #   3  no target resolved (no worktree found for the given scope)
 #   4  environment error — git absent, or the scope is not a git repository
 #   5  row-count assertion failed — the emitted rows do not match the worktree
-#      list the run was supposed to cover
+#      list the run was supposed to cover. A truncated pass must fail loudly; a
+#      short list read as "nothing at risk" is the failure mode this guards.
 
 set -uo pipefail
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0
@@ -22,8 +23,8 @@ source "$LANDED_DIR/lib/landed-work-parallel.sh" || {
   echo "error: cannot load lib/landed-work-parallel.sh" >&2
   exit 4
 }
-# shellcheck source=../lib/gh.sh
-source "$LANDED_DIR/../lib/gh.sh" || {
+# shellcheck source=lib/gh.sh
+source "$LANDED_DIR/lib/gh.sh" || {
   echo "error: cannot load lib/gh.sh" >&2
   exit 4
 }
@@ -130,6 +131,7 @@ USE_PR_PROOF=false
 MERGED_PR_LIMIT=1000
 STATS_FILE=""
 JOBS=8
+JOBS_SET=false
 EXPLICIT_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
@@ -187,6 +189,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--jobs requires a value"
       [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive integer: $2"
       JOBS="$2"
+      JOBS_SET=true
       shift 2
       ;;
     *) die "unknown argument: $1" ;;
@@ -194,6 +197,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 command -v git >/dev/null 2>&1 || die "git not found on PATH" 4
+
+if [[ "$JOBS_SET" != "true" ]]; then
+  if cg_jobs="$(cgroup_default_jobs 2>/dev/null)" && [[ "$cg_jobs" =~ ^[1-9][0-9]*$ ]]; then
+    JOBS="$cg_jobs"
+  fi
+fi
 
 if [[ -n "$MERGED_REFS_FILE" && ! -f "$MERGED_REFS_FILE" ]]; then
   die "--merged-refs-file not found: $MERGED_REFS_FILE"
@@ -489,7 +498,6 @@ MP_ERRS=()
 MP_FILE=""
 MP_ERR=""
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 MERGED_PR_QUERY='query($owner: String!, $name: String!, $base: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, first: $first, after: $after,
@@ -499,7 +507,6 @@ MERGED_PR_QUERY='query($owner: String!, $name: String!, $base: String!, $first: 
     }
   }
 }'
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 MERGED_PR_BRANCH_QUERY='query($owner: String!, $name: String!, $base: String!, $head: String!) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, headRefName: $head, first: 20,
@@ -761,8 +768,7 @@ declare -A REPO_NEED_FILES=() REPO_SAMPLE_WT=() REPO_PAIRS_FILE=() P2_PAIRS=()
 for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   notgit="" bare="" unpushed="" landed="" method="" base="" inprog="" staged="" unstaged="" conflicted="" untracked=""
   head="" branch="" reason="" need_p2="" repo_common=""
-  # shellcheck source=/dev/null
-  if [[ -s "$WORKDIR/w.$idx/p1.env" ]] && source "$WORKDIR/w.$idx/p1.env" 2>/dev/null; then
+  if load_kv "$WORKDIR/w.$idx/p1.env"; then
     :
   else
     notgit="no"
@@ -814,19 +820,15 @@ for rkey in "${!REPO_NEED_FILES[@]}"; do
   need_sorted="$need_raw.sorted"
   sort -u "$need_raw" >"$need_sorted"
   win_dir="${REPO_PAIRS_FILE[$rkey]%/*}"
-  if ! (WORKDIR="$win_dir" extend_base_window "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted"); then
-    for idx in "${P2_IDXS[@]}"; do
-      [[ "${P2_PAIRS[$idx]:-}" == "${REPO_PAIRS_FILE[$rkey]}" ]] && P2_PAIRS["$idx"]=""
-    done
-  fi
+  (WORKDIR="$win_dir" BASE_WINDOW_PROBES=0 extend_base_window_partial "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted") || true
+  [[ -f "${REPO_PAIRS_FILE[$rkey]}" ]] || : >"${REPO_PAIRS_FILE[$rkey]}"
 done
 
 if ((${#P2_IDXS[@]} > 0)); then
   run_bounded_pool "$JOBS" phase2_worker "${P2_IDXS[@]}"
   for idx in "${P2_IDXS[@]}"; do
     landed="" method="" base="" l_reason=""
-    # shellcheck source=/dev/null
-    if [[ -s "$WORKDIR/w.$idx/p2.env" ]] && source "$WORKDIR/w.$idx/p2.env" 2>/dev/null; then
+    if load_kv "$WORKDIR/w.$idx/p2.env"; then
       L_STATE="$landed"
       L_METHOD="$method"
       L_BASE="$base"

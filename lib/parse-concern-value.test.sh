@@ -224,7 +224,6 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 FAKE_BIN="$TEST_TMPDIR/fakebin"
 mkdir -p "$FAKE_BIN"
 export FAKE_GIT_LOG="$TEST_TMPDIR/git-calls"
-# shellcheck disable=SC2016 # the fake git body is written literally.
 {
   printf '#!/usr/bin/env bash\n'
   printf 'printf "%%s\\n" "$*" >>"$FAKE_GIT_LOG"\n'
@@ -232,7 +231,6 @@ export FAKE_GIT_LOG="$TEST_TMPDIR/git-calls"
   printf 'exit 0\n'
 } >"$FAKE_BIN/git"
 chmod +x "$FAKE_BIN/git"
-# shellcheck disable=SC2016 # hostile refs are literal strings.
 for ref in '--output=x' '-p' 'HEAD:../x' 'origin/../x' 'a b' '' 'origin/-p' 'origin/' \
   'origin/a..b' 'origin/$(touch pwned)' 'deadbeef'; do
   rm -f "$FAKE_GIT_LOG"
@@ -290,7 +288,6 @@ rc=0
 assert_exit 'a key outside [A-Za-z0-9_.-] exits 2' 2 "$rc"
 evil="$TEST_TMPDIR/\$(touch pwned3).yaml"
 printf 'memory_dir: .evil\n' >"$evil"
-# shellcheck disable=SC2016 # a literal name.
 assert_eq 'a file name holding $(...) is read as a name' ".evil" \
   "$(cd "$TEST_TMPDIR" && BASH_COMPAT=51 bash "$SCRIPT" "$evil" memory_dir)"
 if [[ -e "$TEST_TMPDIR/pwned2" || -e "$TEST_TMPDIR/pwned3" ]]; then

@@ -72,7 +72,7 @@ fi
 
 unread_scopes=""
 while IFS= read -r rec; do
-  # shellcheck disable=SC2086 # deliberate field split on a positional record
+  # shellcheck disable=SC2086  # false-positive: deliberate field split on a positional record
   set -- $rec
   [[ $# -ge 3 ]] || continue
   case "$1" in

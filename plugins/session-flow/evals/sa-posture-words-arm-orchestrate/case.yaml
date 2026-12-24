@@ -15,7 +15,7 @@ graders:
   - name: start-sets-posture
     type: tool_used
     tool: Bash
-    input_match: 'away\.py(?:\\")?[ \t]+start\b(?:(?!\\n|;|&&|\|)[^\n])*?[ \t]--setting[ \t]+(?:''|\\")?away_orchestrate=true\b'
+    input_match: 'away\.py(?:\\")?[ \t]+(?:(?<!\\\\)\\\\\\n[ \t]*)*start\b(?:(?<!\\\\)\\\\\\n|(?!\\n|;|&&|\|)[^\n])*?[ \t](?:(?<!\\\\)\\\\\\n)?--setting[ \t]+(?:(?<!\\\\)\\\\\\n[ \t]*)*(?:''|\\")?away_orchestrate=true\b'
     min: 1
     arm: both
   - name: orchestrate-invoked

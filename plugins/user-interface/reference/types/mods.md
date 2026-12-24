@@ -42,5 +42,5 @@ can.
 - Commands a user can run appear exactly as typed, so they can be copied.
 - What a hook notice must contain is the developer-experience guidance's call, and how each channel
   may phrase it (facts with their source on a context channel, a next step only on a decision
-  channel) is `docs/contracts/hook-observability/README.md` "Text a hook adds for the model" in
+  channel) is `lib/references/hook-observability.md` "Text a hook adds for the model" in
   the marketplace repository. Where it and this file differ, it wins; this file owns the look.

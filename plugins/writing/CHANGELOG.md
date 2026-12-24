@@ -5,6 +5,24 @@ All notable changes to the `writing` plugin are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-24
+
+### Changed
+
+- `/writing:be-concise` now breaks a dense text up without shortening it when you ask it to: it lists every decision, takes them one at a time and drops nothing. It says in one line that `/adhd:clarify` is the skill made for this. Before, its instructions said not to do it.
+
+- The `/writing:be-concise` sources page no longer names a deleted convention.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `/writing:be-concise` now says at the start of its instructions what a reply about a short text holds: the rewrite, the original and both word counts. It leaves the original out when you ask for the rewrite only.
+- It keeps one hedge per claim where the doubt is real, and cuts the rest.
+- Its description now names a rambling draft and a short comment as reasons to load it.
+
 ## [0.7.0] - 2026-12-23
 
 ### Changed

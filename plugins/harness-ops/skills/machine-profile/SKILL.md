@@ -30,7 +30,7 @@ Exit codes: 0 ok, 1 refused, 2 usage or missing tool (`jq`), 3 no profile stored
 
 ## Where the profile lives
 
-`${CLAUDE_PLUGIN_DATA}/machine-profile/profile.json`. The machine section is not project-keyed (it describes the host, the same for every project), which the design ratifies as a deviation from `docs/contracts/plugin-data-report-keying` rule 1; each domain is keyed by its tree root. A missing document reads as "no profile for this machine" and offers to produce one; there is no fallback path. The document is regenerable from the host, so uninstalling the plugin from its last scope costs a re-run, not data. It holds names, paths and observation commands, and discovery never reads a credential or a sensitive `userConfig` value. The writer is a backstop for hand-supplied records, not a secret detector: it refuses the key words and value shapes listed under Gotchas, so do not supply a secret that matches neither.
+`${CLAUDE_PLUGIN_DATA}/machine-profile/profile.json`. The machine section is not project-keyed (it describes the host, the same for every project), a deliberate deviation from per-project `lib/state-key.sh` report keying; each domain is keyed by its tree root. A missing document reads as "no profile for this machine" and offers to produce one; there is no fallback path. The document is regenerable from the host, so uninstalling the plugin from its last scope costs a re-run, not data. It holds names, paths and observation commands, and discovery never reads a credential or a sensitive `userConfig` value. The writer is a backstop for hand-supplied records, not a secret detector: it refuses the key words and value shapes listed under Gotchas, so do not supply a secret that matches neither.
 
 We keep the profile in the plugin data directory, accepting that an uninstall from the last scope can remove it.
 
@@ -53,7 +53,7 @@ Discovery reads identity domains from the `includeIf "gitdir:..."` entries in `g
 
 We attach a `gh` directory to a tree only through a literal `GH_CONFIG_DIR` in its `.envrc`, because we read `gh`'s lookup as naming no directory per working directory. **Pointer:** when stating where `gh` finds its configuration directory, read [gh help environment](https://cli.github.com/manual/gh_help_environment) live.
 
-We treat one `pluginConfigs` slot as serving the whole machine. **Pointer:** when stating which scopes `pluginConfigs` is read from, fetch [settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs) live; for what `claude plugin install --config` writes, read facts 5 and 9 of `docs/contracts/hook-config-delivery` (probes on Claude Code 2.1.292, 2026-10-07, and 2.1.283, 2026-09-27).
+We treat one `pluginConfigs` slot as serving the whole machine. **Pointer:** when stating which scopes `pluginConfigs` is read from, fetch [settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs) live; for what `claude plugin install --config` writes, read facts 5 and 9 of `lib/references/hook-config-delivery.md` (probes on Claude Code 2.1.292, 2026-10-07, and 2.1.283, 2026-09-27).
 
 ## Next
 

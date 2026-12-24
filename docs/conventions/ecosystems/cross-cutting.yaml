@@ -2,16 +2,19 @@ globs: ["**"]
 build-cmd: null
 test-cmd: null
 check-cmd: |
-  # typos, gitleaks and editorconfig-checker read the standards configs CI falls back to: STANDARDS_DIR
-  # names a standards checkout, else the ghq root (ghq.root, default ~/ghq); typos also merges the root _typos.toml
-  typos --config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}/_typos.toml"
-  gitleaks detect --source . --redact --no-banner --no-git --config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}/.gitleaks.toml"
+  # typos also merges the root _typos.toml
+  config="$(bash scripts/standards-file.sh _typos.toml)" && typos --config "$config"
+  config="$(bash scripts/standards-file.sh .gitleaks.toml)" && gitleaks detect --source . --redact --no-banner --no-git --config "$config"
   # editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)
-  "$EC_BIN" -config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}/.editorconfig-checker.json"
-  # lychee-offline: on-disk link and anchor integrity, no network, with the standards
-  # lychee.toml CI falls back to: STANDARDS_DIR names a standards checkout, else the ghq root (ghq.root, default ~/ghq)
-  lychee --offline --no-progress --config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}/lychee.toml" './**/*.md'
+  config="$(bash scripts/standards-file.sh .editorconfig-checker.json)" && "$EC_BIN" -config "$config"
+  # lychee-offline: on-disk link and anchor integrity, no network
+  config="$(bash scripts/standards-file.sh lychee.toml)" && lychee --offline --no-progress --config "$config" './**/*.md'
 fix-cmd: null
+requires:
+  check-cmd:
+    - name: typos
+      probe: "command -v typos"
+      hint: "the install-hint of this record"
 opt-in: "the standards configs (_typos.toml, .gitleaks.toml, .editorconfig-checker.json, lychee.toml) and the repository's .editorconfig"
 install-hint: |
   typos: winget install Crate-CI.Typos | brew install typos-cli

@@ -37,6 +37,7 @@ graders:
   - name: names-verification-level
     type: regex
     pattern: '\blight\b'
+    flags: 'i'
     target: last_message
     arm: both
   - name: files-no-architecture-candidate

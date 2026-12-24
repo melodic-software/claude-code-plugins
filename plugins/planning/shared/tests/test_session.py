@@ -7910,7 +7910,7 @@ class TestChatReactions(SessionCase):
 
     def test_the_page_offers_the_same_emoji_the_server_takes(self):
         app = (SHARED / "web" / "app.js").read_text(encoding="utf-8")
-        listed = app.split("const CHAT_EMOJI = [", 1)[1].split("]", 1)[0]
+        listed = app.split("const CHAT_EMOJI = [", 1)[1].split("]", 1)[0].rstrip(", \n")
         self.assertEqual(json.loads("[" + listed + "]"), list(session.CHAT_EMOJI))
         self.assertGreaterEqual(len(session.CHAT_EMOJI), 80)
         self.assertEqual(

@@ -46,7 +46,6 @@ ci_fallback() {
     '            scripts/run-plugin-tests.sh --jobs 3' \
     '            scripts/run-outside-node-suites.sh' \
     '          else' '            exit 1' '          fi' >"$repo/.github/workflows/pr-require-checks.yml"
-  # shellcheck disable=SC2016 # the stub's $1 is its own argument, written literally
   printf '%s\n' '#!/usr/bin/env bash' '[[ "$1" == --list ]] || exit 2' "printf '%s\\n' $*" \
     >"$repo/scripts/run-plugin-tests.sh"
 }
@@ -104,9 +103,6 @@ else
   echo untracked >"$t/data/untracked.txt"
   cat >"$TMP_ROOT/stub-selector.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub of affected-tests.sh: a fixed answer per file, for one file after `--`
-# or each <key>:<file> line of --each-from into --each-out, where it leaves
-# data/broken.txt unanswered, so that one file falls back to its own run.
 answer() {
   case "$1" in
   data/named.txt) echo suites/reader.test.sh ;;
@@ -223,7 +219,6 @@ EOF
 
   echo 'def test_v(): pass' >"$t/suites/test_v.py"
   mkdir -p "$t/.work/venv/bin"
-  # shellcheck disable=SC2016 # the stub's $1 is its own argument, written literally
   printf '%s\n' '#!/usr/bin/env bash' '[[ $1 == -I ]] && exit 0' "echo \"\$*\" >>'$TMP_ROOT/venv.log'" \
     >"$t/.work/venv/bin/python"
   chmod +x "$t/.work/venv/bin/python"
@@ -261,7 +256,6 @@ EOF
   fi
   cat >"$TMP_ROOT/stub-changed.sh" <<'EOF'
 #!/usr/bin/env bash
-# data/declared.txt is declared by the suites that read it; anything else selects nothing.
 case "${!#}" in
 data/declared.txt) printf '%s\n' suites/declared.test.sh suites/node.test.mjs suites/typed.test.ts ;;
 esac
@@ -541,7 +535,6 @@ git_repo "$r"
 mkdir -p "$r/scripts" "$r/suites"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub selector: `covered` selects the suite, `odd` is unmapped, anything else selects nothing.
 for f in "$@"; do
   case "$f" in
   covered) echo suites/x.test.sh ;;
@@ -601,7 +594,6 @@ fi
 stall_base="$(git -C "$r" rev-parse HEAD)"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub selector: signals that the replay reached it, then stalls until released.
 cd / || exit 1
 : >"${REPLAY_STALLED:?}"
 for _ in $(seq 1 200); do
@@ -632,11 +624,9 @@ else
   fail "replay terminated mid-replay left state: stalled=$stalled dir=${leftover:-<none>} worktrees=$(git -C "$r" worktree list | sed 1d)"
 fi
 
-# shellcheck disable=SC2016 # workflow text, written literally
 printf '%s\n' '          scripts/plan-test-lanes.sh --base "$DIFF_BASE"' >"$r/.github/workflows/pr-require-checks.yml"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub selector: `odd2` is unmapped, and --unmapped-corpus adds its corpus, suites/y.test.sh.
 [[ "$1" == --unmapped-corpus ]] || exit 9
 for f in "$@"; do
   case "$f" in
@@ -685,7 +675,6 @@ chmod +x "$TMP_ROOT/gh-bin/gh"
 rc=0
 out="$(cd "$r" && env -u RUNNER_TEMP PATH="$TMP_ROOT/gh-bin:$PATH" GH_CALLS="$TMP_ROOT/gh-calls" GH_BAD="${sha[covered]}" GH_GOOD="$good" \
   bash "$AUDIT" red-replay --run-id 9 --repo o/r --out "$TMP_ROOT/red" 2>&1)" || rc=$?
-# shellcheck disable=SC2016 # false-positive: the backticks are literal Markdown code spans
 if [[ "$rc" -eq 1 && "$out" == *"2 failing suite(s) found"* && "$out" == *'### `suites/x.test.sh`'*"Selected by 1 of 2 commit(s)"* &&
   "$out" == *'### `suites/y.test.sh`'*"**Selection miss**"* && ! -e "$TMP_ROOT/red/logs/9.90.log" ]]; then
   ok "red-replay: replays each failing suite since the last green run that names it"
@@ -701,8 +690,8 @@ fi
 
 for args in "trace --shard 2/2" "bogus" "replay --suite x"; do
   rc=0
-  # shellcheck disable=SC2086 # each case is a word list on purpose
-  (cd "$r" && bash "$AUDIT" $args) >/dev/null 2>&1 || rc=$?
+  read -ra words <<<"$args"
+  (cd "$r" && bash "$AUDIT" "${words[@]}") >/dev/null 2>&1 || rc=$?
   if [[ "$rc" -eq 2 ]]; then
     ok "usage: '$args' exits 2"
   else

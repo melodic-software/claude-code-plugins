@@ -116,4 +116,66 @@ describe("checkBundleHygiene", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("allows legacy shared-copies.txt entries while enforcing zero committed copies for plugin-bundles.txt", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/a.sh", "#!/usr/bin/env bash\n");
+      write("lib/b.sh", "#!/usr/bin/env bash\n");
+      write("lib/b-part.sh", "#!/usr/bin/env bash\n");
+      write("scripts/plugin-bundles.txt", "lib/a.sh plugins/alpha/lib/a.sh\n");
+      write("scripts/shared-copies.txt", "lib/b.sh plugins/beta/lib/b.sh\n");
+      write("scripts/shared-copy-parts.txt", "lib/b.sh lib/b-part.sh\n");
+      const legacyCopy = write("plugins/beta/lib/b.sh", "#!/usr/bin/env bash\n");
+
+      const res = checkBundleHygiene(buildCtx(root, [legacyCopy]));
+      assert.deepEqual(res.failures, []);
+
+      const badMigrated = write("plugins/alpha/lib/a.sh", "#!/usr/bin/env bash\n");
+      const dirty = checkBundleHygiene(buildCtx(root, [legacyCopy, badMigrated]));
+      assert.equal(dirty.failures.length, 1);
+      assert.ok(dirty.failures[0].includes("plugins/alpha/lib/a.sh"));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails when a plugin in plugin-bundles.txt still has a relative marketplace.json source and passes once pinned to git-subdir", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/shared.sh", "#!/usr/bin/env bash\n");
+      write("scripts/plugin-bundles.txt", "lib/shared.sh plugins/alpha/lib/shared.sh\n");
+      write(
+        ".claude-plugin/marketplace.json",
+        JSON.stringify({
+          plugins: [{ name: "alpha", source: "./plugins/alpha" }],
+        }),
+      );
+      const unpinned = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(unpinned.failures.length, 1);
+      assert.match(unpinned.failures[0], /not a git-subdir pin/u);
+
+      write(
+        ".claude-plugin/marketplace.json",
+        JSON.stringify({
+          plugins: [
+            {
+              name: "alpha",
+              source: {
+                source: "git-subdir",
+                url: "https://github.com/melodic-software/claude-code-plugins.git",
+                path: "plugins/alpha",
+                ref: "dist",
+                sha: "0123456789abcdef0123456789abcdef01234567",
+              },
+            },
+          ],
+        }),
+      );
+      const pinned = checkBundleHygiene(buildCtx(root, []));
+      assert.deepEqual(pinned.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

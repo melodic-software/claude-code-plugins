@@ -10,6 +10,18 @@ $laneKeys = foreach ($line in Get-Content -LiteralPath $planFile) {
 }
 $steps = ConvertFrom-Json -InputObject $env:STEPS_JSON
 $dryRun = $env:RUN_PLATFORM_LANE_DRY_RUN -eq '1'
+$assembledRoot = $null
+if (-not $dryRun -and (Test-Path -LiteralPath '.dist/test-root/plugins')) {
+    $assembledRoot = '.dist/test-root'
+}
+
+function Resolve-PluginPath {
+    param([string]$Path)
+    if ($assembledRoot -and $Path.StartsWith('plugins/')) {
+        return "$assembledRoot/$Path"
+    }
+    return $Path
+}
 
 function Invoke-EnsurePester {
     if ($dryRun) {
@@ -39,10 +51,10 @@ foreach ($key in $steps) {
     switch ($path) {
         'plugins/machine-health/skills/audit/scripts/run-tests.ps1' {
             $partArgs = if ($part) { '-Part', $part } else { @() }
-            Invoke-PwshStep $key $path -Arguments $partArgs -NeedsPester
+            Invoke-PwshStep $key (Resolve-PluginPath $path) -Arguments $partArgs -NeedsPester
         }
         'plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1' {
-            Invoke-PwshStep $key $path -Arguments '-Verb', 'selftest'
+            Invoke-PwshStep $key (Resolve-PluginPath $path) -Arguments '-Verb', 'selftest'
         }
         'plugins/kindle-dedrm/skills/manage/tests' {
             Invoke-PwshStep $key (Join-Path $PSScriptRoot 'run-kindle-pester.ps1') -NeedsPester

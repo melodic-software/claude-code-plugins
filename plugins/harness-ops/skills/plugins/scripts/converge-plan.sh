@@ -100,7 +100,6 @@ else
 fi
 
 shape=""
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 if ! jq_to shape -r '
       if type != "object" then "err:not a JSON object"
       elif has("marketplaces") then "err:this is an --all envelope, not a single-marketplace report"

@@ -167,8 +167,7 @@ runs:
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
     with:
-      paths: lefthook.yml
-      standards-ref: ${{ steps.standards.outputs.sha }}
+      install-only: 'true'
   - name: Keep the image's ShellCheck for the time budget, since the pinned one puts the hook over it
     if: inputs.run-tests == 'true'
     shell: bash

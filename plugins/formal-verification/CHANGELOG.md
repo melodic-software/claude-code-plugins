@@ -3,6 +3,22 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.23] - 2026-12-24
+
+### Changed
+
+- The contract check fails when git cannot compare a sync commit with HEAD and reports a null key once, `toolchain.mjs` exits 2 when an option has no value, a relative Java path written with backslashes resolves from your folder, and `render-theme.mjs` prints its CSS when run through a symlink.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The README no longer links a deleted page; the license text is unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.4.22] - 2026-12-23
 
 ### Changed

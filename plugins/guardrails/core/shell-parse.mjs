@@ -113,10 +113,6 @@ function decodeAnsiEscape(str, code, idx) {
   return { text: `\\${code}`, nextIndex: idx };
 }
 
-/**
- * Decode a Bash ANSI-C `$'...'` body, truncating at any decoded NUL byte (matching Bash's
- * C-string semantics) and never throwing on out-of-range Unicode code points.
- */
 export function decodeAnsiC(str) {
   let out = "";
   for (let i = 0; i < str.length; i++) {
@@ -626,9 +622,6 @@ function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = 
   return { ok: true, heredocs: hd.bodies };
 }
 
-/**
- * Parse a Bash command into command segments (arrays of decoded words) using `shfmt -ln bash --to-json`.
- */
 export function parseBashSegments(command, options = {}) {
   const shfmtPath = options.shfmtPath ?? resolveShfmt(options.env, options.platform);
   if (!shfmtPath) return parseFailure("shfmt is not on PATH", "", command);

@@ -74,11 +74,9 @@ near="$ANCESTOR"
 [[ "$dir/" != */.git/* ]] || refuse "invalid root: $dir is inside a .git directory"
 
 walked="$dir"
-while [[ ! -e "$walked/.git" ]]; do
-  [[ -n "$walked" ]] || break
+while [[ -n "$walked" && ! -e "$walked/.git" ]]; do
   walked="${walked%/*}"
 done
-[[ -e "$walked/.git" ]] || walked=""
 reported="$(git -C "$near" rev-parse --show-toplevel 2>/dev/null)" || reported=""
 [[ -n "$walked$reported" ]] ||
   refuse "not evaluated: no checkout could be shown to govern $root"

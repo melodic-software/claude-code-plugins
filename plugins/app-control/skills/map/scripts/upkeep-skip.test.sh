@@ -75,7 +75,6 @@ name="$(basename "$(find "$S/feature-map-upkeep" -type f)")"
 if [[ "$name" =~ ^[0-9a-f]{40,64}$ ]]; then pass "state file name is a hash"; else fail "state file name is a hash" "$name"; fi
 
 S="$T/state-subst"
-# shellcheck disable=SC2016 # the command substitution is literal map text
 run record --repo "$FRESH" --map 'docs/$(touch '"$T"'/pwned)' --state-dir "$S"
 assert_eq "a map path holding \$(...) is data: one state file" "0:1" "$rc:$(state_files "$S")"
 if [[ ! -e "$T/pwned" ]]; then pass "no command ran from the map path"; else fail "no command ran from the map path" "pwned exists"; fi

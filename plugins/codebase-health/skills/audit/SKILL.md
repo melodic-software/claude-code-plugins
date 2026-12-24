@@ -65,7 +65,7 @@ read-only run would let this skill edit the repo through a sibling, which its ow
 forbids. So a request that belongs to another skill is **reported as uncovered**, and that skill is
 **named as the next thing the operator can run** rather than invoked here. Name the skill whether or
 not its plugin is installed, and never assert that an absent one is available. `--fix` authorizes
-remediation of this skill's own findings only; it does not extend to running a sibling's.
+handed-off remediation of this skill's own findings only; it does not extend to running a sibling's.
 
 Each row states its own invocation form, since one row is an agent and the rest are skills.
 
@@ -279,7 +279,7 @@ text, not paths), and the confidence tags below.
 **The verification level decides the separate validator.** Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin codebase-health --skill audit` and
 copy its line into the report
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` is the rule above. `strict` dispatches the separate validator even when Phase 1 ran
 inline. Under `light`, and `off`, which acts as `light` here, dispatch no validator and never grade
 the findings yourself in its place: report them as `unverified` with
@@ -400,7 +400,8 @@ one line and take the `null` row.
 **Without `--fix`** (the default, including every model auto-invocation): present the full
 report, then the rendered-view offer line when one applies, and **stop**; the Phase 3 report is
 the deliverable.
-**With `--fix`**: present the full Phase 3 report, then hand off to the remediation skills below.
+**With `--fix`**: present the full Phase 3 report, leave audited files alone, then hand
+off to the remediation skills below.
 
 ---
 
@@ -411,11 +412,11 @@ the deliverable.
 
 ## Related
 
-- Session assumptions drifted: /session-flow:reanchor.
-- Upstream vendor docs drift: /discipline:recheck-against-upstream.
-- Unattributed claims or stale stamps: /attribution:audit.
-- Harness config or instruction drift: /harness-config:audit.
-- Cross-repo duplicated files: /coupling:reduce.
+- Session drift: /session-flow:reanchor.
+- Upstream docs drift: /discipline:recheck-against-upstream.
+- Unattributed or stale claims: /attribution:audit.
+- Harness drift: /harness-config:audit.
+- Cross-repo duplicate files: /coupling:reduce.
 
 ## Remediation (delegated to other plugins)
 
@@ -439,5 +440,5 @@ Route remediation to the dedicated skills (soft dependencies. Use when the plugi
 either skill, the user drives both. Check this session's skill list and state as fact, not as an if,
 which of the two it lacks: name each absent skill as unavailable in this session and keep the
 suggestion for the one that is present. When both are absent, also state that the Phase 3 findings
-table is the handoff, to be remediated manually in the reported fix-priority order; then stop.
+table is the handoff, to be remediated manually by the user in the reported fix-priority order; then stop.
 Never re-inline a fix/verify/review/retro loop here.

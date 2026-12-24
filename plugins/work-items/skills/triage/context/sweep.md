@@ -25,7 +25,7 @@ that status.
    - or a comment from such a user, never an App, whose first line is exactly
      `**Decision recorded.**` and which was never edited.
 
-   A cost decision (`**Decision recorded.** Cost:`) clears a cost hold only with a `verbatim:` owner quote ([the cost hold](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#the-local-babysit-lane)).
+   A cost decision (`**Decision recorded.** Cost:`) clears a cost hold only with a `verbatim:` owner quote ([the cost hold](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/pr-pipeline.md#the-local-babysit-lane)).
    A consequential item (cross-repo, shared infrastructure, or security) also needs a verified basis
    for the recommendation, the decision-defaulted exit's bar. If any part may apply, it keeps the label.
 3. **Count first.** Before any change, state `<n> of <m> human-gated items fail the label test and

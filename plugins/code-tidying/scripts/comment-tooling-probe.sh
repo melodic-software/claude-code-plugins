@@ -33,7 +33,6 @@ else
 fi
 
 if have pwsh; then
-  # shellcheck disable=SC2016 # $PSVersionTable is PowerShell's variable, not the shell's.
   add_row proof-powershell "pwsh($(pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()' 2>/dev/null))" present "-"
 else
   add_row proof-powershell pwsh absent "The token proof for .ps1 and .psm1, which PowerShell's own parser supplies and no tree-sitter grammar does. Without it every PowerShell deletion and rename is a proposal (exit 2, an unproven edit), and commented-out-code skips those files."

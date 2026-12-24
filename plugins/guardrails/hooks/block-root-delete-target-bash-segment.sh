@@ -8,7 +8,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2034  # updates rdt_cd_unknown, RDT_RU_POSIX, and rdt_deleter read by sibling bash modules
+# shellcheck disable=SC2034 # false-positive: updates rdt_cd_unknown, RDT_RU_POSIX, and rdt_deleter read by sibling bash modules
 rdt_check_segment() {
   local rdt_depth=$((rdt_depth + 1))
   ((rdt_depth > MAX_SEGMENT_DEPTH)) && rdt_block "nesting-too-deep-launcher"
@@ -74,7 +74,7 @@ rdt_check_segment() {
         optarg=" --userspec --groups "
         consume_bare=1
         ;;
-      setpriv) optarg=" --in""h-caps --ambient-caps --ruid --euid --rgid --egid --reuid --regid --groups --bounding-set --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile --landlock-access --landlock-rule --list-landlock-rights --seccomp-filter " ;; # spellchecker:disable-line
+      setpriv) optarg=" --in""h-caps --ambient-caps --ruid --euid --rgid --egid --reuid --regid --groups --bounding-set --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile --landlock-access --landlock-rule --list-landlock-rights --seccomp-filter " ;;
       prlimit) optarg=" -p --pid -o --output " ;;
       systemd-run) optarg=" -H --host -M --machine -C --capsule -u --unit -p --property --description --slice --expand-environment --service-type --uid --gid --nice --working-directory --root-directory -E --setenv --output --json --job-mode --background --path-property --socket-property --timer-property --on-active --on-boot --on-startup --on-unit-active --on-unit-inactive --on-calendar " ;;
       sg)
@@ -227,7 +227,6 @@ rdt_check_segment() {
     rdt_parse "$HOOK_SHELL_C_OPERAND"
     return 0
   fi
-  # shellcheck disable=SC2016  # the literal text the tokenizer hands over
   case "${words[i]}" in
     '$SHELL' | '${SHELL}' | '$BASH' | '${BASH}')
       if hook::shell_c_operand sh ${words[@]+"${words[@]:i+1}"}; then
@@ -395,7 +394,7 @@ rdt_su_operand() {
   return 0
 }
 
-# shellcheck disable=SC2034  # local frame variables read by rdt_segment, rdt_sink_check, and rdt_ix_heredocs
+# shellcheck disable=SC2034 # false-positive: local frame variables read by rdt_segment, rdt_sink_check, and rdt_ix_heredocs
 rdt_parse() {
   local rdt_feed_in="$rdt_seg_feed" rdt_prev="" rdt_flat=1 b=$'\\' t="$1" rdt_hd_n=0
   local rdt_dec_prev="${rdt_dec_feed:-0}" rdt_sink=0 rdt_text_prev="${rdt_text_feed:-}"

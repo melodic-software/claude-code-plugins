@@ -35,8 +35,6 @@ expect "policy-ratchets skips when the CLI is not cached" 3 \
   "SKIP standards policy-ratchets CLI not cached locally" policy-ratchets "$root" base 1 "$TMP" a.sh
 expect "max-file-lines skips when the CLI is not cached" 3 \
   "SKIP standards max-file-lines CLI not cached locally" max-file-lines "$root" base 1 "$TMP"
-expect "context-budget skips when the CLI is not cached" 3 \
-  "SKIP standards check-context-budget.mjs not cached locally" context-budget "$root" base 1 "$TMP"
 
 ratchets="$std/components/policy-ratchets/check-policy-ratchets.mjs"
 lines="$std/components/max-file-lines/check-max-file-lines.mjs"

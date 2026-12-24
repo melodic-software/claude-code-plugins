@@ -85,7 +85,6 @@ write_shim() {
 failing_git_shim() {
   local sub="$1" real_git
   real_git="$(command -v git)"
-  # shellcheck disable=SC2016  # the shim's ${1:-} and $@ are the SHIM's own expansions, deliberately unexpanded here
   write_shim git "$(printf 'if [ "${1:-}" = %s ]; then echo "fatal: simulated git %s failure" >&2; exit 128; fi\nexec %s "$@"' \
     "$sub" "$sub" "$real_git")"
 }
@@ -177,7 +176,7 @@ edit_vendor alpha
 printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
 if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
   fail "a fragment-mode plugin with no fragment should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/ changed vs HEAD but alpha, in fragment mode, has no fragment for it" <<<"$out" &&
+elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/ changed vs HEAD but alpha, in fragment mode, has no major, minor or patch fragment for it" <<<"$out" &&
   grep -q "Run scripts/new-changelog-fragment.sh alpha patch" <<<"$out" &&
   grep -q "^Add a patch fragment for every plugin in fragment mode" <<<"$out" &&
   ! grep -q "^Bump the version" <<<"$out"; then
@@ -192,7 +191,6 @@ printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
 commit_all "$f" "fragment mode"
 dependabot_base="$(git -C "$f" rev-parse HEAD)"
 mkdir -p "$f/stub"
-# shellcheck disable=SC2016  # the stub expands this when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\n' >"$f/stub/gh"
 chmod +x "$f/stub/gh"
 edit_vendor alpha

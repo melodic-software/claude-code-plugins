@@ -1,36 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the lane hold-floor copies from diff_risk, pr-pipeline.yaml and the lib/*.json lists.
-
-    python3 -I scripts/sync-hold-floor.py           rewrite every copy
-    python3 -I scripts/sync-hold-floor.py --check   print the diff and exit 1 if a copy is stale
-
-The table is `diff_risk.FLOOR_CLASSES` joined to pr-pipeline.yaml's
-`merge.diff-check.floor-paths` rows (with `COST_PATHS`). This script derives the config's workflow
-rows from the workflow files with `diff_risk.gated_workflow` and writes them into its
-`GATE_WORKFLOWS` block. The standards sync cannot rewrite these copies, so a credentialed workflow
-it will deliver gets its `gate` row above that block first: the copies are then the same before and
-after the file lands. Row order has no effect on what holds. Each copy below sits between
-`BEGIN <label>` and `END <label>` comment lines (the labels are the keys of `BLOCKS`) and is
-never edited by hand: change its source, then run this script. test_merge_holds_sync.py runs `--check`.
-
-- merge-holds.mjs `COST_PATHS` rows (literals) and its sibling `hold-path-classes.json`
-  (`HOLD_PATH_CLASSES` data file generated beside both `.github/scripts/pr-merge/merge-holds.mjs`
-  and `plugins/source-control/lib/merge-holds.mjs`).
-- the review callers' `hold-paths`: every floor glob, then the security review's own files
-  (scrutiny only).
-- ci-status's exempt-author `hold_patterns`: the same less the security review's, as bash patterns
-  (`**/X` is `X` and `*/X`; a trailing `/**` is `/*`). While pr-pipeline.yaml's
-  `merge.diff-check.path-holds` is absent or false, a guard line after the list empties it for
-  every author but Dependabot (owner decisions Q21 and Q24, 2026-10-29).
-- the built-in merge-hold labels, `lib/merge-hold-labels.json`, as merge-holds.mjs's and
-  babysit_merge_policy.py's `MERGE_HOLD_LABELS`: literals, since both files run alone
-  (ci-status, sparse checkouts). The guards' copies of the JSON are shared copies.
-- the globs whose change stops an approval carrying, `lib/carry-refuses.json`, as
-  merge-holds.mjs's and babysit_merge_policy.py's `CARRY_REFUSES`: literals, for the same reason.
-- the `merge.*` hold-switch defaults, `docs/conventions/pr-pipeline/pr-pipeline.schema.json`, as
-  merge-holds.mjs's and babysit_merge_policy_types.py's `HOLD_SWITCHES` and lib/merge-readiness.sh's
-  `MG_VERIFY_APPROVAL_LIFT_DEFAULT`: literals, for the same reason.
-"""
+"""Generate the lane hold-floor copies from diff_risk, pr-pipeline.yaml and the lib/*.json lists."""
 
 from __future__ import annotations
 
@@ -57,7 +26,7 @@ import diff_risk
 WORKFLOWS = ROOT / ".github/workflows"
 PIPELINE = "docs/conventions/pr-pipeline.yaml"
 GATE_WORKFLOWS = "hold-floor GATE_WORKFLOWS"
-LIFECYCLE_MAP = "docs/conventions/lifecycle-map/README.md"
+LIFECYCLE_MAP = "lib/references/lifecycle-map.md"
 FLOOR_PINS = (
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_floor_paths.py"
 )
@@ -111,9 +80,6 @@ def undelivered_workflows() -> list[str]:
 
 
 def gate_workflows() -> list[str]:
-    """Each top-level workflow `diff_risk.gated_workflow` gates, read from
-    the files, so a workflow that gains a secret joins the gate. A workflow
-    `config_rows` already gates is left to that row."""
     configured = {g for g, c, _ in config_rows() if c == "gate"}
     return sorted(
         path
@@ -126,8 +92,6 @@ def gate_workflows() -> list[str]:
 
 
 def floor_classes() -> list[tuple[str, str]]:
-    """The floor as the generated copies hold it: the built-in rows, the
-    config's own and the workflow rows derived from the files."""
     return [
         *diff_risk.floor_for(config_rows()).classes,
         *((g, "gate") for g in gate_workflows()),
@@ -172,11 +136,10 @@ def _is_file(path: str) -> bool:
 
 
 def path_holds() -> bool:
-    """pr-pipeline.yaml's `merge.diff-check.path-holds`: absent is false."""
     bash = babysit_merge_policy.resolve_bash(os.environ, sys.platform, _is_file)
     if bash is None:
         raise SystemExit("sync-hold-floor: no usable bash found")
-    found = subprocess.run(  # noqa: S603  # resolved bash running repo-owned parse-concern-value.sh
+    found = subprocess.run(  # noqa: S603  # false-positive: resolved bash running repo-owned parse-concern-value.sh
         [
             bash,
             str(ROOT / "lib/parse-concern-value.sh"),
@@ -410,7 +373,7 @@ def generate(path: str, text: str) -> str:
 def main(argv: list[str]) -> int:
     check = argv == ["--check"]
     if argv and not check:
-        print(__doc__, file=sys.stderr)
+        print("usage: python3 -I scripts/sync-hold-floor.py [--check]", file=sys.stderr)
         return 2
     if unknown := undelivered_workflows():
         print(

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/block-pr-poller.sh
 # test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/bash-row-parity.expected.win32.jsonl
 # test-scope: plugins/guardrails/hooks/block-body-format-violation.sh plugins/guardrails/hooks/block-cd-prefix.sh plugins/guardrails/hooks/block-convention-violation.sh plugins/guardrails/hooks/block-credential-read.sh
 # test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-semicolon-chain.sh plugins/guardrails/hooks/block-remote-exec.sh plugins/guardrails/hooks/block-exported-msys-pathconv.sh plugins/guardrails/hooks/block-fix-request-post.sh
-# test-scope: plugins/guardrails/hooks/block-foreground-wait.sh plugins/guardrails/hooks/block-github-post-content.sh plugins/guardrails/hooks/block-lane-pr-disable-auto.sh plugins/guardrails/hooks/block-no-verify-install.sh
+# test-scope: plugins/guardrails/hooks/block-foreground-wait.sh plugins/guardrails/hooks/block-github-post-content.sh plugins/guardrails/hooks/block-lane-pr-disable-auto.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh
 # test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-noncanonical-commit.sh plugins/guardrails/hooks/block-root-delete-target-bash-feeds.sh plugins/guardrails/hooks/block-root-delete-target-bash-segment.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-bash-subst.sh plugins/guardrails/hooks/block-root-delete-target-deleters.sh plugins/guardrails/hooks/block-root-delete-target-judge-tree.sh plugins/guardrails/hooks/block-root-delete-target-judge.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-launchers.sh plugins/guardrails/hooks/block-root-delete-target-messages.sh plugins/guardrails/hooks/block-root-delete-target-operands.sh plugins/guardrails/hooks/block-root-delete-target-paths.sh
@@ -88,8 +87,7 @@ normalize() {
       print out line }'
 }
 
-# A Bash matcher also fires for a Monitor command, handed as a Bash call:
-# https://code.claude.com/docs/en/hooks#match-monitor-commands
+# Monitor commands: https://code.claude.com/docs/en/hooks#match-monitor-commands
 rows_for() {
   MSYS_NO_PATHCONV=1 jq -c --arg t "$1" --arg root "$(native "$ROOT")" '
     .hooks.PreToolUse[] | (.matcher as $m | def hit($n): $n | test("^(" + $m + ")$");

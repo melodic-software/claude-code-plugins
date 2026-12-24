@@ -30,7 +30,6 @@ expect() {
   fi
 }
 
-# shellcheck disable=SC2016 # the want is hooks.json's literal placeholder text
 expect "enforce runs on the turn-end wait and advisory in the background" \
   'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs enforce async=false|node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs advisory async=true' \
   "$(jq -r '[.hooks.Stop[].hooks[] | "\(.command) \(.args | join(" ")) async=\(.async // false)"] | join("|")' "$PLUGIN/hooks/hooks.json")"

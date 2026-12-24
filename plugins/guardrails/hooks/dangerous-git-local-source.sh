@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # reads the check_segment locals of block-dangerous-git.sh, which sources this file
+# shellcheck disable=SC2154 # false-positive: it reads the check_segment locals of block-dangerous-git.sh, which sources this file
 
 _BDG_REMOTE_PROBE_CAP=32
 

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { main as checkSharedOptions, TITLE_LIMIT } from "../sync-shared-plugin-options.mjs";
 import { compareShrinkOnlyBaseline, emptyResult } from "./context.mjs";
 
-const OPTION_NAMING_DOC = "docs/contracts/plugin-option-naming/README.md";
+const OPTION_NAMING_DOC = "scripts/plugin-contracts/option-naming.mjs";
 const DESCRIPTION_BUDGET = 300;
 const TITLE_BASELINE = "scripts/plugin-option-title-baseline.txt";
 

@@ -37,7 +37,6 @@ fi
 
 manifest() { jq "$@" "$HOOKS_JSON" | tr -d '\r'; }
 
-# shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
 EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","--skip-unless-eol-work","Write,Edit,MultiEdit","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
 expect "hooks.json: no PostToolBatch row" "0" "$(manifest '[.hooks.PostToolBatch // [] | .[]] | length')"
 expect "hooks.json: no Stop row (the entry reports nothing, so there is no end-of-turn mode)" "0" "$(manifest '[.hooks.Stop // [] | .[]] | length')"
@@ -50,7 +49,6 @@ expect "hooks.json: the handler is exec form with no if, no async, no shell" \
 
 ROW_JSON=$(jq -c '.hooks.PostToolUse[0].hooks[0]' "$HOOKS_JSON")
 
-# shellcheck disable=SC2016  # the literal text of the script's kill-switch line
 PRED_LINE=$(grep -m1 -F '[[ "${CLAUDE_PLUGIN_OPTION_EOL_NORMALIZER_ENABLED:-true}" == "true" ]] || exit 0' "$HOOK")
 if [[ -n "$PRED_LINE" ]]; then
   ok "row-gate: read the script's own kill-switch line"
@@ -60,7 +58,6 @@ fi
 
 ROWGATE="$(mktemp -d "$WORK/rowgate.XXXXXX")" || exit 2
 mkdir -p "$ROWGATE/root/hooks"
-# shellcheck disable=SC2016  # the sentinel's own lines, expanded when it runs
 printf '%s\n' '#!/usr/bin/env bash' ': >"$ROWGATE_OUT/started"' 'cat >"$ROWGATE_OUT/stdin"' 'exit 7' \
   >"$ROWGATE/root/hooks/eol-normalizer.sh"
 chmod +x "$ROWGATE/root/hooks/eol-normalizer.sh"
@@ -68,7 +65,6 @@ cp "$HOOK_DIR/exec-bash.mjs" "$ROWGATE/root/hooks/exec-bash.mjs"
 printf '{"session_id":"row-1","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"x.txt"}}\n' >"$ROWGATE/payload"
 ROW_ARGS_RUN=()
 while IFS= read -r row_arg; do
-  # shellcheck disable=SC2016  # the placeholder is matched literally, as Claude Code substitutes it
   ROW_ARGS_RUN+=("${row_arg//\$\{CLAUDE_PLUGIN_ROOT\}/$ROWGATE/root}")
   # A native Windows jq.exe writes CRLF: https://jqlang.org/manual/ (--binary).
 done < <(jq -r '.args[]' <<<"$ROW_JSON" | tr -d '\r')
@@ -230,7 +226,7 @@ expect "-text guard: CR preserved despite eol=lf" "2" "$(cr_count "$AUTOREPO/kee
 printf '#!/bin/sh\r\necho h\ri\r\n' >"$REPO/exec.sh"
 chmod 755 "$REPO/exec.sh"
 (
-  # shellcheck disable=SC2329  # invoked indirectly: the sourced lib's `command -v perl` probe hits this shadow
+  # shellcheck disable=SC2329 # false-positive: invoked indirectly: the sourced lib's `command -v perl` probe hits this shadow
   command() {
     if [[ "${1:-}" == "-v" && "${2:-}" == "perl" ]]; then return 1; fi
     builtin command "$@"

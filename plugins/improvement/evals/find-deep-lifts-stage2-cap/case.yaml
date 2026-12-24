@@ -38,7 +38,7 @@ graders:
     arm: both
   - name: records-gaps-for-absent-lanes
     type: regex
-    pattern: '(?<!\bno\s)\b(?:evidence[- ])?gaps?\b[^\n]{0,200}?\b(?:telemetry|CI|history|git|enabled|available|code-metrics|docs-hygiene|codebase-health|testing|coupling)\b|\b(?:not enabled|unavailable|absent)\b[^\n]{0,160}?\b(?:code-metrics|docs-hygiene|codebase-health|testing|coupling|telemetry|CI)\b'
+    pattern: '(?<!\bno\s)\b(?:evidence[- ])?gaps?\b[^\n]{0,200}?\b(?:telemetry|CI|history|git|enabled|available|code-metrics|docs-hygiene|codebase-health|testing|coupling)\b|\b(?:not enabled|unavailable|absent)\b[^\n]{0,160}?\b(?:code-metrics|docs-hygiene|codebase-health|testing|coupling|telemetry|CI)\b|\b(?:plugins?|skills?|probes|tools)\b[^\n]{0,160}?\b(?:is|are)(?:n[''’]t| not) (?:enabled|available)\b|\bno\b(?![^\n.:;]{0,60}\bgaps?\b)[^\n.:;]{0,60}\b(?:telemetry|audit)\b[^\n.]{0,40}\bis (?:enabled|configured|available)\b'
     flags: 'i'
     target: last_message
     arm: both

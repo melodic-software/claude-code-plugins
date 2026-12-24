@@ -118,7 +118,7 @@ stamped label.
 A merge authority may read no class label. The pr-merge lane is one: apart from dependency-manager
 change requests, it merges only a change request its own automation identity opened for exactly
 one closing item, treats it as `C2`, and merges it on the verifier verdict at its head, not on any
-class or promotion evidence. This marketplace defines it in `docs/conventions/pr-pipeline/README.md`,
+class or promotion evidence. This marketplace defines it in `lib/references/pr-pipeline.md`,
 sections "The pr-merge lane" and "Verifier verdict". `C5` stays human-merged there too: such an
 authority refuses every fork change request and every change request its automation identity or
 the dependency manager did not open.

@@ -21,5 +21,5 @@ that takes its values from there.
 
 - Admitting another media type, position or URL scheme widens a security control.
 - `branding` is a public setting name, so renaming it breaks consumers' configuration.
-- The [rendered-views contract](../contracts/rendered-views/README.md#the-rendered-views-settings)
+- The [rendered-views contract](../../lib/references/rendered-views.md#the-rendered-views-settings)
   owns the keys, precedence, validation, contrast floors, and which pages stay unbranded.

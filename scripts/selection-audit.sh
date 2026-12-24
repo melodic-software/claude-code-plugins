@@ -367,8 +367,9 @@ cmd_trace() {
       0)
         assembled_flag=1
         test_root="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --print-root)"
-        bash "$ROOT/scripts/ensure-assembled-plugins.sh" --from-args "${suites[@]}" ||
+        bash "$ROOT/scripts/ensure-assembled-plugins.sh" --all >/dev/null ||
           die "failed to assemble plugins for traced suites"
+        export PLUGIN_TEST_ASSEMBLED_ROOT="$ROOT/$test_root"
         ;;
       1) assembled_flag=0 ;;
       *) die "invalid USE_ASSEMBLED_PLUGINS setting" ;;

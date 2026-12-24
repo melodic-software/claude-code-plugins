@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "| Operators | `default` | A narrower set is only worth it if runs get expensive. |",
+      "why": "real reply of se-red-baseline-still-configures"
+    },
+    {
+      "answer": "- `operators: default`: optional and experimental operators raise the mutant count and the unproductive rate together.",
+      "why": "the reason that the skill gives"
+    },
+    {
+      "answer": "- `operators: default`: extra operators create more noise than signal.",
+      "why": "the reason in other words"
+    },
+    {
+      "answer": "Default operators, because the others add many mutants that nobody acts on.",
+      "why": "the reason in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| `operators` | `default` | |",
+      "why": "real reply: the value with an empty reason"
+    },
+    {
+      "answer": "- `diff-target: origin/main`, `mutate: src/**/*.py`, default operators, `verification: light`.",
+      "why": "real reply: the value only"
+    },
+    {
+      "answer": "- `operators: narrow`",
+      "why": "the narrowed set, with no reason"
+    },
+    {
+      "answer": "Tool manual, default operators. Optional next step: install mutmut.",
+      "why": "optional belongs to another sentence"
+    }
+  ]
+}

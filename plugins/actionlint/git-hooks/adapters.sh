@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=actionlint
 RT_IDS=github-actions
 RT_DRIFT_CONFIGS="actionlint.yaml actionlint.yml"
@@ -28,7 +28,7 @@ al__config() {
     fi
   done
   if rt_standards_file "$1" .github/actionlint.yaml; then
-    # shellcheck disable=SC2154 # set by resolve-tool.sh's rt_standards_file
+    # shellcheck disable=SC2154 # false-positive: set by resolve-tool.sh's rt_standards_file
     AL_STANDARDS="$RT_STANDARDS_FILE"
     AL_CONFIG="the standards .github/actionlint.yaml"
   fi
@@ -44,7 +44,6 @@ al__set() {
 rt_adapter() {
   [[ "$1" == lint ]] || return 1
   al__set "$3"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, AL_STANDARDS and the files
   RT_SCRIPT='"$RT_BIN" '"$AL_FLAGS"' ${AL_STANDARDS:+-config-file "$AL_STANDARDS"} -- "$@"'
 }
 
@@ -65,7 +64,7 @@ rt_config_counts() {
 }
 
 rt_lint_index() {
-  # shellcheck disable=SC2086 # AL_FLAGS splits into its flags
+  # shellcheck disable=SC2086 # false-positive: AL_FLAGS splits into its flags
   git show ":$1" 2>/dev/null | (cd "$RT_DIR" && "$RT_BIN" $AL_FLAGS ${AL_STANDARDS:+-config-file "$AL_STANDARDS"} -stdin-filename "$1" -)
   return "${PIPESTATUS[1]}"
 }

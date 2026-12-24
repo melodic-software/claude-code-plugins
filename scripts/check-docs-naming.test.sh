@@ -130,6 +130,13 @@ test_harness::assert_unknown_mode "$SUT_SRC"
 
 EMITTER="$SCRIPT_DIR/../plugins/docs-naming/skills/generate-file-name-gate/scripts/emit-gate.sh"
 ROOT_SCOPES="$SCRIPT_DIR/../plugins/docs-naming/scripts/root-scopes.jq"
+LAYER_YAML="$SCRIPT_DIR/../plugins/docs-naming/lib/layer-yaml.sh"
+if [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  EMITTER="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/docs-naming/skills/generate-file-name-gate/scripts/emit-gate.sh)" || exit 2
+  ROOT_SCOPES="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/docs-naming/scripts/root-scopes.jq)" || exit 2
+  LAYER_YAML="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/docs-naming/lib/layer-yaml.sh)" || exit 2
+fi
 
 script_exempt_names() {
   sed -n "s/^EXEMPT_NAMES=' \(.*\) '\$/\1/p" "$1" | tr ' ' '\n' | sed '/^$/d'
@@ -142,11 +149,10 @@ exempt_name_seeds() {
   } | sort -u | awk 'NF {print "docs/x/" $0; print "plugins/x/" $0}'
 }
 # shellcheck source=../plugins/docs-naming/lib/layer-yaml.sh
-. "$SCRIPT_DIR/../plugins/docs-naming/lib/layer-yaml.sh"
+. "$LAYER_YAML"
 REPO_YAML="$SCRIPT_DIR/../docs/conventions/docs-naming.yaml"
 fixture_tree::build CONFIG_DIR --no-lib --label docs-naming-config
-# The builder assigns CONFIG_DIR through a nameref, which shellcheck cannot follow.
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # false-positive: fixture_tree::build assigns CONFIG_DIR through a nameref
 REPO_CONFIG="$CONFIG_DIR/docs-naming.json"
 if command -v jq >/dev/null 2>&1; then
   layer_yaml_to_json "$REPO_YAML" >"$REPO_CONFIG"

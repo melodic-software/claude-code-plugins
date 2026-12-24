@@ -24,8 +24,8 @@ function Test-PresetLayer {
     Put "$tmp\data\presets\fx.json" (
         '{"ini":[{"key":"Dx11Upscaler","value":"dlss_12"},{"key":"Intensity","value":"1.1"}]}'
     )
-    $pg = "$w\preset\Win64"; Put "$pg\fxgame.exe" 'exe'; Put "$pg\nvngx_dlss.dll" 'dlss'
-    $pa = ((Get-Assessment $pg) | ConvertFrom-Json).preset
+    $pg = "$w\preset\Win64"; PutGame $pg 'fxgame.exe'
+    $pa = (Assess $pg).preset
     $src = @{}; foreach ($e in $pa.ini) { $src[$e.key] = "$($e.value) $($e.source)" }
     Assert 'assess matches a preset by exe name; the local key wins and names its source' (
         $pa.key -eq 'fx' -and
@@ -39,7 +39,7 @@ function Test-PresetLayer {
     )
     Assert 'precedence: the local base beats the shipped per-game preset' ($src.LocalTone -eq '0.5 local-base')
     Assert 'precedence: the local per-game preset beats the local base' ($src.Intensity -eq '1.1 local')
-    $nb = ((Get-Assessment "$w\g\Win64") | ConvertFrom-Json).preset
+    $nb = (Assess "$w\g\Win64").preset
     Assert 'assess: a game with no per-game preset reports the bases, key null' (
         $null -eq $nb.key -and
         @($nb.ini | Where-Object { $_.key -eq 'LocalTone' -and $_.source -eq 'local-base' }).Count -eq 1
@@ -181,7 +181,7 @@ function Test-PresetLayer {
     Uninstall-Mod $pg | Out-Null
     Assert 'remove after the captured apply is byte-exact' (SameTree (Tree $pg) $before)
     $script:Preset = $null
-    $rg = "$w\refuse\Win64"; Put "$rg\game.exe" 'exe'; Put "$rg\nvngx_dlss.dll" 'dlss'
+    $rg = "$w\refuse\Win64"; PutGame $rg
     Assert 'capture refuses a game with no apply' (Throws { Save-CapturedPreset $rg } '*no completed apply*')
     $before = Tree $rg
     foreach ($t in @(

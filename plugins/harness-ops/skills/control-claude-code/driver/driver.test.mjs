@@ -140,7 +140,6 @@ test('launch --dry-run prints the claude command line and reserves no session', 
     assert.ok(!existsSync(join(CCD_DIR, `${s}.lock`)), 'no lock file');
     assert.ok(!existsSync(cwd), 'no launch directory');
     const named = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--cwd', plugin, '--dry-run']);
-    // startsWith, not a RegExp: a win32 path's backslashes would read as escapes.
     // Separators by platform: https://nodejs.org/api/path.html#windows-vs-posix
     assert.ok(named.text.startsWith(`dry run: would launch session '${s}' in ${plugin} running `), named.text);
     await assert.rejects(main(['launch', '--plugin-dir', plugin, '--cwd', join(plugin, 'absent'), '--dry-run']), {

@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=powershell-format
 RT_IDS=powershell
 PSF_SETTINGS=PSScriptAnalyzerSettings.psd1
@@ -48,7 +48,6 @@ rt_adapter() {
   RT_ADAPTER=psscriptanalyzer RT_TOOL=pwsh RT_BIN=pwsh RT_DIR="$PSF_DIR" RT_INSTALL="$PSF_INSTALL"
   RT_CONFIGS="$PSF_SETTINGS"
   psf__detail "$PSF_DIR" "$3"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, PSF_PS1 and the files
   RT_SCRIPT='"$RT_BIN" -NoProfile -NonInteractive -File "$PSF_PS1" '"$1"' "$@"'
 }
 

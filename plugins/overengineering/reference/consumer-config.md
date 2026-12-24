@@ -2,7 +2,7 @@
 
 Owner doc for this plugin's configuration file: `<home>/overengineering.yaml` in the consuming
 repository, layered per the consuming marketplace's
-[config-cascade layers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md#the-layers).
+[config-cascade layers](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#the-layers).
 Every layer is optional. Zero config is a fully working state, and the bundled defaults in
 `context/scrutiny-method.md` (§7 protected patterns, §9 thresholds, §11 observation window) apply
 verbatim.

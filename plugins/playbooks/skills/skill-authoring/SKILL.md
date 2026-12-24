@@ -66,7 +66,7 @@ Claude already knows coding. Focus on information that pushes Claude off its def
 
 Highest-signal content in any skill. Build iteratively from failure points Claude hits. The post adds a line every time Claude trips; we add one when the failure is likely to recur in later sessions, not for one session's stumble. The post's billing-lib example starts with one gotcha on day 1 and has four by month 3.
 
-Repo-specific lines a consumer adds without forking the skill live in that plugin's config-cascade file (`## Gotchas` in e.g. `.claude/<plugin>.md`), concatenated after bundled gotchas when the skill loads. See the [consumer-gotchas scope](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/consumer-gotchas.md). Generalizable lines still ship in the skill via an issue to this marketplace.
+Repo-specific lines a consumer adds without forking the skill live in that plugin's config-cascade file (`## Gotchas` in e.g. `.claude/<plugin>.md`), concatenated after bundled gotchas when the skill loads. See the [consumer-gotchas scope](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade-consumer-gotchas.md). Generalizable lines still ship in the skill via an issue to this marketplace.
 
 ### 3. Use the File System & Progressive Disclosure
 
@@ -216,8 +216,11 @@ sets in a fork.
 
 ## Arguments (Melodic Software addition)
 
-The [skill argument shape convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/skill-argument-shape/README.md)
-owns the argument shape and the decision to decline the `arguments` field.
+Shape skill arguments as `/plugin:skill [action] [--modifier ...] [<subject>]`: at most one
+leading action word from a closed set, order-free `--flags` (only when passed to a real parser,
+confirming a destructive effect, combining orthogonally, or carrying an optional default), and at
+most one trailing positional subject. Read `$ARGUMENTS` whole in prose; never declare the
+`arguments:` frontmatter key (the plugin-contracts argument-hint validator fails it).
 
 To keep a positional token literal, write exactly one backslash directly before it, never two.
 **Pointer**: when the indexing of positional tokens or the escape rule matters, fetch
@@ -258,19 +261,19 @@ attempting the call. **Pointer**: when deciding whether Claude may invoke a skil
 live.
 
 Write `disable-model-invocation` explicitly on every skill and decide its value against the
-[invocation-mode rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md),
+[invocation-mode rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-mode.md),
 which owns the model-invoked default, the three exception classes a `true` may claim, and the
 when-to-split question; `skill-quality:check` enforces the explicit key. The same rubric (§ Cross-skill
 invocation phrasing) owns how an operative handoff is worded: name the Skill tool, never bare `/name` prose; author-enforced, not lint-enforced.
 
-Write `argument-hint` against the
-[argument-hint house style](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/argument-hint/README.md),
-which owns the length budget, punctuation, and the rule that a skill with no arguments omits the
-key. The repository's fleet contract validator enforces it. Do not restate those rules here.
+Write `argument-hint` in autocomplete grammar (`<required>`, `[optional]`, unspaced `|` inside
+brackets, `...` repeatable, `…` ending a shortened set, `<= 100` chars, no prose or placeholder
+slots like `action`/`mode`/`options`, omit the key when there are no arguments);
+the plugin-contracts argument-hint validator enforces it.
 
 A skill's **execution context** is a separate choice: inline (omit `context`) versus
 `context: fork`, and whether a fork blocks. It is owned by the
-[invocation-context rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-context/README.md).
+[invocation-context rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-context.md).
 Read it before setting `context: fork`, for what a fork changes. The default is inline. Skill-tool targets and
 user-invoked report skills in this fleet take `background: false`; a user-invoked report may
 background only after a skill-specific confirmation that an async report is the intended UX.

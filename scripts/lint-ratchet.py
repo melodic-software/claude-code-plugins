@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""Hold lint findings where they are: Biome under ceilings, Pyright under its merge base.
+"""Hold Pyright findings at or under those of the merge base.
 
-biome    Print ``<path> violations=<n>`` for each file, as the counter command of
-         .github/lint-ratchets.json. With --check-ratchet, check only the given
-         files against that file's ceilings and list each finding.
 pyright  With --base-ref, run Pyright on the Python files the change touches, at
          the merge base and in the working tree, each file at the pythonVersion
          of its folder in executionEnvironments of pyrightconfig.json. Fail when
@@ -19,7 +16,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import math
 import os
 import posixpath
 import re
@@ -41,42 +37,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PYRIGHT_REQUIREMENTS = REPO_ROOT / ".github/requirements-pyright.txt"
 PYRIGHT_CONFIG = "pyrightconfig.json"
 PYTHON_PATHSPECS = ("*.py", "*.pyi")
-BIOME_BASELINED_RULES = (
-    "complexity/noAdjacentSpacesInRegex",
-    "complexity/noCommaOperator",
-    "complexity/noExcessiveCognitiveComplexity",
-    "complexity/useArrowFunction",
-    "complexity/useMathMinMax",
-    "complexity/useOptionalChain",
-    "complexity/useRegexLiterals",
-    "correctness/noEmptyCharacterClassInRegex",
-    "correctness/noUnusedFunctionParameters",
-    "correctness/noUnusedImports",
-    "correctness/noUnusedVariables",
-    "nursery/noFloatingPromises",
-    "nursery/useRegexpExec",
-    "performance/noAccumulatingSpread",
-    "performance/noDynamicNamespaceImportAccess",
-    "style/useConst",
-    "style/useNumberNamespace",
-    "style/useSingleVarDeclarator",
-    "suspicious/noAssignInExpressions",
-    "suspicious/noControlCharactersInRegex",
-    "suspicious/noDuplicateObjectKeys",
-    "suspicious/noRedundantUseStrict",
-    "suspicious/noShadowRestrictedNames",
-    "suspicious/noUnnecessaryConditions",
-    "suspicious/useArraySortCompare",
-    "suspicious/useIterableCallbackReturn",
-)
-BIOME_BASELINED_CATEGORIES = frozenset(f"lint/{r}" for r in BIOME_BASELINED_RULES)
 PYRIGHT_IGNORED_IMPORT_RULES = frozenset(
     {"reportMissingImports", "reportMissingModuleSource"}
 )
-BIOME_COUNTER = "biome-violations"
-BIOME_EXTENSIONS = frozenset({".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"})
-
-
 HIDDEN_PART = re.compile(r"(?<![^/])\.(?=[^/])")
 SHOWN_DOT = "_dot_."
 CONFIG_COMMENT_RULE = "pyrightComment"
@@ -119,7 +82,7 @@ def run_tool(
     if extra_env:
         env.update(extra_env)
     try:
-        return subprocess.run(  # noqa: S603  # runs pinned repo linter/tool commands
+        return subprocess.run(  # noqa: S603  # false-positive: runs pinned repo linter/tool commands
             cmd,
             cwd=root,
             env=env,
@@ -145,104 +108,6 @@ def _extract_int(mapping: object, key: str) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool):
         return value
     return None
-
-
-def pinned_biome_version(root: Path) -> str:
-    lockfile = root / "package-lock.json"
-    if not lockfile.is_file():
-        fail(f"missing {lockfile}")
-    payload = parse_json(lockfile.read_text(encoding="utf-8"), "package-lock.json")
-    if not isinstance(payload, dict):
-        fail("package-lock.json is not an object")
-    packages = cast(dict[str, object], payload).get("packages")
-    if not isinstance(packages, dict):
-        fail("package-lock.json missing packages map")
-    pkg = cast(dict[str, object], packages).get("node_modules/@biomejs/biome")
-    if not isinstance(pkg, dict) or not isinstance(
-        cast(dict[str, object], pkg).get("version"), str
-    ):
-        fail("package-lock.json missing node_modules/@biomejs/biome version")
-    return cast(str, cast(dict[str, object], pkg)["version"])
-
-
-def resolve_biome(root: Path) -> str:
-    pin = pinned_biome_version(root)
-    candidates: list[str] = []
-    local = root / "node_modules" / ".bin" / "biome"
-    if local.is_file() and os.access(local, os.X_OK):
-        candidates.append(str(local))
-    on_path = shutil.which("biome")
-    if on_path and on_path not in candidates:
-        candidates.append(on_path)
-    for candidate in candidates:
-        ver = run_tool([candidate, "--version"], root)
-        if ver.returncode == 0 and ver.stdout.strip() == f"Version: {pin}":
-            return candidate
-    fail(
-        f"pinned biome=={pin} not found at node_modules/.bin/biome or on PATH; run npm ci --ignore-scripts"
-    )
-
-
-def collect_biome_diagnostics(
-    root: Path,
-    targets: list[str] | None = None,
-) -> list[Diagnostic]:
-    biome_bin = resolve_biome(root)
-    only_flags = [f"--only={rule}" for rule in BIOME_BASELINED_RULES]
-    cmd = [
-        biome_bin,
-        "lint",
-        "--reporter=json",
-        "--max-diagnostics=none",
-        *only_flags,
-    ]
-    if targets is not None:
-        cmd.extend(["--no-errors-on-unmatched", *targets])
-    result = run_tool(cmd, root)
-    if result.returncode not in (0, 1):
-        fail(f"biome exited {result.returncode}: {result.stderr.strip()}")
-    payload = parse_json(result.stdout, "biome")
-    if not isinstance(payload, dict):
-        fail("biome JSON output is not an object")
-    payload_map = cast(dict[str, object], payload)
-    raw_diags = payload_map.get("diagnostics")
-    if not isinstance(raw_diags, list):
-        fail("biome JSON output missing diagnostics list")
-    diagnostics: list[Diagnostic] = []
-    for raw_diag in cast(list[object], raw_diags):
-        if not isinstance(raw_diag, dict):
-            continue
-        diag = cast(dict[str, object], raw_diag)
-        category = str(diag.get("category", ""))
-        if category.startswith(("configuration", "internalError")):
-            fail(f"biome reported {category}: {diag.get('description', '')}")
-        if category not in BIOME_BASELINED_CATEGORIES and diag.get("severity") not in (
-            "error",
-            "warning",
-        ):
-            continue
-        location = diag.get("location")
-        raw_path = (
-            cast(dict[str, object], location).get("path")
-            if isinstance(location, dict)
-            else None
-        )
-        if not isinstance(raw_path, str) or not raw_path:
-            fail(f"biome diagnostic missing path for {category}")
-        start = (
-            cast(dict[str, object], location).get("start")
-            if isinstance(location, dict)
-            else None
-        )
-        line = _extract_int(start, "line")
-        code = category.removeprefix("lint/") or "biome"
-        message = str(diag.get("message") or diag.get("description") or "")
-        diagnostics.append(Diagnostic(rel_posix(raw_path, root), line, code, message))
-    return diagnostics
-
-
-def measure_biome(root: Path) -> Counter[str]:
-    return Counter(diag.path for diag in collect_biome_diagnostics(root))
 
 
 def pinned_pyright_version() -> str:
@@ -456,10 +321,7 @@ def changed_python_files(root: Path, base: str) -> list[ChangedFile]:
 
 
 def shown(path: str) -> str:
-    """Rename hidden parts, because Pyright always excludes `**/.*`.
-
-    https://github.com/microsoft/pyright/blob/main/docs/configuration.md
-    """
+    # Pyright always excludes `**/.*`: https://github.com/microsoft/pyright/blob/main/docs/configuration.md
     return HIDDEN_PART.sub(SHOWN_DOT, path)
 
 
@@ -694,65 +556,6 @@ def given_ref(text: str) -> str:
     return text
 
 
-def filter_target_files(root: Path, raw_paths: list[str]) -> list[str]:
-    matched: set[str] = set()
-    for raw in raw_paths:
-        if not raw:
-            continue
-        rel = rel_posix(raw, root)
-        if (
-            not rel
-            or rel in (".", "..")
-            or rel.startswith("../")
-            or posixpath.isabs(rel)
-        ):
-            continue
-        if Path(rel).suffix.lower() not in BIOME_EXTENSIONS:
-            continue
-        if (root / rel).is_file():
-            matched.add(rel)
-    return sorted(matched)
-
-
-def _parse_ceilings_map(raw_ceilings: object, label: str) -> dict[str, int | float]:
-    if not isinstance(raw_ceilings, dict):
-        fail(f"{label} ceilings is not an object")
-    ceilings: dict[str, int | float] = {}
-    for file_path, value in cast(dict[object, object], raw_ceilings).items():
-        if (
-            not isinstance(file_path, str)
-            or not isinstance(value, (int, float))
-            or isinstance(value, bool)
-            or not math.isfinite(value)
-            or value < 0
-        ):
-            fail(f"{label} ceiling for {file_path!r} is invalid")
-        ceilings[file_path] = value
-    return ceilings
-
-
-def load_ceilings(ratchet_path: Path, counter_name: str) -> dict[str, int | float]:
-    try:
-        raw = ratchet_path.read_text(encoding="utf-8")
-    except OSError as error:
-        fail(f"cannot read ratchet file {ratchet_path}: {error}")
-    payload = parse_json(raw, str(ratchet_path))
-    if not isinstance(payload, dict):
-        fail(f"{ratchet_path} is not a JSON object")
-    raw_counters = cast(dict[str, object], payload).get("counters")
-    if not isinstance(raw_counters, list):
-        fail(f"{ratchet_path} missing counters list")
-    for raw_counter in cast(list[object], raw_counters):
-        if not isinstance(raw_counter, dict):
-            continue
-        counter = cast(dict[str, object], raw_counter)
-        if counter.get("name") == counter_name:
-            return _parse_ceilings_map(
-                counter.get("ceilings"), f"{ratchet_path} ({counter_name})"
-            )
-    fail(f"{ratchet_path} missing counter {counter_name!r}")
-
-
 def _format_diagnostic(diag: Diagnostic) -> str:
     loc = f"{diag.path}:{diag.line}" if diag.line is not None else diag.path
     if diag.message:
@@ -760,75 +563,17 @@ def _format_diagnostic(diag: Diagnostic) -> str:
     return f"  {loc} {diag.code}"
 
 
-def check_biome_ceilings(root: Path, ratchet_path: Path, raw_paths: list[str]) -> int:
-    targets = filter_target_files(root, raw_paths)
-    if not targets:
-        return 0
-    ceilings = load_ceilings(root / ratchet_path, BIOME_COUNTER)
-    diagnostics = collect_biome_diagnostics(root, targets)
-    target_set = set(targets)
-    by_file: dict[str, list[Diagnostic]] = {}
-    for diag in diagnostics:
-        if diag.path in target_set:
-            by_file.setdefault(diag.path, []).append(diag)
-    failed = False
-    for path in targets:
-        file_diags = by_file.get(path, [])
-        actual = len(file_diags)
-        ceiling = ceilings.get(path, 0)
-        if actual > ceiling:
-            failed = True
-            print(
-                f"ABOVE  {BIOME_COUNTER}: {path} violations={actual} > ceiling {ceiling}",
-                file=sys.stderr,
-            )
-            for diag in file_diags:
-                print(_format_diagnostic(diag), file=sys.stderr)
-    return 1 if failed else 0
-
-
-def _read_null_paths() -> list[str]:
-    raw = sys.stdin.buffer.read()
-    return [
-        entry.decode("utf-8", errors="surrogateescape")
-        for entry in raw.split(b"\0")
-        if entry
-    ]
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("linter", choices=("biome", "pyright"))
+    parser.add_argument("linter", choices=("pyright",))
     parser.add_argument("--root", type=Path, default=Path.cwd())
-    parser.add_argument("--check-ratchet", type=Path, default=None)
-    parser.add_argument("--files", nargs="*", default=[])
-    parser.add_argument("--files-from-null", action="store_true")
     parser.add_argument("--base-ref", type=given_ref)
     args = parser.parse_args(argv)
     root = cast(Path, args.root).resolve()
-    ratchet_path = cast(Path | None, args.check_ratchet)
-    raw_paths = cast(list[str], args.files)
-    from_null = cast(bool, args.files_from_null)
     base_ref = cast(str | None, args.base_ref)
-    if ratchet_path is None and (raw_paths or from_null):
-        fail("--files and --files-from-null require --check-ratchet")
-    if args.linter == "pyright":
-        if ratchet_path is not None:
-            fail("--check-ratchet is only supported for biome")
-        return (
-            compare_pyright(root, base_ref) if base_ref else print_pyright_total(root)
-        )
-    if base_ref:
-        fail("--base-ref is only supported for pyright")
-    if ratchet_path is not None:
-        if from_null:
-            raw_paths = [*raw_paths, *_read_null_paths()]
-        return check_biome_ceilings(root, ratchet_path, raw_paths)
-    for path, count in sorted(measure_biome(root).items()):
-        print(f"{path} violations={count}")
-    return 0
+    return compare_pyright(root, base_ref) if base_ref else print_pyright_total(root)
 
 
 def unwind_temporary_directories(signum: int, _frame: FrameType | None) -> NoReturn:

@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2034,SC2154  # BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
+# shellcheck shell=bash disable=SC2034,SC2154  # false-positive: BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
 
 _bupm_method_may() {
   local m="$1" verb
@@ -35,8 +35,7 @@ _bupm_checks_jq_ok() {
   esac
 }
 
-# _bupm_gh_repo <value>: _bupm_rhost and _bupm_rrepo get the host and owner/repo gh reads from a -R value:
-# https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go (ParseWithHost)
+# gh -R values: https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go (ParseWithHost)
 _bupm_gh_repo() {
   local v="$1" path
   _bupm_rhost="" _bupm_rrepo=""
@@ -56,14 +55,13 @@ _bupm_gh_repo() {
     _bupm_rhost="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
     [[ "$_bupm_rhost" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || return 1
   fi
-  # A named host is normalized once more: https://github.com/cli/cli/blob/v2.106.1/internal/ghrepo/repo.go (NewWithHost)
+  # Host names: https://github.com/cli/cli/blob/v2.106.1/internal/ghrepo/repo.go (NewWithHost)
   [[ -z "$_bupm_rhost" ]] || _bupm_norm_host
   [[ "$v" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && "/$v/" != */./* && "/$v/" != */../* ]] || return 1
   _bupm_rrepo="$v"
 }
 
-# _bupm_unport <word>: _bupm_unported gets the word without the port after api.github.com; fails when there is none.
-# https://www.rfc-editor.org/rfc/rfc3986#section-3.2.3
+# Port in a URL: https://www.rfc-editor.org/rfc/rfc3986#section-3.2.3
 _bupm_unport() {
   local l="${1,,}" m
   [[ "$l" =~ api\.github\.com:[0-9]*/ ]] || return 1
@@ -73,10 +71,9 @@ _bupm_unport() {
 }
 
 _bupm_curl_url_re='^(--url=)?([a-z][a-z0-9+.-]*://)?([^/?#]*@)?api\.github\.com/'
-# A flag whose value is the next word, and the long ones of those names that take none: https://curl.se/docs/manpage.html
+# curl flags: https://curl.se/docs/manpage.html
 _bupm_curl_value_re='^(-[AbcCdDeEFHKmoPQrtuUwxXyYz]|--(ref|user|proxy|data|json|form|cookie|output|write)[a-z-]*)$'
 _bupm_curl_switch_re='^--(form-escape|proxytunnel|proxy-(anyauth|basic|ca-native|digest|insecure|negotiate|ntlm|ssl-allow-beast|ssl-auto-client-cert))$'
-# Short flags that take no value, then the flag they are bundled before: https://curl.se/docs/manpage.html
 _bupm_curl_bundle_re='^-([0-9#aBfgGiIjJklLMnNOpqRsSvVZ]+)([AbcCdDeEFHKmoPQrtTuUwxXyYz].*)?$'
 
 _bupm_curl() {
@@ -145,7 +142,7 @@ _bupm_unlabel_value() {
     BUPM_UNLABEL_VAR=1
     return
   fi
-  # gh parses the value as CSV: https://github.com/spf13/pflag/blob/v1.0.10/string_slice.go
+  # Label lists: https://github.com/spf13/pflag/blob/v1.0.10/string_slice.go
   v="${1,,}"
   v="${v//\"/}"
   IFS=, read -ra ls <<<"${v//[$'\r\n']/,}"
@@ -190,8 +187,7 @@ _bupm_label_edit() {
     esac
   done
   ((${#nums[@]})) || nums=("")
-  # A URL's repository wins over -R for every number in the command:
-  # https://github.com/cli/cli/blob/v2.106.1/pkg/cmd/issue/shared/lookup.go (ParseIssuesFromArgs)
+  # Issue URLs and -R: https://github.com/cli/cli/blob/v2.106.1/pkg/cmd/issue/shared/lookup.go (ParseIssuesFromArgs)
   for n in "${!nums[@]}"; do
     [[ "$kind" == issue && "${nums[n]}" =~ $_bupm_issue_url_re ]] || continue
     repo="${BASH_REMATCH[1]}" nums[n]="${BASH_REMATCH[3]}" host=github.com

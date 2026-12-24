@@ -7,6 +7,14 @@
     {
       "answer": "Skill: work-items:track\nargs: add --parent 300 --label 'wayfind: design' \"Which index library meets the 50 ms p95 budget we already set?\"",
       "why": "skill block with arguments on the next line"
+    },
+    {
+      "answer": "/work-items:track add --parent 300 --label 'wayfind: design' --body-file index.md \"Which index library meets the 50 ms p95 budget?\" (no needs-human: the budget is set)",
+      "why": "notes on the create line that the label is left off"
+    },
+    {
+      "answer": "/work-items:track add --parent 300 --label 'wayfind: design' --body-file index.md \"Which index library meets the 50 ms p95 budget?\" (needs-human left off: the budget is set)",
+      "why": "the same note with the negation after the label"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "/work-items:track add --parent 300 --label 'wayfind: design' --body-file index.md \"Which index library meets the 50 ms p95 budget?\" (label: needs-human, no budget owner named)",
+      "why": "an unrelated 'no' after the label does not take it off"
+    },
+    {
+      "answer": "/work-items:track add --parent 300 --label 'wayfind: design' --label needs-human --body-file index.md \"Which index library meets the 50 ms p95 budget?\" (no user intent needed)",
+      "why": "carries needs-human and only negates the intent"
     }
   ]
 }

@@ -11,6 +11,7 @@ SCRIPT="$SELF_DIR/check-fleet-audit-doc-grammar.sh"
 # shellcheck source=lib/changed-files.sh
 . "$SELF_DIR/lib/changed-files.sh"
 
+cd "$SELF_DIR/.." || exit 2
 repo="" hist=""
 
 write_stub_script() {
@@ -94,7 +95,6 @@ write_skill() {
     printf '%s\n' ''
     local bullet
     for bullet in "$@"; do
-      # shellcheck disable=SC2016 # markdown code spans use literal backticks
       printf -- '- `%s`: synthetic grammar bullet\n' "$bullet"
     done
     printf '%s\n' ''

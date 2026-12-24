@@ -67,7 +67,6 @@ run "$R" 'tools/registry'
 check "userConfig only: layer userConfig" test "$(got '"\(.layer) \(.registry_dir)"')" == "userConfig tools/registry"
 check "userConfig only: directory joined to the project" test "$(got .data_dir)" == "$R/tools/registry"
 
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 run "$R" '${user_config.registry_dir}'
 check "unrendered placeholder: layer default" test "$(got .layer)" == "default"
 run "$R" ''
@@ -120,7 +119,6 @@ check "other keys: no registry_dir errors" test "$(got '.errors | length')" -eq 
 
 new_repo
 mkdir -p "$R/conventions"
-# shellcheck disable=SC2016 # the backticks are the pointer line's literal Markdown
 printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `conventions`.\n<!-- END GENERATED: convention-home -->\n' >"$R/AGENTS.md"
 printf 'registry_dir: bound/registry\n' >"$R/conventions/harness-ops.yaml"
 team 'ignored/registry'
@@ -150,7 +148,6 @@ check "subdirectory: the team file is read at the toplevel" test "$(got '"\(.lay
 check "subdirectory: the team value joins the toplevel" test "$(got .data_dir)" == "$R/docs/registry"
 
 new_repo
-# shellcheck disable=SC2016 # the literal metacharacters are the input under test
 for value in 'r$(touch pwned)' 'r`touch pwned`' 'r;touch pwned' 'r b' "r'q" 'r"q'; do
   encoded="$(jq -Rn --arg v "$value" '$v')"
   team "$encoded"

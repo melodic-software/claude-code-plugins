@@ -18,7 +18,6 @@ git commit -q -m "chore: seed"
 git checkout -q -b fix/null-user
 printf 'export const me = () => ({});\n' >src/app.ts
 git commit -q -am "fix: return an empty user"
-# shellcheck disable=SC2016 # literal backticks
 printf '# demo\n\nA demo.\n\n`me()` returns an empty user.\n\nLicense: none.\n' >README.md
 git commit -q -am "docs: note the empty user"
 

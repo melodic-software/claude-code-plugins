@@ -13,11 +13,11 @@ carrier plugin holds as a synced copy).
 The contract owns the procedure: the order a skill reads, infers and asks in, and what it may do
 when nothing resolves. It does not own the records it reads:
 
-- [`ecosystem-commands`](../ecosystem-commands/README.md) owns the schema and examples of the
+- [`ecosystem-commands`](../../../lib/references/ecosystem-commands.md) owns the schema and examples of the
   per-ecosystem command file. That contract is not widened by this one. Where nothing resolves, a
   generic skill takes step 7 of the generic text (an unresolved report). A record's commands run only when a person asks a skill such as
   `/toolchain:lint` or `/toolchain:check`; no hook runs them (the
-  [check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").
+  [check-placement convention](../../../lib/references/check-placement.md), "Hooks run the shipped adapter").
 - [`standards`](../standards/README.md) owns the standards index and its paved-path row. Where its
   resolution ladder ends in safe ecosystem defaults, a generic skill resolving a language,
   framework, tool or library choice takes step 7 instead.
@@ -93,7 +93,7 @@ Two guarantees hold across every step:
 
 | Choice | Record | Owner | Writer |
 |---|---|---|---|
-| A build, test, lint or format command for one ecosystem | `docs/conventions/ecosystems/<ecosystem>.yaml`, over the organization's record when it has one (its [Org layer](../ecosystem-commands/README.md#org-layer)) | [`ecosystem-commands`](../ecosystem-commands/README.md) | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged. No plugin writes the organization's record |
+| A build, test, lint or format command for one ecosystem | `docs/conventions/ecosystems/<ecosystem>.yaml`, over the organization's record when it has one (its [Org layer](../../../lib/references/ecosystem-commands.md#org-layer)) | [`ecosystem-commands`](../../../lib/references/ecosystem-commands.md) | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged. No plugin writes the organization's record |
 | A language, framework or library convention, or a review criterion | the standards index and the files its rows route to | [`standards`](../standards/README.md) | the standards setup, on acceptance |
 | The chosen way for a repeated task | the file the index's `paved-path` row routes to | [`standards`](../standards/README.md#paved-paths) | `/discipline:reuse-or-replace`, after a yes |
 | The order of enforcement mechanisms | the project instructions | [`enforcement-ladder`](../enforcement-ladder/README.md#reordering) | the person |

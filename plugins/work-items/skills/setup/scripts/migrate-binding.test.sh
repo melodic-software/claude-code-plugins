@@ -101,7 +101,6 @@ assert_contains "existing YAML: binding appended" "$records" $'tracker.provider\
 
 ROOT="$(fixture bound-home)"
 mkdir -p "$ROOT/config/team"
-# shellcheck disable=SC2016 # the backticks are the pointer line's markdown, not a command
 printf '%s\n' '<!-- BEGIN GENERATED: convention-home -->' 'Team conventions live in `config/team`.' \
   '<!-- END GENERATED: convention-home -->' >"$ROOT/AGENTS.md"
 printf '%s\n' '{"schema_version": "1.0", "provider": "local-markdown", "config": {"lease_ttl_hours": 24, "storage_dir": ".work-items"}}' >"$ROOT/.work-item-tracker.json"

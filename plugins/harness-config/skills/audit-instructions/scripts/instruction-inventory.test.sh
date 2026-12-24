@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 SCRIPT="$DIR/instruction-inventory.py"
 ROOT="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null || true)"
-SCHEMA="$ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA="$ROOT/schemas/candidate-handoff/candidate-handoff.schema.json"
 
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT

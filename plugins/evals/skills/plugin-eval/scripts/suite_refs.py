@@ -158,8 +158,6 @@ def _in_eval_suite(path, eval_norm):
 
 
 def _top_level_text(text):
-    """`text` with every quoted run, `$(...)` and `${...}` cut, or None when it does not read
-    cleanly (a backtick, an unbalanced bracket or an open quote)."""
     out, index, quote = [], 0, None
     while index < len(text):
         char = text[index]
@@ -188,7 +186,6 @@ def _top_level_text(text):
 
 
 def _is_lone_assignment(line):
-    """`line` (its trailing comment cut) only assigns one word: nothing runs after or with it."""
     start = no_run_text.shell_comment_start(line)
     rhs = (
         SHELL_ASSIGN_RE.match(line[:start] if start is not None else line)
@@ -205,8 +202,6 @@ def _var_use_pattern(var_name):
 
 
 def _shell_var_dirs(lines, base_dir):
-    """{variable: the path it holds} for assignments `_line_refs` can resolve, and the 0-based
-    numbers of the lines that do nothing but such an assignment."""
     var_dirs = {}
     assign_lines = set()
     for line_no, line in enumerate(lines):
@@ -256,8 +251,6 @@ def _holds_suite(path, eval_norm):
 
 
 def _match_close(line, index, opener, closer):
-    """Index of the `closer` that balances an `opener` already open before `index`, skipping
-    quoted text; None when the line ends first."""
     depth, quote = 1, None
     while index < len(line):
         char = line[index]
@@ -277,8 +270,6 @@ def _match_close(line, index, opener, closer):
 
 
 def _line_refs(line, base_dir, var_dirs, eval_norm, wide=None):
-    """The suite paths `line` names; one naming the suite folder or a folder above it goes into
-    `wide` when given."""
     refs = set()
 
     def keep(resolved):
@@ -311,9 +302,6 @@ def runs_strings(lines, inside):
 
 
 def _plain_cd_run(shape, base_dir, var_dirs, eval_norm):
-    """A run line with no `(cd <dir> && ` prefix, or one whose `<dir>` names nothing in or above
-    the suite and after whose script nothing else runs, so no argument is read relative to a
-    suite folder."""
     if shape.group("cd") is None:
         return True
     wide = set()
@@ -383,11 +371,6 @@ def _shell_run_parts(
 
 
 def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
-    """Each reference `fpath` makes into the suite: (line, refs, runs, rest, rest_refs, wide),
-    where `runs` is the one script a shell line or a `scaffold_script` value executes, `rest` the
-    line after that script's path, and `wide` whether it names the suite folder or one above. With
-    `visibility`, a top-level `plugins: [...]` line of a `case.yaml` or
-    `prompt.md` naming the plugin the suite belongs to, which is the plugin loaded by default, is skipped."""
     fpath_obj = Path(fpath)
     base_dir = str(fpath_obj.parent)
     lines = text.splitlines()
@@ -424,8 +407,6 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
 
 
 def _case_suite_files(case, eval_norm, visibility=False):
-    """{path: (text, sites)} for every file of `case` and every suite file they reach, with
-    `visibility` passed to `_suite_ref_sites`."""
     queue = collections.deque()
     for dirpath, dirnames, filenames in os.walk(case.abs_dir):
         dirnames[:] = sorted(

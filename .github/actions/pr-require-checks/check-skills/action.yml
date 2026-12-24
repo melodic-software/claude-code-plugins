@@ -63,7 +63,7 @@ runs:
   - name: Test the eval-quality lint
     if: inputs.run-tests == 'true'
     shell: bash
-    run: bash plugins/skill-quality/scripts/check-evals-quality.test.sh
+    run: bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-evals-quality.test.sh)"
   - name: Run skill and eval hygiene gates
     id: skills_hygiene
     if: inputs.run-tests == 'true'
@@ -88,11 +88,11 @@ runs:
   - name: Test the shared listing-budget reporter
     if: inputs.run-tests == 'true'
     shell: bash
-    run: bash plugins/skill-quality/scripts/check-listing-budget.test.sh
+    run: bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-listing-budget.test.sh)"
   - name: Test the invocation-probe harness
     if: inputs.run-tests == 'true'
     shell: bash
-    run: bash plugins/skill-quality/scripts/measure-invocation.test.sh
+    run: bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/measure-invocation.test.sh)"
   - name: Validate invocation probes
     if: inputs.run-tests == 'true'
     shell: bash

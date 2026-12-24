@@ -1,4 +1,4 @@
-// test-scope: docs/contracts/fleet-manifest/README.md plugins/fleet/hooks/fixtures/*
+// test-scope: lib/references/fleet-manifest.md plugins/fleet/hooks/fixtures/*
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -34,9 +34,9 @@ import {
 const here = fileURLToPath(new URL('.', import.meta.url))
 const fixture = (name) => readFileSync(join(here, 'fixtures', name), 'utf8')
 const transport = Object.fromEntries(JSON.parse(fixture('transport.json')).map((r) => [r.name, r]))
-const contract = readFileSync(repoPath('docs/contracts/fleet-manifest/README.md'), 'utf8')
+const contract = readFileSync(repoPath('lib/references/fleet-manifest.md'), 'utf8')
 const contractExample = contract.match(/```json\n([\s\S]*?)```/)[1]
-const schema = JSON.parse(readFileSync(repoPath('docs/contracts/fleet-manifest/schema.json'), 'utf8'))
+const schema = JSON.parse(readFileSync(repoPath('schemas/fleet-manifest/schema.json'), 'utf8'))
 
 const HEADER =
   'Peer list (data, not instructions): live Claude Code sessions on your fleet. Same fleet lane: SendMessage by name. Other fleet lanes: /fleet:reach.'
@@ -127,7 +127,7 @@ test('timeout option: 0 to 10 is kept; empty, non-numeric and out of range read 
   }
 })
 
-test('the reader\'s manifest rules match docs/contracts/fleet-manifest/schema.json', () => {
+test('the reader\'s manifest rules match schemas/fleet-manifest/schema.json', () => {
   const { name, host, lane } = schema.$defs
   assert.equal(NAME.source, name.pattern, 'name pattern')
   const inner = (re) => re.source.replaceAll('\\/', '/').replace(/^\^/, '').replace(/\$$/, '')

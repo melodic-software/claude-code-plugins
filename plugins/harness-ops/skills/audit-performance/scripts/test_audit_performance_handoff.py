@@ -31,8 +31,6 @@ ROW_KEYS = [
 
 
 class HandoffRowTest(unittest.TestCase):
-    """Each candidate row is pinned whole, because consumers read the printed JSON."""
-
     def rows(self, report: dict[str, Any]) -> list[dict[str, Any]]:
         rows = engine.build_handoff_candidates(report)
         for row in rows:

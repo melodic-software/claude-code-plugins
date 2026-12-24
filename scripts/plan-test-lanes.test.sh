@@ -545,9 +545,9 @@ check "a narrowed plan that selects that suite runs it" $?
 rm -rf "${repo:?}/tools"
 
 live_plan="$(cd "$REPO_ROOT" && bash scripts/plan-test-lanes.sh 2>/dev/null)" &&
-  grep -qx docs/contracts/ecosystem-commands/examples.test.sh \
+  grep -qx schemas/ecosystem-commands/examples.test.sh \
     <<<"$(sed -n 's/^bash_plan=//p' <<<"$live_plan" | jq -r '.[][]' | tr -d '\r')"
-check "live: the whole-tree plan runs docs/contracts/ecosystem-commands/examples.test.sh" $?
+check "live: the whole-tree plan runs schemas/ecosystem-commands/examples.test.sh" $?
 
 printf 'echo changed\n' >>"$repo/plugins/c/c.sh"
 plan --base HEAD

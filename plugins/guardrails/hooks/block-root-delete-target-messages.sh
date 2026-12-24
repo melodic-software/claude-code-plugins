@@ -8,6 +8,23 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
+rdt_place_msg_to() {
+  local head fix last
+  if [[ "$2" == outside-tree ]]; then
+    head="BLOCKED: recursive delete of $3$RDT_WHY, outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots."
+    fix='Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).'
+    last='Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can).'
+  else
+    head="BLOCKED: recursive delete of $3. A protected tree is refused even under the working tree, a temp root or an allowed root."
+    fix='Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.'
+    last='Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can).'
+  fi
+  if ((RDT_FORCED_RM)); then
+    fix='Fix: run git worktree remove without --force. Git then removes a worktree whose only extra files are ignored ones, and refuses one that is locked or holds a modified or untracked file.'
+  fi
+  printf -v "$1" '%s\n' "$head" "$fix" "$last"
+}
+
 rdt_block() {
   local form="$1" target="${2:-}" msg
   case "$form" in
@@ -17,9 +34,8 @@ rdt_block() {
         'Fix: drop --no-preserve-root and name the directory to remove explicitly, under the working tree.'
       ;;
     too-long)
-      printf -v msg '%s\n' \
-        'BLOCKED: the command is too long to parse, so a recursive delete inside it cannot be ruled out.' \
-        'Fix: split it into shorter commands, or write it to a script and run that.'
+      guard::too_long_to msg "$MAX_COMMAND_LEN"
+      msg+=$'\n'
       ;;
     nesting-too-deep)
       printf -v msg '%s\n' \
@@ -71,17 +87,8 @@ rdt_block() {
         "BLOCKED: this recursive delete targets a bare variable ('$target'), whose value is not known until it runs." \
         'Fix: write the path out literally.'
       ;;
-    outside-tree)
-      printf -v msg '%s\n' \
-        "BLOCKED: recursive delete of $target, outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots." \
-        'Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).' \
-        'Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can).'
-      ;;
-    protected-tree)
-      printf -v msg '%s\n' \
-        "BLOCKED: recursive delete of $target. A protected tree is refused even under the working tree, a temp root or an allowed root." \
-        'Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.' \
-        'Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can).'
+    outside-tree | protected-tree)
+      rdt_place_msg_to msg "$form" "$target"
       ;;
     too-many-origins)
       printf -v msg '%s\n' \
@@ -159,8 +166,6 @@ rdt_block() {
         'Fix: pass the command as -Command text, or run what it holds as a command of its own.'
       ;;
     *)
-      # Single-quoted on purpose: the Fix line shows the agent a literal $HOME.
-      # shellcheck disable=SC2016
       printf -v msg '%s\n' \
         "BLOCKED: recursive delete of a filesystem root (normalizes to '$target')." \
         'Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded.'

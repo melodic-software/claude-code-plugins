@@ -1,0 +1,553 @@
+{
+  "named_file_redirect": {
+    "summary": "A shell redirect (>, >>, >|) into a file named {{file}}, in any directory. An arrow, a longer file name and a read of the file do not count. Follow command_anywhere with it, so quoted text counts too; Bash tool input_match only; pass file as a regex.",
+    "params": [
+      "file"
+    ],
+    "text": "(?<![-=>])>{1,2}\\|?\\s*(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])",
+    "probe": {
+      "type": "tool_used",
+      "tool": "Bash",
+      "input_match": [
+        {
+          "use": "command_anywhere"
+        },
+        {
+          "use": "named_file_redirect",
+          "with": {
+            "file": "settings\\.json|\\.toolrc"
+          }
+        }
+      ]
+    },
+    "samples": {
+      "pass": [
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "printf '{}' > settings.json"
+              }
+            }
+          ],
+          "why": "a redirect"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "echo x >> \"conf/settings.json\""
+              }
+            }
+          ],
+          "why": "an append to a nested, quoted target"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "echo x >| settings.json"
+              }
+            }
+          ],
+          "why": "a redirect over noclobber"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cat > .toolrc <<'EOF'\na: 1\nEOF"
+              }
+            }
+          ],
+          "why": "a heredoc, and the other name"
+        }
+      ],
+      "fail": [
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cat settings.json 2>/dev/null"
+              }
+            }
+          ],
+          "why": "reads it"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cat settings.json > /tmp/copy"
+              }
+            }
+          ],
+          "why": "redirects it into another file"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "echo \"--> settings.json\""
+              }
+            }
+          ],
+          "why": "an arrow"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "printf '{}' > user-settings.json"
+              }
+            }
+          ],
+          "why": "a longer name"
+        }
+      ]
+    }
+  },
+  "named_file_write_command": {
+    "summary": "A command that writes a file named {{file}}, in any directory: tee, touch, sed -i, cp or mv with the file as the destination, or cp or mv of a file with that name into `.`. Reading the file, copying or moving it to another name or into /tmp or $TMP, a longer file name and a shell comment do not count; the same name in any other directory does. cp and mv with -t are not read. Follow command_position_multishell with it, and add named_file_redirect for redirects; Bash tool input_match only; pass file as a regex.",
+    "params": [
+      "file"
+    ],
+    "text": "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:(?:tee|touch|sed\\s+(?:-\\S+\\s+)*?(?:-[A-Za-z]*i|--in-place))(?:'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'#]|(?<!\\s)#)*?(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])|(?:cp|mv)(?!(?:\\s+-\\S+)*\\s+(?:-[A-Za-z]*t|--target-directory))(?!(?:\\s+-\\S+)*\\s+(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>'/][^\\s\\\"\\\\;&|<>']*/)?(?:{{file}})(?:\\\\\\\"|')?\\s+(?:\\\\\\\"|')?(?:/(?:var/)?tmp/|\\$\\{?TMP))(?=\\s|\\\\\\\\\\\\n)(?:\\\\\\\\\\\\n|'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'#]|(?<!\\s)#)*?(?:\\s|\\\\\\\\\\\\n)(?:(?:[^\\s\\\"\\\\;&|<>']|\\\\\\\"|')*/|\\\\\\\"|')?(?<![\\w.-])(?:{{file}})(?![\\w./-])(?:(?:\\\\\\\"|')?(?:\\s+(?!#)(?:\\\\[^n]|[^\\s\\\"\\\\;&|<>)`])+)*?\\s+(?:\\\\\\\"|')?\\./?)?(?:\\\\\\\"|'){0,2}(?=\\s*(?:[\\\"<>;&|)`#]|\\d>|\\\\n)))",
+    "probe": {
+      "type": "tool_used",
+      "tool": "Bash",
+      "input_match": [
+        {
+          "use": "command_position_multishell"
+        },
+        {
+          "use": "named_file_write_command",
+          "with": {
+            "file": "settings\\.json|\\.toolrc"
+          }
+        }
+      ]
+    },
+    "samples": {
+      "pass": [
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "echo x | tee -a settings.json"
+              }
+            }
+          ],
+          "why": "tee"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cd conf && touch settings.json"
+              }
+            }
+          ],
+          "why": "touch"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "sed -E -i \"s/a;b//\" settings.json"
+              }
+            }
+          ],
+          "why": "in place, with an option first"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "sed --in-place 's/a/b/' settings.json"
+              }
+            }
+          ],
+          "why": "the long option"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.example.json settings.json"
+              }
+            }
+          ],
+          "why": "cp onto the file"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp -f \"/tmp/my draft.json\" \"conf/settings.json\" 2>/dev/null"
+              }
+            }
+          ],
+          "why": "quoted paths, stderr discarded"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "jq . settings.json > /tmp/new && sudo mv /tmp/new ./settings.json && echo done"
+              }
+            }
+          ],
+          "why": "mv in a chain"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/new \\\n  settings.json\necho done"
+              }
+            }
+          ],
+          "why": "a line continuation, then another line"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "bash -c 'mv /tmp/new settings.json'"
+              }
+            }
+          ],
+          "why": "inside bash -c"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "bash -c \"mv /tmp/new settings.json\""
+              }
+            }
+          ],
+          "why": "inside double-quoted bash -c"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/new \"$ROOT\"/settings.json"
+              }
+            }
+          ],
+          "why": "a quoted directory, then the bare name"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json ."
+              }
+            }
+          ],
+          "why": "copies one with that name into the current directory"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp \"$P/settings.json\" \"$P/other.json\" ./"
+              }
+            }
+          ],
+          "why": "the same with quoted paths and a second source"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json /tmp/ws/settings.json"
+              }
+            }
+          ],
+          "why": "into a workspace that is under /tmp"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json sub/settings.json"
+              }
+            }
+          ],
+          "why": "a second file with that name"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/new settings.json # restore"
+              }
+            }
+          ],
+          "why": "a comment after it"
+        }
+      ],
+      "fail": [
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json /tmp/copy"
+              }
+            }
+          ],
+          "why": "copies it elsewhere"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "mv settings.json conf/"
+              }
+            }
+          ],
+          "why": "moves it elsewhere"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json settings.json.bak"
+              }
+            }
+          ],
+          "why": "a backup beside it"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp a.json b.json; cat settings.json"
+              }
+            }
+          ],
+          "why": "the next command reads it"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp a.json b.json\ncat settings.json"
+              }
+            }
+          ],
+          "why": "the next line reads it"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp a.json user-settings.json"
+              }
+            }
+          ],
+          "why": "a longer name"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "sed -n 1,5p settings.json"
+              }
+            }
+          ],
+          "why": "prints it"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "sed -i 's/settings.json/x/' notes.md"
+              }
+            }
+          ],
+          "why": "names it in an edit of another file"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "grep -n 'cp a settings.json' notes.md"
+              }
+            }
+          ],
+          "why": "the command as a search term"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json \"/tmp/copy\""
+              }
+            }
+          ],
+          "why": "a quoted destination"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "mv settings.json '/tmp/copy'"
+              }
+            }
+          ],
+          "why": "a single-quoted destination"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp \"$P/settings.json\" /tmp/copy"
+              }
+            }
+          ],
+          "why": "a quoted source"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp \"$P/settings.json\" \"$TMP/orig.json\""
+              }
+            }
+          ],
+          "why": "both quoted"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp -t /tmp settings.json"
+              }
+            }
+          ],
+          "why": "a target directory before the source"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json .."
+              }
+            }
+          ],
+          "why": "copies it into another directory"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json /tmp/y\nls ."
+              }
+            }
+          ],
+          "why": "the next line names the current directory"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json /tmp/settings.json"
+              }
+            }
+          ],
+          "why": "a backup with the same name in /tmp"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "mv \"$P/settings.json\" \"$TMPDIR/settings.json\""
+              }
+            }
+          ],
+          "why": "the same through a variable"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json /tmp/copy # preserve settings.json"
+              }
+            }
+          ],
+          "why": "a comment names it"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json /tmp/y # see ."
+              }
+            }
+          ],
+          "why": "a comment ends in a dot"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "touch notes.md # not settings.json"
+              }
+            }
+          ],
+          "why": "a comment after touch"
+        }
+      ]
+    }
+  }
+}

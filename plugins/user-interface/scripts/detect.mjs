@@ -23,7 +23,6 @@ const PACKAGES = [
   "react-bootstrap", "vuetify", "tailwindcss", "daisyui", "styled-components", "@emotion/react",
   "chalk", "kleur", "picocolors", "ink", "@clack/prompts", "@inquirer/prompts", "ora", "boxen", "cli-table3", "blessed", "figlet",
 ];
-/** The stacks a routing row's `stack` may name, each the name of the package a project on it depends on. */
 const STACKS = ["expo"];
 /** Expo also publishes its plugin from its own marketplace: https://docs.expo.dev/skills/ */
 const VENDOR_COPIES = { "expo@claude-plugins-official": ["expo@expo-plugins"] };
@@ -41,13 +40,15 @@ const STYLELINT_CONFIG = /^(\.stylelintrc(\.(json|ya?ml|js|cjs|mjs))?|stylelint\
 const ESLINT_CONFIG = /^eslint\.config\.(js|cjs|mjs|ts|cts|mts)$/;
 const ESLINT_CSS = ["@eslint/css", "eslint-plugin-css"];
 const CSS_IN_JS = ["styled-components", "@emotion/react", "@emotion/styled", "@vanilla-extract/css", "@stitches/react", "@linaria/core", "@pandacss/dev"];
-const STYLE_EXT = { ".css": "css", ".scss": "scss", ".sass": "sass", ".less": "less", ".styl": "stylus" }; // spellchecker:disable-line
+const STYLE_EXT = {
+  ".css": "css",
+  ".scss": "scss",
+  ".sass": "sass",
+  ".less": "less",
+  ".styl": "stylus", // spellchecker:disable-line
+};
 const COMPONENT_EXT = { ".vue": "vue", ".svelte": "svelte", ".astro": "astro" };
 
-/**
- * `--signals-only` makes no `claude` call and prints no routing. `--choices` prints the routing rows
- * filtered per concern in place of `routes`; `--account-tools false` drops those that need an account.
- */
 const { values: opts } = parseArgs({
   options: {
     project: { type: "string", default: process.cwd() },
@@ -82,7 +83,6 @@ const isFile = (p) => existsSync(p) && statSync(p).isFile();
 const rowSchema = () => JSON.parse(readFileSync(join(ROOT, "reference/routing.schema.json"), "utf8")).properties.rows.items;
 const filesIn = (dir, re) => (isDir(join(opts.project, dir)) ? readdirSync(join(opts.project, dir)).filter((f) => re.test(f)).map((f) => (dir ? `${dir}/${f}` : f)) : []);
 
-/** The browserslist query the project declares, production environment first, and where. */
 function browserslist(pkg) {
   const join_ = (q) => [q].flat().filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim()).join(", ") || null;
   const own = pkg.browserslist;
@@ -136,7 +136,6 @@ function styleFiles(deps) {
   return [...kinds].sort();
 }
 
-/** A markdown document's front matter and each of its ```yaml blocks, as lists of lines. */
 function yamlBlocks(text) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
@@ -155,7 +154,6 @@ function yamlBlocks(text) {
   return blocks;
 }
 
-/** A yaml block's top-level keys in order, or null when a line at the left margin is not one. */
 function topLevelKeys(lines) {
   const keys = [];
   for (const line of lines) {
@@ -167,8 +165,6 @@ function topLevelKeys(lines) {
   return keys;
 }
 
-/** The token YAML each DESIGN.md holds. The spec merges every block; counting only a block whose
- * keys are all in its schema is this script's own guard against unrelated yaml examples. */
 function designDocTokens(docs) {
   return docs.flatMap((path) => {
     const file = join(opts.project, path);
@@ -205,10 +201,6 @@ function projectSignals() {
   };
 }
 
-/** {home, error?, skipped?}: the convention home the project's pointer line names, the default
- * when there is none, null with the error when the line is unusable, or null with `skipped` when
- * the repository declined a home (exit 4) or none applies (exit 5). The resolver gets --root, so
- * CLAUDE_PROJECT_DIR never chooses the project. */
 function conventionHome() {
   const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", opts.project], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
   if (r.status === 0) return { home: r.stdout.trim() };
@@ -234,10 +226,6 @@ function readUserConfig(file) {
   }
 }
 
-/** A scratch convention home standing in for the real one: empty when the home is unresolved, else
- * --team as the team file beside copies of the real home's team prose and local files. Returns the
- * map from each scratch path back to the path it stands for, and `refused` when the real home
- * resolves outside the project, so its files are not copied. */
 function scratchHome(home) {
   const dir = mkdtempSync(join(tmpdir(), "ui-home-"));
   const names = new Map();
@@ -315,9 +303,6 @@ function checkRouting(out, bundledRows) {
   return problems;
 }
 
-/** The personal layer's `routing.deny`, read in place of the cascade's one "routing" error on that
- * layer, with every other routing key but `version` still team-only. A personal deny only removes
- * routes, so it can never add, re-rank or re-enable one the team set. */
 function personalDeny(out, home, names) {
   const local = layerOf(out, "local");
   const at = local.error_keys.indexOf("routing");
@@ -373,7 +358,6 @@ function config(bundled) {
   }
 }
 
-/** The plugin or skill name a row's id names: `name@market` for a plugin, `/plugin:skill` or `/skill`. */
 const idName = (row) => (row.kind === "plugin" ? nameOf(row.id) : row.id.match(/^\/([^:]+)/)?.[1]);
 
 function teamRowRejections(row, bundled, present) {
@@ -448,14 +432,12 @@ const project = projectSignals();
 const { rows: bundled } = JSON.parse(readFileSync(ROUTING, "utf8"));
 const { resolved, routingProblems } = opts.config ? config(bundled) : {};
 
-/** What the session can route to: installed ids and the rows left after the team and personal files. */
 function routingOutput() {
   const lists = claudeLists({ projectDir: opts.project, pluginListFile: opts["plugin-list-json"], mcpListFile: opts["mcp-list"] });
   const options = { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists };
   const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, options) : { rows: bundled };
   const found = installed(routes, options);
   const { reachable, ...present } = found;
-  /** Ids whose plugin is installed for this project but turned off: present once every such record counts as on. */
   const off = () => {
     if (!found.installed) return [];
     const applies = (r) => !["project", "local"].includes(r.scope) || (r.projectPath != null && resolvePath(r.projectPath) === resolvePath(opts.project));

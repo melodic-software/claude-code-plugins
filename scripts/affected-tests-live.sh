@@ -51,21 +51,34 @@ select_for() {
 }
 
 standards_src=docs/contracts/standards/README.md
-[[ -f "$standards_src" ]] || standards_src=docs/conventions/standards/README.md
 manifest=scripts/sync-shared-copies.sh
 manifest_rc=0
 manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?
+bundle_manifest_out=""
+if [[ -f scripts/assemble-plugins.sh && (-f scripts/plugin-bundles.txt || -f scripts/shared-copies.txt) ]]; then
+  bundle_manifest_out="$(bash scripts/assemble-plugins.sh --print-manifest)" || manifest_rc=$?
+fi
 for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
   derived="$(bash scripts/affected-tests.sh --print-fanout "$src" 2>/dev/null | sort)"
-  expected="$(printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
-    if [[ -e "$pat" ]]; then
-      printf '%s\n' "$pat"
-    else
-      for m in $pat; do [[ -e "$m" ]] && printf '%s\n' "$m"; done
-    fi
-  done | sort)"
+  expected="$({
+    printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
+      if [[ -e "$pat" ]]; then
+        printf '%s\n' "$pat"
+      else
+        for m in $pat; do [[ -e "$m" ]] && printf '%s\n' "$m"; done
+      fi
+    done
+    printf '%s\n' "$bundle_manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
+      if [[ -e "$pat" ]]; then
+        printf '%s\n' "$pat"
+      elif [[ "$pat" != *[\*\?\[]* && "$pat" == plugins/*/* ]]; then
+        pdir="${pat#plugins/}"
+        [[ -d "plugins/${pdir%%/*}" ]] && printf '%s\n' "$pat"
+      fi
+    done
+  } | sort -u)"
   if [[ -n "$derived" && "$derived" == "$expected" ]]; then
-    ok "live derivation for $src matches $manifest ($(printf '%s\n' "$derived" | wc -l | tr -d ' ') copies)"
+    ok "live derivation for $src matches manifests ($(printf '%s\n' "$derived" | wc -l | tr -d ' ') copies)"
   else
     fail "live derivation drifted for $src: derived=[$derived] expected=[$expected]"
   fi
@@ -115,15 +128,15 @@ read_pairs=(
   "$s_dims|$gh_adapter/set-fields.sh"
   "$s_dims|$tracker_lib/id.sh"
   "$s_dims|$tracker_lib/lease.sh"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/install.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/common.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/manifest.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/retirement.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/detection.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/dispatcher.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/remote.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/machine.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/refresh.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/install.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/common.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/manifest.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/retirement.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/detection.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/dispatcher.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/remote.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/machine.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/refresh.mjs"
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites.mjs"
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites-manifest.mjs"
   "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|plugins/code-metrics/scripts/yaml_subset.py"

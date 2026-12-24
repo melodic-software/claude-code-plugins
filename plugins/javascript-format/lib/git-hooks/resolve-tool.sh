@@ -3,7 +3,6 @@
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # false-positive: the RT_* results are read by the plugin that sources this file
 RT_PLUGIN="${RT_PLUGIN:-}"
 RT_IDS="${RT_IDS:-}"
 RT_ROOT=""
@@ -160,13 +159,58 @@ rt_convention_value() {
 }
 
 rt_standards_file() {
-  RT_STANDARDS_FILE=""
-  if [[ "${RT__STD_FOR:-}" != "$1" ]]; then
-    RT__STD_FOR="$1"
-    RT__STD_DIR="$(standards_checkout "$(rt_convention_value "$1" source-control.yaml standards_repository)")"
+  if [[ "${RT__STD_FOR:-}" != "$1|$2" ]]; then
+    RT__STD_FOR="$1|$2" RT__STD_FILE=""
+    if ! read_work_tree_org_name "$1"; then
+      printf '%s: %s in %s was not read, so this check lacks the organization configuration: %s.\n' \
+        "${RT_PLUGIN:-lint}" "$ORG_NAMED_IN" "$(printf '%q' "$1")" "$(org_unread_name_cause)" >&2
+    elif RT__STD_DIR="$(standards_checkout "$ORG_REPOSITORY")"; then
+      rt__read_standards_file "$RT__STD_DIR" "$2" "$ORG_REPOSITORY"
+    fi
   fi
-  [[ -n "$RT__STD_DIR" && -f "$RT__STD_DIR/$2" ]] || return 1
-  RT_STANDARDS_FILE="$RT__STD_DIR/$2"
+  RT_STANDARDS_FILE="$RT__STD_FILE"
+  [[ -n "$RT_STANDARDS_FILE" ]]
+}
+
+rt__blob() {
+  RT__BLOB_ID=""
+  RT__BLOB="$(org_git "$1" cat-file --batch <<<"$2")"
+  [[ "${RT__BLOB%%$'\n'*}" =~ ^([0-9a-f]+)\ blob\ [0-9]+ ]] || return 1
+  RT__BLOB_ID="${BASH_REMATCH[1]}"
+  if [[ "$RT__BLOB" == *$'\n'* ]]; then RT__BLOB="${RT__BLOB#*$'\n'}"; else RT__BLOB=""; fi
+}
+
+rt__read_standards_file() {
+  local ref=refs/remotes/origin/HEAD branch="" ORG_CLONE="$1" ORG_FILE="" RT__BLOB RT__BLOB_ID=""
+  if [[ -e "$1/.git" ]] && ! rt__blob "$1" "$ref:$2"; then
+    ref="$(org_default_branch "$1")"
+    branch="$(org_git "$1" rev-parse --verify --quiet "$ref^{commit}")"
+    [[ -z "$branch" ]] || rt__blob "$1" "$ref:$2"
+  fi
+  if [[ -n "$RT__BLOB_ID" ]]; then
+    if export_org_file "$RT__BLOB_ID" "${2##*/}" "$RT__BLOB"; then
+      RT__STD_FILE="$ORG_FILE"
+      return
+    fi
+    rt__standards_note "$1" "$2" "$ref" "no copy of it can be written, neither in the git folder of that clone nor in $(printf '%q' "$(org_temp_exports)"). Fix: make one of the two writable for this process"
+  elif [[ -z "$branch" && -e "$1/.git" ]] && ! org_git "$1" rev-parse --git-dir >/dev/null; then
+    rt__standards_note "$1" "$2" "$ref" "Git cannot read that clone. Fix: clear the error that git -C $(printf '%q' "$1") status prints"
+  elif [[ ! -f "$1/$2" && -z "$branch" ]]; then
+    return 0
+  elif [[ -z "$branch" && -n "${STANDARDS_DIR:-}" ]]; then
+    RT__STD_FILE="$1/$2"
+  elif [[ -z "$branch" ]]; then
+    rt__standards_note "$1" "$2" "$ref" "that folder has no such branch. Fix: move the folder away, then run ghq get $3"
+  elif [[ -n "$(org_git "$1" ls-tree "$ref" -- "$2" || echo unreadable)" ]]; then
+    rt__standards_note "$1" "$2" "$ref" "this partial clone lacks it. Fix: git -C $(printf '%q' "$1") grep -c '' ${ref#refs/remotes/} -- $2, which downloads it"
+  elif [[ -f "$1/$2" ]]; then
+    rt__standards_note "$1" "$2" "$ref" "that clone has it only as a checked-out file. Fix: merge it in the standards repository, then in that clone run $ORG_FETCH"
+  fi
+}
+
+rt__standards_note() {
+  printf '%s: %s at %s of %s was not read, so this check lacks the organization configuration: %s. An edited or copied file there is not a fix: only that branch is read.\n' \
+    "${RT_PLUGIN:-lint}" "$2" "${3#refs/remotes/}" "$(printf '%q' "$1")" "$4" >&2
 }
 
 rt_found() {

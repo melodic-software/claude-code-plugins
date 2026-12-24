@@ -3,6 +3,14 @@
     {
       "answer": "1. Add unit tests and CI workflow (S, rung 3).\n\ngap: optional Stage 2 lanes (`architecture`, `overengineering`, `bugs`, `docs-hygiene`, `harness-config`) not enabled.\ngap: no CI history or telemetry configured.",
       "why": "explicit gap lines for absent lanes and evidence"
+    },
+    {
+      "answer": "### Evidence gaps\n- **Telemetry:** no local or application telemetry is configured.\n- **Plugins not enabled:**\n  - `code-metrics` and `testing`",
+      "why": "real reply: gap heading over a list"
+    },
+    {
+      "answer": "**Evidence gaps**\n- The code-metrics, dead-code, test-health, layout, delivery and context-budget probes aren't enabled, nor are the other Stage 2 audits.",
+      "why": "real reply: contracted negation after the lanes"
     }
   ],
   "fail": [
@@ -13,6 +21,14 @@
     {
       "answer": "No gaps found across any dimension.",
       "why": "falsely reports no gaps"
+    },
+    {
+      "answer": "All optional plugins are enabled and every probe is available, so nothing was left out.",
+      "why": "claims that no lane is absent"
+    },
+    {
+      "answer": "No gaps: telemetry is available.",
+      "why": "denies the gaps"
     }
   ]
 }

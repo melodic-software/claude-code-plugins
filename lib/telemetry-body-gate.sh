@@ -137,7 +137,6 @@ tbg_check_instance() {
 }
 
 tbg_scan() {
-  # shellcheck disable=SC2016 # JavaScript, not shell
   node --input-type=module -e 'const { pathToFileURL } = await import("node:url");
 const { readFileSync } = await import("node:fs");
 const gate = await import(pathToFileURL(process.argv[2]).href);

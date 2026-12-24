@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py plugins/source-control/skills/babysit-prs/scripts/babysit_util.py plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py
-# shellcheck disable=SC2016  # stub source and expected code spans are literal text; expansion is never wanted
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -76,6 +75,9 @@ body_of() {
 expect_code() {
   if [[ "$CODE" == "$2" ]]; then pass "$1"; else bad "$1" "exit $CODE, want $2; output: $OUT"; fi
 }
+expect_nonzero() {
+  if [[ "$CODE" != 0 ]]; then pass "$1"; else bad "$1" "$OUT"; fi
+}
 expect_has() {
   if [[ "$2" == *"$3"* ]]; then pass "$1"; else bad "$1" "missing '$3' in: $2"; fi
 }
@@ -87,17 +89,29 @@ BOT_AUTHOR='"user":{"login":"github-actions[bot]","type":"Bot"}'
 USER_AUTHOR='"user":{"login":"mallory","type":"User"}'
 OPEN='"state":"open","state_reason":null'
 COMPLETED='"state":"closed","state_reason":"completed"'
+issue() {
+  local default_body='"body":"<!-- upstream-drift: '"$2"' -->\nUpstream body"'
+  printf '{"number":%s,"title":"Review upstream drift in %s",%s,%s,%s}' "$1" "$2" "$3" "$4" "${5:-$default_body}"
+}
+issue_list() {
+  local IFS=,
+  printf '[%s]\n' "$*"
+}
+row() {
+  printf 'page repo=%s pin=unknown head=unknown status=%s path=%s\n' "$@"
+}
 LIST_NONE="$TMP/list-none.json"
-printf '[{"number":5,"title":"Review upstream drift in acme/widgets-extra","body":"<!-- upstream-drift: acme/widgets-extra -->\\nUpstream body",%s,%s}]\n' "$COMPLETED" "$BOT_AUTHOR" >"$LIST_NONE"
+issue_list "$(issue 5 acme/widgets-extra "$COMPLETED" "$BOT_AUTHOR")" >"$LIST_NONE"
 LIST_OPEN="$TMP/list-open.json"
-printf '[{"number":5,"title":"Review upstream drift in acme/widgets-extra","body":"<!-- upstream-drift: acme/widgets-extra -->\\nUpstream body",%s,%s},{"number":12,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s}]\n' \
-  "$COMPLETED" "$BOT_AUTHOR" "$OPEN" "$BOT_AUTHOR" >"$LIST_OPEN"
+issue_list \
+  "$(issue 5 acme/widgets-extra "$COMPLETED" "$BOT_AUTHOR")" \
+  "$(issue 12 acme/widgets "$OPEN" "$BOT_AUTHOR")" >"$LIST_OPEN"
 LIST_API='api --paginate repos/{owner}/{repo}/issues?creator=github-actions[bot]&state=all&per_page=100'
 
 DRIFT="$TMP/drift.txt"
-printf '%s\n' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" >"$DRIFT"
+row acme/widgets drift plugins/widgets/skills/sync/scripts/update.sh >"$DRIFT"
 CLEAN="$TMP/clean.txt"
-printf '%s\n' "page repo=acme/widgets pin=unknown head=unknown status=clean path=plugins/widgets/skills/sync/scripts/update.sh" >"$CLEAN"
+row acme/widgets clean plugins/widgets/skills/sync/scripts/update.sh >"$CLEAN"
 
 GH_STUB_LIST="$LIST_NONE"
 run_sut "$DRIFT"
@@ -155,7 +169,7 @@ else
   bad "body: byte-identical to the vendored wording" "got: $(body_of create)"
 fi
 
-trusted="$(BODY_FILE="$(body_file_of create)" python3 -c '
+trusted="$(python3 -c '
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(sys.argv[1])))
 import babysit_verify_evidence_trust_rules as ve
@@ -201,8 +215,9 @@ expect_lacks "clean, none open: no create" "$c" 'issue create'
 expect_lacks "clean, none open: no close" "$c" 'issue close'
 
 LIST_SPOOF="$TMP/list-spoof.json"
-printf '[{"number":9,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s},{"number":12,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s}]\n' \
-  "$OPEN" "$USER_AUTHOR" "$OPEN" "$BOT_AUTHOR" >"$LIST_SPOOF"
+issue_list \
+  "$(issue 9 acme/widgets "$OPEN" "$USER_AUTHOR")" \
+  "$(issue 12 acme/widgets "$OPEN" "$BOT_AUTHOR")" >"$LIST_SPOOF"
 GH_STUB_LIST="$LIST_SPOOF"
 run_sut "$DRIFT"
 c="$(calls)"
@@ -213,7 +228,7 @@ c="$(calls)"
 expect_has "spoof: closes the bot's issue 12" "$c" 'issue close 12'
 expect_lacks "spoof: never closes the user's issue 9" "$c" 'issue close 9'
 LIST_SPOOF_ONLY="$TMP/list-spoof-only.json"
-printf '[{"number":9,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s}]\n' "$OPEN" "$USER_AUTHOR" >"$LIST_SPOOF_ONLY"
+issue_list "$(issue 9 acme/widgets "$OPEN" "$USER_AUTHOR")" >"$LIST_SPOOF_ONLY"
 GH_STUB_LIST="$LIST_SPOOF_ONLY"
 run_sut "$DRIFT"
 c="$(calls)"
@@ -223,8 +238,12 @@ run_sut "$CLEAN"
 expect_lacks "spoof only, clean: never closes the user's issue 9" "$(calls)" 'issue close'
 
 SWEEP="$TMP/sweep.json"
-printf '[{"number":12,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s},{"number":20,"title":"Review upstream drift in acme/gone","body":"<!-- upstream-drift: acme/gone -->\\nUpstream body",%s,%s},{"number":21,"title":"Review upstream drift in acme/old","body":"<!-- upstream-drift: acme/old -->\\nUpstream body",%s,%s},{"number":22,"title":"Upstream drift notes",%s,%s},{"number":23,"title":"Review upstream drift in acme/closed-gone","body":"<!-- upstream-drift: acme/closed-gone -->\\nUpstream body","state":"closed","state_reason":"completed",%s}]\n' \
-  "$OPEN" "$BOT_AUTHOR" "$OPEN" "$BOT_AUTHOR" "$OPEN" "$USER_AUTHOR" "$OPEN" "$BOT_AUTHOR" "$BOT_AUTHOR" >"$SWEEP"
+issue_list \
+  "$(issue 12 acme/widgets "$OPEN" "$BOT_AUTHOR")" \
+  "$(issue 20 acme/gone "$OPEN" "$BOT_AUTHOR")" \
+  "$(issue 21 acme/old "$OPEN" "$USER_AUTHOR")" \
+  "{\"number\":22,\"title\":\"Upstream drift notes\",$OPEN,$BOT_AUTHOR}" \
+  "$(issue 23 acme/closed-gone "$COMPLETED" "$BOT_AUTHOR")" >"$SWEEP"
 GH_STUB_LIST="$SWEEP"
 run_sut "$DRIFT"
 expect_code "sweep: exit 0" 0
@@ -241,7 +260,7 @@ expect_lacks "sweep, dry run: closes nothing" "$(calls)" 'issue close'
 expect_has "sweep, dry run: still reports the action" "$OUT" 'action=close-unreported repo=acme/gone'
 
 closed_list() {
-  printf '[{"number":12,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body","state":"closed","state_reason":%s,%s}]\n' "$1" "$BOT_AUTHOR" >"$TMP/list-closed.json"
+  issue_list "$(issue 12 acme/widgets "\"state\":\"closed\",\"state_reason\":$1" "$BOT_AUTHOR")" >"$TMP/list-closed.json"
   GH_STUB_LIST="$TMP/list-closed.json"
 }
 closed_list '"completed"'
@@ -282,29 +301,31 @@ for reason in not_planned duplicate; do
   expect_has "muted ($reason): reports action none" "$OUT" 'action=none repo=acme/widgets'
 done
 LIST_BOTH="$TMP/list-both.json"
-printf '[{"number":30,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body","state":"closed","state_reason":"completed",%s},{"number":12,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s}]\n' \
-  "$BOT_AUTHOR" "$OPEN" "$BOT_AUTHOR" >"$LIST_BOTH"
+issue_list \
+  "$(issue 30 acme/widgets "$COMPLETED" "$BOT_AUTHOR")" \
+  "$(issue 12 acme/widgets "$OPEN" "$BOT_AUTHOR")" >"$LIST_BOTH"
 GH_STUB_LIST="$LIST_BOTH"
 run_sut "$DRIFT"
 c="$(calls)"
 expect_has "open and closed: edits the open issue 12" "$c" 'issue edit 12 --add-label recurring --body-file'
 expect_lacks "open and closed: no reopen" "$c" 'issue reopen'
 LIST_TWO_CLOSED="$TMP/list-two-closed.json"
-printf '[{"number":30,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body","state":"closed","state_reason":"completed",%s},{"number":12,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body","state":"closed","state_reason":"not_planned",%s}]\n' \
-  "$BOT_AUTHOR" "$BOT_AUTHOR" >"$LIST_TWO_CLOSED"
+issue_list \
+  "$(issue 30 acme/widgets "$COMPLETED" "$BOT_AUTHOR")" \
+  "$(issue 12 acme/widgets '"state":"closed","state_reason":"not_planned"' "$BOT_AUTHOR")" >"$LIST_TWO_CLOSED"
 GH_STUB_LIST="$LIST_TWO_CLOSED"
 run_sut "$DRIFT"
 expect_has "two closed: the newest, issue 30, decides" "$(calls)" 'issue reopen 30'
 LIST_PAGED="$TMP/list-paged.json"
 {
-  printf '[{"number":5,"title":"Review upstream drift in acme/widgets-extra","body":"<!-- upstream-drift: acme/widgets-extra -->\\nUpstream body",%s,%s}]\n' "$OPEN" "$BOT_AUTHOR"
-  printf '[{"number":12,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body","state":"closed","state_reason":"completed",%s}]\n' "$BOT_AUTHOR"
+  issue_list "$(issue 5 acme/widgets-extra "$OPEN" "$BOT_AUTHOR")"
+  issue_list "$(issue 12 acme/widgets "$COMPLETED" "$BOT_AUTHOR")"
 } >"$LIST_PAGED"
 GH_STUB_LIST="$LIST_PAGED"
 run_sut "$DRIFT"
 expect_has "paged: a match on the second page is found" "$(calls)" 'issue reopen 12'
 LIST_SPOOF_CLOSED="$TMP/list-spoof-closed.json"
-printf '[{"number":9,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body","state":"closed","state_reason":"completed",%s}]\n' "$USER_AUTHOR" >"$LIST_SPOOF_CLOSED"
+issue_list "$(issue 9 acme/widgets "$COMPLETED" "$USER_AUTHOR")" >"$LIST_SPOOF_CLOSED"
 GH_STUB_LIST="$LIST_SPOOF_CLOSED"
 run_sut "$DRIFT"
 c="$(calls)"
@@ -314,9 +335,11 @@ expect_has "spoof closed: creates its own issue" "$c" 'issue create'
 MONITOR_BODY='"body":"<!-- automation-monitor key=x fp=0123456789abcdef -->\n**Signal:** 1 main red"'
 SWEEP_BODY='"body":"Filed by the lane sweep.\n\n<!-- lane-sweep:fp=0123456789abcdef -->\n"'
 LIST_OTHERS="$TMP/list-others.json"
-printf '[{"number":40,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s,%s},{"number":41,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s,%s},{"number":42,"title":"Review upstream drift in acme/gone","body":"<!-- upstream-drift: acme/gone -->\\nUpstream body",%s,%s,%s},{"number":43,"title":"Review upstream drift in acme/gone-too","body":"<!-- upstream-drift: acme/gone-too -->\\nUpstream body",%s,%s,%s}]\n' \
-  "$OPEN" "$MONITOR_BODY" "$BOT_AUTHOR" "$COMPLETED" "$SWEEP_BODY" "$BOT_AUTHOR" \
-  "$OPEN" "$MONITOR_BODY" "$BOT_AUTHOR" "$OPEN" "$SWEEP_BODY" "$BOT_AUTHOR" >"$LIST_OTHERS"
+issue_list \
+  "$(issue 40 acme/widgets "$OPEN" "$BOT_AUTHOR" "$MONITOR_BODY")" \
+  "$(issue 41 acme/widgets "$COMPLETED" "$BOT_AUTHOR" "$SWEEP_BODY")" \
+  "$(issue 42 acme/gone "$OPEN" "$BOT_AUTHOR" "$MONITOR_BODY")" \
+  "$(issue 43 acme/gone-too "$OPEN" "$BOT_AUTHOR" "$SWEEP_BODY")" >"$LIST_OTHERS"
 GH_STUB_LIST="$LIST_OTHERS"
 run_sut "$DRIFT"
 expect_code "other filers: exit 0" 0
@@ -330,37 +353,36 @@ expect_lacks "other filers: no close-unreported line" "$OUT" 'close-unreported'
 run_sut "$CLEAN"
 expect_lacks "other filers, clean: never closes the monitoring lane's issue 40" "$(calls)" 'issue close'
 LIST_MARKER_MID="$TMP/list-marker-mid.json"
-printf '[{"number":44,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream text\\n<!-- lane-sweep:fp=0123456789abcdef -->\\nRe-audit the rows.",%s,%s}]\n' \
-  "$OPEN" "$BOT_AUTHOR" >"$LIST_MARKER_MID"
+issue_list "$(issue 44 acme/widgets "$OPEN" "$BOT_AUTHOR" \
+  '"body":"<!-- upstream-drift: acme/widgets -->\nUpstream text\n<!-- lane-sweep:fp=0123456789abcdef -->\nRe-audit the rows."')" >"$LIST_MARKER_MID"
 GH_STUB_LIST="$LIST_MARKER_MID"
 run_sut "$DRIFT"
 expect_has "marker text mid-body: still this script's issue 44, edited" "$(calls)" 'issue edit 44 --add-label recurring --body-file'
 
 UNTRACKED="$TMP/untracked.txt"
-printf '%s\n' "page repo=acme/plans pin=unknown head=unknown status=untracked path=plugins/plans/skills/sync/scripts/update.sh" >"$UNTRACKED"
+row acme/plans untracked plugins/plans/skills/sync/scripts/update.sh >"$UNTRACKED"
 GH_STUB_LIST="$LIST_NONE"
 run_sut "$UNTRACKED"
 expect_code "untracked: exit 0" 0
 expect_has "untracked: the only gh call is the issue list read" "[$(calls)]" "[$LIST_API]"
 expect_has "untracked: reports action none" "$OUT" 'action=none repo=acme/plans'
 LIST_PLANS_OPEN="$TMP/list-plans-open.json"
-printf '[{"number":14,"title":"Review upstream drift in acme/plans","body":"<!-- upstream-drift: acme/plans -->\\nUpstream body",%s,%s}]\n' "$OPEN" "$BOT_AUTHOR" >"$LIST_PLANS_OPEN"
+issue_list "$(issue 14 acme/plans "$OPEN" "$BOT_AUTHOR")" >"$LIST_PLANS_OPEN"
 GH_STUB_LIST="$LIST_PLANS_OPEN"
 run_sut "$UNTRACKED"
 expect_code "untracked, issue open: exit 0" 0
 expect_has "untracked, issue open: leaves its issue untouched" "[$(calls)]" "[$LIST_API]"
 CLEAN_UNTRACKED="$TMP/clean-untracked.txt"
-printf '%s\n' \
-  "page repo=acme/plans pin=unknown head=unknown status=clean path=plugins/plans/skills/other/scripts/update.sh" \
-  "page repo=acme/plans pin=unknown head=unknown status=untracked path=plugins/plans/skills/sync/scripts/update.sh" >"$CLEAN_UNTRACKED"
+row \
+  acme/plans clean plugins/plans/skills/other/scripts/update.sh \
+  acme/plans untracked plugins/plans/skills/sync/scripts/update.sh >"$CLEAN_UNTRACKED"
 run_sut "$CLEAN_UNTRACKED"
 expect_code "clean beside untracked: exit 0" 0
 expect_lacks "clean beside untracked: closes nothing" "$(calls)" 'issue close'
 expect_has "clean beside untracked: reports action none" "$OUT" 'action=none repo=acme/plans'
 
 VENDORED="$TMP/vendored.txt"
-printf '%s\n' \
-  "page repo=playwright/playwright pin=unknown head=unknown status=drift path=plugins/playwright/skills/playwright/scripts/update.sh" >"$VENDORED"
+row playwright/playwright drift plugins/playwright/skills/playwright/scripts/update.sh >"$VENDORED"
 GH_STUB_LIST="$LIST_NONE"
 run_sut "$VENDORED"
 expect_code "vendored: accepted, exit 0" 0
@@ -371,7 +393,7 @@ body="$(body_of create)"
 expect_has "vendored: names the skill" "$body" '### `playwright:playwright`'
 expect_has "vendored: says what to run" "$body" 'Run `plugins/playwright/skills/playwright/scripts/update.sh`; restore or re-vendor what it names; its output is in the run'"'"'s job summary.'
 LIST_VENDORED_OPEN="$TMP/list-vendored-open.json"
-printf '[{"number":15,"title":"Review upstream drift in playwright/playwright","body":"<!-- upstream-drift: playwright/playwright -->\\nUpstream body",%s,%s}]\n' "$OPEN" "$BOT_AUTHOR" >"$LIST_VENDORED_OPEN"
+issue_list "$(issue 15 playwright/playwright "$OPEN" "$BOT_AUTHOR")" >"$LIST_VENDORED_OPEN"
 GH_STUB_LIST="$LIST_VENDORED_OPEN"
 run_sut "$VENDORED"
 expect_code "vendored, issue open: exit 0" 0
@@ -379,8 +401,7 @@ c="$(calls)"
 expect_has "vendored, issue open: edits issue 15" "$c" 'issue edit 15 --add-label recurring --body-file'
 expect_lacks "vendored, issue open: files no second issue" "$c" 'issue create'
 expect_has "vendored, issue open: ensures recurring label" "$c" '--add-label recurring'
-printf '%s\n' \
-  "page repo=user-interface/write-css pin=unknown head=unknown status=drift path=plugins/user-interface/scripts/check-good-css-drift.sh" >"$TMP/vendored-noskill.txt"
+row user-interface/write-css drift plugins/user-interface/scripts/check-good-css-drift.sh >"$TMP/vendored-noskill.txt"
 GH_STUB_LIST="$LIST_NONE"
 run_sut "$TMP/vendored-noskill.txt"
 expect_has "vendored, no skill path: the id names it" "$(body_of create)" '### `user-interface/write-css`'
@@ -391,10 +412,9 @@ for bad_token in "pin=UNKNOWN head=unknown" "pin=unknown head=none" "pin=aaaaaaa
   expect_has "bad token ($bad_token): no gh call" "[$(calls)]" '[]'
 done
 LIST_VENDORED_SWEEP="$TMP/list-vendored-sweep.json"
-printf '[{"number":16,"title":"Review upstream drift in dometrain/update","body":"<!-- upstream-drift: dometrain/update -->\\nUpstream body",%s,%s}]\n' "$OPEN" "$BOT_AUTHOR" >"$LIST_VENDORED_SWEEP"
+issue_list "$(issue 16 dometrain/update "$OPEN" "$BOT_AUTHOR")" >"$LIST_VENDORED_SWEEP"
 GH_STUB_LIST="$LIST_VENDORED_SWEEP"
-printf '%s\n' \
-  "page repo=dometrain/update pin=unknown head=unknown status=untracked path=plugins/dometrain/skills/update/scripts/update.sh" >"$TMP/vendored-untracked.txt"
+row dometrain/update untracked plugins/dometrain/skills/update/scripts/update.sh >"$TMP/vendored-untracked.txt"
 run_sut "$TMP/vendored-untracked.txt"
 expect_code "untracked vendored id: exit 0" 0
 expect_has "untracked vendored id: the sweep leaves its issue alone" "[$(calls)]" "[$LIST_API]"
@@ -420,9 +440,9 @@ expect_has "cap: the pointer carries the run URL" "$body" 'https://github.com/ac
 expect_lacks "cap: the last script is cut" "$body" 'padding-0800.sh'
 
 ODD="$TMP/odd.txt"
-printf '%s\n' \
-  "page repo=acme/widgets pin=unknown head=unknown status=clean path=plugins/widgets/skills/sync/scripts/update.sh" \
-  "page repo=other/tools pin=unknown head=unknown status=drift path=plugins/tools/scripts/my check.sh" >"$ODD"
+row \
+  acme/widgets clean plugins/widgets/skills/sync/scripts/update.sh \
+  other/tools drift "plugins/tools/scripts/my check.sh" >"$ODD"
 run_sut "$ODD"
 expect_code "odd path: exit 0" 0
 c="$(calls)"
@@ -442,15 +462,15 @@ for shape in split reordered; do
     *) exit 2 ;;
   esac
   run_sut "$BROKEN"
-  if [[ "$CODE" != 0 ]]; then pass "broken ($shape): exits nonzero"; else bad "broken ($shape): exits nonzero" "$OUT"; fi
+  expect_nonzero "broken ($shape): exits nonzero"
   expect_has "broken ($shape): no gh call at all" "[$(calls)]" '[]'
 done
 
 MIXED="$TMP/mixed.txt"
-printf '%s\n' \
-  "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" \
-  "page repo=acme/widgets pin=unknown head=unknown status=clean path=plugins/widgets/skills/other/scripts/update.sh" \
-  "page repo=acme/plans pin=unknown head=unknown status=untracked path=plugins/plans/skills/sync/scripts/update.sh" >"$MIXED"
+row \
+  acme/widgets drift plugins/widgets/skills/sync/scripts/update.sh \
+  acme/widgets clean plugins/widgets/skills/other/scripts/update.sh \
+  acme/plans untracked plugins/plans/skills/sync/scripts/update.sh >"$MIXED"
 GH_STUB_LIST="$LIST_OPEN"
 run_sut "$MIXED" --dry-run
 expect_code "dry-run: exit 0" 0
@@ -478,32 +498,32 @@ expect_has "dry-run: close when clean and one is open" "$OUT" 'action=close repo
 for verb in api create; do
   GH_STUB_LIST="$LIST_NONE" GH_STUB_FAIL="$verb"
   run_sut "$DRIFT"
-  if [[ "$CODE" != 0 ]]; then pass "failed $verb: exits nonzero"; else bad "failed $verb: exits nonzero" "$OUT"; fi
+  expect_nonzero "failed $verb: exits nonzero"
 done
 GH_STUB_LIST="$LIST_OPEN" GH_STUB_FAIL=edit
 run_sut "$DRIFT"
-if [[ "$CODE" != 0 ]]; then pass "failed edit: exits nonzero"; else bad "failed edit: exits nonzero" "$OUT"; fi
+expect_nonzero "failed edit: exits nonzero"
 GH_STUB_FAIL=close
 run_sut "$CLEAN"
-if [[ "$CODE" != 0 ]]; then pass "failed close: exits nonzero"; else bad "failed close: exits nonzero" "$OUT"; fi
+expect_nonzero "failed close: exits nonzero"
 closed_list '"completed"'
 GH_STUB_FAIL=reopen
 run_sut "$DRIFT"
-if [[ "$CODE" != 0 ]]; then pass "failed reopen: exits nonzero"; else bad "failed reopen: exits nonzero" "$OUT"; fi
+expect_nonzero "failed reopen: exits nonzero"
 c="$(calls)"
 expect_lacks "failed reopen: does not edit the closed issue's body" "$c" 'issue edit 12 --add-label recurring --body-file'
 TWO_DRIFT="$TMP/two-drift.txt"
-printf '%s\n' \
-  "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" \
-  "page repo=other/tools pin=unknown head=unknown status=drift path=plugins/tools/skills/sync/scripts/update.sh" >"$TWO_DRIFT"
+row \
+  acme/widgets drift plugins/widgets/skills/sync/scripts/update.sh \
+  other/tools drift plugins/tools/skills/sync/scripts/update.sh >"$TWO_DRIFT"
 run_sut "$TWO_DRIFT"
-if [[ "$CODE" != 0 ]]; then pass "failed reopen, two upstreams: exits nonzero"; else bad "failed reopen, two upstreams: exits nonzero" "$OUT"; fi
+expect_nonzero "failed reopen, two upstreams: exits nonzero"
 expect_has "failed reopen: the next upstream still runs" "$(calls)" 'issue create --title Review upstream drift in other/tools --label recurring'
 GH_STUB_FAIL=""
 
 PWNED="$TMP/pwned"
 INJECT="$TMP/inject.txt"
-printf '%s\n' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/\$(touch $PWNED).sh" >"$INJECT"
+row acme/widgets drift "plugins/\$(touch $PWNED).sh" >"$INJECT"
 GH_STUB_LIST="$LIST_NONE" COMPAT=51
 run_sut "$INJECT"
 COMPAT=""

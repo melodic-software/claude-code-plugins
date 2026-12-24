@@ -121,11 +121,10 @@ fi
 
 repo_ratchet="$TMP/ratchet-cfg"
 make_repo "$repo_ratchet"
-mkdir -p "$repo_ratchet/lib" "$repo_ratchet/.github"
-printf '#!/usr/bin/env python3\n' >"$repo_ratchet/lib/ratchet.py"
-printf '{"counters":[]}\n' >"$repo_ratchet/.github/lint-ratchets.json"
-git_test_config "$repo_ratchet" add lib/ratchet.py .github/lint-ratchets.json
-git_test_config "$repo_ratchet" commit -q -m "chore: seed ratchet files"
+mkdir -p "$repo_ratchet/scripts"
+printf '#!/usr/bin/env python3\n' >"$repo_ratchet/scripts/lint-ratchet.py"
+git_test_config "$repo_ratchet" add scripts/lint-ratchet.py
+git_test_config "$repo_ratchet" commit -q -m "chore: seed the pyright comparison"
 git_test_config "$repo_ratchet" update-ref refs/remotes/origin/main HEAD
 printf '{}\n' >"$repo_ratchet/pyrightconfig.json"
 out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
@@ -133,14 +132,6 @@ if [[ "$out" == *"lint-ratchets"* ]]; then
   ok "--list selects lint-ratchets when pyrightconfig.json changes"
 else
   fail "--list for pyrightconfig.json should include lint-ratchets: $out"
-fi
-rm -f "$repo_ratchet/pyrightconfig.json"
-printf 'line-length = 88\n' >"$repo_ratchet/ruff.toml"
-out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$out" == *"lint-ratchets"* ]]; then
-  ok "--list selects lint-ratchets when ruff.toml changes"
-else
-  fail "--list for ruff.toml should include lint-ratchets: $out"
 fi
 
 repo="$TMP/run-pass"
@@ -151,12 +142,34 @@ printf '#!/usr/bin/env bash\necho ok\n' >"$repo/a.sh"
 chmod +x "$repo/a.sh"
 printf 'x = 1\n' >"$repo/b.py"
 printf 'export const x = 1;\n' >"$repo/c.mjs"
+std_shell="$TMP/std-shell"
+mkdir -p "$std_shell"
+printf 'enable=require-double-brackets\n' >"$std_shell/.shellcheckrc"
 rc=0
-out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
   ok "parallel run with passing tools exits 0 and reports PASS + timings"
 else
   fail "parallel passing run failed (rc=$rc): $out"
+fi
+
+stub_shellcheck="$TMP/stub-shellcheck"
+make_stub_bin "$stub_shellcheck"
+printf '#!/bin/sh\necho "SHELLCHECK_ARGS=$*"\nexit 1\n' >"$stub_shellcheck/shellcheck"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  shellcheck"* && "$out" == *"SHELLCHECK_ARGS="*"--rcfile $std_shell/.shellcheckrc a.sh"* ]]; then
+  ok "shellcheck reads the standards .shellcheckrc when the repository has none"
+else
+  fail "shellcheck should read the standards .shellcheckrc (rc=$rc): $out"
+fi
+
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$TMP/no-standards" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"SKIP  shellcheck"*"no .shellcheckrc here"* ]]; then
+  ok "shellcheck is skipped, not passed with default rules, when no .shellcheckrc is found"
+else
+  fail "shellcheck without a .shellcheckrc should be skipped (rc=$rc): $out"
 fi
 
 repo="$TMP/run-fail"
@@ -315,33 +328,48 @@ fi
 
 repo="$TMP/exec-bit"
 make_repo "$repo"
-printf '#!/usr/bin/env bash\necho hi\n' >"$repo/noexec.sh"
+noexec=$'it\'s $(touch ran) "noexec".sh'
+run_stated_command() {
+  local stated_command="${out#*'Fix: run "'}"
+  (cd "$repo" && bash -c "${stated_command%%"$1"*}")
+}
+printf '#!/usr/bin/env bash\necho hi\n' >"$repo/$noexec"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: untracked shebang file is not executable"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but is not executable."* ]]; then
   ok "exec-bit fails on an untracked shebang file missing +x"
 else
   fail "exec-bit should fail on untracked non-executable shebang (rc=$rc): $out"
 fi
 
-git_test_config "$repo" add noexec.sh
+run_stated_command $'".\n'
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears an untracked file whose name holds quotes and a command"
+else
+  fail "the stated command should clear the untracked file (rc=$rc): $out"
+fi
+
+chmod -x "$repo/$noexec"
+git_test_config "$repo" add -- "$noexec"
 git_test_config "$repo" commit -q -m "feat: add non-exec script"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: shebang file has git index mode 100644"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but git index mode is 100644."* ]]; then
   ok "exec-bit fails on a tracked shebang file with git index mode 100644"
 else
   fail "exec-bit should fail on tracked 100644 shebang (rc=$rc): $out"
 fi
 
-chmod +x "$repo/noexec.sh"
-git_test_config "$repo" update-index --chmod=+x -- noexec.sh
+run_stated_command '", then commit'
+git_test_config "$repo" commit -q -a -m "fix: make the script executable"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* ]]; then
-  ok "exec-bit passes once git index mode is 100755"
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears a tracked file, and a commit of everything keeps the mode"
 else
-  fail "exec-bit should pass after chmod +x (rc=$rc): $out"
+  fail "the stated command should clear the tracked file (rc=$rc): $out"
 fi
 
 repo="$TMP/test-gates"
@@ -602,6 +630,17 @@ if ((rc == 0)) && [[ "$out" == *"PASS  js-lint"* ]]; then
   ok "js-lint passes once committed JS warning is fixed"
 else
   fail "js-lint should pass when clean (rc=$rc): $out"
+fi
+
+stub_old_findings="$TMP/stub-old-findings"
+make_stub_bin "$stub_old_findings"
+printf '#!/bin/sh\ncase " $* " in *" --linter-enabled=false "*) exit 0 ;; esac\necho "a finding that main already has"\nexit 1\n' >"$stub_old_findings/biome"
+rc=0
+out="$(cd "$repo" && PATH="$stub_old_findings:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  biome"* && "$out" == *"PASS  js-lint"* ]]; then
+  ok "biome leaves lint findings to js-lint, which reports only those on changed lines"
+else
+  fail "a lint finding that main already has should not fail biome (rc=$rc): $out"
 fi
 
 main_wt="$TMP/main-node-bins"

@@ -27,7 +27,6 @@ esac
 _DRIVE_TMP_CREATORS='tee|mktemp|mkdir|touch|dd|tee\.exe'
 _DRIVE_TMP_COPIERS='cp|mv|install|install\.exe|copy-item|move-item|copy|move|cpi|mi'
 _DRIVE_TMP_LEAD='((^|[[:space:]])sudo[[:space:]]+|^[[:space:]]*)'
-# shellcheck disable=SC2089,SC2090  # quotes in the character class are literal
 _DRIVE_TMP_CREATOR_QUOTED="${_DRIVE_TMP_LEAD}[\"']([^[:space:]\"']*/)?($_DRIVE_TMP_CREATORS)[\"']([[:space:]]|\$)"
 _DRIVE_TMP_CREATOR_UNQUOTED="${_DRIVE_TMP_LEAD}([^[:space:]\"']*/)?($_DRIVE_TMP_CREATORS)([[:space:]]|\$)"
 _DRIVE_TMP_CREATOR_BARE="[[:space:]]($_DRIVE_TMP_CREATORS)([[:space:]]|\$)"
@@ -65,8 +64,6 @@ emit_tel() { guard::emit_subject_tel block-windows-drive-tmp "$@"; }
 
 block() {
   local form="$1"
-  # Single-quoted on purpose: the Fix line shows the agent literal $TEMP spellings.
-  # shellcheck disable=SC2016
   printf '%s\n' \
     'BLOCKED: write target is a drive-root temp path (<drive>:\tmp), not the platform temp directory.' \
     'Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works.' >&2
@@ -75,7 +72,11 @@ block() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long"
+  _bwdt_msg=""
+  guard::too_long_to _bwdt_msg "$MAX_COMMAND_LEN"
+  printf '%s\n' "$_bwdt_msg" >&2
+  emit_tel "blocked" "too-long"
+  exit 2
 fi
 
 norm_lower() {
@@ -249,12 +250,9 @@ segment_destination_operand_to() {
   local -i __dt_npos=0 __dt_target=0 __dt_verb=0 __dt_install=0
   local __dt_strict="${3:-0}"
   local -a __dt_tokens=()
-  if ((__dt_strict)); then
-    local -
-    set -f
-  fi
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"
@@ -367,8 +365,9 @@ quoted_text_to_word_to() {
 segment_downloader_output_operand_to() {
   local __dt_dest="$1" __dt_tok __dt_out="" __dt_expect=0 __dt_pre __dt_rest
   local -a __dt_tokens=()
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"

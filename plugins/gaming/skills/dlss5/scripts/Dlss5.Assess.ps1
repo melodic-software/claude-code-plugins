@@ -2,7 +2,7 @@
 
 function Get-Assessment {
     param($root)
-    if ($root -match '\\WindowsApps(\\|$)') {
+    if (IsWindowsApps $root) {
         return [pscustomobject]@{
             gameDir = $root
             launcher = 'Xbox app'

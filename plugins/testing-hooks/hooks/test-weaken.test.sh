@@ -142,9 +142,7 @@ assert_no_decision "block rule on: a changed literal is not denied" "$out"
 printf 'package sum\n\nimport "testing"\n\nfunc TestSum(t *testing.T) {\n\tgot := Sum(1, 2)\n\tif got != 3 {\n\t\tt.Errorf("got %%d", got)\n\t}\n}\n' >"$REPO/src/sum_test.go"
 run Edit "$REPO/src/sum_test.go" "$(edit_input $'\tif got != 3 {' $'\tif got != 4 {')"
 assert_contains "go-testing: a changed literal in an if comparison is named" "$out" "of got from 3 to 4"
-# shellcheck disable=SC2016 # bats text, not expansions
 printf '#!/usr/bin/env bats\n\n@test "sum" {\n  run ./sum 1 2\n  [ "$output" = "3" ]\n}\n' >"$REPO/src/sum.bats"
-# shellcheck disable=SC2016 # bats text, not expansions
 run Edit "$REPO/src/sum.bats" "$(edit_input '  [ "$output" = "3" ]' '  [ "$output" = "4" ]')"
 assert_contains "bash-bats: a changed literal in a [ ] comparison is named" "$out" 'from \"3\" to \"4\"'
 run Edit "$REPO/src/sum_test.go" "$(edit_input $'\tif got != 3 {' $'\tif got != 3 && ok {')"
@@ -181,7 +179,7 @@ cat >"$TMP/shim/awk" <<EOF
 exec "$(command -v awk)" "\$@"
 EOF
 chmod +x "$TMP/shim/awk"
-run Edit "$REPO/src/sum.test.ts" "$DROP_EXPECT" PATH="$TMP/shim:$PATH"
+run Edit "$REPO/src/sum.test.ts" "$ADD_SKIP" PATH="$TMP/shim:$PATH"
 assert_no_decision "(c) unreadable report: no decision" "$out"
 assert_contains "(c) logs the unreadable report" "$(cat "$CLAUDE_PLUGIN_DATA/test-weaken.log" 2>/dev/null)" "cannot read the scanner's report"
 

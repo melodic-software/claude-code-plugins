@@ -82,7 +82,7 @@ attribute before choosing.
    inventory, run through a format plugin's `setup check inspect` (if enabled), lists every hook
    per stage and times the plugin's own entries. Read the repository's own placement record and budgets first (rules,
    conventions, agent instructions); they override this skill. This repository's worked case is the
-   [check-placement contract, Duration budgets](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#duration-budgets);
+   [check-placement contract, Duration budgets](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md#duration-budgets);
    borrow no number from it. With no recorded budget, setting one is `/performance:goal`'s job.
 2. **One candidate per check and stage or CI job**, which the Candidate cell names
    (`shell lint, pre-commit`). The total of a stage or CI job is E2; one check timed alone in it is

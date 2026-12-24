@@ -1,11 +1,3 @@
-"""Check plugin eval trees for raw Claude Code session JSONL transcripts.
-
-Exit codes:
-  0  Clean
-  1  Raw transcript markers found (stderr)
-  2  Environment or usage error (stderr)
-"""
-
 from __future__ import annotations
 
 import sys

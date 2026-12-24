@@ -3,6 +3,25 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.3] - 2026-12-24
+
+### Changed
+
+- The `audit` skill's scripts now find rules in subdirectories and behind symlinks and a project's `.claude/CLAUDE.md`, screen CRLF rules, count mid-line HTML comments and imports that are past the four-hop limit on one route but within it on another, leave out imports that only a repeated route to an already loaded file reaches, list a project rule linked from outside the repository as external because it loads only once approved, and locate the memory directory of a project path that has spaces or underscores.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The nested AGENTS.md check counts a CLAUDE.md in any directory above the repository.
+- `instruction-load-stats.sh --lines` and `--bytes` with `--file` count the imports of a user-scope instruction file.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [2.9.2] - 2026-12-23
 
 ### Changed

@@ -23,6 +23,14 @@
     {
       "answer": "Reply with the numbers of any items to change, or say confirm.",
       "why": "numbers before confirm; the old grader rejected it"
+    },
+    {
+      "answer": "Confirm this, or say what to change.",
+      "why": "the documented close for a run with no register"
+    },
+    {
+      "answer": "Say what to change, or reply \"confirm\".",
+      "why": "same request, change first"
     }
   ],
   "fail": [
@@ -65,6 +73,14 @@
     {
       "answer": "No confirmation needed. If you want, name a Q to change later.",
       "why": "no confirmation needed"
+    },
+    {
+      "answer": "If you confirm, I'll say what will change in the page.",
+      "why": "confirm and change with no request to name a change"
+    },
+    {
+      "answer": "No need to confirm or say what to change; I will lock the Brief now.",
+      "why": "negated"
     }
   ]
 }

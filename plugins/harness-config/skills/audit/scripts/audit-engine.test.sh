@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fixture JSON carries "$schema" keys and ${CLAUDE_PLUGIN_ROOT} placeholders that must stay unexpanded.
-# shellcheck disable=SC2016
 set -uo pipefail
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
@@ -951,7 +949,7 @@ fi
 for sub in --nope --docs-dir --debug-log "finding-id --check x" "anchor --excerpt-file $quoted_dir/absent" \
   "finding-id --check x --site a s: --claim-file $quoted_dir/absent"; do
   rc=0
-  # shellcheck disable=SC2086  # the subcommand and its options are separate words
+  # shellcheck disable=SC2086  # false-positive: the subcommand and its options are separate words
   bash "$SCRIPT" $sub >/dev/null 2>&1 || rc=$?
   assert_exit "case 15: a bad argument or an absent file exits 2: $sub" 2 "$rc"
 done
@@ -1469,11 +1467,11 @@ assert_contains "case 44b: a heuristic pair stays a guess" \
   "may have been renamed"
 
 E_DEFS=""
-# shellcheck disable=SC2034  # read by the nul_fields the eval below defines
+# shellcheck disable=SC2034  # false-positive: read by the nul_fields the eval below defines
 DOCS_TMP="$TEST_TMPDIR"
 eval "$(sed -n "/^ejq() /p; /^NUL_FIELDS=/p; /^nul_fields() {/,/^}/p; /^E_ROW_BAD=/p; /^e_rows() {/,/^}/p; /^E_DEFS='/,/^'\$/p" "$SCRIPT")"
 SEEN=()
-# shellcheck disable=SC2329  # called by the e_rows the eval above defined
+# shellcheck disable=SC2329  # false-positive: called by the e_rows the eval above defined
 row() { SEEN+=("$(printf '%s|' "$@")"); }
 enc() { jq -rn --arg su u --arg sp p --arg sl l "$E_DEFS \$ARGS.positional | emit" --args "$@" | tr -d '\r'; }
 e_rows <<<"$(enc s ok none surf claim "" ex)"
@@ -1549,13 +1547,13 @@ assert_eq "case 46: a key under two owners is not-inspectable, no label" "1 0" "
 assert_eq "case 46: and the key stays an undocumented-key finding" "1" "$(jq "[$stale] | length" <<<"$out")"
 
 eval "$(sed -n '/^cr_match() {/,/^}/p' "$SCRIPT")"
-# shellcheck disable=SC2034  # read by the cr_match the eval above defined
+# shellcheck disable=SC2034  # false-positive: read by the cr_match the eval above defined
 {
   SURF_USER="user:settings.json" SURF_SETTINGS=".claude/settings.json" SURF_LOCAL=".claude/settings.local.json"
   CR_STATE=ok BIN_SEARCH=searched CR_WHY=""
   declare -A BIN_HAS=([skipWorkflowUsageWarning]=no)
 }
-# shellcheck disable=SC2329  # called by the cr_match the eval above defined
+# shellcheck disable=SC2329  # false-positive: called by the cr_match the eval above defined
 row() { SEEN+=("$(printf '%s|' "$@")"); }
 for order in "claude-code own@mkt" "own@mkt claude-code"; do
   CR_KEY=() CR_OWNER=() CR_SCOPES=() CR_MEANING=() CR_ON=() CR_IN=() CR_AMB=()

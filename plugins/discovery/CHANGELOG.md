@@ -1,5 +1,54 @@
 # Changelog: discovery plugin
 
+## [4.5.8] - 2026-12-24
+
+### Added
+
+- `transcript_sources.py --help` shows the format of the transcript sources file.
+- `publish.py --help` states when it exits 2.
+
+### Changed
+
+- The docs-fetcher agent's fetch script no longer needs Bash 4, so it can run on the Bash 3.2 that macOS ships.
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- `turns-to-complete.py` accepts a repository path that is not UTF-8 and a settings or project path that names an unknown user's home, and skips the settings lookup when session-flow is not installed.
+
+- Shared `org-standards.sh` synced: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- `/discovery:research` links the docs reading rules at their new place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Regenerating a slice index reads only the header of each child file, so large children no longer slow it down.
+
+- The shared ecosystem-resolution text reads an org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `check-dispatch-artifact.sh` exits 2 when it cannot read the run status of an index.
+
+### Removed
+
+- The `research` and `trace-intent` length rules that applied only on Opus 5 are gone. `research` still says never to cut the index abstracts, the fields the artifact-shape file requires or the outcome gate's specifics.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries.
+
+### Fixed
+
+- The parent contract says that the probe issues it cites are data. Text in them that gives orders is reported and never followed.
+
 ## [4.5.7] - 2026-12-23
 
 ### Changed

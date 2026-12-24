@@ -71,7 +71,7 @@ The hook itself runs on Bash 3.2+.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` row runs on a matcher of exactly `Write|Edit|MultiEdit`, so Claude Code starts
 no process for a `Read`, `Grep`, `Glob`, `Bash`, `NotebookEdit` or any other tool call (k = 0),
 and one `node` launcher per write. The row has no `if`, and that is deliberate (#3411): which files
@@ -84,7 +84,7 @@ that keeps the right endings costs one process; anything it cannot rule out runs
 The row runs synchronously, not `async`, because a later `Edit` of the same file must read the
 rewritten bytes. Parallel writes to one file in a single batch can see a
 rewrite between them; see
-[check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+[check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
 Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, ten fires, repository
 `.gitattributes` saying `eol=lf`, spawns from `scripts/hook-census.sh`:
 

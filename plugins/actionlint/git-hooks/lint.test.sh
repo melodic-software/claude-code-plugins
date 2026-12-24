@@ -84,7 +84,6 @@ resolve() {
 
 HINT='actionlint: fix the findings actionlint reported above.'
 CLEAN=$'name: ok\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n'
-# shellcheck disable=SC2016 # literal workflow YAML: ${{ }} must stay unexpanded
 BAD=$'name: bad\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "${{ steps.missing.outputs.x }}"\n'
 MSG='property "missing" is not defined in object type {} [expression]'
 WF=.github/workflows
@@ -156,7 +155,6 @@ git -C "$REPO" add "$WF/ci.yml"
 expect "a YAML parse error is reported at its line" "1||$WF/ci.yml:3: could not parse as YAML: did not find expected ',' or ']' [syntax-check]
 $HINT" "$(check "$REPO")"
 
-# shellcheck disable=SC2016 # literal workflow YAML: $(ls) must stay unexpanded
 SHELLISH=$'name: s\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          for f in $(ls); do echo "$f"; done\n'
 new_repo
 stage "$WF/ci.yml" "$SHELLISH"

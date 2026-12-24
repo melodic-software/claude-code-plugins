@@ -10,13 +10,14 @@ shell_portability_scope::is_extensionless_script() {
 
 shell_portability_scope::is_registered_copy() {
   local registry=scripts/cross-plugin-source-registry.txt
-  local path_in_plugin line
+  local path_in_plugin
   [[ "$1" == plugins/*/* && -r "$registry" ]] || return 1
   path_in_plugin="${1#plugins/*/}"
-  while IFS= read -r line; do
-    [[ -n "$line" && "$line" != \#* && "$path_in_plugin" == "$line" ]] && return 0
-  done <"$registry"
-  return 1
+  [[ -n "$path_in_plugin" && "$path_in_plugin" != \#* ]] || return 1
+  if [[ -z "${shell_portability_scope_registry+x}" ]]; then
+    shell_portability_scope_registry=$'\n'"$(<"$registry")"$'\n'
+  fi
+  [[ "$shell_portability_scope_registry" == *$'\n'"$path_in_plugin"$'\n'* ]]
 }
 
 shell_portability_scope::includes() {

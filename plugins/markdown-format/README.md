@@ -11,12 +11,15 @@ It uses **your repository's own markdownlint configuration**. It ships none and 
 no rules of its own. A repository with no discoverable markdownlint config has chosen no
 Markdown style, so nothing runs there. Carrying a config **is** the opt-in.
 
-A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
-(`<owner>/<repo>`) uses that repository's `.markdownlint-cli2.jsonc`, read from a local checkout: `STANDARDS_DIR`
+A repository whose root `automation.json` (`conventions.standardsRepository`), or else
+`docs/conventions/source-control.yaml` (`standards_repository`), names a standards repository
+(`<owner>/<repo>`) uses that repository's `.markdownlint-cli2.jsonc`, read from origin's default branch in a
+local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+Nothing is fetched. A `STANDARDS_DIR` with no such branch, as CI downloads it, is read as it is.
 It is the `--config` base, an opt-in too, and the repository's own configs merge over it
 rule by rule, so they extend or partly override it. A standards config that could run code
-(`customRules`, `markdownItPlugins`, `outputFormatters`) is never used. With no such checkout or file, only the repository's own config counts.
+(`customRules`, `markdownItPlugins`, `outputFormatters`) is never used, nor is one that `extends` another file: only this one file is exported from that branch. One line then gives the cause and the fix. With no such checkout or file, only the repository's own config counts.
 
 The hooks run only this plugin's markdownlint-cli2 adapter (`git-hooks/adapters.sh`). They
 never run a command from the repository's markdown record (`docs/conventions/ecosystems/markdown.yaml`):
@@ -31,7 +34,7 @@ says when one exists.
   rewrites the file the call named and prints nothing. A file that only a `Read` named is never
   rewritten. The `//**/` prefix matches the file at any path, inside or outside the working
   directory. Parallel edits to one file in a single batch can see a rewrite between them; see
-  [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+  [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
 - **Config opt-in.** A file is touched only when a markdownlint config that
   `markdownlint-cli2` discovers on its own exists between the file's directory and the
   repository root. A config the tool reads only when a flag points it there does not open
@@ -167,7 +170,7 @@ about it.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.md` or `.mdc` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
 (bash 5.3.9, markdownlint-cli2 0.23.3, node 24) on 2026-10-15, ten fires, spawns from

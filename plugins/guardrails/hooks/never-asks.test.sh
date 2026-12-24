@@ -103,7 +103,8 @@ for unsafe in $'git reset --hard main\xe2\x80\xae' $'git reset --hard main\e[2K'
   assert_unsafe_withheld "block-root-delete-target: $label"
 done
 
-DH_LIB="$TOP/plugins/disk-hygiene/lib"
+PLUGINS_ROOT="${HOOK_DIR%/plugins/guardrails/hooks}"
+DH_LIB="$PLUGINS_ROOT/plugins/disk-hygiene/lib"
 for tail_tool in Bash PowerShell; do
   for tail_cmd in 'git reset --hard' $'git reset --hard main\xe2\x80\xae'; do
     label="$tail_tool $(printf '%q' "$tail_cmd")"
@@ -115,12 +116,13 @@ for tail_tool in Bash PowerShell; do
       "$DH_LIB" "$tail_cmd" "$tail_tool")
     py_tail="${py_tail#Do not retry}"
     assert_contains "owner-run tail: refuse.sh prints a tail ($label)" "$sh_tail" " it another way. "
+    assert_contains "owner-run tail: a named fix is allowed ($label)" "$sh_tail" " A fix this message names is allowed. "
     assert_eq "owner-run tail: refuse.sh and block-dangerous-git.mjs agree ($label)" "$sh_tail" "$node_tail"
     assert_eq "owner-run tail: refuse.sh and disk-hygiene agree ($label)" "${sh_tail%$'\n'}" "$py_tail"
   done
 done
 
-RH_SCRIPTS="$TOP/plugins/repo-hygiene/skills/clean/scripts"
+RH_SCRIPTS="$PLUGINS_ROOT/plugins/repo-hygiene/skills/clean/scripts"
 RH_DATA="$TEST_TMPDIR/repo-hygiene-data"
 # shellcheck source=../../repo-hygiene/skills/clean/scripts/lib/run-marker.sh
 source "$RH_SCRIPTS/lib/run-marker.sh"

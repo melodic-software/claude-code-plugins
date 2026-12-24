@@ -288,13 +288,11 @@ declare -a md=() sh=() py=() plugins=() test_files=() code_files=()
 skill_touched=0
 drift_touched=0
 org_tokens_touched=0
-ratchet_touched=0
 docs_touched=0
 floor_touched=0
 hooks_touched=0
 hooks_json_touched=0
 bidi_touched=0
-ctx_budget_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     *.md)
@@ -308,11 +306,9 @@ for f in ${changed[@]+"${changed[@]}"}; do
     *.py)
       py+=("$f")
       code_files+=("$f")
-      ratchet_touched=1
       ;;
     *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
       code_files+=("$f")
-      ratchet_touched=1
       ;;
     *.go) code_files+=("$f") ;;
     *)
@@ -344,13 +340,7 @@ while IFS= read -r f; do
       ;;
     scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh | scripts/lib/plugin-file-clusters.awk) drift_touched=1 ;;
     scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh | scripts/lib/org-repo-tokens-*.awk) org_tokens_touched=1 ;;
-    AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      bidi_touched=1
-      ctx_budget_touched=1
-      ;;
-    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
-    .github/context-budget.json) ctx_budget_touched=1 ;;
-    .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) ratchet_touched=1 ;;
+    AGENTS.md | */AGENTS.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
     prompts/loops/* | scripts/check-loop-lane-floor-drift.sh) floor_touched=1 ;;
     *) ;;
   esac
@@ -543,7 +533,7 @@ declare -a machine_paths_types=() machine_paths_excludes=() machine_paths_files=
 read -ra machine_paths_types <<<"$machine_paths_default_types"
 for f in ${changed[@]+"${changed[@]}"}; do
   for g in "${machine_paths_types[@]}"; do
-    # shellcheck disable=SC2053 # $g is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
     if [[ "$f" == $g ]]; then
       machine_paths_files+=(":(literal)$f")
       break
@@ -646,15 +636,31 @@ run_check cost-figures "scripts/check-cost-figures.sh --check" \
 run_check token-literals "scripts/check-token-literals.sh --base $merge_base" \
   "$tools/scripts/check-token-literals.sh" --base "$merge_base"
 
+resolve_plugin_tool() {
+  local rel="$1"
+  if [[ -f "$tools/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$tools/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    bash "$tools/scripts/ensure-assembled-plugins.sh" --resolve "$rel"
+    return $?
+  fi
+  printf '%s/%s\n' "$tools" "$rel"
+}
+
 rv=plugins/guardrails/git-hooks/reference-verify.sh
-parity_gate 1 "$tools/$rv" reference-verify "no $rv in this repository" &&
-  run_check reference-verify "sh $rv --base $base" sh "$tools/$rv" --base "$base"
+if parity_gate 1 "$tools/$rv" reference-verify "no $rv in this repository"; then
+  rv_run="$(resolve_plugin_tool "$rv")" || exit 2
+  run_check reference-verify "sh $rv --base $base" sh "$rv_run" --base "$base"
+fi
 rg=plugins/instruction-placement/scripts/check-rule-globs.sh
-parity_gate 1 "$tools/$rg" rule-globs "no $rg in this repository" &&
-  run_check rule-globs "bash $rg --base $base" bash "$tools/$rg" --base "$base"
+if parity_gate 1 "$tools/$rg" rule-globs "no $rg in this repository"; then
+  rg_run="$(resolve_plugin_tool "$rg")" || exit 2
+  run_check rule-globs "bash $rg --base $base" bash "$rg_run" --base "$base"
+fi
 lf=plugins/bash-format/git-hooks/lint-full.sh
-parity_gate 1 "$tools/$lf" lint-full "no $lf in this repository" &&
-  run_check lint-full "sh $lf --base $base" sh "$tools/$lf" --base "$base"
+if parity_gate 1 "$tools/$lf" lint-full "no $lf in this repository"; then
+  lf_run="$(resolve_plugin_tool "$lf")" || exit 2
+  run_check lint-full "sh $lf --base $base" sh "$lf_run" --base "$base"
+fi
 
 parity_gate "$drift_touched" "" cross-plugin-source-drift "no plugin file, drift script or registry changed" &&
   run_check cross-plugin-source-drift "scripts/check-cross-plugin-source-drift.sh --check" "$tools/scripts/check-cross-plugin-source-drift.sh" --check
@@ -694,9 +700,6 @@ parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh
 
 local_parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh" pipefail-grep-q "no changed shell or checker absent" &&
   run_check pipefail-grep-q "scripts/check-pipefail-grep-q.sh ${sh[*]}" "$tools/scripts/check-pipefail-grep-q.sh" "${sh[@]}"
-
-local_parity_gate "$((ratchet_touched && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
-  run_check lint-ratchets "python3 lib/ratchet.py check --file .github/lint-ratchets.json" python3 "$tools/lib/ratchet.py" check --file .github/lint-ratchets.json
 
 pyright_touched="$(grep -cE '(^pyrightconfig\.json|\.pyi?)$' <<<"$all_raw")"
 local_parity_gate "$pyright_touched" "$tools/scripts/lint-ratchet.py" lint-ratchet-pyright "no Python file or pyrightconfig.json changed, or checker absent" &&
@@ -742,9 +745,6 @@ bidi_check() {
 }
 node_cli_gate "$bidi_touched" components/bidi-unicode/check-bidi-unicode.mjs bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
   run_check bidi-unicode "node $node_cli --root . ..." bidi_check
-
-node_cli_gate "$ctx_budget_touched" components/context-budget/check-context-budget.mjs context-budget "no context-budget input changed or cached standards CLI unavailable" &&
-  run_check context-budget "node $node_cli --root ." node "$node_cli" --root "$top"
 
 halt=${#failed[@]}
 halt_why="a static check failed above"
@@ -835,8 +835,10 @@ elif ((run_tests)); then
   npm_failed=0
   rc=0
   bash "$tools/scripts/setup-env.sh" --node --root "$tools" >"$out" 2>&1 || rc=$?
-  if ((rc == 0)); then
-    grep '^setup-env: installed' "$out" >&2
+  if ((rc == 0)) && grep -q '^setup-env: lefthook install failed' "$out"; then
+    cat "$out" >&2
+  elif ((rc == 0)); then
+    grep -E '^setup-env: (installed|lefthook )' "$out" >&2
   elif ((rc == 2 || rc == 127)); then
     skip npm-deps "could not run, exit $rc: $(tail -n 1 "$out")"
   else

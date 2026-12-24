@@ -3,6 +3,24 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.6] - 2026-12-24
+
+### Changed
+
+- Internal cleanup of the hooks module: a repeated snapshot check within five minutes no longer reads the snapshot file. Output is unchanged.
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [6.0.5] - 2026-12-23
 
 ### Changed
@@ -2124,7 +2142,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1 (docs/specs/promp
 - **The statusline tee's kill switch read only one of the three scopes the contract names, so a
   managed policy was silently ignored.** `0.5.6` moved the gate onto a direct settings read but
   implemented the user settings file alone. This repository's own
-  [hook-config-delivery](../../docs/conventions/hook-config-delivery/README.md) convention, fact 5,
+  `hook-config-delivery` convention, fact 5,
   states that `pluginConfigs` is read back from **user settings, the `--settings` flag, and managed
   settings**, so an organization that set `rate_limits_enabled: false` in
   `managed-settings.json` had the tee keep writing anyway. Managed settings are the

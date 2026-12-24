@@ -69,7 +69,6 @@ while IFS= read -r line; do
 done < <(code "$tmp/take.js" | result | tr -d '\r')
 
 status=$(bash "$bridge/notes-bridge.sh" --dir "$d" status)
-# shellcheck disable=SC2016  # ${1} is the note's literal text, not a shell expansion
 if python3 -c '
 import json, sys
 e, inner = json.loads(sys.argv[1])["events"]

@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/* .github/capabilities/upstream-changelog/github-io.ts
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/* .github/capabilities/upstream-changelog/github-io.ts
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash, } from "node:crypto";
@@ -15,6 +15,7 @@ import { ifOf as ifOfIndented, workflowText } from "../lib/workflow-text.mjs";
 
 import { repoPath } from "../lib/github-repo-root.mjs";
 import { repoUrl } from "../lib/github-test-helpers.mjs";
+import { CHANGELOG_FIXTURE, LEDGER_FIXTURE, stageChangelogStatusScript } from "./changelog-status-fixture.mjs";
 import {
   alreadyProcessed,
   batchIssue,
@@ -697,7 +698,7 @@ test("a replace row is filed in the batch held by a Hold: line with no agent-rea
   assert.ok(w.body.body.split("\n").includes(NOMINATION_HOLD));
   assert.match(NOMINATION_HOLD, /^Hold: /);
   assert.match(NOMINATION_HOLD, /upstream-apply-changelog lane/);
-  assert.match(NOMINATION_HOLD, /docs\/contracts\/seam-phrasing\/README\.md/);
+  assert.match(NOMINATION_HOLD, /lib\/references\/seam-phrasing\.md/);
   assert.match(NOMINATION_HOLD, /a person, or a session acting on the owner's recorded direction/);
   assert.deepEqual(f.fieldWrites()[0].body, {
     issue_field_values: [{ field_id: 48484079, value: "needs-owner-decision" }],
@@ -987,9 +988,7 @@ test("a failed Work status write rejects so publish retries, and the retry recon
 const CAPTURED_ARTIFACTS = JSON.parse(
   readFileSync(new URL("./fixtures/api-run-dispatcher-artifacts.json", import.meta.url), "utf8"),
 );
-const CHANGELOG_STATUS_SCRIPT = repoPath("plugins/harness-ops/skills/changelog/scripts/changelog-status.sh");
-const CHANGELOG_FIXTURE = repoPath("plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md");
-const LEDGER_FIXTURE = repoPath("plugins/harness-ops/skills/changelog/evals/fixtures/ledger-marker.md");
+const CHANGELOG_STATUS_SCRIPT = stageChangelogStatusScript();
 const artifactFromCapture = (name, overrides = {}) => ({
   ...structuredClone(CAPTURED_ARTIFACTS.artifacts[0]),
   name,

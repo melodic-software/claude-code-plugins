@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/implementation/schemas/implementation.schema.json",
   "title": "Implementation team config",
-  "description": "Schema for a repository's docs/conventions/implementation.yaml: the team layer of the implementation plugin's settings. Resolution, layer order and the per-key exceptions: plugins/implementation/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for a repository's docs/conventions/implementation.yaml: the team layer of the implementation plugin's settings. Resolution, layer order and the per-key exceptions: plugins/implementation/reference/config.md. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -57,7 +57,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it; verify_mechanical_phases true keeps the phase verifier under light and off. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it; verify_mechanical_phases true keeps the phase verifier under light and off. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",

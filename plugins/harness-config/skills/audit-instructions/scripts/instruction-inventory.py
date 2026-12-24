@@ -13,7 +13,7 @@ harness hooks) without walking gitignored directories.
 Under --json (and --json --unattended), prints a candidate-handoff/v1 envelope on stdout:
 - Default mode: candidates is [] with gaps[] for any unresolved prerequisite/ecosystem.
 - --promote mode: emits strict zero-judgment deterministic-promotion candidates ranked per
-  docs/contracts/enforcement-ladder/README.md and docs/contracts/check-placement/README.md,
+  docs/contracts/enforcement-ladder/README.md and lib/references/check-placement.md,
   each paired with the prose lines to delete once deterministic enforcement lands.
 
 Exit 0 on success (including fail-open gaps); 2 on usage error or unreadable --repo.
@@ -124,7 +124,7 @@ def _list_repo_files(root: Path) -> tuple[list[str], bool]:
     if not git_bin:
         return [], False
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [
                 git_bin,
                 "-C",
@@ -385,7 +385,7 @@ def _repo_identity(root: Path) -> str:
     git_bin = shutil.which("git")
     if git_bin:
         try:
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [git_bin, "-C", str(root), "remote", "get-url", "origin"],
                 capture_output=True,
                 text=True,

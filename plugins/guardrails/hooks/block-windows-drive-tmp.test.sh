@@ -236,8 +236,6 @@ run_win "python heredoc decoy read then shutil.copy to /tmp (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); import shutil; shutil.copy(\'a\',\'/tmp/y\')\nEOF' 2
 run_win "python heredoc read then write open in the next segment (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); open(\'/tmp/y\', \'w\').write(d)\nEOF' 2
-# A shell expansion can splice a write mode into a quoted literal.
-# shellcheck disable=SC2016
 run_win "python read with \$m spliced into the literal (blocked)" \
   'm="'"'"', '"'"'w"; python3 -c "open('"'"'/tmp/x$m'"'"').read()"' 2
 run_win "python rebound Path(/tmp).open().read() (blocked)" \
@@ -536,9 +534,7 @@ run_win "quoted open(/tmp) piped to xargs (blocked)" "echo \"open('/tmp/x','w')\
 run_win "eval of quoted open(/tmp) (blocked)" "eval \"echo open('/tmp/x','w')\"" 2
 run_win "bash -c of quoted open(/tmp) (blocked)" "bash -c \"echo open('/tmp/x','w')\"" 2
 run_win "sh -c of quoted open(/tmp) (blocked)" "sh -c \"echo open('/tmp/x','w')\"" 2
-# shellcheck disable=SC2016
 run_win "variable-held command runs open(/tmp) (blocked)" '$P -c "open('"'"'/tmp/x'"'"','"'"'w'"'"')"' 2
-# shellcheck disable=SC2016
 run_win "backtick command word runs open(/tmp) (blocked)" '`which python3` -c "open('"'"'/tmp/x'"'"','"'"'w'"'"')"' 2
 run_win "quote-spliced pyth''on3 runs open(/tmp) (blocked)" "pyth''on3 -c \"open('/tmp/x','w')\"" 2
 run_win "sudo python3 open(/tmp) (blocked)" "sudo python3 -c \"open('/tmp/x','w')\"" 2
@@ -574,21 +570,14 @@ run_win_pwsh "PS: New-Item /c/tmp/x (blocked)" 'New-Item -Path /c/tmp/x -ItemTyp
 run_win_pwsh "PS: Add-Content C:/tmp/x (blocked)" 'Add-Content -Path C:/tmp/x -Value hi' 2
 run_win_pwsh "PS: [IO.File]::Open(C:/tmp/x, Create) (blocked)" "[IO.File]::Open('C:/tmp/x', 'Create')" 2
 
-# Literal $TEMP / $env:TEMP in fixture strings must not expand in this test process.
-# shellcheck disable=SC2016
 run_win "redirect >\$TEMP/x (allowed)" 'echo x > $TEMP/x' 0
-# shellcheck disable=SC2016
 run_win "redirect >\$TMP/x (allowed)" 'echo x > $TMP/x' 0
-# shellcheck disable=SC2016
 run_win "redirect >\$TMPDIR/x (allowed)" 'echo x > $TMPDIR/x' 0
 run_win "redirect >%TEMP%/x literal (allowed)" 'echo x > %TEMP%/x' 0
 run_win "redirect >/var/tmp/x (allowed)" 'echo x > /var/tmp/x' 0
 run_win "mkdir /var/tmp/x (allowed)" 'mkdir -p /var/tmp/x' 0
-# shellcheck disable=SC2016
 run_win "mktemp under \$TEMP (allowed)" 'mktemp "$TEMP/tmp.XXXXXX"' 0 # portability-ok: payload data for the hook, not a mktemp call
-# shellcheck disable=SC2016
 run_win_pwsh "PS: Set-Content \$env:TEMP (allowed)" 'Set-Content -Path $env:TEMP\x -Value hi' 0
-# shellcheck disable=SC2016
 run_win_pwsh "PS: Out-File \$env:TMP (allowed)" 'Out-File -FilePath $env:TMP\x -InputObject hi' 0
 
 run_win "echo mentions /tmp (allowed)" 'echo do not use /tmp' 0
@@ -610,6 +599,12 @@ run_win "wget -O /tmp/a.html (blocked)" 'wget -O /tmp/a.html https://example.com
 run_win "wget --output-document /tmp/a.html (blocked)" \
   'wget --output-document /tmp/a.html https://example.com' 2
 run_win "curl -o /c/tmp/x (blocked)" 'curl -o /c/tmp/x https://example.com' 2
+OPTION_NAMED_FILE_DIR="$TEST_TMPDIR/option-named-file"
+mkdir "$OPTION_NAMED_FILE_DIR" && : >"$OPTION_NAMED_FILE_DIR/-o"
+for command in 'curl -T * C:/tmp/x' 'cp C:/tmp/x *'; do
+  expect "a glob is judged as written beside a file named -o: $command (allowed)" 0 \
+    --hook "$HOOK" --chdir "$OPTION_NAMED_FILE_DIR" --command "$command" -- OSTYPE=msys
+done
 run_win "curl https://example.com (allowed — no dest flag)" 'curl -sS https://example.com' 0
 run_win "curl -o ./out.html (allowed)" 'curl -o ./out.html https://example.com' 0
 run_win "curl URL containing /tmp (allowed — URL is not dest)" \
@@ -788,7 +783,6 @@ run_win_pwsh "PS: backtick continuation before a relative -Destination (allowed)
   $'Copy-Item -Path C:\\tmp\\a `\n  -Destination .\\out' 0
 run_win "subshell mkdir /c/tmp (blocked)" '(mkdir -p /c/tmp/x)' 2
 run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
-# shellcheck disable=SC2016  # the substitutions are command text under test, never expanded
 {
   run_win "\$(touch C:/tmp/y) (blocked)" 'echo $(touch C:/tmp/y)' 2
   run_win "\$(touch ./y) (allowed)" 'echo $(touch ./y)' 0
@@ -855,5 +849,11 @@ else
   ok "file-path telemetry sink empty (best-effort; block path already covered)"
 fi
 assert_contains "file-path blocked stderr present with sink" "$out" "drive-root temp"
+
+out=$(env OSTYPE=msys bash "$HOOK" 2>&1 >/dev/null \
+  <<<"$(jq -nc --arg c "echo $(printf 'x%.0s' {1..17000})" '{tool_name:"Bash",tool_input:{command:$c}}')") && rc=0 || rc=$?
+assert_exit "an over-length command is refused" 2 "$rc"
+assert_contains "an over-length command is refused for its length" "$out" "too long to check. Write file content with the Write tool"
+assert_absent "an over-length command is not called a temp write" "$out" "drive-root temp"
 
 report

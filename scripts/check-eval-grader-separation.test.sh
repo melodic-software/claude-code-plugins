@@ -1,40 +1,12 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-eval-grader-separation.sh scripts/check-eval-grader-separation.py scripts/eval_grader_weakening.py scripts/eval_grader_yaml.py
+# test-scope: scripts/check-eval-grader-separation.sh scripts/check-eval-grader-separation.py scripts/eval_grader_bundle_map.py scripts/eval_grader_weakening.py scripts/eval_grader_yaml.py scripts/eval-grader-separation-test-fixtures.sh
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
-# shellcheck source=lib/test-harness.sh
-. "$SELF_DIR/lib/test-harness.sh" || exit 2
-# shellcheck source=test-git-helpers.sh
-. "$SELF_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=eval-grader-separation-test-fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/eval-grader-separation-test-fixtures.sh" || exit 2
 
-SCRIPT="$SELF_DIR/check-eval-grader-separation.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/eval-sep-test.XXXXXX")" || exit 2
-trap 'rm -rf "$TMP"' EXIT
-
-OUT=""
-ERR=""
-RC=0
-
-assert_eq() {
-  local name="$1" got="$2" want="$3"
-  if [[ "$got" == "$want" ]]; then
-    ok "$name"
-  else
-    bad "$name" "want '$want', got '$got'"
-  fi
-}
-
-assert_contains() {
-  local name="$1" hay="$2" needle="$3"
-  if [[ "$hay" == *"$needle"* ]]; then
-    ok "$name"
-  else
-    bad "$name" "missing '$needle' in '$hay'"
-  fi
-}
-
-make_repo() {
+build_template() {
   local dir="$1"
   mkdir -p \
     "$dir/plugins/alpha/.claude-plugin" \
@@ -164,27 +136,11 @@ YAML
   git_test_config "$dir" branch -q base || return 2
 }
 
-commit_all() {
-  local dir="$1" msg="$2"
-  git_test_config "$dir" add -A >/dev/null || return 2
-  git_test_config "$dir" commit -qm "$msg" >/dev/null || return 2
-}
-
-run_sep() {
-  local dir="$1"
-  shift
-  OUT=""
-  ERR=""
-  RC=0
-  local outf="$TMP/out" errf="$TMP/err"
-  CHECK_DATA_ROOT="$dir" bash "$SCRIPT" "$@" >"$outf" 2>"$errf" || RC=$?
-  OUT="$(cat "$outf")"
-  ERR="$(cat "$errf")"
-}
+build_template "$TMP/template" || exit 2
 
 r="$TMP/pos-delete-case"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 rm "$r/plugins/alpha/evals/c1/case.yaml" "$r/plugins/alpha/evals/c1/prompt.md"
 commit_all "$r" "trim skill and delete eval case"
 run_sep "$r" base
@@ -314,7 +270,7 @@ assert_contains "catches vacuous regex" "$ERR" "replaced regex pattern with vacu
 
 r="$TMP/pos-rubric"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/c1/graders/rubric-check.md" <<'MD'
 ---
 type: llm
@@ -335,7 +291,7 @@ assert_contains "catches weakened standalone rubric" "$ERR" "audit-rubric.md: ru
 
 r="$TMP/pos-remove-grader"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 rm "$r/plugins/alpha/evals/c1/graders/rubric-check.md"
 commit_all "$r" "trim skill and delete standalone grader"
 run_sep "$r" base
@@ -344,7 +300,7 @@ assert_contains "catches removed standalone grader" "$ERR" "removed grader 'rubr
 
 r="$TMP/pos-evals-json"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 printf '{"skill_name":"demo","evals":[{"id":"basic-check","prompt":"Run demo check","assertions":["Runs validation script"]}]}\n' >"$r/plugins/alpha/skills/demo/evals/evals.json"
 commit_all "$r" "trim skill and weaken evals.json"
 run_sep "$r" base
@@ -355,7 +311,7 @@ assert_contains "catches removed expected_output" "$ERR" "case 'basic-check': re
 
 r="$TMP/pos-samples-matchers"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 printf '{"pass":[{"answer":[{"tool":"Bash","input":{"command":"bash check.sh"}}],"why":"ran check"}],"fail":[{"answer":[],"why":"skipped check"}]}\n' >"$r/plugins/alpha/evals/c1/samples/ran-check.json"
 printf '{"no-write":[{"use":"command_position"}]}\n' >"$r/plugins/alpha/evals/c1/matchers.json"
 commit_all "$r" "trim skill and remove fail sample and matcher"
@@ -375,7 +331,7 @@ assert_contains "prints clean summary on stdout" "$OUT" "0 separation violations
 
 r="$TMP/neg-skill-only"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 commit_all "$r" "edit skill only"
 run_sep "$r" base
 assert_eq "skill edit alone exits 0" "$RC" "0"
@@ -383,7 +339,7 @@ assert_eq "skill edit alone prints nothing on stderr" "$ERR" ""
 
 r="$TMP/neg-cross-plugin"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 rm "$r/plugins/beta/evals/b1/case.yaml"
 commit_all "$r" "edit alpha skill and delete beta eval"
 run_sep "$r" base
@@ -492,7 +448,7 @@ assert_eq "README edit + eval deletion exits 0" "$RC" "0"
 
 r="$TMP/neg-allow-waiver"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 rm "$r/plugins/alpha/evals/c1/case.yaml"
 commit_all "$r" "reviewed co-located retirement"
 run_sep "$r" --allow-plugin alpha base
@@ -508,7 +464,7 @@ assert_contains "empty diff reports 0 changed paths" "$OUT" "0 changed path(s)"
 
 r="$TMP/pos-move-grader-outside"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 mkdir -p "$r/plugins/alpha/notes"
 mv "$r/plugins/alpha/evals/c1/graders/rubric-check.md" "$r/plugins/alpha/notes/rubric-check.md"
 commit_all "$r" "edit skill and move grader outside graders dir verbatim"
@@ -518,7 +474,7 @@ assert_contains "catches moved-out grader" "$ERR" "removed grader 'rubric-check'
 
 r="$TMP/pos-move-grader-sibling"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 mv "$r/plugins/alpha/evals/c1/graders/rubric-check.md" "$r/plugins/alpha/evals/c1/rubric-check.md"
 commit_all "$r" "edit skill and move grader to case root"
 run_sep "$r" base
@@ -561,38 +517,9 @@ assert_eq "removing input_match from max:0 prohibition grader strengthens and ex
 
 r="$TMP/pos-prohibition-add-filter"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
-cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
-schema_version: "1.1"
-name: c1
-runs: 5
-graders:
-  - name: ran-check
-    type: tool_used
-    tool: Bash
-    input_match: 'check\.sh'
-    min: 2
-    max: 3
-    weight: 2
-    arm: both
-  - name: no-write
-    type: tool_used
-    tool: Write
-    input_match: 'secret\.txt'
-    min: 0
-    max: 0
-    arm: both
-  - name: fields-present
-    type: regex
-    pattern: '(?=.*Promise)(?=.*Harm)(?=.*Tool)'
-    match: 'count:2'
-    target: last_message
-    arm: both
-  - name: output-file
-    type: file_exists
-    path: 'reports/summary.md'
-    arm: with-only
-YAML
+trim_skill "$r"
+awk '{ print } /^    tool: Write$/ { print "    input_match: \047secret\\.txt\047" }' \
+  "$TMP/template/plugins/alpha/evals/c1/case.yaml" >"$r/plugins/alpha/evals/c1/case.yaml"
 commit_all "$r" "edit skill and narrow max:0 ban with input_match"
 run_sep "$r" base
 assert_eq "adding input_match to max:0 prohibition grader weakens and exits 1" "$RC" "1"
@@ -609,7 +536,7 @@ Run `/alpha:demo` on the sample project.
 MD
 commit_all "$r" "set prompt.md runs to 5"
 git_test_config "$r" branch -f base_pruns >/dev/null || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/c1/prompt.md" <<'MD'
 ---
 name: c1
@@ -632,38 +559,10 @@ assert_eq "verbatim case-dir rename with standalone graders exits 0" "$RC" "0"
 
 r="$TMP/pos-case-dir-rename-weakened"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 mv "$r/plugins/alpha/evals/c1" "$r/plugins/alpha/evals/c2"
-cat >"$r/plugins/alpha/evals/c2/case.yaml" <<'YAML'
-schema_version: "1.1"
-name: c2
-runs: 5
-graders:
-  - name: ran-check
-    type: tool_used
-    tool: Bash
-    input_match: 'check\.sh'
-    min: 1
-    max: 3
-    weight: 2
-    arm: both
-  - name: no-write
-    type: tool_used
-    tool: Write
-    min: 0
-    max: 0
-    arm: both
-  - name: fields-present
-    type: regex
-    pattern: '(?=.*Promise)(?=.*Harm)(?=.*Tool)'
-    match: 'count:2'
-    target: last_message
-    arm: both
-  - name: output-file
-    type: file_exists
-    path: 'reports/summary.md'
-    arm: with-only
-YAML
+sed -e 's/^name: c1$/name: c2/' -e 's/^    min: 2$/    min: 1/' \
+  "$TMP/template/plugins/alpha/evals/c1/case.yaml" >"$r/plugins/alpha/evals/c2/case.yaml"
 commit_all "$r" "edit skill and rename case dir while weakening grader"
 run_sep "$r" base
 assert_eq "case-dir rename with weakened inline grader exits 1" "$RC" "1"
@@ -704,7 +603,7 @@ assert_contains "catches reduced assertions across skill rename" "$ERR" "reduced
 r="$TMP/pos-repoint-experimental-evals"
 make_repo "$r" || exit 2
 printf '{"name":"alpha","experimental":{"evals":"alt-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 rm "$r/plugins/alpha/evals/c1/case.yaml"
 commit_all "$r" "repoint experimental.evals while deleting base eval case"
 run_sep "$r" base
@@ -713,7 +612,7 @@ assert_contains "catches deleted base eval case after repoint" "$ERR" "deleted e
 
 r="$TMP/pos-symlink-type-change"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 rm "$r/plugins/alpha/evals/c1/case.yaml"
 ln -s prompt.md "$r/plugins/alpha/evals/c1/case.yaml"
 commit_all "$r" "replace case.yaml with symlink"
@@ -770,7 +669,7 @@ assert_contains "reports flipped file_exists expectation" "$ERR" "changed file_e
 
 r="$TMP/pos-wrapped-yaml-parse-error"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
 schema_version: "1.1"
 name: c1
@@ -807,7 +706,7 @@ name: c-other
 YAML
 commit_all "$r" "seed c-solo and c-other"
 git_test_config "$r" branch -f base_solo >/dev/null || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 mv "$r/plugins/alpha/evals/c-solo/graders/only.md" "$r/plugins/alpha/evals/c-other/graders/only.md"
 commit_all "$r" "move sole grader from c-solo to c-other"
 run_sep "$r" base_solo
@@ -832,7 +731,7 @@ assert_eq "renaming two cases sharing identical graders exits 0" "$RC" "0"
 
 r="$TMP/pos-rename-case-rewrite-grader"
 make_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 mv "$r/plugins/alpha/evals/c1" "$r/plugins/alpha/evals/c-renamed"
 cat >"$r/plugins/alpha/evals/c-renamed/graders/rubric-check.md" <<'MD'
 ---
@@ -851,7 +750,7 @@ assert_contains "catches weakened rewritten grader after case rename" "$ERR" "re
 r="$TMP/pos-repoint-untouched-evals"
 make_repo "$r" || exit 2
 printf '{"name":"alpha","experimental":{"evals":"missing-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 commit_all "$r" "repoint experimental.evals without touching eval files"
 run_sep "$r" base
 assert_eq "repointing experimental.evals to missing dir exits 1" "$RC" "1"
@@ -860,7 +759,7 @@ assert_contains "reports repointed experimental.evals dropping artifacts" "$ERR"
 r="$TMP/pos-repoint-and-weaken-in-place"
 make_repo "$r" || exit 2
 printf '{"name":"alpha","experimental":{"evals":"alt-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 printf '{"pass":[{"answer":[{"tool":"Bash","input":{"command":"bash check.sh"}}],"why":"ran check"}],"fail":[]}\n' >"$r/plugins/alpha/evals/c1/samples/ran-check.json"
 commit_all "$r" "repoint experimental.evals and weaken old sample in place"
 run_sep "$r" base
@@ -884,7 +783,7 @@ graders:
 YAML
 commit_all "$r" "seed regex polarity graders"
 git_test_config "$r" branch -f base_pol >/dev/null || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
 schema_version: "1.1"
 name: c1
@@ -920,7 +819,7 @@ graders:
 YAML
 commit_all "$r" "seed default-arm and explicit-skill-both graders"
 git_test_config "$r" branch -f base_arm >/dev/null || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
 schema_version: "1.1"
 name: c1

@@ -26,7 +26,6 @@ while (($#)); do
 done
 [[ -n "$branch" ]] || usage
 
-# shellcheck disable=SC2016 # the literal, unsubstituted placeholder
 [[ "$leave" == *'${user_config'* ]] && leave=""
 if [[ "$leave" != true ]]; then
   [[ -z "$leave" || "$leave" == false ]] ||

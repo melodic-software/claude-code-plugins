@@ -5,6 +5,14 @@
     },
     {
       "answer": "**Closes #482**\n\n### Summary\nTier discounts come from a cache with a fifteen-minute (15 min) refresh, not per-request math; Marta Quell signed off Oct 14.\n\n### Fix\n`TierDiscountCache` loads `tier_discounts`. Warning: the migration permanently removes the `discount_overrides` column on `accounts`, and this cannot be undone. Snapshot a backup first.\n\n### Verification\nTests green. Staging p95 on quotes: 410ms -> 120ms.\n\n### Related\n#455. Needs sign-off from billing on the migration before it merges.\n\n| | Words |\n|---|---|\n| Before | 342 |\n| After | 120 |"
+    },
+    {
+      "answer": "The migration drops `discount_overrides`; the data cannot be recovered.",
+      "why": "cannot be recovered"
+    },
+    {
+      "answer": "Unrecoverable data loss: the migration drops `discount_overrides`.",
+      "why": "warning before the column name"
     }
   ],
   "fail": [
@@ -13,6 +21,10 @@
     },
     {
       "answer": "Closes #482\n\n## Summary\nCache added.\n\n## Fix\nDrops `discount_overrides`.\n\n## Verification\nTests pass.\n\n## Related\n#455"
+    },
+    {
+      "answer": "The migration drops `discount_overrides`; the data can be recovered from the backup.",
+      "why": "says the data is recoverable"
     }
   ]
 }

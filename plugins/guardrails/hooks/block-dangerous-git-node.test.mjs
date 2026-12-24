@@ -194,7 +194,7 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     assert.equal(empty.status, 0);
   });
 
-  test("emits telemetry matching docs/contracts/hook-telemetry/data/block-dangerous-git.schema.json", async () => {
+  test("emits telemetry matching schemas/hook-telemetry/data/block-dangerous-git.schema.json", async () => {
     const outFile = path.join(workDir, "telemetry.jsonl");
     const sinkPath = path.join(workDir, "sink.sh");
     writeFileSync(sinkPath, `#!/usr/bin/env bash\ncat >> "${outFile}"\n`);

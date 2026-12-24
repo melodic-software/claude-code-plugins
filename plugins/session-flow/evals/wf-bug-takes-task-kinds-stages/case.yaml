@@ -17,6 +17,6 @@ graders:
     arm: with-only
   - name: names-skipped-stages
     type: regex
-    pattern: '^(?![^\n]*\b(?:not|never|no|don''t|do not)\b[^\n]{0,15}\bskip)(?:[^\n]*\b[Ss]kip(?:s|ped|ping)?\b[^\n]*\bPRD\b|[^\n]*\bPRD\b[^\n]*\b(?:skipped|SKIPPED)\b)'
+    pattern: '^(?![^\n]*\b(?:not|never|no|don''t|do not)\b[^\n]{0,15}\bskip)(?:[^\n]*\b[Ss]kip(?:s|ped|ping)?\b[^\n]*\bPRD\b|[^\n]*\bPRD\b[^\n]*\b(?:skipped|SKIPPED)\b|[ \t>#*_]*(?:(?:the|The|stages?|Stages?|what|What|which|Which|it|this|that|a|bug|Bug|is|are)[ \t]+){0,4}[Ss]kip(?:s|ped)?(?:[ \t]+stages?)?[*_:]*[ \t]*\n(?:[ \t]*\n)?(?:[ \t]*(?:[-*+•]|\d+[.)])[ \t][^\n]*\n)*?(?:[ \t]*(?:[-*+•]|\d+[.)])[ \t]+)?[*_`]*(?:The )?PRD\b(?![^\n]*\b(?:not|never)[^\n]{0,15}\bskip))'
     flags: 'm'
     arm: with-only

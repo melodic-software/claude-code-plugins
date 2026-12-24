@@ -932,9 +932,6 @@ FILL_VALUES = {
 
 
 def model_fill(text: str) -> str:
-    """Fill every reasoning slot the way a well-behaved model would: optional
-    slots deleted, cumulative slots given one tagged entry, the rest prose."""
-
     def repl(m: re.Match[str]) -> str:
         name = m.group(1)
         return FILL_VALUES.get(name, f"Filled {name}.")
@@ -1091,9 +1088,9 @@ def test_new_without_settings_file_prints_a_bare_resume_line(tmp_path):
 @pytest.mark.parametrize(
     "bad",
     [
-        '/tmp/a"b.json',  # noqa: S108 -- synthetic invalid path for escaping test
-        "/tmp/a`b.json",  # noqa: S108 -- synthetic invalid path for escaping test
-        "/tmp/a\nb.json",  # noqa: S108 -- synthetic invalid path for escaping test
+        '/tmp/a"b.json',
+        "/tmp/a`b.json",
+        "/tmp/a\nb.json",
     ],
 )
 def test_new_refuses_a_settings_file_that_breaks_the_line(tmp_path, bad):
@@ -2553,8 +2550,6 @@ SHAPE3_VALUES = {
 
 
 def shape3_fill(text: str, values: dict[str, str] | None = None) -> str:
-    """Fill a shape-3 skeleton the way a well-behaved model would. Optional slot
-    lines not keyed in `values` are deleted; an unknown required slot raises."""
     merged = {**SHAPE3_VALUES, **(values or {})}
     kept: list[str] = []
     for line in text.split("\n"):

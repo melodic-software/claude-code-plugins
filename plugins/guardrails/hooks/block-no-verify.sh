@@ -196,18 +196,14 @@ alias_expand() {
   done
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck() {
   check_segment "${ALIAS_HEAD[@]}" "${@:2}" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck_shell() {
   check_segment "$@" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=("$@")
   local nseg gi k x lc ch rest sub sub_idx cv
@@ -304,8 +300,9 @@ check_segment() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long" \
-    "BLOCKED: command over $MAX_COMMAND_LEN chars is too long to check. Split it into shorter commands."
+  _bnv_msg=""
+  guard::too_long_to _bnv_msg "$MAX_COMMAND_LEN"
+  block "too-long" "$_bnv_msg"
 fi
 
 sink_allowed() {
@@ -385,7 +382,6 @@ ps_item_sets_plugin_skip() {
   [[ "$1" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]] && ! ps_is_falsy_skip_val "$2"
 }
 
-# shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
 ps_env_sets_plugin_hook_skip() {
   local lc="${1,,}" scan head val_re rest matched_any=0
   [[ "$lc" == *skip_plugin_git_hooks* ]] || return 1

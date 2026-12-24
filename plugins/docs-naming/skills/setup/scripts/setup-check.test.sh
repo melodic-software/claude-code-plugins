@@ -201,5 +201,12 @@ assert_contains "and the run still resolves" "$out" "PASS  resolve"
 assert_exits "--help exits 0" 0 bash "$SUT" --help
 assert_exits "an unknown argument exits 2" 2 bash "$SUT" --frobnicate
 
+mkdir -p "$TEST_TMPDIR/partial/skills/setup/scripts"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+cp "$SUT" "$TEST_TMPDIR/partial/skills/setup/scripts/"
+out="$(SUT="$TEST_TMPDIR/partial/skills/setup/scripts/setup-check.sh" check "$root")"
+assert_eq "a copy without its jq program refuses to run" "2" "$?"
+assert_contains "the refusal names the missing program" "$out" "/setup/scripts/shape-errors.jq"
+
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

@@ -346,4 +346,46 @@ describe("assemblePlugins", () => {
     assert.equal(symlinkParts.ok, false);
     assert.ok(symlinkParts.errors.some((e) => e.includes("not a regular file")));
   });
+
+  it("unions plugin-bundles.txt and shared-copies.txt during dual-manifest cutover, rejects cross-file duplicates, and scopes strict hygiene to plugin-bundles.txt", () => {
+    const fs = new MemoryFsPort()
+      .addFile("plugins/alpha/.claude-plugin/plugin.json", '{"name":"alpha","version":"1.0.0"}\n')
+      .addFile("plugins/beta/.claude-plugin/plugin.json", '{"name":"beta","version":"1.0.0"}\n')
+      .addFile("lib/helper.sh", "#!/usr/bin/env bash\necho ok\n", 0o755)
+      .addFile("lib/helper-part.sh", "#!/usr/bin/env bash\necho part\n", 0o755)
+      .addFile("lib/util.mjs", "export const ok = 1;\n", 0o644)
+      .addFile("scripts/plugin-bundles.txt", "lib/helper.sh plugins/alpha/scripts/helper.sh\n")
+      .addFile("scripts/shared-copies.txt", "lib/util.mjs plugins/beta/lib/util.mjs\n")
+      .addFile("scripts/shared-copy-parts.txt", "lib/helper.sh lib/helper-part.sh\n")
+      .addFile("plugins/beta/lib/util.mjs", "export const ok = 1;\n");
+
+    const check = checkBundles(fs, { strictNoCommittedCopies: true });
+    assert.equal(check.ok, true);
+    assert.equal(check.entryCount, 3);
+    assert.equal(check.manifestPath, "scripts/plugin-bundles.txt + scripts/shared-copies.txt");
+
+    const assembled = assemblePlugins(fs);
+    assert.equal(assembled.plugins.length, 2);
+    assert.equal(fs.exists(".dist/plugins/alpha/scripts/helper.sh"), true);
+    assert.equal(fs.exists(".dist/plugins/alpha/scripts/helper-part.sh"), true);
+    assert.equal(fs.exists(".dist/plugins/beta/lib/util.mjs"), true);
+
+    fs.addFile("plugins/alpha/scripts/helper.sh", "committed bundle copy");
+    const strictFail = checkBundles(fs, { strictNoCommittedCopies: true });
+    assert.equal(strictFail.ok, false);
+    assert.ok(strictFail.errors.some((e) => e.includes("plugins/alpha/scripts/helper.sh")));
+    assert.ok(!strictFail.errors.some((e) => e.includes("plugins/beta/lib/util.mjs")));
+
+    fs.files.delete("plugins/alpha/scripts/helper.sh");
+    fs.addFile(
+      "scripts/shared-copies.txt",
+      [
+        "lib/util.mjs plugins/beta/lib/util.mjs",
+        "lib/helper.sh plugins/alpha/scripts/helper.sh",
+      ].join("\n"),
+    );
+    const dupFail = checkBundles(fs);
+    assert.equal(dupFail.ok, false);
+    assert.ok(dupFail.errors.some((e) => e.includes("duplicate destination")));
+  });
 });

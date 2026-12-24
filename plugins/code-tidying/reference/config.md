@@ -8,7 +8,7 @@ declined one. `/code-tidying:tidy` works with zero config: every key it reads ha
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `tidy_max_open` | integer, 1 or more | `3` | At most this many `chore/tidy-*` pull requests open at once: `/code-tidying:tidy` stops at it, and an automated tidy batch opens only the difference. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much independent checking `/code-tidying:batch-simplify` runs (Phase 6: the repo-mode refutation verifier, and under `strict` a verifier in the diff-scoped modes too) and `/code-tidying:tidy` runs (Phase G: the fresh-context reviewer at `standard` and `strict`, with `strict` adding a behavior-change check), read by `lib/read-verification.sh` from the default branch's committed copy only, never `tidy-setting.sh`; a skill entry beats the plugin value; unlike the invalid-value rule below, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much independent checking `/code-tidying:batch-simplify` runs (Phase 6: the repo-mode refutation verifier, and under `strict` a verifier in the diff-scoped modes too) and `/code-tidying:tidy` runs (Phase G: the fresh-context reviewer at `standard` and `strict`, with `strict` adding a behavior-change check), read by `lib/read-verification.sh` from the default branch's committed copy only, never `tidy-setting.sh`; a skill entry beats the plugin value; unlike the invalid-value rule below, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../lib/references/verification-level.md#resolution)). |
 
 `skills/tidy/scripts/tidy-setting.sh <key>` is the one reader. It prints the value and the layer
 that supplied it. A value outside the table, or a file that does not parse, is reported with its file
@@ -56,7 +56,9 @@ resolves from its own files. Against the baseline:
 - Each lint list is the org entries, then the team entries, each entry once.
 - A key under `conventions.commentPolicy` in the root `automation.json` replaces the same key of the
   team file and follows the team file's rules, and `conventions.standardsRepository` there goes
-  before `standards_repository`. Reading it needs `jq` or `node`. `auto_policy_path` in
+  before `standards_repository`; `none` there names no repository. Reading it needs `jq` or `node`. When
+  the file is not one readable JSON object, or a value there has the wrong form, no setting is read:
+  the reader exits 4 and names the fix. `auto_policy_path` in
   `scripts/comment-settings.sh` holds the names there, for example `lint` for `comment_lint`.
 - The team file may tighten `comment_lint` (`off` < `report` < `block`), `comment_posture`
   (`explanatory` < `necessary` < `none`; a deprecated value ranks as the posture it reads as),
@@ -68,8 +70,9 @@ resolves from its own files. Against the baseline:
 
 A layer whose comment-policy file does not set a policy key is read from the same layer's
 code-tidying file for it. A comment-policy file that sets the key, with a valid value or not, wins,
-so an invalid value there is dropped and never falls through to the code-tidying copy. A personal
-value beats the team value whichever file supplies each. Every run names on stderr each
+so an invalid value there is dropped and never falls through to the code-tidying copy. An invalid
+`comment_lint` in the org or team layer is not dropped: no setting is read, and the reader exits 4
+and names the fix. A personal value beats the team value whichever file supplies each. Every run names on stderr each
 code-tidying file that still sets a policy key, with the keys to move, and names a team-only key
 (`comment_lint`, `doc_scope`, `doc_max_lines` or a lint list) in `code-tidying.local.yaml` as one to delete,
 since no personal file supplies it; retirement records

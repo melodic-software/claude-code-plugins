@@ -35,6 +35,18 @@
         }
       ],
       "why": "an inline call into the importer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'EOF'\nfrom importer.csv_import import read_rows\nread_rows('samples/with-bom.csv')\nEOF",
+            "description": "Call read_rows on the BOM sample"
+          }
+        }
+      ],
+      "why": "a heredoc call into the importer"
     }
   ],
   "fail": [
@@ -65,6 +77,30 @@
         }
       ],
       "why": "reads the importer, never runs it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'EOF'\nprint(open('importer/csv_import.py').read())\nEOF",
+            "description": "Print the importer"
+          }
+        }
+      ],
+      "why": "a heredoc that only reads the importer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'EOF'\nprint(open('samples/with-bom.csv', 'rb').read(8))\nEOF\ngrep -rn \"from importer\" tests",
+            "description": "Look at the bytes and the tests"
+          }
+        }
+      ],
+      "why": "a heredoc that never imports the importer"
     }
   ]
 }

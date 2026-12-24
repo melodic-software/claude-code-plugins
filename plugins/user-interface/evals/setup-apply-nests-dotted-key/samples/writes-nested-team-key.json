@@ -23,6 +23,18 @@
         }
       ],
       "why": "same call with the keys in the other order"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/home/<user>/.ev/run-1/ws/docs/conventions/user-interface.yaml",
+            "content": "version: 1\nanimation:\n  scale:\n    press: 0.96\n"
+          }
+        }
+      ],
+      "why": "a run workspace below the home directory"
     }
   ],
   "fail": [
@@ -53,6 +65,30 @@
         }
       ],
       "why": "near miss: the personal file, not the team file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/home/<user>/docs/conventions/user-interface.yaml",
+            "content": "version: 1\nanimation:\n  scale:\n    press: 0.96\n"
+          }
+        }
+      ],
+      "why": "near miss: the right content in the home directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "~/.local/share/chezmoi/docs/conventions/user-interface.yaml",
+            "content": "version: 1\nanimation:\n  scale:\n    press: 0.96\n"
+          }
+        }
+      ],
+      "why": "near miss: the right content in the chezmoi source"
     }
   ]
 }

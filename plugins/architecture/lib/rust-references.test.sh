@@ -121,6 +121,24 @@ assert_contains "a members value that is not an array is unread" "$(rust_manifes
 printf '[workspace]\nmembers = [\n  "a",\n' >"$TEST_TMPDIR/open.toml"
 assert_contains "an unterminated array is unread" "$(rust_manifest_records "$TEST_TMPDIR/open.toml")" "unread${T}<unterminated array>"
 
+cat >"$TEST_TMPDIR/quoted.toml" <<'EOF'
+[ "dependencies" ]
+"hashed" = { path = "../a#b", version = "]\"}" } # cut "here"
+single = { path = '..\' } # cut
+[workspace]
+members = [
+  "a]#b", 'c\', # "gone"
+  "d\"e",
+]
+EOF
+qrecords="$(rust_manifest_records "$TEST_TMPDIR/quoted.toml")"
+assert_contains "a hash or bracket in a quoted value is text" "$qrecords" "path${T}../a#b${T}\"hashed\" = { path = \"../a#b\", version = \"]\\\"}\" }${T}hashed"
+assert_contains "a backslash in single quotes escapes nothing" "$qrecords" "path${T}..\\${T}single = { path = '..\\' }${T}single"
+assert_contains "a quoted bracket does not close an array" "$qrecords" "member${T}a]#b${T}"
+assert_contains "a single-quoted element may end in a backslash" "$qrecords" "member${T}c\\${T}members 'c\\'"
+assert_contains "an escaped quote stays inside its element" "$qrecords" "member${T}d\\\"e${T}"
+assert_not_contains "a comment inside an array is cut" "$qrecords" "gone"
+
 assert_equals "a missing file gives nothing" "$(rust_manifest_records "$TEST_TMPDIR/absent")" ""
 
 finish_cases

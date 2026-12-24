@@ -24,7 +24,7 @@ command.
     starting a process for any other tool call, and start at most one for a matching edit. The
     `//**/` prefix matches the file at any path, inside or outside the working directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+    [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **No consumer-config opt-in gate.** Unlike the sibling formatter plugin `python-format`, this
@@ -92,7 +92,7 @@ its bundled checker. It installs nothing.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.go` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu (bash 5.3.9,
 goimports 0.52.0, go 1.27.2, node 24) on 2026-10-15, ten fires, spawns from

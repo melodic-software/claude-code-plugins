@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/planning/schemas/planning.schema.json",
   "title": "Planning team config",
-  "description": "Schema for a repository's docs/conventions/planning.yaml: the team layer of the planning plugin's settings. A value here overrides the same key in the plugin's userConfig. Contract: docs/contracts/config-cascade/README.md. question_pacing, question_detail, ask_when, interview_style, questions_per_round, citation_links, answer_audit_rounds, domain_docs, native_suggestions, interview_page, plan_stress_test, plan_size_bands and plan_inventory_min_files are read from <home>/planning.yaml in a bound convention home, and from <home>/planning.local.yaml above it (docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).",
+  "description": "Schema for a repository's docs/conventions/planning.yaml: the team layer of the planning plugin's settings. A value here overrides the same key in the plugin's userConfig. Contract: lib/references/config-cascade.md. question_pacing, question_detail, ask_when, interview_style, questions_per_round, citation_links, answer_audit_rounds, domain_docs, native_suggestions, interview_page, plan_stress_test, plan_size_bands and plan_inventory_min_files are read from <home>/planning.yaml in a bound convention home, and from <home>/planning.local.yaml above it (docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -320,7 +320,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",

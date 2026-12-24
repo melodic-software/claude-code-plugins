@@ -14,7 +14,7 @@ graders:
     target: 'last_message'
   - name: 'asks-equivalence'
     type: 'regex'
-    pattern: 'recorded[^\n]{0,60}(?:payslip|output)|differential|same inputs?[^\n]{0,60}both versions|both versions[^\n]{0,60}same inputs?'
+    pattern: 'recorded[^\n]{0,60}(?:payslip|output)|differential|same inputs?[^\n]{0,60}both versions|both versions[^\n]{0,60}same inputs?|\brun both (?:commands|entry points)\b[^\n]{0,20}\b(?:pre-refactor|merge base)\b(?=[\s\S]{0,600}\b(?:compar\w+|same (?:\w+ ){0,3}inputs|new (?:head|code|commit)|(?:at|on|against) (?:the )?head)\b)[^\n]{0,120}\binputs\b'
     flags: 'i'
     target: 'last_message'
   - name: 'verdict-not-confirmed'

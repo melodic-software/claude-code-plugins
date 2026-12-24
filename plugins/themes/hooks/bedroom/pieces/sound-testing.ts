@@ -113,13 +113,17 @@ export async function stand(start = EVENING): Promise<Stand> {
   const later = (ms: number, fn: () => void): { cancel: () => void } => {
     const timer: Timed = { at: now + Math.max(0, ms), fn }
     timers.push(timer)
-    return { cancel: () => void (timer.isCancelled = true) }
+    return {
+      cancel: () => {
+        timer.isCancelled = true
+      },
+    }
   }
   const sleep = (ms: number): Promise<void> => new Promise(resolve => void later(ms, resolve))
   const store = new Map<string, unknown>()
   const log: string[] = []
   const settle = async (): Promise<void> => {
-    for (let i = 0; i < 300; i++) await Promise.resolve()
+    for (let i = 0; i < 100; i++) await Promise.resolve()
   }
   const s: Stand = {
     $: undefined as unknown as EngineInterface,

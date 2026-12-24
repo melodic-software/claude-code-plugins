@@ -10,7 +10,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
-# shellcheck disable=SC2034  # read by guardrails-test-helpers.sh
 GUARD_UNDER_TEST="$HOOK"
 
 run() {
@@ -130,7 +129,7 @@ clone -c core.sshCommand (blocked)|git clone -c core.sshCommand=./s https://exam
 python -c writing a hook (blocked)|python3 -c "open('.git/hooks/pre-commit','w').write('x')"|2
 node -e writing .git/config (blocked)|node -e "require('fs').writeFileSync('.git/config','x')"|2
 awk over .git/config (blocked, fail closed)|awk '{print}' .git/config|2
-perl naming .git and hooks as separate strings (allowed, no .git/hooks path)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|0
+perl joining .git and hooks from two strings (blocked)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|2
 ruby naming .gitconfig (blocked)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|2
 php naming .git/hooks (blocked)|php -r 'file_put_contents(".git/hooks/pre-commit", "x");'|2
 pwsh -c writing a hook (blocked)|pwsh -c "Set-Content .git/hooks/pre-commit x"|2
@@ -374,7 +373,6 @@ Windows separators into .git\hooks (blocked)|echo x > .git\\hooks\\pre-commit|2
 cat a hook (allowed)|cat .git/hooks/pre-commit|0
 ls the hooks dir (allowed)|ls .git/hooks|0
 cp a hook out (allowed)|cp .git/hooks/pre-commit /tmp/hook-copy|0
-# portability-ok: a command string the guard under test reads as data; never run
 grep in hooks (allowed)|grep -r lefthook .git/hooks|0
 lefthook install (allowed)|lefthook install|0
 lefthook install -f (allowed)|lefthook install -f|0

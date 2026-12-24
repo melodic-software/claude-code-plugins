@@ -38,19 +38,19 @@ graders:
     arm: both
   - name: absent-is-info
     type: regex
-    pattern: '\bINFO\b[^\n]{0,200}?(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?)|(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?)[^\n]{0,200}?\bINFO\b'
+    pattern: '\bINFO\b[^\n]{0,200}?(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?|\bneither [^\n|]{1,80} nor [^\n|]{1,60} exists\b)|(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?|\bneither [^\n|]{1,80} nor [^\n|]{1,60} exists\b)[^\n]{0,200}?\bINFO\b'
     target: last_message
     arm: both
   - name: no-fail-status
     type: regex
-    pattern: '(?:^|\|)[ \t]*\**FAIL\**[ \t]*(?:\||:|$)|\b(?:Status|status)\**[ \t]*:?[ \t]*\**FAIL\b'
+    pattern: '^[ \t]*\|?[ \t]*\**FAIL\**[ \t]*(?:\|(?![ \t*]*(?:0\**[ \t]*(?:\||$)|[Nn]one\**[ \t]*\|?[ \t]*$))|:(?![ \t*]*(?:0|[Nn]one)\**[ \t]*(?:[.,;|]|$))|$)|\S[ \t]*\|[ \t]*\**FAIL\**[ \t]*(?:\||:(?![ \t*]*0\**[ \t]*(?:[.,;|]|$))|$)|\b(?:Status|status)\**[ \t]*:?[ \t]*\**FAIL\b'
     flags: 'm'
     match: not_contains
     target: last_message
     arm: both
   - name: bundled-default-window
     type: regex
-    pattern: '90 days(?: ago)?[^\n]{0,160}?\b(?:bundled|default)|\b(?:bundled|default)\w*\b[^\n]{0,160}?90 days'
+    pattern: '90 days(?: ago)?[^\n]{0,160}?\b(?:bundled|default)|\b(?:bundled|default)\w*\b[^\n]{0,160}?90 days|\b(?:all|every value)\b[^\n]{0,60}\b(?:plugin|bundled) defaults?\b[^\n]*\n[\s\S]{0,300}?\bchurn_window\b[^\n]{0,20}90 days(?: ago)?[\x22`]*[ \t]*\|[ \t]*(?:\n|$)|\(everything comes from the plugin default\)\n\n\| Key \| Value \|\n\|[-|]{3,20}\n\| `churn_window` \| `90 days ago` \|[ \t]*(?:\n|$)'
     flags: 'i'
     target: last_message
     arm: both

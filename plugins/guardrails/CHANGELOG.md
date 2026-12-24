@@ -3,6 +3,50 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.3.0] - 2026-12-24
+
+### Added
+
+- Add `subagent_start_enabled` option (default `true`) to toggle `SubagentStart` shell context injection.
+- Block `git reset --soft <remote-ref>` (such as `origin/main`, `refs/remotes/*`, `@{u}`) in `block-dangerous-git`, allow-listable via `reset-soft-remote`.
+
+### Changed
+
+- Convert `Write|Edit|NotebookEdit` PreToolUse hook row to `shell: bash` and fold `settings-write-ask` into `run-guards.sh` (`settings-write-ask.sh`), eliminating two Node.js starts and per-edit `/tmp` verdict directory creation.
+- Gate local `SessionStart` (`cloud-shfmt.sh`) on `CLAUDE_CODE_REMOTE=true` before spawning extra processes.
+- Skip disabled guards and non-Windows guards in `run-guards.sh` before reading stdin or loading helper libraries, and guard repeated helper `source` lines with `_RG_PRELOADED` / `_GUARDRAILS_ABORT_BOUNDARY_LOADED` (eliminating ~120 redundant `openat()` calls per Bash invocation).
+- Fix `block-lefthook-content-skip.sh` to check primed `.tool_name` and `.tool_input.file_path` before requesting `.tool_input.old_string`, eliminating 100% cache misses on non-lefthook edits.
+- Route >4 KB or >32-escape payloads in `hook::_fast_fields` (`lib/hook-json.sh`) directly to `jq`, eliminating O(N²) pure-bash unescaping on large writes.
+- Extend `block-pr-poller.sh` to block foreground `Bash` sleep-polling loops (`while`/`until`/`for`) in addition to background `Bash` and `Monitor`.
+- Exempt `block_github_post_content_blocked_terms` per segment when posting to a target repository matching a configured blocked term (via explicit `-R`/`--repo`/API/URL target or local `origin` remote), while still enforcing secrets, hardcoded paths, and triage-heading checks.
+
+- Reading the program name from a command that starts with a very long word takes time in proportion to its length. The convention pattern resolver shares one lookup and one error exit, with the same results and messages.
+
+- `block-no-verify` says a command holds a content scan's job name, tag or whole-hook skip beside `LEFTHOOK_EXCLUDE` or `lefthook-local`, instead of saying it writes a skip, also when it only mentions a scan.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared git-hook library offers the missing-tool message as its own function, so a hook that
+  already knows a tool is missing can print it. The message and the exit status are unchanged.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- `block-dangerous-git` honors a fractional `stdin_read_timeout`, the refusal of an alias chain that is too deep names the depth limit it hit, and the hook description says a settings-file edit is denied. The guards share more of their code.
+
+- The awk program that `reference-verify.sh` carried inside quotes now ships as `reference-verify-report.awk` beside it; the push fails when that program cannot run.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `block-no-verify` and `block-lefthook-content-skip` also block a skip of the shared groups that hold a content scan (`standards-lint`, `standards-pipeline`, tag `lint`) and of the shared workflow security scan (`standards-zizmor`, tags `actions` and `zizmor`). A skip of one other job in such a group, such as `standards-lint-js`, stays allowed.
+
+- The missing-Node message says which checks still run and which calls are denied.
+
 ## [10.2.2] - 2026-12-23
 
 ### Changed

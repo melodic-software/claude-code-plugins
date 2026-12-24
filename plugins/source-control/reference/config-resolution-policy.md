@@ -291,7 +291,7 @@ Seven `userConfig` keys decide what the merge path trusts or treats as free:
 `docs/conventions/source-control.yaml` key, no markdown H2 and no invocation argument, since a
 pull request can edit any file in a repository and a model can type any argument.
 `skills/babysit-prs/scripts/babysit_merge_settings.py` reads them the way
-[hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/hook-config-delivery/README.md)
+[hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/hook-config-delivery.md)
 channel F reads a value: the plugin's `pluginConfigs` entry in the user `settings.json` it finds
 from its own install path, then the managed settings files, which win. It reads no environment
 variable and no file in a checkout. A copy run from a checkout instead of the plugin cache reads
@@ -322,7 +322,7 @@ or personal override layer. `setup` does not call it: its `check` and `apply` st
 inline (`skills/setup/reference/apply-convention.md`).
 
 Layers, in resolution order, where a later layer refines an earlier one (the
-[config-cascade layers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md#the-layers)):
+[config-cascade layers](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#the-layers)):
 
 1. **`${REPO_ROOT}/docs/conventions/source-control.yaml`**: team, tracked. The shared convention
    for the seven convention keys, the layer `/source-control:setup apply` writes by default, and for
@@ -381,10 +381,8 @@ a blocking gate), and only where none of these sets a `subject_pattern` falls ba
 git-ignored `docs/conventions/source-control.local.yaml`, never merged with a team pattern.
 Drafting reads that file as the personal override, which wins over team per key. Enforcement resolves to **POSIX ERE
 only**, and treats an unresolved key as **no enforcement**, never the bundled Conventional Commits
-default. That contract, the regex-dialect
-normalization, and the resolver live in the
-[commit-convention enforcement README](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md);
-this plugin ships the resolver at `${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-pattern.sh`.
+default. That contract, the regex-dialect normalization, and the resolver live in
+`${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-pattern.sh` (canonical `lib/resolve-convention-pattern.sh`).
 
 ## Consumer `.gitignore`
 

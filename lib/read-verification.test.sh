@@ -68,7 +68,6 @@ assert_eq "an explicit standard raises the level above the light default" \
 repo=$(fixture home-pointer $'verification: off\n')
 mkdir -p "$repo/team/conv"
 printf 'verification: strict\n' >"$repo/team/conv/verification.yaml"
-# shellcheck disable=SC2016 # the backticks are the pointer line's literal markup.
 printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team/conv`.\n<!-- END GENERATED: convention-home -->\n' >"$repo/AGENTS.md"
 g -C "$repo" add -A
 g -C "$repo" commit -q -m home

@@ -296,7 +296,7 @@ Three consequences for residency, and each one bounds a pair rather than admitti
     against any instruction requiring that tool. A per-edit linter on such an event can only
     surface findings as advisory context, which is why the actionlint plugin's lint runs from a
     git `pre-commit` entry that blocks the commit rather than per edit
-    ([check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#the-rubric)).
+    ([check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md#the-rubric)).
     Registered instead on an event whose cell says yes, the same handler enters the comparison
     set as the act that row prevents.
   - **The event has no row, or the table could not be reached.** Record the surface with its event

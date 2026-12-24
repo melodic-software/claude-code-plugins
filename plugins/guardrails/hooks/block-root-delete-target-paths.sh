@@ -25,7 +25,6 @@ rdt_normalize_to() {
   printf -v "$__rdt_dest" '%s' "$__rdt_s"
 }
 
-# shellcheck disable=SC2016  # literal `${` pattern; invoked from rdt_normalize_to and rdt_strip_tail_to
 rdt_strip_nameless_to() {
   local __sn_s="$2" __sn_min="$3" __sn_i __sn_d=0 __sn_k __sn_cut __sn_end
   local -a __sn_cuts=()
@@ -67,7 +66,6 @@ rdt_strip_nameless_to() {
 rdt_is_root() {
   local s="$1"
   [[ -n "$s" ]] || return 1
-  # shellcheck disable=SC2016  # matching the literal text, not expanding it
   case "$s" in
     '/' | '~' | '$home' | '${home}') return 0 ;;
     *) ;;
@@ -158,7 +156,7 @@ rdt_root_like() {
   [[ "$1" == / || "$1" =~ ^[A-Za-z]:/?$ || "$1" =~ ^/[A-Za-z]$ ]]
 }
 
-# shellcheck disable=SC2016,SC2034  # `$HOME` is literal text; RDT_PL_* outputs are read by judge.sh
+# shellcheck disable=SC2034 # false-positive: RDT_PL_* outputs are read by judge.sh
 rdt_place_to() {
   local __rp_t="${2//\\//}" __rp_q="$3" __rp_dir="" __rp_last __rp_pre __rp_rest __rp_slash=0
   RDT_PL_ABS=0
@@ -171,7 +169,7 @@ rdt_place_to() {
   [[ "$__rp_t" == *$'\n'* ]] && return 2
   [[ "$__rp_t" =~ ^//[?.]/([A-Za-z]:/.*)$ ]] && __rp_t="${BASH_REMATCH[1]}"
   if ((__rp_q < 2 || __rp_q == 4)); then
-    # shellcheck disable=SC2088  # matching the literal text, expanded by hand below
+    # shellcheck disable=SC2088 # false-positive: matching the literal text, expanded by hand below
     case "$__rp_t" in
       '~' | '~/'*)
         [[ -n "$RDT_HOME" ]] || return 1
@@ -244,7 +242,7 @@ rdt_place_to() {
   printf -v "$1" '%s' "$__rp_t"
 }
 
-# shellcheck disable=SC2034  # RDT_ORIGIN_OVERFLOW is read by rdt_judge_pending in judge.sh
+# shellcheck disable=SC2034 # false-positive: RDT_ORIGIN_OVERFLOW is read by rdt_judge_pending in judge.sh
 rdt_add_origin() {
   local t o c k have rc=0 q="$2"
   local -a add=() bases=()
@@ -297,7 +295,7 @@ rdt_add_origin() {
   done
 }
 
-# shellcheck disable=SC2034  # rdt_cd_refuse is read by bash-segment.sh and operands.sh
+# shellcheck disable=SC2034 # false-positive: rdt_cd_refuse is read by bash-segment.sh and operands.sh
 rdt_note_cd() {
   local verb="$1" off="$2"
   shift 2
@@ -333,7 +331,7 @@ rdt_note_cd() {
     *) ;;
   esac
   if ((rdt_cdpath)); then
-    # shellcheck disable=SC2088  # matching the literal text of the operand
+    # shellcheck disable=SC2088 # false-positive: matching the literal text of the operand
     case "${w//\\//}" in
       / | /* | [A-Za-z]:/* | . | .. | ./* | ../* | '~' | '~/'*) ;;
       *)
@@ -345,7 +343,6 @@ rdt_note_cd() {
   rdt_add_origin "$w" "${HOOK_SEG_WORD_QUOTED[off + k]:-0}"
 }
 
-# shellcheck disable=SC2034  # rdt_cd_unknown is read by bash-segment.sh and operands.sh
 rdt_note_login() {
   local w
   for w in "$@"; do
@@ -358,7 +355,7 @@ rdt_note_login() {
   done
 }
 
-# shellcheck disable=SC2034  # rdt_cd_unknown is read by bash-segment.sh and operands.sh
+# shellcheck disable=SC2034 # false-positive: rdt_cd_unknown is read by bash-segment.sh and operands.sh
 rdt_note_launcher_dir() {
   case "$1" in
     env)
@@ -383,7 +380,7 @@ rdt_note_launcher_dir() {
   return 0
 }
 
-# shellcheck disable=SC2206  # the component is meant to glob; IFS is empty so it cannot split
+# shellcheck disable=SC2206 # false-positive: the component is meant to glob; IFS is empty so it cannot split
 rdt_glob_dirs() {
   local pat="$2" c d m total=0 IFS=
   local -a cur=() next=() comps=() hits=()

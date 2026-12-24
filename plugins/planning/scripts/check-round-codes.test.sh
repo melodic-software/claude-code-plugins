@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/scripts/lib/fence.sh
-# shellcheck disable=SC2016 # backtick spans are literal fixture text, not expansions
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

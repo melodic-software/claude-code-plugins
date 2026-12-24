@@ -50,6 +50,17 @@ if [[ ! -f "$CHECKER" ]]; then
   printf 'Error: skill checker not found: %s\n' "$CHECKER" >&2
   exit 2
 fi
+ASSEMBLED_ROOT=""
+if [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  if [[ -z "${CHECK_SKILL_BIN:-}" ]]; then
+    CHECKER="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/skill-quality/scripts/check-skill.sh)" || exit 2
+  fi
+  if [[ "$PWD" == "$(cd "$SCRIPT_DIR/.." && pwd)" ]]; then
+    ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
+    bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  fi
+fi
 
 medium_lists=0
 if [[ -f lib/view-registry.mjs ]]; then
@@ -135,7 +146,12 @@ for skill_dir in ${changed[@]+"${changed[@]}"}; do
   } >"$out_dir/$key.head"
   (
     rc=0
-    CHECK_SKILL_SKILLS_ROOT="$PWD/$skills_root" \
+    effective_skills_root="$PWD/$skills_root"
+    if [[ -n "$ASSEMBLED_ROOT" && -d "$PWD/$ASSEMBLED_ROOT/$skills_root" ]]; then
+      effective_skills_root="$PWD/$ASSEMBLED_ROOT/$skills_root"
+    fi
+    CHECK_SKILL_SKILLS_ROOT="$effective_skills_root" \
+      CHECK_SKILL_REL_OVERRIDE="$skill_dir" \
       CHECK_SKILL_BASE_REF="$BASE" \
       CHECK_SKILL_SKIP_MARKDOWNLINT=1 \
       bash "$CHECKER" ${require_evals_args[@]+"${require_evals_args[@]}"} "$skill_name" \

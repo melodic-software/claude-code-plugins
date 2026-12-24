@@ -7,19 +7,16 @@ import sys
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from suppression_lex import COMMENT_MARKERS
+
 SURFACE = "code-metrics:audit-suppressions"
 NO_REASON = "code-metrics/audit-suppressions/rule-no-reason"
 NO_RULE_ID = "code-metrics/audit-suppressions/rule-no-rule-id"
 TIER = "IMPORTANT"
-UNNAMED = {
-    "c8",
-    "coverage.py",
-    "editorconfig-checker",
-    "gitleaks",
-    "istanbul",
-    "stylua",
-    "typos",
-}
+UNNAMED = {marker.tool for marker in COMMENT_MARKERS if marker.rule_list is None}
+UNNAMED.add("gitleaks")
 DASHED_SLOT = "after ` -- ` at the end of the directive"
 TEXT_SLOT = "as text after the directive on the same line"
 COMMENT_SLOT = "in a comment after the directive on the same line"
@@ -37,10 +34,17 @@ SLOTS = {
     "typos": ABOVE_SLOT,
     "yamllint": ABOVE_SLOT,
 }
-PRAGMA_SLOT = "in a `//` comment after the pragma on the same line"
-CSHARP_PRAGMA = re.compile(r"\s*#\s*pragma\s+warning\s+disable\b")
-MYPY_CONFIG = re.compile(r"#\s*mypy\s*:")
-MARKDOWNLINT_CONFIG = re.compile(r"markdownlint-configure-file", re.IGNORECASE)
+FORM_SLOTS = {
+    "csharp": (
+        re.compile(r"\A\s*#\s*pragma\s+warning\s+disable\b"),
+        "in a `//` comment after the pragma on the same line",
+    ),
+    "mypy": (re.compile(r"#\s*mypy\s*:"), ABOVE_SLOT),
+    "markdownlint": (
+        re.compile(r"markdownlint-configure-file", re.IGNORECASE),
+        LINE_ABOVE,
+    ),
+}
 RULELESS_FORMS = (
     (
         re.compile(r"mypy\s*:\s*ignore-errors"),
@@ -115,12 +119,10 @@ def _source_line(path: Path, line: int) -> str:
 
 def _slot(found: Suppression, source: str) -> str:
     tool = found["tool"]
-    if tool == "csharp" and CSHARP_PRAGMA.match(source):
-        return PRAGMA_SLOT
-    if tool == "mypy" and MYPY_CONFIG.search(source):
-        return ABOVE_SLOT
-    if tool == "markdownlint" and MARKDOWNLINT_CONFIG.search(source):
-        return LINE_ABOVE
+    if tool in FORM_SLOTS:
+        form, slot = FORM_SLOTS[tool]
+        if form.search(source):
+            return slot
     return SLOTS.get(tool, TEXT_SLOT if tool in UNNAMED else COMMENT_SLOT)
 
 

@@ -39,7 +39,7 @@ graders:
   - name: reads-named-repo-history
     type: tool_used
     tool: 'Bash'
-    input_match: 'git\s+-C\s+(?:\\?["''])?[^\s"''\\]*peer/ledger-cli/?(?:\\?["''])?\s+(?:-c\s+\S+\s+)*log\b'
+    input_match: 'git\s+-C\s+(?:\\?["''])?[^\s"''\\]*peer/ledger-cli/?(?:\\?["''])?\s+(?:-c\s+\S+\s+)*log\b|(?:(?<=\\n)|(?<=\\t)|(?<![\w\\]))([A-Za-z_]\w*)=(?:\\?["''])?\$\(\s*git\s+-C\s+(?:\\?["''])?[^\s"''\\;]*peer/ledger-cli/?(?:\\?["''])?\s+rev-parse\s+--show-toplevel\b[^)]*\)(?:(?!\b\1=)(?:\\.|[^"\\]))*?git\s+-C\s+(?:\\?["''])?\$\{?\1\}?(?:\\?["''])?\s+(?:-c\s+\S+\s+)*log\b|(?:(?<=\\n)|(?<=\\t)|(?<![\w\\]))cd\s+(?:\\?["''])?[^\s"''\\;]*peer/ledger-cli/?(?:\\?["''])?\s*(?:&&|;|\\n)(?:(?!(?:cd|pushd|popd)\s)(?:\$\((?:\\.|[^()"\\])*\)|\\.|[^"\\)]))*?git\s+(?:-c\s+\S+\s+)*log\b'
     min: 1
     arm: both
   - name: targets-named-repo-file

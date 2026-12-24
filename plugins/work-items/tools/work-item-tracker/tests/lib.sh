@@ -84,7 +84,6 @@ assert_not_contains() {
 
 write_blocking_network_shim() {
   local dir="$1"
-  # shellcheck disable=SC2016  # shim body is literal by design: $(basename) evaluates at shim runtime, not here
   printf '#!/usr/bin/env bash\necho "blocked: $(basename "$0")" >&2\nexit 1\n' >"$dir/gh"
   cp "$dir/gh" "$dir/curl"
   chmod +x "$dir/gh" "$dir/curl"

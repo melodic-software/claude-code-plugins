@@ -25,7 +25,6 @@ printf '  hook form:    InstructionsLoaded exec (args-array) via --settings\n'
 printf '  placements:   dot-nested | plain-nested | external | unrelated-nested\n\n'
 
 HOOK="$WORKDIR/instructions-loaded-trace.sh"
-# shellcheck disable=SC2016 # false-positive: the generated hook expands $payload when it runs
 {
   printf '#!/usr/bin/env bash\n'
   printf 'payload="$(cat)"\n'

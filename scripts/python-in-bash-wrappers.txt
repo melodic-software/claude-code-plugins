@@ -7,7 +7,7 @@
 #            resolved target is in Test Python.
 # NEVER list plugins/session-flow/scripts/harness/hop_chain.test.sh (12 unique CLI tests).
 
-# --- Category (A): 54 pure wrappers ---
+# --- Category (A): 53 pure wrappers ---
 # disk-hygiene (8)
 pure plugins/disk-hygiene/skills/clean/scripts/deep_inventory.test.sh plugins/disk-hygiene/skills/clean/scripts/test_deep_inventory.py plugins/disk-hygiene/skills/clean/scripts/test_deep_inventory_bounded_stores.py
 pure plugins/disk-hygiene/skills/clean/scripts/engine_context.test.sh plugins/disk-hygiene/skills/clean/scripts/test_engine_context.py
@@ -56,18 +56,17 @@ pure plugins/retro-audio/scripts/audio.test.sh plugins/retro-audio/scripts/test_
 
 # session-flow (5)
 pure plugins/session-flow/scripts/parse-transcript.test.sh plugins/session-flow/scripts/tests/test_parse_transcript.py
-pure plugins/session-flow/scripts/tidy_work.test.sh plugins/session-flow/scripts/tests/test_tidy_work.py plugins/session-flow/scripts/tests/test_tidy_work_concerns.py
-pure plugins/session-flow/skills/audit-friction/scripts/audit-friction.test.sh plugins/session-flow/skills/audit-friction/scripts/tests/test_*.py
+pure plugins/session-flow/scripts/tidy_work.test.sh plugins/session-flow/scripts/tests/test_tidy_work*.py
+pure plugins/session-flow/skills/audit-friction/scripts/audit-friction.test.sh plugins/session-flow/skills/audit-friction/scripts/tests/test_*.py plugins/session-flow/skills/audit-friction/scripts/test_friction_duplicates.py
 pure plugins/session-flow/skills/audit-sessions/scripts/audit-sessions.test.sh plugins/session-flow/skills/audit-sessions/scripts/tests/test_*.py
 pure plugins/session-flow/skills/running-retro/scripts/observer.test.sh plugins/session-flow/skills/running-retro/scripts/test_observer.py
 
-# scripts (13)
+# scripts (12)
 pure scripts/check-code-metrics-config-reference.test.sh scripts/test_check_code_metrics_config_reference.py
 pure scripts/check-contract-clause-coverage.test.sh scripts/test_check_contract_clause_coverage.py
 pure scripts/check-line-citations.test.sh scripts/test_check_line_citations.py
 pure scripts/check-manifest-duplicate-keys.test.sh scripts/test_check_manifest_duplicate_keys.py
 pure scripts/check-next-graph.test.sh scripts/test_check_next_graph.py
-pure scripts/check-ratchet-raises.test.sh scripts/test_check_ratchet_raises.py
 pure scripts/check-vocabulary.test.sh scripts/test_check_vocabulary.py
 pure scripts/github-workflow-loc.test.sh scripts/test_github_workflow_loc.py
 pure scripts/js-complexity-share.test.sh scripts/test_js_complexity_share.py

@@ -73,7 +73,6 @@ fi
 FETCH_DOCS_CLAUDE_BIN='' bash "$FETCH_DOCS" "${FETCH_ARGS[@]}" "${URLS[@]}" >/dev/null 2>&1
 MANIFEST="$WORK/docs/manifest.json"
 
-# shellcheck disable=SC2016 # awk source, not shell
 SECTION_AWK='
 function squash(s) { s = tolower(s); gsub(/[^a-z0-9]/, "", s); return s }
 { n = split($7, part, " > "); if (squash(part[n]) == squash(anchor)) { print $1; exit } }'

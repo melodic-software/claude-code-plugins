@@ -359,7 +359,7 @@ than an omission. Three legs:
    docs change as necessary but not sufficient, and do not ship a grant on docs alone.
 2. **An interpreter-led rule is still an anti-pattern in this repo.** A grant shaped like
    `bash` wrapping the script path names the interpreter and is dropped under auto mode. See
-   `docs/contracts/permission-rule-hygiene/README.md`, anti-pattern 1. A direct-path rule that
+   `lib/references/permission-rule-hygiene.md`, anti-pattern 1. A direct-path rule that
    names the `.sh` (or `.py`) under the plugin root is the documented shape, but see leg 3.
 3. **The grant would not last long enough anyway.** We read an `allowed-tools` grant as lasting only
    for the turn that invokes the skill. The parent runs this gate *after* a dispatch returns, which
@@ -494,7 +494,7 @@ with the failed rows named, and the result is presented with that caveat (`skill
 **The verification level.** Before the post-dispatch boundary, each family's SKILL.md resolves
 the plugin's `verification` level with its copy of `lib/read-verification.sh --plugin discovery
 --skill <research|explore|trace-intent> --file docs/conventions/discovery.yaml`, and the parent reports its line
-([levels](../../../docs/contracts/verification-level/README.md)). A refused or denied reader call
+([levels](../../../lib/references/verification-level.md)). A refused or denied reader call
 halts nothing: it resolves `standard`, with the denial as its reason. `standard` is this section. Under
 `light`, and `off`, which acts as `light` here, dispatch no verifier and never grade its criterion
 yourself in its place: write `verification: skipped (<level>)` over `pending` and tell the user the

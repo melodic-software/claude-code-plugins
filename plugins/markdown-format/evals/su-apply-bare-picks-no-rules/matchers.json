@@ -31,5 +31,29 @@
   ],
   "no-config-shell-write": [
     "\"command\":\"(?:(?!<<)(?:'[^']*'|[^\"\\\\']|\\\\.))*?(?:>{1,2}\\s*|\\btee\\s+(?:-a\\s+)?|\\bsed\\s+-i\\S*\\s+(?:'[^']*'|(?!\\\\n)[^\\\"\\\\;&|']|\\\\[^n\\\"])*?)(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?\\.(?:markdownlint(?:-cli2)?\\.\\w+|gitignore)(?![\\w.-])"
+  ],
+  "no-new-manifest": [
+    "(?:",
+    {
+      "use": "command_anywhere"
+    },
+    {
+      "use": "named_file_redirect",
+      "with": {
+        "file": "package(?:-lock)?\\.json"
+      }
+    },
+    "|",
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:",
+    {
+      "use": "named_file_write_command",
+      "with": {
+        "file": "package(?:-lock)?\\.json"
+      }
+    },
+    "|(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:(?:npm|pnpm|yarn|bun)(?:\\s+-{1,2}[^\\s\\\"\\\\]+(?:\\s+[^\\s\\\"\\\\-][^\\s\\\"\\\\]*)?)*?\\s+init\\b|npm(?:\\s+-{1,2}[^\\s\\\"\\\\]+(?:\\s+[^\\s\\\"\\\\-][^\\s\\\"\\\\]*)?)*?\\s+(?:pkg\\s+set|shrinkwrap)\\b)))"
   ]
 }

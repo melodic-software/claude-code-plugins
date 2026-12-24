@@ -214,11 +214,9 @@ fi
 SKILL_DIR="$SKILLS_ROOT/$SKILL_NAME"
 SKILL_MD="$SKILL_DIR/SKILL.md"
 
-SKILL_REL=""
-if [[ "$HAVE_GIT" == 1 ]]; then
-  SKILL_REL="$(git -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null | tr -d '\r')"
-  SKILL_REL="${SKILL_REL%/}"
-fi
+SKILL_REL="${CHECK_SKILL_REL_OVERRIDE:-}"
+[[ -z "$SKILL_REL" && "$HAVE_GIT" == 1 ]] && SKILL_REL="$(git -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null | tr -d '\r')"
+SKILL_REL="${SKILL_REL%/}"
 
 DESC_CHAR_CAP=1536
 DESC_FIELD_CAP=1024
@@ -626,9 +624,7 @@ while IFS= read -r ref; do
   [[ -z "$ref" ]] && continue
   resolve_base="$SKILL_DIR"
   check_ref="$ref"
-  # shellcheck disable=SC2016  # single quotes deliberate: ${CLAUDE_PLUGIN_ROOT} is a literal placeholder prefix
   if [[ "$ref" == '${CLAUDE_PLUGIN_ROOT}/'* ]]; then
-    # shellcheck disable=SC2016
     check_ref="${ref#'${CLAUDE_PLUGIN_ROOT}/'}"
     if [[ "$IS_PLUGIN_SKILL" != 1 || -z "$PLUGIN_DIR" ]]; then
       note "check-5 skip (plugin-root placeholder outside a plugin): $ref"
@@ -967,17 +963,14 @@ precompute_readonly_line() {
   line="${line#"${line%%[![:space:]]*}"}"
   line="${line#\$ }"
 
-  # shellcheck disable=SC2016  # single quotes are deliberate: '$(' is a literal glob, not a shell expansion
   case "$line" in
     *'>'* | *'<'* | *';'* | *'&'* | *'$('* | *'`'*) return 1 ;;
     *) ;;
   esac
-  # shellcheck disable=SC2016  # single quotes deliberate: \|\| and $ are literal regex, not a shell expansion
   local sanitized
   sanitized="$(sed -E 's/\|\|[[:space:]]*echo([[:space:]]|$)/ /g' <<<"$line")"
   case "$sanitized" in *'|'*) return 1 ;; *) ;; esac
 
-  # shellcheck disable=SC2016  # single quotes are deliberate: $ is an ERE end anchor, not a shell expansion
   grep -qE '(^|[[:space:]])(-exec|-execdir|-ok|-okdir|-delete|-fprintf|-fprint0|-fprint|-fls|--output|--ext-diff|--textconv|rm|mv|cp|tee|sed|mkdir|touch)([[:space:]=]|$)' <<<"$line" && return 1
 
   local cmd="${line%%[[:space:]]*}"
@@ -1003,7 +996,6 @@ precompute_readonly_line() {
   esac
 }
 
-# shellcheck disable=SC2016  # single quotes are deliberate: backticks and $ are literal regex, not shell expansion
 FENCE_RE='^(```+)([^`]*)$'
 fence_step() {
   local ticks
@@ -1023,7 +1015,6 @@ fence_step() {
 }
 
 PRECOMPUTE_CANDIDATE=0
-# shellcheck disable=SC2016  # single quotes are deliberate: the backticks are literal regex
 if ! grep -qE '(^|[[:space:]])!`|^[[:space:]]*```+!' "$SKILL_MD"; then
   FENCE_LEN=0
   is_shell=0
@@ -1059,7 +1050,6 @@ if ! grep -qE '(^|[[:space:]])!`|^[[:space:]]*```+!' "$SKILL_MD"; then
 fi
 
 if ((PRECOMPUTE_CANDIDATE == 1)); then
-  # shellcheck disable=SC2016  # single quotes are deliberate: the backticks and ! in the advisory text are literal, not shell expansion
   warn 'precompute opportunity: a fenced shell block runs read-only context-gathering commands the skill could inline at load time via `!`command`` / ```! dynamic-context injection (preprocessed once at load, no per-invocation tool call). If the block runs on every invocation to gather context, convert it; if it is an illustrative example, ignore. Heuristic over fenced shell blocks — see https://code.claude.com/docs/en/skills#inject-dynamic-context'
 fi
 
@@ -1082,7 +1072,6 @@ while IFS= read -r il || [[ -n "$il" ]]; do
     continue
   fi
   [[ "$il" == *'!`'* ]] || continue
-  # shellcheck disable=SC2016  # single quotes deliberate: the backticks are literal delimiters, not shell expansion
   while IFS= read -r inj_match; do
     inj_match="${inj_match#*'!`'}"
     inj_match="${inj_match%'`'}"
@@ -1091,17 +1080,14 @@ while IFS= read -r il || [[ -n "$il" ]]; do
 done <"$SKILL_MD"
 
 if ((${#INJECTIONS[@]} > 0)); then
-  # shellcheck disable=SC2016  # single quotes deliberate: \| and $ are literal ERE, not shell expansion
   bash_only_re='/dev/null|(^|[[:space:]])command[[:space:]]+-v([[:space:]]|$)|\|[[:space:]]*(head|tail|grep|sed|awk|cut|tr|wc|xargs|rev|nl|fold|paste|comm|join|column|uniq)([[:space:]]|$)'
   if grep -qE '^shell:[[:space:]]*[^[:space:]]' <<<"$FRONTMATTER"; then
     note "shell: declared — dynamic-context injection portability is the author's explicit choice"
   else
     bash_only_hit="$(printf '%s\n' "${INJECTIONS[@]}" | grep -oE "$bash_only_re" | head -1 || true)"
     if [[ -n "$bash_only_hit" ]]; then
-      # shellcheck disable=SC2016  # single quotes deliberate: the backticked tokens in the message are literal
       err "\`!\` dynamic-context injection uses bash-only syntax ('$bash_only_hit') with no \`shell:\` frontmatter — on a host without Git Bash the injection falls through to the PowerShell tool and breaks. Declare \`shell: bash\` (or write portable commands). See https://code.claude.com/docs/en/skills#inject-dynamic-context"
     else
-      # shellcheck disable=SC2016  # single quotes deliberate: the backticked tokens in the message are literal
       warn "\`!\` dynamic-context injection present with no \`shell:\` frontmatter — the commands look portable but static analysis can't prove it. Declare \`shell:\` explicitly, or confirm the commands run under the host's default shell"
     fi
   fi
@@ -1111,7 +1097,6 @@ if ((${#INJECTIONS[@]} > 0)); then
     [[ "$inj" == *'||'* ]] || missing_fallback=$((missing_fallback + 1))
   done
   if ((missing_fallback > 0)); then
-    # shellcheck disable=SC2016  # single quotes deliberate: the backticked tokens in the message are literal
     warn "$missing_fallback \`!\`-injected command(s) carry no \`|| <fallback>\` — an unguarded command can inline an error string into the prompt (see https://code.claude.com/docs/en/skills#when-an-injected-command-fails). Add a \`|| echo \"<fallback>\"\` (or shell-appropriate) continuation"
   fi
 fi
@@ -1179,7 +1164,7 @@ else
   note "completion-criteria signal present (or no 3+-step numbered procedure)"
 fi
 
-INVOCATION_RUBRIC='docs/contracts/invocation-mode/README.md'
+INVOCATION_RUBRIC='lib/references/invocation-mode.md'
 if [[ -z "$DMI_TRIMMED" ]]; then
   if [[ "$SKILL_REL" == plugins/*/skills/* ]]; then
     err "frontmatter has no explicit disable-model-invocation key — every skill in this marketplace states its invocation mode (the absent-key default is false; write it out so the choice is auditable). Rubric: $INVOCATION_RUBRIC"
@@ -1448,7 +1433,6 @@ elif [[ -f "$SETTINGS_TOKEN_BASELINE" && -n "$SKILL_REL" ]]; then
 fi
 ST_SEEN=""
 ST_ANY=0
-# shellcheck disable=SC2016  # backticks are literal Markdown in the message
 st_fix='state the fallback in the same sentence, e.g. "(unexpanded, empty, or any other value means `false`)", as `/code-tidying:tidy` does for `hard_exclusions`'
 while IFS= read -r st_md; do
   st_file="${st_md#"$SKILL_DIR"/}"

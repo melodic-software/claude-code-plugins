@@ -91,7 +91,6 @@ canonical_areas=(
 if [[ ! -f "$AREAS" ]]; then
   fail "missing $AREAS"
 else
-  # shellcheck disable=SC2016  # literal backtick/$ in the patterns, no expansion wanted
   mapfile -t router_areas < <(grep -oE '^\| `[a-z0-9-]+`' "$AREAS" | sed 's/^| `//; s/`$//' | sort)
   expect_same_lines "area oracle: areas.md rows match the ${#canonical_areas[@]} canonical keys exactly" \
     "area oracle mismatch (canonical vs areas.md):" \

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json
 # test-scope: plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-# shellcheck disable=SC2016
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/run-guards-test.XXXXXX")" || exit 2
@@ -38,8 +37,6 @@ stub() {
   chmod +x "$TEST_TMPDIR/$name"
 }
 SEEN="$TEST_TMPDIR/seen"
-# The stub bodies are written verbatim into stub scripts, so their `$` must not expand here.
-# shellcheck disable=SC2016
 stub allow.sh 'hook::buffer_stdin_to INPUT || { rc=$?; ((rc == 2)) && exit 2; exit 0; }
 hook::jq_fields "$INPUT" ".tool_input.command" ".tool_name" || exit 0
 printf "%s\n" "${HOOK_JQ_FIELDS[@]}" >>"'"$SEEN"'"
@@ -364,7 +361,6 @@ assert_eq "benign plain-word Bash dispatcher forks nothing (one BASHPID in the x
 COMPOUND_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" "${BENIGN_ROW[@]}" <<<"$COMPOUND_PAYLOAD" 2>&1 >/dev/null) || true
 assert_eq "benign compound Bash dispatcher forks only the shared parse (five BASHPIDs in the xtrace)" \
   "5" "$(grep -o 'PID=[0-9]*' <<<"$COMPOUND_XTRACE" | sort -u | wc -l | tr -d ' ')"
-# shellcheck disable=SC2016  # the child shell expands these
 seed_list() { bash -c 'source "$1/hook-bash-parse.sh"; hook::_bps_shfmt_to l "$2" && printf %s "$l"' -- "$HOOK_DIR" "$1"; }
 LS_LIST=$(seed_list 'ls')
 att_seed() {
@@ -1171,7 +1167,6 @@ assert_contains "heredoc row: the root-delete guard refused the \${...} one" "$E
 hd_row "a body holding \$(date) is allowed" 0 "cat <<EOF${NL}today: \$(date)${NL}EOF"
 hd_row "a body holding \$HOME is allowed" 0 "cat <<EOF${NL}home: \$HOME${NL}EOF"
 hd_row "a quoted body holding \$(rm -rf /) is allowed" 0 "cat <<'EOF'${NL}\$(rm -rf /)${NL}EOF"
-# shellcheck disable=SC2016  # literal shell text under test
 for hd_expr in '${x@P}' '$[1 + 2]' '$[$(rm -rf /)]' '${x:-$(rm -rf /)}' '${ echo }; rm -rf /; }'; do
   cap_run "$(tool_payload Bash "$hd_expr")" "${BASH_ROW_ARGS[@]}"
   hd_top=$RC
@@ -1217,9 +1212,7 @@ else
   bad "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
 fi
 BPS_FN=$(sed -n '/^hook::_bps_shfmt_to() {$/,/^}$/p' "$HOOK_DIR/hook-bash-parse.sh")
-# shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_READS=$(grep -cE '(shfmt|"\$__hu_bs_sh") -ln (bash|zsh)' <<<"$BPS_FN")
-# shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_SHARED=$(grep -cF '(timeout "$__hu_bs_left")' <<<"$BPS_FN")
 BPS_BOUNDS=$((BPS_READS - BPS_SHARED))
 if ((BPS_READS > 0 && BPS_BOUNDS > 0)); then
@@ -1515,7 +1508,7 @@ if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
       fi
       fast_sig="${#__rg_pw[@]}|${__rg_pw[*]}|${__rg_pw_q[*]}"
       sh_sig=""
-      # shellcheck disable=SC2329  # invoked via callback name by hook::bash_parse_segments_uncached
+      # shellcheck disable=SC2329 # false-positive: invoked via callback name by hook::bash_parse_segments_uncached
       _diff_cb() { sh_sig="$#|$*|${HOOK_SEG_WORD_QUOTED[*]}"; }
       hook::bash_parse_segments_uncached "$c" _diff_cb
       [[ "$fast_sig" == "$sh_sig" ]] || printf 'MISMATCH:%s:fast=%s:shfmt=%s\n' "$c" "$fast_sig" "$sh_sig"

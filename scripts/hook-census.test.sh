@@ -70,10 +70,8 @@ expect "a bounded read is flat" 0 "growth=0 small=100 large=100"
 census '# noop' --measure growth
 expect "a row that never reads the transcript cannot pass as flat" 3 "no transcript byte was read"
 
-# shellcheck disable=SC2016 # HOOK_STDOUT expands in the census's check shell
 census '# speaks' --check 'grep -q marker "$HOOK_STDOUT"'
 expect "--check sees the fire's stdout" 0 "spawns="
-# shellcheck disable=SC2016
 census '# noop' --check 'test -s "$HOOK_STDOUT"'
 expect "a failing --check exits 3" 3 "--check failed"
 census '# fails'

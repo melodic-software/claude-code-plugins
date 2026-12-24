@@ -2,9 +2,9 @@
 # test-scope: scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh scripts/sync-plugin-options-docs.py
 # test-scope: scripts/generate-marketplace.mjs .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/package.json scripts/generate-catalog.mjs
 # test-scope: scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/fragment-plugins.txt scripts/lib/*
-# test-scope: scripts/lint-ratchet.py scripts/run-ruff.sh ruff.toml biome.json
+# test-scope: scripts/run-ruff.sh ruff.toml
 # test-scope: scripts/node-subprojects.txt scripts/outside-node-packages.txt scripts/outside-node-exclusions.txt
-# test-scope: .github/lint-ratchets.json .github/requirements-ci.txt
+# test-scope: .github/requirements-ci.txt
 # test-scope: .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json docs/catalog.md docs/skill-cheat-sheet.md
 set -uo pipefail
 
@@ -49,7 +49,6 @@ snapshot() {
       ':(exclude,glob)plugins/*/CHANGELOG.md' \
       ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
       ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' \
-      ':(exclude).github/lint-ratchets.json' \
       ':(exclude).github/requirements-ci.txt' \
       ':(exclude).github/capabilities/package.json' \
       ':(exclude).github/capabilities/plugin-release/marketplace-projector.ts' &&
@@ -58,7 +57,6 @@ snapshot() {
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
-  cp "$SELF_DIR/lint-ratchet.py" "$dir/scripts/lint-ratchet.py"
   git_test_config "$dir" add -A && git_test_config "$dir" commit -q --allow-empty -m hook &&
     git_test_config "$dir" update-ref refs/remotes/origin/main HEAD
 }
@@ -108,6 +106,48 @@ expect() {
   if ((rc == want)); then ok "$label"; else fail "$label: want rc=$want, got rc=$rc: $out"; fi
 }
 
+expect_lacks() {
+  local label="$1" needle
+  shift
+  for needle in "$@"; do
+    if [[ "$out" == *"$needle"* ]]; then
+      fail "$label: found '$needle' in: $out"
+      return
+    fi
+  done
+  ok "$label"
+}
+
+rewrite() {
+  local file="$1"
+  shift
+  "$@" "$file" >"$f/.git/rewrite.tmp" && cat "$f/.git/rewrite.tmp" >"$file"
+}
+
+plugin_of() {
+  local p="${1#plugins/}"
+  printf '%s' "${p%%/*}"
+}
+
+node_suite() {
+  mkdir -p "$(dirname "$f/$1")"
+  cat >"$f/$1" <<'EOF'
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("passes", () => {
+  assert.equal(1, 1);
+});
+EOF
+}
+
+inert_suite() {
+  mkdir -p "$(dirname "$f/$1")"
+  printf 'export const x = 1;\n' >"$f/$1"
+}
+
+reset_to_stub() { git_test_config "$f" reset --hard "$stub_base" >/dev/null; }
+
 windows_cases() {
   local stub="$f/.git/stub"
   mkdir -p "$stub"
@@ -131,17 +171,15 @@ unfetched_base_case() {
 snapshot f prepush || {
   fail "the snapshot fixture of HEAD could not be built"
   test_harness::report
+  exit 1
 }
 
 README="$(cd "$f" && git ls-files 'plugins/*/README.md' | first_plugin)"
-PLAIN="${README#plugins/}"
-PLAIN="${PLAIN%%/*}"
+PLAIN="$(plugin_of "$README")"
 OPTIONS_README="$(cd "$f" && git grep -l -F '<!-- END GENERATED: plugin options -->' -- 'plugins/*/README.md' | first_plugin)"
-OPTIONS_PLUGIN="${OPTIONS_README#plugins/}"
-OPTIONS_PLUGIN="${OPTIONS_PLUGIN%%/*}"
+OPTIONS_PLUGIN="$(plugin_of "$OPTIONS_README")"
 PARITY_LOG="$(cd "$f" && grep -Hc '^## \[' plugins/*/CHANGELOG.md | awk -F: '$2 >= 2 { print $1 }' | first_plugin)"
-PARITY_PLUGIN="${PARITY_LOG#plugins/}"
-PARITY_PLUGIN="${PARITY_PLUGIN%%/*}"
+PARITY_PLUGIN="$(plugin_of "$PARITY_LOG")"
 for v in PLAIN OPTIONS_PLUGIN PARITY_PLUGIN; do
   [[ -n "${!v}" ]] || fail "no fragment-mode plugin in HEAD has the shape $v needs"
 done
@@ -171,11 +209,7 @@ fragment "$PLAIN" 0000000a
 commit "$f" clean
 run_hook
 expect "a clean branch with its fragment passes all seven checks" 0
-if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
-  ok "the clean branch ran every check and none failed"
-else
-  fail "the clean branch skipped or failed a check: $out"
-fi
+expect_lacks "the clean branch ran every check and none failed" "left to CI" failed
 
 topic
 printf '\nTopic.\n' >>"$f/$README"
@@ -233,7 +267,7 @@ expect "the valid branch passes once the untracked fragment is gone" 0
 
 topic
 fragment "$PARITY_PLUGIN" 0000000b
-awk '/^## \[/ { n++; if (n == 2) next } { print }' "$f/$PARITY_LOG" >"$f/.git/parity.tmp" && mv "$f/.git/parity.tmp" "$f/$PARITY_LOG"
+rewrite "$f/$PARITY_LOG" awk '/^## \[/ { n++; if (n == 2) next } { print }'
 commit "$f" parity
 run_hook
 expect "a dropped released CHANGELOG heading stops the push" 1 "lost release section heading" \
@@ -241,8 +275,7 @@ expect "a dropped released CHANGELOG heading stops the push" 1 "lost release sec
 
 topic
 fragment "$PARITY_PLUGIN" 00000011
-awk '/^## \[/ && n < 2 { h[++n] = NR } { line[NR] = $0 } END { t = line[h[1]]; line[h[1]] = line[h[2]]; line[h[2]] = t; for (i = 1; i <= NR; i++) print line[i] }' \
-  "$f/$PARITY_LOG" >"$f/.git/parity.tmp" && mv "$f/.git/parity.tmp" "$f/$PARITY_LOG"
+rewrite "$f/$PARITY_LOG" awk '/^## \[/ && n < 2 { h[++n] = NR } { line[NR] = $0 } END { t = line[h[1]]; line[h[1]] = line[h[2]]; line[h[2]] = t; for (i = 1; i <= NR; i++) print line[i] }'
 commit "$f" parity-order
 run_hook
 expect "a misordered CHANGELOG stops the push" 1 "MISORDERED CHANGELOG: $PARITY_LOG" \
@@ -250,7 +283,7 @@ expect "a misordered CHANGELOG stops the push" 1 "MISORDERED CHANGELOG: $PARITY_
 
 topic
 fragment "$OPTIONS_PLUGIN" 0000000c
-awk '/<!-- END GENERATED: plugin options -->/ { print "stale row" } { print }' "$f/$OPTIONS_README" >"$f/.git/readme.tmp" && mv "$f/.git/readme.tmp" "$f/$OPTIONS_README"
+rewrite "$f/$OPTIONS_README" awk '/<!-- END GENERATED: plugin options -->/ { print "stale row" } { print }'
 commit "$f" options
 run_hook
 expect "a stale plugin options block stops the push" 1 "STALE options docs" \
@@ -258,30 +291,22 @@ expect "a stale plugin options block stops the push" 1 "STALE options docs" \
 
 topic
 fragment "$PLAIN" 0000000d
-jq '. + {defaultEnabled: true}' "$f/plugins/$PLAIN/.claude-plugin/plugin.json" >"$f/.git/m.tmp" && mv "$f/.git/m.tmp" "$f/plugins/$PLAIN/.claude-plugin/plugin.json"
+rewrite "$f/plugins/$PLAIN/.claude-plugin/plugin.json" jq '. + {defaultEnabled: true}'
 commit "$f" contract-error
 run_hook
 expect "a plugin contract error does not stop the push; Check Catalog runs the contract validator" 0
-if [[ "$out" != *"defaultEnabled"* && "$out" != *"plugin-contracts"* ]]; then
-  ok "the push neither runs the contract validator nor reports leaving it to CI"
-else
-  fail "the push ran or named the contract validator: $out"
-fi
-if [[ "$out" != *"left to CI"* && "$out" != *"could not run"* ]]; then
-  ok "a plugin.json branch runs all five whole-branch checks to completion on the fixture"
-else
-  fail "a whole-branch check did not run to completion on the fixture: $out"
-fi
+expect_lacks "the push neither runs the contract validator nor reports leaving it to CI" "defaultEnabled" "plugin-contracts"
+expect_lacks "a plugin.json branch runs all five whole-branch checks to completion on the fixture" "left to CI" "could not run"
 
 topic
-jq '.plugins[0].tags = ["drift"]' "$f/.claude-plugin/marketplace.json" >"$f/.git/mp.tmp" && mv "$f/.git/mp.tmp" "$f/.claude-plugin/marketplace.json"
+rewrite "$f/.claude-plugin/marketplace.json" jq '.plugins[0].tags = ["drift"]'
 commit "$f" marketplace
 run_hook
 expect "a marketplace entry out of step with its manifest stops the push" 1 "Marketplace drift" \
   "marketplace failed; fix: node scripts/generate-marketplace.mjs"
 
 topic
-awk '/<!-- END GENERATED: catalog -->/ { print "- stale row" } { print }' "$f/docs/catalog.md" >"$f/.git/cat.tmp" && mv "$f/.git/cat.tmp" "$f/docs/catalog.md"
+rewrite "$f/docs/catalog.md" awk '/<!-- END GENERATED: catalog -->/ { print "- stale row" } { print }'
 commit "$f" catalog
 run_hook
 expect "a stale catalog stops the push" 1 "Catalog drift" "catalog failed; fix: node scripts/generate-catalog.mjs"
@@ -309,7 +334,7 @@ expect "with no node or python3 their checks are left to CI" 0 \
 PATH_OVERRIDE=""
 
 topic
-awk '/<!-- END GENERATED: cheatsheet -->/ { print "stale row" } { print }' "$f/docs/skill-cheat-sheet.md" >"$f/.git/cs.tmp" && mv "$f/.git/cs.tmp" "$f/docs/skill-cheat-sheet.md"
+rewrite "$f/docs/skill-cheat-sheet.md" awk '/<!-- END GENERATED: cheatsheet -->/ { print "stale row" } { print }'
 commit "$f" cheatsheet
 run_hook
 expect "a stale cheat sheet stops the push" 1 "Cheat sheet drift" "cheatsheet failed; fix: node scripts/generate-cheatsheet.mjs --root ."
@@ -367,8 +392,7 @@ unset STUB_PIDS
 
 topic
 DEADLINE_MS=""
-awk 'NR == 2 { print "sleep 2" } { print }' "$f/scripts/check-changelog-fragments.sh" >"$f/.git/gate.tmp" &&
-  cat "$f/.git/gate.tmp" >"$f/scripts/check-changelog-fragments.sh"
+rewrite "$f/scripts/check-changelog-fragments.sh" awk 'NR == 2 { print "sleep 2" } { print }'
 commit "$f" slow-fragment-gate
 printf 'scratch\n' >"$f/scratch.txt"
 run_hook
@@ -385,18 +409,10 @@ DEADLINE_MS=5s
 run_hook
 expect "a deadline that is not a whole number of ms is ignored with a notice" 0 \
   "PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=5s is not a whole number of ms, so it is ignored"
-if [[ "$out" != *"syntax error"* && "$out" != *"value too great"* ]]; then
-  ok "a deadline that is not a whole number of ms causes no arithmetic error"
-else
-  fail "a deadline of 5s caused an arithmetic error: $out"
-fi
+expect_lacks "a deadline that is not a whole number of ms causes no arithmetic error" "syntax error" "value too great"
 DEADLINE_MS=08
 run_hook
-if [[ "$out" != *"value too great"* && "$out" != *"syntax error"* ]]; then
-  ok "a deadline with a leading zero reads as decimal, with no arithmetic error"
-else
-  fail "a deadline of 08 caused an arithmetic error: $out"
-fi
+expect_lacks "a deadline with a leading zero reads as decimal, with no arithmetic error" "value too great" "syntax error"
 
 slow_git="$f/.git/slow-git"
 mkdir -p "$slow_git"
@@ -406,11 +422,7 @@ PATH_OVERRIDE="$slow_git:$PATH"
 DEADLINE_MS=""
 run_hook "(delete) $ZERO refs/heads/topic $(git -C "$f" rev-parse HEAD)"
 PATH_OVERRIDE=""
-if [[ "$out" != *"over the"* ]]; then
-  ok "a push that checks nothing prints no budget warning, however slow its git calls"
-else
-  fail "a push that checked nothing warned: $out"
-fi
+expect_lacks "a push that checks nothing prints no budget warning, however slow its git calls" "over the"
 
 printf 'setTimeout(() => {}, 3500);\n' >"$f/scripts/generate-cheatsheet.mjs"
 commit "$f" check-over-3s
@@ -453,7 +465,6 @@ printf 'process.exit(1);\n' >"$f/scripts/validate-plugin-contracts.mjs"
 printf 'process.exit(1);\n' >"$f/scripts/generate-marketplace.mjs"
 printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
 printf 'process.exit(1);\n' >"$f/scripts/generate-cheatsheet.mjs"
-printf 'import sys\nsys.exit(1)\n' >"$f/scripts/lint-ratchet.py"
 commit "$f" stub-whole-branch-base
 stub_base="$(git -C "$f" rev-parse HEAD)"
 git_test_config "$f" update-ref refs/remotes/origin/main "$stub_base"
@@ -475,36 +486,27 @@ fragment "$PLAIN" 0000000f
 commit "$f" plugin-change
 run_hook
 expect "a plugin branch triggers changelog-parity" 1 "changelog-parity failed"
-if [[ "$out" != *"plugin-contracts"* ]]; then
-  ok "a plugin branch leaves the contract validator to Check Catalog"
-else
-  fail "a plugin branch ran or named the contract validator: $out"
-fi
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
+expect_lacks "a plugin branch leaves the contract validator to Check Catalog" "plugin-contracts"
+reset_to_stub
 mkdir -p "$f/docs/contracts/sample"
 printf '# Changelog\n' >"$f/docs/contracts/sample/CHANGELOG.md"
 commit "$f" contract-changelog-change
 run_hook
 expect "a docs/contracts/*/CHANGELOG.md branch triggers changelog-parity" 1 "changelog-parity failed"
-# shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\n[[ "$1" != --check-order ]] || { echo "MISORDERED CHANGELOG: stub"; exit 1; }\nexit 2\n' \
   >"$f/scripts/check-changelog-parity.sh"
 commit "$f" parity-order-fails-beside-unrunnable-mode
 run_hook
 expect "a misorder found beside a parity mode that could not run still stops the push" 1 \
   "MISORDERED CHANGELOG: stub" "changelog-parity failed"
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
+reset_to_stub
 mkdir -p "$f/docs"
 printf '# Catalog\n' >"$f/docs/catalog.md"
 commit "$f" catalog-only-change
 run_hook
 expect "a docs/catalog.md branch triggers catalog only" 1 "catalog failed"
-if [[ "$out" != *"plugin-contracts"* && "$out" != *"changelog-parity failed"* && "$out" != *"cheatsheet failed"* ]]; then
-  ok "a docs/catalog.md branch skips unrelated whole-branch checks"
-else
-  fail "a docs/catalog.md branch ran unrelated whole-branch checks: $out"
-fi
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
+expect_lacks "a docs/catalog.md branch skips unrelated whole-branch checks" "plugin-contracts" "changelog-parity failed" "cheatsheet failed"
+reset_to_stub
 mkdir -p "$f/plugins/$PLAIN/.claude-plugin"
 printf '{"name":"%s"}\n' "$PLAIN" >"$f/plugins/$PLAIN/.claude-plugin/plugin.json"
 fragment "$PLAIN" 00000010
@@ -513,31 +515,34 @@ run_hook
 expect "a plugin.json branch triggers all five whole-branch checks" 1 \
   "changelog-parity failed" "plugin-options-docs failed" \
   "marketplace failed" "catalog failed" "cheatsheet failed"
-if [[ "$out" != *"plugin-contracts"* ]]; then
-  ok "a plugin.json branch leaves the contract validator to Check Catalog"
-else
-  fail "a plugin.json branch ran or named the contract validator: $out"
-fi
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
+expect_lacks "a plugin.json branch leaves the contract validator to Check Catalog" "plugin-contracts"
+reset_to_stub
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho hi | grep -q hi\n' >"$f/scripts/bad-pipefail.sh"
 chmod +x "$f/scripts/bad-pipefail.sh"
 commit "$f" bad-pipefail-shell-script
 run_hook
 expect "a branch adding piped grep -q in a .sh file stops push via pipefail-grep-q" 1 \
   "PIPED EARLY-EXIT GREP" "pipefail-grep-q failed"
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
+unrelated_base="$(git_test_config "$f" commit-tree "$stub_base^{tree}" -m unrelated)"
+stub_origin="$(git -C "$f" rev-parse refs/remotes/origin/main)"
+git_test_config "$f" update-ref refs/remotes/origin/main "$unrelated_base"
+run_hook
+expect "a branch without a merge base gets the whole pipefail-grep-q scan" 1 \
+  "PIPED EARLY-EXIT GREP" "pipefail-grep-q failed"
+git_test_config "$f" update-ref refs/remotes/origin/main "$stub_origin"
+reset_to_stub
 printf '#!/usr/bin/env bash\nset -euo pipefail\ngrep -q hi <<<"hi"\n' >"$f/scripts/good-pipefail.sh"
 chmod +x "$f/scripts/good-pipefail.sh"
 commit "$f" good-pipefail-shell-script
 run_hook
 expect "a branch adding a clean .sh file passes pipefail-grep-q" 0
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
+reset_to_stub
 printf 'BEGIN { exit 1 }\n' >"$f/scripts/lib/pipefail-grep-q-lexer.awk"
 commit "$f" broken-pipefail-lexer
 run_hook
 expect "a branch that changes only the pipefail-grep-q lexer runs the scan" 1 \
   "pipefail-grep-q could not run (exit 2)"
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
+reset_to_stub
 git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
 
 topic
@@ -564,58 +569,10 @@ EOF
 commit "$f" ruff-strict-clean
 run_hook
 expect "a clean new Python file passes the pre-push Ruff check" 0
-if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
-  ok "the clean Python branch ran Ruff without skipping or failing"
-else
-  fail "the clean Python branch skipped or failed a check: $out"
-fi
+expect_lacks "the clean Python branch ran Ruff without skipping or failing" "left to CI" failed
 
 topic
-cat >"$f/scripts/strict_biome_violation.mjs" <<'EOF'
-let value = 1;
-export const out = value;
-EOF
-commit "$f" biome-strict-violation
-run_hook
-expect "a new JS file with a strict Biome violation stops the push" 1 \
-  "ABOVE  biome-violations: scripts/strict_biome_violation.mjs violations=1 > ceiling 0" \
-  "scripts/strict_biome_violation.mjs:1 style/useConst:" \
-  "lint-ratchet-biome failed; fix:"
-
-topic
-cat >"$f/scripts/strict_biome_clean.mjs" <<'EOF'
-const value = 1;
-export const out = value;
-EOF
-commit "$f" biome-strict-clean
-run_hook
-expect "a clean new JS file passes the pre-push lint ratchet" 0
-if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
-  ok "the clean JS branch ran lint-ratchet-biome without skipping or failing"
-else
-  fail "the clean JS branch skipped or failed a check: $out"
-fi
-
-topic
-printf 'notes\n' >"$f/docs/non-code-change.txt"
-commit "$f" non-code-only
-run_hook
-expect "a non-Python non-JS branch skips lint-ratchet checks cleanly" 0
-if [[ "$out" != *"lint-ratchet"* ]]; then
-  ok "a non-Python non-JS branch emits no lint-ratchet output"
-else
-  fail "a non-Python non-JS branch unexpectedly ran lint-ratchet: $out"
-fi
-
-topic
-cat >"$f/scripts/unwrapped-suite.test.mjs" <<'EOF'
-import assert from "node:assert/strict";
-import { test } from "node:test";
-
-test("passes", () => {
-  assert.equal(1, 1);
-});
-EOF
+node_suite scripts/unwrapped-suite.test.mjs
 commit "$f" unwrapped-node-suite
 run_hook
 expect "an unwrapped .test.mjs outside any Node package stops the push via node-suite-wrappers" 1 \
@@ -631,11 +588,7 @@ chmod +x "$f/scripts/unwrapped-suite.test.sh"
 commit "$f" wrapped-node-suite
 run_hook
 expect "a .test.mjs with a sibling .test.sh wrapper passes node-suite-wrappers" 0
-if [[ "$out" != *"node-suite-wrappers"* ]]; then
-  ok "wrapped .test.mjs emitted no node-suite-wrappers warning or failure"
-else
-  fail "wrapped .test.mjs unexpectedly triggered node-suite-wrappers output: $out"
-fi
+expect_lacks "wrapped .test.mjs emitted no node-suite-wrappers warning or failure" "node-suite-wrappers"
 
 wrapped_base="$(git -C "$f" rev-parse HEAD)"
 git_test_config "$f" update-ref refs/remotes/origin/main "$wrapped_base"
@@ -648,44 +601,27 @@ expect "deleting a sibling .test.sh while leaving its .test.mjs stops the push v
 git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
 
 topic
-mkdir -p "$f/.github/scripts/lib"
-cat >"$f/.github/scripts/lib/covered-suite.test.mjs" <<'EOF'
-import assert from "node:assert/strict";
-import { test } from "node:test";
-
-test("passes", () => {
-  assert.equal(1, 1);
-});
-EOF
+node_suite .github/scripts/lib/covered-suite.test.mjs
 commit "$f" outside-node-package-suite
 run_hook
 expect "a .test.mjs under an outside-node-packages.txt package passes node-suite-wrappers without a .test.sh" 0
 
 topic
 printf 'scripts/custom-excluded/\n' >>"$f/scripts/outside-node-exclusions.txt"
-mkdir -p "$f/scripts/custom-excluded"
-cat >"$f/scripts/custom-excluded/excluded-suite.test.mjs" <<'EOF'
-export const x = 1;
-EOF
+inert_suite scripts/custom-excluded/excluded-suite.test.mjs
 commit "$f" outside-node-exclusions-suite
 run_hook
 expect "a .test.mjs under outside-node-exclusions.txt passes node-suite-wrappers without a .test.sh" 0
 
 topic
 printf 'scripts/custom-subproject/pkg scripts/custom-subproject/\n' >>"$f/scripts/node-subprojects.txt"
-mkdir -p "$f/scripts/custom-subproject"
-cat >"$f/scripts/custom-subproject/subproject-suite.test.mjs" <<'EOF'
-export const x = 1;
-EOF
+inert_suite scripts/custom-subproject/subproject-suite.test.mjs
 commit "$f" node-subproject-suite
 run_hook
 expect "a .test.mjs under a node-subprojects.txt owner passes node-suite-wrappers without a .test.sh" 0
 
 topic
-mkdir -p "$f/plugins/$PLAIN/hooks"
-cat >"$f/plugins/$PLAIN/hooks/hook-suite.test.ts" <<'EOF'
-export const x = 1;
-EOF
+inert_suite "plugins/$PLAIN/hooks/hook-suite.test.ts"
 fragment "$PLAIN" 0000000f
 commit "$f" plugin-hooks-ts-suite
 run_hook

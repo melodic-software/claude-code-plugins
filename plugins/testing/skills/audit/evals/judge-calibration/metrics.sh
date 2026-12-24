@@ -90,27 +90,7 @@ SKILL=plugins/testing/skills/test-value/SKILL.md
 CALMD=plugins/testing/skills/audit/evals/judge-calibration/calibration.md
 ARMS="sonnet-low sonnet-medium sonnet-high sonnet-xhigh opus-low opus-medium opus-high haiku-low haiku-medium haiku-high"
 
-# need() exits 2 naming a missing column.
-# shellcheck disable=SC2016 # an awk program
-AWK_LIB='
-function wilson(x, t,   p, d, c, h, lo, hi) {
-  if (!t) return "NA (0/0)"
-  p = x / t; d = 1 + Z * Z / t
-  c = (p + Z * Z / (2 * t)) / d
-  h = Z * sqrt(p * (1 - p) / t + Z * Z / (4 * t * t)) / d
-  lo = c - h; hi = c + h
-  if (lo < 0) lo = 0
-  if (hi > 1) hi = 1
-  return sprintf("%.4f [%.4f, %.4f] (%d/%d)", p, lo, hi, x, t)
-}
-function share(x, t) { return t ? sprintf("%.4f (%d/%d)", x / t, x, t) : "NA (0/0)" }
-function header(names,   i, k, n) {
-  for (i = 1; i <= NF; i++) { col[$i] = i; if ($i ~ /_label$/ && $i != "reference_label") R[++nr] = $i }
-  n = split(names, k, " ")
-  for (i = 1; i <= n; i++) if (!(k[i] in col)) { print "metrics.sh: no " k[i] " column in " FILENAME > "/dev/stderr"; BAD = 2; exit 2 }
-}
-BEGIN { FS = "\t"; Z = 1.959964; split("FLAG PASS UNKNOWN", L, " ") }
-'
+PROGRAMS="${SELF%/*}/metrics"
 
 marks() {
   local top
@@ -137,90 +117,12 @@ prompt_commits() {
 }
 
 report() {
-  awk -v ho="$(holdout "$1")" "$AWK_LIB"'
-    NR == 1 { header("id reference_label judge_verdict stratum" (ho ? " split" : "")); next }
-    ho && $col["split"] != "holdout" { next }
-    {
-      s = $col["stratum"]
-      if (!(s in seen)) { seen[s] = 1; order[++ns] = s }
-      add(s); add("all")
-    }
-    function add(g,   h, j, r) {
-      n[g]++
-      h = $col["reference_label"]; j = $col["judge_verdict"]
-      for (r = 1; r <= nr; r++) { pair(g, "user-" rater(r), h, $col[R[r]]); if ($col[R[r]] != "") rated[r] = 1 }
-      pair(g, "judge-user", h, j)
-      if (j != "" && h != "") cm[g, j, h]++
-      if (h != "") { nh[g]++; if (h == "FLAG") pf[g]++ }
-      if (h == "UNKNOWN") { hu[g]++; if (j == "UNKNOWN") ok[g]++; if (j == "FLAG" || j == "PASS") over[g]++ }
-      if (h == "FLAG" && (j == "FLAG" || j == "PASS")) rd[g]++
-    }
-    function rater(r,   x) { x = R[r]; sub(/_label$/, "", x); return x }
-    # pair: the user u against another label x; x UNKNOWN on a user FLAG or
-    # PASS row is an abstention, counted against coverage only.
-    function pair(g, k, u, x) {
-      if (u == "" || x == "") return
-      if (u != "UNKNOWN") { cd[g, k]++; if (x == "UNKNOWN") return; cv[g, k]++ }
-      cnt[g, k]++; if (u == x) po[g, k]++
-      pu[g, k, u]++; px[g, k, x]++
-    }
-    function kappa(g, k,   t, e, i, o) {
-      t = cnt[g, k]
-      if (!t) return "NA"
-      o = po[g, k] / t; e = 0
-      for (i = 1; i <= 3; i++) e += pu[g, k, L[i]] * px[g, k, L[i]]
-      e /= t * t
-      if (e >= 1) return "NA"
-      return sprintf("%.4f", (o - e) / (1 - e))
-    }
-    function kline(g, k,   v) {
-      v = kappa(g, k)
-      printf "kappa %s in %s %s (n=%d) coverage %s agreement %s", k, g, v, cnt[g, k], share(cv[g, k], cd[g, k]), share(po[g, k], cnt[g, k])
-      if (g == "all" && k != "judge-user" && v != "NA" && v + 0 < 0.6) printf " failed"
-      printf "\n"
-    }
-    function show(g,   r, i, j, tp, jf) {
-      print "stratum " g " n=" n[g]
-      for (r = 1; r <= nr; r++) if (rated[r]) kline(g, "user-" rater(r))
-      kline(g, "judge-user")
-      for (i = 1; i <= 3; i++) {
-        printf "confusion %s judge=%s", g, L[i]
-        for (j = 1; j <= 3; j++) printf " %s=%d", L[j], cm[g, L[i], L[j]]
-        printf "\n"
-      }
-      tp = cm[g, "FLAG", "FLAG"]; jf = 0
-      for (j = 1; j <= 3; j++) jf += cm[g, "FLAG", L[j]]
-      print "flag-precision " g " " wilson(tp, jf)
-      print "flag-recall " g " " wilson(tp, rd[g])
-      print "prevalence " g " " share(pf[g], nh[g])
-      printf "flag-n %s %d\n", g, pf[g] # %d: gawk prints an untyped element passed to share() as a denormal
-      print "unknown " g " user=" hu[g] + 0 " correct=" ok[g] + 0 " over-reach=" over[g] + 0
-    }
-    END { if (BAD) exit BAD; for (i = 1; i <= ns; i++) show(order[i]); show("all") }
-  ' "$1"
+  awk -v ho="$(holdout "$1")" -f "$PROGRAMS/label-stats.awk" -f "$PROGRAMS/report.awk" -- "$1"
 }
 
 check() {
   local labels="$1" bad=0 top abs first p s marked out
-  out="$(awk "$AWK_LIB"'
-    BEGIN { ok["FLAG"] = ok["PASS"] = ok["UNKNOWN"] = 1 }
-    NR == 1 { header("id reference_label stratum split"); next }
-    {
-      id[NR] = $col["id"]; h[NR] = $col["reference_label"]; st[NR] = $col["stratum"]; sp[NR] = $col["split"]
-      for (r = 1; r <= nr; r++) { v[NR, r] = $col[R[r]]; if (v[NR, r] != "") conf[r] = 1 }
-      n[st[NR]]++; if (sp[NR] == "holdout") ho[st[NR]]++
-    }
-    END {
-      if (BAD) exit BAD
-      for (i = 2; i <= NR; i++) {
-        if (!(h[i] in ok)) print id[i] ": reference_label \"" h[i] "\" is not FLAG, PASS or UNKNOWN"
-        for (r = 1; r <= nr; r++) if (conf[r] && !(v[i, r] in ok)) print id[i] ": " R[r] " \"" v[i, r] "\" is not FLAG, PASS or UNKNOWN"
-        if (st[i] == "") print id[i] ": stratum is empty"
-        if (sp[i] != "tune" && sp[i] != "holdout") print id[i] ": split \"" sp[i] "\" is not tune or holdout"
-      }
-      for (s in n) if (3 * ho[s] < n[s]) print s ": holdout " ho[s] + 0 " of " n[s] " is under a third"
-    }
-  ' "$labels")" || return 2
+  out="$(awk -f "$PROGRAMS/label-stats.awk" -f "$PROGRAMS/label-problems.awk" -- "$labels")" || return 2
   [[ -n "$out" ]] && printf '%s\n' "$out" && bad=1
   abs="$(cd "$(dirname "$labels")" && pwd -P)/${labels##*/}"
   top="$(git -C "${abs%/*}" rev-parse --show-toplevel 2>/dev/null)"
@@ -354,87 +256,7 @@ table() {
   done
   printf '| model | effort | accuracy | FLAG precision [95%% CI] | FLAG recall [95%% CI] | coverage | cost per row | wall per run, median | wall per run, p95 | wall per arm | McNemar p vs most accurate |\n'
   printf '|---|---|---|---|---|---|---|---|---|---|---|\n'
-  awk -v ho="$(holdout "$labels")" "$AWK_LIB"'
-    FNR == 1 && NR == 1 { header("id reference_label" (ho ? " split" : "")); next }
-    NR == FNR {
-      known[$col["id"]] = 1
-      if ((!ho || $col["split"] == "holdout") && $col["reference_label"] != "") { h[$col["id"]] = $col["reference_label"]; ids[++nl] = $col["id"] }
-      next
-    }
-    FNR == 1 { a = FILENAME; sub(/^.*\//, "", a); runs = sub(/\.runs\.tsv$/, "", a); sub(/\.tsv$/, "", a); if (!runs) arms[++na] = a }
-    runs { cost[a] += $1; w[a, ++nw[a]] = $2; tw[a] += $2; next }
-    {
-      if (!($1 in known)) bad[a] = bad[a] " unknown " $1
-      else if ((a, $1) in v) bad[a] = bad[a] " duplicate " $1
-      v[a, $1] = $2
-      judged[a]++
-    }
-    function mcnemar(x, y,   i, b, c, n, m, k, t, s) {
-      for (i = 1; i <= nl; i++) {
-        if (ok[x, ids[i]] && !ok[y, ids[i]]) b++
-        if (!ok[x, ids[i]] && ok[y, ids[i]]) c++
-      }
-      n = b + c; m = b < c ? b : c
-      if (!n) return 1
-      t = 1; for (k = 1; k <= n; k++) t /= 2
-      for (k = 0; k <= m; k++) { s += t; t = t * (n - k) / (k + 1) }
-      return 2 * s > 1 ? 1 : 2 * s
-    }
-    # better: x beats y on accuracy (when acc is set), then sonnet, then
-    # p95 wall, then cost.
-    function better(x, y, acc) {
-      if (y == "") return 1
-      if (acc && right[x] != right[y]) return right[x] > right[y]
-      if ((cls[x] == "sonnet") != (cls[y] == "sonnet")) return cls[x] == "sonnet"
-      if (p95[x] != p95[y]) return p95[x] < p95[y]
-      return cpr[x] < cpr[y]
-    }
-    # pick: the best arm of class c ("" for any): the most accurate, then the
-    # best of those whose McNemar test against it is not significant.
-    function pick(c,   i, top, best) {
-      for (i = 1; i <= na; i++) if ((c == "" || cls[arms[i]] == c) && better(arms[i], top, 1)) top = arms[i]
-      for (i = 1; i <= na; i++) if ((c == "" || cls[arms[i]] == c) && mcnemar(arms[i], top) >= 0.05 && better(arms[i], best, 0)) best = arms[i]
-      return best
-    }
-    END {
-      if (BAD) exit BAD
-      # One verdict per label row in every arm, so no gap scores as wrong.
-      for (i = 1; i <= na; i++) {
-        a = arms[i]
-        for (x in known) if (!((a, x) in v)) bad[a] = bad[a] " missing " x
-        if (bad[a] != "") { print "metrics.sh: sweep/" a ".tsv:" bad[a] > "/dev/stderr"; BAD = 2 }
-      }
-      if (BAD) exit BAD
-      for (i = 1; i <= na; i++) {
-        a = arms[i]; cls[a] = a; sub(/-.*/, "", cls[a]); eff[a] = a; sub(/^[^-]*-/, "", eff[a])
-        for (j = 1; j <= nl; j++) {
-          id = ids[j]; x = v[a, id]; y = h[id]
-          ok[a, id] = x == y; right[a] += x == y
-          if (x == "FLAG") { jf[a]++; if (y == "FLAG") tp[a]++ }
-          if (y == "FLAG" && (x == "FLAG" || x == "PASS")) rd[a]++
-          if (y == "FLAG" || y == "PASS") { cd[a]++; if (x == "FLAG" || x == "PASS") cv[a]++ }
-        }
-        # Walls sorted (insertion sort: any awk), median and nearest-rank p95.
-        n = nw[a]
-        for (j = 2; j <= n; j++) { t = w[a, j]; for (k = j - 1; k >= 1 && w[a, k] + 0 > t + 0; k--) w[a, k + 1] = w[a, k]; w[a, k + 1] = t }
-        med[a] = !n ? 0 : n % 2 ? w[a, (n + 1) / 2] : (w[a, n / 2] + w[a, n / 2 + 1]) / 2
-        p95[a] = n ? w[a, int((95 * n + 99) / 100)] : 0
-        # The runs judged every row in the arm file, scored or not.
-        cpr[a] = judged[a] ? cost[a] / judged[a] : 0
-      }
-      top = ""
-      for (i = 1; i <= na; i++) if (better(arms[i], top, 1)) top = arms[i]
-      for (i = 1; i <= na; i++) {
-        a = arms[i]
-        printf "| %s | %s | %s | %s | %s | %s | $%.4f | %.1f s | %.1f s | %.1f s | %.4f |\n", cls[a], eff[a], share(right[a], nl),
-          wilson(tp[a], jf[a]), wilson(tp[a], rd[a]), share(cv[a], cd[a]), cpr[a], med[a], p95[a], tw[a], mcnemar(a, top)
-      }
-      if (!na) { print "chosen: none (no sweep files)"; exit }
-      c = pick(""); print ""; print "chosen: " cls[c] " " eff[c]
-      f = pick(cls[c] == "sonnet" ? "opus" : "sonnet")
-      print "fallback: " (f == "" ? "none" : cls[f] " " eff[f])
-    }
-  ' "$labels" "${files[@]}"
+  awk -v ho="$(holdout "$labels")" -f "$PROGRAMS/label-stats.awk" -f "$PROGRAMS/sweep-table.awk" -- "$labels" "${files[@]}"
 }
 
 mode=report

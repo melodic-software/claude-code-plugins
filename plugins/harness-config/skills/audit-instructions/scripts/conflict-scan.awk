@@ -1,19 +1,10 @@
-function cut_lead(t,   off, tail, cs, hl) {
-  off = 0; tail = t
-  while (match(tail, bnd)) {
-    off += RSTART + RLENGTH - 1
-    tail = substr(tail, RSTART + RLENGTH)
-  }
-  if (off > 0) t = substr(t, off + 1)
-  off = 0; tail = t
-  while (match(tail, coord)) {
+function cut_lead(t,   cs) {
+  while (match(t, bnd)) t = substr(t, RSTART + RLENGTH)
+  while (match(t, coord)) {
     cs = RSTART
-    match(substr(tail, cs), coordhead)
-    hl = RLENGTH
-    off += cs + hl - 1
-    tail = substr(tail, cs + hl)
+    match(substr(t, cs), coordhead)
+    t = substr(t, cs + RLENGTH)
   }
-  if (off > 0) t = substr(t, off + 1)
   return t
 }
 function path_kind(file,   n, parts, i, kind, prefix) {

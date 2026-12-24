@@ -42,6 +42,9 @@ describe("argument-hint helpers", () => {
     assert.ok(argumentHintProblems("[check] — check status").includes("em dash"));
     assert.ok(argumentHintProblems("[check] Default: check").includes("Default: prose"));
     assert.ok(argumentHintProblems("[check] or [apply]").includes("prose outside the grammar"));
+    assert.ok(argumentHintProblems("[check|apply").includes("unbalanced brackets"));
+    assert.ok(argumentHintProblems("[check>").includes("unbalanced brackets"));
+    assert.ok(argumentHintProblems("check]").includes("unbalanced brackets"));
   });
 
   it("extracts the **Arguments.** code span while skipping fenced code blocks", () => {
@@ -64,12 +67,14 @@ describe("checkArgumentHints", () => {
       "plugins/demo/skills/safe/SKILL.md": "---\n---\nLiteral $1 in no-arg skill.\n",
       "plugins/demo/skills/warn/SKILL.md": `---\nargument-hint: "${longHint}"\n---\n**Arguments.** \`[other]\`\n`,
       "plugins/demo/skills/bad-grammar/SKILL.md": '---\nargument-hint: "[check | apply]"\n---\n**Arguments.** `[check | apply]`\n',
+      "plugins/demo/skills/named/SKILL.md": "---\narguments:\n  - target\n---\nBody.\n",
     });
 
     const res = checkArgumentHints(ctx);
-    assert.equal(res.failures.length, 2);
+    assert.equal(res.failures.length, 3);
     assert.ok(res.failures.some((m) => m.includes("empty/SKILL.md") && m.includes("must be omitted")));
     assert.ok(res.failures.some((m) => m.includes("pos/SKILL.md") && m.includes("unescaped $1")));
+    assert.ok(res.failures.some((m) => m.includes("named/SKILL.md") && m.includes("arguments: frontmatter key is declined")));
     assert.ok(!res.failures.some((m) => m.includes("safe/SKILL.md")));
 
     assert.ok(res.warnings.some((m) => m.includes("warn/SKILL.md") && m.includes("over the 100-character budget")));

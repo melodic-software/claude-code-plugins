@@ -34,11 +34,6 @@ print(json.dumps({"readOnly": sorted(module.READ_ONLY_TOOLS), "cases": [declared
 
 const strings = (value) => (Array.isArray(value) ? value.map(String) : []);
 
-/**
- * Each case dir's name, tags and declared allowed_tools, with prompt.md frontmatter overriding
- * case.yaml's name and allowed_tools and joining its tags, as the validator does, plus the
- * validator's READ_ONLY_TOOLS.
- */
 export function declaredCases(caseDirs) {
   const { readOnly, cases } = runValidator(DECLARED, caseDirs);
   return {
@@ -121,7 +116,6 @@ export function globRegex(glob) {
   return { test: (value) => matchesGlobTokens(tokens, String(value)) };
 }
 
-/** The cases a run with this `--case` glob and `--tag` list selects. */
 export function selectCases(cases, { caseGlob = "", tags = [] } = {}) {
   const name = caseGlob ? globRegex(caseGlob) : null;
   const wanted = new Set(tags);
@@ -130,14 +124,8 @@ export function selectCases(cases, { caseGlob = "", tags = [] } = {}) {
 
 const bareName = (tool) => tool.replace(/\(.*$/s, "");
 
-/** A grant covers a declared tool when it names it exactly or names its bare tool (`Bash` covers `Bash(git:*)`). */
 export const covers = (grant, tool) => grant.includes(tool) || grant.includes(bareName(tool));
 
-/**
- * The selected cases' declared tools outside the read-only set, plus any `given` tools, and each
- * case whose declared tools a non-empty `given` leaves out. A mocked MCP tool needs no grant, so
- * an `mcp__` tool is granted but never required of `given`.
- */
 export function suiteGrant(selected, readOnly, given = []) {
   const declared = (item) => item.tools.filter((tool) => !readOnly.has(tool));
   const derived = [...new Set(selected.flatMap(declared))].sort();
@@ -158,11 +146,6 @@ const SHELLS = new Set(["Bash", "PowerShell"]);
 
 const shellsIn = (tools) => [...new Set(tools.map(bareName).filter((tool) => SHELLS.has(tool)))];
 
-/**
- * Each selected case tagged `<suite>-no-shell` that this grant hands a shell tool, or that declares
- * one itself (`own`). A grant reaches every case in the run, so such a case runs only in a dispatch
- * of its own tag, and one that declares a shell contradicts its tag and runs in none.
- */
 export function shellConflicts(selected, grant) {
   const shells = shellsIn(grant);
   return selected

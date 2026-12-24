@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

@@ -3,6 +3,16 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.30] - 2026-12-24
+
+### Changed
+
+- `board-md.mjs` reports a kind or op named after a built-in object member as unknown, and names a zone when a reference points at one.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.11.29] - 2026-12-23
 
 ### Changed

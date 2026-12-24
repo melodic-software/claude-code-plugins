@@ -8,8 +8,6 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# Sets <dest> to the index of the brace that closes the `${` before <text>; returns 1 when none does.
-# shellcheck disable=SC2016  # literal `${` pattern; called from rdt_bare_var and rdt_reading_to
 rdt_close_brace_to() {
   local __bc_s="$2" __bc_i __bc_d=1
   for ((__bc_i = 0; __bc_i < ${#__bc_s}; __bc_i++)); do
@@ -33,8 +31,6 @@ rdt_close_brace_to() {
   return 1
 }
 
-# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
-# shellcheck disable=SC2016  # literal `$` patterns; called from the operand loop
 rdt_bare_var() {
   local s="$1" safe=1 unit inner i
   local re_plain='^\$([a-z_][a-z0-9_]*|[0-9]|[@*#?$!-])' re_safe='^[a-z_][a-z0-9_]*:\?'
@@ -59,7 +55,6 @@ rdt_bare_var() {
   ((safe == 0))
 }
 
-# shellcheck disable=SC2016  # literal `$` patterns; called from rdt_led_by_unbound
 rdt_name_set() {
   local n="$1" t="$COMMAND" v grounded=0 self_ref re ref
   local re_ref='\$\{?([A-Za-z_][A-Za-z0-9_]*)'
@@ -150,8 +145,6 @@ rdt_name_set() {
   ((grounded))
 }
 
-# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
-# shellcheck disable=SC2016  # literal `$` patterns; called from the operand loop
 rdt_led_by_unbound() {
   local name re_plain='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9]|[@*#?$!-])' re_brace='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}' re_safe='^\$\{[A-Za-z_][A-Za-z0-9_]*:\?'
   [[ "$1" =~ $re_safe ]] && return 1
@@ -214,7 +207,6 @@ rdt_lit_shape() {
   done
 }
 
-# shellcheck disable=SC2016  # literal `${` patterns
 rdt_reading_to() {
   local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_hit=1
   local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?([-?=+])'
@@ -280,8 +272,8 @@ rdt_lit_case_bind() {
 
 rdt_check_operand() {
   local v
-  # shellcheck disable=SC2154  # rdt_depth and rdt_in_subst belong to the scanner that calls this
-  if [[ "$TOOL_NAME" != "PowerShell" && "$1" == '$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0)) &&
+  # shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this
+  if [[ "$TOOL_NAME" != "PowerShell" && "$1" == '$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) &&
     hook::bash_binding "$1" "$COMMAND"; then
     for v in "${HOOK_BIND_VALUES[@]}"; do
       rdt_check_reading "$v" "$2" "$v" "" ""
@@ -339,7 +331,7 @@ rdt_check_reading() {
     RDT_P_SUB+=("$rdt_in_subst")
     RDT_P_WT+=("$RDT_WTRM")
     RDT_P_MV+=("$RDT_MVSRC")
-    # shellcheck disable=SC2034  # RDT_P_PSDOT is read by rdt_judge_pending in judge.sh
+    # shellcheck disable=SC2034 # false-positive: RDT_P_PSDOT is read by rdt_judge_pending in judge.sh
     ((RDT_PS_BASHC)) || RDT_P_PSDOT=1
   fi
   return 0

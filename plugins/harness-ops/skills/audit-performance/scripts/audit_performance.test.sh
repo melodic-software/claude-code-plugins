@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance_handoff.py
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -84,7 +84,7 @@ print("OK: --skip-fan-out honored")
 PY
 
 REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
-SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA="$REPO_ROOT/schemas/candidate-handoff/candidate-handoff.schema.json"
 mkdir -p "$WORK/empty-root" "$WORK/repo"
 "$PYTHON" "$ENGINE" --unattended --repo "$WORK/repo" --root "$WORK/empty-root" \
   --skip-processes --skip-fan-out --json >"$WORK/handoff-gap.json"

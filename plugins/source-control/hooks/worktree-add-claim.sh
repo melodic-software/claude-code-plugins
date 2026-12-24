@@ -18,8 +18,8 @@ source "$HOOK_DIR/hook-stdin.sh"
 source "$HOOK_DIR/hook-output.sh"
 # shellcheck source=hook-git-parse.sh
 source "$HOOK_DIR/hook-git-parse.sh"
-# shellcheck source=worktree-path-lib.sh
-source "$HOOK_DIR/worktree-path-lib.sh"
+# shellcheck source=../scripts/lib/worktree-path-lib.sh
+source "$HOOK_DIR/../scripts/lib/worktree-path-lib.sh"
 hook::buffer_stdin_to INPUT || exit 0
 
 hook::require jq "PostToolUse" "source-control" "$INPUT"
@@ -51,6 +51,7 @@ collect_add() {
 }
 
 HOOK_BPS_FAIL_OPEN=1
+hook::bps_user_shell_runs "$COMMAND"
 hook::bash_parse_segments "$COMMAND" collect_add
 HOOK_BPS_FAIL_OPEN=0
 

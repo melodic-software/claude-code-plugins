@@ -33,7 +33,7 @@ if [[ ! -f "$SCAN_AWK" ]]; then
 fi
 
 TOKENS_SRC="${SHELL_PORTABILITY_TOKENS:-scripts/shell-portability-tokens.txt}"
-# shellcheck disable=SC2034 # TOKENS_ACTIVE is set by load_active and read by its EXIT trap
+# shellcheck disable=SC2034 # false-positive: TOKENS_ACTIVE is set by load_active and read by its EXIT trap
 TOKENS_ACTIVE='' TOKENS=''
 token_scan::load_active "$TOKENS_SRC" TOKENS_ACTIVE TOKENS || exit 2
 

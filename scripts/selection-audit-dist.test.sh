@@ -22,19 +22,12 @@ make_bundle_repo() {
     "$dir/plugins/alpha/scripts" "$dir/plugins/alpha/pkg" \
     "$dir/scripts/plugin-bundles" "$dir/.github/workflows" "$dir/.github/scripts/pr-require-checks"
   git_test_config "$dir" init -q -b main
-  cp "$SELF_DIR/assemble-plugins.sh" "$dir/scripts/assemble-plugins.sh"
-  cp "$SELF_DIR/ensure-assembled-plugins.sh" "$dir/scripts/ensure-assembled-plugins.sh"
-  cp "$SELF_DIR/affected-tests.sh" "$dir/scripts/affected-tests.sh"
+  cp "$SELF_DIR"/{assemble-plugins.sh,ensure-assembled-plugins.sh,affected-tests.sh} "$dir/scripts/"
   cp "$REPO_ROOT/.github/scripts/pr-require-checks/run-node-package-step.sh" \
     "$dir/.github/scripts/pr-require-checks/run-node-package-step.sh"
   cp -R "$SELF_DIR/lib" "$dir/scripts/lib"
-  cp "$SELF_DIR/plugin-bundles/package.json" "$dir/scripts/plugin-bundles/package.json"
-  cp "$SELF_DIR/plugin-bundles/cli.ts" "$dir/scripts/plugin-bundles/cli.ts"
-  cp "$SELF_DIR/plugin-bundles/assembler.ts" "$dir/scripts/plugin-bundles/assembler.ts"
-  cp "$SELF_DIR/plugin-bundles/adapters.ts" "$dir/scripts/plugin-bundles/adapters.ts"
-  cp "$SELF_DIR/plugin-bundles/bundle-manifest.ts" "$dir/scripts/plugin-bundles/bundle-manifest.ts"
-  cp "$SELF_DIR/plugin-bundles/dist-path-normalizer.ts" "$dir/scripts/plugin-bundles/dist-path-normalizer.ts"
-  cp "$SELF_DIR/plugin-bundles/ports.ts" "$dir/scripts/plugin-bundles/ports.ts"
+  cp "$SELF_DIR"/plugin-bundles/{package.json,cli.ts,assembler.ts,adapters.ts,bundle-manifest.ts,dist-path-normalizer.ts,ports.ts} \
+    "$dir/scripts/plugin-bundles/"
   chmod +x "$dir/scripts/assemble-plugins.sh" "$dir/scripts/ensure-assembled-plugins.sh" \
     "$dir/.github/scripts/pr-require-checks/run-node-package-step.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'echo shared-ok' >"$dir/lib/shared.sh"
@@ -85,11 +78,16 @@ EOF
 repo="$TMP_ROOT/bundle-repo"
 make_bundle_repo "$repo"
 
+should_use() { (cd "$repo" && USE_ASSEMBLED_PLUGINS="$1" bash scripts/ensure-assembled-plugins.sh --should-use); }
+package_step() {
+  (cd "$repo" && PACKAGES="plugins/alpha/pkg" bash .github/scripts/pr-require-checks/run-node-package-step.sh "$@" 2>/dev/null)
+}
+
 bad_rc=0
-(cd "$repo" && USE_ASSEMBLED_PLUGINS=bogus bash scripts/ensure-assembled-plugins.sh --should-use >/dev/null 2>&1) || bad_rc=$?
-if (cd "$repo" && USE_ASSEMBLED_PLUGINS=auto bash scripts/ensure-assembled-plugins.sh --should-use) &&
-  (cd "$repo" && USE_ASSEMBLED_PLUGINS=true bash scripts/ensure-assembled-plugins.sh --should-use) &&
-  ! (cd "$repo" && USE_ASSEMBLED_PLUGINS=0 bash scripts/ensure-assembled-plugins.sh --should-use) &&
+should_use bogus >/dev/null 2>&1 || bad_rc=$?
+if should_use auto &&
+  should_use true &&
+  ! should_use 0 &&
   ((bad_rc == 2)); then
   ok "ensure-assembled-plugins.sh handles auto, true, 0, and rejects invalid USE_ASSEMBLED_PLUGINS with exit 2"
 else
@@ -153,16 +151,16 @@ else
   fail "strace missing; cannot test selection-audit trace on .dist/"
 fi
 
-dir_out="$(cd "$repo" && PACKAGES="plugins/alpha/pkg" bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/alpha/pkg plugins/alpha/pkg pwd -P 2>/dev/null)"
-cmd_out="$(cd "$repo" && PACKAGES="plugins/alpha/pkg" bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/alpha/pkg bash -c 'printf "%s\n" "$1"' _ plugins/alpha/scripts/run-tests.sh 2>/dev/null)"
+dir_out="$(package_step --dir plugins/alpha/pkg plugins/alpha/pkg pwd -P)"
+cmd_out="$(package_step plugins/alpha/pkg bash -c 'printf "%s\n" "$1"' _ plugins/alpha/scripts/run-tests.sh)"
 if [[ "$dir_out" == *"/.dist/test-root/plugins/alpha/pkg" && "$cmd_out" == ".dist/test-root/plugins/alpha/scripts/run-tests.sh" ]]; then
   ok "run-node-package-step.sh redirects both --dir and plugin script arguments into .dist/test-root/"
 else
   fail "run-node-package-step.sh redirect mismatch: dir=[$dir_out] cmd=[$cmd_out]"
 fi
 
-(cd "$repo" && PACKAGES="plugins/alpha/pkg" bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/alpha/pkg plugins/alpha/pkg bash -c 'mkdir -p node_modules && printf ok >node_modules/.sentinel' 2>/dev/null)
-sentinel_out="$(cd "$repo" && PACKAGES="plugins/alpha/pkg" bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/alpha/pkg plugins/alpha/pkg cat node_modules/.sentinel 2>/dev/null)"
+package_step --dir plugins/alpha/pkg plugins/alpha/pkg bash -c 'mkdir -p node_modules && printf ok >node_modules/.sentinel'
+sentinel_out="$(package_step --dir plugins/alpha/pkg plugins/alpha/pkg cat node_modules/.sentinel)"
 if [[ "$sentinel_out" == "ok" ]]; then
   ok "run-node-package-step.sh preserves installed node_modules across subsequent build/test calls"
 else

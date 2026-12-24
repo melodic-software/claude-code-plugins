@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 import re
@@ -90,6 +91,7 @@ class Repository:
             )
         return min(map(int, minors))
 
+    @functools.cached_property
     def promises(self) -> list[Promise]:
         files = self.shipped_python_files()
         declared = {path: self.declared_minor(path) for path in files}
@@ -132,7 +134,7 @@ class Repository:
 
     def broken_promises(self) -> list[str]:
         broken: list[str] = []
-        for path, promised, covers in self.promises():
+        for path, promised, covers in self.promises:
             if not covers:
                 continue
             checked, config, file = max(map(self.checked_minor, covers))
@@ -152,13 +154,13 @@ class PythonFloorTests(unittest.TestCase):
         cls.repository = Repository(REPO_ROOT)
 
     def test_no_promise_is_older_than_the_checked_version(self) -> None:
-        self.assertGreater(len(self.repository.promises()), 0)
+        self.assertGreater(len(self.repository.promises), 0)
         broken = self.repository.broken_promises()
         self.assertFalse(broken, "\n".join(broken))
 
     def test_repository_scripts_promise_the_repository_floor(self) -> None:
         default = self.repository.default
-        for path, promised, _ in self.repository.promises():
+        for path, promised, _ in self.repository.promises:
             if not path.startswith("scripts/"):
                 continue
             with self.subTest(path=path):

@@ -142,7 +142,6 @@ retry_undelivered() {
   local r check sha signal on_record run_link own_records
   local -A sendable=() marked=() sent=()
   local -a checks=()
-  # shellcheck disable=SC2016 # jq variables, not shell
   listed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
     --jq '.[] | select(.pull_request == null and .state == "open" and .user.login == "github-actions[bot]")
       | ((.body // "") | sub("^[[:space:]]+"; "") | split("\n")) as $lines

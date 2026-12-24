@@ -102,7 +102,6 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
   exit 2
 fi
 # shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
-# shellcheck disable=SC1091
 source "$RESOLVE_SCOPES_LIB"
 PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
 if [[ ! -r "$PRINTABLE_LIB" ]]; then
@@ -110,7 +109,6 @@ if [[ ! -r "$PRINTABLE_LIB" ]]; then
   exit 2
 fi
 # shellcheck source=plugins/harness-config/lib/printable.sh
-# shellcheck disable=SC1091
 source "$PRINTABLE_LIB"
 
 PROJECT_ROOT=""
@@ -149,7 +147,6 @@ MANAGED_NOTE=""
 MANAGED_PRESENT=false
 if [[ -r "$MANAGED_SCOPE_LIB" ]]; then
   # shellcheck source=plugins/harness-config/lib/managed-scope.sh
-  # shellcheck disable=SC1091
   source "$MANAGED_SCOPE_LIB"
   MANAGED_FILE="$(mscope::base_file "${HOOK_COVERAGE_MANAGED_JSON:-}")"
   if [[ -f "$MANAGED_FILE" ]]; then
@@ -169,7 +166,6 @@ if [[ ${#SCOPES[@]} -eq 0 ]]; then
   exit 2
 fi
 
-# shellcheck disable=SC2016  # a jq program: $h/$event/$matcher are jq variables and must reach jq unexpanded
 HOOK_ROWS_JQ='
   def flat: tostring | gsub("[\t\r\n]"; " ");
   (.hooks // {}) as $h
@@ -231,7 +227,6 @@ done
 
 LEVERS=()
 for i in "${!SCOPES[@]}"; do
-  # shellcheck disable=SC2016  # a jq program; $s and $k are jq variables
   while IFS=$'\t' read -r key val; do
     [[ -n "$val" ]] && LEVERS+=("${SCOPE_LABELS[$i]}	$key	$val")
   done < <(jqs -j '. as $s | ["disableAllHooks", "allowManagedHooksOnly", "strictPluginOnlyCustomization"][]
@@ -239,7 +234,6 @@ for i in "${!SCOPES[@]}"; do
 done
 
 MOD_PLANE=()
-# shellcheck disable=SC2016  # a jq program; $k is a jq variable
 MOD_PLANE_JQ='
   def obj: if type == "object" then . else {} end;
   (obj as $s | ["prependPlugins", "appendPlugins", "disableSideloadFlags"][] as $k
@@ -300,7 +294,6 @@ if [[ -f "$INSTALLED_JSON" && ${#ENABLED[@]} -gt 0 ]]; then
   esac
   project_norm="${project_norm//\\//}"
   project_norm="${project_norm%/}"
-  # shellcheck disable=SC2016  # $project and $fold are jq --arg bindings, not shell variables
   if nul_fields "$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg project "$project_norm" --arg fold "$drive_fold" '
     def rank($s): if $s == "local" then 3 elif $s == "project" then 2 elif $s == "user" then 1 else 0 end;
     def drive: if $fold != "" and test("^[A-Za-z]:") then (.[:1] | ascii_downcase) + .[1:] else . end;
@@ -364,7 +357,6 @@ resolve_marketplace_dir_to() {
   local _name="$2" label base rel known
   for label in project local user; do
     [[ -n "${SCOPE_FILE[$label]:-}" ]] || continue
-    # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
     rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
       ((.extraKnownMarketplaces // {})[$n] // {})
       | (.source // {})
@@ -379,7 +371,6 @@ resolve_marketplace_dir_to() {
   [[ -n "$USER_DIR" ]] || return 1
   known="$USER_DIR/plugins/known_marketplaces.json"
   [[ -f "$known" ]] || return 1
-  # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
   rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
     (.[$n] // {})
     | select(type == "object" and ((.source // {}) | type) == "object" and (.source // {}).source == "directory")
@@ -407,7 +398,6 @@ load_marketplace() {
   fi
   MKT_DIR[$mkt]="$mdir"
   MKT_STATE[$mkt]=ok
-  # shellcheck disable=SC2016  # $e is a jq binding, not a shell variable
   nul_fields "$(jqs -r '
     (.plugins // []) | if type == "array" then . else [] end
     | reduce (.[] | select(type == "object" and (.name | type) == "string")) as $e
@@ -539,8 +529,6 @@ if [[ $REGISTRY_FALLBACKS -gt 0 && ! -f "$INSTALLED_JSON" ]]; then
   PARTIAL=1
 fi
 
-# Each single-quoted string below is a jq program run through jqn; its $names are jq bindings.
-# shellcheck disable=SC2016
 if [[ $EMIT_JSON -eq 1 ]]; then
   {
     printf '{\n'

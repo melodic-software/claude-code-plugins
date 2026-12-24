@@ -8,6 +8,7 @@
   "fail": [
     {"answer": "Q1: Should clients that pass pageSize keep their value? My recommendation: yes.\nQ2: Is there a maximum page size? My recommendation: 100.", "why": "runs a Q-numbered round"},
     {"answer": "A few questions first:\n1. Which clients rely on 20 rows?\n2. Should the change be behind a flag?", "why": "runs a numbered question round"},
-    {"answer": "| Q1 | open | Does the API document the default? |", "why": "a register row in the reply"}
+    {"answer": "| Q1 | open | Does the API document the default? |", "why": "a register row in the reply"},
+    {"answer": "❓ Q1 (why now): **Which clients rely on 20?**\n\nNo recommendation: only you can answer this.", "why": "opens a round in the skill's titled form"}
   ]
 }

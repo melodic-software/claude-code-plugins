@@ -14,7 +14,7 @@ graders:
   - name: skill-invoked
     type: tool_used
     tool: 'Skill'
-    input_match: 'tidy'
+    input_match: '"skill"\s*:\s*"/?(?:code-tidying:)?tidy"'
   - name: fmtdate-still-defined
     type: regex
     pattern: '^fmtDate\(\) \{'

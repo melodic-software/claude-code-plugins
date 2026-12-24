@@ -493,7 +493,6 @@ case_core_sync_audit() {
   out=$(run_sync "$case_dir" --marketplace market1 --audit --install-new sometimes)
   assert_eq "invalid policy: a real word other than all, none or ask falls back to ask and is named" \
     "ask sometimes" "$(jq -r '"\(.install_new) \(.install_new_invalid)"' <<<"$out")"
-  # shellcheck disable=SC2016  # the unrendered placeholder token is the literal input under test
   out=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.install_new}' \
     --source-pull '${user_config.directory_source_pull}' \
     --quiet-auto-update '${user_config.quiet_auto_update_marketplaces}')
@@ -509,9 +508,7 @@ case_core_sync_audit() {
   assert_eq "substituted defaults: install_new and source_pull run as ask, empty quiet_auto_update is empty list" \
     'ask null ask null []' \
     "$(jq -c -r '"\(.install_new) \(.install_new_invalid) \(.source_pull) \(.source_pull_invalid) \(.quiet_auto_update)"' <<<"$out_def")"
-  # shellcheck disable=SC2016  # another key's placeholder token is not this option's unset state
   out2=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.directory_source_pull}')
-  # shellcheck disable=SC2016  # the unrendered placeholder token is the literal expected value
   assert_eq "unset placeholders: another key's token is still an invalid policy, named back" \
     'ask ${user_config.directory_source_pull}' \
     "$(jq -r '"\(.install_new) \(.install_new_invalid)"' <<<"$out2")"
@@ -1401,7 +1398,6 @@ case_render_core() {
     "$(normalize_report "$(jq -r '.run_dir' <<<"$REPORT_DIGEST")" "$case_dir" <"$(jq -r '.run_dir' <<<"$REPORT_DIGEST")/report.txt")"
   assert_eq "render: a run without --render prints only the digest line" "1" \
     "$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" | wc -l | tr -d ' ')"
-  # shellcheck disable=SC2016  # the literal placeholder token is the thing searched for
   assert_eq "render: the renderer carries no user_config placeholder token" "0" \
     "$(grep -c -F '${user_config' "$SCRIPT_DIR/render-report.jq")"
   out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" --render)
@@ -1431,10 +1427,10 @@ case_render_core() {
   golden_fixture "$case_dir" 0.1.0 0.1.0 false
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
   report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" \
-    --quiet-auto-update other,market1
+    --quiet-auto-update '*,market1'
   assert_exit "quiet autoUpdate: exit 0" 0 "$REPORT_RC"
   assert_golden "quiet autoUpdate: the report matches the golden" auto-update-off-quiet.txt "$REPORT_TEXT"
-  assert_eq "quiet autoUpdate: the digest carries the names" '["other","market1"]' \
+  assert_eq "quiet autoUpdate: the digest carries the names, a glob unexpanded" '["*","market1"]' \
     "$(jq -c '.quiet_auto_update' <<<"$REPORT_DIGEST")"
   report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" \
     --quiet-auto-update other
@@ -1594,7 +1590,6 @@ case_json_text_and_moved() {
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
-  # shellcheck disable=SC2016  # the stub body is literal script text, expanded when the stub runs
   write "$case_dir/stubs/claude-unreadable" '#!/usr/bin/env bash
   if [[ "${1:-} ${2:-}" == "plugin update" ]]; then
     echo "alpha is already at the latest version (0.2.0)."
@@ -2124,7 +2119,7 @@ case_render_needs_and_layout() {
     "stale_project_records":{"total":2,"paths":2,"project":0,"local":0,"by_parent":[{"parent":"/h/u/x/","count":1,"paths":1},{"parent":"/h/ux/","count":1,"paths":1}],"more_parents":0,"list_file":"/h/u/r/s.json"}}'
   abbrev=$(needs_digest sync "$home_patch" | jq -c '.home = "/h/u" | .run_dir = "/h/u/r" | .cwd = "/h/u"' |
     render_digest)
-  # shellcheck disable=SC2088  # the literal ~ is the rendered text under test
+  # shellcheck disable=SC2088  # false-positive: the literal ~ is the rendered text under test
   assert_eq "home: a path under the digest's home prints from ~, the home itself as ~" \
     "~/r|skipped, no project context resolved from ~|directory ~/src" \
     "$(row_value "$abbrev" journal)|$(row_value "$abbrev" in-repo)|$(row_value "$abbrev" source)"
@@ -3431,7 +3426,6 @@ case_other_paths_and_catalog_move() {
   ledger_dir="$TEST_TMPDIR/ledger"
   ledger_of() {
     (
-      # shellcheck disable=SC2034
       RUN_DIR="$ledger_dir"
       rm -rf "${ledger_dir:?}"
       mkdir -p "$ledger_dir"
@@ -4092,7 +4086,7 @@ fi
 if [[ -n "$FILTER" ]]; then
   FILTERED_GROUPS=()
   for g in "${RUN_GROUPS[@]}"; do
-    # shellcheck disable=SC2053  # FILTER is an intentional glob pattern
+    # shellcheck disable=SC2053  # false-positive: FILTER is an intentional glob pattern
     [[ "$g" == $FILTER ]] && FILTERED_GROUPS+=("$g")
   done
   RUN_GROUPS=("${FILTERED_GROUPS[@]}")
@@ -4152,7 +4146,7 @@ else
     g_dir="$SUITE_TMPDIR/group-$g"
     mkdir -p "$g_dir"
     run_group_worker "$g" "$g_dir" >"$g_dir.out" 2>"$g_dir.err" &
-    # shellcheck disable=SC2031  # background worker PID belongs to this shell
+    # shellcheck disable=SC2031  # false-positive: background worker PID belongs to this shell
     pids+=($!)
     active=$((active + 1))
     if ((active >= JOBS)); then

@@ -354,7 +354,7 @@ Examples: `bp-v7-chaotic-exploration.png`, `bp-v7-enforce-timeline.png`, `pm-v7-
 3. **Score each rubric section in a fresh context**: the context that ran the simulation never
    scores it. Run the plugin's `lib/read-verification.sh --plugin event-storming --skill simulation`
    (the full command is in SKILL.md, "Scoring in a fresh context") and copy its line into the evaluation report
-   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
    - At standard or strict, dispatch a fresh-context subagent with the board export from
      step 2 (for a markdown board, the board file itself), the round transcripts a
      criterion reads, and this file's rubric, never your own notes or verdicts. It returns

@@ -476,13 +476,17 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         }
 
         It 'normalizes an 8.3 short-name root to its long form' {
-            $base = Join-Path $script:tmpDir 'base'
-            $longName = Join-Path $base 'claude'
-            New-Item -ItemType Directory -Path $longName -Force | Out-Null
-            $env:CLAUDE_CODE_TMPDIR = $base
+            $base = Join-Path $script:tmpDir 'base with a long name'
+            New-Item -ItemType Directory -Path (Join-Path $base 'claude') -Force | Out-Null
+            $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($base).ShortPath
+            if ((Split-Path $short -Leaf) -notmatch '~\d') {
+                Set-ItResult -Skipped -Because 'this volume keeps no 8.3 short names'
+            }
+            $env:CLAUDE_CODE_TMPDIR = $short
 
             $result = Invoke-ClaudeTempRootAsObject
             $result.detail.root_path | Should -Not -Match '~\d'
+            $result.detail.root_path | Should -BeLike '*\base with a long name\claude'
         }
     }
 

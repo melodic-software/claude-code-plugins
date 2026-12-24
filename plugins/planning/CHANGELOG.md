@@ -3,6 +3,48 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.11.7] - 2026-12-24
+
+### Changed
+
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- The settings reader no longer ends a YAML line at a Unicode line separator, so text after one inside a comment stays a comment.
+
+- Shared session page: names and times in the queue, Later list and request rows stay current, a file attached while you switch questions stays on the question you opened it for, Explore requests are labeled Explore, a card with one vote reads "1 vote", and a tall Inbox field no longer scrolls twice.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- Interview, plan and shared session pages: a broken settings file is named in the interview page's branding notices, nested code fences in a ledger are read correctly, a commitment that is part of another part keeps its line in the recap, folded notes stay folded, new Activity entries keep their label when the page loads, an alternative's trade-off shows on its card, name and time lines stay current without moving keyboard focus, and `ensure-running` waits for its ports when it replaces an older server.
+
+- Shared `org-standards.sh` synced: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `yaml_subset.py`, `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Reading a page's watcher lease no longer stops with a traceback when the page server's answer is cut short; it reads as no lease. Ending the lease goes by the answer's status, so an answer whose body is cut short no longer stops it.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- A page server that cuts off its lease answer now reads as holding no lease, instead of ending the command with a traceback.
+
+- The launchers of the interview round page and the interactive view now need Python 3.10 or later, as their code does. With an older Python they name the version found and where to get a newer one, instead of a Python error.
+
 ## [8.11.6] - 2026-12-23
 
 ### Changed

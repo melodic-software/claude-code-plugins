@@ -72,7 +72,6 @@ first_step="$(awk '/^    steps:$/ { on = 1; next } on && /^      - / { n++ } n =
 dropin="$(awk '/- name: Write the source-control trust settings/ { on = 1; next } on && /^      - |^$/ { exit } on' <<<"$alert_job")"
 want_dropin='        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }'
-# shellcheck disable=SC2016 # literal workflow expressions, not shell
 if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\nmelodic-software/ci-workflows/.github/actions/setup-api-budget\nmelodic-software/ci-workflows/.github/actions/report-failure-issue\nmelodic-software/ci-workflows/.github/actions/setup-api-budget' &&
   "$dropin" == "$want_dropin" &&
   "$first_step" == *"- name: Resolve main's tip"* && "$first_step" == *"id: tip"* && "$first_step" == *"branch: main"* &&
@@ -118,24 +117,19 @@ fi
 if [[ "$method" == PATCH && "${STUB_PATCH_FAIL:-}" == 1 ]]; then
   exit 1
 fi
-# STUB_MARK_FAIL, a glob of endpoints, fails the write of a hand-off marker there.
 if [[ "$method" == POST && -n "${STUB_MARK_FAIL:-}" && "$endpoint" == $STUB_MARK_FAIL ]] && printf '%s\n' "${fields[@]}" | grep -q '^body=<!-- post-merge-undelivered '; then
   exit 1
 fi
-# STUB_FIX_POST_FAIL fails the write of a fix issue.
 if [[ "$method" == POST && "${STUB_FIX_POST_FAIL:-}" == 1 ]] && printf '%s\n' "${fields[@]}" | grep -q '^body=<!-- post-merge-fix '; then
   exit 1
 fi
-# STUB_REVERT_POST_FAIL fails the write of a revert record.
 if [[ "$method" == POST && "${STUB_REVERT_POST_FAIL:-}" == 1 ]] && printf '%s\n' "${fields[@]}" | grep -q 'signal=revert -->'; then
   exit 1
 fi
-# STUB_FIELD_REFUSE, an option name, fails a field write that sends it.
 if [[ "$method" == POST && -n "${STUB_FIELD_REFUSE:-}" && "$endpoint" == */issue-field-values ]] && printf '%s\n' "${fields[@]}" | grep -q "\"value\":\"$STUB_FIELD_REFUSE\""; then
   printf '%s\n' "${fields[@]}" >"$STUB_DIR/post.$n"
   exit 1
 fi
-# A write answers with issue number 900 + its log line, through --jq as gh does.
 if [[ "$method" != GET ]]; then
   printf '%s\n' "${fields[@]}" >"$STUB_DIR/post.$n"
   type_name="$(printf '%s\n' "${fields[@]}" | sed -n 's/^type=//p' | head -1)"
@@ -147,7 +141,6 @@ fi
 [[ "${STUB_FAIL_LANE_READ:-}" != 1 || "$endpoint" != *creator=melodic-automation-lanes* ]] || exit 1
 case "$endpoint" in
   */comments*)
-    # comments.<n>.json serves issue <n> alone (ISSUE_COMMENTS).
     fixture="$STUB_DIR/comments.json"
     if [[ "$endpoint" =~ /issues/([0-9]+)/comments && -f "$STUB_DIR/comments.${BASH_REMATCH[1]}.json" ]]; then
       fixture="$STUB_DIR/comments.${BASH_REMATCH[1]}.json"
@@ -163,8 +156,6 @@ case "$endpoint" in
     [[ -f "$fixture" ]] || fixture="$STUB_DIR/annotations.none.json"
     ;;
   */actions/workflows/*status=success\&per_page=10)
-    # The newer-green lookup: STUB_FAIL_NEWER_READ fails it; before poll
-    # STUB_NEWER_FROM it lists no run.
     [[ "${STUB_FAIL_NEWER_READ:-}" != 1 ]] || exit 1
     fixture="$STUB_DIR/green.json"
     if (($(cat "$STUB_DIR/polls" 2>/dev/null || echo 0) < ${STUB_NEWER_FROM:-0})); then
@@ -173,10 +164,8 @@ case "$endpoint" in
     fi
     ;;
   */actions/workflows/*status=success*)
-    # The range's base lookup: STUB_FAIL_BASE_READ fails it.
     [[ "${STUB_FAIL_BASE_READ:-}" != 1 ]] || exit 1
     fixture="$STUB_DIR/green.json"
-    # A created=<from>..<to> window lists only the runs created in it, both ends included.
     if [[ "$endpoint" =~ [?\&]created=([^.\&]+)\.\.([^\&]+) ]]; then
       fixture="$STUB_DIR/green.window.json"
       jq --arg a "${BASH_REMATCH[1]}" --arg b "${BASH_REMATCH[2]}" \
@@ -184,35 +173,26 @@ case "$endpoint" in
     fi
     ;;
   */actions/workflows/*event=push*)
-    # The previous canary push run: STUB_FAIL_PREV_READ fails the read.
     [[ "${STUB_FAIL_PREV_READ:-}" != 1 ]] || exit 1
     fixture="$STUB_DIR/runs.json"
     ;;
   */actions/workflows/*) fixture="$STUB_DIR/runs.json" ;;
   */git/ref/heads/main)
-    # main's tip, unambiguous where a tag shares the name.
     [[ "${STUB_ON_MAIN:-ahead}" != fail-ref ]] || exit 1
     fixture="$STUB_DIR/main-ref.json"
     echo '{"object": {"sha": "abcdefabcdefabcdefabcdefabcdefabcdefabcd"}}' >"$fixture"
     ;;
   */compare/*...abcdefabcdefabcdefabcdefabcdefabcdefabcd)
-    # Whether the newer green run's head is on main: STUB_ON_MAIN is the
-    # compare status (default ahead), or fail.
     [[ "${STUB_ON_MAIN:-ahead}" != fail ]] || exit 1
     fixture="$STUB_DIR/on-main.json"
     jq -n --arg s "${STUB_ON_MAIN:-ahead}" '{status: $s}' >"$fixture"
     ;;
   */compare/"$STUB_RUN_SHA"...*)
-    # The newer green run's ancestry: STUB_ANCESTRY is the compare status
-    # (default ahead), or fail.
     [[ "${STUB_ANCESTRY:-ahead}" != fail ]] || exit 1
     fixture="$STUB_DIR/ancestry.json"
     jq -n --arg s "${STUB_ANCESTRY:-ahead}" '{status: $s}' >"$fixture"
     ;;
   */compare/*)
-    # compare.json's commits as GitHub serves them: a page of per_page, or the
-    # newest 250 with no paging parameter. STUB_FAIL_COMPARE_PAGE is the page
-    # that answers 403.
     page=1 per_page=0
     if [[ "$endpoint" =~ [?\&]page=([0-9]+) ]]; then page="${BASH_REMATCH[1]}"; fi
     if [[ "$endpoint" =~ [?\&]per_page=([0-9]+) ]]; then per_page="${BASH_REMATCH[1]}"; fi
@@ -237,8 +217,6 @@ case "$endpoint" in
     fixture="$STUB_DIR/graphql.json"
     ;;
   */actions/runs/[0-9]*)
-    # The re-run's attempt 2: in progress until poll STUB_POLLS, then
-    # STUB_RERUN (never: it does not finish).
     polls=$(($(cat "$STUB_DIR/polls" 2>/dev/null || echo 0) + 1))
     echo "$polls" >"$STUB_DIR/polls"
     fixture="$STUB_DIR/rerun.json"
@@ -248,7 +226,6 @@ case "$endpoint" in
       jq -n '{run_attempt: 2, status: "in_progress", conclusion: null}' >"$fixture"
     fi
     ;;
-  # close-cleared's tests list the lanes App's records apart.
   *creator=melodic-automation-lanes%5Bbot%5D*)
     fixture="$STUB_DIR/lane-issues.json"
     [[ -f "$fixture" ]] || fixture="$STUB_DIR/issues.json"
@@ -1856,7 +1833,6 @@ retry_step="$(awk -v name="      - name: Retry undelivered hand-offs to intake t
 cp "$ROOT/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh" "$TMP_ROOT/retry.sh"
 file_step_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1 } on && /^        run: / { exit } on' "$WORKFLOW")"
 steps_in_order="$(sed -n 's/^      - name: //p' <<<"$alert_job" | paste -sd '|')"
-# shellcheck disable=SC2016 # literal workflow expressions, not shell
 if [[ -s "$TMP_ROOT/retry.sh" && "$retry_step" == *"run: bash .base/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh"* && "$steps_in_order" == *"Read the failed run|Close this account's refused-trigger issue|Retry undelivered hand-offs to intake triage|$NAME"* &&
   "$retry_step" == *"continue-on-error: true"* && "$file_step_env" == *'RETRY_OUTCOME: ${{ steps.retry.outcome }}'* ]]; then
   ok "the retry step runs after the run is read and before filing, never stops filing, and its outcome reaches the filing step"

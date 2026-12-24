@@ -44,7 +44,7 @@ inside_root() {
 }
 
 require_registry_file() {
-  # shellcheck disable=SC2310  # the non-zero return IS the answer
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
   if ! inside_root "$1" || [[ ! -f "$1" ]]; then
     echo "error: $1 is not a regular file inside the checkout (no symbolic link)." >&2
     exit 2
@@ -55,7 +55,7 @@ require_paths_inside() {
   local list="$1" path
   shift
   for path in "$@"; do
-    # shellcheck disable=SC2310  # the non-zero return IS the answer
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
     if ! inside_root "$path"; then
       echo "error: $list: $path is not a path inside the checkout (relative, no . or .. segment, no symbolic link)." >&2
       exit 2
@@ -66,7 +66,7 @@ require_paths_inside() {
 read_rows() {
   local list="$1" want="$2" row first second extra
   require_registry_file "$list"
-  # shellcheck disable=SC2310  # the non-zero return IS the answer
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
   read_list::into rows "$list" --comments inline || exit 2
   for row in ${rows[@]+"${rows[@]}"}; do
     read -r first second extra <<<"$row" || true
@@ -138,8 +138,15 @@ load_registry() {
       [[ -z "$part" ]] || register_copy "$part" "${copy%/*}/${part##*/}" "$line (part $part)"
     done <<<"${parts_of[$src]:-}"
   done
+  declare -A bundle_srcs=()
+  if [[ -f scripts/plugin-bundles.txt ]]; then
+    while read -r src copy _; do
+      [[ -n "$src" && "$src" != \#* && -n "${copy:-}" ]] || continue
+      bundle_srcs["$src"]=1
+    done <scripts/plugin-bundles.txt
+  fi
   for src in "${!parts_of[@]}"; do
-    if [[ -z "${copies_of[$src]+set}" ]]; then
+    if [[ -z "${copies_of[$src]+set}" && -z "${bundle_srcs[$src]:-}" ]]; then
       echo "error: $parts_registry: $src has no copy in $registry. Delete its rows." >&2
       exit 2
     fi
@@ -247,7 +254,7 @@ diff_list="$(mktemp)"
 trap 'rm -f "$rendered" "$reg_section" "$reg_full" "$diff_list"' EXIT
 each_copy() {
   local fn="$1" src copy
-  for src in "${srcs[@]}"; do
+  for src in ${srcs[@]+"${srcs[@]}"}; do
     render "$src" >"$rendered"
     while IFS= read -r copy; do
       [[ -z "$copy" ]] || "$fn" "$src" "$copy" "$rendered"
@@ -291,7 +298,7 @@ check_copy() {
     hashed_src="$src"
     copies_match=0
     mapfile -t copies <<<"${copies_of[$src]%$'\n'}"
-    # shellcheck disable=SC2310  # the non-zero return IS the answer
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
     if same_content "$rendered" "${copies[@]}"; then copies_match=1; fi
   fi
   if ((! copies_match)) && ! cmp -s "$rendered" "$copy"; then
@@ -317,7 +324,7 @@ build_registry_section() {
   local -A rel_canon=() src_rel_count=() src_rel_copies=()
   local -a src_rels=() members=() rel_copies=()
 
-  for src in "${srcs[@]}"; do
+  for src in ${srcs[@]+"${srcs[@]}"}; do
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
       rel="${copy#plugins/}"
@@ -334,7 +341,7 @@ build_registry_section() {
     printf '%s\n' "$begin_marker"
     printf '# Derived from %s and %s by %s.\n' "$registry" "$parts_registry" "$self"
     printf '# Do not edit manually between these markers.\n'
-    for src in "${srcs[@]}"; do
+    for src in ${srcs[@]+"${srcs[@]}"}; do
       src_rels=()
       src_rel_count=()
       src_rel_copies=()
@@ -408,12 +415,13 @@ fragment_hint() {
       plugin="${copy#plugins/}"
       plugin="${plugin%%/*}"
       [[ -z "${stale_seen[$plugin]:-}" ]] || continue
-      # shellcheck disable=SC2310  # the non-zero return IS the answer; check_bump already read the list
+      # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; check_bump already read the list
       changelog_fragments::in_mode "$plugin" || continue
       exact=0
     done <<<"${copies_of[$src]}"
   done
   ((exact)) || targets=" ${stale_plugins[*]}"
+  echo "A fragment that says 'bump: none' does not count: it releases nothing, so consumers would keep the old copy." >&2
   echo "Add a patch fragment for every carrying plugin in fragment mode; the release pull request bumps its version (ADR 0048). One command covers them all:" >&2
   echo "  scripts/new-changelog-fragment.sh --stdin$targets patch <<'EOF'" >&2
   printf '### Changed\n\n- Shared %s synced where this plugin carries it (<link to the change>).\nEOF\n' "$names" >&2
@@ -432,7 +440,7 @@ check_bump() {
   while IFS= read -r -d '' path; do
     diffed["$path"]=1
   done <"$diff_list"
-  for src in "${srcs[@]}"; do
+  for src in ${srcs[@]+"${srcs[@]}"}; do
     src_changed=0
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
@@ -447,13 +455,13 @@ check_bump() {
       [[ -n "$base_version" ]] || continue
       head_version=$(jq -r '.version // empty' "$manifest")
       rc=0
-      # shellcheck disable=SC2310  # the non-zero return IS the answer; rc 2 exits below
+      # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; rc 2 exits below
       changelog_fragments::bump_delivered "$mb" "$plugin" "$base_version" "$head_version" || rc=$?
       ((rc < 2)) || exit 2
       if ((rc == 1)); then
-        # shellcheck disable=SC2310  # bump_delivered already read the list; rc 2 cannot recur
+        # shellcheck disable=SC2310  # false-positive: bump_delivered already read the list; rc 2 cannot recur
         if changelog_fragments::in_mode "$plugin"; then
-          echo "STALE VERSION: $src or its copy $copy changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
+          echo "STALE VERSION: $src or its copy $copy changed vs $base but $plugin, in fragment mode, has no major, minor or patch fragment for it" >&2
           [[ -n "${stale_seen[$plugin]:-}" ]] || stale_plugins+=("$plugin")
           [[ -n "${src_seen[$src]:-}" ]] || stale_srcs+=("$src")
           stale_seen["$plugin"]=1
@@ -511,7 +519,7 @@ case "$mode" in
     ;;
   --print-manifest)
     load_registry
-    for src in "${srcs[@]}"; do
+    for src in ${srcs[@]+"${srcs[@]}"}; do
       printf 'src\t%s\n' "$src"
       while IFS= read -r copy; do
         [[ -z "$copy" ]] || printf 'copy\t%s\n' "$copy"

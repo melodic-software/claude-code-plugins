@@ -127,7 +127,7 @@ say how many claims held. Only the fan-out tier owes a row per claim.
 
 **The verification level** governs that subagent and the fan-out tier. Resolve it once with
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill do-your-research`
-and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `light` and `off` skip both dispatches as the method doc and
 [`fan-out.md`](../../context/fan-out.md) say. `strict` takes the fan-out tier on every run,
 except inside a fork, where the inline audit still holds.

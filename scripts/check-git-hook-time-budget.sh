@@ -132,7 +132,7 @@ runs; a group with piped: true runs its members in order on one staged state, as
 lefthook does, and is timed as one unit.
 
 S, one no-op `bash -c :` spawn measured in the same run
-(docs/contracts/hook-budget/README.md), also prints.
+(lib/references/hook-budget.md), also prints.
 
 Under GITHUB_ACTIONS=true, a pre-push entry that exits non-zero or prints "left to CI"
 or "was not checked" fails the gate: the pushed-and-passing run must execute every check.
@@ -304,7 +304,7 @@ if ((! force)); then
       hit="$f" && break
     fi
     for w in "${watched[@]}"; do
-      # shellcheck disable=SC2053
+      # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
       [[ "$f" == $w ]] && hit="$f" && break 2
     done
   done <"$records"
@@ -461,8 +461,10 @@ if [[ -n "$std_dir" ]]; then
   }
 fi
 find "$ROOT/docs/conventions" -maxdepth 1 -type f -exec cp {} "$fx/docs/conventions/" \; 2>/dev/null
-for f in .editorconfig .shellcheckrc _typos.toml ruff.toml .ruff-standards.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
-  [[ -f "$ROOT/$f" ]] && cp "$ROOT/$f" "$fx/$f"
+for f in .editorconfig .shellcheckrc _typos.toml ruff.toml .ruff-standards.toml biome.json .github/standards/biome/biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
+  [[ -f "$ROOT/$f" ]] || continue
+  [[ "$f" != */* ]] || mkdir -p "$fx/${f%/*}"
+  cp "$ROOT/$f" "$fx/$f"
 done
 [[ -f "$fx/automation.json" ]] || echo '{ "checks": {} }' >"$fx/automation.json"
 [[ -f "$fx/ruff.toml" ]] || : >"$fx/ruff.toml"
@@ -489,7 +491,7 @@ write_file() {
   mkdir -p "$wdir/${1%/*}"
   {
     [[ -z "$3" ]] || printf '%s\n' "$3"
-    # shellcheck disable=SC2059
+    # shellcheck disable=SC2059 # false-positive: every caller passes a literal format
     for ((i = 1; i <= lines; i++)); do printf -- "$2\n" "$i" "$i"; done
     [[ -z "${4:-}" ]] || printf '%s\n' "$4"
   } >"$wdir/$1"
@@ -554,7 +556,6 @@ run_entry() {
     call_args=("${matched[@]}")
   fi
   if [[ -n "$runner" ]]; then
-    # shellcheck disable=SC2086
     $runner "$path" "${call_args[@]}"
   else
     "$path" "${call_args[@]}"
@@ -823,13 +824,14 @@ pp_remote="$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo https://ex
 p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
 git clone -q --shared --no-checkout -c commit.gpgsign=false "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
+p remote set-url origin "$pp_remote" || exit 2
 if [[ -n "$std_dir" ]]; then
   link_remote_dir "$pp/repo/.git/info/lefthook-remotes/standards" "$std_dir" || {
     echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the push clone." >&2
     exit 2
   }
 fi
-p update-ref refs/remotes/origin/main "$head_sha" && p symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main || exit 2
+p remote set-url origin "$pp_remote" && p update-ref refs/remotes/origin/main "$head_sha" && p symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main || exit 2
 size_max=0
 for n in $sizes; do ((n > size_max)) && size_max=$n; done
 for n in $sizes; do

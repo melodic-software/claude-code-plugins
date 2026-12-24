@@ -4,11 +4,7 @@ function is_absolute(p) {
 }
 
 function has_dotdot_segment(p) {
-  if (p ~ /(^|\/)\.\.(\/|$)/) return 1
-  if (p ~ /(^|\\)\.\.(\\|$)/) return 1
-  if (p ~ /\/\.\.\\/) return 1
-  if (p ~ /\\\.\.\//) return 1
-  return 0
+  return p ~ /(^|[\/\\])\.\.([\/\\]|$)/
 }
 
 function is_win_absolute(p,   c1) {

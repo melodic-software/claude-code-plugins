@@ -31,7 +31,7 @@ in that class deliberately: a refutation pass costs a subagent dispatch, and whe
 worth one is a judgment, not a rule the writer laid down. Skip it by name and reason, and expect
 to be asked why, because self-attestation is what failed. The verification level also governs it:
 run the `read-verification.sh` command the invoking skill gives and copy its line into the output
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` keeps the row as written; `strict` runs it on every batch, with no skip. Under `light`,
 and `off`, which acts as `light` here, dispatch no skeptic and do not refute the batch yourself in
 its place: the row's named skip is `verification: skipped (<level>)`.

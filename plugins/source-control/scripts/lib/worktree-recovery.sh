@@ -41,7 +41,6 @@ recovery_plain_path() {
     done
   done
   [[ -n "$paths" ]] || return 0
-  # shellcheck disable=SC2016 # PowerShell variables
   RECOVERY_PATHS="$paths" powershell.exe -NoProfile -NonInteractive -Command '
     $ErrorActionPreference = "Stop"
     foreach ($path in $env:RECOVERY_PATHS.Split("|")) {
@@ -108,6 +107,7 @@ recovery_list_files() {
         while IFS= read -r -d '' sub_f; do
           printf '%s\0' "${sub_f#./}"
         done <"$raw.sub"
+        rm -f -- "$raw.sub"
       fi
     else
       printf '%s\0' "$item"
@@ -125,7 +125,7 @@ recovery_list_files() {
       list_rc=1
     fi
   fi
-  rm -f -- "$raw" "$raw.sub"
+  rm -f -- "$raw"
   return "$list_rc"
 }
 

@@ -114,7 +114,7 @@ removes its layer in either style. Pass them to `build_edl.py` as
 8. **Independent frame review.** Run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin playwright --skill demo-video`
    and copy its line into the report
-   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
    At standard or strict, dispatch a fresh-context subagent that did not produce the video,
    with the brief in [reference/independent-review.md](reference/independent-review.md): the video,
    the quality-control sheets and the acceptance rules, and none of your reasoning about why it is fine. Fix what

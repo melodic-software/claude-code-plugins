@@ -645,7 +645,7 @@ def test_report_warns_on_mixed_reader_model_per_reader(
     assert "claude-opus-5-5" in out and "claude-opus-5-6" in out
 
 
-def test_codex_command_pins_the_model_and_stays_ephemeral():
+def test_codex_command_pins_the_model_and_ignores_user_config():
     cmd = resume_eval.codex_command(
         "resume now", model="gpt-x", workdir="/r", reply="/o/reply.txt"
     )
@@ -1271,12 +1271,13 @@ def _await_pid_file(pid_file: Path) -> None:
 
 
 def _gone(pid: int) -> bool:
+    stat = Path(f"/proc/{pid}/stat")
     for _ in range(100):
         try:
-            with Path(f"/proc/{pid}/stat").open(encoding="utf-8") as handle:
-                if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
-                    return True
-        except OSError:
+            os.kill(pid, 0)
+            if stat.exists() and ") Z " in stat.read_text(encoding="utf-8"):
+                return True
+        except (ProcessLookupError, FileNotFoundError):
             return True
         time.sleep(0.05)
     return False
@@ -1591,10 +1592,9 @@ def test_an_interrupted_batch_stops_its_running_calls(
         resume_eval.run_jobs(
             [({"name": "c"}, "before", ["claude-code"], 0)], runner, tmp_path, 1
         )
+        raise AssertionError("the interrupt was swallowed")
     except KeyboardInterrupt:
         pass
-    else:
-        raise AssertionError("the interrupt was swallowed")
     finally:
         resume_eval.STOPPED.clear()
     assert time.monotonic() - started < 50

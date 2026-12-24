@@ -19,7 +19,6 @@ git -C "$REPO" add -A
 lr_commit config
 lr_expect_pass "a commit of the opting-in config passes"
 
-# shellcheck disable=SC2016 # a workflow expression, not a substitution
 printf 'name: bad\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "${{ steps.missing.outputs.x }}"\n' >"$REPO/.github/workflows/bad.yml"
 git -C "$REPO" add .github/workflows/bad.yml
 lr_commit lint

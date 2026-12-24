@@ -77,9 +77,7 @@ case "$LANE" in
     ;;
 esac
 
-# shellcheck disable=SC2016  # the placeholder is matched literally, never expanded
 [[ "$INSTANCE" != '${user_config.'* ]] || INSTANCE=""
-# shellcheck disable=SC2016  # the placeholder is matched literally, never expanded
 [[ "$APP_SLUG" != '${user_config.'* ]] || APP_SLUG=""
 
 # shellcheck source=../lib/gh.sh

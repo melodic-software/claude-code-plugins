@@ -225,7 +225,6 @@ need_ratchet=0
 need_skills=0
 need_hooks=0
 need_bidi=0
-need_ctx_budget=0
 
 for p in "${existing_files[@]}"; do
   case "$p" in
@@ -245,12 +244,10 @@ for p in "${existing_files[@]}"; do
       js_files+=("$p")
       code_files+=("$p")
       need_code_comment=1
-      need_ratchet=1
       ;;
     *.json | *.jsonc)
       js_files+=("$p")
       need_code_comment=1
-      need_ratchet=1
       ;;
     *.md | *.mdc)
       md_files+=("$p")
@@ -282,14 +279,9 @@ done
 
 for p in "${all_paths[@]}"; do
   case "$p" in
-    AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      need_bidi=1
-      need_ctx_budget=1
-      ;;
-    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
+    AGENTS.md | */AGENTS.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
       need_bidi=1
       ;;
-    .github/context-budget.json) need_ctx_budget=1 ;;
     plugins/*/hooks/*) need_hooks=1 ;;
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
@@ -305,7 +297,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) need_ratchet=1 ;;
+    pyrightconfig.json) need_ratchet=1 ;;
     *) ;;
   esac
   case "$p" in
@@ -339,7 +331,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | docs/contracts/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
+    plugins/* | docs/contracts/config-cascade/* | lib/references/config-cascade.md | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | schemas/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
       need_contracts=1
       ;;
     *) ;;
@@ -424,9 +416,11 @@ register_check() {
   check_fixes+=("$2")
 }
 
-((${#existing_files[@]})) && register_check "exec-bit" "git update-index --chmod=+x -- <file> && chmod +x <file>"
+((${#existing_files[@]})) && register_check "exec-bit" "run the command that each line above states. If nothing runs the file directly, remove the shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
-((${#sh_files[@]})) && register_check "shellcheck" "shellcheck -x ${sh_files[*]}"
+shellcheck_rc="$(resolve_cfg .shellcheckrc)"
+shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
+((${#sh_files[@]})) && register_check "shellcheck" "correct the scripts, not with a disable comment, then rerun: ${shellcheck_command[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
   port_paths=("${port_files[@]}")
   port_fix=""
@@ -439,10 +433,12 @@ if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]];
 fi
 ((${#py_files[@]})) && register_check "ruff-format" "ruff format ${py_files[*]}"
 ((${#py_files[@]})) && register_check "ruff-lint" "ruff check --fix ${py_files[*]}"
-((${#js_files[@]})) && register_check "biome" "biome check --write ${js_files[*]}"
+biome_flags=()
 if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.sh" ]]; then
+  biome_flags=(--linter-enabled=false)
   register_check "js-lint" "sh plugins/javascript-format/git-hooks/lint.sh --worktree"
 fi
+((${#js_files[@]})) && register_check "biome" "biome check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
 ((${#md_files[@]})) && register_check "lychee-offline" "lychee --offline ${md_files[*]}"
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
@@ -485,9 +481,6 @@ fi
 if ((need_bidi)) && has_standard "components/bidi-unicode/check-bidi-unicode.mjs"; then
   register_check "bidi-unicode" "node <standards>/components/bidi-unicode/check-bidi-unicode.mjs --root ."
 fi
-if ((need_ctx_budget)) && has_standard "components/context-budget/check-context-budget.mjs"; then
-  register_check "context-budget" "node <standards>/components/context-budget/check-context-budget.mjs --root ."
-fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
 fi
@@ -524,8 +517,8 @@ fi
 if ((need_cheatsheet)) && [[ -f "$ROOT/scripts/generate-cheatsheet.mjs" ]]; then
   register_check "cheatsheet" "node scripts/generate-cheatsheet.mjs --root ."
 fi
-if ((need_ratchet)) && [[ -f "$ROOT/lib/ratchet.py" && -f "$ROOT/.github/lint-ratchets.json" ]]; then
-  register_check "lint-ratchets" "python3 lib/ratchet.py check --file .github/lint-ratchets.json; python3 scripts/lint-ratchet.py pyright --base-ref ${mb:-HEAD}"
+if ((need_ratchet)) && [[ -f "$ROOT/scripts/lint-ratchet.py" ]]; then
+  register_check "lint-ratchets" "python3 scripts/lint-ratchet.py pyright --base-ref ${mb:-HEAD}"
 fi
 
 if ((list_only)); then
@@ -563,11 +556,11 @@ run_exec_bit() {
     if [[ -n "$entry" ]]; then
       mode="${entry%% *}"
       if [[ "$mode" == "100644" ]]; then
-        printf '%s: shebang file has git index mode 100644; run: git update-index --chmod=+x -- "%s"\n' "$p" "$p"
+        printf '%s has a shebang but git index mode is 100644. Fix: run "chmod +x -- %s && git update-index --chmod=+x -- %s", then commit.\n' "$p" "${p@Q}" "${p@Q}"
         bad=1
       fi
     elif [[ ! -x "$p" ]]; then
-      printf '%s: untracked shebang file is not executable; run: chmod +x "%s"\n' "$p" "$p"
+      printf '%s has a shebang but is not executable. Fix: run "chmod +x -- %s".\n' "$p" "${p@Q}"
       bad=1
     fi
   done
@@ -619,7 +612,7 @@ run_js_lint() {
   (
     scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || exit 2
     tree="$scratch/head"
-    # shellcheck disable=SC2329 # invoked via trap on EXIT
+    # shellcheck disable=SC2329 # false-positive: invoked via trap on EXIT
     cleanup_js_lint() {
       git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
       git -C "$ROOT" worktree prune 2>/dev/null || true
@@ -693,7 +686,7 @@ run_one() {
     pipefail-grep-q)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
-    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode | context-budget)
+    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" >"$out" 2>&1 || rc=$?
       ;;
     shfmt)
@@ -702,9 +695,11 @@ run_one() {
       ;;
     shellcheck)
       require_tool shellcheck "$out" || return 3
-      cfg="$(resolve_cfg .shellcheckrc)"
-      [[ -z "$cfg" ]] || cfg_args=(--rcfile "$cfg")
-      shellcheck -x -P SCRIPTDIR ${cfg_args[@]+"${cfg_args[@]}"} "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      if [[ -z "$shellcheck_rc" ]]; then
+        printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n' >"$out"
+        return 3
+      fi
+      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=$?
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then
@@ -734,7 +729,7 @@ run_one() {
         printf 'SKIP tool missing: biome\n' >"$out"
         return 3
       fi
-      "$bin" check --no-errors-on-unmatched "${js_files[@]}" >"$out" 2>&1 || rc=$?
+      "$bin" check ${biome_flags[@]+"${biome_flags[@]}"} --no-errors-on-unmatched "${js_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     js-lint)
       run_js_lint >"$out" 2>&1 || rc=$?
@@ -844,8 +839,7 @@ run_one() {
       ;;
     lint-ratchets)
       require_tool python3 "$out" || return 3
-      python3 "$ROOT/lib/ratchet.py" check --file "$ROOT/.github/lint-ratchets.json" >"$out" 2>&1 || rc=$?
-      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" >>"$out" 2>&1 || rc=$?
+      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" >"$out" 2>&1 || rc=$?
       ;;
     *)
       printf 'pre-pr-check: unknown check: %s\n' "$name" >"$out"

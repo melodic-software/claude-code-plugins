@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The eval'd snippets expand in the sourcing shell, so single quotes are the correct spelling.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/docs-cache.sh"

@@ -1,8 +1,7 @@
 # shellcheck shell=bash
 
 if [[ -n "${SKILL_FRONTMATTER_LIB_LOADED:-}" ]]; then
-  # shellcheck disable=SC2317  # reachable via source (return) or direct exec (exit); standalone lint can't see the sourced context
-  return 0 2>/dev/null || exit 0
+  return 0
 fi
 SKILL_FRONTMATTER_LIB_LOADED=1
 
@@ -13,9 +12,6 @@ skill_frontmatter::extract() {
     fence == 1 { print }
   '
 }
-
-# shellcheck disable=SC2034 # false-positive: read by the scripts that source this file
-SKILL_FRONTMATTER_AWK_STRIP_COMMENT="$(<"${BASH_SOURCE[0]%/*}/awk/strip-yaml-comment.awk")"
 
 skill_frontmatter::field() {
   local key="$1"
@@ -92,8 +88,6 @@ skill_frontmatter::summary_error() {
     return 1
   fi
   if [[ "$s" == "=" ]]; then
-    # The backticks are literal in the diagnostic, not a command substitution.
-    # shellcheck disable=SC2016
     printf 'summary is the YAML value-key special `=`'
     return 1
   fi
@@ -180,7 +174,7 @@ skill_settings::load_layers() {
   SETTINGS_LAYERS=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml")
 }
 
-# shellcheck disable=SC2034  # both are read by the sourcing script
+# shellcheck disable=SC2034  # false-positive: SETTING_VALUE and SETTING_LAYER are read by the sourcing script
 skill_settings::resolve() {
   local key="$1" default="$2" max="$3" report="$4" rel value status
   SETTING_VALUE="$default"

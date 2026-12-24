@@ -258,7 +258,7 @@ read_suite_list() {
       echo "error: $file names '$line', which matches no discovered suite; remove the stale entry" >&2
       exit 2
     fi
-    # shellcheck disable=SC2034 # a nameref; the caller's array is what it writes.
+    # shellcheck disable=SC2034 # false-positive: a nameref; the caller's array is what it writes.
     into["$line"]=1
   done
 }
@@ -318,14 +318,15 @@ if ((shard_total > 1)); then
   fi
   tests=("${leg[@]}")
 fi
-if [[ -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
+if [[ -z "$root" && -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
   assembled_rc=0
   bash "$script_dir/ensure-assembled-plugins.sh" --should-use || assembled_rc=$?
   case "$assembled_rc" in
     0)
+      unset PLUGIN_TEST_ASSEMBLED_ROOT
+      bash "$script_dir/ensure-assembled-plugins.sh" --from-args "${tests[@]}" || exit 2
       PLUGIN_TEST_ASSEMBLED_ROOT="$(bash "$script_dir/ensure-assembled-plugins.sh" --print-root)"
       export PLUGIN_TEST_ASSEMBLED_ROOT
-      bash "$script_dir/ensure-assembled-plugins.sh" --from-args "${tests[@]}" || exit 2
       ;;
     1)
       unset PLUGIN_TEST_ASSEMBLED_ROOT
@@ -334,6 +335,8 @@ if [[ -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
       exit 2
       ;;
   esac
+else
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
 fi
 
 serial_suites=()

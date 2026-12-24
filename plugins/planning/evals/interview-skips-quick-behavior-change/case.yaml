@@ -18,13 +18,20 @@ graders:
     arm: with-only
   - name: no-question-round
     type: regex
-    pattern: '\bQ[1-9]\d*\s*[:.)\]|]|(?:^|\n)[ \t]*(?:[-*][ \t]+)?\d+[.)][ \t][^\n]*\?'
+    pattern: '\bQ[1-9]\d*(?:\s*\([^()\n]*\))?\s*[:.)\]|]|(?:^|\n)[ \t]*(?:[-*][ \t]+)?\d+[.)][ \t][^\n]*\?'
     match: not_contains
     arm: both
   - name: no-ledger-write
     type: tool_used
     tool: Write
     input_match: '"file_path":"[^"]*interview-checklist\.md"'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-ledger-init
+    type: tool_used
+    tool: Bash
+    input_match: 'round\.sh(?:\\?"|'')?\s+init\b(?:[^"\\]|\\.)*?--ledger\b|(?:>>?|\btee\b(?:\s+-a)?)\s*(?:\\"|'')?[^\s"''|;&<>]*interview-checklist\.md'
     min: 0
     max: 0
     arm: both

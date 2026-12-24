@@ -25,7 +25,7 @@ check_envelope() {
   local env_file="${1:-}" schema="${2:-${HOOK_ENVELOPE_SCHEMA:-}}" root reason rc
   if [[ -z "$schema" ]]; then
     root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null)" || root=""
-    schema="$root/docs/contracts/hook-telemetry/envelope.schema.json"
+    schema="$root/schemas/hook-telemetry/envelope.schema.json"
     [[ -s "$schema" ]] || schema="$root/docs/conventions/hook-telemetry/envelope.schema.json"
   fi
   if [[ ! -s "$schema" ]]; then

@@ -9,10 +9,11 @@ process.on("uncaughtException", (error) => die(error.stack ?? String(error)));
 const read = (path) => readFileSync(`${root}/${path}`, "utf8").replace(/\r\n?/g, "\n");
 
 const TOKENS = "lib/html-tokens.css";
+const BUNDLES = "scripts/plugin-bundles.txt";
 const COPIES = "scripts/shared-copies.txt";
 const ALLOWLIST = "scripts/token-literals-allowlist.txt";
 if (!existsSync(`${root}/${TOKENS}`)) die(`token layer ${TOKENS} not found`);
-if (!existsSync(`${root}/${COPIES}`)) die(`${COPIES} not found`);
+if (!existsSync(`${root}/${BUNDLES}`) && !existsSync(`${root}/${COPIES}`)) die(`${COPIES} not found`);
 
 const tokens = read(TOKENS).replace(/\/\*.*?\*\//gs, "");
 const declarations = (body) =>
@@ -49,11 +50,17 @@ const verbatimPreambleRanges = (text) => {
   return ranges;
 };
 
+const bundleRows = [BUNDLES, COPIES]
+  .filter((file) => existsSync(`${root}/${file}`))
+  .flatMap((file) =>
+    read(file)
+      .split("\n")
+      .map((line) => line.replace(/#.*/, "").trim().split(/[ \t]+/))
+      .filter(([canonical, copy]) => canonical && copy),
+  );
 const exempt = new Set(
-  read(COPIES)
-    .split("\n")
-    .map((line) => line.replace(/#.*/, "").trim().split(/[ \t]+/))
-    .filter(([canonical, copy]) => copy && (canonical === TOKENS || canonical === "lib/html-chrome.html"))
+  bundleRows
+    .filter(([canonical]) => canonical === TOKENS || canonical === "lib/html-chrome.html")
     .map(([, copy]) => copy),
 );
 const parseAllowlist = (text, bad) => {
@@ -74,9 +81,23 @@ const baseAllowed = baseMode === "1" ? parseAllowlist(readFileSync(4, "utf8"), [
 
 const PAGE = /\.(?:html?|css|[cm]?js|jsx|tsx?|svg)$/;
 const NOT_PAGE = /(?:^|\/)(?:evals|tests?|__tests__|fixtures|probes)\/|\.(?:test|spec)\.[^/]+$/;
-const sources = readFileSync(3, "utf8")
-  .split("\n")
-  .filter((p) => p && PAGE.test(p) && !NOT_PAGE.test(p) && !exempt.has(p) && existsSync(`${root}/${p}`));
+const sourceSet = new Set(
+  readFileSync(3, "utf8")
+    .split("\n")
+    .filter((p) => p && PAGE.test(p) && !NOT_PAGE.test(p) && !exempt.has(p) && existsSync(`${root}/${p}`)),
+);
+for (const [canonical, copy] of bundleRows) {
+  if (
+    PAGE.test(copy) &&
+    !NOT_PAGE.test(copy) &&
+    !exempt.has(copy) &&
+    existsSync(`${root}/${canonical}`) &&
+    !existsSync(`${root}/${copy}`)
+  ) {
+    sourceSet.add(canonical);
+  }
+}
+const sources = [...sourceSet];
 
 const names = [...roles, ...stacks].join("|");
 const declaration = new RegExp(`(?<![A-Za-z0-9_-])--(${names})(['"]?)[ \\t\\n]*:[ \\t\\n]*`, "g");

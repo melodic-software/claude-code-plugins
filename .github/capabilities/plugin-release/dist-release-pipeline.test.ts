@@ -304,6 +304,20 @@ describe("runDistReleasePipeline", () => {
     );
     assert.equal(unpinned.mode, "fallback-unpinned");
     assert.equal(repo.commits.length, 1);
+
+    const refreshed = runDistReleasePipeline(
+      { fsPort: repo, gitPort: repo, publishPort: repo, deleteFile: (p) => repo.deleted.push(p) },
+      { distDir: ".dist", date: "2026-12-24", bootstrapDist: true, bootstrapOnly: true },
+    );
+    assert.equal(refreshed.mode, "bootstrapped");
+    assert.equal(refreshed.distSha, NEW_SHA);
+    assert.equal(refreshed.releasedCount, 0);
+    assert.match(refreshed.stdout, /^Refreshed refs\/heads\/dist at /u);
+    assert.equal(repo.commits.length, 2);
+    assert.equal(repo.commits[1]?.parentSha, INTERMEDIATE_DIST_SHA);
+    assert.match(repo.commits[1]?.message ?? "", /refresh pre-cutover assembled plugins/u);
+    assert.equal(repo.pushes.length, 2);
+    assert.equal(repo.pushes[1]?.expectedRemoteSha, INTERMEDIATE_DIST_SHA);
   });
 
   it("auto-patches changed shared canonical, keeps unchanged beta pinned, and preserves defaultEnabled in marketplace.json", () => {

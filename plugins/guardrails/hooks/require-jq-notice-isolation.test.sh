@@ -38,7 +38,6 @@ for h in "${JQ_HOOKS[@]}"; do
 done
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-# shellcheck disable=SC2016  # the shim's own expansions run in the hook's shell
 printf '%s\n' \
   'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
   'jq() { return 127; }' >"$HIDE_JQ"

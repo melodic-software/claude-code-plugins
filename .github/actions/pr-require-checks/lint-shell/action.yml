@@ -20,6 +20,10 @@ runs:
     uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
+  - name: Set up Node
+    uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+    with:
+      node-version-file: .node-version
   - name: Restore the pip cache
     id: pip_cache
     uses: actions/cache/restore@v6
@@ -66,7 +70,7 @@ runs:
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
     with:
-      options-json: ${{ format('{{"files-from":{0},"rcfile":".shellcheckrc","standards-ref":{1}}}', toJSON(steps.changed_shell.outputs.files-from), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
+      options-json: ${{ format('{{"files-from":{0},"standards-ref":{1}}}', toJSON(steps.changed_shell.outputs.files-from), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
   - name: Lint changed shell scripts over 2,000 lines with dataflow analysis
     id: lint_full
     continue-on-error: true

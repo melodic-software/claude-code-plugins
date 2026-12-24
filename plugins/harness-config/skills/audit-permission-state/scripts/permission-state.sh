@@ -63,7 +63,6 @@ fi
 
 NL_SENTINEL=$'\x01MULTILINE\x01'
 
-# shellcheck disable=SC2016 # a jq program: $k and $nl are jq variables, and must not expand in the shell
 RULES_JQ='("allow", "ask", "deny") as $k
   | .[] | try (.permissions[$k] // [] | .[] | if test("[\n\r]") then $nl + gsub("[\n\r]"; " ") else . end
     | "\($k) \(.)") catch empty'

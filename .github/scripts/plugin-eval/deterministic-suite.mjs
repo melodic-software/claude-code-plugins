@@ -136,7 +136,6 @@ export function findCases(evalDir) {
 
 const casePath = (root, dir) => relative(root, dir).split(sep).join("/");
 
-/** Runs `program` under python3 with the validator's path as argv[1], JSON in and out. */
 export function runValidator(program, input) {
   const run = spawnSync("python3", ["-I", "-c", LOAD_VALIDATOR + program, VALIDATOR], { input: JSON.stringify(input), encoding: "utf8" });
   if (run.error || run.status !== 0) {
@@ -147,10 +146,6 @@ export function runValidator(program, input) {
 
 const parseYaml = (texts) => runValidator(PARSE, texts);
 
-/**
- * Per case dir, the tools outside the read-only set that a tool_used grader fails without, that
- * allowed_tools declares, plus Bash when the skill the case names has a pre-computed line (`skill`).
- */
 export const ungrantedTools = (caseDirs, pluginDir) =>
   caseDirs.length ? runValidator(UNGRANTED, caseDirs.map((dir) => [dir, pluginDir])) : [];
 
@@ -247,10 +242,6 @@ export function planCase(caseDir, parse = parseYaml) {
   };
 }
 
-/**
- * Left-out case dirs that a kept case's shell scripts reach through a `../` path, followed transitively.
- * Each is staged without its case files, so its scripts run while it is no case of the staged suite.
- */
 export function supportDirs(keptDirs, leftOut) {
   const found = [];
   const queue = [...keptDirs];

@@ -2,16 +2,6 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
-"""The Work status field (`models.issue-status`) as a hold source for the
-pr-merge lane, the capped-close park and the post-merge demotion record.
-
-Expected states come from the rule `docs/conventions/pr-pipeline.yaml` states
-above `models.issue-status`: a listed human or the lanes App counts for every
-state; github-actions[bot] and each `melodic-` bot trusted-actors.json lists
-but the lanes App for every state but agent-ready; anything else reads as none, and
-a counted value no option maps fails the read. The hold states are
-GraphQL answers follow the field-event shapes the work-items get-statuses.sh
-adapter reads."""
 
 from __future__ import annotations
 
@@ -137,14 +127,19 @@ models:
 """
 
 
+def parsed_status(text: str) -> policy.IssueStatusConfig:
+    status = _issue_status_config(text)
+    assert status is not None
+    return status
+
+
 def live_config() -> policy.IssueStatusConfig:
-    status = _issue_status_config(LIVE)
-    assert status is not None and status.error is None, status
+    status = parsed_status(LIVE)
+    assert status.error is None, status
     return status
 
 
 def setter(actor_id: int, login: str, kind: str = "Bot") -> dict[str, Any]:
-    """A GraphQL actor: a bot's login comes without `[bot]`."""
     return {"__typename": kind, "login": login, "databaseId": actor_id}
 
 
@@ -162,8 +157,6 @@ NEEDS_HUMAN_ROWS = field_rows(86380005)
 def field_event(
     who: dict[str, Any], to: str | None, changed: bool = False
 ) -> dict[str, Any]:
-    """A Work status event as the GraphQL timeline names it: an add's
-    `value`, a change's `newValue`, or a removal."""
     if to is None:
         return {
             "__typename": "IssueFieldRemovedEvent",
@@ -183,9 +176,6 @@ def answer(
     who: dict[str, Any] | None,
     **opts: Any,
 ) -> dict[str, Any]:
-    """The PolicyIssueStatus answer: `who` setting the field to `value` (or
-    removing it) after `padding` events of another field, then the `later`
-    Work status events; the field holds `now` (`value` unless given)."""
     removed: bool = opts.get("removed", False)
     padding: int = opts.get("padding", 0)
     later: tuple[dict[str, Any], ...] = opts.get("later", ())
@@ -494,16 +484,10 @@ class TheConfigBlock(unittest.TestCase):
             "    field-id: 48484079\n    bot-setters:\n"
             '      - id: 61\n        login: "other-bot[bot]"\n',
         )
-        self.assertEqual(
-            _issue_status_config(listed).bot_setters,  # type: ignore[union-attr]
-            ((61, "other-bot[bot]"),),
-        )
-        self.assertIsNone(_issue_status_config(SMALL).bot_setters)  # type: ignore[union-attr]
-        self.assertTrue(
-            _issue_status_config(  # type: ignore[union-attr]
-                listed.replace('        login: "other-bot[bot]"\n', "")
-            ).error
-        )
+        self.assertEqual(parsed_status(listed).bot_setters, ((61, "other-bot[bot]"),))
+        self.assertIsNone(parsed_status(SMALL).bot_setters)
+        without_login = listed.replace('        login: "other-bot[bot]"\n', "")
+        self.assertTrue(parsed_status(without_login).error)
 
     def test_the_live_block_style_setters_parse(self) -> None:
         status = live_config()
@@ -636,16 +620,14 @@ class TheConfigBlock(unittest.TestCase):
         config = PipelineConfig(
             SHA, "C2", "pr-merge", IDENTITY, None, (), None, issue_status=live_config()
         )
+        read_cached = policy._cached_config
         saved = json.loads(json.dumps(dataclasses.asdict(config)))
-        self.assertEqual(policy._cached_config(saved), config)
+        self.assertEqual(read_cached(saved), config)
         saved["issue_status"]["options"][0][0] = 84879216
-        self.assertIsNone(policy._cached_config(saved))
-        none = json.loads(
-            json.dumps(
-                dataclasses.asdict(dataclasses.replace(config, issue_status=None))
-            )
-        )
-        self.assertIsNone(policy._cached_config(none).issue_status)  # type: ignore[union-attr]
+        self.assertIsNone(read_cached(saved))
+        without_status = dataclasses.replace(config, issue_status=None)
+        saved = json.loads(json.dumps(dataclasses.asdict(without_status)))
+        self.assertEqual(read_cached(saved), without_status)
 
 
 def issue_node(number: int = 41, labels: list[str] | None = None) -> dict[str, Any]:
@@ -659,8 +641,6 @@ def issue_node(number: int = 41, labels: list[str] | None = None) -> dict[str, A
 
 
 class TheLaneGate(StatusCase):
-    """`lane_eligibility` and `recheck_lane_issue` with the field read."""
-
     def setUp(self) -> None:
         super().setUp()
         main = PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
@@ -771,13 +751,9 @@ class TheLaneGate(StatusCase):
 
 
 class TheStatusLabels(unittest.TestCase):
-    """read-status.mjs statusLabels: the field's state alone decides; every
-    mapped label, hold labels and agent-ready included, gives way to it.
-    Expected values are the JS reader's output for the same inputs."""
-
     def test_the_field_decides_as_status_labels_does(self) -> None:
-        explicit = _issue_status_config(SMALL)
-        assert explicit is not None and explicit.error is None
+        explicit = parsed_status(SMALL)
+        assert explicit.error is None
         for state, names, want in (
             (None, ["status: ready", "bug"], ["bug"]),
             ("confirmed", ["status: ready"], ["status: confirmed"]),
@@ -808,9 +784,6 @@ class TheStatusLabels(unittest.TestCase):
 
 
 class TheCappedClose(unittest.TestCase):
-    """`capped_close` reads the field with the hold labels and, parking an
-    issue, sets the field to confirmed and writes no status label."""
-
     def run_close(
         self,
         world: World,
@@ -823,7 +796,6 @@ class TheCappedClose(unittest.TestCase):
             "repository": {"issue": {"timelineItems": {"nodes": field_events or []}}}
         }
         reader = StubReader(issue_labels=labels)
-        reader.branch = "main"  # type: ignore[attr-defined]
         main = PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
         with (
             mock.patch.object(ve.merge_policy, "pull_request", return_value=world.pr),
@@ -1109,9 +1081,6 @@ class TheCappedClose(unittest.TestCase):
 
 
 class StatusGh(FakeGh):
-    """FakeGh serving the default branch's pipeline file raw and the record's
-    field and label writes."""
-
     def __init__(self) -> None:
         super().__init__()
         self.pipeline: str | None = None
@@ -1295,10 +1264,6 @@ class TheDemotionRecord(CheckCase):
 
 
 class TheBlockReachesEveryRead(unttd.Unattended):
-    """The configured block reaches the gate's eligibility read and its
-    re-read before the enqueue, the gate's capped close, and the capped-close
-    command."""
-
     status: IssueStatusConfig
     config: PipelineConfig
 

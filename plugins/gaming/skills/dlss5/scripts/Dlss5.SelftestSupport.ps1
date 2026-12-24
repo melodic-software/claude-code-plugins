@@ -16,6 +16,7 @@ function Put {
     Initialize-ParentDir $path
     Set-Content -LiteralPath $path -Value $text -NoNewline
 }
+function PutGame { param($dir, $exe = 'game.exe') Put "$dir\$exe" 'exe'; Put "$dir\nvngx_dlss.dll" 'dlss' }
 function PutPe {
     param(
         [string]$Path,
@@ -83,9 +84,10 @@ function AcknowledgeAs {
     $script:AcceptAntiCheatRisk = $name; $script:AntiCheatReviewId = $reviewId
     $script:AntiCheatResearch = 'fixture research'; $script:AntiCheatSources = @('https://example.com/r')
 }
+function Assess { param($d) (Get-Assessment $d) | ConvertFrom-Json }
 function Ack {
     param($d)
-    $a = (Get-Assessment $d) | ConvertFrom-Json
+    $a = Assess $d
     AcknowledgeAs $a.gameName $a.antiCheat.reviewId
 }
 function AppManifestText {

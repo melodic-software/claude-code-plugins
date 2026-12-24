@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs plugins/planning/reference/html-tokens.css plugins/planning/shared/server.py plugins/planning/shared/web/app.css plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/index.html plugins/planning/shared/web/proto-pin.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/yaml-subset.mjs
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs plugins/planning/reference/html-tokens.css plugins/planning/shared/server.py plugins/planning/shared/web/app.css plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/index.html plugins/planning/shared/web/proto-pin.js lib/ui-feedback/proto-pin.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/yaml-subset.mjs lib/claude_config_dir.py
 from __future__ import annotations
 
 import json
@@ -175,10 +175,23 @@ class TestSharedServerBranding(unittest.TestCase):
 
     def test_proto_pin_is_generated_ui_feedback_harness_copy(self):
         pin_js = (server.WEB / "proto-pin.js").read_text(encoding="utf-8")
-        self.assertTrue(
-            pin_js.startswith("// GENERATED from lib/ui-feedback/proto-pin.js"),
-            pin_js.splitlines()[0] if pin_js else "",
+        lines = pin_js.splitlines(keepends=True)
+        if (
+            len(lines) >= 2
+            and "GENERATED from " in lines[0]
+            and "edit the canonical source" in lines[1]
+        ):
+            pin_js = "".join(lines[2:])
+        raw_root = Path(__file__).resolve().parents[4]
+        repo_root = (
+            raw_root.parents[1]
+            if raw_root.name == "test-root" and raw_root.parent.name == ".dist"
+            else raw_root
         )
+        canonical_js = (repo_root / "lib/ui-feedback/proto-pin.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pin_js, canonical_js)
         self.assertIn("#4433cc", pin_js)
         self.assertIn("#a99bff", pin_js)
 

@@ -16,7 +16,6 @@ assert_eq "sourcing does not exit the caller" "SURVIVED" "$out"
 noise=$(bash -c "source '$LIB'" 2>&1)
 assert_eq "sourcing writes nothing to stdout or stderr" "" "$noise"
 
-# --- The vocabulary is defined and usable standalone -------------------------
 # shellcheck source=permission-patterns.sh
 source "$LIB"
 assert_eq "P1 body defined" "0" "$([[ -n "${CCPERM_P1_ERE:-}" ]] && echo 0 || echo 1)"

@@ -56,7 +56,7 @@ its file: the bundled languages, plus any extra id a layer lists there. A record
 creates no language, because a record need not describe a programming language (a lint-only
 `markdown` or `yaml` record is common). A record of a name absent from `docs/conventions/ecosystems/`
 is read from the legacy `.claude/ecosystems/`, per the contract's
-[Legacy location](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/ecosystem-commands/README.md#legacy-location).
+[Legacy location](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/ecosystem-commands.md#legacy-location).
 
 To add a language the plugin does not ship, list its id under `languages` and give it a record with
 `globs`:

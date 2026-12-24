@@ -619,8 +619,6 @@ GLOB_REPO="$TEST_TMPDIR/unref-glob"
 init_repo "$GLOB_REPO"
 mkdir -p "$GLOB_REPO/scripts" "$GLOB_REPO/.github/workflows"
 printf '%s\n' '#!/usr/bin/env bash' 'echo g' >"$GLOB_REPO/scripts/generated.sh"
-# The ${name} is workflow text, not a shell expansion. Quoting keeps it literal.
-# shellcheck disable=SC2016
 printf '%s\n' 'run: bash "scripts/${name}.sh"' >"$GLOB_REPO/.github/workflows/ci.yml"
 stage_repo "$GLOB_REPO"
 glob_out="$(cd "$GLOB_REPO" && bash "$SCAN" --analyzer grep 2>/dev/null)"

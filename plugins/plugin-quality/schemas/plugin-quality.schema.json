@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/plugin-quality/schemas/plugin-quality.schema.json",
   "title": "Plugin-quality team config",
-  "description": "Schema for plugin-quality.yaml in a repository's convention home (default docs/conventions): the verification level and standards repository of the plugin-quality plugin, read by /plugin-quality:audit and listed in plugins/plugin-quality/reference/config.md. The plugin's other keys stay in the topic doc <home>/plugin-quality/README.md. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for plugin-quality.yaml in a repository's convention home (default docs/conventions): the verification level and standards repository of the plugin-quality plugin, read by /plugin-quality:audit and listed in plugins/plugin-quality/reference/config.md. The plugin's other keys stay in the topic doc <home>/plugin-quality/README.md. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -10,7 +10,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: lib/references/verification-level.md."
     },
     "standards_repo": {
       "type": "string",

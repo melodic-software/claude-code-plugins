@@ -42,7 +42,7 @@ fields() {
     *) return 1 ;;
   esac
   set -f
-  # shellcheck disable=SC2086 # split into fields on purpose
+  # shellcheck disable=SC2086 # false-positive: each field is its own argument
   set -- ${f_stat##*)}
   set +f
   [ "$#" -ge 20 ] || return 1

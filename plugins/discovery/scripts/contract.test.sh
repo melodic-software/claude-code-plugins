@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/discovery/*.md plugins/discovery/*.json
-# Single-quoted `$ARGUMENTS` strings are literal prose or regex under test.
-# shellcheck disable=SC2016
+# test-scope: plugins/discovery/*.md plugins/discovery/*.json lib/references/recommendation-basis.md
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -299,7 +297,6 @@ if grep -q '^## Phase 0:' "$PLUGIN_ROOT/skills/research/context/phases.md" &&
 else
   fail 'explore and research worker procedures live in the spokes'
 fi
-# shellcheck disable=SC2016  # literal $ARGUMENTS
 if grep -qF 'Explore the following: $ARGUMENTS' "$PLUGIN_ROOT/skills/explore/SKILL.md" &&
   ! grep -qF '$ARGUMENTS' "$PLUGIN_ROOT/skills/explore/reference/workflow.md"; then
   pass 'explore scope substitution stays in SKILL.md'
@@ -902,8 +899,7 @@ for name in single-source-content-claim-passes-flagged non-anthropic-first-party
 done
 assert_one_owner 'the single-source definition has exactly one owner' \
   "^$single_heading$" 'carry the heading'
-recbasis="$PLUGIN_ROOT/../../docs/contracts/recommendation-basis/README.md"
-[[ -f "$recbasis" ]] || recbasis="$PLUGIN_ROOT/../../docs/conventions/recommendation-basis/README.md"
+recbasis="$PLUGIN_ROOT/../../lib/references/recommendation-basis.md"
 if [[ ! -f "$recbasis" ]]; then
   pass 'recommendation-basis carry-forward not checked outside the monorepo'
 elif grep -qE 'Basis: verified \(single source\)' "$recbasis"; then

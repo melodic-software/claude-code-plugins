@@ -175,10 +175,11 @@ if ($Coverage) {
 }
 
 $result = Invoke-Pester -Configuration $config
+$failedTotal = $result.FailedCount + $result.FailedBlocksCount + $result.FailedContainersCount
 
-if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
+if ($env:GITHUB_ACTIONS -eq 'true' -and $failedTotal -gt 0) {
     Write-Output('')
-    Write-Output("::group::Pester failure summary ($($result.FailedCount) failed)")
+    Write-Output("::group::Pester failure summary ($failedTotal failed)")
     $failures = @($result.Failed | ForEach-Object { Get-FailedTestInfo -Test $_ })
     foreach ($info in $failures) {
         Write-WorkflowError -Title ('Pester: ' + $info.Path) -Message $info.Message
@@ -225,4 +226,4 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
     }
 }
 
-exit $result.FailedCount
+exit $failedTotal

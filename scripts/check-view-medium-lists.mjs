@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const REGISTRY = "lib/view-registry.mjs";
 const EXEMPTIONS = "scripts/view-medium-list-exemptions.txt";
+const BUNDLES = "scripts/plugin-bundles.txt";
 const SHARED = "scripts/shared-copies.txt";
 const SHARED_SOURCE = "lib/rendered-view.md";
 const SKIP_FILES = new Set(["CHANGELOG.md", "README.md"]);
@@ -13,7 +14,7 @@ const SKIP_DIRS = new Set([".git", "node_modules"]);
 
 export function readRegistry(text) {
   const block = /^export const MEDIUMS = Object\.freeze\(\{\r?\n([\s\S]*?)^\}\);/m.exec(text);
-  const mediums = block ? [...block[1].matchAll(/^\s*([A-Za-z_$][\w$]*)\s*:/gm)].map((m) => m[1]) : [];
+  const mediums = block ? [...block[1].matchAll(/^ {2}([A-Za-z_$][\w$]*)\s*:/gm)].map((m) => m[1]) : [];
   const producers = [...text.matchAll(/\bproducer\(\s*"([^"]+)"/g)].map((m) => m[1]);
   return { mediums, producers };
 }
@@ -71,15 +72,23 @@ const listRows = (file) =>
         .filter((l) => l && !l.startsWith("#"))
     : [];
 
-export function collect(root) {
-  const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
-  if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
-  const skip = new Set(
-    listRows(path.join(root, SHARED))
+function loadSkipSet(root) {
+  const manifestRows = [BUNDLES, SHARED]
+    .map((rel) => path.join(root, rel))
+    .filter((full) => existsSync(full))
+    .flatMap((full) => listRows(full));
+  return new Set(
+    manifestRows
       .map((l) => l.split(/\s+/))
       .filter(([src]) => src === SHARED_SOURCE)
       .map(([, dest]) => dest),
   );
+}
+
+export function collect(root) {
+  const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
+  if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
+  const skip = loadSkipSet(root);
   const ids = new Set(mediums);
   const flagged = new Map();
   for (const producerId of producers) {

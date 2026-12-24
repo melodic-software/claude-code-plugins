@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/observability/scripts/*.jq
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

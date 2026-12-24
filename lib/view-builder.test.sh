@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/shared-copies.txt lib/view-builder-stage.mjs
 # Exit 0 clean, 1 findings, 2 environment (node missing).
 set -euo pipefail
 
@@ -79,15 +80,8 @@ const interactiveFailures = (overrides) => failuresOf(() => interactive(override
   check("render builds a registered kind through its entry and the page passes", validateView(rendered).ok, validateView(rendered).failures);
   check("render refuses a kind its producer does not register", failuresOf(() => render("fixture:other", "triage", "{}", opts))?.[0]?.includes("does not register"));
   check("render refuses an unknown producer", failuresOf(() => render("fixture:none", "triage", "{}", opts))?.[0]?.includes("unknown producer"));
-  const copies = readFileSync(`${root}/scripts/shared-copies.txt`, "utf8").match(/^lib\/view-builder\.mjs \S+$/gm).map((line) => line.split(" ")[1]); // portability-ok: embedded node JavaScript regex, not a shell tool pattern
-  const failedImports = [];
-  for (const copy of copies) {
-    try {
-      await import(pathToFileURL(`${root}/${copy}`).href);
-    } catch (err) {
-      failedImports.push(`${copy}: ${err.message}`);
-    }
-  }
+  const { stageAndVerifyViewBuilderCopies } = await import(pathToFileURL(`${root}/lib/view-builder-stage.mjs`).href);
+  const failedImports = await stageAndVerifyViewBuilderCopies(root, join(work, "bundle-stage"));
   check("every view-builder copy imports beside its registry", failedImports.length === 0, failedImports.join("; "));
 }
 
@@ -139,7 +133,7 @@ const hostileData = {
     what: text,
     evidence: [text, hostile[(i + 1) % hostile.length]],
   })),
-  __proto__: { polluted: "<b>yes</b>" },
+  __proto__: { polluted: "polluted" },
   constructor: "<script>alert(1)</script>",
 };
 
@@ -378,7 +372,7 @@ check("a page without the interactive marker falls back to the report profile an
 // ------------------------------------------------------------ report profile
 const reportTemplate = [
   "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{{title}}</title>",
-  "<style>body { margin: 0 }</style></head><body><section><h1>{{title}}</h1>",
+  "<style>body { margin: 0 }</style></head><body><section><h1>{{title}}{{polluted}}</h1>",
   "<ol>{{#each findings}}<li><code>{{file}}</code> {{what}}<ol>{{#each evidence}}<li>{{.}}</li>{{/each}}</ol></li>{{/each}}</ol>",
   "</section></body></html>",
 ].join("");
@@ -470,11 +464,11 @@ if (formControls && unbindable && unbound) {
   );
 }
 
-// ---------------------------------------------------- generated plugin copy
-const copy = await import(pathToFileURL(`${root}/plugins/review/lib/view-builder.mjs`).href);
+// ---------------------------------------------------- assembled plugin copy
+const copy = await import(pathToFileURL(join(work, "bundle-stage", "plugins/review/lib/view-builder.mjs")).href);
 const copyPage = copy.buildView({ profile: "interactive", template, data: sample });
 check("the review plugin's copy builds a page that passes its own validator", copy.validateView(copyPage).ok, copy.validateView(copyPage).failures);
-check("the copy inlines its own runtime copy", copyPage.includes("GENERATED from lib/view-runtime.js"));
+check("the copy inlines its own runtime copy", copyPage.includes(runtime));
 
 // ----------------------------------------------------------- browser check
 if (!chrome) {

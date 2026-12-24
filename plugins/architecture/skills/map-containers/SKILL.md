@@ -301,7 +301,7 @@ hand-written; the shared medium resolver decides the destination, with this plug
   `${CLAUDE_PLUGIN_ROOT}/reference/config.md`.
   Mermaid stays out, and `render-containers.sh` has no mermaid C4 path. The decision, its pointer
   and its recheck trigger live in the convention's
-  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key).
+  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key).
 - **A reformatted record reads as empty unless the reader refuses it.** `render-containers.sh`
   exits 1 on any other shape and writes nothing.
 - **Configuration is untrusted text.** The assignment scanner matches it. It does not source it,

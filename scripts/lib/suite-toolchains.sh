@@ -12,7 +12,6 @@ suite_toolchains::map_stream() {
   awk '
     function need(p,   s) {
       s = ""
-      # The animation wheels are also where the speech suites get numpy.
       if (p ~ /^plugins\/(animation|speech)\//) s = s " animation"
       if (p ~ /^plugins\/harness-ops\//) s = s " duckdb"
       if (p ~ /^plugins\/testing\/skills\/check-visual-parity\//) s = s " visualcheck"

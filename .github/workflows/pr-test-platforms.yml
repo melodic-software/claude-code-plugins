@@ -77,6 +77,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Install pinned shfmt
         uses: melodic-software/ci-workflows/.github/actions/shfmt@main
         with:
@@ -118,6 +123,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Run selected macOS lane steps
         uses: $/.github/actions/run-platform-lane
         with:

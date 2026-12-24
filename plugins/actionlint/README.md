@@ -70,7 +70,7 @@ marketplace repository.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the plugin registers no Claude Code hook row, so an edit, a batch of tool calls or a turn end
 costs nothing. Measured on WSL2 Ubuntu (bash 5.3.9, actionlint 1.7.12, node 24) on 2026-10-15,
 wall times over ten runs after one warm-up:
@@ -91,9 +91,12 @@ Then verify prerequisites with `/actionlint:setup check` and register the pre-co
 
 ## Configuration
 
-A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
-(`<owner>/<repo>`) uses that repository's `.github/actionlint.yaml`, read from a local checkout: `STANDARDS_DIR`
+A repository whose root `automation.json` (`conventions.standardsRepository`), or else
+`docs/conventions/source-control.yaml` (`standards_repository`), names a standards repository
+(`<owner>/<repo>`) uses that repository's `.github/actionlint.yaml`, read from origin's default branch in a
+local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+Nothing is fetched. A `STANDARDS_DIR` with no such branch, as CI downloads it, is read as it is.
 It is passed with `-config-file` when the repository has no actionlint config of its own;
 actionlint reads one config and has no extends, so the repository's own file replaces it whole. With no such checkout or file, actionlint's defaults apply.
 

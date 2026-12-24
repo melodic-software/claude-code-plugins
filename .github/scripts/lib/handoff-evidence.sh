@@ -82,7 +82,7 @@ waited_out=""
 while :; do
   reads=$((reads + 1))
   missing=""
-  # shellcheck disable=SC2310 # read_jobs returns 1 itself on every failed read
+  # shellcheck disable=SC2310 # false-positive: read_jobs returns 1 itself on every failed read
   if read_jobs; then
     if answers=$(jq -rs --arg calls "$CALLS" --arg facts "$*" -f "$SCRIPT_DIR/handoff-facts.jq" <<<"$listing"); then
       missing=$(grep -v $'\t\\(true\\|false\\)$' <<<"$answers" | cut -f2- | paste -sd ';' - || true)

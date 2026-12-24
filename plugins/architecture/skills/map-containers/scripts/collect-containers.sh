@@ -320,22 +320,7 @@ if [[ -n "$graph_file" ]]; then
   containment="dependency-graph.json"
   grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$graph_file" ||
     die "graph is not schema_version 1: $graph_file" 1
-  graph_problem="$(
-    awk -f "$RECORD_OPEN_ARRAY_AWK" -f - "$graph_file" <<'AWK'
-    BEGIN { shape["edges"] = "^[[:space:]]*[{]\"from\":" }
-    open != "" {
-      if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-      if ($0 !~ shape[open]) { problem = "line " NR " is not one edges object"; exit }
-      next
-    }
-    { open_array("edges"); if (problem != "") exit }
-    END {
-      if (problem == "" && open != "") problem = "the edges array never closes"
-      if (problem == "" && !("edges" in seen)) problem = "no edges array was found"
-      print problem
-    }
-AWK
-  )"
+  graph_problem="$(record_layout_problem "$graph_file" edges:from)"
   [[ -z "$graph_problem" ]] || die "graph is not one object per line ($graph_problem): $graph_file" 1
   awk "$JSTR_AWK"'
     /^[[:space:]]*\{"from":/ {

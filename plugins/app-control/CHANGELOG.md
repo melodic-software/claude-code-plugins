@@ -3,6 +3,22 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.35.2] - 2026-12-24
+
+### Changed
+
+- `affected_features.py` keeps the full id of an index path without `.md`, reports a file that is not UTF-8 as unreadable, and never reads a bare `not driven` line as driven.
+
+- The map check matches square brackets in a `sources` glob as themselves, so `app/[id]/*.tsx` finds its files. The `python3` prerequisite note names everything drive cannot do without it.
+
+- A command substitution in `check-map.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The attribution links the upstream repository direct.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
 ## [0.35.1] - 2026-12-23
 
 ### Changed

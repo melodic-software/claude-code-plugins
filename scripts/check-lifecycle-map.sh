@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)" || exit 2
 
-MAP="$REPO_ROOT/docs/conventions/lifecycle-map/README.md"
+MAP="$REPO_ROOT/lib/references/lifecycle-map.md"
 MARKETPLACE="$REPO_ROOT/.claude-plugin/marketplace.json"
 WORKFLOWS_DIR="$REPO_ROOT/.github/workflows"
 

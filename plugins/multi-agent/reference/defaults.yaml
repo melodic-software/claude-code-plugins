@@ -27,7 +27,7 @@ roles:
     basis_model: judgment
     reason_model: the orchestrator is the session itself, so it runs on the model the user chose; the cost page's orchestrator strategy puts a frontier model in the loop, which inherit follows only when the session is frontier, and no upstream statement sets the orchestrator's model for other sessions; the owner's decision is the session model, Opus by default, Fable for long-horizon work
     basis_effort: judgment
-    reason_effort: calibrated at medium in docs/conventions/effort-calibration.md; matches the model guide's starting point (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) for leading many subagents while holding the >= medium effort floor
+    reason_effort: calibrated at medium in lib/references/effort-calibration.md; matches the model guide's starting point (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) for leading many subagents while holding the >= medium effort floor
     pointer_levels: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
     as_of: 2026-12-21
@@ -44,7 +44,7 @@ roles:
     pointer_effort: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     claim_effort: the effort table's row for day-to-day engineering work with a clear scope
     basis_mechanical_model: judgment
-    reason_mechanical_model: mechanical work needs no Opus-level reasoning; the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts well-scoped coding on Sonnet (context only, host not fetched by drift audit); directional ai-slop measurements recorded in docs/conventions/effort-calibration.md
+    reason_mechanical_model: mechanical work needs no Opus-level reasoning; the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts well-scoped coding on Sonnet (context only, host not fetched by drift audit); directional ai-slop measurements recorded in lib/references/effort-calibration.md
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
     pointer_spawn: https://code.claude.com/docs/en/sub-agents#choose-an-effort-level
     pointer_subagent_effort: https://code.claude.com/docs/en/model-config#effort-level-of-subagents-and-teammates
@@ -54,9 +54,9 @@ roles:
     model: inherit
     effort: medium
     basis_model: judgment
-    reason_model: no upstream statement sets a verifier model; a verifier judges the other stages' work so it cannot drop to a smaller model (see docs/conventions/effort-calibration.md for the unattended completion-check distinction)
+    reason_model: no upstream statement sets a verifier model; a verifier judges the other stages' work so it cannot drop to a smaller model (see lib/references/effort-calibration.md for the unattended completion-check distinction)
     basis_effort: judgment
-    reason_effort: calibrated at medium in docs/conventions/effort-calibration.md; keeps the verifier at or above the medium effort floor (never below medium)
+    reason_effort: calibrated at medium in lib/references/effort-calibration.md; keeps the verifier at or above the medium effort floor (never below medium)
     pointer_levels: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
     pointer_spawn: https://code.claude.com/docs/en/sub-agents#choose-an-effort-level
@@ -67,7 +67,7 @@ roles:
     model: sonnet
     effort: medium
     basis_model: judgment
-    reason_model: the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts search, log and summary subagents on Haiku or Sonnet; Haiku is excluded by owner rule (routing-rubric.md), so sonnet (context only, host not fetched by drift audit); directional retrieval measurements recorded in docs/conventions/effort-calibration.md
+    reason_model: the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts search, log and summary subagents on Haiku or Sonnet; Haiku is excluded by owner rule (routing-rubric.md), so sonnet (context only, host not fetched by drift audit); directional retrieval measurements recorded in lib/references/effort-calibration.md
     basis_effort: upstream
     pointer_effort: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     claim_effort: the effort table's medium row names it the default on the current Sonnet model

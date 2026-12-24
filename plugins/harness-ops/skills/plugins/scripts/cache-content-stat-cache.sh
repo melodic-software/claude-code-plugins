@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154,SC2034
+# shellcheck shell=bash disable=SC2154 # false-positive: cache-content-check.sh, which sources this file, shares these variables
 
 WALK_WITH_STAT=1
 case "${OSTYPE:-}" in

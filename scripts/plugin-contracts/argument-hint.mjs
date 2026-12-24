@@ -1,7 +1,7 @@
 import { afterFrontmatter, emptyResult, frontmatterOf } from "./context.mjs";
 
 const ARGUMENTS_DOC = "plugins/playbooks/skills/skill-authoring/SKILL.md (Arguments)";
-const ARGUMENT_HINT_DOC = "docs/contracts/argument-hint/README.md";
+const ARGUMENT_HINT_DOC = "scripts/plugin-contracts/argument-hint.mjs";
 const ARGUMENT_HINT_BUDGET = 100;
 
 const PLACEHOLDER_SLOTS = new Set(["action", "actions", "mode", "modes", "option", "options"]);
@@ -48,6 +48,20 @@ function splitArgumentHintTopLevel(value) {
   return { outside, topLevel };
 }
 
+function hasUnbalancedBrackets(value) {
+  const stack = [];
+  for (const ch of value) {
+    if (ch === "[" || ch === "<") {
+      stack.push(ch);
+    } else if (ch === "]") {
+      if (stack.pop() !== "[") return true;
+    } else if (ch === ">") {
+      if (stack.pop() !== "<") return true;
+    }
+  }
+  return stack.length > 0;
+}
+
 function hasArgumentHintProse(value, outside, topLevel) {
   const bare = outside.replace(/\.\.\.|…/g, "");
   const tokens = topLevel.replace(/\.\.\.|…/g, " ").split(/\s+/).filter(Boolean);
@@ -70,6 +84,7 @@ export function argumentHintProblems(value) {
   if (value.includes("Default:")) problems.push("Default: prose");
   if (/\s\||\|\s/.test(value)) problems.push("spaced pipe");
   if (/…(?![\]>])/.test(value)) problems.push("… not closing a shortened set");
+  if (hasUnbalancedBrackets(value)) problems.push("unbalanced brackets");
   const { outside, topLevel } = splitArgumentHintTopLevel(value);
   if (outside.includes("|")) problems.push("alternatives outside [] or <>");
   const slotWords = value
@@ -150,6 +165,12 @@ export function checkArgumentHints(ctx) {
     const content = ctx.read(filePath);
     const frontmatter = frontmatterOf(content) ?? "";
     const body = afterFrontmatter(content);
+    if (/^arguments\s*:/m.test(frontmatter)) {
+      fail(
+        filePath,
+        `arguments: frontmatter key is declined; parse $ARGUMENTS in prose and summarize in argument-hint (${ARGUMENTS_DOC})`,
+      );
+    }
     if (!admitsArguments(frontmatter, body)) continue;
     const hit = firstUnescaped(body, "\\$[0-9]+");
     if (hit) {

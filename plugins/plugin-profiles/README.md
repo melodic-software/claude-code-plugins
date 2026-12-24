@@ -52,7 +52,7 @@ Profiles are files because people can write, copy and share them, and because a 
 plugins off without uninstalling them, which a bundle plugin that lists the set as dependencies
 cannot. Members carry their marketplace because two marketplaces can use the same plugin name.
 The user folder is a deliberate exception to the
-[config-cascade contract](../../docs/contracts/config-cascade/README.md#deviations)'s rule against user-global
+[config-cascade contract](../../lib/references/config-cascade.md#deviations)'s rule against user-global
 files, because a profile is a named file people write, copy and share, not one person's setting value.
 
 ## Set up with the skill
@@ -350,7 +350,7 @@ against [`schemas/plugin-profiles.schema.json`](schemas/plugin-profiles.schema.j
 | `plugin_profile_module_enabled` | `true`, `false` | `true` | Whether the mod registers `/plugin-profile` when a session starts. Off, the session has no `/plugin-profile` command, so typing it runs nothing of this plugin, and no switch reloads plugins at the turn's end; `profiles.mjs apply` and the other commands still work in a terminal. |
 
 Your own value of the same option wins when you set one; otherwise the repository value decides,
-then the plugin default ([hook enablement](../../docs/contracts/hook-enablement/README.md)). The
+then the plugin default. The
 SessionStart hook reads your value from the option Claude Code passes it and resolves layers
 in-process through the shared `lib/hook-enabled.mjs` helper. The mod reads your value from
 `pluginConfigs` in your settings (since the options a mod receives carry the default whether or not

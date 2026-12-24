@@ -1,5 +1,3 @@
-"""Fail when a diff edits plugin instructions and weakens evals in the same plugin."""
-
 from __future__ import annotations
 
 import argparse
@@ -17,6 +15,11 @@ from typing import Any, NoReturn, cast
 if str(SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from eval_grader_bundle_map import (
+    MigratedCopyCheck,
+    is_unchanged_migrated_copy,
+    load_bundle_map,
+)
 from eval_grader_weakening import (
     Weakening,
     check_evals_json_weakening,
@@ -42,7 +45,7 @@ DEFAULT_RUNS = 3
 
 
 class CheckEnvError(Exception):
-    """Raised when git or environment state prevents running the check."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -82,7 +85,7 @@ def _git_bin() -> str:
 def _run_git(root: Path, args: list[str], *, check: bool = True) -> bytes:
     cmd = [_git_bin(), "-C", str(root), *args]
     try:
-        # false-positive: fixed git executable resolved via shutil.which with list argv
+        # false-positive: an argument list, no shell
         proc = subprocess.run(  # noqa: S603
             cmd,
             capture_output=True,
@@ -131,6 +134,7 @@ def load_diff_entries(
     raw = _run_git(root, args)
     if not raw:
         return []
+    bundle_map = load_bundle_map(root)
     tokens = [t.decode("utf-8", errors="replace") for t in raw.split(b"\0")]
     if tokens and tokens[-1] == "":
         tokens.pop()
@@ -152,13 +156,27 @@ def load_diff_entries(
                 raise CheckEnvError("malformed git diff -z output")
             path = tokens[idx]
             idx += 1
+            canonical = bundle_map.get(path)
+            if (
+                kind == "D"
+                and canonical is not None
+                and is_unchanged_migrated_copy(
+                    MigratedCopyCheck(
+                        root=root,
+                        base_commit=base_commit,
+                        dest=path,
+                        canonical=canonical,
+                        working_tree=working_tree,
+                    ),
+                    _run_git,
+                )
+            ):
+                continue
             entries.append(DiffEntry(kind, path, path, None))
     return entries
 
 
 class RepoReader:
-    """Reads file blobs from the base commit and head commit (or working tree)."""
-
     def __init__(self, root: Path, base_commit: str, *, working_tree: bool) -> None:
         self.root = root
         self.base_commit = base_commit
@@ -168,15 +186,15 @@ class RepoReader:
         self._tree_cache: dict[tuple[str, str], list[str]] = {}
 
     def _read_blob(self, ref: str, rel_path: str) -> str | None:
+        raw = _run_git(self.root, ["show", f"{ref}:{rel_path}"], check=False)
+        if raw:
+            return raw.decode("utf-8", errors="replace")
         listed = _run_git(
             self.root,
             ["ls-tree", "--name-only", ref, "--", rel_path],
             check=False,
         )
-        if not listed.strip():
-            return None
-        raw = _run_git(self.root, ["show", f"{ref}:{rel_path}"], check=False)
-        return raw.decode("utf-8", errors="replace")
+        return "" if listed.strip() else None
 
     def read_base(self, rel_path: str) -> str | None:
         if rel_path not in self._base_cache:
@@ -418,13 +436,6 @@ DELETED_ROLE_REASONS = {
 }
 
 
-def _deleted_artifact_reason(rel_path: str, eval_root: str) -> str | None:
-    parsed = _parse_eval_artifact(rel_path, eval_root)
-    if parsed is None:
-        return None
-    return DELETED_ROLE_REASONS.get(parsed[0])
-
-
 def _collect_retirements(
     entries: list[DiffEntry],
 ) -> tuple[set[str], set[tuple[str, str]]]:
@@ -494,17 +505,18 @@ def _record_deleted_entry(
     touched_case_pairs: set[tuple[str, str]],
 ) -> Weakening | None:
     case_dir = _case_dir_for_eval_file(entry.old_path, eroot)
-    reason = _deleted_artifact_reason(entry.old_path, eroot)
-    if reason == "deleted eval case" and case_dir is not None:
-        deleted_cases.add(case_dir)
-        return Weakening(entry.old_path, reason)
-    if reason is not None:
-        if case_dir is None or case_dir not in deleted_cases:
-            return Weakening(entry.old_path, reason)
-        return None
-    if case_dir is not None and entry.old_path.endswith(".md"):
+    role = _eval_artifact_role(entry.old_path, eroot)
+    if role == "grader" and case_dir is not None:
         touched_case_pairs.add((case_dir, case_renames.get(case_dir, case_dir)))
-    return None
+        return None
+    reason = DELETED_ROLE_REASONS.get(role) if role is not None else None
+    if reason is None:
+        return None
+    if role == "case.yaml" and case_dir is not None:
+        deleted_cases.add(case_dir)
+    elif case_dir in deleted_cases:
+        return None
+    return Weakening(entry.old_path, reason)
 
 
 def _is_case_definition_path(rel_path: str) -> bool:

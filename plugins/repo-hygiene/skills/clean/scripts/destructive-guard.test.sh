@@ -79,6 +79,26 @@ help_out=$(bash "$SCRIPT" --help 2>&1)
 assert_exit "--help exits 0" 0 $?
 assert_not_contains "--help offers no ack prefix" "$help_out" "CLEAN_GUARD_ACK"
 
+for cmd in 'for d in *(/); do git -C $d status; done' 'echo ${(f)"$(git branch)"}' 'x=a; ls ${=x}' \
+  'echo "$(ls *(N))"' 'echo "a $(echo "$(ls *(N))") b"'; do
+  assert_exit "allows a harmless zsh command: $cmd" 0 "$(guard_exit "$cmd")"
+done
+for cmd in \
+  'for d in *(/); do rm -rf build; done' \
+  'echo ${(f)"$(git stash drop)"}' \
+  'ls *(N); git clean -fdx' \
+  "ls *(e:'rm -rf build':)" \
+  'cat =(rm -rf build)' \
+  'echo "$(ls *(N); git clean -fdx)"' \
+  'echo "$(echo "$(ls *(N); git clean -fdx)")"' \
+  'bash -c "ls *(N)"' \
+  'zsh -c "ls *(N)"' \
+  'ls *(N); zsh -c "ls *(N)"' \
+  'rm -rf *(N)' \
+  'print "rm -rf build" | sh; ls *(N)'; do
+  assert_exit "blocks a destructive or unread zsh command: $cmd" 2 "$(guard_exit "$cmd")"
+done
+
 for cmd in \
   "gh issue comment 7333 --body 'cleanup ran git branch -D feature/x'" \
   "gh issue create --title t --body \"run rm -rf build/ then git reset --hard\"" \
@@ -103,7 +123,6 @@ assert_exit "allows a shell -c operand that is benign" 0 "$(guard_exit "bash -c 
 assert_exit "still blocks a real branch delete after a quiet comment" 2 \
   "$(guard_exit "gh issue comment 1 --body 'x'; git branch -D feature/x")"
 
-# shellcheck disable=SC2016  # the substitutions are guard input, never expanded here
 nested_cmds=(
   'x="$(git stash drop)"'
   '"$(rm -rf x)"'
@@ -143,7 +162,6 @@ for cmd in "${nested_cmds[@]}"; do
   assert_exit "blocks a nested or wrapped command: $cmd" 2 "$(guard_exit "$cmd")"
 done
 
-# shellcheck disable=SC2016  # the substitutions are guard input, never expanded here
 literal_cmds=(
   "echo '\$(git stash drop)'"
   'echo "\$(git stash drop)"'
@@ -336,7 +354,6 @@ done
 
 assert_exit "allows benign PowerShell tool call" 0 "$(guard_exit "Get-ChildItem -Recurse" PowerShell)"
 
-# shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
 ps_ack='$env:CLEAN_GUARD_ACK=1;'
 for cmd in \
   "$ps_ack Remove-Item -Recurse -Force obj" \

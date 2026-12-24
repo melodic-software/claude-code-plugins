@@ -2,7 +2,6 @@
 # test-scope: .claude-plugin/marketplace.json
 # test-scope: plugins/*/retirements.yaml plugins/*/skills/*/evals/evals.json plugins/*/evals/*/case.yaml plugins/*/evals/*/prompt.md plugins/*/evals/*/graders/*.md plugins/*/reference/artifact-protocol.md
 # test-scope: scripts/docs-anchor-baselines/* scripts/lib/sharded-baseline.mjs scripts/plugin-contracts/* scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/package.json
-# shellcheck disable=SC2016  # fixture rows are literal markdown; the backticks they carry are content, never expansion
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,16 +33,16 @@ has_fail_line() {
   grep -qE "^- .*: .*${needle}" <<<"$out"
 }
 
-SHARED_OPTIONS="docs/contracts/plugin-option-naming/shared-options.json"
+SHARED_OPTIONS="schemas/plugin-option-naming/shared-options.json"
 reset_fixture() {
-  rm -rf "$TMP/plugins" "$TMP/docs"
-  mkdir -p "$TMP/plugins" "$TMP/docs/contracts/plugin-option-naming"
+  rm -rf "$TMP/plugins" "$TMP/docs" "$TMP/schemas" "$TMP/lib/references"
+  mkdir -p "$TMP/plugins" "$TMP/${SHARED_OPTIONS%/*}"
   printf "{}\n" >"$TMP/$SHARED_OPTIONS"
   write_registry
 }
 
 write_registry() {
-  mkdir -p "$TMP/docs/contracts/config-cascade"
+  mkdir -p "$TMP/lib/references"
   {
     echo '# Consumer config cascade (fixture)'
     echo
@@ -65,7 +64,7 @@ write_registry() {
     echo '### Personal override spelling drift'
     echo
     echo 'Prose after the table.'
-  } >"$TMP/docs/contracts/config-cascade/README.md"
+  } >"$TMP/lib/references/config-cascade.md"
 }
 
 make_plugin() {
@@ -171,7 +170,7 @@ for shape in "disk-hygiene pass $OPTIONAL_POLICY" 'disk-hygiene fail Check-only:
 done
 
 reset_fixture
-mkdir -p "$TMP/docs/contracts/config-cascade"
+mkdir -p "$TMP/lib/references"
 {
   echo '# Consumer config cascade (fixture)'
   echo
@@ -180,7 +179,7 @@ mkdir -p "$TMP/docs/contracts/config-cascade"
   echo '| Surface | Consumer config path | Layers | Conformance |'
   echo '|---|---|---|---|'
   echo '| `a-shared-surface` (`alpha`, `gamma`) | `.claude/shared.yaml` | all three | conforms |'
-} >"$TMP/docs/contracts/config-cascade/README.md"
+} >"$TMP/lib/references/config-cascade.md"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"
@@ -188,20 +187,6 @@ if has_fail_line "$OWNS_TRACKED_CONFIG"; then
   ok "a plugin named alongside the surface it co-owns is read out of the registry row"
 else
   fail "a co-owner named in the surface cell should not reach the carve-out: $out"
-fi
-
-reset_fixture
-write_registry alpha
-mkdir -p "$TMP/docs/conventions/config-cascade"
-printf '# Consumer config cascade (moved)\n\nThis contract now lives at docs/contracts/config-cascade/.\n' \
-  >"$TMP/docs/conventions/config-cascade/README.md"
-make_plugin alpha alpha_api_key
-carve_out_body | write_setup_skill alpha '[check]'
-out="$(run_fixture)"
-if has_fail_line "$OWNS_TRACKED_CONFIG" && ! grep -q 'must carry an "## Implementers" section' <<<"$out"; then
-  ok "the registry is read from docs/contracts/, not the stub left at docs/conventions/"
-else
-  fail "the moved registry should be read, not the stub: $out"
 fi
 
 reset_fixture
@@ -279,7 +264,7 @@ else
 fi
 
 reset_fixture
-rm -rf "$TMP/docs"
+rm -rf "$TMP/lib/references"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"
@@ -290,9 +275,9 @@ else
 fi
 
 reset_fixture
-mkdir -p "$TMP/docs/contracts/config-cascade"
+mkdir -p "$TMP/lib/references"
 printf '# Consumer config cascade (fixture)\n\nNo Implementers section here.\n' \
-  >"$TMP/docs/contracts/config-cascade/README.md"
+  >"$TMP/lib/references/config-cascade.md"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"
@@ -303,7 +288,7 @@ else
 fi
 
 reset_fixture
-mkdir -p "$TMP/docs/contracts/config-cascade"
+mkdir -p "$TMP/lib/references"
 {
   echo '# Consumer config cascade (fixture)'
   echo
@@ -311,7 +296,7 @@ mkdir -p "$TMP/docs/contracts/config-cascade"
   echo
   echo '| Surface | Consumer config path | Layers | Conformance |'
   echo '|---|---|---|---|'
-} >"$TMP/docs/contracts/config-cascade/README.md"
+} >"$TMP/lib/references/config-cascade.md"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"
@@ -1608,7 +1593,7 @@ else
   ok "\$ARGUMENTS without an indexed placeholder passes"
 fi
 
-HINT_DOC='docs/contracts/argument-hint/README.md'
+HINT_DOC='scripts/plugin-contracts/argument-hint.mjs'
 HINT_MALFORMED='argument-hint is malformed'
 
 hint_case() {
@@ -1805,7 +1790,7 @@ else
   fail "frontmatter ending in a fence marker should not hide the Arguments line: $out"
 fi
 
-OPT_DOC='docs/contracts/plugin-option-naming/README.md'
+OPT_DOC='scripts/plugin-contracts/option-naming.mjs'
 
 write_plugin_manifest() {
   mkdir -p "$TMP/plugins/$1/.claude-plugin"
@@ -1971,10 +1956,9 @@ fi
 reset_fixture
 write_plugin_manifest alpha ', "userConfig": {"output_dir": {"type": "directory", "title": "Output directory", "description": "A."}}'
 write_plugin_manifest beta ', "userConfig": {"output_dir": {"type": "directory", "title": "Output folder", "description": "B."}}'
-mkdir -p "$TMP/docs/contracts/plugin-option-naming"
-printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/docs/contracts/plugin-option-naming/shared-options.json"
+printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/$SHARED_OPTIONS"
 out="$(run_fixture)"
-if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output directory" from docs/contracts/plugin-option-naming/shared-options.json' &&
+if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output directory" from schemas/plugin-option-naming/shared-options.json' &&
   grep -q '^- plugins/beta/.claude-plugin/plugin.json: userConfig "output_dir" title' <<<"$out"; then
   ok "a shared option's copy that differs from shared-options.json fails the validator"
 else

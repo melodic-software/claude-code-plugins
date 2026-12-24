@@ -23,7 +23,7 @@ NO_SUITE_LIST="${AFFECTED_TESTS_NO_SUITE:-scripts/affected-tests-no-suite.txt}"
 SCOPES_LIST="${AFFECTED_TESTS_SCOPES:-}"
 DIFF_BASE=""
 
-STRUCTURAL_BASENAMES=" README.md SKILL.md AGENTS.md CLAUDE.md index.md "
+STRUCTURAL_BASENAMES=" README.md SKILL.md AGENTS.md CLAUDE.md index.md index.ts "
 MANIFEST_BASENAMES=" plugin.json marketplace.json hooks.json settings.json package.json package-lock.json "
 MANIFEST_BASENAMES+="CHANGELOG.md LICENSE "
 
@@ -336,7 +336,7 @@ build_name_lines() {
     awk '{ sub(/.*\//, "") } $0 != ""' "$WORK_DIR/all-files"
     printf '%s\n' "${changed[@]##*/}" | awk '$0 != ""'
     printf '%s' ${SYNC_SRC_COPIES[@]+"${SYNC_SRC_COPIES[@]}"} | awk '{ sub(/.*\//, "") } $0 != ""'
-  } | sort -u >"$WORK_DIR/names" || names_rc=2
+  } | suite_references::with_js_specifiers | sort -u >"$WORK_DIR/names" || names_rc=2
   git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -I -h -e '' -- "${CODE_SPECS[@]}" >"$WORK_DIR/code-lines" || lines_rc=$?
   git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -I -c -e '' -- "${CODE_SPECS[@]}" >"$WORK_DIR/code-counts" || counts_rc=$?
   LC_ALL=C grep -naF -f "$WORK_DIR/names" "$WORK_DIR/code-lines" >"$WORK_DIR/named" || named_rc=$?
@@ -566,7 +566,7 @@ select_for() {
         [[ "${CROSSED[$p]:-0}" == "0" ]] && PATTERN_CROSSED["$b"]=0
       fi
       printf '%s\n' "$p" >>"$WORK_DIR/plain"
-      if [[ "$b" == *.py ]]; then plain_key+="$p"$'\n'; else plain_key+="$b"$'\n'; fi
+      if [[ "$b" =~ \.(py|[cm]?tsx?)$ ]]; then plain_key+="$p"$'\n'; else plain_key+="$b"$'\n'; fi
     done
 
     [[ -s "$WORK_DIR/patterns" ]] || break
@@ -576,13 +576,13 @@ select_for() {
     if [[ -z "$hits" ]]; then
       matched="${GREP_CACHE[$pattern_key]:-}"
       if [[ -z "$matched" ]]; then
-        LOOKUPS=$((LOOKUPS + 1))
-        matched="$WORK_DIR/matched-lines.$LOOKUPS"
+        matched="$WORK_DIR/matched-lines.$((++LOOKUPS))"
+        suite_references::with_js_specifiers <"$WORK_DIR/patterns" >"$WORK_DIR/needles" || exit 2
         grep_rc=0
         if ((covered)); then
-          LC_ALL=C grep -aF -f "$WORK_DIR/patterns" "$WORK_DIR/name-lines" >"$matched" || grep_rc=$?
+          LC_ALL=C grep -aF -f "$WORK_DIR/needles" "$WORK_DIR/name-lines" >"$matched" || grep_rc=$?
         else
-          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -F -f "$WORK_DIR/patterns" -- "${CODE_SPECS[@]}" \
+          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -F -f "$WORK_DIR/needles" -- "${CODE_SPECS[@]}" \
             >"$matched" || grep_rc=$?
           TREE_GREPS=$((TREE_GREPS + 1))
           ((TREE_GREPS == ${AFFECTED_TESTS_TREE_GREPS:-$TREE_GREP_LIMIT})) && build_name_lines
@@ -653,7 +653,6 @@ check_scope_globs() {
   for i in "${!SCOPE_GLOBS[@]}"; do
     if [[ "${SCOPE_SUITES[i]}" == "$1" ]]; then printf '%s\n' "${SCOPE_GLOBS[i]}"; fi
   done | awk '
-    # The glob dialect of the lists: `*` any run of characters, `/` included.
     function to_regex(g,   r, i, c) {
       r = "^"
       for (i = 1; i <= length(g); i++) {
@@ -668,7 +667,7 @@ check_scope_globs() {
     FNR == NR { if (!($0 in want)) { want[$0] = to_regex($0); order[++n] = $0 } next }
     { for (g in want) if (!(g in hit) && $0 ~ want[g]) hit[g] = 1 }
     END { for (i = 1; i <= n; i++) if (!(order[i] in hit)) { print order[i]; bad = 1 } exit bad }
-  ' - "$WORK_DIR/all-files" >"$WORK_DIR/stale-globs" && return 0
+  ' - "$WORK_DIR/all-files" <(sync_manifest_destinations) >"$WORK_DIR/stale-globs" && return 0
   echo "error: $1 declares test-scope globs that match no file of the tree:" >&2
   sed 's/^/  - /' "$WORK_DIR/stale-globs" >&2
   exit 2
@@ -677,7 +676,7 @@ check_scope_globs() {
 select_scoped() {
   local p="$1" i
   for i in "${!SCOPE_GLOBS[@]}"; do
-    # shellcheck disable=SC2053 # the right-hand side is a glob pattern by design.
+    # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob pattern by design.
     [[ "$p" == ${SCOPE_GLOBS[i]} ]] || continue
     add_suite "${SCOPE_SUITES[i]}" "test-scope ${SCOPE_GLOBS[i]}" || true
   done
@@ -700,7 +699,7 @@ load_no_suite_patterns() {
 is_no_suite() {
   local p="$1" pat
   for pat in "${NO_SUITE_PATTERNS[@]}"; do
-    # shellcheck disable=SC2053 # the right-hand side is a glob pattern by design.
+    # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob pattern by design.
     [[ "$p" == $pat ]] && return 0
   done
   return 1
@@ -943,7 +942,7 @@ select_unmapped_corpus() {
 
 classify_seed() {
   select_for "$1"
-  select_scoped "$1"
+  select_scoped_with_sync "$1" select_scoped
   if [[ "$SEED_HITS" -ne 0 ]]; then
     SEED_CLASS=covered
   elif is_no_suite "$1"; then

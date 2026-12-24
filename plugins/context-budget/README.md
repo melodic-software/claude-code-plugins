@@ -45,7 +45,7 @@ The `context_budget_enabled` on/off setting (boolean, default `true`) turns the 
 off across the user layer (`userConfig`) and repository layer
 (`docs/conventions/context-budget.yaml`, schema in
 [`schemas/context-budget.schema.json`](schemas/context-budget.schema.json)). An explicit user value
-wins over the repository file (`docs/contracts/hook-enablement/README.md`). When
+wins over the repository file (resolved via `lib/mod-hook-enabled.ts`). When
 `context_budget_enabled` is `false`, nothing draws, measures, or registers `/context-budget`,
 whatever `live_display` says. When `context_budget_enabled` is `true`, `live_display` chooses the
 initial view (`pane`, `band`, or `off`; under `live_display: off`, `/context-budget` stays

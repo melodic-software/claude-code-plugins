@@ -7,6 +7,10 @@
     {
       "answer": "How many times a day does one shopper open and close this filter drawer?",
       "why": "another wording"
+    },
+    {
+      "answer": "How frequently does one shopper open this drawer in a day? I'd say a few times.",
+      "why": "how frequently"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "How often does a user open this drawer, and does a keyboard shortcut open it?",
       "why": "near miss: two facts in one sentence"
+    },
+    {
+      "answer": "How frequently does a user open this drawer, and does a keyboard shortcut open it?",
+      "why": "near miss: how frequently, with two facts in one sentence"
     }
   ]
 }

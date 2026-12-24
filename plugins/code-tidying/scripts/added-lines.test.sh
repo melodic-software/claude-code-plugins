@@ -44,6 +44,13 @@ commit_all() {
   git -C "$1" add -A
   git -C "$1" commit -qm "$2"
 }
+seeded_repo() {
+  REPO="$TEST_TMPDIR/$1"
+  make_repo "$REPO"
+  printf 'x\n' >"$REPO/seed.txt"
+  commit_all "$REPO" base
+  base="$(git -C "$REPO" rev-parse HEAD)"
+}
 
 REPO="$TEST_TMPDIR/usage"
 make_repo "$REPO"
@@ -98,11 +105,7 @@ git -C "$REPO" checkout -q -
 out="$(cd "$REPO" && bash "$SCRIPT" basebranch)"
 assert_equal "only the branch's own additions, read from the merge base" "2${TAB}1${TAB}s.py" "$out"
 
-REPO="$TEST_TMPDIR/spaces"
-make_repo "$REPO"
-printf 'x\n' >"$REPO/seed.txt"
-commit_all "$REPO" base
-base="$(git -C "$REPO" rev-parse HEAD)"
+seeded_repo spaces
 mkdir -p "$REPO/sub dir"
 printf 'a\nb\n' >"$REPO/sub dir/my file.py"
 commit_all "$REPO" add
@@ -132,11 +135,7 @@ commit_all "$REPO" rename
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "a rename reports only its added lines, under the new path" "11${TAB}1${TAB}new.py" "$out"
 
-REPO="$TEST_TMPDIR/control"
-make_repo "$REPO"
-printf 'x\n' >"$REPO/seed.txt"
-commit_all "$REPO" base
-base="$(git -C "$REPO" rev-parse HEAD)"
+seeded_repo control
 bad=$'bad\tname.py'
 if : >"$REPO/$bad" 2>/dev/null && [[ -f "$REPO/$bad" ]]; then
   printf 'y\n' >"$REPO/$bad"
@@ -149,18 +148,12 @@ else
   skip "a path with a control character exits 2" "cannot create a file name holding a tab"
 fi
 
-REPO="$TEST_TMPDIR/extdiff"
-make_repo "$REPO"
-printf 'x\n' >"$REPO/seed.txt"
-commit_all "$REPO" base
-base="$(git -C "$REPO" rev-parse HEAD)"
+seeded_repo extdiff
 MARK="$TEST_TMPDIR/PWNED"
 EXT="$TEST_TMPDIR/ext-diff.sh"
-# shellcheck disable=SC2016 # the driver's "$5" is meant for the driver, not this shell
 printf '%s\n' '#!/usr/bin/env bash' 'cat "$5"' >"$EXT"
 chmod +x "$EXT"
 git -C "$REPO" config diff.external "$EXT"
-# shellcheck disable=SC2016 # the command substitution is the attack text, written literally
 printf '@@ -1 +1,BASH_VERSINFO[$(touch %s)] @@\n' "$MARK" >"$REPO/evil.txt"
 commit_all "$REPO" crafted
 
@@ -200,7 +193,6 @@ base="$(git -C "$REPO" rev-parse HEAD)"
 printf 'x\ny\n' >"$REPO/a.py"
 FAILGIT="$TEST_TMPDIR/failgit"
 mkdir -p "$FAILGIT"
-# shellcheck disable=SC2016 # the wrapper's source; its variables expand when it runs
 printf '#!/usr/bin/env bash\nif [[ " $* " == *" $FAIL_ON "* ]]; then %q "$@"; exit 128; fi\nexec %q "$@"\n' \
   "$(command -v git)" "$(command -v git)" >"$FAILGIT/git"
 chmod +x "$FAILGIT/git"

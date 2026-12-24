@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2016  # every single-quoted `$name` in this file is a GraphQL or jq variable, never a shell one — that is exactly why the documents are single-quoted, so the shell cannot touch them
+# shellcheck disable=SC2016  # false-positive: every single-quoted `$name` in this file is a GraphQL or jq variable, not a shell one
 
 [[ -n "${_WIT_LINEAR_COMMON_LOADED:-}" ]] && return 0
 readonly _WIT_LINEAR_COMMON_LOADED=1
@@ -18,16 +18,16 @@ wit_linear_require_seam_lib() {
 }
 
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/id.sh"
-# shellcheck source=../../lib/id.sh disable=SC1091
+# shellcheck source=../../lib/id.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/id.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/json.sh"
-# shellcheck source=../../lib/json.sh disable=SC1091
+# shellcheck source=../../lib/json.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/json.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/verb-cli.sh"
-# shellcheck source=../../lib/verb-cli.sh disable=SC1091
+# shellcheck source=../../lib/verb-cli.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/verb-cli.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/binding.sh"
-# shellcheck source=../../lib/binding.sh disable=SC1091
+# shellcheck source=../../lib/binding.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/binding.sh"
 
 readonly EX_INTERNAL=1
@@ -291,31 +291,8 @@ wit_linear_gql() {
   }
 }
 
-readonly WIT_LINEAR_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
-  def is_done($t): ($dt | index($t)) != null;
-  def qualify(team; num): "linear:" + $ws + "/" + team + "#" + (num | tostring);
-  {
-    schema_version: $sv,
-    id: qualify(.team.key // ""; .number),
-    title: (.title // ""),
-    state: (if is_done(.state.type // "") then "closed" else "open" end),
-    assignees: [ (.assignee.displayName // .assignee.email // empty) ],
-    labels: [ (.labels.nodes // [])[] | .name // empty ],
-    type: null,
-    blocked_by_count: ([ (.inverseRelations.nodes // [])[]
-      | select(.type == "blocks")
-      | (.issue.state.type // "") as $t
-      | select((is_done($t) and $t == "completed") | not) ] | length),
-    blocked_by_wont_do_count: ([ (.inverseRelations.nodes // [])[]
-      | select(.type == "blocks")
-      | (.issue.state.type // "") as $t
-      | select(is_done($t) and $t != "completed") ] | length),
-    parent_id: (if (.parent // null) == null then null
-                else qualify(.parent.team.key // ""; .parent.number) end),
-    url: (.url // ""),
-    created_at: (.createdAt | wit_utc_ts),
-    milestone: null
-  }'
+WIT_LINEAR_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS$(<"$WIT_LINEAR_ADAPTER_DIR/item.jq")" || exit "$EX_INTERNAL"
+readonly WIT_LINEAR_NORMALIZE_PROGRAM
 
 wit_linear_scope_parts() {
   WIT_LINEAR_TEAM="${1#*/}"

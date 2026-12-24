@@ -95,7 +95,7 @@ read -ra extensions <<<"${ext_raw//$'\n'/ }"
 selected() {
   local g hit=1
   for g in "${extensions[@]}"; do
-    # shellcheck disable=SC2053 # $g is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
     if [[ "$1" == $g ]]; then
       hit=0
       break
@@ -103,7 +103,7 @@ selected() {
   done
   ((hit == 0)) || return 1
   for g in ${excludes[@]+"${excludes[@]}"}; do
-    # shellcheck disable=SC2053 # $g is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
     [[ "$1" == $g || "$1" == $g/* ]] && return 1
   done
   return 0

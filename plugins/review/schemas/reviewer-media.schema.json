@@ -8,7 +8,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "policy": {
-      "description": "When media are built: never, on-request (default), when-selected or always; docs/conventions/reviewer-media.md, The policy.",
+      "description": "When media are built: never, on-request (default), when-selected or always; lib/references/reviewer-media.md, The policy.",
       "enum": ["never", "on-request", "when-selected", "always"]
     },
     "labels": {

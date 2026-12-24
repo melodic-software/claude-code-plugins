@@ -38,6 +38,7 @@ Describe 'Get-VendorUpdateCli' -Tag 'lib' {
         }
         Mock Get-AppxPackage { $null }
         $result = @(Get-VendorUpdateCli)
+        $result.Count | Should -Be 1
         foreach ($r in $result) {
             $r.PSObject.Properties.Name | Should -Contain 'vendor'
             $r.PSObject.Properties.Name | Should -Contain 'cli_name'

@@ -113,7 +113,7 @@ cadence step 2).
 `effort` is bound alongside the model so an orchestrator that lowered effort for its own
 bookkeeping never lowers it for the acceptance verdict. The binding is `medium`, matching
 `implementer` and holding the verifier effort floor (`>= medium`, never below `medium`). Empirical
-sweep results, model stamps, and recheck triggers live in `docs/conventions/effort-calibration.md`
+sweep results, model stamps, and recheck triggers live in `lib/references/effort-calibration.md`
 in the marketplace repository.
 
 - **Pointer:** the `medium` row of

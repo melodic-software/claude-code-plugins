@@ -35,6 +35,28 @@ run_discover() (
   cd "$1" && bash scripts/check-cross-plugin-source-drift.sh
 )
 
+expect_check_fails() {
+  local label="$1" pattern="$2" out
+  if out="$(run_check "$f" 2>&1)"; then
+    fail "$label: --check should fail, got success: $out"
+  elif grep -q "$pattern" <<<"$out"; then
+    ok "$label"
+  else
+    fail "$label: expected '$pattern' in output, got: $out"
+  fi
+}
+
+expect_exit_2() {
+  local label="$1" pattern="$2" forbidden="${3:-}" out rc
+  out="$(run_check "$f" 2>&1)"
+  rc=$?
+  if ((rc == 2)) && grep -q "$pattern" <<<"$out" && [[ -z "$forbidden" || "$out" != *"$forbidden"* ]]; then
+    ok "$label"
+  else
+    fail "$label: expected exit 2 and '$pattern'${forbidden:+ without $forbidden}, got rc=$rc: $out"
+  fi
+}
+
 new_fixture f
 plugin_file "$f" alpha hooks/shared.sh "same content"
 plugin_file "$f" beta hooks/shared.sh "same content"
@@ -44,50 +66,22 @@ if out="$(run_check "$f" 2>&1)"; then
 else
   fail "registered identical cluster should pass --check, got: $out"
 fi
-rm -rf "$f"
 
 new_fixture f
 plugin_file "$f" alpha hooks/new-shared.sh "same content"
 plugin_file "$f" beta hooks/new-shared.sh "same content"
-if out="$(run_check "$f" 2>&1)"; then
-  fail "unregistered identical cluster should fail --check, got success: $out"
-else
-  if grep -q "UNREGISTERED" <<<"$out"; then
-    ok "unregistered identical cluster fails --check with UNREGISTERED"
-  else
-    fail "expected UNREGISTERED in output, got: $out"
-  fi
-fi
-rm -rf "$f"
+expect_check_fails "unregistered identical cluster fails --check with UNREGISTERED" "UNREGISTERED"
 
 new_fixture f
 plugin_file "$f" alpha hooks/shared.sh "version one"
 plugin_file "$f" beta hooks/shared.sh "version two -- drifted"
 registry "$f" "hooks/shared.sh"
-if out="$(run_check "$f" 2>&1)"; then
-  fail "drifted registered cluster should fail --check, got success: $out"
-else
-  if grep -q "DRIFTED" <<<"$out"; then
-    ok "drifted registered cluster fails --check with DRIFTED"
-  else
-    fail "expected DRIFTED in output, got: $out"
-  fi
-fi
-rm -rf "$f"
+expect_check_fails "drifted registered cluster fails --check with DRIFTED" "DRIFTED"
 
 new_fixture f
 plugin_file "$f" alpha hooks/shared.sh "only one copy left"
 registry "$f" "hooks/shared.sh"
-if out="$(run_check "$f" 2>&1)"; then
-  fail "registry entry with <2 copies should fail --check, got success: $out"
-else
-  if grep -q "STALE BASELINE: .*: 'hooks/shared.sh' no longer appears in 2+ plugins" <<<"$out"; then
-    ok "registry entry with <2 copies fails --check under the shared STALE BASELINE prefix"
-  else
-    fail "expected the shared STALE BASELINE diagnostic in output, got: $out"
-  fi
-fi
-rm -rf "$f"
+expect_check_fails "registry entry with <2 copies fails --check under the shared STALE BASELINE prefix" "STALE BASELINE: .*: 'hooks/shared.sh' no longer appears in 2+ plugins"
 
 new_fixture f
 plugin_file "$f" alpha hooks/shared.sh "identical"
@@ -98,7 +92,6 @@ if out="$(run_check "$f" 2>&1)"; then
 else
   fail "unterminated final registry entry should be loaded, got: $out"
 fi
-rm -rf "$f"
 
 new_fixture f
 plugin_file "$f" alpha SKILL.md "alpha's own content"
@@ -110,7 +103,6 @@ if out="$(run_check "$f" 2>&1)"; then
 else
   fail "expected --check to pass with no shared-copy candidates, got: $out"
 fi
-rm -rf "$f"
 
 new_fixture f
 plugin_file "$f" alpha hooks/shared.sh "same"
@@ -129,7 +121,6 @@ if grep -q "DIFFERS.*reference/per-plugin.md" <<<"$out"; then
 else
   fail "expected discover to list reference/per-plugin.md as DIFFERS, got: $out"
 fi
-rm -rf "$f"
 
 new_fixture f
 plugin_file "$f" alpha hooks/only-here.sh "content"
@@ -138,7 +129,6 @@ if out="$(run_check "$f" 2>&1)"; then
 else
   fail "single-plugin file should not trigger --check failure, got: $out"
 fi
-rm -rf "$f"
 
 new_fixture f
 plugin_file "$f" alpha "hooks/shared file.sh" "same"
@@ -160,7 +150,6 @@ if out="$(run_check "$f" 2>&1)"; then
 else
   fail "--check should pass for a registered identical space-bearing cluster, got: $out"
 fi
-rm -rf "$f"
 
 new_fixture f
 plugin_file "$f" alpha hooks/only-here.sh "content"
@@ -173,7 +162,6 @@ if out="$(run_discover "$f" 2>&1)"; then
 else
   fail "discover on a cluster-free tree should exit 0, got: $out"
 fi
-rm -rf "$f"
 
 new_fixture f
 plugin_file "$f" alpha hooks/shared.sh "same"
@@ -197,7 +185,6 @@ if out="$(run_discover "$f" 2>&1)"; then
 else
   fail "discover should exit 0 with a cluster line in the registry, got: $out"
 fi
-rm -rf "$f"
 
 fake_sha256sum() {
   mkdir -p "$1/bin"
@@ -211,40 +198,29 @@ plugin_file "$f" alpha hooks/shared.sh "version one"
 plugin_file "$f" beta hooks/shared.sh "version two -- drifted"
 registry "$f" "hooks/shared.sh"
 fake_sha256sum "$f" "exec '$real_sha256sum' --binary \"\$@\""
-if out="$(PATH="$f/bin:$PATH" run_check "$f" 2>&1)"; then
-  fail "a drifted cluster hashed in binary mode should fail --check, got success: $out"
-elif grep -q "DRIFTED" <<<"$out"; then
-  ok "binary-mode sha256sum output still reports a drifted cluster as DRIFTED"
-else
-  fail "expected DRIFTED with binary-mode sha256sum output, got: $out"
-fi
-rm -rf "$f"
+PATH="$f/bin:$PATH" expect_check_fails "binary-mode sha256sum output still reports a drifted cluster as DRIFTED" "DRIFTED"
 
 new_fixture f
 plugin_file "$f" alpha hooks/new-shared.sh "same content"
 plugin_file "$f" beta hooks/new-shared.sh "same content"
 fake_sha256sum "$f" "echo 'sha256sum: boom' >&2; exit 1"
-out="$(PATH="$f/bin:$PATH" run_check "$f" 2>&1)"
-rc=$?
-if ((rc == 2)) && grep -q "sha256sum failed" <<<"$out" && ! grep -q "UNREGISTERED" <<<"$out"; then
-  ok "a failing sha256sum exits 2 with a hashing-failure message, not UNREGISTERED"
-else
-  fail "expected exit 2 and 'sha256sum failed' without UNREGISTERED, got rc=$rc: $out"
-fi
-rm -rf "$f"
+PATH="$f/bin:$PATH" expect_exit_2 "a failing sha256sum exits 2 with a hashing-failure message, not UNREGISTERED" "sha256sum failed" UNREGISTERED
 
 new_fixture f
 plugin_file "$f" alpha hooks/new-shared.sh "same content"
 plugin_file "$f" beta hooks/new-shared.sh "same content"
 fake_sha256sum "$f" "exit 0"
-out="$(PATH="$f/bin:$PATH" run_check "$f" 2>&1)"
-rc=$?
-if ((rc == 2)) && grep -q "no hash for" <<<"$out" && ! grep -q "UNREGISTERED" <<<"$out"; then
-  ok "a path with no hash exits 2 instead of comparing equal to another"
-else
-  fail "expected exit 2 and 'no hash for' without UNREGISTERED, got rc=$rc: $out"
-fi
-rm -rf "$f"
+PATH="$f/bin:$PATH" expect_exit_2 "a path with no hash exits 2 instead of comparing equal to another" "no hash for" UNREGISTERED
+
+new_fixture f
+plugin_file "$f" alpha hooks/shared.sh "same"
+printf 'BEGIN {\n' >"$f/scripts/lib/plugin-file-clusters.awk"
+expect_exit_2 "a syntax error in the clustering program exits 2, not 1" "no verdict is available"
+
+new_fixture f
+plugin_file "$f" alpha hooks/shared.sh "same"
+printf 'not a git directory\n' >"$f/.git"
+expect_exit_2 "a failing git ls-files exits 2, not git's own status" "no verdict is available"
 
 REGISTRY="$SELF_DIR/cross-plugin-source-registry.txt"
 if [[ ! -f "$REGISTRY" ]]; then

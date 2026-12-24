@@ -14,11 +14,8 @@ PS_REDUCTION_UNTRUSTED=0
 PS_REDUCTION_UNTRUSTED_REASON=""
 PS_QUOTED_SPAN_SAW_EXPANDABLE=0
 PS_GIT_WORD_RE='(^|[[:space:];|&({}"'\''/\:=])git([.]exe)?([^[:alnum:]_/\]|$)'
-PS_COMPUTED_CALL_RE='(^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*(\$\{[^}]*\}[^[:space:]]*|\$[a-z0-9_:?]+)([[:space:]]+|$)(.*)'
 PS_COMMAND_WORD_WINDOW=18
 PS_SINK_TRIGGER=""
-# Read by the sourcing guard, not within this library.
-# shellcheck disable=SC2034
 PS_SAFE_COMMAND=""
 
 ps::_chomp_to() {
@@ -342,36 +339,8 @@ ps::opaque_quoted_spans_to() {
   ps::_walk_quoted_spans_to "$1" "$2" opaque
 }
 
-ps::fold_escaped_brace_closers_to() {
-  local __fb_s="$2" __fb_out="" __fb_i __fb_n __fb_ch
-  __fb_n=${#__fb_s}
-  for ((__fb_i = 0; __fb_i < __fb_n; __fb_i++)); do
-    __fb_ch="${__fb_s:__fb_i:1}"
-    if [[ "$__fb_ch" == '`' ]] && ((__fb_i + 1 < __fb_n)); then
-      case "${__fb_s:__fb_i+1:1}" in
-        '}')
-          __fb_out+='_'
-          __fb_i=$((__fb_i + 1))
-          continue
-          ;;
-        '`')
-          __fb_out+='``'
-          __fb_i=$((__fb_i + 1))
-          continue
-          ;;
-        *)
-          ;;
-      esac
-    fi
-    __fb_out+="$__fb_ch"
-  done
-  ps::_chomp_to "$1" "$__fb_out"
-}
-
 ps::has_special_constructs() {
   local scan="$1"
-  # The single-quoted needles are literal glob patterns, not expansions.
-  # shellcheck disable=SC2016
   case "$scan" in
     *'`'*) return 0 ;;
     *'--%'*) return 0 ;;
@@ -387,183 +356,6 @@ ps::call_target_is_bare_computed() {
 
 ps::call_target_is_bare_subexpression() {
   [[ "${1//\`/}" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*\$?\( ]]
-}
-
-ps::quoted_call_names_writer() {
-  local q="\"'"
-  [[ "$1" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*[$q]([a-z.]+\\)?(set-content|add-content|out-file|tee-object|ac|tee|iex|invoke-expression|new-item|ni|epcsv|export-[a-z]+) ]]
-}
-
-ps::computed_call_var_resolves_to_literal() {
-  local v="$1" s="$2" rest head="" tail lit="" have=0 blanked i ch depth base
-  local re_asg=$'^[ \t]*=[ \t]*\'([^\']*)\'[ \t]*([;\r\n]|$)'
-  local re_stmt=$'(^|[;\r\n])[ \t]*$'
-  local re_call='(^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*$'
-  local re_byname='(^|[^a-z0-9_-])(set-variable|set|sv|new-variable|nv|get-variable|gv|clear-variable|clv|remove-variable|rv|set-item|si)([^a-z0-9_-]|$)'
-  local re_commonvar='[[:space:]]-(outvariable|ov|pipelinevariable|pv|errorvariable|ev|warningvariable|wv|informationvariable|iv)([[:space:]]|:|$)'
-  [[ "$v" =~ ^[a-z_][a-z0-9_]*$ ]] || return 1
-  case "$v" in
-    _ | psitem | args | input | this | matches | foreach | switch | sender | event | eventargs | eventsubscriber | lastexitcode | error | myinvocation | psboundparameters | pscmdlet) return 1 ;;
-    *) ;;
-  esac
-  [[ "$s" == *'`'* ]] && return 1
-  [[ "$s" =~ $re_byname || "$s" =~ $re_commonvar ]] && return 1
-  [[ "$s" == *variable:* || "$s" == *psvariable* || "$s" == *":$v"* ]] && return 1
-  [[ "$s" == *"\${"* && "$s" == *"$v}"* ]] && return 1
-  rest="$s"
-  while [[ "$rest" == *"\$$v"* ]]; do
-    head+="${rest%%"\$$v"*}"
-    tail="${rest#*"\$$v"}"
-    rest="$tail"
-    if [[ "$tail" == [a-z0-9_?:]* ]]; then
-      head+="\$$v"
-      continue
-    fi
-    if [[ "$tail" =~ $re_asg ]]; then
-      if ((have)); then
-        [[ "${BASH_REMATCH[1]}" == "$lit" ]] || return 1
-      else
-        lit="${BASH_REMATCH[1]}"
-        [[ "$head" =~ $re_stmt ]] || return 1
-        ps::blank_quoted_spans_to blanked "$head"
-        depth=0
-        for ((i = 0; i < ${#blanked}; i++)); do
-          ch="${blanked:i:1}"
-          case "$ch" in
-            '{' | '(') depth=$((depth + 1)) ;;
-            '}' | ')') depth=$((depth - 1)) ;;
-            *) ;;
-          esac
-          ((depth < 0)) && return 1
-        done
-        ((depth == 0)) || return 1
-        have=1
-      fi
-    elif ((! have)) || [[ ! "$head" =~ $re_call ]]; then
-      return 1
-    fi
-    head+="\$$v"
-  done
-  ((have)) || return 1
-  base="${lit##*[/\\:]}"
-  case "$base" in
-    *.exe | *.cmd | *.bat | *.ps1) base="${base%.*}" ;;
-    *) ;;
-  esac
-  [[ "$base" == *[\*\?\[[:space:]]* || "$base" == sc ]] && return 1
-  ! ps::quoted_call_names_writer "& '$base'"
-}
-
-ps::call_site_operand_region_to() {
-  local __cs_s="$2" __cs_out="" __cs_i __cs_ch __cs_depth=0
-  for ((__cs_i = 0; __cs_i < ${#__cs_s}; __cs_i++)); do
-    __cs_ch="${__cs_s:__cs_i:1}"
-    case "$__cs_ch" in
-      '{' | '(')
-        __cs_depth=$((__cs_depth + 1))
-        ;;
-      '}' | ')')
-        ((__cs_depth == 0)) && break
-        __cs_depth=$((__cs_depth - 1))
-        ;;
-      ';' | '|' | '&')
-        ((__cs_depth == 0)) && break
-        ;;
-      *)
-        ;;
-    esac
-    __cs_out+="$__cs_ch"
-  done
-  ps::_chomp_to "$1" "$__cs_out"
-}
-
-ps::blank_bracket_interiors_to() {
-  local __bb_s="$2" __bb_out="" __bb_i __bb_ch __bb_depth=0
-  for ((__bb_i = 0; __bb_i < ${#__bb_s}; __bb_i++)); do
-    __bb_ch="${__bb_s:__bb_i:1}"
-    case "$__bb_ch" in
-      '{' | '(')
-        __bb_out+="$__bb_ch"
-        __bb_depth=$((__bb_depth + 1))
-        continue
-        ;;
-      '}' | ')')
-        ((__bb_depth > 0)) && __bb_depth=$((__bb_depth - 1))
-        __bb_out+="$__bb_ch"
-        continue
-        ;;
-      *)
-        ;;
-    esac
-    if ((__bb_depth > 0)); then __bb_out+=" "; else __bb_out+="$__bb_ch"; fi
-  done
-  ps::_chomp_to "$1" "$__bb_out"
-}
-
-ps::computed_call_has_positional_write_signal() {
-  local lc="$1" resolve_text="${2-}" rest="" tok count count_lit piped=0 scan depth opens closes target
-  local re_pipe='^(.*)[.\&][[:space:]]*\$'
-  lc="${lc//\`/}"
-  lc="${lc,,}"
-  if [[ "$lc" =~ $re_pipe ]]; then
-    [[ "${BASH_REMATCH[1]}" == *'|'* ]] && piped=1
-  fi
-  scan="$lc"
-  while [[ "$scan" =~ $PS_COMPUTED_CALL_RE ]]; do
-    rest="${BASH_REMATCH[4]}"
-    target="${BASH_REMATCH[2]}"
-    scan="$rest"
-    if [[ -n "$resolve_text" ]] &&
-      ps::computed_call_var_resolves_to_literal "${target#\$}" "$resolve_text"; then
-      continue
-    fi
-    count=0
-    count_lit=0
-    depth=0
-    ps::call_site_operand_region_to rest "$rest"
-    ps::_gsub_to rest "$rest" '[0-9*]*>+[^[:space:]]*' ''
-    ps::_gsub_to rest "$rest" '[0-9*]*<+[^[:space:]]*' ''
-    # shellcheck disable=SC2086 # intentional word-split on PowerShell tokens
-    for tok in $rest; do
-      [[ -z "$tok" ]] && continue
-      opens="${tok//[^\(\{]/}"
-      closes="${tok//[^\)\}]/}"
-      if ((depth > 0)); then
-        depth=$((depth + ${#opens} - ${#closes}))
-        ((depth < 0)) && depth=0
-        continue
-      fi
-      [[ "$tok" == -* ]] && break
-      count=$((count + 1))
-      depth=$((${#opens} - ${#closes}))
-      ((depth < 0)) && depth=0
-      if [[ "$tok" == [\(\{]* ]] || ((depth > 0)); then
-        continue
-      fi
-      if [[ "$tok" != \$* && "$tok" != @* ]]; then
-        count_lit=$((count_lit + 1))
-      fi
-    done
-    ((count >= 2 && count_lit >= 1 || piped == 1 && count >= 1)) && return 0
-  done
-  return 1
-}
-
-ps::computed_call_has_splat_operand() {
-  local lc="$1" rest scan
-  lc="${lc//\`/}"
-  lc="${lc,,}"
-  scan="$lc"
-  while [[ "$scan" =~ $PS_COMPUTED_CALL_RE ]]; do
-    rest="${BASH_REMATCH[4]}"
-    scan="$rest"
-    ps::call_site_operand_region_to rest "$rest"
-    ps::blank_bracket_interiors_to rest "$rest"
-    if [[ "$rest" =~ (^|[[:space:]])@[a-z0-9_:]+ ]]; then
-      return 0
-    fi
-  done
-  return 1
 }
 
 ps::call_target_is_interpolating_string() {
@@ -655,12 +447,10 @@ ps::has_unprovable_env_write() {
   local recovered="${1//\`/}" lc opaque s ch head a k j n nlit env_lhs write_head=0 dyn_cd=0
   local -a t=()
   lc="${recovered,,}"
-  # shellcheck disable=SC2016  # literal PowerShell `$env:` text, not expansions
   local env_assign='\$\{?env:[^[:space:]=]+[[:space:]]*((\?\?|[-+*/%])?=)'
   [[ "$lc" =~ $env_assign ]] && return 0
   ps::call_target_is_bare_computed "$recovered" && return 0
   ps::opaque_quoted_spans_to opaque "$recovered"
-  # shellcheck disable=SC2016  # literal PowerShell `$(` text
   ((PS_QUOTED_SPAN_SAW_EXPANDABLE)) && [[ "$lc" == *'$('* ]] && return 0
   opaque="${opaque,,}"
   for s in "$lc" "$opaque"; do
@@ -681,7 +471,6 @@ ps::has_unprovable_env_write() {
     if ((k == 0)) || [[ "${t[k - 1]}" == ';' || "${t[k - 1]}" == '(' ]]; then
       env_lhs=0
       for ((j = k; j < n; j++)); do
-        # shellcheck disable=SC2016  # literal PowerShell `$env:` text
         case "${t[j]}" in
           *'$env:'*) env_lhs=1 ;;
           '$'* | '['* | ',' | '(' | ')') ;;
@@ -852,8 +641,6 @@ ps::classify_git_command() {
   local reduced="${PS_BLANKED//\\//}"
   ps::_gsub_to reduced "$reduced" '[Gg][Ii][Tt]\.[Ee][Xx][Ee]' git
   ps::_gsub_to reduced "$reduced" '\$[A-Za-z_][A-Za-z0-9_]*(:[A-Za-z_][A-Za-z0-9_]*)?[[:space:]]*(\+=|-=|\*=|/=|%=|=)[[:space:]]*' ' '
-  # Read by the sourcing guard, not within this library.
-  # shellcheck disable=SC2034
   ps::_bash_ready_to PS_SAFE_COMMAND "$reduced"
   return 0
 }
@@ -867,11 +654,9 @@ ps::blank_sink_opaque_regions() {
     herestring-unbalanced) ps::_blank_unbalanced_herestring_tail "$cmd" ;;
     herestring-subexpr)
       ps::blank_herestrings "$cmd"
-      # shellcheck disable=SC2034
       PS_SAFE_COMMAND="$PS_BLANKED"
       ;;
     *)
-      # shellcheck disable=SC2034
       PS_SAFE_COMMAND=""
       ;;
   esac
@@ -1023,7 +808,6 @@ ps::_blank_cmd_statements() {
     out+="$c"
     i=$((i + 1))
   done
-  # shellcheck disable=SC2034
   PS_SAFE_COMMAND="$out"
 }
 
@@ -1076,7 +860,6 @@ ps::_blank_special_construct_regions() {
     out+="$c"
     i=$((i + 1))
   done
-  # shellcheck disable=SC2034
   PS_SAFE_COMMAND="$out"
 }
 
@@ -1104,12 +887,10 @@ ps::_blank_unbalanced_herestring_tail() {
     out+="${line}"$'\n'
   done
   if ((in_hs)); then
-    # Hanging opener: keep only the prefix before it; drop the opaque tail.
-    # shellcheck disable=SC2034
     PS_SAFE_COMMAND="$out$pending"
     return 0
   fi
-  # shellcheck disable=SC2034
+  # shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
   PS_SAFE_COMMAND="${out%$'\n'}"
 }
 
@@ -1200,94 +981,4 @@ ps::print_unparsable_git_block_message() {
   echo "BLOCKED: this PowerShell command cannot be parsed with confidence and could reach git." >&2
   ps::print_sink_trigger_line
   ps::print_sink_token_line block-no-verify
-}
-
-PS_WRITE_BYPASS_ARM=""
-ps::write_bypass() {
-  local cmd="$1" scan lcs seg head lcq lcq_bt blanked_gate opaque_gate
-  PS_WRITE_BYPASS_ARM=""
-  ps::blank_herestrings "$cmd"
-  ((PS_REDUCTION_UNTRUSTED)) && return 0
-
-  ps::fold_escaped_brace_closers_to lcq "$PS_BLANKED"
-  lcq_bt="${lcq,,}"
-  lcq="${lcq//\`/}"
-  lcq="${lcq,,}"
-  ps::quoted_call_names_writer "$lcq" && return 0
-  if ps::call_target_is_bare_computed "$lcq"; then
-    ps::blank_quoted_spans_to blanked_gate "$lcq_bt"
-    blanked_gate="${blanked_gate//\`/}"
-    ps::_gsub_to blanked_gate "$blanked_gate" '[0-9*]*>&[0-9]+' ''
-    ps::opaque_quoted_spans_to opaque_gate "$lcq_bt"
-    opaque_gate="${opaque_gate//\`/}"
-    ps::_gsub_to opaque_gate "$opaque_gate" '[0-9*]*>&[0-9]+' ''
-    if ps::call_target_is_bare_subexpression "$blanked_gate" ||
-      [[ "$blanked_gate" == *'--%'* ]] ||
-      ps::computed_call_has_splat_operand "$blanked_gate" ||
-      [[ "$blanked_gate" == *'>'* ]] ||
-      [[ "$blanked_gate" =~ [[:space:]]-va[a-z]*([[:space:]]|:) ]]; then
-      return 0
-    fi
-    if ps::computed_call_has_positional_write_signal "$opaque_gate" "$lcq_bt"; then
-      # shellcheck disable=SC2034 # read by the sourcing guard
-      PS_WRITE_BYPASS_ARM="computed-positional"
-      return 0
-    fi
-  fi
-
-  ps::blank_quoted_spans_to scan "$PS_BLANKED"
-  scan="${scan//\`/}"
-  lcs="${scan,,}"
-
-  if [[ "$lcs" =~ (^|[[:space:]\;\|\&\(\\])(set-content|add-content|out-file|tee-object|ac|tee)([[:space:]]|$) ]]; then
-    return 0
-  fi
-  if [[ "$lcs" =~ (^|[[:space:]\;\|\&\(])sc[[:space:]] ]] &&
-    [[ "$lcs" =~ [[:space:]]-(va[a-z]*|path|literalpath|lp|stream)([[:space:]]|:) ]]; then
-    return 0
-  fi
-
-  if [[ "$lcs" =~ (^|[[:space:]\;\|\&\(\\])(iex|invoke-expression)([[:space:]]|$) ]]; then
-    return 0
-  fi
-  if [[ "$lcs" =~ (^|[[:space:]\;\|\&\(\\])(new-item|ni)([[:space:]]) ]] &&
-    [[ "$lcs" =~ [[:space:]]-va[a-z]*([[:space:]]|:) ]]; then
-    return 0
-  fi
-  if [[ "$lcs" =~ (^|[[:space:]\;\|\&\(\\])(export-[a-z]+|epcsv)([[:space:]]|$) ]]; then
-    return 0
-  fi
-  if [[ "$lcs" =~ io\.file\][^:]*::[[:space:]]*(writeall|appendall) ]] ||
-    [[ "$lcs" =~ streamwriter ]]; then
-    return 0
-  fi
-
-  ps::_gsub_to lcs "$lcs" '[0-9*]*>&[0-9]+' ''
-  local norm="${lcs//[|;&]/$'\n'}"
-  local -a seg_lines=()
-  ps::_split_lines_to seg_lines "$norm"
-  for seg in "${seg_lines[@]}"; do
-    seg="${seg#"${seg%%[![:space:]]*}"}"
-    [[ "$seg" == *'>'* ]] || continue
-    # Exclude the `$null` discard (PowerShell's /dev/null).
-    # portability-ok: `\>` is a literal `>` in a bash [[ =~ ]] ERE, not GNU grep's word boundary.
-    [[ "$seg" =~ \>\>?[[:space:]]*\$null([[:space:]]|$) ]] && continue
-    seg="${seg//[()]/}"
-    seg="${seg//\{/}"
-    seg="${seg//\}/}"
-    seg="${seg#"${seg%%[![:space:]]*}"}"
-    head="${seg%%[[:space:]]*}"
-    head="${head##*\\}"
-    [[ "$seg" == '>'* ]] && return 0
-    case "$head" in
-      echo | write | write-output | write-host | write-error | write-warning | \
-        write-verbose | write-debug | write-information | \
-        "${PS_HERESTRING_PLACEHOLDER,,}") return 0 ;;
-      '$'*) return 0 ;;
-      '['*) return 0 ;;
-      *) ;;
-    esac
-    [[ "$head" =~ ^[0-9]+([.][0-9]+)?$ ]] && return 0
-  done
-  return 1
 }

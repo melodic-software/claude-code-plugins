@@ -564,7 +564,6 @@ assert_exit "record-argv: a success recorded with no headers exits 0" 0 "$?"
 assert_eq "record-argv: and logs it as ok" ok "$(log_field 1 5)"
 
 if [[ -r $VECTORS ]] && command -v jq >/dev/null; then
-  # shellcheck disable=SC2016 # expanded by the child bash
   out=$("$BASH" -c '
     source "$1" || exit 1
     vf=$2 d=$3 failed=0
@@ -664,7 +663,6 @@ assert_eq "upkeep-keep-clamp: log_keep_lines above log_max_lines keeps the forma
 
 REST_URL='repos/octocat/Hello-World/branches?per_page=2'
 REST_P2='https://api.github.com/repositories/1296269/branches?per_page=2&page=2'
-# shellcheck disable=SC2016 # a GraphQL query; $endCursor is a GraphQL variable
 GQL_Q='query($endCursor:String){repository(owner:"octocat",name:"Hello-World"){refs(refPrefix:"refs/heads/",first:2,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}'
 pages() { fresh && echo pages >"$STUB/mode"; }
 
@@ -858,7 +856,6 @@ assert_eq "config-cached: a layer file that appears is read, whatever its mtime"
 mkdir -p "$TEST_TMPDIR/partial" "$PROJ/docs/agents"
 cp "$READS" "$TEST_TMPDIR/partial/gh-reads.sh"
 printf 'page_cap: 7\n' >"$PROJ/docs/agents/github-access.yaml"
-# shellcheck disable=SC2016 # literal backticks
 printf '# x\n\n<!-- BEGIN GENERATED: convention-home -->\nHome: `docs/agents`\n<!-- END GENERATED: convention-home -->\n' >"$PROJ/AGENTS.md"
 for has in "no settings helper" yaml-subset.awk; do
   cfg_reset

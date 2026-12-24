@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034  # false-positive: read by resolve-tool.sh
 RT_PLUGIN=javascript-format
 RT_IDS="typescript javascript json"
 RT_DRIFT_CONFIGS="biome.json biome.jsonc"
@@ -86,7 +86,6 @@ rt_adapter() {
   jf__detail "$JF_CONFIG_DIR" "$3"
   RT_ADAPTER=biome RT_TOOL=biome RT_DIR="$JF_CONFIG_DIR" RT_INSTALL="$JF_INSTALL"
   RT_CONFIGS="biome.json biome.jsonc"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
   case "$1" in
     format)
       RT_SCRIPT='unset BIOME_CONFIG_PATH; exec "$RT_BIN" check --write --linter-enabled=false --no-errors-on-unmatched -- "$@"'
@@ -115,12 +114,33 @@ rt_adapter_in_repo() {
 
 rt_config_counts() { return 0; }
 
+jf__extended_paths() {
+  tr '\n' ' ' <"$1" |
+    sed -nE 's/.*"extends"[[:space:]]*:[[:space:]]*(\[[^]]*\]).*/\1/p' |
+    grep -oE '"[^"]+\.jsonc?"' | tr -d '"'
+}
+
+jf__copy_extended_configs() {
+  local config="$1" base="$2" extended file copy
+  while IFS= read -r extended; do
+    file="$(rt_git ls-files --cached --others --full-name -- ":(literal)${config%/*}/$extended" 2>/dev/null | head -n 1)"
+    copy="$base/$file"
+    [[ -f "$file" && ! -f "$copy" ]] || continue
+    mkdir -p "${copy%/*}"
+    cp "$file" "$copy"
+    jf__copy_extended_configs "./$file" "$base"
+  done < <(jf__extended_paths "$config")
+}
+
 rt_lint_index() {
   local base="${CHECKS_TMP:?}/staged" rel=. rest="$1" name sub
   mkdir -p "$base"
   while :; do
     for name in biome.json biome.jsonc .gitignore .ignore; do
       [[ -f "$rel/$name" ]] && cp "$rel/$name" "$base/$rel/$name"
+    done
+    for name in biome.json biome.jsonc; do
+      [[ -f "$rel/$name" ]] && jf__copy_extended_configs "$rel/$name" "$base"
     done
     [[ "$rest" == */* ]] || break
     rel="$rel/${rest%%/*}"
@@ -131,7 +151,7 @@ rt_lint_index() {
   sub="${RT_DIR#"$RT_ROOT"}"
   sub="${sub#/}"
   local o s
-  # shellcheck disable=SC2086 # the flags split on spaces
+  # shellcheck disable=SC2086  # false-positive: the flags split on spaces
   o="$(cd "$base${sub:+/$sub}" && unset BIOME_CONFIG_PATH && "$RT_BIN" $JF_LINT_FLAGS -- "${1#"${sub:+$sub/}"}" 2>&1)"
   s=$?
   printf '%s\n' "$o" | sed -e "$JF_CONCISE"

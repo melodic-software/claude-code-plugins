@@ -72,9 +72,7 @@ none
 MD
   : >"$1/$3.py"
 }
-# shellcheck disable=SC2016 # the backticks are literal markdown, not command substitution
 seed admin "Admin console" users 'the `/admin/people` page'
-# shellcheck disable=SC2016 # the backticks are literal markdown, not command substitution
 seed shop Shop cart 'the `Add to basket` button'
 git add -A
 git commit -q -m "Admin console and shop with their control skills"

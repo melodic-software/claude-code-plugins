@@ -92,9 +92,6 @@ assert_file_exists "external victim preserved" "$TEST_TMPDIR/outside_victim/keep
 mkdir -p "$TEST_TMPDIR/r2/.ruff_cache"
 echo r >"$TEST_TMPDIR/r2/.ruff_cache/r"
 SENTINEL="$TEST_TMPDIR/injected"
-# The `$(...)` MUST stay literal in the manifest — expanding it here would defeat
-# the test. shellcheck disable=SC2016 (intentional single quotes).
-# shellcheck disable=SC2016
 printf 'caches\tx[$(touch %s)]\t.ruff_cache\n' "$SENTINEL" >"$TEST_TMPDIR/r2.inject.manifest"
 out="$(run_in r2 --apply --manifest "$TEST_TMPDIR/r2.inject.manifest")"
 rc=$?

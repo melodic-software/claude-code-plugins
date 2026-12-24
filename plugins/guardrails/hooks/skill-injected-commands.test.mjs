@@ -13,6 +13,10 @@ import { resolveBash } from "./exec-bash.mjs";
 const HOOK_DIR = import.meta.dirname;
 const PLUGIN_DIR = path.dirname(HOOK_DIR);
 const ROOT = path.resolve(PLUGIN_DIR, "../..");
+const GIT_ROOT =
+  path.basename(ROOT) === "test-root" && path.basename(path.dirname(ROOT)) === ".dist"
+    ? path.resolve(ROOT, "../..")
+    : ROOT;
 
 const ALLOWED = [];
 
@@ -87,7 +91,7 @@ function skillFiles() {
     "git",
     [
       "-C",
-      ROOT,
+      GIT_ROOT,
       "ls-files",
       "--",
       ":(glob)plugins/*/skills/**/SKILL.md",

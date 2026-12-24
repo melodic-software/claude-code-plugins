@@ -277,7 +277,6 @@ fi
 RR_RUN_FIELDS=()
 RR_MP_FIELDS=()
 RR_DECL=""
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 if ! jq_to RR_DECL -r 'to_entries[] | .key as $s | .value | to_entries[]
     | "\($s) \(.key) \(.value.var) \(.value.kind)"' "$RUN_RECORD_DECL" 2>/dev/null || [[ -z "$RR_DECL" ]]; then
   echo "ERROR: the run record declaration is unreadable: $RUN_RECORD_DECL" >&2
@@ -588,7 +587,6 @@ unset_user_config_of() {
     printf -v "$__var" '%s' "null"
     return 0
   fi
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c -n --arg n "$n" --arg r "$r" \
     '{options_unset: ($n | tonumber), required: (if $r == "" then null else ($r | tonumber) end)}'
 }
@@ -604,7 +602,6 @@ cli_move_result() {
 cli_update_result() {
   local __ur_res="$1" __ur_new="$2" __ur_lines __ur_pair=""
   object_lines_to __ur_lines "$3"
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   [[ -z "$__ur_lines" ]] ||
     jq_to __ur_pair -r -R -n "$RESULT_LINE_JQ"'
       | (.updateOutcome // "") as $o
@@ -767,7 +764,6 @@ would_pins() {
   json_array_of ir_w ${IR_WOULD[@]+"${IR_WOULD[@]}"}
   local skipped="$RUN_DIR/.other-paths-skipped.$2.jsonl"
   [[ -f "$skipped" ]] || skipped=/dev/null
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c -n --argjson ir "$ir_w" --argjson op "$OTHER_PATHS_JSON" \
     --slurpfile skipped "$skipped" \
     '[($ir[] | {id, scope, current: true}), ($op.would_update[]? | {id, scope, path}), $skipped[]]' ||
@@ -800,7 +796,6 @@ divergence_block() {
   if [[ "$MODE" != "audit" ]] &&
     jq_to detail -c '{records, by_path: .by_path_all}' <<<"$full" &&
     printf '%s\n' "$detail" >"$detail_file"; then
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to "$__var" -c --arg f "$detail_file" \
       '(.records | length) as $n | del(.records, .by_path_all) + {record_count: $n, records_file: $f}' <<<"$full"
   else
@@ -984,7 +979,6 @@ record_fields_to() {
 restore_fields() {
   local mp="$1" spec name var kind val
   shift
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   local at='(if $mp == "" then .run else .marketplaces[$mp] end)[$n]'
   for spec in "$@"; do
     read -r name var kind <<<"$spec"
@@ -1001,7 +995,6 @@ restore_fields() {
   done
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 RUN_RECORD_CHECK_JQ='
   def type_of: {string: "string", flag: "boolean", strings: "array", rows: "array"}[.];
   def bad($decl; $where):
@@ -1058,7 +1051,6 @@ run_record_append() {
 
 run_record_write() {
   local record
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to record -c -s --argjson run "$3" '{run: $run, marketplaces: (add // {})}' "$2" &&
     printf '%s\n' "$record" >"$1"
 }
@@ -1071,7 +1063,6 @@ name_listed() {
   return 1
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 FF_REFUSAL_DEF='def ff_refusal:
   if . == null then "not a directory source"
   elif .state == "not_a_repo" then "not a git work tree"
@@ -1101,7 +1092,6 @@ source_fast_forward() {
   fi
   if [[ -n "$refusal" ]]; then
     echo "fast-forward refused for $mp: $refusal" >>"$JOURNAL_LOG"
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to SOURCE_PULL_JSON -c -n --arg r "$refusal" '{status: "refused", reason: $r}'
     return 0
   fi
@@ -1114,13 +1104,11 @@ source_fast_forward() {
   out=$(<"$sink")
   to=$(git -C "$path" rev-parse HEAD 2>/dev/null)
   if ((rc == 0)); then
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to SOURCE_PULL_JSON -c -n --arg f "$from" --arg t "$to" \
       '{status: "pulled", reason: "", from: $f, to: $t}'
   else
     reason=$(cli_outcome_line "${out//$'\r'/}")
     trunc reason "$reason"
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to SOURCE_PULL_JSON -c -n --argjson rc "$rc" --arg r "$reason" --arg f "$from" --arg t "$to" \
       '{status: "failed", rc: $rc, reason: $r, from: $f, to: $t}'
   fi
@@ -1133,7 +1121,6 @@ refresh_skip_check() {
   local origin="" origin_rc=0 head="" branch="" dirty="" ref="HEAD" remote="" sha="" name="" remote_sha=""
   REFRESH_SKIP_JSON="null"
   [[ -f "$MARKETPLACES_JSON" ]] || return 0
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to fields -r --arg mp "$mp" '
     .[$mp] | if type == "object" and (.source | type) == "object"
                 and ((.source | keys) - ["source", "repo", "url", "ref", "path"]) == [] then
@@ -1182,7 +1169,6 @@ refresh_skip_check() {
     fi
   done <<<"$remote"
   [[ "$remote_sha" == "$head" ]] || return 0
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   if ! jq_to REFRESH_SKIP_JSON -c -n --arg h "$head" --arg r "$ref" '{head: $h, ref: $r}'; then
     REFRESH_SKIP_JSON="null"
     return 0
@@ -1427,7 +1413,6 @@ step_in_repo_update() {
   else
     local live_path=""
     if [[ "$MODE" == "audit" ]]; then
-      # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
       jq_to live_path -r '
           def fold: gsub("\\\\"; "/") | rtrimstr("/");
           (.marketplace.source // "") as $s | (.project_root // "" | fold) as $r
@@ -1757,7 +1742,6 @@ run_install_step() {
     trunc pout "${pout//$'\r'/}" 200
   fi
 
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to NORMALIZE_JSON -c -n --argjson rc "$nrc" --arg out "$nout" --arg mode "$MODE" \
     --argjson prc "$prc" --arg pout "$pout" --slurpfile contract "$DIGEST_CONTRACT" '
     def num($k): first(capture("(^| )" + $k + "=(?<n>[0-9]+)") | .n | tonumber) // null;
@@ -1840,7 +1824,6 @@ cache_content_block() {
   rc=$?
   json_lines ids "$RUN_DIR/cache-stale-ids.$mp.txt"
   mp_error "cache-content JSON unusable, so the stale ids come from the checker's --ids form (exit $rc)"
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to CACHE_JSON -c \
     '. as $ids
     | {scope: "user", checked: null, match: null, stale_content: ($ids | length), unverifiable: null,
@@ -1915,7 +1898,6 @@ finalize_moves() {
       local moved=""
       if [[ "$post_v" == "$old" && "$new" != "$old" ]]; then
         if [[ -f "$pre" ]] && snapshot_as_of after_step2 "$mp" mid; then
-          # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
           jq_to moved -r -n --arg id "$id" --arg sc "$scope" \
             --slurpfile pre "$pre" --slurpfile post "$after_step2" \
             '[$post[0].installed[]? | select(.id == $id and .scope == $sc and .currentProject != true)
@@ -2006,7 +1988,6 @@ source_checkout() {
       counts="0 0"
     fi
   fi
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c -n --arg path "$path" --arg state "$state" --arg branch "$branch" \
     --arg upstream "$upstream" --arg counts "$counts" --arg dirty "$dirty" '
     [$counts | splits("[ \t]+") | tonumber? // 0] as $c
@@ -2084,7 +2065,6 @@ source_pull_field() {
     printf -v "$__var" '%s' "$SOURCE_PULL_JSON"
     return 0
   fi
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c --arg off "$SOURCE_PULL_OFF" --arg mode "$MODE" "$FF_REFUSAL_DEF"'
     if . == null or (.behind // 0) == 0 then null
     else ff_refusal as $r

@@ -108,7 +108,7 @@ exclusions, and verification commands. This surface does not resolve user-global
 layers or `*.local.*` personal overrides. The bundled focus area is the portable baseline, and
 personal variation is limited to focus area names the team does not track: an uncommitted
 `.claude/tidy-areas/<area>.md` never added to the index (see `setup` and the
-[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md)).
+[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md)).
 
 ## Safety model
 
@@ -259,7 +259,8 @@ template holds a link target, so it gets no verdict. Any other template gets a v
 `README.md.tmpl` and `config.json.tmpl` get none, as their targets get none. A `{{/* */}}` comment
 over more than one line is judged in every template. The lint judges
 files whose extension `scripts/code-extensions.txt` lists and extensionless files whose first line
-matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang), skips a file
+matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang, or a
+`# shellcheck shell=` directive for sh, bash or dash), skips a file
 whose first 10 lines hold a line matching `scripts/generated-marker.ere` (in a template, only inside
 a `{{/* */}}` comment), and judges only the lines
 the change adds, plus a comment beside them that passed before the change and fails after it (not in a
@@ -319,7 +320,11 @@ session-start probe names a missing or stale copy. It needs `python3` with pygme
 `git -c checks.skipmissing=python3` or `checks.skipmissing=pygments`.
 [`git-hooks/requirements.txt`](git-hooks/requirements.txt) pins the pygments version; one notice names
 an installed version that differs. A tool failure, such as a file the comment reader cannot read or an
-invalid `comment_lint_allow` pattern, exits 2 under `report` and `block`.
+invalid `comment_lint_allow` pattern, exits 2 under `report` and `block`. An `automation.json` that
+cannot be read exits 2 at every level, and so does one where a setting above, or an entry of a list, is
+not one line of text, a number, true or false. A `comment_lint` level there or in a comment-policy file
+that is not `off`, `report` or `block`, is empty or is set twice, or a file that sets it and does not
+parse, exits 2 too: the message names the file and the fix.
 
 **CI.** CI re-runs the lint on each change, judged against the base branch's settings, so a commit
 that skipped the hook is still checked and a branch cannot lower its own level. The plugin ships
@@ -339,7 +344,10 @@ commit id; run it from inside the clone, with history back to their merge base a
 pygments on `PATH`. It adds a detached worktree at the merge base without checking files out, takes
 `AGENTS.md`, `CLAUDE.md`, `automation.json` and the home's settings files (those
 `scripts/comment-settings.sh --files` names) as the merge base holds them, stages the files of
-`<head>` over it so the change is the staged diff, runs `comment-lint.sh` from beside itself, and removes the worktree. It exits with the lint's status
+`<head>` over it so the change is the staged diff (only a setting that cannot be read from `automation.json`
+there, or a `comment_lint` level that is refused in a settings file, comes from `<head>`, so that a
+change can repair it), runs `comment-lint.sh` from beside itself, and removes the worktree. It exits
+with the lint's status
 (1 on a finding under `block`, 2 on a tool failure) and 2 on a usage error. A shared install
 (`apply install-git-hooks scope=shared`) commits it under `.githooks/code-tidying/` beside the
 hook.

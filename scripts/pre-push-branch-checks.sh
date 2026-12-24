@@ -44,10 +44,9 @@ started="${EPOCHREALTIME:-}"
 parallel_started=""
 checks_ran=0
 
-# shellcheck disable=SC2329 # called by report_time
 since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
 
-# shellcheck disable=SC2329 # run by the EXIT traps below
+# shellcheck disable=SC2329 # false-positive: run by the EXIT traps below
 report_time() {
   ((checks_ran)) && [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
@@ -128,12 +127,10 @@ IDX_MARKETPLACE=2
 IDX_CATALOG=3
 IDX_CHEATSHEET=4
 IDX_RUFF=5
-IDX_BIOME_RATCHET=6
-IDX_PIPEFAIL_GREP_Q=7
-IDX_NODE_SUITE_WRAPPERS=8
-declare -a need=(0 0 0 0 0 0 0 0 0)
+IDX_PIPEFAIL_GREP_Q=6
+IDX_NODE_SUITE_WRAPPERS=7
+declare -a need=(0 0 0 0 0 0 0 0)
 declare -a changed_py=()
-declare -a changed_js=()
 declare -a changed_sh=()
 declare -a changed_node_tests=()
 pipefail_full=0
@@ -144,12 +141,6 @@ mark_checks() {
       if [[ -f "$p" ]]; then
         changed_py+=("$p")
         need[IDX_RUFF]=1
-      fi
-      ;;
-    *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
-      if [[ -f "$p" ]]; then
-        changed_js+=("$p")
-        need[IDX_BIOME_RATCHET]=1
       fi
       ;;
     scripts/check-pipefail-grep-q.sh | scripts/lib/pipefail-grep-q-lexer.awk | scripts/pipefail-grep-q-baseline.txt)
@@ -233,7 +224,9 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
     mark_checks "$p"
   done <"$diff_file"
 else
-  need=(1 1 1 1 1 0 0 1 0)
+  for i in IDX_PARITY IDX_OPTIONS_DOCS IDX_MARKETPLACE IDX_CATALOG IDX_CHEATSHEET IDX_PIPEFAIL_GREP_Q; do
+    need[i]=1
+  done
   pipefail_full=1
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"
@@ -319,7 +312,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-checks.XXXXXX")" || {
 }
 pids=()
 watchdog=""
-# shellcheck disable=SC2329 # run by the EXIT trap below
+# shellcheck disable=SC2329 # false-positive: run by the EXIT trap below
 cleanup() {
   ((BASHPID == $$)) || return 0
   local p
@@ -335,8 +328,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet ruff lint-ratchet-biome pipefail-grep-q node-suite-wrappers)
-tools=(bash python3 node node node bash python3 bash bash)
+names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet ruff pipefail-grep-q node-suite-wrappers)
+tools=(bash python3 node node node bash bash bash)
 fixes=(
   "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   "python3 scripts/sync-plugin-options-docs.py"
@@ -344,11 +337,9 @@ fixes=(
   "node scripts/generate-catalog.mjs"
   "node scripts/generate-cheatsheet.mjs --root ."
   "change the code at each place above (a noqa, a per-file ignore or an exclude is not a fix), then re-run scripts/run-ruff.sh check --force-exclude <paths>"
-  "change the code at each place above (a biome-ignore, a rule switched off or a higher ceiling is not a fix), then re-run python3 scripts/lint-ratchet.py biome --check-ratchet .github/lint-ratchets.json --files <paths>"
   "rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
   "add a sibling .test.sh wrapper (running node scripts/node-test.mjs), place the suite under a package in scripts/outside-node-packages.txt or scripts/node-subprojects.txt, or add an exclusion in scripts/outside-node-exclusions.txt; then re-run scripts/plan-test-lanes.sh --base $default"
 )
-((${#changed_js[@]} == 0)) || printf '%s\0' "${changed_js[@]}" >"$work/changed-js.z"
 parallel_started="${EPOCHREALTIME:-}"
 set -m
 for i in "${!names[@]}"; do
@@ -365,9 +356,6 @@ for i in "${!names[@]}"; do
     catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
     cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
     ruff) "$SCRIPT_DIR/run-ruff.sh" check --force-exclude -- "${changed_py[@]}" ;;
-    lint-ratchet-biome)
-      python3 "$SCRIPT_DIR/lint-ratchet.py" biome --root . --check-ratchet .github/lint-ratchets.json --files-from-null <"$work/changed-js.z"
-      ;;
     pipefail-grep-q) pipefail_grep_q ;;
     node-suite-wrappers) node_suite_wrappers_check ;;
     *) ;;

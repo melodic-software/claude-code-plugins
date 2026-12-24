@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ShellCheck follows only a source path it can read in the text (the line or a
-# `# shellcheck source=` directive), so naming the basename is a superset of sourcing it.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2

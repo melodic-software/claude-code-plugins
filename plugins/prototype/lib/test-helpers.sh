@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2016
 
 FAILED=0
 CASE_NUM=0

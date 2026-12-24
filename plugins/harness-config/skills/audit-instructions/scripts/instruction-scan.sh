@@ -212,5 +212,5 @@ fi
   run_family I38 -nHiE "$I38_ERE"
   run_i40
 } | tr '\000' '\003' | awk -v mode="$mode" -v body_only="$body_only" \
-  -v brevity="$I27_BREVITY_ERE" -f "$SCRIPT_DIR/instruction-scan.awk"
+  -v brevity="$I27_BREVITY_ERE" -f "$SCRIPT_DIR/instruction-source.awk" -f "$SCRIPT_DIR/instruction-scan.awk"
 exit 0

@@ -3,6 +3,26 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.0] - 2026-12-24
+
+### Changed
+
+- The cross-repository scans of `/coupling:reduce` report bad input the same way: a label is built from only the host and path of the origin URL, an entry with an empty path is skipped, and a repository list that cannot be read exits 2 with a one-line reason. The second-list check skips a JSON file nested too deeply to read and goes on with the next one.
+
+- `/coupling:reduce` builds a requested abstraction in the first run when the request shows that you know the trade-off, or names a real second use. Any other such request still gets one round of advice first.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- **Breaking:** The scripts need Python 3.10 or later. Python 3.9 is out of support. Migration: put a newer `python3` on `PATH`.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- `cross-repo-dups.py --help` and `cross-repo-cochange.py --help` print the full usage and row format.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [1.2.17] - 2026-12-23
 
 ### Changed

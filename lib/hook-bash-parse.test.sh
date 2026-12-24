@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -93,6 +92,64 @@ fi
 rc=0
 out=$(hook::bash_parse_segments 'echo ${(f)x}' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *'${(flags)NAME}'* ]]; then ok "zsh parameter flags refuse with their hint"; else fail "zsh flags: rc=$rc out=$out"; fi
+
+guard_words_of_zsh() {
+  local IFS=' '
+  segs=()
+  hook::bps_user_shell_runs "$1"
+  if hook::bash_parse_segments_shfmt "$1" collect 1 >/dev/null 2>&1; then
+    printf -v got '%s|' "${segs[@]}"
+  else
+    got=refused
+  fi
+  hook::bps_user_shell_runs ""
+}
+while IFS= read -r line; do
+  guard_words_of_zsh "${line%% => *}"
+  if [[ "$got" == "${line#* => }" ]]; then ok "zsh as bash: $line"; else fail "zsh as bash: $line: got $got"; fi
+done <<'CASES'
+for x in ${=f}; do echo $x; done => for x in ${f}|echo $x|
+echo "${(@f)$(git branch)}" b => echo $(git branch) b|git branch|
+echo ${(f)"$(git branch)"} => echo $(git branch)|git branch|
+echo $x[1]$y[2] ${(f)${x:h}} => echo ${x[1]}${y[2]} ${x}|
+echo ${(f)$(echo ${=x} *(N))} => echo $(echo ${x} *)|echo ${x} *|
+echo ${(M)x:#a*} $#y ${(k)m[a]} => echo ${x} ${#y} ${m[a]}|
+ls é*(N) ${(f)é} => refused
+ls é*(N) b*(.om[1,3]) => ls é* b*|
+ls *(a|b) => refused
+rm *(N) => refused
+CASES
+rc=0
+hook::bps_user_shell_runs 'ls *(N)'
+hook::bash_parse_segments_shfmt "ls *(N); echo" collect 1 >/dev/null 2>&1 || rc=$?
+hook::bps_user_shell_runs ""
+if [[ "$rc" -eq 1 ]]; then ok "only the text the user shell runs is read as zsh"; else fail "zsh scope: rc=$rc"; fi
+
+shfmt_log="$(mktemp)"
+# shellcheck disable=SC2329 # false-positive: the library under test calls shfmt by name
+shfmt() {
+  printf '%s\n' "$*" >>"$shfmt_log"
+  command shfmt "$@"
+}
+quoted="echo '\${(f)x} *(N)' && ls"
+hook::bps_user_shell_runs "$quoted"
+hook::bash_parse_segments_shfmt "$quoted" collect 1
+hook::bps_user_shell_runs ""
+seen_runs=$(<"$shfmt_log")
+: >"$shfmt_log"
+# shellcheck disable=SC2329 # false-positive: the library under test calls jq by name
+jq() {
+  cat >/dev/null
+  return 5
+}
+hook::bps_user_shell_runs 'echo $x[1]'
+hook::bash_parse_segments_shfmt 'echo $x[1]' collect 1
+hook::bps_user_shell_runs ""
+unset -f shfmt jq
+if [[ "$(<"$shfmt_log")" != *zsh* ]]; then ok "a jq failure on bash text starts no zsh reading"; else fail "shfmt runs after a jq failure: $(<"$shfmt_log")"; fi
+if [[ "$seen_runs" == "-ln bash --to-json" ]]; then ok "a command that parses as bash runs shfmt once"; else fail "shfmt runs for a bash command: $seen_runs"; fi
+rm -f "$shfmt_log"
+
 if command -v timeout >/dev/null 2>&1; then
   stub_dir=""
   trap 'rm -rf "${stub_dir:-}"' EXIT
@@ -108,7 +165,7 @@ if command -v timeout >/dev/null 2>&1; then
   run_stubbed() {
     local prog=$1
     shift
-    stub_dir="$(mktemp -d)"
+    stub_dir="$(mktemp -d)" || exit 2
     printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' "$@" 'esac' >"$stub_dir/shfmt"
     chmod +x "$stub_dir/shfmt"
     rc=0
@@ -146,8 +203,16 @@ if command -v timeout >/dev/null 2>&1; then
     else
       fail "shared bound over the re-read: rc=$rc after $elapsed ms (bound 4000) out=$out"
     fi
+    zsh_prog="HOOK_BPS_TIMEOUT=3; hook::bps_user_shell_runs 'echo x'; $parse_prog"
+    run_stubbed "$zsh_prog" '  *" bash --to-json "*) sleep 1.5; exit 1 ;;' '  *) exec sleep 20 ;;'
+    elapsed=$(ms_since "$started_us")
+    if [[ "$rc" -eq 2 && "$elapsed" -lt 4500 && "$out" == *"leaving no time to read why"* ]]; then
+      ok "the zsh parse gets only the time the bash parse left"
+    else
+      fail "shared bound over the zsh parse: rc=$rc after $elapsed ms (bound 3000) out=$out"
+    fi
   fi
-  stub_dir="$(mktemp -d)"
+  stub_dir="$(mktemp -d)" || exit 2
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
   printf '%s\n' "#!$BASH" 'cat >/dev/null' 'echo "<standard input>:1:1: not bash" >&2' 'exit 1' >"$stub_dir/home/.local/bin/shfmt"
   chmod +x "$stub_dir/home/.local/bin/shfmt"
@@ -160,7 +225,7 @@ if command -v timeout >/dev/null 2>&1; then
   else
     fail "local-bin shfmt re-read: rc=$rc out=$out"
   fi
-  stub_dir="$(mktemp -d)"
+  stub_dir="$(mktemp -d)" || exit 2
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
   wrap_tool shfmt "$stub_dir/home/.local/bin"
   for tool in cat jq timeout; do wrap_tool "$tool" "$stub_dir/bin"; done
@@ -213,6 +278,102 @@ check_bind "printf with an escaped -v" '$n' 'for n in 1; do printf \-v n %s 2; e
 check_bind "printf with a quoted -v" '$n' 'for n in 1; do printf "-v" n %s 2; echo $n; done' none
 check_bind "exec with a named descriptor" '$n' 'for n in 1; do exec {n}>/dev/null; echo $n; done' none
 check_bind "a here-doc expanding the name" '$n' $'bash <<EOF; for n in 42; do :; done\ngh pr merge $n\nEOF' none
+bind_tmp="MKT ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
+while IFS='~' read -r bind_want bind_name bind_cmd; do
+  [[ -n "$bind_cmd" ]] || continue
+  [[ "$bind_want" == tmp ]] && bind_want="$bind_tmp"
+  printf -v bind_cmd '%b' "$bind_cmd"
+  check_bind "$bind_name" '$D' "$bind_cmd" "$bind_want"
+done <<'EOF'
+tmp~a quoted here-doc for cat after MKT~D=$(MKT -d)\ncat > $D/a.py <<'E'\nprint(1)\nE\nrm -r $D
+tmp~a quoted here-doc for python3 before MKT~python3 - <<'E'\nprint(1)\nE\nD=$(MKT -d)\nrm -r $D
+tmp~a double-quoted here-doc delimiter~D=$(MKT -d)\ncat > $D/a <<"E"\nx\nE\nrm -r $D
+tmp~a backslashed here-doc delimiter~D=$(MKT -d)\ncat > $D/a <<\\E\nx\nE\nrm -r $D
+tmp~a quoted here-doc naming the name as data~D=$(MKT -d)\ncat > $D/a.py <<'E'\nD = 1\nE\nrm -r $D
+tmp~a quoted here-doc behind timeout~D=$(MKT -d)\ntimeout 60 python3 - <<'E'\nprint(1)\nE\nrm -r $D
+tmp~a quoted here-doc for git commit~D=$(MKT -d)\ngit commit -F - <<'E'\nfix\nE\nrm -r $D
+tmp~a quoted here-doc piped into sort~D=$(MKT -d)\ncat <<'E' | sort > $D/a\nx\nE\nrm -r $D
+tmp~two quoted here-docs~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\ntee $D/b <<'F'\ny\nF\nrm -r $D
+none~an unquoted here-doc~D=$(MKT -d)\ncat > $D/a <<E\nx\nE\nrm -r $D
+none~an unquoted here-doc beside a quoted one~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\ncat > $D/b <<F\ny\nF\nrm -r $D
+none~a here-doc body with a backtick~D=$(MKT -d)\ncat > $D/a <<'E'\n`x`\nE\nrm -r $D
+none~a here-doc body with a substitution~D=$(MKT -d)\ncat > $D/a <<'E'\n$(x)\nE\nrm -r $D
+none~a here-doc for bash~D=$(MKT -d)\nbash <<'E'\ntrue\nE\nrm -r $D
+none~a here-doc for /bin/sh~D=$(MKT -d)\n/bin/sh <<'E'\ntrue\nE\nrm -r $D
+none~a here-doc for a quoted shell word~D=$(MKT -d)\n"bash" <<'E'\ntrue\nE\nrm -r $D
+none~a here-doc for zsh behind timeout~D=$(MKT -d)\ntimeout 60 zsh <<'E'\ntrue\nE\nrm -r $D
+none~a here-doc for env bash~D=$(MKT -d)\nenv bash <<'E'\ntrue\nE\nrm -r $D
+none~a here-doc for eval~D=$(MKT -d)\neval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
+none~a here-doc for source~D=$(MKT -d)\nsource /dev/stdin <<'E'\nD=/\nE\nrm -r $D
+none~a here-doc for a dot~D=$(MKT -d)\n. /dev/stdin <<'E'\nD=/\nE\nrm -r $D
+none~a here-doc for read~D=$(MKT -d)\nread D <<'E'\n/\nE\nrm -r $D
+none~a here-doc for a while-read loop~D=$(MKT -d)\nwhile read D; do :; done <<'E'\n/\nE\nrm -r $D
+none~a here-doc for a group~D=$(MKT -d)\n{ sh; } <<'E'\ntrue\nE\nrm -r $D
+none~a here-doc with no command~D=$(MKT -d)\n> x <<'E'\ntrue\nE\nrm -r $D
+none~a here-doc piped into bash~D=$(MKT -d)\ncat <<'E' | bash\ntrue\nE\nrm -r $D
+none~a here-doc piped into sort, then sh~D=$(MKT -d)\ncat <<'E' | sort | sh\ntrue\nE\nrm -r $D
+none~a here-doc piped with its errors into sh~D=$(MKT -d)\ncat <<'E' |& sh\ntrue\nE\nrm -r $D
+none~a here-doc in a group piped into sh~D=$(MKT -d)\n{ cat <<'E'\ntrue\nE\n} | sh\nrm -r $D
+none~a here-doc piped into a group~D=$(MKT -d)\ncat <<'E' | { sh; }\ntrue\nE\nrm -r $D
+none~a here-doc for an unknown program~D=$(MKT -d)\nmy-tool <<'E'\nx\nE\nrm -r $D
+none~a here-doc for a git alias~D=$(MKT -d)\ngit -c alias.x=!sh x <<'E'\ntrue\nE\nrm -r $D
+none~D set again after a here-doc~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\nD=/\nrm -r $D
+none~D set in a branch before a here-doc~x && D=$(MKT -d)\ncat > a <<'E'\nx\nE\nrm -r $D
+none~D set in a subshell before a here-doc~(D=$(MKT -d))\ncat > a <<'E'\nx\nE\nrm -r $D
+none~a cd that may skip MKT~cd /some/dir && D=$(MKT -d); rm -r $D
+none~a cd that may skip MKT, delete on the next line~cd /some/dir && D=$(MKT -d)\nrm -r $D
+none~a cd that may skip MKT, then a list that goes on~cd /some/dir && D=$(MKT -d) || true; rm -r $D
+none~a delete that runs when the cd fails~cd /some/dir && D=$(MKT -d) || rm -r $D
+none~a delete after an or in the chain~cd /some/dir && D=$(MKT -d) && x || y && rm -r $D
+none~a second delete after the chain~cd /some/dir && D=$(MKT -d) && rm -r $D; rm -r $D
+none~a group a failed cd skips~cd /some/dir && { D=$(MKT -d); }; rm -r $D
+none~a group whose cd may skip MKT~{ cd /some/dir && D=$(MKT -d); }; rm -r $D
+none~a group whose cd may skip MKT, in a chain~{ cd /some/dir && D=$(MKT -d); x; } && rm -r $D
+none~a group a failed redirect skips~{ D=$(MKT -d); } > /some/dir/x; rm -r $D
+none~an outer group a failed redirect skips~{ { D=$(MKT -d); }; } < /some/x; rm -r $D
+none~MKT in an if~if x; then D=$(MKT -d); fi; rm -r $D
+none~MKT in a while loop~while x; do D=$(MKT -d); done; rm -r $D
+none~MKT in an until loop~until x; do D=$(MKT -d); done; rm -r $D
+none~MKT in a for loop that may have no round~for i in $x; do D=$(MKT -d); done; rm -r $D
+none~MKT in a case~case $x in a) D=$(MKT -d);; esac; rm -r $D
+none~MKT in a pipeline~x | D=$(MKT -d); rm -r $D
+none~MKT first in a pipeline~D=$(MKT -d) | x; rm -r $D
+none~MKT in a function~f() { D=$(MKT -d); }; rm -r $D
+none~MKT after an or~x || D=$(MKT -d); rm -r $D
+none~a chain in the background~cd /some/dir && D=$(MKT -d) & rm -r $D
+none~a group in the background~{ D=$(MKT -d); } & rm -r $D
+none~MKT in a coproc~coproc D=$(MKT -d); rm -r $D
+tmp~a chain up to the delete~cd /some/dir && D=$(MKT -d) && rm -r $D
+tmp~a chain with other steps~cd /some/dir && D=$(MKT -d) && x "$D" && rm -r $D
+tmp~a chain on several lines~cd /some/dir &&\n  D=$(MKT -d) &&\n  rm -r $D
+tmp~a chain that ends in a group~cd /some/dir && D=$(MKT -d) && { x || rm -r $D; }
+tmp~a group in the chain~cd /some/dir && { D=$(MKT -d); x; } && rm -r $D
+tmp~a cd that ends the command when it fails~cd /some/dir || exit; D=$(MKT -d); rm -r $D
+tmp~a cd on its own~cd /some/dir; D=$(MKT -d); rm -r $D
+tmp~MKT negated~! D=$(MKT -d); rm -r $D
+tmp~MKT before an or~D=$(MKT -d) || x; rm -r $D
+tmp~MKT in a plain group~{ D=$(MKT -d); }; rm -r $D
+tmp~a cd after MKT~D=$(MKT -d); cd /some/dir; rm -r $D
+tmp~a cd into the MKT folder~D=$(MKT -d); cd "$D"; cd /; rm -r $D
+tmp~a cd and a quoted here-doc~cd /some/dir\nD=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\nrm -r $D
+MKT build.XXXXXX~a relative template without a cd~D=$(MKT -d build.XXXXXX); rm -r $D
+none~a relative template, then a cd~D=$(MKT -d build.XXXXXX); cd /some/dir; rm -r $D
+none~a cd, then a relative template~cd /some/dir; D=$(MKT -d build.XXXXXX); rm -r $D
+none~a -t template and a cd~D=$(MKT -d -t p.XXXXXX); cd /some/dir; rm -r $D
+none~a pushd~D=$(MKT -d); pushd /some/dir; rm -r $D
+none~a binding only a failed cd runs~cd /some/dir || D=$(MKT -d); rm -r $D
+none~a delete after a semicolon on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E'; rm -r $D\nb\nE
+none~a delete after an or on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E' || rm -r $D\nb\nE
+none~a delete after a piped here-doc~cd /some/dir && D=$(MKT -d) && cat <<'E' | tee x; rm -r $D\nb\nE
+tmp~a delete chained on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E' && rm -r $D\nb\nE
+none~a binding a cd in a longer list may skip~cd /some/dir && x && D=$(MKT -d); rm -r $D
+none~a cd through command~D=$(MKT -d); command cd /some/dir; rm -r $D
+EOF
+check_bind "a here-doc beside a for-list" '$n' $'cat <<\'E\'\nx\nE\nfor n in 1 2; do echo "$n"; done' none
+check_bind "a cd beside a for-list" '$n' 'cd /x; for n in 1 2; do echo "$n"; done' none
+bind_mk="mk""temp"
+got=$(TMPDIR=rel bind '$D' "cd /x; D=\$($bind_mk -d); rm -r \$D")
+if [[ "$got" == none ]]; then ok "binding: a cd with a relative TMPDIR"; else fail "binding: a cd with a relative TMPDIR: $got"; fi
 check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' none
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

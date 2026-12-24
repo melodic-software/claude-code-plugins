@@ -457,7 +457,9 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(denied.findings.length, 2);
     assert.match(denied.reason, /git clean with a force flag/);
     assert.equal(evalPure("git status\0").ruleId, "nul-byte");
-    assert.equal(evalPure(`git status ${"a".repeat(MAX_COMMAND_LEN)}`).ruleId, "too-long");
+    const long = evalPure(`git status ${"a".repeat(MAX_COMMAND_LEN)}`);
+    assert.equal(long.ruleId, "too-long");
+    assert.match(long.reason, /Write file content with the Write tool/);
   });
 
   test("classifies PowerShell commands fail-closed before Bash parsing", () => {

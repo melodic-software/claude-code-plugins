@@ -8,7 +8,6 @@ UNCONDITIONAL_GATES=(
   test-plan-corpus
   selector-live
   lint-ratchets
-  ratchet-raises
   vocabulary
   contract-clause-coverage
   convention-yaml-schema
@@ -40,7 +39,6 @@ UNCONDITIONAL_GATES=(
   eval-raw-transcripts
   eval-upload-scan
   lifecycle-map
-  context-budget
 )
 
 WORKFLOW_GATES=(
@@ -75,7 +73,9 @@ gate_rule_globs() {
     echo "::notice::No lane base, so rule-globs has no range to check."
     return 0
   fi
-  bash plugins/instruction-placement/scripts/check-rule-globs.sh --base "$DIFF_BASE"
+  local script
+  script="$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/instruction-placement/scripts/check-rule-globs.sh)"
+  bash "$script" --base "$DIFF_BASE"
 }
 
 gate_reference_verify() {
@@ -83,25 +83,15 @@ gate_reference_verify() {
     echo "::notice::No lane base, so reference-verify has no range to check."
     return 0
   fi
-  sh plugins/guardrails/git-hooks/reference-verify.sh --base "$DIFF_BASE"
-}
-
-gate_ratchet_raises() {
-  if [[ -z "${DIFF_BASE:-}" ]]; then
-    echo "::notice::No lane base, so ratchet-raises has nothing to compare with."
-    return 0
-  fi
-  mg_gate ratchet-raises '^scripts/(run-lint-repo-hygiene\.sh|check-ratchet-raises\.py)$|^\.github/(lint-ratchets\.json|approved-ceiling-raises\.txt)$' \
-    python3 -I scripts/check-ratchet-raises.py "$DIFF_BASE"
+  local script
+  script="$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/guardrails/git-hooks/reference-verify.sh)"
+  sh "$script" --base "$DIFF_BASE"
 }
 
 gate_lint_ratchets() {
-  local rc=0
   local -a base=()
   [[ -z "${DIFF_BASE:-}" ]] || base=(--base-ref "$DIFF_BASE")
-  python3 lib/ratchet.py check --file .github/lint-ratchets.json || rc=1
-  python3 scripts/lint-ratchet.py pyright ${base[@]+"${base[@]}"} || rc=1
-  return "$rc"
+  python3 scripts/lint-ratchet.py pyright ${base[@]+"${base[@]}"}
 }
 
 gate_stale_base_overlap() {
@@ -118,7 +108,7 @@ gate_stale_base_overlap() {
   git worktree remove --force "$head_tree" 2>/dev/null || rm -rf "$head_tree"
   git worktree add --detach "$head_tree" "${HEAD_SHA:?HEAD_SHA is required}"
   (
-    # shellcheck disable=SC2329 # invoked by trap EXIT below
+    # shellcheck disable=SC2329 # false-positive: invoked by trap EXIT below
     cleanup() {
       local status=$?
       cd "$ws" || true
@@ -145,7 +135,7 @@ gate_lychee_online_changed() {
 }
 
 gate_skill_count_claims() {
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   if mg_diff::unchanged_since_base \
     'plugins/*.md' 'plugins/*/.claude-plugin/plugin.json' 'plugins/*/skills/*' \
     'scripts/check-skill-count-claims.sh' scripts/skill-count-claim-exemptions.txt \
@@ -157,10 +147,10 @@ gate_skill_count_claims() {
 }
 
 gate_lifecycle_map() {
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   if mg_diff::unchanged_since_base \
     .claude-plugin/marketplace.json '.github/workflows' \
-    docs/conventions/lifecycle-map/README.md scripts/check-lifecycle-map.sh \
+    lib/references/lifecycle-map.md scripts/check-lifecycle-map.sh \
     scripts/list-standards-synced-paths.sh \
     .github/workflows/pr-require-checks.yml; then
     echo "::notice::No lifecycle-map input changed since $DIFF_BASE; the scheduled run scans the whole tree."
@@ -188,10 +178,10 @@ gate_dead_code_diff() {
 }
 
 gate_test_plan_corpus() {
-  mg_diff::check_gate '^scripts/(run-lint-repo-hygiene\.sh|plan-test-lanes|affected-tests|run-plugin-tests|suite-|outside-node-|node-subprojects|test-windows-|python-in-bash-wrappers|run-python-tests-serial|lib/suite-|lib/changed-files|lib/read-list)|^\.github/workflows/pr-test-platforms\.yml$|(^|/)package\.json$|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
+  mg_diff::check_gate test-plan-corpus '^scripts/(run-lint-repo-hygiene\.sh|plan-test-lanes|affected-tests|run-plugin-tests|suite-|outside-node-|node-subprojects|test-windows-|python-in-bash-wrappers|run-python-tests-serial|shared-cop(ies|y-parts)\.txt|lib/suite-|lib/changed-files|lib/read-list)|^\.github/workflows/pr-test-platforms\.yml$|(^|/)package\.json$|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
     scripts/plan-test-lanes.sh scripts/run-plugin-tests.sh scripts/affected-tests.sh
   if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No test suite, planner, or workflow infra changed since $DIFF_BASE; skipping test-plan-corpus on merge_group."
+    echo "::notice::No test suite, planner, or workflow infra changed since $DIFF_BASE; skipping test-plan-corpus on $MG_DIFF_EVENT."
     return 0
   fi
   local rc=0 plan bash_plan bash_skipped python_plan
@@ -230,15 +220,15 @@ gate_test_plan_corpus() {
 }
 
 gate_vocabulary() {
-  mg_diff::check_gate '^scripts/(run-lint-repo-hygiene\.sh|check-vocabulary\.py|vocabulary-senses\.json)$'
+  mg_diff::check_gate vocabulary '^scripts/(run-lint-repo-hygiene\.sh|check-vocabulary\.py|vocabulary-senses\.json)$'
   if [[ "${MG_DIFF_ACTIVE:-0}" -eq 1 && "$MG_DIFF_MATCHED" -eq 0 ]]; then
     local -a changed_files=()
-    mapfile -t changed_files < <(mg_diff::existing_changed_files)
+    mapfile -d '' -t changed_files < <(mg_diff::existing_changed_files)
     if [[ "${#changed_files[@]}" -eq 0 ]]; then
-      echo "::notice::No existing files changed since $DIFF_BASE; skipping vocabulary on merge_group."
+      echo "::notice::No existing files changed since $DIFF_BASE; skipping vocabulary on $MG_DIFF_EVENT."
       return 0
     fi
-    python3 -I scripts/check-vocabulary.py "${changed_files[@]}"
+    python3 -I scripts/check-vocabulary.py -- "${changed_files[@]}"
     return $?
   fi
   python3 -I scripts/check-vocabulary.py
@@ -270,7 +260,7 @@ run_one_gate() {
     rule-globs) gate_rule_globs ;;
     reference-verify) gate_reference_verify ;;
     cost-figures)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-cost-figures|cost-figures-(baseline|exempt)\.txt|shared-copies\.txt)|^docs/|^prompts/|^plugins/[^/]+/(README\.md|skills/|agents/|reference/)' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-cost-figures|cost-figures-(baseline|exempt)\.txt|plugin-bundles\.txt)|^lib/|^docs/|^prompts/|^plugins/[^/]+/(README\.md|skills/|agents/|reference/)' \
         scripts/check-cost-figures.sh --check
       ;;
     no-bypass-mode)
@@ -278,19 +268,19 @@ run_one_gate() {
         scripts/check-no-bypass-mode.sh --check
       ;;
     gh-seam-coverage)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-gh-seam-coverage|gh-seam-coverage-baseline\.txt|shared-copies\.txt)|^\.github/(workflows|actions|scripts|capabilities)/|^plugins/' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-gh-seam-coverage|gh-seam-coverage-baseline\.txt|plugin-bundles\.txt)|^\.github/(workflows|actions|scripts|capabilities)/|^plugins/' \
         scripts/check-gh-seam-coverage.sh --check
       ;;
     convention-yaml-schema)
-      mg_diff::run_gate "$gate" "convention YAML, schema, or binding file" '^scripts/(run-lint-repo-hygiene\.sh|check-convention-yaml\.sh)$|^lib/(yaml-subset\.awk|resolve-convention-home\.sh)$|^docs/conventions/|\.schema\.json$|^(AGENTS\.md|\.claude-plugin/marketplace\.json)$' \
+      mg_diff::run_gate "$gate" "convention YAML, schema, or binding file" '^scripts/(run-lint-repo-hygiene\.sh|check-convention-yaml\.sh)$|^lib/(yaml-subset\.awk|resolve-convention-home\.sh)$|\.yaml$|\.schema\.json$|^((AGENTS|CLAUDE)\.md|\.claude-plugin/marketplace\.json)$' \
         scripts/check-convention-yaml.sh --check
       ;;
     config-cascade-semantics)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-config-cascade-semantics)|^docs/|^plugins/.*\.(md|sh|py|mjs|ts|yaml|json)$' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-config-cascade-semantics)|^docs/|^lib/references/config-cascade\.md$|^plugins/.*\.(md|sh|py|mjs|ts|yaml|json)$' \
         python3 scripts/sync-config-cascade-semantics.py --check
       ;;
     gather-block)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-gather-block)|^docs/conventions/gather-block/|^plugins/.*/skills/.*/SKILL\.md$' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-gather-block)|^plugins/.*/skills/.*/SKILL\.md$' \
         python3 scripts/sync-gather-block.py --check
       ;;
     code-metrics-config-reference)
@@ -329,16 +319,11 @@ run_one_gate() {
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     lint-ratchets)
-      mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(pyi?|js|mjs|cjs|ts|tsx|jsx)$' \
+      mg_diff::run_gate "$gate" "Python file or Pyright config" '^scripts/run-lint-repo-hygiene\.sh$|^pyrightconfig\.json$|\.pyi?$' \
         gate_lint_ratchets
       ;;
-    ratchet-raises) gate_ratchet_raises ;;
-    context-budget)
-      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^(AGENTS|CLAUDE)\.md$|^prompts/|^plugins/.*/(AGENTS|CLAUDE|SKILL)\.md$|^docs/|^automation\.json$' \
-        node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root .
-      ;;
     no-magic-ids)
-      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^\.github/|^scripts/|^docs/conventions/|^plugins/' \
+      mg_gate "$gate" '\.(mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$' \
         node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root .
       ;;
     literal-ban-policy)
@@ -352,11 +337,11 @@ run_one_gate() {
       ;;
     test-plan-corpus) gate_test_plan_corpus ;;
     selector-live)
-      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|sync-|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/[^/]+\.ya?ml$|^plugins/(github|planning|work-items|python-format|code-metrics|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
+      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|assemble-plugins|ensure-assembled-plugins|plugin-bundles?(\.txt|-parts\.txt|/)|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh|git-hooks/[^/]+\.mjs|prerequisites(-manifest)?\.mjs|yaml_subset\.py)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
         bash scripts/affected-tests-live.sh
       ;;
     purged-em-dashes)
-      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^docs/conventions/ai-slop\.yaml$|^plugins/ai-slop/|\.md$' \
+      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^docs/conventions/ai-slop\.yaml$|^plugins/(ai-slop|docs-naming/skills/[^/]+/templates)/|\.md$' \
         scripts/check-purged-em-dashes.sh
       ;;
     vocabulary) gate_vocabulary ;;

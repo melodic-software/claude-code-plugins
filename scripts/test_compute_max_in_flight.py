@@ -75,8 +75,9 @@ class CheckTest(unittest.TestCase):
     def test_a_different_value_fails_naming_both(self) -> None:
         code, text = self.run_check(pipeline(10))
         self.assertEqual(code, 1)
-        self.assertIn("10", text)
-        self.assertIn("11", text)
+        self.assertIn("merge.max-in-flight is 10", text)
+        self.assertIn("pipeline.yaml", text)
+        self.assertIn("Set merge.max-in-flight to 11.", text)
 
     def test_a_missing_input_fails(self) -> None:
         text = pipeline(11).replace("    reader-runs-per-hour: 4\n", "")
