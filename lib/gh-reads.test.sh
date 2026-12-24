@@ -360,6 +360,16 @@ printf secondary >"$STUB/mode"
 DELAY=2 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 within "retry-after-slow: the Retry-After counts from the answer, not from the call" "$ST/cooldown-core" $((now + 32)) $(($(date -u +%s) + 30))
 
+fresh
+now=$(date -u +%s)
+printf ratelimit >"$STUB/mode"
+DELAY=3 RESET=$((now + 3)) probe api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
+assert_eq "reset-during-call: the refusal is logged as rate limited" 403-ratelimited "$(log_field 1 5)"
+assert_absent "reset-during-call: no pause is announced" "$(cat "$TEST_TMPDIR/err")" pause
+: >"$STUB/mode"
+probe api repos/acme/app/pulls/8 >/dev/null 2>&1
+assert_exit "reset-during-call: a window that reset before the answer stops no later read" 0 "$?"
+
 reads() { XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" "$@"; }
 
 fresh

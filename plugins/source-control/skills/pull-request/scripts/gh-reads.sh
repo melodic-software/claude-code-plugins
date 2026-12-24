@@ -165,6 +165,8 @@ decide() {
   [[ $remaining == 0 && -n $reset ]] && ((tp < 0 || reset > t)) && t=$reset tp=0 ts=x-ratelimit-reset
   if ((tp >= 0 && t > now)); then
     until=$t src=$ts
+  elif [[ $remaining == 0 && -n $reset ]] && ((reset > ${asked:-$now} && reset <= now)); then
+    until=$now src=x-ratelimit-reset
   else
     if [[ -n $sfb && ($pool == search || $pool == code_search) ]]; then
       w=$sfb
@@ -435,7 +437,7 @@ cooldowncheck() {
     exit 75
   fi
 }
-now=$(date -u +%s)
+now=$(date -u +%s) asked=''
 [[ $mode == record ]] || cooldowncheck
 [[ $mode == gate ]] && exit 0
 
@@ -445,7 +447,7 @@ settle() {
   [[ -n $status || -z $ef ]] || status=$(grep -oE 'HTTP [0-9]{3}' "$ef" | tail -1 | cut -c6-)
   [[ -n $status || -n $ef ]] || return 0
   decide "$url" "$b" "$ef" "$now" "$default_s" "$default_s" "$search_s"
-  ((latched)) || return 0
+  ((latched && until > now)) || return 0
   if ((sec)); then
     sl=$st/secondary-last$sfx
     { read -r set secs _ <"$sl"; } 2>/dev/null
@@ -586,7 +588,7 @@ fetch() {
         if ((inc)); then a=(api -H "If-None-Match: $etag" "${@:2}"); else a=(api -i -H "If-None-Match: $etag" "${@:2}"); fi
     fi
   fi
-  t0=${EPOCHREALTIME:-}
+  asked=$now t0=${EPOCHREALTIME:-}
   "$bin" "${a[@]}" >"$tmp/o" 2>"$tmp/e"
   rc=$?
   now=${EPOCHSECONDS:-$(date -u +%s)}
