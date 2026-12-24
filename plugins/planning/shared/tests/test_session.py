@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import collections
+import contextlib
 import hashlib
 import json
 import os
@@ -193,6 +194,12 @@ class SessionCase(unittest.TestCase):
             self.assertEqual(ctx.exception.http, http)
         return ctx.exception
 
+    @contextlib.contextmanager
+    def raises(self, code, http):
+        with self.assertRaises(session.DomainError) as ctx:
+            yield
+        self.assertEqual((ctx.exception.http, ctx.exception.code), (http, code))
+
     def refused_ops(self, code, *ops):
         self.clock.tick()
         with self.assertRaises(session.DomainError) as ctx:
@@ -264,11 +271,8 @@ class TestPersistence(SessionCase):
         def corrupt(st):
             st["session"]["title"] = "x" * 81
 
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("state-invalid", 500):
             self.s._mutate(corrupt)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (500, "state-invalid")
-        )
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(self.s.state["session"]["title"], "Checkout redesign")
 
@@ -567,11 +571,10 @@ class TestJoin(SessionCase):
             self.s.join(
                 None, {"key": self.key(), "name": f"P{i}"}, address="203.0.113.7"
             )
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("join-rate", 429):
             self.s.join(
                 None, {"key": self.key(), "name": "Late"}, address="203.0.113.7"
             )
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "join-rate"))
         self.s.join(
             None, {"key": self.key(), "name": "Elsewhere"}, address="198.51.100.2"
         )
@@ -602,11 +605,8 @@ class TestJoin(SessionCase):
 class TestIdentity(SessionCase):
     def test_owner_token_resolves_to_host_and_a_wrong_one_is_refused(self):
         self.assertEqual(self.s.resolve(owner_token=self.owner_token), HOST)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("unknown-session", 401):
             self.s.resolve(owner_token="forged")
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (401, "unknown-session")
-        )
 
     def test_an_unknown_secret_is_refused(self):
         with self.assertRaises(session.DomainError) as ctx:
@@ -618,18 +618,14 @@ class TestIdentity(SessionCase):
         pids = [p["pid"] for p in self.s.snapshot(ann)["people"]]
         self.assertIn(ann, pids)
         for pid in pids:
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("unknown-session", 401):
                 self.s.resolve(secret=pid)
-            self.assertEqual(
-                (ctx.exception.http, ctx.exception.code), (401, "unknown-session")
-            )
 
     def test_removal_disables_the_secret_and_restore_brings_it_back(self):
         ann, secret = self.join("Ann")
         self.act("set_removed", HOST, {"pid": ann, "on": True})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("removed", 403):
             self.s.resolve(secret=secret)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (403, "removed"))
         self.refused("removed", "propose", ann, {"text": "Still here?"})
         self.act("set_removed", HOST, {"pid": ann, "on": False})
         self.assertEqual(self.s.resolve(secret=secret), ann)
@@ -697,11 +693,8 @@ class TestIdentity(SessionCase):
         issued = self.clock.t
         self.act("rotate_owner_link", HOST, {})
         rotated = self.s.state["credentials"]["owner"]
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("owner-token-stale", 409):
             self.s.reset_owner_token(self.owner_token, issued)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (409, "owner-token-stale")
-        )
         self.assertEqual(self.disk()["credentials"]["owner"], rotated)
         newer = "tok-newer"
         self.assertTrue(self.s.reset_owner_token(newer, rotated["rotatedAt"] + 1))
@@ -978,11 +971,8 @@ class TestOwnerMerge(SessionCase):
         )
         self.assertEqual(self.s.resolve(owner_token=self.owner_token), HOST)
         self.assertNotIn(HOST, st["credentials"]["secrets"].values())
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("merged-into-owner", 401):
             self.s.resolve(secret=self.twin_secret)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (401, "merged-into-owner")
-        )
         self.assertEqual(session.cross_field_errors(st), [])
 
     def test_a_browser_merged_into_the_owner_is_told_to_open_the_owner_link_not_to_join_again(
@@ -1013,11 +1003,8 @@ class TestOwnerMerge(SessionCase):
             lambda: self.s.snapshot(pid),
             lambda: self.act("chat", pid, {"text": "Hi"}),
         ):
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("merged-into-owner", 401):
                 read()
-            self.assertEqual(
-                (ctx.exception.http, ctx.exception.code), (401, "merged-into-owner")
-            )
 
     def test_a_guest_merged_into_a_guest_keeps_working_as_the_kept_person(self):
         self.act("merge_people", HOST, {"from": self.twin, "to": self.ann})
@@ -2252,9 +2239,8 @@ class TestCardsAndVotes(SessionCase):
 
     def test_answers_are_throttled_to_one_write_per_second_per_route(self):
         self.s.answer(self.ann, {"qid": "Q1", "text": "One", "view": "focus"})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.answer(self.ann, {"qid": "Q1", "text": "Two", "view": "focus"})
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.s.chat(self.ann, {"text": "Other route is fine"})
 
     def test_shared_test_write_interval_overrides_throttle(self) -> None:
@@ -2277,10 +2263,8 @@ class TestCardsAndVotes(SessionCase):
                     s: Any = load(self.path, clock=self.clock, ids=self.ids)
                 self.clock.tick()
                 s.chat(ann, {"text": f"first {raw}"})
-                with self.assertRaises(session.DomainError) as ctx:
+                with self.raises("slow-down", 429):
                     s.chat(ann, {"text": f"second {raw}"})
-                err: Any = ctx.exception
-                self.assertEqual((err.http, err.code), (429, "slow-down"))
 
     def test_a_removed_persons_vote_no_longer_counts(self):
         self.act("vote", self.ann, {"qid": "Q1", "card": "c:a", "on": True})
@@ -3590,9 +3574,8 @@ class TestWriteLimits(SessionCase):
     def twice(self, method, first, second):
         self.clock.tick(5)
         getattr(self.s, method)(self.ann, first)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             getattr(self.s, method)(self.ann, second)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
 
     def test_every_persisting_person_route_takes_one_write_a_second(self):
         cases = {
@@ -4302,9 +4285,8 @@ class TestInbox(RequestCase):
         self.act("act_on_request", HOST, {"action": "decline", "id": r1})
         self.act("act_on_request", HOST, {"action": "decline", "id": r2})
         self.assertEqual(self.read(self.ann, r1), {"read": 1})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.read_inbox(self.ann, {"keys": [r2]})
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         rev, disk = self.s.state["rev"], self.path.read_text(encoding="utf-8")
         self.assertEqual(self.read(self.ann, r1, "R99"), {"read": 0})
         self.assertEqual(
@@ -4548,9 +4530,8 @@ class TestSelfRunner(SessionCase):
             {"qid": "Q1", "kind": "ask", "text": "And the second?", "runner": "self"},
         )["id"]
         self.act("claim_my_request", self.ann, {"id": self.rid})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.claim_my_request(self.ann, {"id": second})
-        self.assertEqual((ctx.exception.code, ctx.exception.http), ("slow-down", 429))
         self.s.fail_my_request(self.ann, {"id": second, "reason": "Not needed."})
         with self.assertRaises(session.DomainError) as ctx:
             self.s.fail_my_request(self.ann, {"id": self.rid, "reason": "Not needed."})
@@ -4652,11 +4633,8 @@ class TestSelfRunnerLimits(SessionCase):
         rid = self.mine(self.ann, "Q1")
         self.act("claim_my_request", self.ann, {"id": rid})
         self.clock.tick()
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("results-full", 409):
             self.post(self.ann, rid)
-        self.assertEqual(
-            (ctx.exception.code, ctx.exception.http), ("results-full", 409)
-        )
         self.answered(self.bo, "Q1")
         self.answered(self.ann, "Q2")
 
@@ -4677,11 +4655,8 @@ class TestSelfRunnerLimits(SessionCase):
             rid = self.mine(self.ann, "Q2")
             self.act("claim_my_request", self.ann, {"id": rid})
             self.clock.tick()
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("results-full", 409):
                 self.post(self.ann, rid)
-            self.assertEqual(
-                (ctx.exception.code, ctx.exception.http), ("results-full", 409)
-            )
         self.assertEqual(
             [r["id"] for r in self.s.state["results"]["Q1"]], [first, second]
         )
@@ -7063,18 +7038,16 @@ class TestPresenceStates(SessionCase):
         self.assertEqual(
             (self.state_of(self.ann)["state"], self.s.presence_rev()), ("away", rev)
         )
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.beat(self.ann, visible=False, q="Q1")
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
 
     def test_flipping_visibility_is_limited_to_two_changes_a_second(self):
         self.beat(self.ann, visible=True)
         self.clock.tick(2)
         self.beat(self.ann, visible=False)
         self.beat(self.ann, visible=True)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.beat(self.ann, visible=False)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.assertEqual(self.state_of(self.ann)["state"], "active")
         self.clock.tick(1)
         self.beat(self.ann, visible=False)
@@ -7144,9 +7117,8 @@ class TestPresenceStates(SessionCase):
     def test_two_tabs_of_one_person_each_beat_once_a_second(self):
         self.beat(self.ann, tab="laptop")
         self.beat(self.ann, tab="phone")
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.beat(self.ann, tab="laptop", q="Q1")
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.beat(self.ann, tab="phone", visible=False)
         self.beat(self.ann, tab="phone", visible=True)
         with self.assertRaises(session.DomainError):
@@ -7725,9 +7697,8 @@ class TestApproveJoins(SessionCase):
             lambda: self.s.resolve(secret=out["secret"]),
             lambda: self.s.snapshot(out["pid"]),
         ):
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("waiting", 403):
                 read()
-            self.assertEqual((ctx.exception.http, ctx.exception.code), (403, "waiting"))
         host = self.s.snapshot(HOST)
         self.assertEqual(
             [(j["pid"], j["name"]) for j in host["joinRequests"]], [(out["pid"], "Jib")]
@@ -8239,7 +8210,7 @@ class TestAnnotations(SessionCase):
     def test_a_second_note_within_a_second_is_slowed(self):
         self.note(self.ann)
         self.clock.t += 0.5
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.annotate(
                 self.ann,
                 {
@@ -8249,7 +8220,6 @@ class TestAnnotations(SessionCase):
                     "anchor": {"selector": "html", "rect": self.AREA},
                 },
             )
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
 
     def test_the_digest_names_an_element_only_when_it_is_an_element_path(self):
         self.note(self.ann)
@@ -9253,11 +9223,8 @@ class TestLiveEntries(SessionCase):
         ):
             with self.subTest(url=url):
                 self.approve("L1")
-                with self.assertRaises(session.DomainError) as ctx:
+                with self.raises("live-failed", 502):
                     self.s.live_started("L1", url)
-                self.assertEqual(
-                    (ctx.exception.http, ctx.exception.code), (502, "live-failed")
-                )
                 self.s.live_start_failed("L1")
                 self.assertEqual(self.stored("L1")["status"], {"kind": "pending"})
 
@@ -9762,9 +9729,8 @@ class TestChatReactionRate(SessionCase):
         self.clock.tick()
         self.s.react_chat(bo, {"id": m1, "emoji": "👍", "on": True})
         self.clock.tick(0.5)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.react_chat(bo, {"id": m1, "emoji": "🎉", "on": True})
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.s.react_chat(bo, {"id": m2, "emoji": "🎉", "on": True})
         self.clock.tick(0.5)
         self.s.react_chat(bo, {"id": m1, "emoji": "🎉", "on": True})
@@ -10175,11 +10141,8 @@ class TestWatcherKey(SessionCase):
         token = self.act("issue_watcher", self.ann, {})["token"]
         self.act("set_removed", HOST, {"pid": self.ann, "on": True})
         self.act("set_removed", HOST, {"pid": self.ann, "on": False})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("unknown-session", 401):
             self.s.resolve(watcher=token)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (401, "unknown-session")
-        )
         self.assertEqual(self.disk()["credentials"]["watchers"], {})
 
     def test_declining_a_join_drops_any_key_its_person_holds(self):
@@ -10265,9 +10228,8 @@ class TestOwnerDevices(SessionCase):
         code = self.act("pair_device", HOST, {})["code"]
         wrong = "22222222" if code != "22222222" else "33333333"
         self.refused_redeem(wrong, "bad-pair-code", address="203.0.113.5")
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.redeem_pairing(None, {"code": code}, address="203.0.113.5")
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         for _ in range(4):
             self.refused_redeem(wrong, "bad-pair-code", address="203.0.113.5")
         self.refused_redeem(code, "bad-pair-code", address="203.0.113.5")
@@ -10707,9 +10669,8 @@ class TestUploadLifecycle(UploadCase):
         fake = b"MZ\x90\x00" + bytes(SMALL - 4)
         uid = self.offered_and_accepted(self.ann, name="report.pdf", data=fake)
         self.clock.tick()
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("file-type", 415):
             self.s.upload_chunk(self.ann, piece_meta(uid, 0, 1, fake, fake), fake)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (415, "file-type"))
         self.assertEqual(self.upload(uid)["status"]["kind"], "failed")
         self.assertEqual(self.pending(), [])
 
@@ -11055,13 +11016,16 @@ class TestPictureOnlyAnswer(UploadCase):
             None,
         )
 
-    def test_empty_text_with_attachments_saves_a_card_holding_them(self):
-        uid = self.offered_and_accepted(self.ann)
-        out = self.act(
+    def picture_answer(self, uid, qid="Q1"):
+        return self.act(
             "answer",
             self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
+            {"qid": qid, "text": "", "view": "focus", "attachments": [uid]},
         )
+
+    def test_empty_text_with_attachments_saves_a_card_holding_them(self):
+        uid = self.offered_and_accepted(self.ann)
+        out = self.picture_answer(uid)
         self.assertEqual(out, {"card": f"p:{self.ann}"})
         card = self.card("Q1", self.ann)
         self.assertEqual((card["text"], card["attachments"]), ("", [uid]))
@@ -11099,11 +11063,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_picture_only_card_edited_to_add_text_keeps_its_pictures(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("vote", self.bo, {"qid": "Q1", "card": f"p:{self.ann}", "on": True})
         self.act(
             "answer",
@@ -11130,22 +11090,14 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_picture_only_card_whose_picture_is_declined_is_cleared(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("act_on_upload", HOST, {"id": uid, "action": "decline"})
         self.assertIsNone(self.card("Q1", self.ann))
         self.assertIsNone(session.document_error(self.disk()))
 
     def test_a_locked_picture_only_answer_stays_when_its_picture_goes(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("lock", HOST, {"qid": "Q1", "card": f"p:{self.ann}"})
         self.act("act_on_upload", self.ann, {"id": uid, "action": "withdraw"})
         self.assertEqual(self.card("Q1", self.ann)["text"], "")
@@ -11156,11 +11108,7 @@ class TestPictureOnlyAnswer(UploadCase):
         self,
     ):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("lock", HOST, {"qid": "Q1", "card": f"p:{self.ann}"})
         self.send()
         self.ack(1)
@@ -11183,11 +11131,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_picture_only_answer_in_a_sent_round_stays_when_its_picture_goes(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.send()
         self.act("act_on_upload", self.ann, {"id": uid, "action": "withdraw"})
         self.assertEqual(self.card("Q1", self.ann)["text"], "")
@@ -11214,11 +11158,7 @@ class TestPictureOnlyAnswer(UploadCase):
         self.send()
         self.ack(1)
         self.apply({"op": "open-round", "questions": [text_q("Q7")]})
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.assertEqual(
             digest_of(self)["late"],
             [{"id": "Q1", "round": 1, "text": "", "attachments": [uid]}],
@@ -11226,11 +11166,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_locked_picture_only_answer_carries_its_files_to_the_digest(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("lock", HOST, {"qid": "Q1", "card": f"p:{self.ann}"})
         self.assertEqual(self.s.state["locks"]["Q1"]["source"]["attachments"], [uid])
         outcome = {q["id"]: q for q in digest_of(self)["questions"]}["Q1"]["outcome"]
@@ -11241,11 +11177,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_disagreement_with_a_picture_only_answer_names_its_files(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act(
             "disagree",
             self.bo,
@@ -11259,11 +11191,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_late_vote_on_a_picture_only_answer_names_its_files(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.send()
         self.ack(1)
         self.apply({"op": "open-round", "questions": [text_q("Q7")]})
@@ -11278,32 +11206,16 @@ class TestPictureOnlyAnswer(UploadCase):
             self.offered_and_accepted(self.ann),
             self.offered_and_accepted(self.ann, name="back.pdf"),
         )
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [first]},
-        )
+        self.picture_answer(first)
         self.act("vote", self.bo, {"qid": "Q1", "card": f"p:{self.ann}", "on": True})
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [first]},
-        )
+        self.picture_answer(first)
         self.assertNotIn("editedAfterVotes", self.card("Q1", self.ann))
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [second]},
-        )
+        self.picture_answer(second)
         self.assertEqual(self.card("Q1", self.ann)["editedAfterVotes"], 1)
 
     def test_backing_an_own_option_keeps_a_picture_only_card(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q4", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid, "Q4")
         self.act(
             "pick",
             self.bo,
@@ -11319,16 +11231,8 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_the_digest_carries_a_picture_only_answer(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q3", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
+        self.picture_answer(uid, "Q3")
         qs = {q["id"]: q for q in digest_of(self)["questions"]}
         self.assertEqual(
             qs["Q1"]["outcome"],

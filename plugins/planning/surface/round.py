@@ -154,9 +154,8 @@ from interview_responses import (
 from interview_server import NAME, Settings, repo_root
 from interview_state import derive_states, unchecked_constraints
 from interview_store import (
-    EMPTY_RESPONSES,
     LINE_CAP,
-    load_json,
+    load_responses,
 )
 from question_shape import restates
 from round_citations import (
@@ -329,7 +328,7 @@ def mark_handled(doc, seqs):
 
 
 def guard_revision(d, doc, qid, seq, force):
-    snapshot = load_json(d / "responses.json", EMPTY_RESPONSES)
+    snapshot = load_responses(d)
     if force:
         return snapshot
     events = [e for e in snapshot.get("events", []) if e.get("id") == qid]
@@ -564,7 +563,7 @@ def require_depends(d):
 
 def check_depends(d, doc, qs):
     strict = require_depends(d)
-    r = load_json(d / "responses.json", EMPTY_RESPONSES)
+    r = load_responses(d)
     view = json.loads(json.dumps(doc))
     release_user_holds(view, r)
     rounds = {x.get("id"): x.get("round") for x in view["questions"]}
@@ -777,7 +776,7 @@ def op_propose(d, doc, a):
         check_group(doc, a.id, a.group)
         q["group"] = a.group
     if a.fromSeq is not None:
-        events = load_json(d / "responses.json", EMPTY_RESPONSES).get("events", [])
+        events = load_responses(d).get("events", [])
         if not any(
             e.get("seq") == a.fromSeq and e.get("kind") == "ask" for e in events
         ):
@@ -796,9 +795,7 @@ def op_propose(d, doc, a):
 
 
 def require_accepted(d, q, what):
-    answer = proposal_answer(
-        q, load_json(d / "responses.json", EMPTY_RESPONSES).get("events")
-    )
+    answer = proposal_answer(q, load_responses(d).get("events"))
     if answer in ("pending", "decline"):
         sys.exit(
             f"refused: {q['id']} is a proposal the user "
@@ -1043,7 +1040,7 @@ def set_resolution(d, q, text):
     text = " ".join(text.split())
     if not text:
         sys.exit("refused: a reply `resolution` needs text")
-    snapshot = load_json(d / "responses.json", EMPTY_RESPONSES)
+    snapshot = load_responses(d)
     own = exporters.latest_decision(q, snapshot.get("responses", {}))
     if not own or own.get("decision") != "own":
         sys.exit(f"refused: {q['id']} has no counted own answer to resolve")
@@ -1072,9 +1069,7 @@ def op_reply(d, doc, a):
             )
         set_resolution(d, q, a.resolution)
     if not a.rec and a.resolution is None:
-        latest = exporters.latest_decision(
-            q, load_json(d / "responses.json", EMPTY_RESPONSES).get("responses", {})
-        )
+        latest = exporters.latest_decision(q, load_responses(d).get("responses", {}))
         if latest and latest.get("decision") == "own":
             print(
                 f"hint: {a.id} is answered with the user's own text and this reply sets no "
@@ -1217,9 +1212,7 @@ def _apply_revise_content(d, doc, q, a, parsed):
     if commits is not None and commits != (q.get("commits") or []):
         q["commits"] = commits
         q.pop("commitsConfirmed", None)
-        q["commitsSinceSeq"] = load_json(d / "responses.json", EMPTY_RESPONSES).get(
-            "seq", 0
-        )
+        q["commitsSinceSeq"] = load_responses(d).get("seq", 0)
         changed.append("commitments")
     if a.rec is not None or commits is not None:
         warn_rec_visual(doc, q, q.get("recommendation"), q.get("commits"))
@@ -1417,7 +1410,7 @@ def op_reconfirm(d, doc, a):
         sys.exit("refused: reconfirm needs a why")
     ids = list(dict.fromkeys(a.ids or []))
     qs = [find(doc, qid) for qid in ids]
-    r = load_json(d / "responses.json", EMPTY_RESPONSES)
+    r = load_responses(d)
     by = derive_states(doc, r)[3]
     idle = [qid for qid in ids if qid not in by]
     if idle:
@@ -1582,7 +1575,7 @@ def op_wait(d, doc, a):
         q.update(waiting=True, waitsOn=waits, waitingSince=now())
         q.pop("waitingBy", None)
         if by == "user":
-            seq = load_json(d / "responses.json", EMPTY_RESPONSES).get("seq", 0)
+            seq = load_responses(d).get("seq", 0)
             q.update(
                 waitingBy="user",
                 setAsideAt=now(),
@@ -1964,7 +1957,7 @@ def cmd_apply(d, a):
         print(line)
     print(f"applied {len(lines)} ops (rev {doc['rev']})")
     if not bridge.watcher_lease(d, NAME):
-        r = load_json(d / "responses.json", EMPTY_RESPONSES)
+        r = load_responses(d)
         print(
             f"no watcher armed; {len(unhandled_events(doc, r))} unhandled events",
             file=sys.stderr,
@@ -2050,6 +2043,33 @@ def add_json(s):
     )
 
 
+def add_ledger(s):
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+
+
+def add_round_file(s):
+    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
+
+
+def add_level(s):
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
+
+
+def add_qid(s, **kwargs):
+    s.add_argument(
+        "qid",
+        metavar="Q",
+        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
+        **kwargs,
+    )
+
+
 EXAMPLES = """examples:
   round.sh --dir .planning/interview ensure-running --open
   round.sh --dir .planning/interview status
@@ -2074,6 +2094,7 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--dir", help="data dir holding questions.json (required)")
+    p.set_defaults(needs_dir=True)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("add", help="add a question from a JSON file")
@@ -2256,7 +2277,7 @@ def main(argv=None):
         help="print the next question ids, one per line: the highest id the ledger (and the data "
         "dir, when --dir is given) holds plus 1; never a reused or gap-filling id",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument(
         "--count", type=int, default=1, help="how many ids to print (default 1)"
     )
@@ -2273,13 +2294,7 @@ def main(argv=None):
         help="print a saved round file at a detail level, its held-back block as the Next "
         "round and Later: lines; full keeps every other line (no data dir needed)",
     )
-    s.add_argument(
-        "--level",
-        required=True,
-        type=level_arg,
-        choices=LEVELS,
-        help="detail level (minimal reads as lightning)",
-    )
+    add_level(s)
     s.add_argument(
         "--links",
         choices=LINK_FORMS,
@@ -2287,17 +2302,17 @@ def main(argv=None):
         help="how a (path:line) label that ends a line prints: plain file.md:48 (default), a "
         "vscode:// link, or a file:// link (the resolved citation_links value)",
     )
-    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
-    s.set_defaults(fn=cmd_show)
+    add_round_file(s)
+    s.set_defaults(fn=cmd_show, needs_dir=False)
 
     s = sub.add_parser(
         "scope-check",
         help="print the round header's Scope check: line (every register row, as questions "
         "asked so far; no data dir needed)",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--round", type=int, required=True, help="the round being shown")
-    s.set_defaults(fn=cmd_scope_check)
+    s.set_defaults(fn=cmd_scope_check, needs_dir=False)
 
     s = sub.add_parser(
         "measures",
@@ -2306,24 +2321,18 @@ def main(argv=None):
         "those whose fact names a lookup (a /<plugin>:<skill>, lookup, lookups or looked up); no data dir "
         "needed",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument(
         "--rounds-dir",
         dest="rounds_dir",
         required=True,
         help="dir holding round-<N>.md",
     )
-    s.add_argument(
-        "--level",
-        required=True,
-        type=level_arg,
-        choices=LEVELS,
-        help="detail level (minimal reads as lightning)",
-    )
-    s.set_defaults(fn=cmd_measures)
+    add_level(s)
+    s.set_defaults(fn=cmd_measures, needs_dir=False)
 
     s = sub.add_parser("import-ledger", help="seed an empty data dir from a ledger")
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.set_defaults(fn=cmd_import_ledger)
 
     s = sub.add_parser(
@@ -2335,7 +2344,7 @@ def main(argv=None):
     s = sub.add_parser(
         "sync-ledger", help="rewrite only a ledger's register rows from page state"
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.set_defaults(fn=cmd_sync_ledger)
 
     s = sub.add_parser(
@@ -2343,19 +2352,15 @@ def main(argv=None):
         help="set an answered register row of a ledger to superseded-by-plan (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
-    s.add_argument(
-        "qid",
-        metavar="Q",
-        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
-    )
+    add_ledger(s)
+    add_qid(s)
     s.add_argument(
         "--proposes-file",
         dest="proposes_file",
         required=True,
         help="file holding what the plan proposes instead (UTF-8 text; surrounding whitespace dropped)",
     )
-    s.set_defaults(fn=cmd_supersede)
+    s.set_defaults(fn=cmd_supersede, needs_dir=False)
 
     s = sub.add_parser(
         "resolve",
@@ -2363,12 +2368,8 @@ def main(argv=None):
         "answer (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
-    s.add_argument(
-        "qid",
-        metavar="Q",
-        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
-    )
+    add_ledger(s)
+    add_qid(s)
     s.add_argument("how", choices=("reconfirm", "restore"))
     s.add_argument(
         "--note-file",
@@ -2376,7 +2377,7 @@ def main(argv=None):
         help="reconfirm only: file holding the accept's note (UTF-8 text; surrounding whitespace "
         "dropped)",
     )
-    s.set_defaults(fn=cmd_resolve)
+    s.set_defaults(fn=cmd_resolve, needs_dir=False)
 
     s = sub.add_parser(
         "reopen",
@@ -2385,13 +2386,8 @@ def main(argv=None):
         "(no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
-    s.add_argument(
-        "qid",
-        metavar="Q",
-        nargs="?",
-        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
-    )
+    add_ledger(s)
+    add_qid(s, nargs="?")
     s.add_argument(
         "--round", type=int, help="the round the contradicting fact arrived in"
     )
@@ -2406,7 +2402,7 @@ def main(argv=None):
         metavar="Q",
         help="clear recheck:: from these rows once the user has reconfirmed or changed each",
     )
-    s.set_defaults(fn=cmd_reopen)
+    s.set_defaults(fn=cmd_reopen, needs_dir=False)
 
     s = sub.add_parser(
         "register",
@@ -2415,15 +2411,15 @@ def main(argv=None):
         "(no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--round", type=int, required=True, help="the round the file shows")
     s.add_argument(
         "--check",
         action="store_true",
         help="print the rows it would append and write nothing",
     )
-    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
-    s.set_defaults(fn=cmd_register)
+    add_round_file(s)
+    s.set_defaults(fn=cmd_register, needs_dir=False)
 
     s = sub.add_parser(
         "init",
@@ -2432,14 +2428,14 @@ def main(argv=None):
         "--session or a lock or read failure (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--session", required=True, help="this session's id")
     s.add_argument(
         "--takeover",
         action="store_true",
         help="replace another session's claim with this one",
     )
-    s.set_defaults(fn=cmd_init)
+    s.set_defaults(fn=cmd_init, needs_dir=False)
 
     s = sub.add_parser(
         "answer",
@@ -2447,14 +2443,14 @@ def main(argv=None):
         "tag tail (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument(
         "--file",
         required=True,
         help='{"rows": [{"q": "Q3", "status": "answered", "answer": "<resolution>"}]}; status '
         f"one of {', '.join(ROW_STATUSES)}; answer required for a retired status",
     )
-    s.set_defaults(fn=cmd_answer)
+    s.set_defaults(fn=cmd_answer, needs_dir=False)
 
     s = sub.add_parser(
         "fmt",
@@ -2463,13 +2459,13 @@ def main(argv=None):
         "and fixed=<n> (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--round", type=int, required=True, help="the round the file shows")
     s.add_argument(
         "--pacing", choices=("round", "single"), help="as check-round-codes.sh --pacing"
     )
-    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
-    s.set_defaults(fn=cmd_fmt)
+    add_round_file(s)
+    s.set_defaults(fn=cmd_fmt, needs_dir=False)
 
     s = sub.add_parser(
         "ensure-running",
@@ -2506,7 +2502,7 @@ def main(argv=None):
         help="report what the running version needs and a ledger or the page lacks; "
         "writes nothing, exits 1 on any missing element",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     add_json(s)
     s.set_defaults(fn=cmd_doctor)
 
@@ -2535,18 +2531,7 @@ def main(argv=None):
         )
     if extra:
         p.error(f"unrecognized arguments: {' '.join(extra)}")
-    if a.fn in (
-        cmd_supersede,
-        cmd_resolve,
-        cmd_reopen,
-        cmd_register,
-        cmd_answer,
-        cmd_fmt,
-        cmd_init,
-        cmd_show,
-        cmd_scope_check,
-        cmd_measures,
-    ) or (a.fn is cmd_next_id and not a.dir):
+    if not a.needs_dir or (a.fn is cmd_next_id and not a.dir):
         a.fn(None, a)
         return
     if (
