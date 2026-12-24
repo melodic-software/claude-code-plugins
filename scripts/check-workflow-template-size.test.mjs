@@ -95,7 +95,9 @@ describe("estimate", () => {
 });
 
 describe("calibrate", () => {
-  let root, good, failing;
+  let root;
+  let good;
+  let failing;
   before(() => {
     root = tempDir("template-size-history-");
     [good, failing] = commitEach(root, [
