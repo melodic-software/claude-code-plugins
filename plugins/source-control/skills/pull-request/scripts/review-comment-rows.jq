@@ -7,9 +7,9 @@ $prs[0][$i] as $entry
 | ($entry.mergedAt? // "") as $merged
 | def counted($at): login != $author or ($merged != "" and ($at // "") > $merged);
 def lane_post: (.user.id? == $actions_bot_id) and (login == "github-actions[bot]")
-  and ((.body // "") | test("<summary>\\s*Uncovered rules \\("))
-  and ((.body // "") | [splits("\r?\n")] | map(select(test("\\S"))) | last // ""
-    | test("^\\s*`?claude-lane: (claude-review|claude-security-review)`?\\s*$"));
+  and ((.body // "") | test("<summary>[[:space:]]*Uncovered rules \\("))
+  and ((.body // "") | [splits("\r?\n")] | map(select(test("[^[:space:]]"))) | last // ""
+    | test("^[[:space:]]*`?claude-lane: (claude-review|claude-security-review)`?[[:space:]]*$"));
 ([$threads[] | .data.repository.pullRequest.reviewThreads.nodes[]?
   | select(.isOutdated == true) | .comments.nodes[0].databaseId]) as $outdated
 | ([$reviews[] | .[]?
