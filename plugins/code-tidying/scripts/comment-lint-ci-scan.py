@@ -15,8 +15,8 @@ nothing and writes nothing:
              comment-lint.sh run directly or the older check-comment-lint.sh
              wrapper, `action` for a GitHub Actions step using an action
              directory named check-comment-lint, `reusable` for a job calling
-             a reusable pr-run-checks.yml or pr-run-checks-go.yml (both run
-             that action) whose `with:` does not set `comment-lint: false`;
+             a reusable pr-run-checks.yml or run-checks.yml (both run that
+             action) whose `with:` does not set `comment-lint: false`;
              neither form takes arguments or needs the tools named in the
              caller's file; a caller in a task-runner file
              names its target and the CI files whose uncommented lines run
@@ -96,7 +96,6 @@ ACTION = re.compile(
 )
 REUSABLE = (
     "pr-run-checks.yml",
-    "pr-run-checks-go.yml",
     "run-checks.yml",
 )
 REUSABLE_CALL = re.compile(

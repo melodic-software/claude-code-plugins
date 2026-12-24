@@ -185,7 +185,6 @@ plugins/code-tidying/scripts/comment-tooling-probe.test.sh 4
 plugins/code-tidying/scripts/evals-fixtures.test.sh 1
 plugins/code-tidying/scripts/scope-code-files.test.sh 1
 plugins/code-tidying/scripts/test_change_shape.py 32
-plugins/code-tidying/scripts/test_comment_census.py 2
 plugins/code-tidying/scripts/test_commented_out_code.py 7
 plugins/code-tidying/scripts/test_rank_comment_targets.py 3
 plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh 4

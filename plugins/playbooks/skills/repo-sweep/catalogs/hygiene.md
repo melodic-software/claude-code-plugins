@@ -14,8 +14,8 @@ brackets are resolved per repo by `plan` before the step runs.
 
 #### Notes
 
-Authorize the candidate-count consent gate for the whole repo. Tag any `alive` notes it adds with
-`remove-comments-ignore` so the residue-dissolve step keeps them.
+Authorize the candidate-count consent gate for the whole repo. Keep its `alive`
+verdicts in the step's report: the residue-dissolve step deletes an `alive` comment.
 
 ### batch-simplify
 
