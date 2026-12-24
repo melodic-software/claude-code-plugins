@@ -39,7 +39,7 @@ saving.
 A mod shows what the session's context is made of right now, by category, with each category's
 tokens, share of the window and theme color. It needs Claude Code 2.1.287 or later; mods are
 unsupported below that, and the plugin ships no shim
-([mod authoring](../../docs/contracts/mod-authoring/README.md#packaging-in-this-repository)).
+([mod authoring](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/mod-authoring/README.md#packaging-in-this-repository)).
 
 The `context_budget_enabled` on/off setting (boolean, default `true`) turns the whole module on or
 off across the user layer (`userConfig`) and repository layer
@@ -72,7 +72,7 @@ The `live_display` option picks where it shows:
   shows. `/context-budget live` opens or closes the detail pane and leaves the band on;
   `/context-budget live off` hides the band. This multi-row band is an opt-in exception to
   the repository's one-row-per-mod display guidance
-  ([mods](../user-interface/reference/types/mods.md)). In the Desktop app the band is one line:
+  ([mods](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/user-interface/reference/types/mods.md)). In the Desktop app the band is one line:
   `Context <used> / <window> · <percent>%`, a colored bar with one segment per category, and on
   hover the segment darkens and its name, tokens and percent show at the right.
 - `off`. Nothing shows and nothing is measured.

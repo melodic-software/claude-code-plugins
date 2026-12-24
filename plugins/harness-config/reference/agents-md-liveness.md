@@ -7,7 +7,7 @@ our decision and a pointer to the upstream section; an as-of date and recheck tr
 only where a record keeps a stored value.
 
 **Why the record lives here.** A plugin never imports files from a sibling plugin
-([plugin philosophy](../../../docs/plugin-philosophy.md), "It never imports files from a sibling
+([plugin philosophy](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md), "It never imports files from a sibling
 plugin or discovers another plugin's installation directory"). A consumer can install
 `harness-config` without any sibling, and `harness-config` declares no dependency on one, so a pointer
 into another plugin's private reference would leave these conditions unresolvable in an ordinary

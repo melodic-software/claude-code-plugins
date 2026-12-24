@@ -1080,7 +1080,7 @@ The text that links a change (a pull request, a commit) to its work item, and th
 branch name carries to name that item, are provider grammar: `Closes #42` on GitHub, `Closes
 ENG-123` on Linear, an issue key on Jira. The adapter owns both, so a skill asks the bound
 adapter instead of writing GitHub's grammar
-([skills and agents review rules](../../../../docs/review/skills-and-agents.md)).
+([skills and agents review rules](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/skills-and-agents.md)).
 
 `change-link` is offline: it never calls the provider and does not check that the item exists
 (`get-item` does). It takes exactly one input form:
