@@ -1104,9 +1104,7 @@ def test_new_refuses_a_settings_file_that_breaks_the_line(tmp_path, bad):
 @pytest.mark.parametrize("shape", ["2", "3"])
 def test_new_start_command_launches_above_the_unchanged_copy_line(tmp_path, shape):
     repo = make_repo(tmp_path)
-    command = (
-        'env -u PLUGIN_PROFILES_SESSION claude --settings "/h/sessions/abc-review.json"'
-    )
+    command = 'env -u EXAMPLE_SESSION claude --settings "/h/sessions/abc-review.json"'
     result = run(
         *new_args(
             repo, tmp_path, "--no-previous", "--start-command", command, shape=shape
@@ -1135,11 +1133,13 @@ def test_new_start_command_launches_above_the_unchanged_copy_line(tmp_path, shap
     assert launch + "\n" + COPY_LINE in out(emitted)
 
 
-def test_phase_change_reopens_in_own_profile_and_starts_next_in_its_own(tmp_path):
+def test_reopen_line_and_launch_keep_separate_settings_files(tmp_path):
     repo = make_repo(tmp_path)
     own = str(tmp_path / "sessions" / "abc-build.json")
     nxt = str(tmp_path / "sessions" / "abc-review.json")
-    command = f'env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE claude --settings "{nxt}"'
+    command = (
+        f'env -u EXAMPLE_SESSION -u EXAMPLE_SESSION_FILE claude --settings "{nxt}"'
+    )
     result = run(
         *new_args(
             repo,
@@ -1157,7 +1157,7 @@ def test_phase_change_reopens_in_own_profile_and_starts_next_in_its_own(tmp_path
     assert f'`claude --resume {SID_A} --settings "{own}"`.' in text
     assert f"New session command: {command}\n" in text
     reopen = next(line for line in text.splitlines() if "claude --resume" in line)
-    assert nxt not in reopen, "the producing session reopens in its own profile"
+    assert nxt not in reopen, "the producing session reopens with its own settings"
     target.write_text(model_fill(text), encoding="utf-8", newline="\n")
     emitted = run("emit", str(target), "--shell", "posix")
     assert emitted.returncode == 0, err(emitted)

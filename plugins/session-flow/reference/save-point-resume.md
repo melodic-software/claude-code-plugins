@@ -316,8 +316,8 @@ For an [urgent handoff](save-point.md#urgent-handoff), use its repair limit and 
   sixth line, a bullet, and a `Then:` that is not last.
 - **Below the bottom rail, first line:** the sentence `Or reopen the producing session in place:`
   followed by `claude --resume <UUID>` in a code span and a period, the alternative to
-  `/clear`-and-paste when the producing session is still worth reopening. A session in a plugin
-  profile adds `--settings "<file>"` after the UUID inside the code span, since a resumed session does not
+  `/clear`-and-paste when the producing session is still worth reopening. A session started with
+  `--settings` adds `--settings "<file>"` after the UUID inside the code span, since a resumed session does not
   keep `--settings`. The no-goal-found and plugin-reload notes
   the rules above prescribe follow it, unchanged in shape (a file older than the Environment
   entries also carries its `/loop` re-arm block here); it is

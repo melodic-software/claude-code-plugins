@@ -220,9 +220,6 @@ def _enabled_plugins(
                 project_dir / ".claude" / "settings.local.json",
             ]
         )
-    session_file = os.environ.get("SESSION_SETTINGS_FILE", "").strip()
-    if session_file:
-        files.append(_expand(session_file).resolve())
     files.extend(_managed_settings_files())
     found = False
     state: dict[str, bool] = {}

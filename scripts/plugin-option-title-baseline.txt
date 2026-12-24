@@ -50,7 +50,6 @@ planning/shared_session_open_browser Open the shared interview page
 planning/tunnel_hostname Shared interview tunnel hostname
 planning/tunnel_token_file Shared interview tunnel token file
 planning/tunnel_api_token_file Shared interview tunnel API token file
-plugin-profiles/remember_folder_profile Remember each folder's profile
 rate-limits/rate_limits_enabled Rate-limit stop hook and snapshot writes
 rate-limits/rate_limit_line_threshold Rate-limit line threshold (percent)
 rate-limits/rate_limit_approach_pct Rate-limit approach mark (percent)

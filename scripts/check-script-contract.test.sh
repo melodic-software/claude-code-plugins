@@ -62,7 +62,6 @@ REGISTRY=(
   "check-pipefail-grep-q.sh|awk|-|pipefail_grep_q"
   "check-plugin-imports.sh|git|-|plugin_imports"
   "check-plugin-manifest-presence.sh|jq|-|-"
-  "check-plugin-profiles.sh|node|-|-"
   "check-pr-contract-local.sh|-|-|-"
   "check-pr-require-checks-diff-base.sh|-|-|-"
   "check-publisher-token-alignment.sh|-|-|-"

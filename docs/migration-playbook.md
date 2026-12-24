@@ -538,12 +538,12 @@ can read afterward. A final version bump is pointless: there is no artifact left
 
 Consumer guidance to state in that PR body:
 
-- Installed copies keep working. The install is a version-keyed local snapshot, the same property
-  "Same-version commit drift" documents above, so a consumer who already installed the plugin
-  keeps it until they uninstall; retirement removes future installs and updates, not the copy on
-  disk.
-- Consumers should drop the plugin's `enabledPlugins` entry, which now names a plugin the
-  marketplace no longer publishes.
+- Installed copies stop loading once the consumer's copy of the catalog refreshes. The files stay
+  in the plugin cache, but `claude plugin list` shows `failed to load` with
+  `Plugin <name> not found in marketplace <marketplace>` (measured on Claude Code 2.1.358 with a
+  Git-hosted marketplace and a `git-subdir` entry).
+- Consumers should run `claude plugin uninstall <name>@<marketplace>`, which also drops the
+  plugin's `enabledPlugins` entry.
 - No tombstone and no `renames` entry (see "Version pinning and update delivery" above). If the
   capability moved into another plugin, say which one in the PR body and in the surviving plugin's
   changelog.

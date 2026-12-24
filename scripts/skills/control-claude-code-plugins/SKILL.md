@@ -157,7 +157,6 @@ Pass `--hub scripts/skills/control-claude-code-plugins/SKILL.md` to `scripts/cou
 - playbooks | features/playbooks/README.md | entry points: 4 | sources: plugins/playbooks/skills/*/SKILL.md
 - playgrounds | features/playgrounds/README.md | entry points: 4 | sources: plugins/playgrounds/skills/*/SKILL.md
 - playwright | features/playwright/README.md | entry points: 4 | sources: plugins/playwright/skills/*/SKILL.md
-- plugin-profiles | features/plugin-profiles/README.md | entry points: 4 | sources: plugins/plugin-profiles/skills/*/SKILL.md
 - plugin-quality | features/plugin-quality/README.md | entry points: 4 | sources: plugins/plugin-quality/skills/*/SKILL.md
 - powershell-format | features/powershell-format/README.md | entry points: 4 | sources: plugins/powershell-format/skills/*/SKILL.md
 - prototype | features/prototype/README.md | entry points: 4 | sources: plugins/prototype/skills/*/SKILL.md

@@ -76,12 +76,6 @@ runs:
     if: inputs.run-tests == 'true'
     shell: bash
     run: node scripts/check-declared-prerequisites.mjs
-  - name: Check the shipped plugin profiles against the catalog
-    if: inputs.run-tests == 'true'
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-    shell: bash
-    run: scripts/check-plugin-profiles.sh
   - name: Report skill links against the accepted table
     if: inputs.run-tests == 'true'
     shell: bash
@@ -89,4 +83,4 @@ runs:
   - name: Report not applicable to a docs-only diff
     if: inputs.run-tests == 'false'
     shell: bash
-    run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals, the declared prerequisites and the plugin profiles cannot be affected — reporting success."
+    run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals and the declared prerequisites cannot be affected — reporting success."

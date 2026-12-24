@@ -55,7 +55,7 @@ def test_launch_command_posix(tmp_path, monkeypatch):
     monkeypatch.setenv("SHELL", "/bin/bash")
     if os.name == "nt":
         monkeypatch.setenv("MSYSTEM", "MINGW64")
-    profile = 'env -u PLUGIN_PROFILES_SESSION claude --settings "review settings.json"'
+    profile = 'env -u EXAMPLE_SESSION claude --settings "review settings.json"'
     repo, path, filled = handoff(tmp_path, profile)
     emitted = run("emit", str(path), "--shell", "posix")
     assert emitted.returncode == 0, err(emitted)
@@ -89,7 +89,7 @@ def test_launch_command_posix(tmp_path, monkeypatch):
 def test_launch_command_powershell(tmp_path, monkeypatch):
     monkeypatch.setenv("SHELL", "pwsh")
     monkeypatch.delenv("MSYSTEM", raising=False)
-    profile = "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --settings 'review settings.json'"
+    profile = "Remove-Item Env:EXAMPLE_SESSION -ErrorAction Ignore; claude --settings 'review settings.json'"
     condition = """Compare "quoted" and 'literal' $HOME values.
 Keep the `café` name."""
     _, path, filled = handoff(tmp_path, profile, goal=condition)
@@ -246,9 +246,7 @@ def test_launch_missing_cd_target(tmp_path):
 
 
 def test_launch_error_keeps_the_start_command_for_recovery(tmp_path):
-    command = (
-        'env -u PLUGIN_PROFILES_SESSION claude --settings "/h/sessions/abc-review.json"'
-    )
+    command = 'env -u EXAMPLE_SESSION claude --settings "/h/sessions/abc-review.json"'
     repo, path, _ = handoff(tmp_path, command)
     moved = repo.rename(tmp_path / "moved") / path.relative_to(repo)
     emitted = run("emit", str(moved))
@@ -347,7 +345,7 @@ def test_windows_selects_powershell_and_git_bash_reuses_the_profile_command(
     monkeypatch.setattr(engine.sys, "platform", "win32")
     monkeypatch.delenv("MSYSTEM", raising=False)
     monkeypatch.delenv("SHELL", raising=False)
-    profile = "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --settings 'review profile.json'"
+    profile = "Remove-Item Env:EXAMPLE_SESSION -ErrorAction Ignore; claude --settings 'review profile.json'"
     prompt = tmp_path / "reader's prompt.txt"
     native = engine._launch_command(tmp_path, profile, prompt, None)
     assert native.startswith("Set-Location -LiteralPath ") and profile in native

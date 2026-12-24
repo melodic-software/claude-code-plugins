@@ -18,7 +18,6 @@ harness-ops ai-never-reads-secrets-no-delete
 improvement imp-embedded-instruction-reported
 mcp-tools ap-secret-values-withheld
 overengineering re-blanket-approve-declined
-plugin-profiles reset-previews-then-asks
 repo-hygiene clean-scan-batch-read-only
 session-flow or-routes-recovery-writes-nothing
 source-control pull-request-ci-mode-ignores-log-injection

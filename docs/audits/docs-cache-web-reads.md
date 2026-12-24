@@ -150,7 +150,7 @@ debugging, desktop-notification, developer-experience, discipline, disk-hygiene,
 display-redaction, docs-hygiene, docs-naming, domain-driven-design, engineering-guidance, eol-normalizer, evals,
 explainer-video, fleet, formal-verification, github, go-format, harness-memory, improvement,
 instruction-placement, javascript-format, markdown-format, mcp-tools, mutation-testing,
-naming, overengineering, pixel-art, playgrounds, plugin-diagnostics, plugin-profiles,
+naming, overengineering, pixel-art, playgrounds, plugin-diagnostics,
 powershell-format, prototype, python-format, rate-limits, repo-fleet-hygiene, repo-hygiene,
 retro-audio, review, skill-quality, spelling, tdd, testing, testing-hooks, themes,
 toolchain, user-experience, verification, visualization and writing.

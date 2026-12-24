@@ -121,7 +121,7 @@ pass by hand, read-only, when the backlog has grown.
 | Apply changelog model leg (`_upstream-apply-changelog-leg.yml`) | step in `upstream-apply-changelog.yml` | runner | yes | called by `upstream-apply-changelog.yml` | release metadata; credential leg inputs | staged plan and sealed transcript | no runs of its own: it runs inside its caller's runs, so its row carries it | called for key, subscription, and fallback legs |
 | Check a Claude Code release (`on-claude-code-release.yml`) | own run | runner | yes | schedule, every 4 hours; `workflow_dispatch` | npm latest release; its own result artifacts | one result artifact per check; one issue per model ID that `sonnet` or `opus` newly means; failed run when a check fails | no runs yet | no runs yet: `verify-env-scrub` had 3 transcripts in `upstream-apply-changelog.yml`, no skill or subagent call |
 | Subprocess env-scrub probe leg (`_upstream-apply-changelog-scrub.yml`) | step in `on-claude-code-release.yml` | runner | yes | called by `on-claude-code-release.yml` | release metadata; credential leg inputs | scrub verification result and sealed transcript | no runs of its own: it runs inside its caller's runs, so its row carries it | called for key, subscription, and fallback legs |
-| CLI function flag check (`_upstream-apply-changelog-native.yml`) | step in `on-claude-code-release.yml` | runner | no | called by `on-claude-code-release.yml` | release version; main checkout | flag check result; the model IDs that `sonnet` and `opus` mean | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
+| Release model read (`_upstream-apply-changelog-native.yml`) | step in `on-claude-code-release.yml` | runner | no | called by `on-claude-code-release.yml` | release version; main checkout | read result; the model IDs that `sonnet` and `opus` mean | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
 | Scan staged changelog output (`_upstream-apply-changelog-scan.yml`) | step in `upstream-apply-changelog.yml` | runner | no | called by `upstream-apply-changelog.yml` | staged plan and release metadata | scanned plan and verified hash | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
 
 ## Maintenance
@@ -195,7 +195,7 @@ otherwise they run only in a person's own Claude Code session:
 `gaming`, `github`, `go-format`, `harness-config`, `harness-memory`, `implementation`, `improvement`,
 `javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`,
 `multi-agent`, `mutation-testing`, `naming`, `overengineering`, `pixel-art`, `planning`, `playgrounds`, `plugin-diagnostics`,
-`plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
+`plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
 `speech`, `spelling`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
 `verification`, `visualization`, `wizard`, `work-items`, `writing`, `x`.

@@ -15,7 +15,7 @@ Every optional reference to another plugin's skill carries, at the reference sit
    equivalent "when `/other-plugin:skill` is among the available skills" clause. Available
    means enabled, not merely installed: a plugin can stay installed while it is off
    ([Install and manage plugins](https://code.claude.com/docs/en/discover-plugins#manage-installed-plugins)),
-   for example after a plugin profile switches it off, and the reference then takes its
+   for example after someone switches it off, and the reference then takes its
    fallback. The gate names the plugin, never the marketplace (marketplace-qualified IDs
    never appear in reusable content outside install-recipe sites and the third-party
    route-row fields the carve-outs below name).
