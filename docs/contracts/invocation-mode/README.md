@@ -132,7 +132,8 @@ extension.
 ## The invocation-reach invariant
 
 A `disable-model-invocation: true` skill **cannot be invoked by any other skill**, because cross-skill
-reach requires model invocation. Confirmed against current official docs 2026-08-17.
+reach requires model invocation
+([control who invokes a skill](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill)).
 Consequences: any skill another skill chains to must be `false` (this is the rubric's
 cross-skill-reach axis), and no skill body may instruct model invocation of a `true` target.
 
