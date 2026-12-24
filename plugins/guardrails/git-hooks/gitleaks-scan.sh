@@ -114,7 +114,9 @@ gl_non_reindent_ranges() {
         -c "core.attributesFile=$gl_tmp_native/gl-empty-attr" diff --cached --no-color --no-ext-diff --no-textconv \
         -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 -- "${pspecs[@]}" 2>/dev/null
     fi
-  } | GL_WANT="b/$file" LC_ALL=C awk "$scan_hunk_awk"'
+  } | GL_WANT="b/$file" LC_ALL=C awk '
+    BEGIN { want = ENVIRON["GL_WANT"] }
+    function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
     function flush(i, lo, hi) {
       for (i = 1; i <= na; i++) {
         if (gone[key[i]] > 0) { gone[key[i]]--; continue }
@@ -125,9 +127,23 @@ gl_non_reindent_ranges() {
       if (lo) print lo, hi
       na = 0; split("", gone)
     }
-    in_hunk($0) { next }
-    /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path != ENVIRON["GL_WANT"]) path = "" }
-    /^@@ / { open_hunk($2, $3) }
+    left > 0 || right > 0 {
+      c = substr($0, 1, 1)
+      if (c == " ") { left--; right--; line++; next }
+      if (c == "-") { left--; gone[bare($0)]++; next }
+      if (c == "+") { right--; if (match_file) { na++; at[na] = line; key[na] = bare($0) } line++; next }
+      if (c == "\\") next
+    }
+    /^\+\+\+ / {
+      flush()
+      p = substr($0, 5); sub(/\t$/, "", p)
+      match_file = (p == want)
+      next
+    }
+    /^@@ / {
+      split($2, o, ","); left = (o[2] == "") ? 1 : o[2] + 0
+      split($3, n, ","); line = substr(n[1], 2) + 0; right = (n[2] == "") ? 1 : n[2] + 0
+    }
     END { flush() }'
   local -a st=("${PIPESTATUS[@]}")
   if ((st[0] != 0 && st[0] != 141)); then
@@ -156,9 +172,9 @@ gl_has_non_ascii() {
 
 gl_content_scan() {
   local result="$1"
-  local -a staged=() blobs=() sizes=() named=() commits=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
+  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
   local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' skip_set=$'\x1e' commit_tags=" "
-  local f commit i s has_gl_work=0
+  local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0
 
   if ((${#scan_ids[@]})); then
     local ctag
@@ -168,36 +184,64 @@ gl_content_scan() {
     done
   fi
 
-  read_scan_records
-  for ((i = 0; i < ${#rec_files[@]}; i++)); do
-    f="${rec_files[i]}"
-    commit="${rec_commits[i]}"
-    case "${rec_modes[i]}" in
+  while IFS= read -r -d '' meta; do
+    case "$meta" in
+      :* | $'\n':*) meta="${meta#$'\n'}" ;;
+      '' | $'\n') continue ;;
+      *)
+        while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
+        ((k < ${#scan_ids[@]})) || checks_tool_failed git 1 'matching a listed commit to the pushed commits'
+        printf -v tag '%06d/' "$((k + 1))"
+        commit="$meta"
+        continue
+        ;;
+    esac
+    IFS= read -r -d '' f || break
+    old_f=""
+    st_code="${meta##* }"
+    case "$st_code" in
+      R* | C*)
+        old_f="$f"
+        IFS= read -r -d '' f || break
+        ;;
+      *) ;;
+    esac
+    rest="${meta#* }"
+    case "${rest%% *}" in
       100644 | 100755) ;;
       *)
         skip_set+="$commit$tab$f$rs"
         continue
         ;;
     esac
+    rest="${rest#* }"
+    rest="${rest#* }"
     staged+=("$f")
-    blobs+=("${rec_blobs[i]}")
+    blobs+=("${rest%% *}")
     commits+=("$commit")
+    tags+=("$tag")
     named+=("$f${commit:+ (commit ${commit:0:12})}")
-    if [[ -n "${rec_olds[i]}" ]]; then
+    if [[ -n "$old_f" ]]; then
       ren_keys+=("$commit$tab$f")
-      ren_olds+=("${rec_olds[i]}")
+      ren_olds+=("$old_f")
     fi
-    if [[ "${rec_statuses[i]}" == T || "$f" == *[\"\\[:cntrl:]]* ]] || gl_has_non_ascii "$f"; then
+    if [[ "$st_code" == T || "$f" == *[\"\\[:cntrl:]]* ]] || gl_has_non_ascii "$f"; then
       fb_flags+=(1)
     else
       fb_flags+=(0)
     fi
-  done
-  read_blob_sizes
+  done < <(scan_raw)
+
+  if ((${#blobs[@]})); then
+    while read -r s; do
+      sizes+=("$s")
+    done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
+  fi
 
   local -a ok_idx=()
   for ((i = 0; i < ${#staged[@]}; i++)); do
     s="${sizes[i]:-0}"
+    [[ "$s" =~ ^[0-9]+$ ]] || s=0
     f="${staged[i]}"
     commit="${commits[i]}"
     if ((s > MAX_BYTES)); then
