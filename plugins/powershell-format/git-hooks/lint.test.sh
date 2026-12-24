@@ -18,7 +18,7 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=powershell-format-test-helpers.sh
 source "$HERE/powershell-format-test-helpers.sh"
-# shellcheck source=../lib/real-tool.sh
+# shellcheck source=lib/real-tool.sh
 source "$HERE/../lib/real-tool.sh"
 
 SETTINGS_BODY="@{
@@ -155,6 +155,16 @@ out="$(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "an analyzer error fails the entry and shows the error" "1|powershell-format: Invoke-ScriptAnalyzer failed under PSScriptAnalyzerSettings.psd1:
 a.ps1: boom" "$?|$out"
 
+SETTINGS_BODY="@{
+    IncludeRules = @('PSAvoidGlobalVars', 'PSProvide*')
+    Rules = @{ PSProvideCommentHelp = @{ Enable = \$true; ExportedOnly = \$true } }
+}" new_repo
+printf 'function Get-Thing { $global:foo }\nExport-ModuleMember -Function Get-Thing\n' >"$REPO/m.psm1"
+git -C "$REPO" add m.psm1
+expect "a module that exports a function gets every rule's finding once" "1||m.psm1:1: [Warning] PSAvoidGlobalVars: Found global variable 'global:foo'.
+m.psm1:1: [Information] PSProvideCommentHelp: The cmdlet 'Get-Thing' does not have a help comment.
+$HINT" "$(check "$REPO")"
+
 new_repo NONE
 mkdir -p "$REPO/rules"
 cat >"$REPO/rules/CleanRules.psm1" <<'EOF'
@@ -193,6 +203,14 @@ expect "a person is told the approval command, under the earlier entry's marker"
 mkdir -p "$marker"
 got="$(check "$REPO")"
 expect "an approved state is analyzed" "1||crp.ps1:1: [Warning] PSAvoidGlobalVars:" "$(first_line "$got")"
+stopping_rules="$(sed "s/^    return$/    throw 'rule stopped'/" "$REPO/rules/CleanRules.psm1")"
+printf '%s\n' "$stopping_rules" >"$REPO/rules/CleanRules.psm1"
+git -C "$REPO" add rules
+mkdir -p "$(cd "$REPO" && bash "$CHECK" 2>&1 | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
+expect "a rule that stops with an error fails the check and is named" "1||powershell-format: Invoke-ScriptAnalyzer failed under PSScriptAnalyzerSettings.psd1:
+crp.ps1: rule stopped
+rules/CleanRules.psm1: rule stopped" "$(check "$REPO")"
+git -C "$REPO" checkout -q HEAD -- rules
 cat >"$REPO/PSScriptAnalyzerSettings.psd1" <<'EOF'
 @{
     "Custom`RulePath" = './rules/CleanRules.psm1'
