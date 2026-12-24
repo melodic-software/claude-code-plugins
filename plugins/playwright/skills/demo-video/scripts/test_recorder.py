@@ -1,6 +1,4 @@
 # test-scope: plugins/playwright/skills/demo-video/scripts/cursor_path.mjs plugins/playwright/skills/demo-video/scripts/demo_config.mjs
-"""The recorder's JavaScript helpers: the ones it shares a rule with the edit for, and the clock, seek and
-stillness helpers against stand-ins for the page."""
 
 import json
 import os
@@ -34,8 +32,6 @@ def run_node(module: str, code: str, *args: object) -> Any:
     "needs numpy, Pillow and node (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
 )
 class RecorderAgreement(unittest.TestCase):
-    """The recorder is JavaScript and the edit is Python: both sides of each shared rule give the same answer."""
-
     def setUp(self) -> None:
         self.assertTrue(
             pipeline.HAVE_DEPS and shutil.which("node"),
@@ -152,8 +148,6 @@ class RecorderAgreement(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
 class PageMotion(unittest.TestCase):
-    """The recorder's clock and seek helpers against stand-ins for the page."""
-
     def setUp(self) -> None:
         self.assertIsNotNone(
             shutil.which("node"),
@@ -265,8 +259,6 @@ class PageMotion(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
 class RecordedActions(unittest.TestCase):
-    """What record.mjs does to the page, and writes down, for each acting step, against a stand-in for Playwright."""
-
     PLAYWRIGHT = """
         const later = (ms, v) => new Promise((res) => setTimeout(() => res(v), ms));
         const calls = [];

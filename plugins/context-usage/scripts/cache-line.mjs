@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 const SELF = "~/.claude/context-usage/cache-line.mjs";
 const ESC = "\u001b[";
 const paint = (color, text, on) => (on ? `${ESC}${color}m${text}${ESC}0m` : text);
-// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+// biome-ignore lint/suspicious/noControlCharactersInRegex: false-positive: stripping them is the point
 const clean = (s) => s.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 

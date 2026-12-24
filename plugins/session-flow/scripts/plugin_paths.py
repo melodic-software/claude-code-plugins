@@ -1,27 +1,4 @@
-"""Paths and file writes the session-flow scripts share.
-
-- `data_root(env, plugin_root)` is the plugin data directory: `CLAUDE_PLUGIN_DATA` when its last
-  path segment is `session-flow` or starts with `session-flow-` (another plugin's hook can export
-  its own directory under that name, and a `--plugin-dir` run gets `session-flow-inline`), else
-  derived from an installed plugin root `<config>/plugins/cache/<marketplace>/<plugin>/<version>`
-  as `<config>/plugins/data/<plugin@marketplace>` with every character outside `[A-Za-z0-9_-]`
-  replaced by `-`, else None. A Bash-tool command never receives `CLAUDE_PLUGIN_DATA`, so the
-  derivation is the normal case there (plugins manifest reference, "Environment variables").
-- `write_atomic(path, payload)` writes text or bytes through a private temp file beside `path` and
-  `os.replace`, retrying while Windows refuses the replace because a reader holds the target open;
-  False when that outlasts the retries. The file is created 0600. `write_error` is the same write
-  returning the error that stopped it, or None.
-- `stage_write(path, payload)` and `replace_staged(staged, path)` are its two halves, for a caller
-  that stages several files before it replaces any. `keep_mode` gives the new file the mode of the
-  one it replaces.
-- `run_git(directory, *args, timeout=None)` is `git -C <directory> <args>` as a completed process,
-  or None when git cannot start or runs past `timeout`.
-- `file_lock(path, wait)` holds an exclusive lock on `path` (created 0600, its folder must exist)
-  and yields True, or yields False without the lock when another holder kept it past `wait`
-  seconds.
-
-Stdlib only; Python 3.10+.
-"""
+"""Paths and file writes the session-flow scripts share."""
 
 from __future__ import annotations
 
@@ -183,7 +160,7 @@ def run_git(
 ) -> subprocess.CompletedProcess[str] | None:
     git_bin = shutil.which("git") or "git"
     try:
-        return subprocess.run(  # noqa: S603 -- runs resolved git with explicit args
+        return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [git_bin, "-C", str(directory), *args],
             capture_output=True,
             text=True,
@@ -247,14 +224,6 @@ def validate_memory_root(
     *,
     require_self_ignore: bool = False,
 ) -> Path:
-    """Validate and resolve a memory root.
-
-    Rejects a repository root (every top-level directory there would look like a slice
-    and writing ``.gitignore`` would overwrite the repository's own file) and rejects an
-    existing directory outside the repository unless its ``.gitignore`` carries a bare
-    ``*`` or ``**`` self-ignore guard. When ``require_self_ignore`` is True, the guard is
-    required regardless of whether ``path`` sits inside or outside the repository.
-    """
     memory = Path(path).resolve()
     top = repo_top.resolve() if repo_top is not None else git_toplevel(memory)
     if is_repo_root(memory, top):

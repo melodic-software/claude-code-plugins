@@ -1,14 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json
-"""Post-merge demotion by affected set (`babysit_postmerge`, owner decision
-Q645 with Q651): a red full run demotes only for a failing suite in the
-affected set of the merges since the branch's last green full run. A suite
-outside it is quarantined (an issue, no demotion, the merge verified); an
-open quarantine issue excuses its suite until `merge.quarantine-days`; the
-merge gate's own suites, an unnamed suite and an uncomputable set demote.
-
-Log shapes are those scripts/run-plugin-tests.sh and the test-python leg's
-step in pr-require-checks.yml print; network is stubbed at `gh_capture`.
-"""
 
 from __future__ import annotations
 
@@ -53,9 +43,9 @@ from test_babysit_postmerge import (
     dispatch_run,
     failed_job,
     schedule_run,
-    setUpModule,  # noqa: F401  (run by unittest)
-    tearDownModule,  # noqa: F401  (run by unittest)
 )
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -81,7 +71,6 @@ NONCE = "0123456789abcdef"
 
 
 def advisory(suite: str, nonce: str = NONCE) -> str:
-    """The runner's warning for a failing advisory suite."""
     return (
         f"::warning::{suite} failed (exit 1) but is advisory on this run "
         f"(nonce {nonce}; PLUGIN_TEST_ADVISORY=1, scripts/run-plugin-tests-advisory.txt)"
@@ -91,8 +80,6 @@ def advisory(suite: str, nonce: str = NONCE) -> str:
 def bash_log(
     *results: tuple[str, bool], tail: str = "", inside: dict[str, str] | None = None
 ) -> str:
-    """A test-bash leg's log: the runner's advisory nonce, then each suite's
-    block (with `inside[suite]` among its own output), then PASS or FAIL."""
     lines = ["##[group]Run jq -r --arg leg ...", "##[endgroup]"]
     lines += [f"Advisory nonce: {NONCE}"]
     for suite, ok in results:
@@ -104,8 +91,6 @@ def bash_log(
 
 
 class QuarantineGh:
-    """The base fake plus job logs."""
-
     def __init__(self, base: Any) -> None:
         self.base = base
         self.logs: dict[int, str] = {}
@@ -175,10 +160,6 @@ class AffectedBase(CheckCase):
         step: str = "Run this leg's shell suites",
         first: str | None = None,
     ) -> None:
-        """Dispatch run 11 red on attempt 1 and on the identity's re-run,
-        failing one test-bash leg with `log` (job 112) on the re-run and with
-        `first` (job 111) on attempt 1, by default another suite, so each
-        suite failing on the re-run passed on attempt 1."""
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -295,8 +276,6 @@ class AffectedSet(AffectedBase):
         self.assertEqual(verdict.quarantines, ())
 
     def red_at_green(self, log: str) -> None:
-        """The last green commit's run passed on attempt 2; attempt 1 was
-        red with `log`."""
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -443,7 +422,6 @@ class AffectedSet(AffectedBase):
         self.assertEqual(verdict.quarantines, ())
 
     def quarantine_days_at(self, days: dict[str, int]) -> None:
-        """`merge.quarantine-days` by the SHA it is read at (default 7)."""
         self.read_config.side_effect = lambda _repo, sha, *_a, **_k: mock.Mock(
             quarantine_days=days.get(sha, policy.QUARANTINE_DAYS),
             confirm_wait_minutes=policy.CONFIRM_WAIT_MINUTES,
@@ -471,7 +449,6 @@ class AffectedSet(AffectedBase):
         self.assertEqual(self.check().failures, ())
 
     def red_baseline(self) -> None:
-        """Dispatch run 10, before the merge, red on the same leg."""
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -521,7 +498,7 @@ class AffectedSet(AffectedBase):
         self.fake.edited.add(501)
         run = pm.Run.from_api(dispatch_run(11, "failure", run_attempt=2))
         ctx = pm._Context("o", "r", IDENTITY, branch="main")
-        ctx.failing_suites = mock.Mock(return_value=frozenset({FLAKY}))  # type: ignore[method-assign]
+        ctx.failing_suites = mock.Mock(return_value=frozenset({FLAKY}))
         ctx.quarantine_days = 7
         ctx.now = datetime(2026, 10, 12, 12, tzinfo=UTC)
         with mock.patch.object(pm, "_demotion_issues", return_value=self.gh.issues):
@@ -618,8 +595,6 @@ class AffectedSet(AffectedBase):
 
 
 class JudgeRunCli(AffectedBase):
-    """`--judge-run`, as file-demotion-issues.yml calls it."""
-
     def judge(
         self,
         *checks: str,
@@ -706,10 +681,6 @@ class JudgeRunCli(AffectedBase):
 
 
 class AffectedSuites(unittest.TestCase):
-    """`affected_suites` runs the GREEN commit's plan script, in a worktree
-    of it, over the paths `green..red` changed, in a local clone holding
-    both; a window that changes the selector itself has no set."""
-
     PLAN = (
         "#!/usr/bin/env bash\n"
         '[[ "$1" == -- ]] || exit 2\n'
@@ -868,9 +839,6 @@ class SuiteFailures(unittest.TestCase):
     def pytest_log(
         self, *segments: tuple[str, int | None], inside: str = "", nonce: str = NONCE
     ) -> str:
-        """A test-python leg's log: the step's nonce, then each suite's call
-        line, its pytest output with `inside` printed in it, and its exit
-        line (None: the suite never finished)."""
         lines = [
             "Run tr '\\n' '\\0' <x | xargs -0 -r -t -n1 python -m pytest -q --",
             f"Advisory nonce: {NONCE}",
@@ -961,7 +929,10 @@ class ConfirmWaitConfig(unittest.TestCase):
 
     def test_confirm_wait_minutes_is_read_and_defaults_to_55(self) -> None:
         base = "version: 2\nmerge:\n  rung: C2\n"
-        read = lambda line: self.config(f"{base}red-main:\n{line}")  # noqa: E731
+
+        def read(line: str) -> policy.PipelineConfig:
+            return self.config(f"{base}red-main:\n{line}")
+
         self.assertEqual(read("  confirm-wait-minutes: 0\n").confirm_wait_minutes, 0)
         self.assertEqual(read("  confirm-wait-minutes: 60\n").confirm_wait_minutes, 60)
         self.assertEqual(self.config(base).confirm_wait_minutes, 55)

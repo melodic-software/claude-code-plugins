@@ -1,37 +1,5 @@
 #!/usr/bin/env python3
-"""Context at the 10th assistant message of sessions resumed from a handoff, by session-flow plugin version.
-
-    resumed_context.py [--projects-root DIR] [--cwd-prefix PREFIX ...] [--since YYYY-MM-DD]
-                       [--until YYYY-MM-DD] [--baseline VERSION --candidate VERSION]
-                       [--min-per-side N] [--format json|md]
-
-Unlike sweep.py this reads transcripts, through the shared transcript_reader, because the store
-keeps no per-message context. It reads each main transcript `<root>/<project>/<session>.jsonl`
-(never a subagent's, never a `.orphaned-` copy) and writes nothing.
-
-- A session is resumed when one of its first 3 typed turns holds a `Read @<path>/handoffs/<file>.md`
-  directive, the line a handoff's resume prompt opens with.
-- Context at a message is input + cache-read + cache-creation tokens of one main-chain assistant
-  message, keyed by `message.id` with the largest of its streaming records kept. Sidechain records
-  and messages whose context is 0 are skipped. `ctx_msg10` is the 10th such message after the
-  resume turn, null when the session has fewer.
-- The plugin version is read from a `plugins/cache/<marketplace>/session-flow/<version>` path in
-  the transcript: the last one at or before the resume turn, else the first after it, else
-  `unknown`. `plugin_versions_seen` counts the distinct versions in the part of the transcript read.
-- `--cwd-prefix` keeps a session whose first working directory, or whose handoff path, starts with
-  any prefix given (plain string prefix); with none, every project is read. A session with neither
-  is counted as unattributed. `--since`/`--until` filter on the session's first timestamp (UTC day).
-- Sessions whose entrypoints are all Agent SDK ones (`census.AUTOMATED_ENTRYPOINTS`) are set aside
-  and counted.
-
-Prints one JSON envelope (schema `audit-sessions.resumed-context/v1`) or markdown. `overall` holds
-the median and n over every version, the figure a date-window comparison reads. `groups` holds,
-per plugin version, the median `ctx_msg10` and `n` over the sessions that reached 10 messages, and
-`sufficient` (n >= --min-per-side). `--baseline` and `--candidate` add `comparison`: both sides'
-median and n, `rise` (candidate median above baseline; null unless both sides are sufficient), and
-`miss_count` null, the slot a retro or the owner fills with missed binding items.
-Exit 0 pass, 1 warning (a compared side is short of --min-per-side), 2 error. Stdlib only; Python 3.10+.
-"""
+"""Context at the 10th message of sessions resumed from a handoff, by session-flow plugin version."""
 
 from __future__ import annotations
 
@@ -362,9 +330,30 @@ def _read_session_or_none(path: Path, counts: dict[str, int]) -> dict[str, Any] 
         return None
 
 
+DEFINITIONS = """\
+A session is resumed when one of its first 3 typed turns holds a
+`Read @<path>/handoffs/<file>.md` directive.
+
+Context at a message is input + cache-read + cache-creation tokens of one main-chain
+assistant message, the largest of its streaming records. Sidechain records and
+messages whose context is 0 are skipped. `ctx_msg10` is the 10th such message after the
+resume turn, null when the session has fewer.
+
+The plugin version comes from a `plugins/cache/<marketplace>/session-flow/<version>`
+path in the transcript: the last one at or before the resume turn, else the first
+after it, else `unknown`.
+
+A session whose entrypoints are all Agent SDK ones is set aside and counted.
+
+Exit 0 pass, 1 when a compared side is short of --min-per-side, 2 error.
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Context at the 10th resumed message, by session-flow plugin version."
+        description="Context at the 10th resumed message, by session-flow plugin version.",
+        epilog=DEFINITIONS,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--projects-root", type=Path, default=None)
     parser.add_argument(

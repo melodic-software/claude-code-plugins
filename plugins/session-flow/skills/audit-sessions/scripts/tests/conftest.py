@@ -37,7 +37,6 @@ def run_script(
 def run_cli(
     script: str, *args: str, env: dict[str, str] | None = None, timeout: int = 60
 ) -> subprocess.CompletedProcess[str]:
-    """Run an audit-sessions script, or a plugin-level one it uses, by subprocess, as a consumer would."""
     path = SCRIPTS / script if (SCRIPTS / script).is_file() else PLUGIN_SCRIPTS / script
     if script == "collect.py" and args[:1] in (("collect",), ("migrate",)):
         args = (args[0], *LOCK, *args[1:])
@@ -45,7 +44,6 @@ def run_cli(
 
 
 def config_env(projects: Path, base: dict[str, str] | None = None) -> dict[str, str]:
-    """An environment whose local transcript source is the configuration directory holding `projects`."""
     return {
         **(os.environ if base is None else base),
         "CLAUDE_CONFIG_DIR": str(projects.parent),
@@ -55,7 +53,6 @@ def config_env(projects: Path, base: dict[str, str] | None = None) -> dict[str, 
 def collect_cli(
     data_dir: Path, projects: Path, *args: str
 ) -> subprocess.CompletedProcess[str]:
-    """`collect.py collect` over the local source whose `projects` directory is `projects`."""
     return run_cli(
         "collect.py",
         "collect",
@@ -85,8 +82,6 @@ def data_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def copy_fixture(tmp_path: Path):
-    """Copy a named fixture tree under `fixtures/` to the `projects` directory of a configuration directory under `tmp_path`."""
-
     def _copy(name: str) -> Path:
         dest = tmp_path / "configs" / name / "projects"
         shutil.copytree(FIXTURES / name, dest)
@@ -97,7 +92,6 @@ def copy_fixture(tmp_path: Path):
 
 @pytest.fixture
 def multi(copy_fixture, tmp_path):
-    """The multi fixture with `cwd` placeholders pointing at a real and a removed directory."""
     root = copy_fixture("multi")
     cwd_a = tmp_path / "work" / "repo-a"
     cwd_a.mkdir(parents=True)
@@ -134,7 +128,6 @@ PLUGIN_ROOT = SCRIPTS.parents[2]
 
 @pytest.fixture
 def plugin_copy(tmp_path):
-    """A copy of the plugin files collect.py runs or reads, laid out as in the plugin."""
     dest = tmp_path / "plugin" / "session-flow"
     for relative in (*HASHED_INPUTS, ".claude-plugin/plugin.json"):
         (dest / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -167,7 +160,6 @@ FAKE_CC_VERSION = "9.9.9"
 def fleet(
     tmp_path: Path, multi: tuple[Path, Path]
 ) -> tuple[Path, dict[str, str], Path, Path]:
-    """Two invented hosts' configuration directories, the second read through an `sh -c` via, and a fake claude on PATH."""
     root, _ = multi
     other = tmp_path / "host-b" / "config"
     shutil.copytree(root, other / "projects")

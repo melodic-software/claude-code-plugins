@@ -109,7 +109,7 @@ def espeak_phonemizer(lang):
 
     def phonemize(word):
         if word not in cache:
-            r = subprocess.run(  # noqa: S603  # invokes resolved espeak-ng binary
+            r = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [exe, "-q", "--ipa", "-v", lang],
                 input=word,
                 capture_output=True,
@@ -342,7 +342,7 @@ def run_command(argv, timeout):
     """Run argv with no shell; on timeout kill its whole process group, so a child it started cannot hold it open."""
     posix = os.name == "posix"
     try:
-        p = subprocess.Popen(  # noqa: S603  # user-configured command backend split via shlex
+        p = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
             argv,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -452,8 +452,6 @@ class ChainOptions:
 
 @dataclass(frozen=True)
 class _Run:
-    """What one run_chain call shares with every backend it tries, and the log of those tries."""
-
     out: Path
     timeout: float
     sleep: Callable[..., Any]

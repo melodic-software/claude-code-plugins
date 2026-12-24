@@ -78,7 +78,7 @@ rt_adapter() {
   local mode=-w local=""
   [[ -n "$GF_LIST" ]] && mode=-l
   [[ -n "$GF_LOCAL" ]] && local=" -local '$GF_LOCAL'"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
+  # shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN and the files
   RT_SCRIPT='"$RT_BIN" -format-only '"$mode$local"' -- "$@"'
 }
 

@@ -419,11 +419,12 @@ function shippedFile(rel) {
 const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
 const NO_STANDARDS_REPOSITORY = 3;
 const NAMED_BUT_UNREADABLE = 4;
+const shellQuoted = (word) => (/^[A-Za-z0-9._:@/-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 function organizationRecordsFailure(found, args) {
   if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
   const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
-  return `the organization's records were not read, so this report lacks them: ${cause}. Fix: make this command exit 0 or 3: bash ${args.join(" ")}`;
+  return `the organization's records were not read, so this report lacks them: ${cause}. Fix: make this command exit 0 or 3: bash ${args.map(shellQuoted).join(" ")}`;
 }
 
 function organizationRecords(root) {

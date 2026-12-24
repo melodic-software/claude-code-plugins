@@ -182,7 +182,8 @@ Then verify prerequisites with `/bash-format:setup check`.
 
 ## Configuration
 
-A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
+A repository whose root `automation.json` (`conventions.standardsRepository`), or else
+`docs/conventions/source-control.yaml` (`standards_repository`), names a standards repository
 (`<owner>/<repo>`) uses that repository's `.shellcheckrc`, read from origin's default branch in a
 local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).

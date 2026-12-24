@@ -57,8 +57,6 @@ def hook_entry(
 
 
 class TestReadAllowlist(unittest.TestCase):
-    """The engine's content-read allowlist is enforced in code, not only in prose."""
-
     def test_reading_a_non_allowlisted_file_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
             secret = Path(tmp) / ".credentials.json"
@@ -78,8 +76,6 @@ class TestReadAllowlist(unittest.TestCase):
 
 
 class TestHookClassification(unittest.TestCase):
-    """The old engine had zero hook probes. These assert the layer is now visible."""
-
     def test_per_turn_hooks_are_bucketed_apart_from_per_tool_call_hooks(self):
         entries = [
             {
@@ -135,8 +131,6 @@ class TestHookClassification(unittest.TestCase):
 
 
 class TestInvocationShape(unittest.TestCase):
-    """The 3-deep bash chain costs extra spawns per hook and must be named."""
-
     def test_git_bin_bash_wrapper_is_flagged(self):
         entry = {
             "command": "C:/Program Files/Git/bin/bash.EXE",
@@ -160,11 +154,6 @@ class TestInvocationShape(unittest.TestCase):
         self.assertIn("nested-shell-invocation", engine.invocation_shape(entry))
 
     def test_a_plain_script_invocation_names_a_second_shell_but_is_not_nested(self):
-        """A token ending in `.sh` is a script, not a shell; a suffix match got this wrong.
-
-        The command still spells a shell of its own inside the shell the harness already
-        wrapped the string in, which is the shape the nested-shell rule cannot see.
-        """
         entry = {
             "command": 'bash "C:/fixture/.claude/statusline/entrypoint.sh"',
             "args": [],
@@ -180,7 +169,6 @@ class TestInvocationShape(unittest.TestCase):
         )
 
     def test_exec_form_names_no_second_shell(self):
-        """`args` present is exec form, which upstream documents as having no shell."""
         entry = {"command": "bash", "args": ["-c", "echo hi"]}
         self.assertNotIn(
             "shell-form-hook-names-a-second-shell", engine.invocation_shape(entry)
@@ -206,12 +194,6 @@ class TestInvocationShape(unittest.TestCase):
                 )
 
     def test_an_all_in_command_chain_emits_every_shape_finding_in_order(self):
-        """The two legacy names stay first; the new one is appended last.
-
-        This is the legacy-parity pin. Both legacy findings read their own naive
-        quote-flattened token list, so a change to how the command-position rule
-        tokenizes must leave this exact list untouched.
-        """
         entry = {
             "command": '"C:/Program Files/Git/bin/bash.exe" -c "bash x.sh"',
             "args": [],
@@ -264,14 +246,12 @@ class TestInvocationShape(unittest.TestCase):
                 )
 
     def test_an_explicit_empty_args_array_is_exec_form(self):
-        """The `args` KEY's presence decides the shape, not the list's truthiness."""
         entry = {"command": "bash", "args": [], "exec_form": True}
         self.assertNotIn(
             "shell-form-hook-names-a-second-shell", engine.invocation_shape(entry)
         )
 
     def test_without_the_exec_form_key_an_empty_args_list_stays_shell_form(self):
-        """The statusline passes `args: []` and no key, and has no exec form at all."""
         entry = {"command": "bash x.sh", "args": []}
         self.assertIn(
             "shell-form-hook-names-a-second-shell", engine.invocation_shape(entry)
@@ -301,8 +281,6 @@ class TestInvocationShape(unittest.TestCase):
 
 
 class TestHookInventoryOverATree(unittest.TestCase):
-    """End to end over a synthetic install root: settings hooks plus enabled-plugin hooks."""
-
     def build(self, tmp: Path) -> Path:
         root = tmp / ".claude"
         plugin_dir = tmp / "cache" / "noisy" / "1.0.0"
@@ -397,10 +375,6 @@ class TestHookInventoryOverATree(unittest.TestCase):
             self.assertIn("nested-shell-invocation", findings)
 
     def test_a_manifest_row_spelling_an_empty_args_array_is_exec_form(self):
-        """End to end: `"args": []` in a manifest reaches the shape rule as exec form.
-
-        Its own tree, because `build`'s totals are asserted row for row elsewhere.
-        """
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(
@@ -441,8 +415,6 @@ class TestHookInventoryOverATree(unittest.TestCase):
 
 
 class TestMatcherSemantics(unittest.TestCase):
-    """A matcher is a character class first and a regex only as the fallback."""
-
     def test_star_empty_and_absent_all_match_every_tool(self):
         for matcher in ("*", "", None):
             self.assertEqual(engine.matcher_kind(matcher), "all", matcher)
@@ -460,13 +432,11 @@ class TestMatcherSemantics(unittest.TestCase):
         self.assertTrue(engine.matcher_matches("Edit.*", "NotebookEdit"))
 
     def test_a_bare_mcp_server_name_is_an_exact_string_and_matches_nothing(self):
-        """`mcp__memory` has no regex character, so it is compared whole and never matches."""
         self.assertEqual(engine.matcher_kind("mcp__memory"), "exact")
         self.assertFalse(engine.matcher_matches("mcp__memory", "mcp__memory__create"))
         self.assertTrue(engine.matcher_matches("mcp__memory.*", "mcp__memory__create"))
 
     def test_a_matcher_python_cannot_compile_selects_every_tool_and_says_why(self):
-        """A JavaScript-only construct is an unknown selection, so it stays counted."""
         matcher = "(?<prefix>Edit).*"
         self.assertEqual(engine.matcher_kind(matcher), "regex")
         error = engine.matcher_compile_error(matcher)
@@ -482,15 +452,12 @@ class TestMatcherSemantics(unittest.TestCase):
 
 
 class TestIfGateClassification(unittest.TestCase):
-    """Exactly one `if` shape is decidable here; everything else says why it is not."""
-
     def test_a_bare_single_extension_edit_rule_is_classified(self):
         gate = engine.classify_if_gate("Edit(*.md)")
         self.assertEqual(gate["kind"], "extension")
         self.assertEqual(gate["extension"], ".md")
 
     def test_a_mixed_case_extension_folds_into_its_lowercase_file_kind(self):
-        """A `.MD` gate must land in the `.md` row and over-count, never vanish from all rows."""
         gate = engine.classify_if_gate("Edit(*.MD)")
         self.assertEqual(gate["kind"], "extension")
         self.assertEqual(gate["extension"], ".md")
@@ -539,8 +506,6 @@ class TestIfGateClassification(unittest.TestCase):
 
 
 class TestPerToolCallEventSet(unittest.TestCase):
-    """`if` is evaluated on five tool events, so five events are per tool call."""
-
     def test_the_set_is_the_five_events_that_accept_if(self):
         self.assertEqual(
             set(engine.PER_TOOL_CALL_EVENTS),
@@ -564,8 +529,6 @@ class TestPerToolCallEventSet(unittest.TestCase):
 
 
 class TestFanOutProjection(unittest.TestCase):
-    """A registered-row count cannot say what one tool call actually spawns."""
-
     ENTRIES: ClassVar[list[dict[str, Any]]] = [
         hook_entry(
             "dispatch.sh",
@@ -631,7 +594,6 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(bash["fire_always_unclassified"], 1)
 
     def test_an_edit_extension_gate_never_fires_for_a_bash_call(self):
-        """The match-all matcher reaches Bash; the `Edit(*.md)` gate on that row does not."""
         rows = self.rows(engine.project_fan_out(self.ENTRIES))
         self.assertEqual(rows[("PostToolUse", "Bash", None)]["fires"], 0)
 
@@ -743,7 +705,6 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(projection["discovered_file_kinds"], [])
 
     def test_a_gate_on_a_kind_outside_the_baseline_gets_its_own_row(self):
-        """A `.go` gate must fire on a `.go` write, never vanish into no kind at all."""
         go_gate = hook_entry(
             "dispatch.sh",
             "formatter",
@@ -774,7 +735,6 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(rows[("PostToolUse", "Edit", ".md")]["fires"], 3)
 
     def test_a_matcher_python_cannot_compile_counts_as_firing_and_is_listed(self):
-        """An unknown selection over-counts where an operator can see it."""
         odd = hook_entry("odd.sh", "odd", matcher="(?<prefix>Edit).*")
         projection = engine.project_fan_out([*self.ENTRIES, odd])
         rows = self.rows(projection)
@@ -824,8 +784,6 @@ class TestFanOutProjection(unittest.TestCase):
 
 
 class TestByMatcherAndBucketCounters(unittest.TestCase):
-    """The ceiling and the gate count ship side by side, never one without the other."""
-
     def test_by_matcher_separates_rows_from_distinct_commands_and_gated_rows(self):
         block = engine.classify_hooks(TestFanOutProjection.ENTRIES)
         row = next(
@@ -873,8 +831,6 @@ class TestByMatcherAndBucketCounters(unittest.TestCase):
 
 
 class TestConfigLiveness(unittest.TestCase):
-    """Finding 3: config read off disk does not describe what running sessions loaded."""
-
     def test_a_session_started_before_the_settings_write_is_reported_as_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
@@ -936,7 +892,6 @@ class TestConfigLiveness(unittest.TestCase):
             ]
             result = engine.config_liveness(root, records)
             self.assertEqual(result["sessions_predating_settings"], 0)
-            # Same source as the stale case: with nothing stale, no reload is owed.
             # https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins
             self.assertNotIn("/reload-plugins", result["advisory"])
 
@@ -950,8 +905,6 @@ class TestConfigLiveness(unittest.TestCase):
             self.assertIn("heuristic", result["session_identification"])
 
     def test_runtimes_and_claude_named_tools_are_not_sessions(self):
-        """MCP and language servers run on Node, one set per session, so counting Node as a
-        session counted every server a session started."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(root, {})
@@ -981,10 +934,6 @@ class TestConfigLiveness(unittest.TestCase):
 
 
 class TestProcessIdentification(unittest.TestCase):
-    """Node 24 names its main thread `MainThread` and Node 26 `node-MainThread`, and `npm exec`
-    rewrites its title, so on Linux the comm name no longer says the process is Node. The
-    executable link does."""
-
     def table(self) -> list[dict]:
         node = "/opt/node/24.21.0/bin/node"
         claude = "/opt/claude/versions/2.1.9"
@@ -1013,7 +962,6 @@ class TestProcessIdentification(unittest.TestCase):
         self.assertEqual({r["pid"] for r in census["claude_sample"]}, {1, 2})
 
     def test_a_table_without_executable_links_falls_back_to_the_name(self):
-        """Windows names the image, and macOS `ps` comm is the full executable path."""
         records = [
             {"pid": 1, "ppid": 0, "name": "claude.exe"},
             {"pid": 2, "ppid": 1, "name": "node.exe"},
@@ -1068,8 +1016,6 @@ class TestProcLinkRead(unittest.TestCase):
 
 
 class TestConcurrencyCeilings(unittest.TestCase):
-    """Finding 4: ceilings reported against documented defaults, with the "0" trap."""
-
     def ceilings(self, tmp: Path, env: dict) -> dict:
         root = tmp / ".claude"
         write_settings(root, {"env": env})
@@ -1133,8 +1079,6 @@ class TestConcurrencyCeilings(unittest.TestCase):
 
 
 class TestOrphanAttribution(unittest.TestCase):
-    """Finding 5: parent liveness, never age. Age alone convicted 12 working processes."""
-
     def records(self, now: float) -> list[dict]:
         day = 86400
         return [
@@ -1155,7 +1099,6 @@ class TestOrphanAttribution(unittest.TestCase):
         ]
 
     def test_a_top_level_application_is_not_an_orphan_candidate(self):
-        """Sweeping every process would report a dead parent as a defect hundreds of times."""
         now = 1_700_000_000.0
         records = [
             {
@@ -1221,12 +1164,6 @@ class TestOrphanAttribution(unittest.TestCase):
 
 
 class TestDeadParentAnyAgeCensus(unittest.TestCase):
-    """Dead-parent fan-out debris at any age. A census, not a kill list.
-
-    Synthetic process tables only. The orphan verdict, its 24-hour floor, and its
-    candidate set stay as they are.
-    """
-
     NOW = 1_700_000_000.0
 
     def attribute(self, records: list[dict], now: float) -> dict:
@@ -1462,8 +1399,6 @@ class TestDeadParentAnyAgeCensus(unittest.TestCase):
 
 
 class TestDeadParentByCpu(unittest.TestCase):
-    """Every dead-parent process, any name, ranked by CPU seconds. Not a kill list."""
-
     NOW = 1_700_000_000.0
 
     def attribute(self, records: list[dict], platform: str = "win32") -> dict:
@@ -1611,12 +1546,6 @@ class TestDeadParentByCpu(unittest.TestCase):
 
 
 class TestDeadParentCensusNeedsCreatorParentPids(unittest.TestCase):
-    """POSIX reparents an orphan, so its ppid names a live adopter, never the dead creator.
-
-    A census over that table would read zero debris on every Linux, macOS, and WSL host.
-    It is reported as not measured there instead of as an empty census.
-    """
-
     NOW = 1_700_000_000.0
 
     def adopted_table(self, init_name: str) -> list[dict]:
@@ -1707,12 +1636,6 @@ class TestDeadParentCensusNeedsCreatorParentPids(unittest.TestCase):
 
 
 class TestPopulationTrend(unittest.TestCase):
-    """Churn and accumulation look identical in one sample and mean opposite things.
-
-    Every verdict case pins `platform`, because the fixtures carry synthetic pids and an
-    unpinned run on a Linux host would classify them against that host's real `/proc`.
-    """
-
     def trend(
         self, first: list[dict[str, Any]], second: list[dict[str, Any]]
     ) -> dict[str, Any]:
@@ -1744,7 +1667,6 @@ class TestPopulationTrend(unittest.TestCase):
         self.assertEqual(result["most_active"][0]["verdict"], "steady")
 
     def test_a_name_absent_from_the_first_sample_appeared_rather_than_accumulated(self):
-        """One arrival of a name nothing was running seconds ago is not a leak."""
         first = [{"pid": 1, "name": "bash"}]
         second = [*first, {"pid": 9, "name": "kworker/u64:3"}]
         rows = self.trend(first, second)["most_active"]
@@ -1765,9 +1687,6 @@ class TestPopulationTrend(unittest.TestCase):
 
 
 class TestKernelThreadExclusion(unittest.TestCase):
-    """`ps -e` lists the kernel's own threads, and a kworker renames its comm across queues,
-    so the same worker reads as a new name arriving every few seconds."""
-
     def trend(self, classify: Callable[..., bool | None]) -> dict[str, Any]:
         first = [{"pid": 10, "name": "node"}]
         second = [
@@ -1794,7 +1713,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
         self.assertEqual(result["kernel_threads_excluded"], 0)
 
     def test_an_unclassifiable_process_keeps_its_row(self):
-        """Under-exclusion is an investigable false alarm; over-exclusion hides a real leak."""
         result = self.trend(lambda pid, _proc_root=None: True if pid == 101 else None)
         self.assertIn("kworker/0:2", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 0)
@@ -1834,7 +1752,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
         self.assertEqual(result["excluded"], 1)
 
     def test_a_row_partially_examined_at_the_cap_is_kept(self):
-        """The cap cutting a row mid-way must never convict it on the examined prefix."""
         rows = [{"name": "kworker/0:2"}]
         pids = {"kworker/0:2": {1, 2, 3}}
         result = engine.exclude_kernel_threads(
@@ -1851,7 +1768,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
         self.assertEqual(result["reads"], 2)
 
     def test_kernel_rows_at_the_top_do_not_crowd_out_user_rows(self):
-        """Ranked rows are walked until `keep` non-kernel rows survive."""
         kernel = [{"name": f"kworker/{i}:0"} for i in range(3)]
         user = [{"name": f"user-{i}"} for i in range(11)]
         pids = {row["name"]: {index} for index, row in enumerate(kernel + user)}
@@ -1888,9 +1804,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
 
 
 class TestProcReadAllowlist(unittest.TestCase):
-    """The second allowlist is enforced in code, like the JSON one, so the SKILL.md prose
-    and the reader cannot drift apart."""
-
     def test_the_proc_allowlist_names_only_kernel_generated_text(self):
         self.assertEqual(set(engine.PROC_TEXT_READS), {"status", "stat"})
 
@@ -1907,10 +1820,6 @@ class TestProcReadAllowlist(unittest.TestCase):
 
 
 class TestIsKernelThread(unittest.TestCase):
-    """PF_KTHREAD is the kernel's own predicate. Neither ppid 2 nor an empty cmdline is one:
-    the kernel reparents user-space helpers onto kthreadd, and a process can rewrite its own
-    cmdline."""
-
     def proc(
         self, tmp: Path, pid: int, status: str | None = None, stat: str | None = None
     ):
@@ -1935,8 +1844,6 @@ class TestIsKernelThread(unittest.TestCase):
             self.assertIs(engine.is_kernel_thread(1, root), False)
 
     def test_a_status_without_the_line_falls_back_to_the_stat_flags_word(self):
-        """Field 2 of stat is parenthesized and may hold spaces and `)`, so the split runs
-        from the LAST `)`; indexing from the first reads the wrong field entirely."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             flags = engine.PF_KTHREAD | 0x40
@@ -1973,9 +1880,6 @@ class TestIsKernelThread(unittest.TestCase):
 
 
 class TestCliProbeProvenance(unittest.TestCase):
-    """A version with no probed path is unfalsifiable: it cannot be checked against the binary
-    the operator's own shell runs."""
-
     def test_the_native_versions_tree_is_the_documented_native_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -2010,7 +1914,6 @@ class TestCliProbeProvenance(unittest.TestCase):
     def test_an_unrecognized_path_is_unclassified_not_unsupported(
         self,
     ):
-        """Homebrew, WinGet, apt and direct-download installs are supported and land anywhere."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             self.assertEqual(
@@ -2105,9 +2008,6 @@ class TestCliProbeProvenance(unittest.TestCase):
 
 
 class TestOperatorContext(unittest.TestCase):
-    """The engine sees the machine, never the intent. An absent paragraph is a reportable
-    fact, not a clean bill of health."""
-
     def test_no_notes_reads_absent_with_an_empty_list(self):
         block = engine.operator_context(None)
         self.assertEqual(block["status"], "absent")
@@ -2128,7 +2028,6 @@ class TestOperatorContext(unittest.TestCase):
         self.assertIn("cannot verify origin", block["note"])
 
     def test_the_flag_is_repeatable_and_defaults_to_no_notes(self):
-        """`default=None` rather than `default=[]`: a list default is PREPENDED to appends."""
         parser = engine.build_parser()
         self.assertIsNone(parser.parse_args([]).note)
         self.assertEqual(
@@ -2161,15 +2060,12 @@ class TestOrphanCandidateNames(unittest.TestCase):
 
 
 class TestSpawnCostSummary(unittest.TestCase):
-    """Finding 1: the floor moves with load, so no number ships without its load label."""
-
     def test_every_summary_carries_the_concurrent_load_at_sample_time(self):
         result = engine.summarize_spawn_samples([120.0, 130.0, 125.0], 0, 412)
         self.assertEqual(result["concurrent_processes_at_sample"], 412)
         self.assertEqual(result["state_label"], "as-sampled")
 
     def test_a_fast_machine_with_a_wide_ratio_is_not_called_bimodal(self):
-        """A cold first spawn against warm ones clears 3x while every sample is still fast."""
         result = engine.summarize_spawn_samples([18.0, 120.0, 140.0], 0, 300)
         self.assertGreaterEqual(result["spread_ratio"], engine.BIMODAL_SPREAD_RATIO)
         self.assertNotIn("bimodal-spawn-latency", result["findings"])
@@ -2222,7 +2118,6 @@ class TestStatuslineIsReportedNeverRendered(unittest.TestCase):
             self.assertIn("SECONDS", engine.statusline_config(root)["note"])
 
     def test_the_statusline_names_a_second_shell_because_it_has_no_exec_form(self):
-        """statusline.md documents a command string run in a shell, and nothing else."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(
@@ -2256,12 +2151,8 @@ class TestEtimeParsing(unittest.TestCase):
 
 
 class TestKernelObjectCensus(unittest.TestCase):
-    """The host-level floor: a Token-object leak none of the four suspects can see."""
-
     @staticmethod
     def build_block(entries: list[tuple[str, int, int, int, int]]):
-        """Lay out an x64 OBJECT_TYPES_INFORMATION block the way the kernel does: a count,
-        then per entry the 0x68-byte struct followed by its UTF-16LE name buffer padded to 8."""
         block = ctypes.create_string_buffer(4096)
         base = ctypes.addressof(block)
         struct.pack_into("<I", block, 0, len(entries))
@@ -2351,7 +2242,6 @@ class TestKernelObjectCensus(unittest.TestCase):
         self.assertEqual(summary["pool"], {"paged_mb": 9_894, "nonpaged_mb": 2_452})
 
     def test_high_pool_alone_is_reported_but_is_not_a_token_leak_verdict(self):
-        """GetPerformanceInfo cannot say what charged the pool, so pool alone never convicts Token."""
         summary = engine.summarize_kernel_objects(
             {
                 "Token": {
@@ -2446,8 +2336,6 @@ class TestKernelObjectCensus(unittest.TestCase):
 
 
 class TestShellResolution(unittest.TestCase):
-    """Which bash the harness would pick is configuration the report never carried."""
-
     def resolve(self, tmp: Path, settings_env: dict, process_env: dict) -> dict:
         root = tmp / ".claude"
         write_settings(root, {"env": settings_env})
@@ -2546,8 +2434,6 @@ class TestShellResolution(unittest.TestCase):
 
 
 class TestFanOutIsWiredIntoTheReport(unittest.TestCase):
-    """The regression guard: a report without a fan_out section under-reports by a layer."""
-
     def test_the_fan_out_layer_carries_all_six_probes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
@@ -2567,8 +2453,6 @@ class TestFanOutIsWiredIntoTheReport(unittest.TestCase):
 
 
 class CollectionHeaderTest(unittest.TestCase):
-    """The resolver-backed root and the report header's lookup gap, with invented hosts."""
-
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="header-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -2676,12 +2560,10 @@ class TestUnattendedRepoAndHandoff(unittest.TestCase):
 
     def test_parser_accepts_unattended_json_and_repo_alias(self) -> None:
         parser = engine.build_parser()
-        parsed = parser.parse_args(
-            ["--unattended", "--json", "--repo", "/tmp/example-repo"]  # noqa: S108
-        )
+        parsed = parser.parse_args(["--unattended", "--json", "--repo", "example-repo"])
         self.assertTrue(parsed.unattended)
         self.assertTrue(parsed.json)
-        self.assertEqual(parsed.project_dir, Path("/tmp/example-repo"))  # noqa: S108
+        self.assertEqual(parsed.project_dir, Path("example-repo"))
 
     def test_assess_config_root_detects_missing_empty_and_populated(self) -> None:
         missing_empty, missing_gaps = engine.assess_config_root(self.base / "absent")

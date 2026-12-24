@@ -48,7 +48,7 @@ rt_adapter() {
   RT_ADAPTER=psscriptanalyzer RT_TOOL=pwsh RT_BIN=pwsh RT_DIR="$PSF_DIR" RT_INSTALL="$PSF_INSTALL"
   RT_CONFIGS="$PSF_SETTINGS"
   psf__detail "$PSF_DIR" "$3"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, PSF_PS1 and the files
+  # shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN, PSF_PS1 and the files
   RT_SCRIPT='"$RT_BIN" -NoProfile -NonInteractive -File "$PSF_PS1" '"$1"' "$@"'
 }
 

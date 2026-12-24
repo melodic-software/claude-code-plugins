@@ -260,7 +260,6 @@ def _plain_file(path: Path) -> bool:
 
 
 def _read_text(path: Path) -> str:
-    """The file's text, or "" when it cannot be read."""
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -329,7 +328,6 @@ def _retro_frontmatter_repo(lines: list[str]) -> tuple[str | None, int]:
 
 
 def _retro_repo(path: Path, label: str) -> str | None:
-    """Extract a repo-qualified ``owner/repo`` slug from a running-retro file or slug."""
     lines = _read_text(path).splitlines()
     slug, idx = _retro_frontmatter_repo(lines)
     if slug:
@@ -439,9 +437,6 @@ def _slice_status(index: Path) -> str:
 
 
 def _holds_git(path: Path) -> bool:
-    """True when a `.git` file or directory sits under path: a clone or worktree
-    can hold commits that exist nowhere else, and the tracked-path guard cannot
-    see into it."""
     if not _plain_dir(path):
         return False
     return any(

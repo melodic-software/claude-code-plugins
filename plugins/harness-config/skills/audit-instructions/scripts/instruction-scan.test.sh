@@ -582,10 +582,10 @@ for flag in "" --body-only; do
   EXPECTED=""
   for f in "${ORDER_FILES[@]}"; do
     [[ -f "$f" ]] || continue
-    # shellcheck disable=SC2086 # $flag is empty or one word
+    # shellcheck disable=SC2086  # false-positive: $flag is empty or one word
     EXPECTED+="$(bash "$SCRIPT" $flag "$f")"$'\n'
   done
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086  # false-positive: $flag is empty or one word
   OUT="$(bash "$SCRIPT" $flag "${ORDER_FILES[@]}")"$'\n'
   assert_eq "combined scan equals per-file scans in order ${flag:-(default)}" "$EXPECTED" "$OUT"
 done
