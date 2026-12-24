@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/observability/scripts/redact.jq
+# test-scope: plugins/harness-ops/skills/observability/scripts/*.jq
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
@@ -50,6 +50,11 @@ assert_eq "a label hides URL userinfo that holds a semicolon" "curl https://[red
 assert_eq "a label hides a URL password that holds slashes" "curl https://user:[redacted-token]@host.com" "$(label "curl https://user:${slashed}tail@host.com")"
 assert_eq "a label hides a slashed URL password after a semicolon" "curl https://user:p;[redacted-token]@host.com" "$(label "curl https://user:p;${slashed}tail@host.com")"
 assert_eq "every line is processed" 2 "$(redact "$(printf 'x_KEY=a\ny_KEY=b')" | grep -c redacted)"
+
+planted="$(mktemp -d)" || exit 2
+trap 'rm -rf "$planted"' EXIT
+echo 'def redact: .;' >"$planted/redact.jq"
+assert_eq "a redact.jq in the working directory does not replace the rule" "GITHUB_TOKEN=[redacted]" "$(cd "$planted" && redact "GITHUB_TOKEN=short")"
 
 if ((FAILED)); then exit 1; fi
 echo "All $CASE_NUM checks passed."

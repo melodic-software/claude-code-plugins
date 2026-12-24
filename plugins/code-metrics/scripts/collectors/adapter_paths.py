@@ -36,24 +36,16 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
-MIN_PYTHON = (3, 9)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from python_floor import require_python as require_python
+from python_floor import skip_working_directory_in_lookups
+
 PATHS_FROM = "--paths-from"
 UNKNOWN_VERSION = "unknown-version"
 DUP_MIN_TOKENS = "50"
 DUP_MIN_LINES = "5"
 REPOSITORY_TOOLS = "CODE_METRICS_REPOSITORY_TOOLS"
-WINDOWS_WHICH_SKIPS_CWD = "NODEFAULTCURRENTDIRECTORYINEXEPATH"
 VERSION = re.compile(r"(\d+\.\d+(?:\.\d+)?)")
-
-
-def require_python(script: str) -> None:
-    """Exit 2 when the interpreter is below the adapter set's floor."""
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"{script} needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
 
 
 def files_from(args: list[str]) -> list[str]:
@@ -84,7 +76,7 @@ def files_from(args: list[str]) -> list[str]:
     return files
 
 
-os.environ[WINDOWS_WHICH_SKIPS_CWD] = "1"
+skip_working_directory_in_lookups()
 
 
 def argv_path(path: str) -> str:

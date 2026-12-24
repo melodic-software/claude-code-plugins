@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .gitattributes plugins/harness-ops/skills/plugins/scripts/question-groups.jq
-# test-scope: plugins/harness-ops/skills/plugins/scripts/version.jq
+# test-scope: .gitattributes plugins/harness-ops/skills/plugins/scripts/*.jq
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -14,6 +13,8 @@ TEST_TMPDIR="$(mktemp -d "$TMP_BASE/converge-plan.XXXXXX")" || exit 2
 TEST_TMPDIR="${TEST_TMPDIR//\\//}"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
+mkdir "$TEST_TMPDIR/planted" && cd "$TEST_TMPDIR/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 
 FAILED=0
 
