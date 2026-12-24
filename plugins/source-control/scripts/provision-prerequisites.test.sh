@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v node >/dev/null 2>&1 || skip_suite "node not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 fake_bin="$TEST_TMPDIR/fake-npm-bin"
@@ -82,6 +82,84 @@ out=$(node "$LISTER" list "$t" 2>"$TEST_TMPDIR/err-shadow.txt")
 assert_not_contains "list: a legacy record with a new-home file of the same name is not read" "$out" "legacy shadowed"
 assert_contains "list: the shadowed legacy record is named with the file that wins" "$(cat "$TEST_TMPDIR/err-shadow.txt")" \
   ".claude/ecosystems/typescript.yaml is not read: docs/conventions/ecosystems/typescript.yaml takes its place"
+
+o=$(tree list-org)
+printf '{}\n' >"$o/tools/npm-shrinkwrap.json"
+records="$o/docs/conventions/ecosystems"
+org_record() {
+  cat >"$records/typescript.org.yaml" <<'EOF'
+globs: ["*.ts"]
+check-cmd: "npx --no biome check ."
+requires:
+  check-cmd:
+    - name: org check packages
+      probe: "true"
+      install:
+        manager: npm
+        lockfile: package-lock.json
+gates:
+  - name: policy
+    cmd: "node tools/policy.mjs"
+    requires:
+      - name: org gate packages
+        probe: "true"
+        install:
+          manager: npm
+          lockfile: tools/package-lock.json
+EOF
+}
+org_record
+ORG_CHECK=".	org check packages	package-lock.json"
+ORG_GATE="tools	org gate packages	tools/package-lock.json"
+rm "$records/typescript.yaml"
+assert_eq "list: an org record alone is read" "$ORG_CHECK"$'\n'"$ORG_GATE" "$(node "$LISTER" list "$o" 2>&1)"
+
+printf 'test-cmd: "node --test"\n' >"$records/typescript.yaml"
+assert_eq "list: a team file that sets another key keeps every org entry" "$ORG_CHECK"$'\n'"$ORG_GATE" "$(node "$LISTER" list "$o" 2>&1)"
+
+printf 'check-cmd: "tsc"\nrequires:\n  check-cmd: null\n' >"$records/typescript.yaml"
+assert_eq "list: a team file that clears the command's prerequisites drops only that org entry" "$ORG_GATE" "$(node "$LISTER" list "$o" 2>&1)"
+
+printf 'gates: []\n' >"$records/typescript.yaml"
+assert_eq "list: a team gates list replaces the org one" "$ORG_CHECK" "$(node "$LISTER" list "$o" 2>&1)"
+
+rm "$records/typescript.yaml"
+printf 'gates: []\n' >"$records/typescript.local.yaml"
+assert_eq "list: a personal file overrides the org entry too" "$ORG_CHECK" "$(node "$LISTER" list "$o" 2>&1)"
+rm "$records/typescript.local.yaml"
+
+printf 'gates: []\n' >"$o/.claude/ecosystems/typescript.yaml"
+assert_eq "list: a team file still at the legacy location overrides the org entry" "$ORG_CHECK" "$(node "$LISTER" list "$o" 2>&1)"
+rm "$o/.claude/ecosystems/typescript.yaml"
+
+printf 'gates: {bad\n' >"$records/typescript.yaml"
+out=$(node "$LISTER" list "$o" 2>"$TEST_TMPDIR/err-org.txt")
+assert_eq "list: a team file that does not parse overrides nothing" "$ORG_CHECK"$'\n'"$ORG_GATE" "$out"
+assert_contains "list: the team file that does not parse is named" "$(cat "$TEST_TMPDIR/err-org.txt")" "docs/conventions/ecosystems/typescript.yaml: not read"
+
+parse_error="$(cat "$TEST_TMPDIR/err-org.txt")"
+assert_contains "list: the unparsable team file's message gives the fix" "$parse_error" "Correct the YAML in docs/conventions/ecosystems/typescript.yaml"
+assert_contains "list: the unparsable team file's message rules out editing the org file" "$parse_error" "an edit to typescript.org.yaml does not fix this"
+
+cat >"$records/typescript.org.yaml" <<'EOF'
+globs: ["*.ts"]
+requires:
+  check-cmd:
+    - name: org check packages
+      probe: "true"
+      install:
+        manager: npm
+        lockfile: package-lock.json
+EOF
+printf 'check-cmd: null\nrequires:\n  check-cmd: null\n' >"$records/typescript.yaml"
+assert_eq "list: clearing the only declared install does not bring back the root lockfile" "" "$(node "$LISTER" list "$o" 2>&1)"
+
+rm "$records/typescript.yaml"
+mv "$records/typescript.org.yaml" "$o/.claude/ecosystems/typescript.org.yaml"
+out=$(node "$LISTER" list "$o" 2>"$TEST_TMPDIR/err-legacy-org.txt")
+assert_not_contains "list: an org record at the legacy location is not read" "$out" "org check packages"
+assert_contains "list: the org record at the legacy location is named" "$(cat "$TEST_TMPDIR/err-legacy-org.txt")" \
+  ".claude/ecosystems/typescript.org.yaml is not read: an org record is read only from docs/conventions/ecosystems/"
 
 bad=$(tree list-bad)
 cat >"$bad/docs/conventions/ecosystems/typescript.yaml" <<'EOF'

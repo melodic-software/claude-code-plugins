@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=dotnet-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 reads="$TEST_TMPDIR/reads.csproj"
 cat >"$reads" <<'CSPROJ'
@@ -123,5 +121,4 @@ assert_equals "a property reads with whitespace trimmed" "$(dotnet_project_prope
 assert_equals "an MSBuild expression is not a value" "$(dotnet_project_property "$TEST_TMPDIR/props.csproj" AssemblyName)" ""
 assert_equals "an absent property is empty" "$(dotnet_project_property "$TEST_TMPDIR/props.csproj" Nope)" ""
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

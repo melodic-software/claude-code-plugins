@@ -10,8 +10,7 @@
  * Manifest schema (course-agnostic):
  *   - file: frame filename
  *   - timestamp: estimated video timestamp in seconds
- *   - timestampEstimated: true if linearly interpolated (scene frames),
- *     false if derived from extraction interval (interval frames at 1/15 fps)
+ *   - timestampEstimated: true if linearly interpolated
  *   - type: classification (code/slide/talking-head)
  *   - description: one-line description (null until visual analysis)
  *   - transcriptContext: nearest transcript segment text
@@ -30,6 +29,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { readFrameTimes } from "@melodic/video-digestion/frames/scene-detect";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 
 import {
@@ -75,7 +75,7 @@ function nearestSegment(segments, targetTimestamp) {
  */
 
 /** @returns {ClassifiedFrame[]} */
-function classifyLesson(dedupEntry, durationSec) {
+function classifyLesson(dedupEntry, durationSec, frameTimes) {
   const { frames } = dedupEntry;
   const intervalFrames = frames.filter((f) => f.isInterval);
   const sceneFrames = frames.filter((f) => !f.isInterval);
@@ -88,6 +88,7 @@ function classifyLesson(dedupEntry, durationSec) {
   return frames.map(/** @returns {ClassifiedFrame} */ (frame, i) => {
     const isScene = !frame.isInterval;
     const position = i / Math.max(frames.length - 1, 1);
+    const measuredSec = frameTimes[frame.file]?.timestampSec ?? null;
 
     let type = "slide";
     let keep = true;
@@ -102,8 +103,8 @@ function classifyLesson(dedupEntry, durationSec) {
 
     return {
       file: frame.file,
-      timestamp: Math.round(position * durationSec),
-      timestampEstimated: isScene,
+      timestamp: Math.round(measuredSec ?? position * durationSec),
+      timestampEstimated: measuredSec === null,
       type,
       description: null,
       keep,
@@ -141,7 +142,10 @@ for (const module of course.modules) {
     const transcriptPath = join(lessonDir, "transcript.md");
     const manifestPath = join(screenshotsDir, "manifest.json");
 
-    const classified = classifyLesson(dedupEntry, durationSec);
+    const classified = classifyLesson(dedupEntry, durationSec, {
+      ...readFrameTimes(screenshotsDir),
+      ...readFrameTimes(join(screenshotsDir, "scene-01")),
+    });
 
     const segments = parseTranscript(transcriptPath);
     for (const frame of classified) {

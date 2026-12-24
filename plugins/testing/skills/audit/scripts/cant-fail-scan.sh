@@ -240,8 +240,16 @@ REPO_PREFIX="${REPO_PREFIX//$'\r'/}"
 
 CFG_ROOT="${TOP:-${CLAUDE_PROJECT_DIR:-$ROOT}}"
 tc_layers=0 tc_read=0
-for f in "$CFG_ROOT/docs/conventions/testing.yaml" "$CFG_ROOT/docs/conventions/testing.md" \
-  "$CFG_ROOT/docs/conventions/testing.local.yaml" \
+tc_files=("$CFG_ROOT/docs/conventions"/testing{.yaml,.md,.local.yaml})
+for f in "$CFG_ROOT/AGENTS.md" "$CFG_ROOT/CLAUDE.md"; do
+  [[ -f "$f" && -r "$f" ]] || continue
+  IFS= read -r -d '' tc_region <"$f"
+  [[ "$tc_region" == *'<!-- BEGIN GENERATED: convention-home -->'* ]] || continue
+  tc_region="${tc_region#*'<!-- BEGIN GENERATED: convention-home -->'}"
+  tc_region="${tc_region#*\`}"
+  tc_files+=("$CFG_ROOT/${tc_region%%\`*}"/testing{.yaml,.md,.local.yaml})
+done
+for f in "${tc_files[@]}" \
   "$CFG_ROOT/.claude/testing.yaml" "$CFG_ROOT/.claude/testing.local.yaml" \
   "${HOME:+$HOME/.claude/testing.yaml}"; do
   [[ -n "$f" && -f "$f" ]] && tc_layers=$((tc_layers + 1))
@@ -368,12 +376,8 @@ if [[ -z "$AWK_BIN" ]]; then
   fi
 fi
 
-js_files=()
-py_files=()
-cs_files=()
-sh_files=()
-ps_files=()
-go_files=()
+SCAN_LANGS=(js python cs bash pwsh go)
+declare -A lang_files=()
 cfg_files=()
 rc_py_files=()
 rc_vt_files=()
@@ -412,15 +416,7 @@ while IFS=$'\t' read -r c_kind c_a c_b; do
         continue
       fi
       file_adapter[$f]="$id"
-      case "${a_lang[$id]}" in
-        js) js_files+=("$f") ;;
-        python) py_files+=("$f") ;;
-        cs) cs_files+=("$f") ;;
-        bash) sh_files+=("$f") ;;
-        pwsh) ps_files+=("$f") ;;
-        go) go_files+=("$f") ;;
-        *) ;;
-      esac
+      lang_files[${a_lang[$id]}]+="$f"$'\n'
       ;;
     *) ;;
   esac
@@ -457,12 +453,13 @@ if [[ "$SCAN_RETRY" -eq 1 && -s "$JSCHECK_Z" ]]; then
   mapfile -t rc_js_files < <(LC_ALL=C xargs -0 -r grep -lE 'retryTimes' -- <"$JSCHECK_Z" 2>/dev/null | LC_ALL=C sort)
 fi
 
-enum_js="${#js_files[@]}"
-enum_py="${#py_files[@]}"
-enum_cs="${#cs_files[@]}"
-enum_sh="${#sh_files[@]}"
-enum_ps="${#ps_files[@]}"
-enum_go="${#go_files[@]}"
+scan_files=()
+enum_langs=()
+for lang in "${SCAN_LANGS[@]}"; do
+  n=${#scan_files[@]}
+  [[ -z "${lang_files[$lang]:-}" ]] || mapfile -t -O "$n" scan_files <<<"${lang_files[$lang]%$'\n'}"
+  enum_langs+=("$((${#scan_files[@]} - n))")
+done
 examined=0
 unreadable=0
 lost=0
@@ -698,8 +695,6 @@ scan_config() {
   done < <(awk -f "$MASK_AWK" -f "$CONFIG_AWK" "$file" 2>>"$WALK_ERR")
 }
 
-scan_files=(${js_files[@]+"${js_files[@]}"} ${py_files[@]+"${py_files[@]}"} ${cs_files[@]+"${cs_files[@]}"}
-  ${sh_files[@]+"${sh_files[@]}"} ${ps_files[@]+"${ps_files[@]}"} ${go_files[@]+"${go_files[@]}"})
 if [[ -z "$FILE" && ${#scan_files[@]} -gt 1 ]]; then
   max_jobs="${CANT_FAIL_SCAN_JOBS:-}"
   [[ "$max_jobs" =~ ^[1-9][0-9]*$ ]] || max_jobs="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null)"
@@ -864,7 +859,7 @@ done <"$WALK_ERR"
 read_gap() {
   ((unreadable > 0 || cfg_unreadable > 0 || walk_errors > 0))
 }
-enumerated=$((enum_js + enum_py + enum_cs + enum_sh + enum_ps + enum_go))
+enumerated=${#scan_files[@]}
 declined_zero=$((blocks - ${fired["zero-assertion"]} - ${exempt["zero-assertion"]}))
 declined_mock=$((blocks - ${fired["mock-only-oracle"]} - ${exempt["mock-only-oracle"]}))
 fired_blocks=$((2 * blocks - declined_zero - declined_mock))
@@ -993,7 +988,7 @@ surfaces_line() {
   local rule report_only=()
   for rule in "${REPORT_ONLY_RULES[@]}"; do report_only+=("${fired[$rule]}"); done
   printf 'Ran: [testing:audit — %d test file(s) examined (js/ts %d, python %d, csharp %d, bash %d, powershell %d, go %d), %d test block(s) parsed; findings: testing/audit/rule-zero-assertion %d, testing/audit/rule-recomputed-expectation %d, testing/audit/rule-conditional-assertion %d, testing/audit/rule-inert-assertion %d, testing/audit/rule-mock-only-oracle %d; report-only findings (never gate --check): testing/audit/rule-constant-restatement %d, testing/audit/rule-source-text-read %d, testing/audit/rule-recomputed-derived %d, testing/audit/rule-snapshot-only %d, testing/audit/rule-weak-oracle %d, testing/audit/rule-throw-only-oracle %d; declined (examined, rule did not fire): rule-zero-assertion %d, rule-mock-only-oracle %d, rule-recomputed-expectation not tallied (line-scoped rule; v1 does not count candidate assertions); exempted via cant-fail-ok: %d; playwright configs: %d examined of %d enumerated (%d shadowed, %d without a recognizable config object, %d unreadable); config findings: testing/audit/rule-flaky-passes-suite %d, testing/audit/rule-only-not-forbidden %d; config declined (examined, rule did not fire): rule-flaky-passes-suite %d, rule-only-not-forbidden %d; config exempted via cant-fail-ok: rule-flaky-passes-suite %d, rule-only-not-forbidden %d; retry settings: %s; retry-setting findings: testing/audit/rule-flaky-passes-suite %d, declined %d, exempted %d]. Returned no result: [%s].\n' \
-    "$examined" "$enum_js" "$enum_py" "$enum_cs" "$enum_sh" "$enum_ps" "$enum_go" "$blocks" \
+    "$examined" "${enum_langs[@]}" "$blocks" \
     "${fired["zero-assertion"]}" "${fired["recomputed-expectation"]}" "${fired["conditional-assertion"]}" \
     "${fired["inert-assertion"]}" "${fired["mock-only-oracle"]}" "${report_only[@]}" "$declined_zero" "$declined_mock" "$exempted" \
     "$cfg_examined" "$cfg_enum" "$cfg_shadowed" "$cfg_unparsed" "$cfg_unreadable" \
@@ -1012,7 +1007,7 @@ coverage_block() {
   printf '\nScan coverage (the denominator — what this run actually read):\n'
   printf '  root: %s (resolved from %s)\n' "$ROOT" "$ROOT_SOURCE"
   printf '  test files: %d examined of %d enumerated (js/ts %d, python %d, csharp %d, bash %d, powershell %d, go %d); %d unreadable\n' \
-    "$examined" "$enumerated" "$enum_js" "$enum_py" "$enum_cs" "$enum_sh" "$enum_ps" "$enum_go" "$unreadable"
+    "$examined" "$enumerated" "${enum_langs[@]}" "$unreadable"
   if [[ -n "$FILE" ]]; then
     if [[ -n "$tc_off_winner" ]]; then
       printf '  adapter: none (%s claims this file and is off in the testing config)\n' "$tc_off_winner"

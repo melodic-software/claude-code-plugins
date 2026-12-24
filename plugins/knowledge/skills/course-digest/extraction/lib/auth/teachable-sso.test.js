@@ -26,4 +26,19 @@ describe("teachable-sso auth module", () => {
     const clicks = page.actions.filter((a) => a.type === "click");
     expect(clicks).toHaveLength(1);
   });
+
+  it("should open the password page before filling when the school redirects to the one-time code page", async () => {
+    const loginUrl = "https://school.teachable.com/sign_in";
+    const identityUrl = "https://sso.teachable.com/secure/123/identity/login";
+    page = createMockPage({ redirects: { [loginUrl]: `${identityUrl}/otp?wizard_id=abc` } });
+    await login(page, "user@test.com", "pass123", loginUrl);
+
+    const steps = page.actions.filter((a) => a.type === "goto" || a.type === "fill");
+    expect(steps.map((a) => a.url ?? a.value)).toEqual([
+      loginUrl,
+      `${identityUrl}/password?force=true`,
+      "user@test.com",
+      "pass123",
+    ]);
+  });
 });

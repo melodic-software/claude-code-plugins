@@ -511,10 +511,9 @@ def _expand_targets(
     prefixes: tuple[str, ...],
 ) -> tuple[list[tuple[str, str]], int]:
     kept: dict[str, str] = {}
-    excluded = 0
+    excluded: set[str] = set()
 
     def consider(display: str, fs_path: str) -> None:
-        nonlocal excluded
         posix_disp = display.replace("\\", "/")
         posix_fs = fs_path.replace("\\", "/")
         if "/.git/" in f"/{posix_disp}/" or "/.git/" in f"/{posix_fs}/":
@@ -522,7 +521,7 @@ def _expand_targets(
         if not _is_code_file(fs_path, code_exts):
             return
         if exclude_globs and _is_excluded(display, fs_path, exclude_globs, prefixes):
-            excluded += 1
+            excluded.add(display)
         elif display not in kept:
             kept[display] = fs_path
 
@@ -540,7 +539,7 @@ def _expand_targets(
         else:
             consider(display, fs_path)
 
-    return [(disp, kept[disp]) for disp in sorted(kept)], excluded
+    return [(disp, kept[disp]) for disp in sorted(kept)], len(excluded)
 
 
 def _parse_added_rows(raw: str) -> dict[str, set[int]]:

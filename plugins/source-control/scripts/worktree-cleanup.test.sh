@@ -65,7 +65,7 @@ NOW_BASE=$(date +%s)
 AGE_OLD=$((NOW_BASE - 20 * 86400))
 AGE_RECENT=$((NOW_BASE - 3 * 86400))
 
-IFS=$'\t' read -r REPO_AGE _ORG_AGE <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_AGE _ORG_AGE < <(mkrepo_with_origin) || exit 2
 ROOT_AGE="$TEST_TMPDIR/root-age-unit"
 mkdir -p "$ROOT_AGE"
 WT_REWRITTEN="$ROOT_AGE/wt-rewritten-reflog"
@@ -108,7 +108,7 @@ assert_eq "age: scanning a standalone clone twice gives the exact same epoch" "$
 assert_eq "age: scanning a worktree twice gives the exact same epoch" \
   "$(worktree_last_touch_epoch "$WT_REWRITTEN")" "$(worktree_last_touch_epoch "$WT_REWRITTEN")"
 
-IFS=$'\t' read -r REPO_IU _ORG_IU <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_IU _ORG_IU < <(mkrepo_with_origin) || exit 2
 ROOT_IU="$TEST_TMPDIR/root-in-use"
 mkdir -p "$ROOT_IU"
 WT_IU_SAFE="$ROOT_IU/wt-safe"
@@ -184,7 +184,7 @@ assert_dir_exists "in-use: unlocked worktree in active Claude Code transcript is
 assert_dir_exists "in-use: unlocked worktree in active Codex session is kept" "$WT_IU_CX"
 assert_dir_exists "in-use: unlocked worktree in active Antigravity conversation is kept" "$WT_IU_AGY"
 
-IFS=$'\t' read -r REPO_PAR _ORIGIN_PAR <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_PAR _ORIGIN_PAR < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\ndrafts/\n' >"$REPO_PAR/.gitignore"
 printf '*.env\n' >"$REPO_PAR/.worktreeinclude"
 git -C "$REPO_PAR" add .gitignore .worktreeinclude
@@ -343,7 +343,7 @@ assert_contains "live cleanup wrote recovery ref for removed aged dirty worktree
   "$(git -C "$REPO_PAR" for-each-ref --format='%(refname) %(objectname)' refs/reaped/)" "$DIRTY_OLD_HEAD"
 assert_contains "live cleanup summary reports manifest uncommitted and unpushed counts" "$LIVE_OUT" "(2 uncommitted, 2 unpushed)"
 
-IFS=$'\t' read -r REPO_PR _ORG_PR <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_PR _ORG_PR < <(mkrepo_with_origin) || exit 2
 ROOT_PR="$TEST_TMPDIR/root-open-pr"
 mkdir -p "$ROOT_PR"
 WT_OPEN_PR="$ROOT_PR/wt-open-pr"
@@ -369,7 +369,7 @@ assert_dir_exists "open PR: worktree with open PR is kept" "$WT_OPEN_PR"
 assert_eq "open PR: verdict is keep open-pr" "keep open-pr" \
   "$(jq -rs '.[] | select(.path|endswith("/wt-open-pr")) | "\(.verdict) \(.reason)"' "$MAN_PR")"
 
-IFS=$'\t' read -r REPO_OUT _ORG_OUT <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_OUT _ORG_OUT < <(mkrepo_with_origin) || exit 2
 ROOT_EMPTY="$TEST_TMPDIR/root-empty-for-outside"
 OUTSIDE_AGY="$TEST_TMPDIR/outside-agy-worktrees/conv-999"
 mkdir -p "$ROOT_EMPTY" "$OUTSIDE_AGY"
@@ -382,9 +382,7 @@ NESTED_REPO="$REPO_OUT/.work/probe-nested/repo"
 NESTED_WT="$REPO_OUT/.work/probe-nested/wt-nested"
 mkdir -p "$NESTED_REPO"
 git -C "$NESTED_REPO" init -q -b main >/dev/null 2>&1
-git -C "$NESTED_REPO" config user.email t@t.t
-git -C "$NESTED_REPO" config user.name t
-git -C "$NESTED_REPO" config commit.gpgsign false
+set_fixture_identity "$NESTED_REPO"
 commit_at "$NESTED_REPO" n.txt n n "$AGE_OLD"
 git -C "$NESTED_REPO" worktree add -q --detach "$NESTED_WT" HEAD >/dev/null 2>&1
 age_all_files "$NESTED_WT" "$AGE_OLD"
@@ -401,7 +399,7 @@ assert_contains "discovery control: reports planted registration failure" "$CTRL
 
 LOCK_FILE="$XDG_STATE_HOME/worktree-reap/reap.log.lock"
 mkdir -p "$(dirname "$LOCK_FILE")"
-IFS=$'\t' read -r REPO_LK _ORG_LK <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_LK _ORG_LK < <(mkrepo_with_origin) || exit 2
 ROOT_LK="$TEST_TMPDIR/root-lock"
 mkdir -p "$ROOT_LK"
 WT_LK="$ROOT_LK/wt-lock-test"
@@ -439,7 +437,7 @@ assert_exit "plugin verify: surviving missing-path record fails with exit 1" 1 "
 assert_contains "plugin verify: names surviving missing-path record" "$PLUG_OUT" "missing-wt"
 assert_contains "windows WSL report: states whether WSL side was checked" "$PLUG_OUT" "wsl: not checked (running WSL distributions: Ubuntu)"
 
-IFS=$'\t' read -r REPO_TRACKED _ORG_TRACKED <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_TRACKED _ORG_TRACKED < <(mkrepo_with_origin) || exit 2
 ROOT_TRACKED="$TEST_TMPDIR/root-tracked"
 mkdir -p "$ROOT_TRACKED"
 WT_TRACKED="$ROOT_TRACKED/wt-tracked-dirty"
@@ -463,7 +461,7 @@ mkdir -p "$CORRUPT_CODEX"
 printf 'not a sqlite database\n' >"$CORRUPT_CODEX/state_5.sqlite"
 ROOT_SQL="$TEST_TMPDIR/root-sql"
 mkdir -p "$ROOT_SQL"
-IFS=$'\t' read -r REPO_SQL _ORG_SQL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_SQL _ORG_SQL < <(mkrepo_with_origin) || exit 2
 WT_SQL="$ROOT_SQL/wt-sql"
 git -C "$REPO_SQL" worktree add -q --no-track -b feat/sql "$WT_SQL" origin/main >/dev/null 2>&1
 age_all_files "$WT_SQL" "$AGE_OLD"
@@ -482,7 +480,7 @@ assert_exit "corrupt sqlite: codex db error refuses deletion with exit 3" 3 "$?"
 assert_contains "corrupt sqlite: refusal names codex source" "$SQL_OUT" "codex"
 assert_dir_exists "corrupt sqlite: worktree survives corrupt codex db" "$WT_SQL"
 
-IFS=$'\t' read -r REPO_ORPH_PR _ORG_ORPH_PR <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_ORPH_PR _ORG_ORPH_PR < <(mkrepo_with_origin) || exit 2
 git -C "$REPO_ORPH_PR" checkout -qb feat/orphan-open-pr origin/main >/dev/null 2>&1
 commit_at "$REPO_ORPH_PR" o.txt o "orphan pr commit" "$AGE_OLD"
 set_branch_reflog_ts "$REPO_ORPH_PR" feat/orphan-open-pr "$AGE_OLD"
@@ -516,9 +514,7 @@ assert_contains "orphan branch unlanded: recovery ref preserves unlanded tip" \
 ROOT_STANDALONE="$TEST_TMPDIR/root-standalone"
 mkdir -p "$ROOT_STANDALONE/standalone-clone"
 git -C "$ROOT_STANDALONE/standalone-clone" init -q -b main >/dev/null 2>&1
-git -C "$ROOT_STANDALONE/standalone-clone" config user.email t@t.t
-git -C "$ROOT_STANDALONE/standalone-clone" config user.name t
-git -C "$ROOT_STANDALONE/standalone-clone" config commit.gpgsign false
+set_fixture_identity "$ROOT_STANDALONE/standalone-clone"
 commit_at "$ROOT_STANDALONE/standalone-clone" s.txt s s "$AGE_OLD"
 age_all_files "$ROOT_STANDALONE/standalone-clone" "$AGE_OLD"
 clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
@@ -533,7 +529,7 @@ assert_dir_exists "unregistered cleanup: bare repository hub under root is never
 assert_eq "unregistered cleanup: bare repository remains a valid git repo after repeated runs" "true" \
   "$(git -C "$ROOT_STANDALONE/.bare" rev-parse --is-bare-repository 2>/dev/null)"
 
-IFS=$'\t' read -r REPO_PR_UNK _ORG_PR_UNK <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_PR_UNK _ORG_PR_UNK < <(mkrepo_with_origin) || exit 2
 ROOT_PR_UNK="$TEST_TMPDIR/root-pr-unk"
 mkdir -p "$ROOT_PR_UNK"
 WT_PR_UNK="$ROOT_PR_UNK/wt-unmerged-remote"
@@ -550,9 +546,7 @@ assert_eq "open-pr-unknown: verdict is keep open-pr-unknown" "keep open-pr-unkno
 
 mkdir -p "$ROOT_STANDALONE/group/nested-clone"
 git -C "$ROOT_STANDALONE/group/nested-clone" init -q -b main >/dev/null 2>&1
-git -C "$ROOT_STANDALONE/group/nested-clone" config user.email t@t.t
-git -C "$ROOT_STANDALONE/group/nested-clone" config user.name t
-git -C "$ROOT_STANDALONE/group/nested-clone" config commit.gpgsign false
+set_fixture_identity "$ROOT_STANDALONE/group/nested-clone"
 commit_at "$ROOT_STANDALONE/group/nested-clone" n.txt n n "$AGE_OLD"
 age_all_files "$ROOT_STANDALONE/group" "$AGE_OLD"
 clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
@@ -562,9 +556,7 @@ BARE_HUB="$TEST_TMPDIR/bare-hub.git"
 git init --bare -q -b main "$BARE_HUB" >/dev/null 2>&1
 SEED_BARE="$TEST_TMPDIR/seed-bare"
 git clone -q "$BARE_HUB" "$SEED_BARE" >/dev/null 2>&1
-git -C "$SEED_BARE" config user.email t@t.t
-git -C "$SEED_BARE" config user.name t
-git -C "$SEED_BARE" config commit.gpgsign false
+set_fixture_identity "$SEED_BARE"
 commit_at "$SEED_BARE" init.txt init init "$AGE_OLD"
 git -C "$SEED_BARE" push -q origin main >/dev/null 2>&1
 ROOT_BARE_WT="$TEST_TMPDIR/root-bare-wt"
@@ -595,7 +587,7 @@ assert_eq "bare-repo discovery: recovery archive file exists and holds precious.
 AGY_NESTED="$TEST_TMPDIR/agy-nested"
 mkdir -p "$AGY_NESTED/conversations" "$AGY_NESTED/worktrees/conv-nested-1"
 touch -d "@$((NOW_BASE - 300))" "$AGY_NESTED/conversations/conv-nested-1.pb"
-IFS=$'\t' read -r REPO_AGY_N _ORG_AGY_N <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_AGY_N _ORG_AGY_N < <(mkrepo_with_origin) || exit 2
 WT_AGY_N="$AGY_NESTED/worktrees/conv-nested-1/repo-a"
 git -C "$REPO_AGY_N" worktree add -q --no-track -b feat/agy-nested "$WT_AGY_N" origin/main >/dev/null 2>&1
 age_all_files "$WT_AGY_N" "$AGE_OLD"
@@ -610,7 +602,7 @@ CLAUDE_CONFIG_DIR="$CFG" \
   bash "$CLEANUP" --root "$TEST_TMPDIR/root-empty-for-outside" --extra-scan-root "$AGY_NESTED/worktrees" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "antigravity nested: active conversation protects nested worktrees/<cid>/<repo>" "$WT_AGY_N"
 
-IFS=$'\t' read -r REPO_RACE _ORG_RACE <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_RACE _ORG_RACE < <(mkrepo_with_origin) || exit 2
 ROOT_RACE="$TEST_TMPDIR/root-race"
 mkdir -p "$ROOT_RACE"
 WT_RACE="$ROOT_RACE/wt-race-lock"
@@ -655,7 +647,7 @@ clean_env "$NOW_BASE" --root "$ROOT_RACE" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "initialized submodule (.gitmodules): aged worktree with populated submodule path is kept" "$WT_SUBMOD_GM"
 rm -rf "$WT_SUBMOD_GM/sub" "$WT_SUBMOD_GM/.gitmodules"
 
-IFS=$'\t' read -r REPO_VICTIM _ORG_VICTIM <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_VICTIM _ORG_VICTIM < <(mkrepo_with_origin) || exit 2
 ROOT_VICTIM_OUTSIDE="$TEST_TMPDIR/root-victim-outside"
 mkdir -p "$ROOT_VICTIM_OUTSIDE"
 WT_VICTIM="$ROOT_VICTIM_OUTSIDE/wt-victim-aged"
@@ -668,7 +660,7 @@ printf 'gitdir: %s/.git/worktrees/nonexistent\n' "$REPO_VICTIM" >"$ROOT_FORGED/f
 clean_env "$NOW_BASE" --root "$ROOT_FORGED" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "forged gitfile: unregistered .git pointer does not pull unrelated repo into cleanup" "$WT_VICTIM"
 
-IFS=$'\t' read -r REPO_TWIN _ORG_TWIN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_TWIN _ORG_TWIN < <(mkrepo_with_origin) || exit 2
 ROOT_TWIN="$TEST_TMPDIR/root-twin-detached"
 mkdir -p "$ROOT_TWIN"
 WT_TWIN_A="$ROOT_TWIN/wt-det-a"
@@ -779,7 +771,7 @@ finally:
 PY
 assert_exit "win32 cmd_match: normalizes MSYS /c/... targets against native Windows session and process paths" 0 "$?"
 
-IFS=$'\t' read -r REPO_EVIL _ORG_EVIL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_EVIL _ORG_EVIL < <(mkrepo_with_origin) || exit 2
 ROOT_EVIL="$TEST_TMPDIR/root-evil-bare"
 mkdir -p "$ROOT_EVIL"
 WT_EVIL_LEGIT="$ROOT_EVIL/wt-legit"
@@ -794,7 +786,7 @@ printf '%s/.work/evil-wt/.git\n' "$REPO_EVIL" >"$REPO_EVIL/.work/evil/worktrees/
 clean_env "$NOW_BASE" --root "$ROOT_EVIL" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
 assert_file_absent "security: committed bare-shaped evil repo under .work/ is rejected and sshCommand never runs" "$EVIL_MARKER"
 
-IFS=$'\t' read -r REPO_SSHCMD _ORG_SSHCMD <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_SSHCMD _ORG_SSHCMD < <(mkrepo_with_origin) || exit 2
 ROOT_SSHCMD="$TEST_TMPDIR/root-sshcmd"
 mkdir -p "$ROOT_SSHCMD"
 git -C "$REPO_SSHCMD" worktree add -q -b feat/sshcmd "$ROOT_SSHCMD/wt" origin/main >/dev/null 2>&1
@@ -815,7 +807,7 @@ for mode in --dry-run ""; do
     "user:$([[ -e $USER_SSH_MARKER ]] && echo yes || echo no) local:$([[ -e $LOCAL_SSH_MARKER ]] && echo yes || echo no)"
 done
 
-IFS=$'\t' read -r REPO_FRESH_BR _ORG_FRESH_BR <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_FRESH_BR _ORG_FRESH_BR < <(mkrepo_with_origin) || exit 2
 ROOT_FRESH_BR="$TEST_TMPDIR/root-fresh-branch"
 mkdir -p "$ROOT_FRESH_BR"
 WT_FRESH_BR="$ROOT_FRESH_BR/wt-anchor"
@@ -875,7 +867,7 @@ BAD_PY_OUT="$(PATH="$NO_JQ_BIN" in_use_verify_report "$BAD_PY_RPT" 2>&1)"
 assert_exit "in_use_verify_report python fallback (no jq): unchecked source exits 3" 3 "$?"
 assert_contains "in_use_verify_report python fallback (no jq): names source error" "$BAD_PY_OUT" "codex (db locked)"
 
-IFS=$'\t' read -r REPO_CAS _ORG_CAS <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CAS _ORG_CAS < <(mkrepo_with_origin) || exit 2
 git -C "$REPO_CAS" checkout -qb feat/cas-moved origin/main >/dev/null 2>&1
 OLD_CAS_TIP="$(git -C "$REPO_CAS" rev-parse HEAD)"
 commit_at "$REPO_CAS" cas.txt cas "advanced tip" "$NOW_BASE"
@@ -972,7 +964,7 @@ for d in (wt_sp1, wt_sp2, wt_sp3):
 PY
 assert_exit "descendant inotify, MSYS on_win, and spaces in /proc cmdline protect worktrees" 0 "$?"
 
-IFS=$'\t' read -r REPO_DEL _ORG_DEL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_DEL _ORG_DEL < <(mkrepo_with_origin) || exit 2
 WT_DEL="$TEST_TMPDIR/wt-recent-delete"
 git -C "$REPO_DEL" worktree add -q -b feat/recent-delete "$WT_DEL" origin/main >/dev/null 2>&1
 age_all_files "$WT_DEL" "$AGE_OLD"
@@ -997,7 +989,7 @@ WORKTREE_IN_USE_CLAUDE_DIR="$CC_LONG" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" W
 assert_eq "claude_code transcript >200 lines: detects worktree cwd at line 250" "claude_code" \
   "$(in_use_match_source "$LONG_RPT" "$WT_DEL")"
 
-IFS=$'\t' read -r REPO_WTROOT _ORG_WTROOT <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_WTROOT _ORG_WTROOT < <(mkrepo_with_origin) || exit 2
 WT_AS_ROOT="$TEST_TMPDIR/wt-passed-as-root"
 git -C "$REPO_WTROOT" worktree add -q -b feat/wt-as-root "$WT_AS_ROOT" origin/main >/dev/null 2>&1
 git -C "$REPO_WTROOT" worktree lock "$WT_AS_ROOT" >/dev/null 2>&1
@@ -1022,7 +1014,7 @@ if [[ "$(id -u)" -ne 0 ]] && ! $is_windows; then
     "$(jq -r '.sources.claude_code.checked' "$UNREAD_RPT")"
 fi
 
-IFS=$'\t' read -r REPO_CG _ORG_CG <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CG _ORG_CG < <(mkrepo_with_origin) || exit 2
 ROOT_CG="$TEST_TMPDIR/root-claim-guard"
 mkdir -p "$ROOT_CG"
 WT_CG="$ROOT_CG/wt-claim-guard"

@@ -66,7 +66,7 @@ def _run_select(repo, diff_base="base", as_json=False):
     )
 
 
-def _parse_blocks(stdout):
+def _parse_blocks(stdout: str) -> dict[str, dict[str, str]]:
     text = stdout.strip()
     if text == "no affected cases":
         return {}

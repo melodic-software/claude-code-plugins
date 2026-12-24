@@ -12,7 +12,7 @@ updates:
     commit-message:
       prefix: build
     cooldown:
-      default-days: 3
+      default-days: 7
       exclude:
         - "melodic-software/*"
         - "actions/*"
@@ -59,7 +59,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "@playwright/*"
@@ -92,7 +92,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -109,7 +109,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -126,7 +126,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -143,7 +143,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "@types/*"
@@ -172,7 +172,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "@types/*"
@@ -199,7 +199,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "playwright"
@@ -233,7 +233,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -250,7 +250,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -267,7 +267,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -288,7 +288,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       numpy:
@@ -311,7 +311,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "playwright"
@@ -334,7 +334,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "onnxruntime"
@@ -355,7 +355,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "pyright"

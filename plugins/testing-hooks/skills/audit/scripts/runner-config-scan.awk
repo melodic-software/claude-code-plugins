@@ -103,10 +103,10 @@ function scan_body(   i, j, s, rawline, c, d, seg_start, seg_colon, key, val, ve
         key = substr(rawline, seg_start, j - seg_start)
         gsub(/[[:space:]]/, "", key)
         gsub(/['"`]/, "", key)
-        ve = value_end(s, j + 1, "{[", "}]")
+        ve = value_end(s, j + 1, "{[(", "}])")
         val = trim(substr(rawline, j + 1, ve - j))
         if (key ~ /^[A-Za-z_$][A-Za-z0-9_$]*$/) {
-          if (val == "") val = continued_value(i, "{[", "}]")
+          if (val == "") val = continued_value(i, "{[(", "}])")
           record_key(key, val, d, i)
         }
       }
