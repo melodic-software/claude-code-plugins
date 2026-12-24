@@ -155,7 +155,7 @@ Complete-HealthCheck -Result `$result -Stopwatch `$sw
             $text | Should -Not -Match 'Write-HealthResult -Human' -Because $check.Name
             $dotSource = "\. \(Join-Path \`$PSScriptRoot '\.\.\\lib\\Invoke-HealthCheckEnvelope\.ps1'\)"
             $tail = $check.Name -eq 'Test-Drivers.ps1' ? '\}' : '\z'
-            $arguments = "-Id [^{}]+-CheckBody \`$checkBody( [^{}]+(\{[^{}]+\})?)?"
+            $arguments = "-Id [^{}]+-CheckBody \`$checkBody( -BodyArgument (\`$\w+|@\{[^{}]+\}))?"
             $text | Should -Match "(?m)^\s*$dotSource $arguments\s*$tail" -Because $check.Name
         }
     }
