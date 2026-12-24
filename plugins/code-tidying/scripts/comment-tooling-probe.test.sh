@@ -72,7 +72,7 @@ else
   no "reports every layer absent when nothing resolves"
 fi
 
-check "output is deterministic" "$(bash "$PROBE" | md5sum)" "$(bash "$PROBE" | md5sum)"
+check "output is deterministic" "$(printf '%s\n' "$out" | md5sum)" "$(bash "$PROBE" | md5sum)"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

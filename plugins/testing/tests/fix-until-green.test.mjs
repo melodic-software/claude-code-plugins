@@ -408,8 +408,8 @@ test('protected paths match case-insensitively and cover hook, manifest and venv
 })
 
 test('an absolute filesChanged path under the runner\'s repository root counts as relative to it', async () => {
-  const runs = TWO_FILES.map(r => ({ ...r, root: '/home/u/repo' }))
-  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/home/u/repo/a.test.js'] }
+  const runs = TWO_FILES.map(r => ({ ...r, root: '/srv/repo' }))
+  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/srv/repo/a.test.js'] }
   const { result } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': abs }))
   assert.deepEqual(result.changes[0].fixers[0].filesChanged, ['a.test.js'])
   assert.deepEqual(result.changes[0].fixers[0].strayEdits, [])
@@ -417,8 +417,8 @@ test('an absolute filesChanged path under the runner\'s repository root counts a
 })
 
 test('an absolute filesChanged path in another checkout stays a stray edit', async () => {
-  const runs = TWO_FILES.map(r => ({ ...r, root: '/home/u/repo' }))
-  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/home/u/other/a.test.js'] }
+  const runs = TWO_FILES.map(r => ({ ...r, root: '/srv/repo' }))
+  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/srv/other/a.test.js'] }
   const { result } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': abs }))
   assert.equal(result.stoppedBecause, 'outside-edit')
 })

@@ -44,6 +44,13 @@ commit_all() {
   git -C "$1" add -A
   git -C "$1" commit -qm "$2"
 }
+seeded_repo() {
+  REPO="$TEST_TMPDIR/$1"
+  make_repo "$REPO"
+  printf 'x\n' >"$REPO/seed.txt"
+  commit_all "$REPO" base
+  base="$(git -C "$REPO" rev-parse HEAD)"
+}
 
 REPO="$TEST_TMPDIR/usage"
 make_repo "$REPO"
@@ -98,11 +105,7 @@ git -C "$REPO" checkout -q -
 out="$(cd "$REPO" && bash "$SCRIPT" basebranch)"
 assert_equal "only the branch's own additions, read from the merge base" "2${TAB}1${TAB}s.py" "$out"
 
-REPO="$TEST_TMPDIR/spaces"
-make_repo "$REPO"
-printf 'x\n' >"$REPO/seed.txt"
-commit_all "$REPO" base
-base="$(git -C "$REPO" rev-parse HEAD)"
+seeded_repo spaces
 mkdir -p "$REPO/sub dir"
 printf 'a\nb\n' >"$REPO/sub dir/my file.py"
 commit_all "$REPO" add
@@ -132,11 +135,7 @@ commit_all "$REPO" rename
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "a rename reports only its added lines, under the new path" "11${TAB}1${TAB}new.py" "$out"
 
-REPO="$TEST_TMPDIR/control"
-make_repo "$REPO"
-printf 'x\n' >"$REPO/seed.txt"
-commit_all "$REPO" base
-base="$(git -C "$REPO" rev-parse HEAD)"
+seeded_repo control
 bad=$'bad\tname.py'
 if : >"$REPO/$bad" 2>/dev/null && [[ -f "$REPO/$bad" ]]; then
   printf 'y\n' >"$REPO/$bad"
@@ -149,11 +148,7 @@ else
   skip "a path with a control character exits 2" "cannot create a file name holding a tab"
 fi
 
-REPO="$TEST_TMPDIR/extdiff"
-make_repo "$REPO"
-printf 'x\n' >"$REPO/seed.txt"
-commit_all "$REPO" base
-base="$(git -C "$REPO" rev-parse HEAD)"
+seeded_repo extdiff
 MARK="$TEST_TMPDIR/PWNED"
 EXT="$TEST_TMPDIR/ext-diff.sh"
 printf '%s\n' '#!/usr/bin/env bash' 'cat "$5"' >"$EXT"

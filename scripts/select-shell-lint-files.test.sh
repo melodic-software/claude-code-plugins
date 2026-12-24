@@ -42,6 +42,8 @@ git_test_config "$REPO" add -A
 git_test_config "$REPO" commit -q -m base
 BASE=$(git -C "$REPO" rev-parse HEAD)
 
+run_selector() { (cd "$REPO" && "$SUT" "$1" 2>"$TMP_ROOT/stderr"); }
+
 select_after_change() {
   git_test_config "$REPO" checkout -q -B "case-$RANDOM" "$BASE"
   local path
@@ -49,7 +51,16 @@ select_after_change() {
     printf '# changed\n' >>"$REPO/$path"
   done
   git_test_config "$REPO" commit -q -am change
-  (cd "$REPO" && "$SUT" "$BASE" 2>"$TMP_ROOT/stderr")
+  run_selector "$BASE"
+}
+
+select_after_adding() {
+  git_test_config "$REPO" checkout -q -B "case-$RANDOM" "$BASE"
+  mkdir -p "$(dirname "$REPO/$1")"
+  write "$1" "$2"
+  git_test_config "$REPO" add "$1"
+  git_test_config "$REPO" commit -q -m add
+  run_selector "$BASE"
 }
 
 expect_selection() {
@@ -82,7 +93,7 @@ git_test_config "$REPO" mv lib/base.sh lib/renamed.sh
 git_test_config "$REPO" commit -q -m rename
 expect_selection "a renamed library selects the files that still source its old name" \
   "$(printf '%s\n' lib/base.sh lib/renamed.sh scripts/mid-tool.sh scripts/top.sh)" \
-  "$(cd "$REPO" && "$SUT" "$BASE" 2>/dev/null)"
+  "$(run_selector "$BASE")"
 
 expect_selection "a script no file sources selects only itself" \
   scripts/unrelated.sh \
@@ -106,30 +117,20 @@ else
   fail "the whole-tree notice names the path that forced it: $(cat "$TMP_ROOT/stderr")"
 fi
 
-mkdir -p "$REPO/scripts"
-write scripts/select-shell-lint-files.sh '# selector'
-git_test_config "$REPO" checkout -q -B with-selector "$BASE"
-git_test_config "$REPO" add scripts/select-shell-lint-files.sh
-git_test_config "$REPO" commit -q -m selector
 expect_selection "a change to the selector itself selects the whole tree" \
   "" \
-  "$(cd "$REPO" && "$SUT" "$BASE" 2>/dev/null)"
+  "$(select_after_adding scripts/select-shell-lint-files.sh '# selector')"
 
-git_test_config "$REPO" checkout -q -B with-scope-library "$BASE"
-mkdir -p "$REPO/scripts/lib"
-write scripts/lib/shell-portability-scope.sh '# scope'
-git_test_config "$REPO" add scripts/lib/shell-portability-scope.sh
-git_test_config "$REPO" commit -q -m scope
 expect_selection "a change to the library that decides what a shell script is selects the whole tree" \
   "" \
-  "$(cd "$REPO" && "$SUT" "$BASE" 2>/dev/null)"
+  "$(select_after_adding scripts/lib/shell-portability-scope.sh '# scope')"
 
 expect_selection "no diff base selects the whole tree" \
   "" \
-  "$(cd "$REPO" && "$SUT" '' 2>/dev/null)"
+  "$(run_selector '')"
 
 expect_selection "an unknown diff base selects the whole tree" \
   "" \
-  "$(cd "$REPO" && "$SUT" 0000000000000000000000000000000000000000 2>/dev/null)"
+  "$(run_selector 0000000000000000000000000000000000000000)"
 
 test_harness::report
