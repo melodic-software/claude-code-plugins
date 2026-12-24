@@ -183,7 +183,7 @@ def recorded_inputs(run: Any, denial: Denial) -> list[dict[str, Any]]:
         if entry.get(DENIAL_ID) == use_id
     ] + [
         as_dict(block.get(USE_INPUT))
-        for block in _message_blocks(run)
+        for block in message_blocks(run)
         if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_ID) == use_id
     ]
 
