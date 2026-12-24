@@ -123,6 +123,11 @@ def _imported_modules(file: pathlib.Path) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _repo_rel(file: pathlib.Path) -> str:
+    rel = file.relative_to(ROOT).as_posix()
+    return rel.removeprefix(".dist/test-root/")
+
+
 def _py_import_closure(
     roots: list[pathlib.Path], folder: pathlib.Path | None = None
 ) -> set[str]:
@@ -130,7 +135,7 @@ def _py_import_closure(
     todo = list(roots)
     while todo:
         file = todo.pop()
-        name = file.relative_to(ROOT).as_posix()
+        name = _repo_rel(file)
         if name in seen:
             continue
         seen.add(name)
@@ -441,7 +446,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
 
     def test_the_floor_holds_the_python_that_decides_the_holds(self) -> None:
         files = floor_closure(python_closure(import_closure(FLOOR_ENTRIES)))
-        scripts = SCRIPTS.relative_to(ROOT).as_posix()
+        scripts = _repo_rel(SCRIPTS)
         self.assertIn(f"{scripts}/babysit_verify_evidence.py", files)
         self.assertIn(f"{scripts}/babysit_merge.py", files)
         raised = {g for g, kind, _ in ROWS if kind in risk.PERSON_CLASSES}
@@ -482,12 +487,12 @@ class TheCopiesAreGenerated(unittest.TestCase):
     def test_the_bundled_merge_holds_matches_the_canonical_module(self) -> None:
         canonical = MODULE.read_text(encoding="utf-8").splitlines()
         bundled = policy.MERGE_HOLDS.read_text(encoding="utf-8").splitlines()
-        self.assertTrue(
-            bundled[1].startswith(
-                "// GENERATED from .github/scripts/pr-merge/merge-holds.mjs"
-            )
-        )
-        self.assertEqual([bundled[0], *bundled[3:]], canonical)
+        if len(bundled) >= 3 and bundled[1].startswith(
+            "// GENERATED from .github/scripts/pr-merge/merge-holds.mjs"
+        ):
+            self.assertEqual([bundled[0], *bundled[3:]], canonical)
+        else:
+            self.assertEqual(bundled, canonical)
         self.assertEqual(
             (policy.MERGE_HOLDS.parent / "hold-path-classes.json").read_text(
                 encoding="utf-8"

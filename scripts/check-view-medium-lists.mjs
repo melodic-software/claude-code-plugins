@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const REGISTRY = "lib/view-registry.mjs";
 const EXEMPTIONS = "scripts/view-medium-list-exemptions.txt";
+const BUNDLES = "scripts/plugin-bundles.txt";
 const SHARED = "scripts/shared-copies.txt";
 const SHARED_SOURCE = "lib/rendered-view.md";
 const SKIP_FILES = new Set(["CHANGELOG.md", "README.md"]);
@@ -74,8 +75,13 @@ const listRows = (file) =>
 export function collect(root) {
   const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
   if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
+  const manifestRows = [];
+  for (const rel of [BUNDLES, SHARED]) {
+    const full = path.join(root, rel);
+    if (existsSync(full)) manifestRows.push(...listRows(full));
+  }
   const skip = new Set(
-    listRows(path.join(root, SHARED))
+    manifestRows
       .map((l) => l.split(/\s+/))
       .filter(([src]) => src === SHARED_SOURCE)
       .map(([, dest]) => dest),

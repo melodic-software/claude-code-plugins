@@ -642,15 +642,31 @@ run_check cost-figures "scripts/check-cost-figures.sh --check" \
 run_check token-literals "scripts/check-token-literals.sh --base $merge_base" \
   "$tools/scripts/check-token-literals.sh" --base "$merge_base"
 
+resolve_plugin_tool() {
+  local rel="$1"
+  if [[ -f "$tools/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$tools/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    bash "$tools/scripts/ensure-assembled-plugins.sh" --resolve "$rel"
+    return $?
+  fi
+  printf '%s/%s\n' "$tools" "$rel"
+}
+
 rv=plugins/guardrails/git-hooks/reference-verify.sh
-parity_gate 1 "$tools/$rv" reference-verify "no $rv in this repository" &&
-  run_check reference-verify "sh $rv --base $base" sh "$tools/$rv" --base "$base"
+if parity_gate 1 "$tools/$rv" reference-verify "no $rv in this repository"; then
+  rv_run="$(resolve_plugin_tool "$rv")" || exit 2
+  run_check reference-verify "sh $rv --base $base" sh "$rv_run" --base "$base"
+fi
 rg=plugins/instruction-placement/scripts/check-rule-globs.sh
-parity_gate 1 "$tools/$rg" rule-globs "no $rg in this repository" &&
-  run_check rule-globs "bash $rg --base $base" bash "$tools/$rg" --base "$base"
+if parity_gate 1 "$tools/$rg" rule-globs "no $rg in this repository"; then
+  rg_run="$(resolve_plugin_tool "$rg")" || exit 2
+  run_check rule-globs "bash $rg --base $base" bash "$rg_run" --base "$base"
+fi
 lf=plugins/bash-format/git-hooks/lint-full.sh
-parity_gate 1 "$tools/$lf" lint-full "no $lf in this repository" &&
-  run_check lint-full "sh $lf --base $base" sh "$tools/$lf" --base "$base"
+if parity_gate 1 "$tools/$lf" lint-full "no $lf in this repository"; then
+  lf_run="$(resolve_plugin_tool "$lf")" || exit 2
+  run_check lint-full "sh $lf --base $base" sh "$lf_run" --base "$base"
+fi
 
 parity_gate "$drift_touched" "" cross-plugin-source-drift "no plugin file, drift script or registry changed" &&
   run_check cross-plugin-source-drift "scripts/check-cross-plugin-source-drift.sh --check" "$tools/scripts/check-cross-plugin-source-drift.sh" --check

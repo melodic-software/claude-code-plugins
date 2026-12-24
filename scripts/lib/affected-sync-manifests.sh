@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 
 register_sync_block() {
-  local script="$1" src="$2" patterns="$3" pattern match plugin_dir merged
+  local script="$1" src="$2" patterns="$3" pattern match plugin_dir
   local -a expanded=()
   if [[ -z "$src" ]]; then
     echo "error: $script --print-manifest declared copies but no src= — the shared-lib derivation cannot read it." >&2
@@ -35,13 +35,15 @@ register_sync_block() {
     echo "       silently stop fanning a shared-lib change out to its carrying plugins." >&2
     exit 2
   fi
-  merged="$(
-    {
-      [[ -z "${SYNC_SRC_COPIES[$src]:-}" ]] || printf '%s' "${SYNC_SRC_COPIES[$src]}"
-      printf '%s\n' "${expanded[@]}"
-    } | awk 'NF && !seen[$0]++'
-  )"
-  SYNC_SRC_COPIES["$src"]="${merged}"$'\n'
+  local cur="${SYNC_SRC_COPIES[$src]:-}" item
+  for item in "${expanded[@]}"; do
+    [[ -n "$item" ]] || continue
+    case $'\n'"$cur" in
+      *$'\n'"$item"$'\n'*) ;;
+      *) cur+="$item"$'\n' ;;
+    esac
+  done
+  SYNC_SRC_COPIES["$src"]="$cur"
 }
 
 build_sync_map() {
@@ -103,4 +105,30 @@ build_sync_map() {
     echo "error: no scripts/sync-*.sh or scripts/assemble-plugins.sh manifests found — shared-lib fan-out would be silently empty." >&2
     exit 2
   fi
+}
+
+sync_manifest_destinations() {
+  printf '%s' ${SYNC_SRC_COPIES[@]+"${SYNC_SRC_COPIES[@]}"}
+}
+
+select_scoped_with_sync() {
+  local seed="$1" callback="$2" line copy
+  local -a paths=("$seed")
+  while IFS= read -r copy; do
+    [[ -n "$copy" ]] && paths+=("$copy")
+  done <<<"${SYNC_SRC_COPIES[$seed]:-}"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    paths+=("$line")
+    while IFS= read -r copy; do
+      [[ -n "$copy" ]] && paths+=("$copy")
+    done <<<"${SYNC_SRC_COPIES[$line]:-}"
+  done <<<"${SYNC_SCRIPT_SRC[$seed]:-}"
+  if ((${#paths[@]} <= 8)); then
+    for copy in "${paths[@]}"; do
+      "$callback" "$copy"
+    done
+    return 0
+  fi
+  select_scoped_batch "${paths[@]}"
 }

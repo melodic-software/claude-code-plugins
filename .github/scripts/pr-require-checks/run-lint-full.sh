@@ -5,4 +5,5 @@ if [[ -z "${DIFF_BASE:-}" ]]; then
   echo "::notice::No lane base, so lint-full has no range to check."
   exit 0
 fi
-sh plugins/bash-format/git-hooks/lint-full.sh --base "$DIFF_BASE"
+lint_script="$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/bash-format/git-hooks/lint-full.sh)"
+sh "$lint_script" --base "$DIFF_BASE"

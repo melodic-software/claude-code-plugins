@@ -667,7 +667,7 @@ check_scope_globs() {
     FNR == NR { if (!($0 in want)) { want[$0] = to_regex($0); order[++n] = $0 } next }
     { for (g in want) if (!(g in hit) && $0 ~ want[g]) hit[g] = 1 }
     END { for (i = 1; i <= n; i++) if (!(order[i] in hit)) { print order[i]; bad = 1 } exit bad }
-  ' - "$WORK_DIR/all-files" >"$WORK_DIR/stale-globs" && return 0
+  ' - "$WORK_DIR/all-files" <(sync_manifest_destinations) >"$WORK_DIR/stale-globs" && return 0
   echo "error: $1 declares test-scope globs that match no file of the tree:" >&2
   sed 's/^/  - /' "$WORK_DIR/stale-globs" >&2
   exit 2
@@ -680,6 +680,19 @@ select_scoped() {
     [[ "$p" == ${SCOPE_GLOBS[i]} ]] || continue
     add_suite "${SCOPE_SUITES[i]}" "test-scope ${SCOPE_GLOBS[i]}" || true
   done
+}
+
+select_scoped_batch() {
+  local i glob suite
+  ((${#SCOPE_GLOBS[@]} > 0 && $# > 0)) || return 0
+  while IFS=$'\t' read -r suite glob; do
+    [[ -n "$suite" ]] || continue
+    add_suite "$suite" "test-scope $glob" || true
+  done < <(
+    awk -F'\t' -f "$SCRIPT_DIR/lib/affected-scope-batch.awk" \
+      <(for i in "${!SCOPE_GLOBS[@]}"; do printf '%s\t%s\n' "${SCOPE_SUITES[i]}" "${SCOPE_GLOBS[i]}"; done) \
+      <(printf '%s\n' "$@")
+  )
 }
 
 declare -a NO_SUITE_PATTERNS=()
@@ -942,7 +955,7 @@ select_unmapped_corpus() {
 
 classify_seed() {
   select_for "$1"
-  select_scoped "$1"
+  select_scoped_with_sync "$1" select_scoped
   if [[ "$SEED_HITS" -ne 0 ]]; then
     SEED_CLASS=covered
   elif is_no_suite "$1"; then

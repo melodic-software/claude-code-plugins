@@ -318,7 +318,7 @@ if ((shard_total > 1)); then
   fi
   tests=("${leg[@]}")
 fi
-if [[ -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
+if [[ -z "$root" && -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
   assembled_rc=0
   bash "$script_dir/ensure-assembled-plugins.sh" --should-use || assembled_rc=$?
   case "$assembled_rc" in
@@ -334,6 +334,8 @@ if [[ -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
       exit 2
       ;;
   esac
+else
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
 fi
 
 serial_suites=()

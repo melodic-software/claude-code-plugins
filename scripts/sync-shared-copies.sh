@@ -138,8 +138,15 @@ load_registry() {
       [[ -z "$part" ]] || register_copy "$part" "${copy%/*}/${part##*/}" "$line (part $part)"
     done <<<"${parts_of[$src]:-}"
   done
+  declare -A bundle_srcs=()
+  if [[ -f scripts/plugin-bundles.txt ]]; then
+    while read -r src copy _; do
+      [[ -n "$src" && "$src" != \#* && -n "${copy:-}" ]] || continue
+      bundle_srcs["$src"]=1
+    done <scripts/plugin-bundles.txt
+  fi
   for src in "${!parts_of[@]}"; do
-    if [[ -z "${copies_of[$src]+set}" ]]; then
+    if [[ -z "${copies_of[$src]+set}" && -z "${bundle_srcs[$src]:-}" ]]; then
       echo "error: $parts_registry: $src has no copy in $registry. Delete its rows." >&2
       exit 2
     fi
@@ -247,7 +254,7 @@ diff_list="$(mktemp)"
 trap 'rm -f "$rendered" "$reg_section" "$reg_full" "$diff_list"' EXIT
 each_copy() {
   local fn="$1" src copy
-  for src in "${srcs[@]}"; do
+  for src in ${srcs[@]+"${srcs[@]}"}; do
     render "$src" >"$rendered"
     while IFS= read -r copy; do
       [[ -z "$copy" ]] || "$fn" "$src" "$copy" "$rendered"
@@ -317,7 +324,7 @@ build_registry_section() {
   local -A rel_canon=() src_rel_count=() src_rel_copies=()
   local -a src_rels=() members=() rel_copies=()
 
-  for src in "${srcs[@]}"; do
+  for src in ${srcs[@]+"${srcs[@]}"}; do
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
       rel="${copy#plugins/}"
@@ -334,7 +341,7 @@ build_registry_section() {
     printf '%s\n' "$begin_marker"
     printf '# Derived from %s and %s by %s.\n' "$registry" "$parts_registry" "$self"
     printf '# Do not edit manually between these markers.\n'
-    for src in "${srcs[@]}"; do
+    for src in ${srcs[@]+"${srcs[@]}"}; do
       src_rels=()
       src_rel_count=()
       src_rel_copies=()
@@ -432,7 +439,7 @@ check_bump() {
   while IFS= read -r -d '' path; do
     diffed["$path"]=1
   done <"$diff_list"
-  for src in "${srcs[@]}"; do
+  for src in ${srcs[@]+"${srcs[@]}"}; do
     src_changed=0
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
@@ -511,7 +518,7 @@ case "$mode" in
     ;;
   --print-manifest)
     load_registry
-    for src in "${srcs[@]}"; do
+    for src in ${srcs[@]+"${srcs[@]}"}; do
       printf 'src\t%s\n' "$src"
       while IFS= read -r copy; do
         [[ -z "$copy" ]] || printf 'copy\t%s\n' "$copy"

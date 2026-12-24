@@ -8,6 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-coverage.sh"
 REPO_ROOT="$SCRIPT_DIR"
 while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+REPO_ROOT="${REPO_ROOT%/.dist/test-root}"
 [[ -n "$REPO_ROOT" ]] || {
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
@@ -147,7 +148,7 @@ assert_doc "a go profile outranks a line artifact for the same file" "$out" \
   'any(r["file"].endswith("cm-sample.go") and r["function"] is None and r["values"]["coverage_pct"]==80.0 and r["cov_source"]=="statement-ratio" and r["values"]["lines_executable"] is None and r["values"]["lines_hit"] is None for r in d["measures"])'
 assert_doc "both formats are still named as read for the go language" "$out" \
   'all(f in next(r["collector"] for r in d["run"] if r["measure"]=="coverage" and r["language"]=="go") for f in ("go_cover","lcov"))'
-sub_out="$(cd "$COVERAGE/.." && SOURCES=sources CM_TEST_SUBDIR="plugins/code-metrics/scripts/fixtures/" run_json "${every_format[@]}")"
+sub_out="$(cd "$REPO_ROOT/plugins/code-metrics/scripts/fixtures" && SOURCES=sources CM_TEST_SUBDIR="plugins/code-metrics/scripts/fixtures/" run_json "${every_format[@]}")"
 assert_eq "the run from a subdirectory exits 0" 0 "$?"
 same="$(printf '%s\n\x1e%s' "$out" "$sub_out" | "$PY" -c '
 import json, sys

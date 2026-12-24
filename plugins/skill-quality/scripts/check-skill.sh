@@ -214,11 +214,9 @@ fi
 SKILL_DIR="$SKILLS_ROOT/$SKILL_NAME"
 SKILL_MD="$SKILL_DIR/SKILL.md"
 
-SKILL_REL=""
-if [[ "$HAVE_GIT" == 1 ]]; then
-  SKILL_REL="$(git -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null | tr -d '\r')"
-  SKILL_REL="${SKILL_REL%/}"
-fi
+SKILL_REL="${CHECK_SKILL_REL_OVERRIDE:-}"
+[[ -z "$SKILL_REL" && "$HAVE_GIT" == 1 ]] && SKILL_REL="$(git -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null | tr -d '\r')"
+SKILL_REL="${SKILL_REL%/}"
 
 DESC_CHAR_CAP=1536
 DESC_FIELD_CAP=1024

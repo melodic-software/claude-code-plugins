@@ -42,12 +42,13 @@ for entry in ${exempt+"${exempt[@]}"}; do
 done
 
 declare -A canonical=()
-if [[ -f "$COPIES" ]]; then
+for manifest_file in scripts/plugin-bundles.txt "$COPIES"; do
+  [[ -f "$manifest_file" ]] || continue
   while read -r src copy _; do
     [[ -n "$src" && "$src" != \#* && -n "${copy:-}" ]] || continue
     canonical["$copy"]="$src"
-  done <"$COPIES" || exit 2
-fi
+  done <"$manifest_file" || exit 2
+done
 
 shopt -s nullglob
 roots=(plugins/*/skills plugins/*/agents plugins/*/reference doc[s] prompt[s])
@@ -64,6 +65,17 @@ if ((${#roots[@]} > 0)); then
     files+=("$f")
   done < <(find "${roots[@]}" -name fixtures -prune -o -type f -name '*.md' -print0) || exit 2
 fi
+for copy in "${!canonical[@]}"; do
+  case "$copy" in
+    */fixtures/*) continue ;;
+    plugins/*/skills/*.md | plugins/*/agents/*.md | plugins/*/reference/*.md) ;;
+    *) continue ;;
+  esac
+  src="${canonical[$copy]}"
+  [[ -z "${seen[$src]:-}" && -f "$src" ]] || continue
+  seen["$src"]=1
+  files+=("$src")
+done
 
 found=""
 if ((${#files[@]} > 0)); then

@@ -157,6 +157,15 @@ REAL_VENDOR="$SCRIPT_DIR/../vendor/upstream-skill.md"
 hits=$(vendor_hazards "$REAL_VENDOR")
 assert_eq "vendor/upstream-skill.md carries no fetch-and-run or self-update instruction" "" "$hits"
 
+SRC_UPDATE="$SCRIPT_DIR/update.sh"
+if [[ "$SCRIPT_DIR" == */.dist/test-root/* ]]; then
+  SRC_UPDATE="${SCRIPT_DIR%/.dist/test-root/*}/${SCRIPT_DIR#*/.dist/test-root/}/update.sh"
+fi
+help_out="$(bash "$SRC_UPDATE" --help 2>&1)"
+help_rc=$?
+assert_eq "unassembled source update.sh --help exits 0" "0" "$help_rc"
+assert_contains "unassembled source update.sh --help prints Usage" "$help_out" "Usage: update.sh"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
   exit 0

@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { BundleManifest } from "./bundle-manifest.ts";
+import type { BundleEntry, BundleManifest, BundlePart } from "./bundle-manifest.ts";
 import {
   expandBundleManifestWithParts,
   FALLBACK_MANIFEST_PATH,
@@ -9,7 +9,9 @@ import {
   parseBundleManifest,
   parseBundleParts,
   resolveManifestPath,
+  resolveManifestPaths,
   resolvePartsPath,
+  resolvePartsPaths,
 } from "./bundle-manifest.ts";
 import type { FsPort, GitPort } from "./ports.ts";
 
@@ -112,22 +114,36 @@ function assertRegularFileNoSymlink(fs: FsPort, relPath: string): void {
   }
 }
 
-function selectPartsPath(
+function selectPartsPaths(
   fs: FsPort,
   explicitManifestPath?: string,
   explicitPartsPath?: string,
-): string | null {
+): readonly string[] {
   if (explicitPartsPath !== undefined) {
-    return explicitPartsPath;
+    return [explicitPartsPath];
   }
   const usesStandardManifest =
     explicitManifestPath === undefined ||
     explicitManifestPath === PRIMARY_MANIFEST_PATH ||
     explicitManifestPath === FALLBACK_MANIFEST_PATH;
   if (!usesStandardManifest) {
-    return null;
+    return [];
   }
-  return resolvePartsPath((p) => fs.lstat(p) !== null);
+  const exists = (p: string) => fs.lstat(p) !== null;
+  if (exists(PRIMARY_MANIFEST_PATH) && exists(FALLBACK_MANIFEST_PATH)) {
+    return resolvePartsPaths(exists);
+  }
+  const single = resolvePartsPath(exists);
+  return single === null ? [] : [single];
+}
+
+function loadPartsList(fs: FsPort, partsPaths: readonly string[]): readonly BundlePart[] {
+  const combined: BundlePart[] = [];
+  for (const partsPath of partsPaths) {
+    assertRegularFileNoSymlink(fs, partsPath);
+    combined.push(...parseBundleParts(fs.readTextFile(partsPath), partsPath));
+  }
+  return combined;
 }
 
 export function loadBundleManifest(
@@ -135,21 +151,32 @@ export function loadBundleManifest(
   explicitManifestPath?: string,
   explicitPartsPath?: string,
 ): LoadedManifest {
-  const manifestPath = explicitManifestPath ?? resolveManifestPath((p) => fs.lstat(p) !== null);
-  assertRegularFileNoSymlink(fs, manifestPath);
-  const content = fs.readTextFile(manifestPath);
-  const baseManifest = parseBundleManifest(content, manifestPath);
-  const partsPath = selectPartsPath(fs, explicitManifestPath, explicitPartsPath);
-  if (partsPath === null) {
-    return { manifestPath, partsPath: null, manifest: baseManifest };
+  const exists = (p: string) => fs.lstat(p) !== null;
+  const manifestPaths =
+    explicitManifestPath !== undefined ? [explicitManifestPath] : resolveManifestPaths(exists);
+  const manifestPath = manifestPaths.join(" + ");
+  const combinedEntries: BundleEntry[] = [];
+  for (const candidatePath of manifestPaths) {
+    assertRegularFileNoSymlink(fs, candidatePath);
+    const parsed = parseBundleManifest(fs.readTextFile(candidatePath), candidatePath);
+    combinedEntries.push(...parsed.entries);
   }
-  assertRegularFileNoSymlink(fs, partsPath);
-  const parts = parseBundleParts(fs.readTextFile(partsPath), partsPath);
+  const partsPaths = selectPartsPaths(fs, explicitManifestPath, explicitPartsPath);
+  const partsPath = partsPaths.length > 0 ? partsPaths.join(" + ") : null;
+  const dualStandardSplit =
+    explicitManifestPath !== undefined &&
+    (explicitManifestPath === PRIMARY_MANIFEST_PATH ||
+      explicitManifestPath === FALLBACK_MANIFEST_PATH) &&
+    explicitPartsPath === undefined &&
+    exists(PRIMARY_MANIFEST_PATH) &&
+    exists(FALLBACK_MANIFEST_PATH);
+  const parts = loadPartsList(fs, partsPaths);
   const manifest = expandBundleManifestWithParts(
-    baseManifest.entries,
+    combinedEntries,
     parts,
-    partsPath,
+    partsPath ?? manifestPath,
     manifestPath,
+    { allowUnusedParts: dualStandardSplit },
   );
   return { manifestPath, partsPath, manifest };
 }
@@ -204,12 +231,14 @@ function checkNoCommittedCopies(
 }
 
 export function checkBundles(fs: FsPort, options: CheckBundlesOptions = {}): CheckBundlesResult {
-  const manifestPath = options.manifestPath ?? resolveManifestPath((p) => fs.lstat(p) !== null);
+  const exists = (p: string) => fs.lstat(p) !== null;
+  const fallbackLabel = options.manifestPath ?? resolveManifestPath(exists);
   const errors: string[] = [];
 
   let manifest: BundleManifest;
+  let manifestPath = fallbackLabel;
   try {
-    ({ manifest } = loadBundleManifest(fs, options.manifestPath, options.partsPath));
+    ({ manifest, manifestPath } = loadBundleManifest(fs, options.manifestPath, options.partsPath));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return Object.freeze({
@@ -223,7 +252,19 @@ export function checkBundles(fs: FsPort, options: CheckBundlesOptions = {}): Che
   checkCanonicalSources(fs, manifest.canonicals, errors);
   checkTargetPluginManifests(fs, [...manifest.byPlugin.keys()].sort(compareCodePoints), errors);
   if (options.strictNoCommittedCopies) {
-    checkNoCommittedCopies(fs, manifest, errors);
+    const dualActive =
+      options.manifestPath === undefined &&
+      exists(PRIMARY_MANIFEST_PATH) &&
+      exists(FALLBACK_MANIFEST_PATH);
+    if (dualActive) {
+      const primary = loadBundleManifest(fs, PRIMARY_MANIFEST_PATH, options.partsPath);
+      checkNoCommittedCopies(fs, primary.manifest, errors);
+    } else if (
+      options.manifestPath !== undefined ||
+      exists(PRIMARY_MANIFEST_PATH)
+    ) {
+      checkNoCommittedCopies(fs, manifest, errors);
+    }
   }
 
   return Object.freeze({

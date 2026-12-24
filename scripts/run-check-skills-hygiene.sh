@@ -79,7 +79,12 @@ gate_evals_quality() {
       return 0
     fi
   fi
-  bash plugins/skill-quality/scripts/check-evals-quality.sh "${sets[@]}"
+  local check_script="plugins/skill-quality/scripts/check-evals-quality.sh"
+  if [[ -f scripts/ensure-assembled-plugins.sh ]] &&
+    bash scripts/ensure-assembled-plugins.sh --should-use 2>/dev/null; then
+    check_script="$(bash scripts/ensure-assembled-plugins.sh --resolve "$check_script")"
+  fi
+  bash "$check_script" "${sets[@]}"
 }
 
 gate_eval_cases() {
@@ -94,12 +99,22 @@ gate_eval_cases() {
   else
     plugins=(plugins/*/)
   fi
-  local status=0 dir suite
+  local status=0 dir suite assembled_root="" validate_script="plugins/evals/skills/validate/scripts/validate-cases.py"
+  if [[ -f scripts/ensure-assembled-plugins.sh ]] &&
+    bash scripts/ensure-assembled-plugins.sh --should-use 2>/dev/null; then
+    bash scripts/ensure-assembled-plugins.sh --all >/dev/null || return 2
+    assembled_root="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+    validate_script="$assembled_root/$validate_script"
+  fi
   for dir in "${plugins[@]}"; do
     [[ -f "${dir}.claude-plugin/plugin.json" ]] || continue
     suite="$dir$(jq -r '.experimental.evals // "evals"' "${dir}.claude-plugin/plugin.json")"
     [[ -d "$suite" ]] || continue
-    python3 plugins/evals/skills/validate/scripts/validate-cases.py "$suite" || status=1
+    if [[ -n "$assembled_root" && -d "$assembled_root/$suite" ]]; then
+      python3 "$validate_script" "$assembled_root/$suite" || status=1
+    else
+      python3 "$validate_script" "$suite" || status=1
+    fi
   done
   return "$status"
 }
@@ -142,6 +157,13 @@ run_one_gate() {
 }
 
 cd "$REPO_ROOT" || exit 2
+
+if [[ -f scripts/ensure-assembled-plugins.sh ]] &&
+  bash scripts/ensure-assembled-plugins.sh --should-use 2>/dev/null; then
+  bash scripts/ensure-assembled-plugins.sh --all >/dev/null || exit 2
+  _assembled_rel="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+  export PLUGIN_TEST_ASSEMBLED_ROOT="$REPO_ROOT/$_assembled_rel"
+fi
 
 # shellcheck source=lib/merge-group-diff.sh
 . "$SCRIPT_DIR/lib/merge-group-diff.sh"

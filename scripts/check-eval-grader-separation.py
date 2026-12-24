@@ -120,6 +120,37 @@ def resolve_base_commit(root: Path, base_ref: str) -> str:
     return merge_base or resolved
 
 
+def _load_bundle_destinations(root: Path) -> frozenset[str]:
+    manifest = root / "scripts/plugin-bundles.txt"
+    if not manifest.is_file():
+        return frozenset()
+    dests: set[str] = set()
+    by_canonical: dict[str, list[str]] = collections.defaultdict(list)
+    for raw_line in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        fields = line.split()
+        if len(fields) >= 2:
+            dests.add(fields[1])
+            by_canonical[fields[0]].append(fields[1])
+    parts = root / "scripts/plugin-bundle-parts.txt"
+    if parts.is_file():
+        for raw_line in parts.read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            fields = line.split()
+            if len(fields) >= 2:
+                parent, part_src = fields[0], fields[1]
+                part_name = Path(part_src).name
+                for parent_dest in by_canonical.get(parent, ()):
+                    dests.add(f"{Path(parent_dest).parent.as_posix()}/{part_name}")
+    return frozenset(dests)
+
+
 def load_diff_entries(
     root: Path, base_commit: str, *, working_tree: bool
 ) -> list[DiffEntry]:
@@ -129,6 +160,7 @@ def load_diff_entries(
     raw = _run_git(root, args)
     if not raw:
         return []
+    bundle_dests = _load_bundle_destinations(root)
     tokens = [t.decode("utf-8", errors="replace") for t in raw.split(b"\0")]
     if tokens and tokens[-1] == "":
         tokens.pop()
@@ -150,6 +182,8 @@ def load_diff_entries(
                 raise CheckEnvError("malformed git diff -z output")
             path = tokens[idx]
             idx += 1
+            if kind == "D" and path in bundle_dests:
+                continue
             entries.append(DiffEntry(kind, path, path, None))
     return entries
 

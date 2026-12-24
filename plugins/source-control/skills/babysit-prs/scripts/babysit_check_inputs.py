@@ -12,9 +12,13 @@ from babysit_util import CommandOptions, run_command
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]+")
 FETCH_TIMEOUT_SECONDS = 60.0
-REGISTRY = "scripts/shared-copies.txt"
-PARTS = "scripts/shared-copy-parts.txt"
-SCOPED_INPUTS = frozenset({REGISTRY, PARTS})
+REGISTRY = "scripts/plugin-bundles.txt"
+LEGACY_REGISTRY = "scripts/shared-copies.txt"
+PARTS = "scripts/plugin-bundle-parts.txt"
+LEGACY_PARTS = "scripts/shared-copy-parts.txt"
+REGISTRIES = (REGISTRY, LEGACY_REGISTRY)
+PART_REGISTRIES = (PARTS, LEGACY_PARTS)
+SCOPED_INPUTS = frozenset({REGISTRY, LEGACY_REGISTRY, PARTS, LEGACY_PARTS})
 
 
 def _git(root: Path, *args: str) -> str | None:
@@ -97,8 +101,12 @@ def _blob(root: Path, rev: str, path: str) -> str:
 
 
 def _pairs_at(root: Path, rev: str) -> set[tuple[str, str]]:
-    pairs = _rows(_blob(root, rev, REGISTRY))
-    parts = _rows(_blob(root, rev, PARTS))
+    pairs: set[tuple[str, str]] = set()
+    for reg in REGISTRIES:
+        pairs |= _rows(_blob(root, rev, reg))
+    parts: set[tuple[str, str]] = set()
+    for part_file in PART_REGISTRIES:
+        parts |= _rows(_blob(root, rev, part_file))
     return pairs | {
         (part, posixpath.join(posixpath.dirname(copy), posixpath.basename(part)))
         for canonical, copy in pairs
@@ -175,7 +183,7 @@ def changed_since_merge_base(
         changed = [*changed, *(p for p in head_changed if p not in changed)]
     scoped = [p for p in changed if p in SCOPED_INPUTS]
     registry = any(
-        lists and _matches_at(root, tip, REGISTRY, lists)
+        lists and any(_matches_at(root, tip, reg, lists) for reg in REGISTRIES)
         for lists in (paths, () if head_changed is None else extra)
     )
     touched: set[str] = set()

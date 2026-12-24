@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { repoPath } from "#lib/repo-root.mjs";
 import { measureRepoActivity, parseArgs, rankRepositories, UsageError } from "./target-scope-activity.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -15,7 +14,16 @@ for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FIL
   delete process.env[name];
 }
 
-const TARGET_SCOPE_DOC = repoPath("plugins/improvement/reference/target-scope.md");
+function findPluginRoot(startDir) {
+  let cur = startDir;
+  while (cur !== dirname(cur)) {
+    if (existsSync(join(cur, ".claude-plugin", "plugin.json"))) return cur;
+    cur = dirname(cur);
+  }
+  throw new Error(`Could not locate plugin root above ${startDir}`);
+}
+
+const TARGET_SCOPE_DOC = join(findPluginRoot(fileURLToPath(new URL(".", import.meta.url))), "reference/target-scope.md");
 
 function git(cwd, args, extraEnv = {}) {
   const res = spawnSync(

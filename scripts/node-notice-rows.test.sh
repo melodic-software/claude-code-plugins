@@ -4,6 +4,11 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF_DIR/.." && pwd)"
+if [[ -f "$SELF_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SELF_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$SELF_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  ROOT="$ROOT/$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --print-root)"
+fi
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"

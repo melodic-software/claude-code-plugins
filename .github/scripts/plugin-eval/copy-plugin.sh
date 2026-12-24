@@ -4,7 +4,8 @@ src=${1:?usage: copy-plugin.sh <plugin-dir> [<staged suite dir, relative to the 
 suite=${2:-}
 root=${PLUGIN_COPY_ROOT:-$HOME/.ep}
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-validator="${_sd%/*/*/*}/plugins/evals/skills/validate/scripts/validate-cases.py"
+trusted_root="${_sd%/*/*/*}"
+validator="$trusted_root/plugins/evals/skills/validate/scripts/validate-cases.py"
 unset _sd
 if [[ ! -d "$src" ]]; then
   echo "::error::$src is not a directory" >&2
@@ -19,13 +20,30 @@ if top=$(git -C "$(dirname "$root")" rev-parse --show-toplevel 2>/dev/null); the
   exit 1
 fi
 copy() {
-  local dest=$2 checkout
+  local dest=$2 checkout plugin_name
   rm -rf "$dest" "$dest.checkout"
   cp -a "$1" "$dest"
   # A scaffold script gets none of this shell's environment, so fixtures read the checkout from here:
   # https://code.claude.com/docs/en/plugin-evals#add-setup-or-history-with-case-yaml
   if checkout=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null); then
     printf '%s\n' "$checkout" >"$dest.checkout"
+    plugin_name="$(basename "$1")"
+    if [[ -f "$checkout/scripts/plugin-bundles.txt" && -f "$trusted_root/scripts/assemble-plugins.sh" && -d "$checkout/plugins/$plugin_name" ]]; then
+      local rel_out=".dist/eval-copy.$$" err_out=""
+      rm -rf "${checkout:?}/${rel_out:?}"
+      if ! err_out="$(bash "$trusted_root/scripts/assemble-plugins.sh" --plugin "$plugin_name" --out-dir "$rel_out" --root "$checkout" 2>&1)"; then
+        rm -rf "${checkout:?}/${rel_out:?}"
+        echo "::error::assemble-plugins.sh failed for $plugin_name: $err_out" >&2
+        exit 1
+      fi
+      if [[ ! -d "$checkout/$rel_out/plugins/$plugin_name" ]]; then
+        rm -rf "${checkout:?}/${rel_out:?}"
+        echo "::error::assemble-plugins.sh produced no directory at $checkout/$rel_out/plugins/$plugin_name" >&2
+        exit 1
+      fi
+      cp -a "$checkout/$rel_out/plugins/$plugin_name/." "$dest/"
+      rm -rf "${checkout:?}/${rel_out:?}"
+    fi
   fi
 }
 name=$(basename "$src")

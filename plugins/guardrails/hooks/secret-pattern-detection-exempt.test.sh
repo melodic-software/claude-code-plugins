@@ -224,8 +224,12 @@ for SPE_BIN in realpath readlink cygpath git stat; do
   } >"$SPE_SHIM/$SPE_BIN"
   chmod +x "$SPE_SHIM/$SPE_BIN"
 done
-SPE_NT="$HOOK"
-((D1_WIN)) && SPE_NT=$(cygpath -l -m "$HOOK")
+if [[ "$HOOK_DIR" == */.dist/test-root/* ]]; then
+  SPE_NT="${HOOK_DIR%/.dist/test-root/*}/plugins/guardrails/hooks/secret-pattern-detection.sh"
+else
+  SPE_NT="$HOOK"
+fi
+((D1_WIN)) && SPE_NT=$(cygpath -l -m "$SPE_NT")
 : >"$SPE_LOG"
 assert_exit "options unset: shimmed blocked Write → exit 2" 2 "$(spe_rc "$SPE_NT" PATH="$SPE_SHIM:$PATH")"
 assert_eq "options unset: a blocked Write spawns no resolver, git or stat" "" "$(cat "$SPE_LOG")"

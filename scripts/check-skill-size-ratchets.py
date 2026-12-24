@@ -90,20 +90,38 @@ def _list_plugin_markdown(root: Path) -> list[Path]:
     return [root / rel for rel in sorted(raw.split("\0")) if rel.endswith(".md")]
 
 
+def _record_measured(measured: dict[BaselineKey, int], rel: str, md_path: Path) -> None:
+    parts = rel.split("/")
+    if len(parts) == 5 and parts[2] == "skills" and parts[4] == "SKILL.md":
+        measured.setdefault(("router", rel), measure_router_tokens(md_path))
+    elif (len(parts) >= 5 and parts[2] == "skills" and parts[-1] != "SKILL.md") or (
+        len(parts) >= 4 and parts[2] == "reference"
+    ):
+        measured.setdefault(("spoke", rel), measure_spoke_tokens(md_path))
+
+
+def _scan_bundled_markdown(root: Path, measured: dict[BaselineKey, int]) -> None:
+    bundles = root / "scripts" / "plugin-bundles.txt"
+    if not bundles.is_file():
+        return
+    for raw_line in bundles.read_text(encoding="utf-8", errors="replace").splitlines():
+        cols = raw_line.split("#", 1)[0].strip().split()
+        if len(cols) < 2:
+            continue
+        src, dst = cols[0], cols[1]
+        if not dst.endswith(".md") or not dst.startswith("plugins/"):
+            continue
+        src_path = root / src
+        if src_path.is_file():
+            _record_measured(measured, dst, src_path)
+
+
 def scan_repo(root: Path) -> dict[BaselineKey, int]:
     measured: dict[BaselineKey, int] = {}
     for md_path in _list_plugin_markdown(root):
-        if not md_path.is_file():
-            continue
-        rel = md_path.relative_to(root).as_posix()
-        parts = rel.split("/")
-        if len(parts) == 5 and parts[2] == "skills" and parts[4] == "SKILL.md":
-            measured[("router", rel)] = measure_router_tokens(md_path)
-        elif (len(parts) >= 5 and parts[2] == "skills" and parts[-1] != "SKILL.md") or (
-            len(parts) >= 4 and parts[2] == "reference"
-        ):
-            measured[("spoke", rel)] = measure_spoke_tokens(md_path)
-
+        if md_path.is_file():
+            _record_measured(measured, md_path.relative_to(root).as_posix(), md_path)
+    _scan_bundled_markdown(root, measured)
     return measured
 
 

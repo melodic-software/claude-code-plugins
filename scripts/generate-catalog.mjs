@@ -132,7 +132,8 @@ function buildBody() {
           "the taxonomy vocabulary (docs/catalog-taxonomy.md). Add it there and to CATEGORY_ORDER first.",
       );
     }
-    const path = plugin.source.replace(/^\.\//, "");
+    const sourcePath = typeof plugin.source === "string" ? plugin.source : plugin.source.path;
+    const path = sourcePath.replace(/^\.\//, "");
     const manifest = join(root, path, ".claude-plugin", "plugin.json");
     const { description } = JSON.parse(readFileSync(manifest, "utf8"));
     if (!description) throw new Error(`${plugin.name}: plugin.json has no description`);

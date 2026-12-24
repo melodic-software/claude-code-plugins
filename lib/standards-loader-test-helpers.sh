@@ -28,7 +28,15 @@ paragraph_with() {
 }
 
 check_stage() {
-  local plugin="$SCRIPT_DIR/../plugins/$1" stage="$1/$2" layer checkout index guidance
+  local repo_root plugin="$SCRIPT_DIR/../plugins/$1" stage="$1/$2" layer checkout index guidance
+  repo_root="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+  repo_root="${repo_root%/.dist/test-root}"
+  if [[ -f "$repo_root/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$repo_root/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    local resolved
+    resolved="$(bash "$repo_root/scripts/ensure-assembled-plugins.sh" --resolve "plugins/$1/scripts/org-standards.sh")" &&
+      plugin="${resolved%/scripts/org-standards.sh}"
+  fi
   IFS=$'\t' read -r layer checkout index guidance < <(bash "$plugin/scripts/org-standards.sh" subscriptions --root "$STAGE_REPO" 2>/dev/null)
   assert_eq "$stage: the plugin's org-standards.sh copy prints the subscribed layer" "acme/layered@$LAYERED" "${layer:-}"
   assert_eq "$stage: the printed index lists the standards file inside the layer's checkout" 1 \

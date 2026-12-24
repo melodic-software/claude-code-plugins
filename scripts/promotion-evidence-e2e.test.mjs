@@ -9,7 +9,15 @@ import { fileURLToPath } from "node:url";
 import { tempDir } from "../lib/test-tmp.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const RESOLVER_DIR = join(REPO, "plugins/source-control/skills/babysit-loop/scripts");
+function resolvePluginDir(relFile) {
+  const res = spawnSync("bash", [join(REPO, "scripts/ensure-assembled-plugins.sh"), "--resolve", relFile], {
+    cwd: REPO,
+    encoding: "utf8",
+  });
+  if (res.status === 0 && res.stdout.trim()) return dirname(res.stdout.trim());
+  return dirname(join(REPO, relFile));
+}
+const RESOLVER_DIR = resolvePluginDir("plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.mjs");
 const CHECKER = join(REPO, "plugins/autonomy/skills/setup/scripts/check-security-binding.mjs");
 const FIXTURES = join(REPO, "plugins/autonomy/skills/setup/evals/fixtures/security-binding");
 const PROMOTED_BINDING = join(FIXTURES, "promoted-c2c3.json");

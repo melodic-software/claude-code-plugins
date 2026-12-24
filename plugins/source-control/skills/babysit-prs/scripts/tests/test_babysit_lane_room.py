@@ -1405,8 +1405,8 @@ class CheckCodeUnchanged(unittest.TestCase):
         for name, path in (
             ("init", "plugins/source-control/skills/babysit-prs/scripts/a.py"),
             ("init", "docs/conventions/pr-pipeline.yaml"),
-            ("init", "plugins/source-control/lib/yaml-subset.awk"),
-            ("init", "plugins/source-control/lib/parse-concern-value.sh"),
+            ("init", "lib/yaml-subset.awk"),
+            ("init", "lib/parse-concern-value.sh"),
             ("base", "README.md"),
             ("elsewhere", "README.md"),
             ("scripts", "plugins/source-control/skills/babysit-prs/scripts/a.py"),
@@ -1415,8 +1415,8 @@ class CheckCodeUnchanged(unittest.TestCase):
                 "tests",
                 "plugins/source-control/skills/babysit-prs/scripts/tests/test_a.py",
             ),
-            ("parser", "plugins/source-control/lib/yaml-subset.awk"),
-            ("wrapper", "plugins/source-control/lib/parse-concern-value.sh"),
+            ("parser", "lib/yaml-subset.awk"),
+            ("wrapper", "lib/parse-concern-value.sh"),
         ):
             file = cls.root / path
             file.parent.mkdir(parents=True, exist_ok=True)
