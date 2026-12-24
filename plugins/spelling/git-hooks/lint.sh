@@ -29,7 +29,6 @@ if [[ "${1:-}" == --resolve ]]; then
 fi
 checks_init pre-commit "$@" || exit 0
 if [[ " $CHECKS_ARGS " == *" --resolve "* ]]; then
-  # shellcheck disable=SC2034 # read by adapters.sh
   SP_WANT_DETAIL=1
   rt_print lint "$PWD" ${resolve[@]+"${resolve[@]}"}
   exit 0

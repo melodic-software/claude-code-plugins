@@ -54,7 +54,6 @@ hook::refuse_queue() {
     [[ "$__rf_r" == "$1" ]] && return 0
   done
   HOOK_REFUSE_PENDING+=("$1")
-  # shellcheck disable=SC2034  # read by abort-boundary.sh's settle
   _GAB_POSTURE=closed
 }
 

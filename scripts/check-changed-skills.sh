@@ -18,7 +18,6 @@ fi
 # shellcheck source=lib/gate-entry.sh
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@" || [[ "$GE_MODE" != base && "$GE_MODE" != --merge-base ]]; then
   echo "usage: check-changed-skills.sh <base-ref> | --merge-base" >&2
   exit 2
@@ -26,7 +25,6 @@ fi
 BASE="$GE_REF"
 CHECKER="${CHECK_SKILL_BIN:-plugins/skill-quality/scripts/check-skill.sh}"
 if ((lane)); then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
   if ! changed_files::resolve_base BASE; then
     if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != true ]]; then
       printf 'Error: no origin/main, origin/master, main or master in a full checkout.\n' >&2

@@ -4,9 +4,7 @@
 
 # shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_PLUGIN=markdown-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=markdown
-# shellcheck disable=SC2034 # read by the entries: the config names whose drift refuses a commit
 RT_DRIFT_CONFIGS=".markdownlint-cli2.jsonc .markdownlint-cli2.yaml .markdownlint-cli2.cjs .markdownlint-cli2.mjs .markdownlint.jsonc .markdownlint.json .markdownlint.yaml .markdownlint.yml .markdownlint.cjs .markdownlint.mjs"
 MF_INSTALL='npm i -D markdownlint-cli2, or another method at https://github.com/DavidAnson/markdownlint-cli2'
 MF_HELD=()
@@ -118,7 +116,6 @@ mf__hold() {
   MF_HELD+=("$entry")
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
   local f="$2" root="$3" dir name croot
   if [[ "$f" != /* && "$f" != [A-Za-z]:[\\/]* && "$root" == "$PWD" ]]; then
@@ -165,7 +162,6 @@ rt_adapter() {
   esac
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local c found=""
   for c in $RT_DRIFT_CONFIGS; do

@@ -118,7 +118,6 @@ for file in "${files[@]}"; do
     exit 2
   }
   if [[ -n "$out" ]]; then
-    # shellcheck disable=SC2310 # baselined only walks a static array
     if [[ "$GE_MODE" != paths ]] && baselined "$file"; then
       baseline_still_hot["$file"]=1
       continue

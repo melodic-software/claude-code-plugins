@@ -3,7 +3,6 @@
 
 # shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_PLUGIN=powershell-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=powershell
 PSF_SETTINGS=PSScriptAnalyzerSettings.psd1
 PSF_INSTALL='see https://learn.microsoft.com/powershell/scripting/install/installing-powershell'
@@ -41,7 +40,6 @@ psf__detail() {
   RT_DETAIL="config ${rel:+$rel/}$PSF_SETTINGS; binary pwsh on PATH"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
   local f="$2"
   [[ "$f" == /* || "$f" == [A-Za-z]:[\\/]* ]] || f="$3/$f"
@@ -54,7 +52,6 @@ rt_adapter() {
   RT_SCRIPT='"$RT_BIN" -NoProfile -NonInteractive -File "$PSF_PS1" '"$1"' "$@"'
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f dir="$2"
   if [[ ! -f "$2/$PSF_SETTINGS" ]]; then

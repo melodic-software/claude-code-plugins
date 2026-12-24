@@ -26,7 +26,6 @@ if (($# == 1)) && [[ "$1" == "-h" || "$1" == "--help" ]]; then
 fi
 GE_FLAGS=("--check" "--check-required:ref" "--check-release:ref")
 GE_BAD_REF_MSG="$self: base ref '${2-}' is not a resolvable commit."
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
   usage >&2
   exit 2
@@ -56,7 +55,6 @@ fi
 
 head_commit=HEAD
 if [[ "$mode" == --check-release && "${GITHUB_EVENT_NAME:-}" == merge_group ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
   if [[ -z "${CHANGELOG_PR_HEAD:-}" ]] || ! changed_files::verify_base "$CHANGELOG_PR_HEAD"; then
     echo "$self: in the merge queue --check-release reads the release from CHANGELOG_PR_HEAD, the queued pull request's head commit, which is unset or unreadable; refusing to pass without it." >&2
     exit 2
@@ -77,7 +75,6 @@ if ! git diff --name-status --no-renames -z "$merge_base" "$head_commit" >"$stat
 fi
 
 release_pr=""
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if changelog_fragments::is_release_pr; then
   release_pr=1
 fi
@@ -147,7 +144,6 @@ if [[ "$mode" == --check-required ]]; then
   findings=0
   dependabot=""
   standards_sync=""
-  # shellcheck disable=SC2310  # the non-zero return IS the answer
   if changelog_fragments::dependabot_only "$base"; then
     dependabot=1
   elif changelog_fragments::standards_sync_only "$base"; then

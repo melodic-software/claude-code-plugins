@@ -3,9 +3,7 @@
 
 # shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_PLUGIN=python-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=python
-# shellcheck disable=SC2034 # read by the entries: the config names whose drift refuses a commit
 RT_DRIFT_CONFIGS=".ruff.toml ruff.toml pyproject.toml"
 PF_RUFF_SECTION='^[[:space:]]*\[tool\.ruff(\]|[.])'
 PF_INSTALL='pip install ruff, or another method at https://docs.astral.sh/ruff/installation/'
@@ -72,7 +70,6 @@ pf__detail() {
   RT_DETAIL="config ${rel:+$rel/}$name; binary $bin"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
   local dir
   dir="$(pf__dir "$2" "$3")"
@@ -90,7 +87,6 @@ rt_adapter() {
   esac
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f config_dir="$2"
   if ! pf__config_here "$2"; then

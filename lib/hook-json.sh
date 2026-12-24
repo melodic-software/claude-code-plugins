@@ -441,7 +441,6 @@ hook::jq_field() {
   printf '%s' "$field"
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing hook, not this file
 hook::jq_fields() {
   hook::jq_fields_uncached "$@"
 }
