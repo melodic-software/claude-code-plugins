@@ -30,7 +30,6 @@ expect_not_checked() {
   fi
 }
 
-# Each row pairs a mode with the program that mode reads.
 while IFS='|' read -r mode program; do
   path="$repo/scripts/lib/$program"
 
