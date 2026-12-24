@@ -159,7 +159,7 @@ raises_clones() {
 
 MUT="$WORK/mut"
 mkdir -p "$MUT"
-cp "$HOOK_DIR"/hook-*.sh "$HOOK_DIR"/pr-linkage-validator.sh "$HOOK_DIR"/pr-linkage-scope.sh "$MUT/"
+cp "$HOOK_DIR"/hook-*.{sh,jq} "$HOOK_DIR"/pr-linkage-validator.sh "$HOOK_DIR"/pr-linkage-scope.sh "$MUT/"
 mkdir -p "$WORK/lib"
 cp "$HOOK_DIR"/../lib/yaml-subset.awk "$WORK/lib/"
 

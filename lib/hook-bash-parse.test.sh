@@ -226,6 +226,16 @@ if command -v timeout >/dev/null 2>&1; then
     fail "local-bin shfmt re-read: rc=$rc out=$out"
   fi
   stub_dir="$(mktemp -d)" || exit 2
+  cp "$LIB_DIR/hook-bash-parse.sh" "$stub_dir/"
+  rc=0
+  out=$(LIB_DIR=$stub_dir in_child "$parse_prog" 2>&1) || rc=$?
+  rm -rf "$stub_dir"
+  if [[ "$rc" -eq 2 && "$out" == *"hook-bash-parse.jq is missing beside"* ]]; then
+    ok "a reader without its hook-bash-parse.jq blocks"
+  else
+    fail "reader without hook-bash-parse.jq: rc=$rc out=$out"
+  fi
+  stub_dir="$(mktemp -d)" || exit 2
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
   wrap_tool shfmt "$stub_dir/home/.local/bin"
   for tool in cat jq timeout; do wrap_tool "$tool" "$stub_dir/bin"; done

@@ -12,4 +12,5 @@ lib/org-standards.sh lib/org-standards-index.awk
 lib/org-standards.sh lib/org-standards-citations.awk
 lib/org-standards.sh lib/org-standards-records.awk
 lib/hook-bash-parse.sh lib/hook-bash-bind.jq
+lib/hook-bash-parse.sh lib/hook-bash-parse.jq
 lib/hook-bash-parse.sh lib/hook-bash-parse-zsh.jq

@@ -412,7 +412,7 @@ fix_edit() {
 link_merge_guard() {
   local dir="$1" f omit
   shift
-  local -a links=("$GUARDRAILS_HOOK_DIR"/hook-*.sh)
+  local -a links=("$GUARDRAILS_HOOK_DIR"/hook-*.{sh,jq})
   for f in abort-boundary.sh merge-hold-labels.json yaml-subset.awk pr-verify-run.jq check-rollup.jq \
     merge-readiness-checks.jq merge-readiness.sh merge-readiness-target.sh merge-readiness-threads.sh \
     merge-readiness-binding.sh merge-guard-holds.sh gh.sh gh-reads.sh resolve-convention-home.sh merge-guard.sh; do
