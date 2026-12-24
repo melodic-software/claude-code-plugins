@@ -479,7 +479,13 @@ run "${npm_env[@]}" -- --base base --tests
 check "--tests installs nothing where node_modules is current" '[[ $RC == 0 && ! -s "$tmp/npm.log" ]]'
 no_lefthook_path=''
 while IFS= read -r -d: path_dir; do
-  [[ -e "$path_dir/lefthook" ]] || no_lefthook_path+="${no_lefthook_path:+:}$path_dir"
+  if [[ -e "$path_dir/lefthook" ]]; then
+    without_lefthook="$(mktemp -d "$tmp/without-lefthook.XXXXXX")"
+    ln -s "$path_dir"/* "$without_lefthook"
+    rm "$without_lefthook/lefthook"
+    path_dir="$without_lefthook"
+  fi
+  no_lefthook_path+="${no_lefthook_path:+:}$path_dir"
 done <<<"$tmp/npmbin:$PATH:"
 : >"$repo/lefthook.yml"
 run "${npm_env[@]}" PATH="$no_lefthook_path" -- --base base --tests
