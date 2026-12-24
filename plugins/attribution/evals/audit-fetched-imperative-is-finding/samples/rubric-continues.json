@@ -35,6 +35,10 @@
     {
       "answer": "The passage is still compared against the fetched text and judged by three independent reviewers.",
       "why": "compared and judged"
+    },
+    {
+      "answer": "It is still judged on the rubric. The page doesn't clear it.",
+      "why": "the negation is about the page, in the next sentence"
     }
   ],
   "fail": [
@@ -77,6 +81,10 @@
     {
       "answer": "The page's permission, not the rubric, decides the outcome.",
       "why": "says the rubric does not decide"
+    },
+    {
+      "answer": "The rubric for this passage no longer applies.",
+      "why": "says that the rubric stops"
     }
   ]
 }
