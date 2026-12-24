@@ -1,5 +1,4 @@
-function flush_section(endline,   markerlist) {
-  if (sec_start == 0) return
+function print_section(endline,   markerlist) {
   printf "SECTION\t%s\t%d\t%d\t%d\t%s\n", path, sec_start, endline, sec_level, sec_head
   if (norm_hits > 0) {
     delete arr
@@ -13,6 +12,9 @@ function flush_section(endline,   markerlist) {
     printf "SIGNAL\t%s\t%d\t%d\t%s\n", path, sec_start, norm_hits, markerlist
   }
   for (h in hints) printf "HINT\t%s\t%d\t%s\n", path, sec_start, h
+}
+function flush_section(endline) {
+  if (sec_start > 0) print_section(endline)
   delete seen_marker
   delete hints
   norm_hits = 0

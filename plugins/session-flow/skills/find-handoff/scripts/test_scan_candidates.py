@@ -265,6 +265,9 @@ def test_background_delivery_follows_the_documented_states(tmp_path: Path) -> No
     for entries, expected in outcomes:
         world.agents(entries)
         assert expected in world.scan()
+    (world.bin / "claude").write_text("#!/bin/sh\nexit 1\n")
+    expected = "is unconfirmed because `claude agents` could not be read, which is not"
+    assert expected in world.scan()
 
 
 def test_an_agent_with_the_same_name_is_not_the_launch(tmp_path: Path) -> None:
