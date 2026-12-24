@@ -174,7 +174,6 @@
   [".github/scripts/pr-require-checks/rate-stop.bash", "gate"],
   [".github/scripts/pr-require-checks/retry-call.bash", "gate"],
   [".github/scripts/pr-merge/rotation.mjs", "gate"],
-  [".github/scripts/lib/run-title.mjs", "gate"],
   [".github/scripts/lib/lane-branch.mjs", "gate"],
   [".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh", "gate"],
   ["scripts/sync-hold-floor.py", "trust"],

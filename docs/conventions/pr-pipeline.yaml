@@ -231,8 +231,6 @@ merge:
         class: gate
       - glob: ".github/scripts/pr-merge/rotation.mjs"
         class: gate
-      - glob: ".github/scripts/lib/run-title.mjs"
-        class: gate
       - glob: ".github/scripts/lib/lane-branch.mjs"
         class: gate
       - glob: ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh"

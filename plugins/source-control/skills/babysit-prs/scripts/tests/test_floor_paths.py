@@ -124,21 +124,21 @@ def _score(path: str, rows, reviewed: bool):
 
 class TheEffectiveFloorDidNotMove(unittest.TestCase):
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 269)
+        self.assertEqual(len(FLOOR.classes), 268)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "9a02a1b5b2abc2c7071701d791caaabce48ae52e35b4ca80016a9233a9c85a71",
+            "10734672fe996e325eba056302e9950c95473a3407a77513ef8191a9046fb635",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "094126ee78171ce3cca900c7798c4f7bfb6d6c6bc5cfc878ec17736d45da364f",
+            FLOOR.high: "8b640dfd756318c1f57dc3536d687548c548a55784b02028dfb4808c25bd113c",
             FLOOR.review: "c8b929ec58cf9c934406847df3537361907d09b0bf95baff2a3cb4078389daa6",
-            FLOOR.author_review: "5e51b2753131e8823bccc414fb040481c3b23d24275c9ce1412144e9102db90c",
+            FLOOR.author_review: "0901c0bdc3952a70a16f3f2fe59033947db97021623ef14e436acc60edd4b37b",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (168, 101, 11),
+            (167, 101, 10),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -213,7 +213,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertEqual(len(risk.FLOOR_CLASSES), 146)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 269 - 146)
+        self.assertEqual(len(ROWS), 268 - 146)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
