@@ -1,3 +1,5 @@
+# test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tidy_work*.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/convention_home.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/transcript_values.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
+
 from __future__ import annotations
 
 import test_tidy_work

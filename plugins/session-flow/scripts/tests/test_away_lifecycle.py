@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/test_away.py
+# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/test_away.py plugins/session-flow/scripts/away*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/redact.py plugins/session-flow/scripts/transcript_reader.py plugins/session-flow/vendor/gitleaks/gitleaks-rules.json
 
 from __future__ import annotations
 
