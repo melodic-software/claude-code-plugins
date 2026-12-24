@@ -164,17 +164,6 @@ function stamp_init() {
   WORD_EDGE = "[^a-z]"
 }
 
-function guard_operands(   i) {
-  for (i = 1; i < ARGC; i++) {
-    if (ARGV[i] !~ /^(\.\/\/)*[A-Za-z_][A-Za-z0-9_:]*=/) continue
-    guarded[".//" ARGV[i]] = ARGV[i]
-    ARGV[i] = ".//" ARGV[i]
-  }
-}
-function operand_name(name) {
-  return (name in guarded) ? guarded[name] : name
-}
-
 # bmatch(s, re, edge): match(s, re), but only where re starts a word: at the
 # start of s or after a character in the class edge, so "march" in "unmarched"
 # and "dec" in "codec" are not months. On a match RSTART and RLENGTH describe
@@ -324,3 +313,4 @@ function keyword_window(line,   low, pos, wlen) {
   return ""
 }
 '
+STAMP_AWK+="$(<"${BASH_SOURCE[0]%/*}/operands.awk")"
