@@ -246,6 +246,29 @@ else
 fi
 rm -rf "$f"
 
+expect_no_verdict() {
+  local label="$1" out rc
+  out="$(run_check "$f" 2>&1)"
+  rc=$?
+  if ((rc == 2)) && grep -q "no verdict is available" <<<"$out"; then
+    ok "$label"
+  else
+    fail "$label: expected exit 2 and 'no verdict is available', got rc=$rc: $out"
+  fi
+}
+
+new_fixture f
+plugin_file "$f" alpha hooks/shared.sh "same"
+printf 'BEGIN {\n' >"$f/scripts/lib/plugin-file-clusters.awk"
+expect_no_verdict "a syntax error in the clustering program exits 2, not 1"
+rm -rf "$f"
+
+new_fixture f
+plugin_file "$f" alpha hooks/shared.sh "same"
+printf 'not a git directory\n' >"$f/.git"
+expect_no_verdict "a failing git ls-files exits 2, not git's own status"
+rm -rf "$f"
+
 REGISTRY="$SELF_DIR/cross-plugin-source-registry.txt"
 if [[ ! -f "$REGISTRY" ]]; then
   fail "production registry missing at $REGISTRY"

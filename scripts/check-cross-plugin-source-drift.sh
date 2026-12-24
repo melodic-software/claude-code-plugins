@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
@@ -19,7 +19,11 @@ list_plugin_files() {
   fi
 }
 
-plugin_clusters="$(list_plugin_files | LC_ALL=C awk -f "$SCRIPT_DIR/lib/plugin-file-clusters.awk")"
+# shellcheck disable=SC2310  # the non-zero return IS the handled case
+plugin_clusters="$(list_plugin_files | LC_ALL=C awk -f "$SCRIPT_DIR/lib/plugin-file-clusters.awk")" || {
+  echo "check-cross-plugin-source-drift: listing or clustering the plugin files failed, so no verdict is available. Fix the error printed above." >&2
+  exit 2
+}
 while IFS=$'\t' read -r rel plugin full; do
   full="${full%$'\r'}"
   [[ -n "$rel" && -f "$full" && ! -L "$full" ]] || continue
