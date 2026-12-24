@@ -32,6 +32,8 @@ test-windows-hook-budget-3 scripts/check-git-hook-time-budget-excluded.test.sh
 test-windows-hook-budget-4 scripts/check-git-hook-time-budget-over-budget.test.sh
 test-windows-hook-budget-5 scripts/check-git-hook-time-budget-sizing.test.sh
 test-windows-hook-budget-6 scripts/check-git-hook-time-budget-tree-growth.test.sh
+test-windows-hook-budget-7 scripts/check-git-hook-time-budget-standards.test.sh
+test-windows-hook-budget-8 scripts/check-git-hook-time-budget-standards-dir.test.sh
 test-windows-secrets-1 plugins/guardrails/hooks/secret-pattern-detection.test.sh
 test-windows-secrets-1 plugins/guardrails/hooks/coverage-manifest.test.sh
 test-windows-secrets-1 plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh

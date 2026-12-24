@@ -106,15 +106,23 @@ export function sync(list, items, key, create, update) {
   list._primed = true;
 }
 
-export function resetList(list) {
-  list.replaceChildren();
-  list._map = null;
-  list._primed = false;
+const samePerson = (old, kid) => !!kid.dataset.pid && old.dataset.pid === kid.dataset.pid && old.dataset.name === kid.dataset.name;
+
+export function setKids(el, kids) {
+  kids.forEach((kid, i) => {
+    const old = el.childNodes[i];
+    if (!old) el.append(kid);
+    else if (samePerson(old, kid)) old.setAttribute("aria-label", kid.getAttribute("aria-label"));
+    else if (!old.isEqualNode(kid)) old.replaceWith(kid);
+  });
+  while (el.childNodes.length > kids.length) el.lastChild.remove();
 }
 
 export function resetFor(list, qid) {
   if (list._q === qid) return;
-  resetList(list);
+  list.replaceChildren();
+  list._map = null;
+  list._primed = false;
   list._q = qid;
 }
 

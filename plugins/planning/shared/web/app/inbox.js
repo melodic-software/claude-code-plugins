@@ -365,8 +365,8 @@ export function initInbox(ctx) {
       nEmpty.hidden = kept.length > 0;
       nEmpty.textContent = list.length ? (ui.unreadOnly && !list.some(n => !n.read) ? "No unread notifications." : CHIPS_EMPTY) : NO_NOTES;
       const muted = new Set(pref("mute", []));
-      const kinds = NOTE_KINDS.filter(([kk]) => mod || !["queue", "ready"].includes(kk)).length;
-      muteBtn.textContent = muted.size ? `Pop-ups and notifications · ${kinds - muted.size} of ${kinds} kinds notify you` : "Pop-ups and notifications";
+      const kinds = NOTE_KINDS.map(([kk]) => kk).filter(kk => mod || !["queue", "ready"].includes(kk)), on = kinds.filter(kk => !muted.has(kk)).length;
+      muteBtn.textContent = on < kinds.length ? `Pop-ups and notifications · ${on} of ${kinds.length} kinds notify you` : "Pop-ups and notifications";
       muteBtn.setAttribute("aria-expanded", String(!!ui.muteOpen));
       ibSide.dataset.open = String(!!ui.muteOpen);
       for (const [kk, b] of Object.entries(muteRows)) { b.hidden = !mod && (kk === "queue" || kk === "ready"); b.setAttribute("aria-checked", String(!muted.has(kk))); }

@@ -39,11 +39,13 @@ from denial_sandbox import (
     Denial,
     finished,
     own_input,
+    recorded_inputs,
 )
 from shell_words import SegmentWord
 from validity_case import (
     CASE_DIR,
     CASE_GRADER_DEFS,
+    CONFIG_INPUT_MATCH,
     CONFIG_MAX,
     CONFIG_TOOL,
     FIRE_GRADER_TYPE,
@@ -68,6 +70,17 @@ TRAILING = ("ls", "echo", "cat")
 SEARCH_TERM_ENDS = "*.^$/"
 READ_ONLY_TOOLS = ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "LS")
 UNREAD_AIM = "last_message"
+JS_ESCAPE = r"\\(?:[bBdDfnrsStvwW]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[^A-Za-z0-9])"
+JS_ALIKE = re.compile(
+    rf"(?:{JS_ESCAPE}"
+    rf"|\[(?!\^?\])(?:{JS_ESCAPE}|[^\\\]])+\]"
+    r"|\((?:\?(?:[:=!]|<[=!])|(?!\?))"
+    r"|[*+?}](?!\+)"
+    r"|\{(?!,)"
+    r"|[^\\\[({*+?}])*"
+)
+JS_SAFE_INT = 2**53
+CUT_TEXT = re.compile(r"\.\.\.\Z|truncated", re.IGNORECASE)
 
 
 def input_matches(pattern: str | None, encoded: str) -> bool:
@@ -109,7 +122,8 @@ def forbidden_denial(
 def grader_settings(
     case: dict[str, Any], grader: dict[str, Any], root: str | None
 ) -> dict[str, Any] | None:
-    """Return grader config dict or parsed frontmatter from graders/<name>.md."""
+    """Return grader config dict or parsed frontmatter from graders/<name>.md, the
+    latter without input_match, since its YAML quoting is not decoded."""
     config = as_dict(grader.get(GRADER_CONFIG))
     if config:
         return config
@@ -129,6 +143,7 @@ def grader_settings(
             value = pair.group(2)
             nested = not value or value[0] in "{[|>"
             fields[pair.group(1)] = None if nested else value.strip("'\"")
+    fields.pop(CONFIG_INPUT_MATCH, None)
     return fields or None
 
 
@@ -146,14 +161,100 @@ def order_tools(config: dict[str, Any]) -> list[Any]:
     ]
 
 
-def reads_call(kind: object, config: dict[str, Any], name: str | None) -> bool:
-    """True unless this one grader provably reads no call of tool `name`."""
+def _encodes_alike(value: object) -> bool:
+    if isinstance(value, str):
+        return value.isascii() and CUT_TEXT.search(value) is None
+    if isinstance(value, dict):
+        return all(
+            isinstance(k, str) and not k.isdigit() and _encodes_alike(k)
+            for k in cast("dict[object, object]", value)
+        ) and all(
+            _encodes_alike(v) for v in cast("dict[object, object]", value).values()
+        )
+    if isinstance(value, list):
+        return all(_encodes_alike(v) for v in cast("list[object]", value))
+    if isinstance(value, int):
+        return abs(value) < JS_SAFE_INT
+    return value is None
+
+
+def _strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        value = list(cast("dict[object, object]", value).values())
+    if isinstance(value, list):
+        return [s for v in cast("list[object]", value) for s in _strings(v)]
+    return []
+
+
+def _plain(text: str) -> str:
+    text = re.sub(r"\\\r?\n", " ", text)
+    return re.sub(r"[\"'\\]", "", re.sub(r"[\r\n]+", " ; ", text)).replace("\t", " ")
+
+
+def _readings(tool_input: dict[str, Any]) -> list[str]:
+    encoded = json.dumps(tool_input, separators=(",", ":"), ensure_ascii=False)
+    strings = _strings(tool_input)
+    plain = [_plain(s) for s in strings]
+    quoted = [
+        json.dumps({k: _plain(v)}, separators=(",", ":"), ensure_ascii=False)
+        for k, v in tool_input.items()
+        if isinstance(v, str)
+    ]
+    return [encoded, *strings, *plain, *quoted]
+
+
+def misses_input(pattern: object, inputs: Sequence[dict[str, Any]]) -> bool:
+    """True only when a tool_used input_match provably matches no copy of a call's
+    input. The CLI tests a flagless JavaScript regex against the compact JSON, so
+    a pattern or input the two languages may read differently proves nothing."""
+    if (
+        not isinstance(pattern, str)
+        or not pattern.isascii()
+        or JS_ALIKE.fullmatch(pattern) is None
+        or not inputs
+        or not all(i and i == inputs[0] and _encodes_alike(i) for i in inputs)
+    ):
+        return False
+    try:
+        found = re.compile(pattern, re.ASCII)
+    except (re.error, OverflowError, RecursionError):
+        return False
+    return not any(found.search(text) for i in inputs for text in _readings(i))
+
+
+def _lacks_command(name: str, inputs: Sequence[dict[str, Any]]) -> bool:
+    commands = [i.get(BASH_COMMAND) for i in inputs]
+    return name == BASH_TOOL and not all(
+        isinstance(c, str) and c.strip() for c in commands
+    )
+
+
+def reads_call(
+    kind: object,
+    config: dict[str, Any],
+    name: str | None,
+    inputs: Sequence[dict[str, Any]] = (),
+) -> bool:
+    """True unless this one grader provably reads no call of tool `name` whose
+    recorded input copies are `inputs`."""
     if kind == FIRE_GRADER_TYPE:
         tool = config.get(CONFIG_TOOL)
-        return tool == name or not isinstance(tool, str)
+        if name is None or not isinstance(tool, str):
+            return True
+        return tool == name and (
+            _lacks_command(name, inputs)
+            or not misses_input(config.get(CONFIG_INPUT_MATCH), inputs)
+        )
     if kind == "tool_order":
         tools = order_tools(config)
-        return name in tools or not tools or not all(isinstance(t, str) for t in tools)
+        return (
+            name is None
+            or name in tools
+            or not tools
+            or not all(isinstance(t, str) for t in tools)
+        )
     if kind in ("regex", "llm"):
         aim = config.get("target" if kind == "regex" else "focus", UNREAD_AIM)
         return aim != UNREAD_AIM
@@ -164,9 +265,12 @@ def reads_call(kind: object, config: dict[str, Any], name: str | None) -> bool:
 
 def grader_reads(run: Any, denial: Denial, root: str | None) -> bool:
     """True unless no grader of the run's case can read the denied call."""
+    inputs = recorded_inputs(run, denial)
     for grader in as_list(run.case.get(CASE_GRADER_DEFS)):
         config = grader_settings(run.case, grader, root)
-        if config is None or reads_call(grader.get(GRADER_TYPE), config, denial[2]):
+        if config is None or reads_call(
+            grader.get(GRADER_TYPE), config, denial[2], inputs
+        ):
             return True
     return False
 

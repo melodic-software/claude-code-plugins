@@ -131,7 +131,6 @@ import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -145,6 +144,7 @@ from interview_store import (
     load_json,
     read_visual_file,
 )
+from ledger_fences import fence_after, unfenced
 
 ARBITER_USER = "**arbiter: USER-RESERVED**"
 ARBITER_PLAN = "**arbiter: /planning:plan**"
@@ -158,7 +158,6 @@ GAP_LINE = re.compile(
 )
 GAP_CANDIDATE = re.compile(r"^\s*-\s+[Gg]ap\s*\|")
 LEAD = re.compile(r"^\[([^\]\s]+)\]\s*(.*)$")
-FENCE = re.compile(r"^\s*(```|~~~)")
 ANY_HEADING = re.compile(r"^#+\s")
 MID_SENTENCE = re.compile(r"[.!?)\"'`\]]$")
 QN = re.compile(r"^Q[1-9][0-9]*$")
@@ -1366,6 +1365,18 @@ def first_seen_answer(saved, r):
     return bare_answer(decision_words(was), r["n"]) or NO_ANSWER
 
 
+def joined_row(n, joins):
+    """The row whose line row n joins, following `joins` ({id: its PART_OF or CITES match}) from
+    row to row; n itself when it joins none, or when the rows join each other in a loop."""
+    seen, at = {n}, n
+    while (up := joins[at] and joins[at].group(1)) in joins:
+        if up in seen:
+            return at if up == at else n
+        seen.add(up)
+        at = up
+    return at
+
+
 def plain_recap(text, since=None, ledger=None):
     """The terminal lane's confirmation recap of a ledger, each part only when it has a line:
     Needs your eye (open, blocked, hedged, reopened and user-reserved deferred rows, unconfirmed
@@ -1388,8 +1399,11 @@ def plain_recap(text, since=None, ledger=None):
     state = recap_state(rows)
     since = since or {}
 
-    lines = {}
+    lines, joins = {}, {}
     for r in by_n.values():
+        joins[r["n"]] = PART_OF.search(r["title"]) or CITES.match(
+            split_lead(row_tags(r["resolution"])[0])[1]
+        )
         lines[r["n"]] = {
             "n": r["n"],
             "parts": [],
@@ -1404,9 +1418,8 @@ def plain_recap(text, since=None, ledger=None):
         body = split_lead(body)[1]
         part = PART_OF.search(r["title"])
         cited = CITES.match(body)
-        key = (part or cited) and (part or cited).group(1)
-        own = key not in lines or key == r["n"]
-        key = r["n"] if own else key
+        key = joined_row(r["n"], joins)
+        own = key == r["n"]
         answer, unconfirmed = plain_answer(
             r, body[cited.end() :] if cited and not own else body
         )
@@ -2017,7 +2030,6 @@ def export_brief(d, text=None):
 
 BRIEF_HEADING = re.compile(r"^##\s+brief\s*$", re.IGNORECASE)
 HEADING = re.compile(r"^(#{1,6})\s")
-FENCE_RUN = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 
 
 def merge_brief(plan, brief, where):
@@ -2033,20 +2045,8 @@ def merge_brief(plan, brief, where):
     heads, fence = [], None
     for i, line in enumerate(lines):
         bare = line.rstrip("\r\n")
-        run = FENCE_RUN.match(bare)
-        if run and fence is None:
-            fence = (run.group(1)[0], len(run.group(1)))
-            continue
-        if fence is not None:
-            if (
-                run
-                and run.group(1)[0] == fence[0]
-                and len(run.group(1)) >= fence[1]
-                and not run.group(2).strip()
-            ):
-                fence = None
-            continue
-        m = HEADING.match(bare)
+        was, fence = fence, fence_after(fence, bare)
+        m = HEADING.match(bare) if was is None and fence is None else None
         if m:
             heads.append((i, len(m.group(1)), bare))
     if fence is not None:
@@ -2286,16 +2286,6 @@ def round_drift(doc):
         for q in doc.get("questions") or []
         if q["id"] in cells and q.get("round", 1) != round_of(cells[q["id"]])[0]
     ]
-
-
-def unfenced(lines: list[str]) -> Iterator[tuple[int, str]]:
-    """(index, line) of each line outside fenced blocks, the fence lines left out."""
-    fenced = False
-    for i, line in enumerate(lines):
-        if FENCE.match(line):
-            fenced = not fenced
-        elif not fenced:
-            yield i, line
 
 
 def scan_register(lines, row=ROW):

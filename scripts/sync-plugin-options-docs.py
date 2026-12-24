@@ -219,19 +219,19 @@ def splice(readme: str, block: str) -> str:
     return readme.rstrip("\n") + "\n\n" + block + "\n"
 
 
-def strip_stale_block(readme: pathlib.Path, check: bool) -> str | None:
+def strip_stale_block(readme: pathlib.Path, check: bool) -> bool:
     if not readme.exists():
-        return None
+        return False
     halves = split_block(readme.read_text(encoding="utf-8"))
     if halves is None:
-        return None
+        return False
     if check:
-        return "stale"
+        return True
     head, tail = halves
     stripped = (head.rstrip("\n") + "\n" + tail.lstrip("\n")).rstrip("\n") + "\n"
     readme.write_text(stripped, encoding="utf-8", newline="\n")
     print(f"  removed stale block: plugins/{readme.parent.name}/README.md (0 options)")
-    return "wrote"
+    return True
 
 
 def main() -> int:
@@ -250,10 +250,9 @@ def main() -> int:
             print(f"  MANIFEST UNPARSABLE: {d.name}: {exc}", file=sys.stderr)
             return 2
         if not options:
-            removal = strip_stale_block(readme, check)
-            if removal is None:
+            if not strip_stale_block(readme, check):
                 skipped += 1
-            elif removal == "stale":
+            elif check:
                 stale.append(d.name)
             else:
                 wrote += 1

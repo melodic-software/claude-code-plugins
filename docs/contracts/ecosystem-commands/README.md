@@ -2,11 +2,12 @@
 
 A versioned, marketplace-wide contract for how a consuming repository declares its per-ecosystem
 build/test/lint command surface, and how plugins resolve it. The consumer tracks one YAML file per
-ecosystem under `docs/conventions/ecosystems/`; every plugin that needs to know "what command builds / tests /
-lints `<ecosystem>` in this repo" reads those files instead of baking its own table.
+ecosystem under `docs/conventions/ecosystems/`, over an optional organization baseline; every plugin
+that needs to know "what command builds / tests / lints `<ecosystem>` in this repo" reads those
+files instead of baking its own table.
 
-This directory is the source of truth: `ecosystem.schema.json` (per-file schema), `CHANGELOG.md`
-(version history), `examples/` (worked fixtures).
+This directory is the source of truth: `ecosystem.schema.json` (a complete record),
+`ecosystem-override.schema.json` (a file layered over another one), `examples/` (worked fixtures).
 
 ## Why this contract exists
 
@@ -22,8 +23,9 @@ The contract covers exactly one layer and deliberately excludes the other:
 
 - **Canonical verb, one concern, owned here.** Which tool and flags constitute "lint Python in this
   repo" (`uv run ruff check . --no-fix`). When the verb changes, every surface that runs it must
-  change together; divergence is always a bug. The verb belongs in exactly one place per repo: the
-  `docs/conventions/ecosystems/<ecosystem>.yaml` file.
+  change together; divergence is always a bug. The verb belongs in exactly one place: the
+  organization's `<ecosystem>.org.yaml` when every repository runs it the same way, else this
+  repository's `docs/conventions/ecosystems/<ecosystem>.yaml`.
 - **Context binding, several concerns, owned elsewhere.** Which file set, when, with what wrapper:
   git hooks bind verbs to staged files (`{staged_files}` templating), CI binds them to the full
   solution with gate-specific flags, an agent binds them to a targeted project or single test.
@@ -42,6 +44,7 @@ identifier):
 
 ```text
 docs/conventions/ecosystems/
+  dotnet.org.yaml        # tracked, optional org baseline; a sync writes it, never edited in place
   dotnet.yaml            # tracked, team truth
   dotnet.local.yaml      # gitignored, personal override
   python.yaml
@@ -50,14 +53,49 @@ docs/conventions/ecosystems/
   dotnet.yaml            # optional user-global defaults (all repos on a machine)
 ```
 
-Resolution per ecosystem, additive per key: **user-global → team file → personal override**. A later
-layer overrides earlier layers key-by-key and never replaces the base file wholesale (the same
-resolution the extensibility contract specifies for tracked rich config, and the same
-vendor-defaults-plus-drop-in-overrides shape the UAPI configuration-files specification
-standardizes). Recommended consumer `.gitignore` line: the recursive `docs/conventions/**/*.local.*`.
+Resolution per ecosystem, additive per key: **user-global → org file → team file → personal
+override**. A later layer overrides earlier layers key-by-key and never replaces the base file
+wholesale (the same resolution the extensibility contract specifies for tracked rich config, and the
+same vendor-defaults-plus-drop-in-overrides shape the UAPI configuration-files specification
+standardizes). A list (`globs`, `gates`) is one value and is replaced whole; `requires` and
+`tool-pin` are mappings and merge entry by entry. Recommended consumer `.gitignore` line: the
+recursive `docs/conventions/**/*.local.*`.
 
 The drop-in folder form is deliberate because each ecosystem is an independent slice with its own lifecycle,
 so adding one is a new file, retiring one is a deletion, and a toolchain change is a single-file diff.
+
+## Org layer
+
+An organization keeps one `<ecosystem>.org.yaml` per ecosystem in its standards repository, and that
+repository's sync writes a copy into each consuming repository. The file is a complete record:
+`globs` and the commands every repository of the organization runs the same way.
+
+- **An org file alone configures the ecosystem.** Every reader treats it as a record of the
+  repository's own, not as a missing one.
+- **The org file is never edited in place.** The next sync would undo the edit. A repository that
+  differs records the difference in `<ecosystem>.yaml`; a wrong value is corrected in the standards
+  repository.
+- **The team file beside it holds only the keys that differ.** A key repeated with the org file's
+  value is a copy that goes stale when the org file changes. A team file with no key left is
+  deleted.
+- **A changed command states its own prerequisites.** `requires` merges per command key, so a team
+  file that changes a command whose org record has a `requires` entry sets that entry too, to `null`
+  when the new command needs none.
+
+```yaml
+# bash.org.yaml, written by the sync
+globs: ["*.sh", "*.bash"]
+check-cmd: "shellcheck <files>"
+fix-cmd: "shfmt -w <files>"
+```
+
+```yaml
+# bash.yaml, this repository's difference
+test-cmd: "bats tests"
+```
+
+The layer is optional: with no `<ecosystem>.org.yaml`, resolution is what the other layers give. It
+has no legacy location.
 
 ## Location (recorded deviations)
 
@@ -70,8 +108,8 @@ so any agent or tool reads them without reaching into one provider's folder. The
 Two deviations from the [config-cascade contract](../config-cascade/README.md) are declared here:
 
 - **Folder form.** The cascade gives a new surface one `<home>/<concern>.yaml` file and no folder
-  form. This surface keeps one file per ecosystem under `docs/conventions/ecosystems/`, for the
-  drop-in reason above. The path is fixed at `docs/conventions/`, whatever home the repository
+  form. This surface keeps one file per ecosystem and layer under `docs/conventions/ecosystems/`,
+  for the drop-in reason above. The path is fixed at `docs/conventions/`, whatever home the repository
   binds.
 - **User-global file.** The cascade has no user-global file layer and moves per-person values into
   `userConfig`. Readers still honor `~/.claude/ecosystems/<ecosystem>.yaml` until that layer
@@ -90,17 +128,22 @@ next major version of this contract, released once that sweep is complete.
 
 Plugins resolve the command surface per [`ecosystem-resolution`](../ecosystem-resolution/README.md),
 which owns when a skill reads, infers, asks and records. A present
-`docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") is
-authoritative, and the owning plugin's re-runnable `setup` action is the only writer.
+`docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") or
+`<ecosystem>.org.yaml` is authoritative. The owning plugin's re-runnable `setup` action is the only
+writer of the team file, and the organization's sync of the org file.
 
 When nothing resolves, a plugin reports the key as unresolved and runs nothing; it ships no default
 command.
 
 ## Schema
 
-Each `<ecosystem>.yaml` conforms to [`ecosystem.schema.json`](ecosystem.schema.json). Command values
-are **opaque shell strings**: the contract does not parse, template, or interpret them beyond the
-documented placeholders:
+A complete record, meaning an `<ecosystem>.org.yaml` or an `<ecosystem>.yaml` with no org file
+beside it, conforms to [`ecosystem.schema.json`](ecosystem.schema.json), which requires `globs`. A
+file layered over another one, meaning an `<ecosystem>.yaml` beside an org file or an
+`<ecosystem>.local.yaml`, conforms to
+[`ecosystem-override.schema.json`](ecosystem-override.schema.json): the same keys, none required.
+Command values are **opaque shell strings**: the contract does not parse, template, or interpret
+them beyond the documented placeholders:
 
 | Placeholder | Meaning |
 |---|---|
@@ -133,7 +176,18 @@ Consuming repos should validate their files against the schema in their own gate
 `check-jsonschema` hook or CI lane); plugins should fail soft: a malformed file is read as
 absent with a warning, so the plugin goes on to infer the command, never a hard stop. Tolerant reading has a known edge: a misspelled
 key (`check_cmd` for `check-cmd`) passes the default schema check as an inert unknown key, so repos
-that want typo protection run `check-jsonschema --no-additional-properties` in their gate.
+that want typo protection validate in their gate against a schema of their own that holds only
+`"$schema": "https://json-schema.org/draft/2020-12/schema"`, a `$ref` to the schema the file must
+meet, and `"unevaluatedProperties": false`.
+
+### What a record leaves out
+
+Each fact below has another owner, and a record that repeats it goes stale without anyone noticing:
+
+- **`notes` describe how to run the commands** (a trap flag, an ordering constraint). They never
+  describe a CI step or lane, cite a line number, or state a tool version.
+- **`tool-pin` is only for a version that no manifest, lockfile, workflow or action holds**, so that
+  the record is the version's one owner. Otherwise leave the key out and let the owner hold it.
 
 ### Gate execution scope
 
@@ -201,14 +255,11 @@ command only where the probe fails. A resolver applies them in this order:
 4. The run goes on to the next command and the next ecosystem.
 
 A resolver compares no version or checksum: a record that needs one build of a tool writes a probe
-that tells that build apart, against the pin the repo already keeps for CI. `tool-pin` stays a
-drift warning, and a record sets it only for a tool whose version the repository owns itself: a
-manifest or lockfile in the repository, or a version input or env its own workflow sets. Omit it
-when the version comes from a shared default, such as a composite action's input default the
-repository passes no version to, or a file synced from another repository: a copy drifts from its
-source. A resolver never installs a declared prerequisite, in any run; the `hint` is display
-text it shows and never runs. Declaring a runtime package here, rather than installing it inside a
-command string (an `npm ci` in `test-cmd`), keeps an unattended run from installing anything.
+that tells that build apart, against the pin the repo already keeps for CI. `tool-pin` stays a drift
+warning, set only as "What a record leaves out" allows. A resolver never installs a declared
+prerequisite, in any run; the `hint` is display text it shows and never runs. Declaring a runtime
+package here, rather than installing it inside a command string (an `npm ci` in `test-cmd`), keeps
+an unattended run from installing anything.
 
 #### Provisioning
 
@@ -242,7 +293,7 @@ Execution consumers of the verb keys (`build-cmd`, `test-cmd`, `test-changed-cmd
 `verification:confirm` is an execution consumer only when the
 `toolchain` plugin is not enabled: it then runs the project's build, test and lint commands itself,
 taken from the project's `CLAUDE.md` and rules rather than the verb keys, and before each command
-reads that command's `requires` (and a gate's own `requires`) from `docs/conventions/ecosystems/`, applying
+reads that command's `requires` (and a gate's own `requires`) from the layered record, applying
 the `opt-in`, `probe`, `run-from`, `name` and `hint` rules of "Command prerequisites"
 (`/verification:confirm`, Stage 1). This table records plugins that read
 ecosystem records without running a verb:
@@ -250,10 +301,10 @@ ecosystem records without running a verb:
 | Plugin | Keys | Use |
 |---|---|---|
 | `code-metrics` | `globs`, `enabled` only | `globs` replace the bundled extension map for that language; a resolved `enabled: false` opts the language out. No verb is run. An ecosystem file outside the supported YAML subset is ignored with a warning, and `/code-metrics:setup check` shows FAIL for it. |
-| `source-control` | `requires.*[].install`, `gates[].requires[].install`, and each such entry's `name` | The provisioning step (`scripts/provision-prerequisites.mjs`, run by `scripts/provision-prerequisites.sh` at worktree creation) installs each declared lockfile with scripts off, and, while no record declares one, the root lockfile with a notice. No verb is run. A record with no `install` key is not parsed; one with an `install` key outside the YAML subset is named on stderr and skipped. |
+| `source-control` | `requires.*[].install`, `gates[].requires[].install`, and each such entry's `name` | The provisioning step (`scripts/provision-prerequisites.mjs`, run by `scripts/provision-prerequisites.sh` at worktree creation) installs each declared lockfile with scripts off, and, while no record declares one, the root lockfile with a notice. An org file's entry counts only while no team or personal file sets the key that holds it (`requires.<command>` or `gates`). No verb is run. A record with no `install` key is not parsed; one with an `install` key outside the YAML subset is named on stderr and skipped. |
 
-**Claim:** `code-metrics` consumes `globs` and `enabled` from `docs/conventions/ecosystems/<language>.yaml` and
-no other ecosystem-commands key. It fails soft, as the tolerant-reader paragraph above asks: an
+**Claim:** `code-metrics` consumes `globs` and `enabled` from the layered
+`docs/conventions/ecosystems/` record of a language and no other ecosystem-commands key. It fails soft, as the tolerant-reader paragraph above asks: an
 ecosystem file outside the supported YAML subset is warned about and read as absent
 ([`plugins/code-metrics/scripts/resolve-config.py` L118-L126](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L118-L126), [L400-L402](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L400-L402)), and
 `/code-metrics:setup check` reports it as FAIL
@@ -282,7 +333,7 @@ change. The demotion path is designed in.
 
 ## Versioning
 
-The schema carries the contract version (`CHANGELOG.md`). Additive schema changes bump minor;
-breaking changes bump major, get a changelog entry with a migration note, and re-trigger the
+This contract is versioned in git history. Additive schema changes are minor; breaking changes are
+major, carry a migration note in their pull request, and re-trigger the
 consuming plugins' version bumps (the plugin `version` is the only update-delivery vehicle, per
 `docs/migration-playbook.md` "Version pinning and update delivery").
