@@ -26,11 +26,11 @@ comment_lint_exclude (path globs of files the lint skips, each skip named on std
 * and ? stay within one path segment, ** spans segments), comment_lint_keep_opening
 (path globs, same syntax, of files whose opening comment block passes: the contiguous
 comment lines after an optional shebang and any blank or set - lines).
-doc_scope (all, the default, public or none) and doc_max_lines (default: no limit) say
+doc_scope (all, the default, public or none) and doc_max_lines (1 to 40, default: no limit) say
 which doc comments pass and with how many lines of text at most. What each language keeps:
 https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments
 comment_posture and class_c_max_lines (the most lines a linked comment paragraph may
-run, default 2) come from the team file and the personal override
+run, 1 to 40, default 2) come from the team file and the personal override
 <home>/comment-policy.local.yaml; a userConfig value never reaches a git hook.
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
@@ -79,6 +79,7 @@ asset() {
 asset comment-lint.py git-hooks
 judge="$found"
 warm_judge="${judge%/*}/comment-lint-warm.py"
+warm_start="${warm_judge%.py}.sh"
 asset comment-settings.sh scripts
 settings="$found"
 asset code-extensions.txt scripts
@@ -90,8 +91,24 @@ marker="$found"
 
 checks_init pre-commit "$@" || exit 0
 
-checks_bash_run "$settings" --lint . >"$CHECKS_TMP/settings" &
-settings_run=$!
+start_step() {
+  local name="$1"
+  shift
+  {
+    "$@"
+    printf '%s\n' "$?" >"$CHECKS_TMP/$name.status"
+  } &
+  step=$!
+}
+finish_step() {
+  wait "$2" 2>/dev/null
+  rc=$?
+  [[ ! -s "$CHECKS_TMP/$1.status" ]] || IFS= read -r rc <"$CHECKS_TMP/$1.status"
+}
+
+read_policy() { checks_bash_run "$settings" --lint . >"$CHECKS_TMP/settings"; }
+start_step settings read_policy
+settings_run=$step
 
 exts=" "
 while IFS= read -r ext || [[ -n "$ext" ]]; do
@@ -262,30 +279,19 @@ find_generated() {
   done <"$CHECKS_TMP/marked"
 }
 
-judge_run=""
+warm_run=""
 start_judge() {
-  [[ -n "$reads_blobs_together" && -f "$warm_judge" ]] && command -v python3 >/dev/null 2>&1 || return 0
-  coproc python3 "$warm_judge" "$CHECKS_TMP" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
-  judge_input="${COPROC[1]}"
-  judge_run="$!"
-  trap 'rc=$?; stop_judge; checks_finish "$rc" || exit 1' EXIT
-}
-stop_judge() {
-  [[ -n "$judge_run" ]] || return 0
-  kill "$judge_run" 2>/dev/null
-  wait "$judge_run" 2>/dev/null
+  [[ -n "$reads_blobs_together" && -f "$warm_start" && -f "$warm_judge" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  # shellcheck source=/dev/null
+  . "$warm_start" && start_warm_judge "$warm_judge" "$CHECKS_TMP"
 }
 run_judge() {
-  local run="$judge_run"
-  if [[ -z "$run" ]]; then
+  if [[ -n "$warm_run" ]]; then
+    ask_warm_judge "$@"
+  else
     (cd "$CHECKS_TMP" && python3 "$judge" "$@" <paths >findings 2>judge.err)
-    return
   fi
-  judge_run=""
-  trap '' PIPE
-  { printf '%s\0' "$@" >&"$judge_input"; } 2>/dev/null
-  exec {judge_input}>&-
-  wait "$run"
 }
 
 ranges_follow_diff=""
@@ -299,22 +305,22 @@ change_rc=0
 list_code_files
 if ((${#paths[@]})); then
   start_judge
-  list_change &
-  change_run=$!
+  start_step change list_change
+  change_run=$step
   write_texts
   find_generated
-  wait "$change_run"
-  change_rc=$?
+  finish_step change "$change_run"
+  change_rc=$rc
 fi
 
-wait "$settings_run"
-rc=$?
+finish_step settings "$settings_run"
 if ((rc != 0)); then
   checks_tool_failed comment-settings.sh "$rc" 'reading the comment policy'
   exit 2
 fi
 policy=$'\n'
 invalid_lint=""
+invalid_others=""
 excludes=()
 keep_openings=()
 : >"$CHECKS_TMP/comment_lint_allow"
@@ -326,6 +332,10 @@ while IFS= read -r line; do
     comment_lint_exclude:*) excludes+=("$value") ;;
     comment_lint_keep_opening:*) keep_openings+=("$value") ;;
     comment_lint:invalid$'\t'*) invalid_lint+="code-tidying: comment_lint ${value#*$'\t'}; the comment lint did not run"$'\n' ;;
+    comment_posture:invalid$'\t'*': not read: '*) ;;
+    comment_posture:invalid$'\t'* | doc_scope:invalid$'\t'* | doc_max_lines:invalid$'\t'* | class_c_max_lines:invalid$'\t'*)
+      invalid_others+="code-tidying: the comment lint ignored an invalid $key in ${value#*$'\t'}. Fix: correct that file so that it gives $key one valid value; comment-lint.sh --help names them. Not a fix: deleting the setting, which puts the default in its place."$'\n'
+      ;;
     *:invalid$'\t'*) ;;
     *) policy+="$line"$'\n' ;;
   esac
@@ -344,6 +354,7 @@ case "$level" in
     exit 0
     ;;
 esac
+printf '%s' "$invalid_others" >&2
 setting comment_posture
 case "$value" in
   none) posture=none ;;

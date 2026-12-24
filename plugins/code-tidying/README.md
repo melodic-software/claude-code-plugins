@@ -322,8 +322,9 @@ session-start probe names a missing or stale copy. It needs `python3` with pygme
 an installed version that differs. A tool failure, such as a file the comment reader cannot read or an
 invalid `comment_lint_allow` pattern, exits 2 under `report` and `block`. An `automation.json` that
 cannot be read exits 2 at every level, and so does one where a setting above, or an entry of a list, is
-not one line of text, a number, true or false. An unknown level there, such as a typo, does not: the
-organization's level applies or, when there is none, the lint does not run and says so on stderr.
+not one line of text, a number, true or false. A `comment_lint` level there or in a comment-policy file
+that is not `off`, `report` or `block`, is empty or is set twice, or a file that sets it and does not
+parse, exits 2 too: the message names the file and the fix.
 
 **CI.** CI re-runs the lint on each change, judged against the base branch's settings, so a commit
 that skipped the hook is still checked and a branch cannot lower its own level. The plugin ships
@@ -344,7 +345,9 @@ pygments on `PATH`. It adds a detached worktree at the merge base without checki
 `AGENTS.md`, `CLAUDE.md`, `automation.json` and the home's settings files (those
 `scripts/comment-settings.sh --files` names) as the merge base holds them, stages the files of
 `<head>` over it so the change is the staged diff (only a setting that cannot be read from `automation.json`
-there comes from the copy in `<head>`, so that a change can repair it), runs `comment-lint.sh` from beside itself, and removes the worktree. It exits with the lint's status
+there, or a `comment_lint` level that is refused in a settings file, comes from `<head>`, so that a
+change can repair it), runs `comment-lint.sh` from beside itself, and removes the worktree. It exits
+with the lint's status
 (1 on a finding under `block`, 2 on a tool failure) and 2 on a usage error. A shared install
 (`apply install-git-hooks scope=shared`) commits it under `.githooks/code-tidying/` beside the
 hook.

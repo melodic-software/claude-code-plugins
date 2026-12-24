@@ -70,8 +70,9 @@ resolves from its own files. Against the baseline:
 
 A layer whose comment-policy file does not set a policy key is read from the same layer's
 code-tidying file for it. A comment-policy file that sets the key, with a valid value or not, wins,
-so an invalid value there is dropped and never falls through to the code-tidying copy. A personal
-value beats the team value whichever file supplies each. Every run names on stderr each
+so an invalid value there is dropped and never falls through to the code-tidying copy. An invalid
+`comment_lint` in the org or team layer is not dropped: no setting is read, and the reader exits 4
+and names the fix. A personal value beats the team value whichever file supplies each. Every run names on stderr each
 code-tidying file that still sets a policy key, with the keys to move, and names a team-only key
 (`comment_lint`, `doc_scope`, `doc_max_lines` or a lint list) in `code-tidying.local.yaml` as one to delete,
 since no personal file supplies it; retirement records
