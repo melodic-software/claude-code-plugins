@@ -220,7 +220,7 @@ Shape skill arguments as `/plugin:skill [action] [--modifier ...] [<subject>]`: 
 leading action word from a closed set, order-free `--flags` (only when passed to a real parser,
 confirming a destructive effect, combining orthogonally, or carrying an optional default), and at
 most one trailing positional subject. Read `$ARGUMENTS` whole in prose; never declare the
-`arguments:` frontmatter key (`scripts/plugin-contracts/argument-hint.mjs` fails it).
+`arguments:` frontmatter key (the plugin-contracts argument-hint validator fails it).
 
 To keep a positional token literal, write exactly one backslash directly before it, never two.
 **Pointer**: when the indexing of positional tokens or the escape rule matters, fetch
@@ -269,7 +269,7 @@ invocation phrasing) owns how an operative handoff is worded: name the Skill too
 Write `argument-hint` in autocomplete grammar (`<required>`, `[optional]`, unspaced `|` inside
 brackets, `...` repeatable, `…` ending a shortened set, `<= 100` chars, no prose or placeholder
 slots like `action`/`mode`/`options`, omit the key when there are no arguments);
-`scripts/plugin-contracts/argument-hint.mjs` enforces it.
+the plugin-contracts argument-hint validator enforces it.
 
 A skill's **execution context** is a separate choice: inline (omit `context`) versus
 `context: fork`, and whether a fork blocks. It is owned by the
