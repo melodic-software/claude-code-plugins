@@ -308,7 +308,7 @@ function buildEntry(entry, ctx) {
   if (!known) return undefined;
   if (entry.line !== 1) return "cite a build entry point by its first line";
   if (ctx.rel === "Cargo.toml") {
-    return /^cargo (?:build|test|check)$/.test(entry.value) ? null : "the command is not cargo's build, test or check verb";
+    return /^cargo (?:build|test|check|clippy)$/.test(entry.value) ? null : "the command is not cargo's build, test, check or clippy verb";
   }
   if (ctx.rel === "go.mod") {
     return /^go (?:build|test|vet) \.\/\.\.\.$/.test(entry.value) ? null : "the command is not go's build, test or vet verb on ./...";
@@ -543,7 +543,7 @@ function quotedString(text) {
   }
 }
 
-const NON_EMPTY_LIST = /^(?:\[\s*[^\s\],][^]*\]|- +\S[^]*)$/;
+const NON_EMPTY_LIST = /^(?:\[\s*[^\s\],][\s\S]*\]|- +\S[\s\S]*)$/;
 
 function orgKeyCites(ecosystem, src) {
   const { rel, text } = src.orgRecord(ecosystem) ?? { text: "" };

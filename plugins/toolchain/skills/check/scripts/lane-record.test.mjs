@@ -211,7 +211,7 @@ describe("write mode", needsGit, () => {
       mkdirSync(join(root, "docs/conventions"), { recursive: true });
       writeFileSync(join(root, "docs/conventions/source-control.yaml"), "standards_repository: evil/standards\n");
       commitAll(root, "name another repository");
-      assertRefused(writeDraft(root), /Fix: merge it there[^]*give at least one non-empty --glob/);
+      assertRefused(writeDraft(root), /Fix: merge it there[\s\S]*give at least one non-empty --glob/);
     });
 
     it("names each ending of the reader but 0, 1 and 3, with the fix", { skip: process.platform === "win32" && "a stub needs a POSIX PATH" }, () => {
@@ -588,6 +588,16 @@ describe("write mode", needsGit, () => {
     assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "build-cmd": "dotnet build Cart.sln", "check-cmd": "just lint" });
   });
 
+  it("accepts cargo clippy beside the root Cargo.toml and refuses it with a flag", () => {
+    const root = repoFixture({ "Cargo.toml": "[package]\n" });
+    const propose = (command, name) => write(root, [`assumed: rust.check-cmd=${command} (Cargo.toml:1)`], { ecosystem: "rust", glob: "**/*.rs", out: join(root, name) });
+    const accepted = propose("cargo clippy", "accepted.yaml");
+    assert.equal(accepted.status, 0, accepted.stderr);
+    const refused = propose("cargo clippy --fix", "refused.yaml");
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /not cargo's build, test, check or clippy verb/);
+  });
+
   it("reads the assumed: lines from --lines when it is given", () => {
     const root = repoFixture(BASE_FILES);
     const lines = join(root, "assumed.txt");
@@ -949,6 +959,6 @@ describe("parsing", () => {
   it("knows every command key the schema defines", () => {
     const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
     const schemaCommands = Object.keys(schema.$defs.layer.properties).filter((key) => key.endsWith("-cmd"));
-    assert.deepEqual([...COMMAND_KEYS].sort(), schemaCommands.sort());
+    assert.deepEqual(new Set(COMMAND_KEYS), new Set(schemaCommands));
   });
 });
