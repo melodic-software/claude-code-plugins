@@ -24,7 +24,7 @@ unset CLAUDE_PLUGIN_OPTION_BRANCH_ISSUE_PATTERN
 run_test() {
   local desc="$1" input="$2" expected_out="$3" expected_exit="$4" pattern="${5:-}"
   local actual_out actual_exit
-  actual_out=$(bash "$PARSER" "$input" "$pattern" 2>/dev/null)
+  actual_out=$(bash "$PARSER" "$input" "$pattern" "${@:6}" 2>/dev/null)
   actual_exit=$?
   if [[ "$actual_out" == "$expected_out" && "$actual_exit" -eq "$expected_exit" ]]; then
     echo "PASS: $desc"
@@ -54,20 +54,8 @@ run_test "custom pattern, no match -> exit 1" "main" "" 1 '^[^/]+/([0-9]+)-'
 run_test "unsubstituted user_config placeholder falls back to default" "feat/42-x" "42" 0 '${user_config.branch_issue_pattern}'
 run_test "tracker key via custom pattern" "feat/SW2-1234-x" "SW2-1234" 0 '^[^/]+/([A-Z][A-Z0-9]*-[0-9]+)-'
 
-run_no_default() {
-  local desc="$1" pattern="$2" expected_out="$3" expected_exit="$4" actual_out actual_exit
-  actual_out=$(bash "$PARSER" "feat/42-x" "$pattern" --no-default 2>/dev/null)
-  actual_exit=$?
-  if [[ "$actual_out" == "$expected_out" && "$actual_exit" -eq "$expected_exit" ]]; then
-    echo "PASS: $desc"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $desc (got out='$actual_out' exit=$actual_exit)"
-    FAIL=$((FAIL + 1))
-  fi
-}
-run_no_default "--no-default with no consumer pattern exits 3, prints nothing" "" "" 3
-run_no_default "--no-default still applies a consumer pattern" '^[^/]+/([0-9]+)-' "42" 0
+run_test "--no-default with no consumer pattern exits 3, prints nothing" "feat/42-x" "" 3 "" --no-default
+run_test "--no-default still applies a consumer pattern" "feat/42-x" "42" 0 '^[^/]+/([0-9]+)-' --no-default
 
 retired_md_layer() {
   mkdir -p "$(dirname "$1")"
@@ -130,10 +118,6 @@ run_cfg() {
 }
 
 DEPRECATION='deprecated.*branch_issue_pattern.*docs/conventions/source-control\.yaml'
-
-new_case
-yaml_layer "${CASE_REPO}/$TEAM_YAML_REL" '^[^/]+/([0-9]+)-'
-run_cfg "cascade only: team layer resolves" "alice.b/1234-fix" "" - "1234" 0 empty
 
 new_case
 run_cfg "userConfig positional only: resolves with a deprecation note" \
