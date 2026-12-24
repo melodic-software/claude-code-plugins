@@ -11,10 +11,10 @@ rollout of the check plugins' git-hook entries; until a plugin's entry ships, it
 `install-git-hooks` action.
 
 Adopting the entries in a repository (trying one in a clone, a formatter's cleanup PR, sharing
-with the team, declining) is in [adopting-git-hooks.md](adopting-git-hooks.md).
+with the team, declining) is in [check-placement-adopting-git-hooks.md](check-placement-adopting-git-hooks.md).
 
-Related conventions: [hook-budget](../../../lib/references/hook-budget.md) owns spawn counts for Claude Code
-hooks and the CI ratchets that enforce them; [hook-precision](../hook-precision/README.md) owns
+Related conventions: [hook-budget](hook-budget.md) owns spawn counts for Claude Code
+hooks and the CI ratchets that enforce them; [hook-precision](../../docs/contracts/hook-precision/README.md) owns
 what a hook fires on and the stay-quiet test discipline. This doc owns where a check runs and how
 long it may take there.
 
@@ -50,7 +50,7 @@ and what reaches the model.
 8. **The daily full-tree CI run stays** as the backstop for what scoping to the change
    misses (`.github/workflows/pr-require-checks.yml`, `schedule`).
    On a pull request, the Lint Repo gates listed with their CI times in
-   [`scripts/lib/merge-group-diff.sh`](../../../scripts/lib/merge-group-diff.sh) (over 2 s each)
+   [`scripts/lib/merge-group-diff.sh`](../../scripts/lib/merge-group-diff.sh) (over 2 s each)
    look only at the change: `vocabulary` reads the changed files, and the others run when one of
    their inputs changed. The faster whole-tree gates still scan everything, and so do these when
    the diff cannot be read or the CI tooling itself changed.
@@ -129,7 +129,7 @@ Pointer: [hooks: `PostToolBatch`](https://code.claude.com/docs/en/hooks#posttool
 [the `if` field](https://code.claude.com/docs/en/hooks#common-fields). As of 2026-10-15 (probes on
 Claude Code 2.1.300 to 2.1.301) and 2026-12-03 (the Windows timings). Recheck when a Claude Code
 release changes `if` matching or gives `PostToolBatch` a matcher or `if`, or when a batch of edits to
-one formatted file fails on `old_string` after a rewrite. Rule 4 of the rubric rests on Sonnet 5.5
+one formatted file fails on `old_string` after a rewrite. <!-- literal-ban: allow model-version false-positive: historical probe record names tested model --> Rule 4 of the rubric rests on Sonnet 5.5
 probes and the [spelling pilot](#spelling-pilot-2026-10-15), so recheck it when sessions use another
 model.
 
@@ -255,7 +255,7 @@ repository has none anywhere; actionlint's runs on its defaults, or on a standar
 repository has no config of its own; and eol-normalizer rewrites line endings with its own script.
 
 - **Records never run from a hook.** A `docs/conventions/ecosystems/<id>.yaml` record's `fix-cmd` and
-  `lint-cmd` ([ecosystem-commands](../../../lib/references/ecosystem-commands.md)) run only when a person asks
+  `lint-cmd` ([ecosystem-commands](ecosystem-commands.md)) run only when a person asks
   `/toolchain:lint` or `/toolchain:check`. No check of a record's contents can bound what its
   command executes, so a hook runs none, however the record matches the default branch. Setup
   reports a record that exists and points to `/toolchain:lint` for it.
@@ -305,7 +305,7 @@ git -c checks.skipmissing=<tool>[,<tool>] commit ...
   accepted skips: guardrails allows this key and blocks both.
 - `SKIP_PLUGIN_GIT_HOOKS` is the only skip variable that a check script reads. It skips entries that a
   plugin installs, never the guardrails content scans, and guardrails blocks agents from setting it:
-  see [Named bypass without `--no-verify`](adopting-git-hooks.md#named-bypass-without---no-verify).
+  see [Named bypass without `--no-verify`](check-placement-adopting-git-hooks.md#named-bypass-without---no-verify).
   The jobs of the standards lefthook remote do not read it.
 - Lefthook itself reads [`LEFTHOOK_EXCLUDE`](https://lefthook.dev/usage/envs/LEFTHOOK_EXCLUDE), which
   skips a job by name or tag. Guardrails refuses a value that names a content scan or one of its tags.
@@ -399,7 +399,7 @@ remote`: the committed `lefthook.yml` carries one `remotes:` entry naming this r
 runs the entries from lefthook's fetched copy of main. Each job is `<plugin>-remote-<entry>`, so it
 never merges with a shared-copy job, and `verify` counts an entry `ok` once that remote is fetched
 and the event's hook is installed. Adopting it, skipping one job in a clone, and recovering from a
-broken job: [adopting-git-hooks.md](adopting-git-hooks.md#share-it-through-the-lefthook-remote).
+broken job: [check-placement-adopting-git-hooks.md](check-placement-adopting-git-hooks.md#share-it-through-the-lefthook-remote).
 
 Plain hooks: the dispatcher keeps a pre-existing hook as `<event>.pre-checks` and runs it first,
 then each entry whose first line is `#!/bin/sh` with `sh`, as the lefthook and husky run lines
@@ -454,7 +454,7 @@ Drift line, shown to the user only:
 
 The SessionStart drift check runs inside the plugin's `prerequisites.mjs probe`, which
 plugin-diagnostics' one SessionStart runner starts for each plugin that declares `session_probe` in its
-`prerequisites.json` ([prerequisites](../../../lib/references/prerequisites.md#the-checker)), so it adds no
+`prerequisites.json` ([prerequisites](prerequisites.md#the-checker)), so it adds no
 SessionStart row. A decline is recorded per clone by default, never committed; git shares
 `.git/config` and the hooks directory across every worktree of a clone, so the decline has the
 same scope as the hook it declines. A global decline (`decline --global`, or the master key
@@ -466,7 +466,7 @@ installs over a global decline.
 
 Every git-hook entry has a test and a measured cost row in the table below. A check script's test
 builds a throwaway repository, stages a file, runs the script, and asserts exit code and stderr;
-each check carries at least one stay-quiet case ([hook-precision](../hook-precision/README.md)).
+each check carries at least one stay-quiet case ([hook-precision](../../docs/contracts/hook-precision/README.md)).
 
 ## spelling pilot (2026-10-15)
 
@@ -517,7 +517,7 @@ a git-hook config or a script a hook entry calls, CI times every shipped `pre-co
 `pre-push` entry on a fixed fixture and fails a hook over its budget, or a plugin entry this
 repository does not load that is over it alone
 (`scripts/check-git-hook-time-budget.sh`); Claude Code hooks keep
-count budgets ([hook-budget](../../../lib/references/hook-budget.md)). Placement shipped by this marketplace
+count budgets ([hook-budget](hook-budget.md)). Placement shipped by this marketplace
 comes from these rows. When a hook is over its budget or within 10% of it, work in this order:
 measure it on the gate's fixture; confirm every entry reads only the staged files (`pre-commit`) or
 the pushed range (`pre-push`); make it faster; and only if it still risks the budget, move the check
@@ -615,3 +615,9 @@ parallel lanes and turns dataflow analysis off above 2,000 lines, the size the S
 names for it; 3.0 s. Those scripts' dataflow checks (SC2218, SC2319, SC2320 and SC2324) move to the
 `lint-full` check, which lints each changed script over 2,000 lines with full analysis in
 11.8 s on that sample, in the pre-PR check.
+
+## Named readers
+
+- `lib/git-hooks/git-hook-decisions.md` (and synced `plugins/*/skills/setup/reference/git-hook-decisions.md`)
+- `docs/plugin-philosophy.md`, `docs/ci-runner-routing.md`, `docs/formatter-path-probes.md`
+- `plugins/guardrails/skills/setup/SKILL.md`, `plugins/harness-config/skills/audit-automation-gaps/SKILL.md`, `plugins/toolchain/README.md`

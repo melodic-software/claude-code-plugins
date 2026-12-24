@@ -708,7 +708,7 @@ therefore belongs to that mechanic, and the artifact's own writes stay in `audit
   the constituents-are-authoritative rule, and the policy-floor precedence inversion.
 - `docs/contracts/detector-findings/README.md`: the fix relay's type-only selection, which is why
   this artifact's type is deliberately not `review-findings`.
-- `docs/contracts/config-cascade/README.md`: the layering axis the consumer's tracked concern
+- `lib/references/config-cascade.md`: the layering axis the consumer's tracked concern
   file resolves through.
 - `context/scrutiny-method.md`: the verdict ladder, evidence taxonomy, protected-class cap,
   thresholds, and rollback ladder whose output every field above records.

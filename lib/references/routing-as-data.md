@@ -14,7 +14,7 @@ own:
 - **Prose about a route.** How a skill phrases an optional reference to another plugin is
   [seam-phrasing](seam-phrasing.md); how it phrases a reference to a native surface is
   [the same doc](seam-phrasing.md#references-to-claude-codes-own-surfaces).
-- **Layering in general.** [config-cascade](../../docs/contracts/config-cascade/README.md) owns consumer-config
+- **Layering in general.** [config-cascade](config-cascade.md) owns consumer-config
   layers and precedence; this doc applies its rule 5 to the team file.
 - **Each plugin's routes.** Which tools a plugin routes to, its group values and its ranking policy
   belong to that plugin.

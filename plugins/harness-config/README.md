@@ -216,7 +216,7 @@ enforcement hierarchy. Nothing project-specific is baked into the plugin.
 `suppressions` mapping of `docs/conventions/harness-config.yaml` (the convention home the repository
 binds, when it binds another; schema [`schemas/harness-config.schema.json`](schemas/harness-config.schema.json)),
 layered per the marketplace's
-[config-cascade](../../docs/contracts/config-cascade/README.md) contract, with its keys owned by
+[config-cascade](../../lib/references/config-cascade.md) contract, with its keys owned by
 [finding-suppression](../../docs/contracts/finding-suppression/README.md). All layers absent is a
 valid state. That record is also how a consumer declares session posture to `audit`: a baseline
 finding the team has judged (for example a `git push` ask-gate in a repository whose cloud sessions

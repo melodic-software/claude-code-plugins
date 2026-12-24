@@ -43,7 +43,7 @@ verdict: at `light` only, for the skills the table names, and always disclosed.
   `docs-hygiene`, `education`, `implementation`, `mutation-testing`, `planning`, `playbooks`,
   `session-flow`, `testing` and `verification` pass `--file docs/conventions/<plugin>.yaml`.
 - **Team layer only, read from the default branch.** Floor direction `team-only`
-  ([config-cascade](../config-cascade/README.md#sanctioned-exception-class-policy-floor-precedence-inversion)):
+  ([config-cascade](../../../lib/references/config-cascade.md#sanctioned-exception-class-policy-floor-precedence-inversion)):
   the file is read at `origin/<default>` after a fetch, never the working tree, so a branch cannot
   lower its own level. There is no user option and no personal override. When the working tree's
   copy gives another level, a second line names both copies.

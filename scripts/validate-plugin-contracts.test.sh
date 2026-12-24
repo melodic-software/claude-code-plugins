@@ -35,14 +35,14 @@ has_fail_line() {
 
 SHARED_OPTIONS="schemas/plugin-option-naming/shared-options.json"
 reset_fixture() {
-  rm -rf "$TMP/plugins" "$TMP/docs" "$TMP/schemas"
+  rm -rf "$TMP/plugins" "$TMP/docs" "$TMP/schemas" "$TMP/lib/references"
   mkdir -p "$TMP/plugins" "$TMP/${SHARED_OPTIONS%/*}"
   printf "{}\n" >"$TMP/$SHARED_OPTIONS"
   write_registry
 }
 
 write_registry() {
-  mkdir -p "$TMP/docs/contracts/config-cascade"
+  mkdir -p "$TMP/lib/references"
   {
     echo '# Consumer config cascade (fixture)'
     echo
@@ -64,7 +64,7 @@ write_registry() {
     echo '### Personal override spelling drift'
     echo
     echo 'Prose after the table.'
-  } >"$TMP/docs/contracts/config-cascade/README.md"
+  } >"$TMP/lib/references/config-cascade.md"
 }
 
 make_plugin() {
@@ -170,7 +170,7 @@ for shape in "disk-hygiene pass $OPTIONAL_POLICY" 'disk-hygiene fail Check-only:
 done
 
 reset_fixture
-mkdir -p "$TMP/docs/contracts/config-cascade"
+mkdir -p "$TMP/lib/references"
 {
   echo '# Consumer config cascade (fixture)'
   echo
@@ -179,7 +179,7 @@ mkdir -p "$TMP/docs/contracts/config-cascade"
   echo '| Surface | Consumer config path | Layers | Conformance |'
   echo '|---|---|---|---|'
   echo '| `a-shared-surface` (`alpha`, `gamma`) | `.claude/shared.yaml` | all three | conforms |'
-} >"$TMP/docs/contracts/config-cascade/README.md"
+} >"$TMP/lib/references/config-cascade.md"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"
@@ -264,7 +264,7 @@ else
 fi
 
 reset_fixture
-rm -rf "$TMP/docs"
+rm -rf "$TMP/lib/references"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"
@@ -275,9 +275,9 @@ else
 fi
 
 reset_fixture
-mkdir -p "$TMP/docs/contracts/config-cascade"
+mkdir -p "$TMP/lib/references"
 printf '# Consumer config cascade (fixture)\n\nNo Implementers section here.\n' \
-  >"$TMP/docs/contracts/config-cascade/README.md"
+  >"$TMP/lib/references/config-cascade.md"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"
@@ -288,7 +288,7 @@ else
 fi
 
 reset_fixture
-mkdir -p "$TMP/docs/contracts/config-cascade"
+mkdir -p "$TMP/lib/references"
 {
   echo '# Consumer config cascade (fixture)'
   echo
@@ -296,7 +296,7 @@ mkdir -p "$TMP/docs/contracts/config-cascade"
   echo
   echo '| Surface | Consumer config path | Layers | Conformance |'
   echo '|---|---|---|---|'
-} >"$TMP/docs/contracts/config-cascade/README.md"
+} >"$TMP/lib/references/config-cascade.md"
 make_plugin alpha alpha_api_key
 carve_out_body | write_setup_skill alpha '[check]'
 out="$(run_fixture)"

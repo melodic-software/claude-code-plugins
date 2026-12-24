@@ -127,7 +127,7 @@ so any agent or tool reads them without reaching into one provider's folder. The
 **concern**, not by plugin: the concern is consumed by more than one plugin (`toolchain`,
 `code-metrics`, `verification`, `source-control`), and plugin boundaries are the volatile axis.
 
-Two deviations from the [config-cascade contract](../../docs/contracts/config-cascade/README.md) are declared here:
+Two deviations from the [config-cascade contract](config-cascade.md) are declared here:
 
 - **Folder form.** The cascade gives a new surface one `<home>/<concern>.yaml` file and no folder
   form. This surface keeps one file per ecosystem and layer under `docs/conventions/ecosystems/`,
@@ -184,7 +184,7 @@ where `lint-cmd` is set, `/toolchain:lint` and `/toolchain:check` run it in plac
 No hook runs a record's command: the format and lint plugins' per-edit hooks and git-hook entries run
 only the adapter each plugin ships, and `fix-cmd` and `lint-cmd` run when a person asks
 `/toolchain:lint` or `/toolchain:check` (the
-[check-placement convention](../../docs/contracts/check-placement/README.md), "Hooks run the shipped adapter").
+[check-placement convention](check-placement.md), "Hooks run the shipped adapter").
 
 `test-changed-cmd` is the **change-scoped test** command over `<files>`: it runs the tests the
 changed files select, by the selection the repository's own test runner provides.

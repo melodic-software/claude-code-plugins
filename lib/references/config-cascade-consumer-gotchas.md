@@ -1,6 +1,6 @@
 # Consumer-contributed gotchas (config-cascade scope)
 
-Ratified by #3547. Extends the [config-cascade contract](../../docs/contracts/config-cascade/README.md) with a **concatenating prose**
+Ratified by #3547. Extends the [config-cascade contract](../../lib/references/config-cascade.md) with a **concatenating prose**
 surface for skill-specific gotchas that consumers add without forking shipped plugin files.
 
 ## Problem
@@ -21,7 +21,7 @@ loads). Consumers need to add repo-specific lines to it without forking the skil
 A participating plugin reads consumer gotchas from a `## Gotchas` section in its existing cascade
 file (for example `docs/conventions/bugs.md`).
 
-Layers follow the participating plugin's row in the [config-cascade Implementers table](../../docs/contracts/config-cascade/README.md#implementers) (for `bugs`: the `gotchas_file` file, team, personal override). Concatenation
+Layers follow the participating plugin's row in the [config-cascade Implementers table](../../lib/references/config-cascade.md#implementers) (for `bugs`: the `gotchas_file` file, team, personal override). Concatenation
 applies: every layer that exists is loaded and appended in layer order after the bundled gotchas.
 Unknown keys in the YAML block of a shared config file stay inert; only the Gotchas prose section
 participates.
@@ -55,5 +55,5 @@ cascade scope and promotion path.
 
 ## Named readers
 
-- `docs/contracts/config-cascade/README.md`
+- `lib/references/config-cascade.md`
 - `plugins/bugs/reference/config.md`, `plugins/playbooks/skills/skill-authoring/SKILL.md`

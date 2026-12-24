@@ -224,7 +224,7 @@ the host page reach the frame only by message.
 ## Settings stay with their plugin
 
 `level` and `levels` are prototype-plugin keys, defined and resolved by that plugin. The
-[config cascade](../../docs/contracts/config-cascade/README.md#boundary-this-contract-owns-the-axis-never-the-keys)
+[config cascade](config-cascade.md#boundary-this-contract-owns-the-axis-never-the-keys)
 owns the axis, not the keys. A shared levels resolver is written only when a second plugin adopts
 levels.
 

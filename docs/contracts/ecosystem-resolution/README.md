@@ -17,7 +17,7 @@ when nothing resolves. It does not own the records it reads:
   per-ecosystem command file. That contract is not widened by this one. Where nothing resolves, a
   generic skill takes step 7 of the generic text (an unresolved report). A record's commands run only when a person asks a skill such as
   `/toolchain:lint` or `/toolchain:check`; no hook runs them (the
-  [check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").
+  [check-placement convention](../../../lib/references/check-placement.md), "Hooks run the shipped adapter").
 - [`standards`](../standards/README.md) owns the standards index and its paved-path row. Where its
   resolution ladder ends in safe ecosystem defaults, a generic skill resolving a language,
   framework, tool or library choice takes step 7 instead.

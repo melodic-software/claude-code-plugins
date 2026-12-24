@@ -20,7 +20,7 @@ It does not own:
 - **Delivery surface.** [`rendered-views`](rendered-views.md) owns where a person-facing
   artifact is delivered; this doc owns the syntax an artifact is written in. Dialect is source
   syntax, medium is delivery surface.
-- **Layering and expression form.** [`config-cascade`](../../docs/contracts/config-cascade/README.md) owns which
+- **Layering and expression form.** [`config-cascade`](config-cascade.md) owns which
   layers exist, how they merge, the pointer-line grammar that binds a consumer's convention home,
   and the expression doctrine that puts this surface in convention-doc form rather than a
   dedicated file.
@@ -127,7 +127,7 @@ Why the system key refuses mermaid, and the one recheck trigger for both keys, i
 
 ## The consumer surface
 
-Per [`config-cascade`](../../docs/contracts/config-cascade/README.md) § Expression doctrine, this is team-shared
+Per [`config-cascade`](config-cascade.md) § Expression doctrine, this is team-shared
 prose configuration with no per-operator axis, so it takes the **convention-doc** expression, not a
 dedicated file:
 
@@ -223,9 +223,9 @@ against its own instruction surface.
 `contract_version` (SemVer), recorded in `CHANGELOG.md`. Removing a key, removing an allowed value,
 or changing a default is a major bump. Adding a key or an allowed value is a minor bump.
 Clarification is a patch. This contract versions independently of
-[`config-cascade`](../../docs/contracts/config-cascade/README.md), whose own number governs the layering axis only.
+[`config-cascade`](config-cascade.md), whose own number governs the layering axis only.
 
 ## Named readers
 
-- `docs/contracts/config-cascade/README.md`, `docs/contracts/routing-as-data/README.md`
+- `lib/references/config-cascade.md`, `docs/contracts/routing-as-data/README.md`
 - `plugins/architecture/reference/config.md`, `plugins/architecture/skills/map-{components,containers,context,landscape}/SKILL.md`

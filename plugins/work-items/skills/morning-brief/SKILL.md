@@ -87,7 +87,7 @@ The merge-ready list is a glance signal (non-draft and `CLEAN`), not a merge ver
 
 Read [reference/section-sources.md](reference/section-sources.md) only when the operator asks why a section says what it says, or how it is built.
 
-**Cost settings cascade** (CLI flag > gitignored `work-items.local.yaml` > tracked `work-items.yaml` in `--config-home`/convention home > schema default; invalid values named on stderr and defaulted; `schemas/work-items.schema.json`; `docs/contracts/config-cascade/README.md`). Set `subscription` only through the `--subscription` flag or the gitignored `work-items.local.yaml`, not in a tracked team file.
+**Cost settings cascade** (CLI flag > gitignored `work-items.local.yaml` > tracked `work-items.yaml` in `--config-home`/convention home > schema default; invalid values named on stderr and defaulted; `schemas/work-items.schema.json`; `lib/references/config-cascade.md`). Set `subscription` only through the `--subscription` flag or the gitignored `work-items.local.yaml`, not in a tracked team file.
 
 ## Next
 
