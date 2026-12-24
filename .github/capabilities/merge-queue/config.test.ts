@@ -61,7 +61,10 @@ test("loads live docs/conventions/pr-pipeline.yaml cleanly and matches schema de
     };
   };
   const mqSchema = schema.$defs["merge-queue"].properties;
-  assert.deepEqual(policy.actionableRemovalReasons, mqSchema["actionable-removal-reasons"]?.default);
+  assert.deepEqual(
+    policy.actionableRemovalReasons,
+    mqSchema["actionable-removal-reasons"]?.default,
+  );
   assert.deepEqual(policy.ownedBranchPrefixes, mqSchema["owned-branch-prefixes"]?.default);
   assert.equal(
     policy.unblock.escalationLabel,
@@ -198,13 +201,15 @@ merge-queue:
   }
 
   assert.throws(
-    () => withTempYaml("version: 2\nmerge-queue: not-an-object\n", (file) => loadMergeQueuePolicyFile(file)),
+    () =>
+      withTempYaml("version: 2\nmerge-queue: not-an-object\n", (file) =>
+        loadMergeQueuePolicyFile(file),
+      ),
     { name: "MergeQueueConfigError" },
   );
-  assert.throws(
-    () => withTempYaml("bad: [unclosed", (file) => loadMergeQueuePolicyFile(file)),
-    { name: "MergeQueueConfigError" },
-  );
+  assert.throws(() => withTempYaml("bad: [unclosed", (file) => loadMergeQueuePolicyFile(file)), {
+    name: "MergeQueueConfigError",
+  });
 });
 
 test("matchesOwnedBranchPrefix distinguishes slash-terminated prefixes from exact branch roots", () => {

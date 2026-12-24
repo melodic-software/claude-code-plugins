@@ -35,9 +35,7 @@ function parseExpectedLabels(env: TriageHandoffEnv): string[] {
     .filter((entry) => entry.length > 0);
 }
 
-export function resolveTriageHandoff(
-  env: TriageHandoffEnv,
-): TriageHandoffDecision {
+export function resolveTriageHandoff(env: TriageHandoffEnv): TriageHandoffDecision {
   const expectedLabels = parseExpectedLabels(env);
   const gateTrace = (env.GATE_TRACE || "").trim();
 

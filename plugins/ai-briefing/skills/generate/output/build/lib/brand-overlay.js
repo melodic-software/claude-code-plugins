@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { z } from "zod";
+
 import { Hex6, THEME_COLOR_KEYS, THEME_FONT_KEYS } from "./schema.js";
 
 const LOGO_KEYS = ["logoColor", "logoWhite"];
@@ -42,11 +44,7 @@ function resolveLogo(configDir, value) {
   const candidate = path.resolve(realConfigDir, value);
   const realCandidate = fs.realpathSync(candidate);
   const relative = path.relative(realConfigDir, realCandidate);
-  if (
-    relative === ".." ||
-    relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative)
-  ) {
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new Error("brand.json logo paths must remain inside the profile directory");
   }
   if (!fs.statSync(realCandidate).isFile()) {

@@ -83,7 +83,9 @@ export function runBashPartition(options: RunBashPartitionOptions): number {
 
   const suites = extractPartitionSuites(planJson, partition);
   if (suites.length === 0) {
-    log(`::error::the plan gives partition ${partition} no suites; a partition exists only to run some.`);
+    log(
+      `::error::the plan gives partition ${partition} no suites; a partition exists only to run some.`,
+    );
     return 1;
   }
 

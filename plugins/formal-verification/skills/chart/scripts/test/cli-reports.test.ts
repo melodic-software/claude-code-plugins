@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
 import { copyCase, corpus, read, run, writeView } from "./cli-helpers.ts";
@@ -144,7 +145,6 @@ test("a property from an extended module gets the initial-states note too", () =
   assert.doesNotMatch(r.report, /TLC checked (EventuallyStops|StaysTyped)/);
 });
 
-
 test("a step hidden by the view is not drawn, and the report counts it", () => {
   const dir = path.join(corpus, "MediaPlayer");
   const hidden = new Set(read(path.join(dir, "graph.dot")).match(/^.* -> .*label="ACallComesIn"/gm))
@@ -192,7 +192,6 @@ for (const [what, body, words] of [
     assert.match(r.stderr, words);
   });
 }
-
 
 for (const [what, body, words] of [
   [
@@ -258,7 +257,6 @@ for (const [title, body, stderr] of [
     assert.deepEqual(r.configs, {});
   });
 }
-
 
 test("a group that only a mixed chart state gets still needs a color", () => {
   const view = writeView(
@@ -483,7 +481,6 @@ for (const [what, c] of [
     assert.match(r.report, c.says);
   });
 }
-
 
 for (const [what, config, words] of [
   [

@@ -27,9 +27,7 @@ const SHFMT_PLUGINS = [
   "plugins/source-control",
 ] as const;
 
-export function resolveRequiredPluginTools(
-  pluginsList: string | undefined,
-): RequiredPluginTools {
+export function resolveRequiredPluginTools(pluginsList: string | undefined): RequiredPluginTools {
   const list = pluginsList ?? "";
   return {
     ffmpeg: FFMPEG_PLUGINS.some((plugin) => list.includes(plugin)),
@@ -39,9 +37,7 @@ export function resolveRequiredPluginTools(
   };
 }
 
-export function emitPluginToolOutputs(
-  env: PluginToolsEnv = process.env,
-): RequiredPluginTools {
+export function emitPluginToolOutputs(env: PluginToolsEnv = process.env): RequiredPluginTools {
   const tools = resolveRequiredPluginTools(env.PLUGINS_LIST);
   writeGithubOutputs({ ...tools }, env.GITHUB_OUTPUT);
   return tools;

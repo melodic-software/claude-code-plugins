@@ -1,6 +1,8 @@
-import { chromium } from "playwright";
 import fs from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+
+import { chromium } from "playwright";
+
 import { openDeck } from "./lib/open-deck.js";
 import { deckPath, loadSlidesData } from "./lib/paths.js";
 

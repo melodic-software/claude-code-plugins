@@ -179,15 +179,27 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
       createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
       removalEvents: Object.freeze([
-        Object.freeze({ reason: "failed_checks", beforeCommitOid: SHA_A, createdAt: "2026-12-17T03:00:00Z" }),
-        Object.freeze({ reason: "failed_checks", beforeCommitOid: SHA_A, createdAt: "2026-12-17T04:00:00Z" }),
+        Object.freeze({
+          reason: "failed_checks",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T03:00:00Z",
+        }),
+        Object.freeze({
+          reason: "failed_checks",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T04:00:00Z",
+        }),
       ]),
     }),
     makeOpenPr({
       number: 22455,
       headRefName: "feat/conflict",
       removalEvents: Object.freeze([
-        Object.freeze({ reason: "merge_conflict", beforeCommitOid: SHA_A, createdAt: "2026-12-17T10:30:00Z" }),
+        Object.freeze({
+          reason: "merge_conflict",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T10:30:00Z",
+        }),
       ]),
     }),
   ];
@@ -266,7 +278,11 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
       number: 22455,
       headRefName: "feat/conflict",
       removalEvents: Object.freeze([
-        Object.freeze({ reason: "merge_conflict", beforeCommitOid: SHA_A, createdAt: "2026-12-17T10:30:00Z" }),
+        Object.freeze({
+          reason: "merge_conflict",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T10:30:00Z",
+        }),
       ]),
     }),
   ];

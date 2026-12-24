@@ -76,19 +76,21 @@ test("profile overlay wins per key and preserves unmentioned defaults", async ()
 });
 
 test("relative logo paths resolve only to regular files inside the profile", async () => {
-  await withProfile(
-    { brand: { logoColor: "assets/logo.png" } },
-    async (configDir) => {
-      await mkdir(path.join(configDir, "assets"));
-      await writeFile(path.join(configDir, "assets", "logo.png"), "image");
-      const { brand } = await resolve(configDir);
-      assert.equal(brand.logoColor, path.join(configDir, "assets", "logo.png"));
-    },
-  );
+  await withProfile({ brand: { logoColor: "assets/logo.png" } }, async (configDir) => {
+    await mkdir(path.join(configDir, "assets"));
+    await writeFile(path.join(configDir, "assets", "logo.png"), "image");
+    const { brand } = await resolve(configDir);
+    assert.equal(brand.logoColor, path.join(configDir, "assets", "logo.png"));
+  });
 });
 
 test("absolute, traversal, missing, and directory logo paths are rejected", async () => {
-  for (const value of [path.resolve("absolute-logo.png"), "../outside.png", "missing.png", "assets"]) {
+  for (const value of [
+    path.resolve("absolute-logo.png"),
+    "../outside.png",
+    "missing.png",
+    "assets",
+  ]) {
     await withProfile({ brand: { logoWhite: value } }, async (configDir, root) => {
       await mkdir(path.join(configDir, "assets"));
       await writeFile(path.join(root, "outside.png"), "outside");

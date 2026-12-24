@@ -41,7 +41,10 @@ test("runVendoredDriftReport fails its step when the producer exits 2", () => {
   const temp = tempDir("drift-vendored-fail-");
   const summary = path.join(temp, "summary.md");
   const env = { RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: summary };
-  assert.equal(runVendoredDriftReport(env, () => ({ status: 2, stdout: "" })), 2);
+  assert.equal(
+    runVendoredDriftReport(env, () => ({ status: 2, stdout: "" })),
+    2,
+  );
   assert.equal(fs.existsSync(summary), false);
 });
 
@@ -57,10 +60,7 @@ test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh pr
   });
 
   const repoRoot = path.resolve(import.meta.dirname, "../../..");
-  const vendoredScript = path.join(
-    repoRoot,
-    "scripts/upstream-drift-vendored-report.sh",
-  );
+  const vendoredScript = path.join(repoRoot, "scripts/upstream-drift-vendored-report.sh");
   const vendoredPath = path.join(dir, "vendored.txt");
   const brokenPath = path.join(dir, "broken-contract.txt");
   const runVendoredReport = (tableName: string, row: string) => {
@@ -68,15 +68,7 @@ test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh pr
     fs.writeFileSync(table, row, "utf8");
     const run = spawnSync(
       "bash",
-      [
-        vendoredScript,
-        "--output",
-        vendoredPath,
-        "--broken-contract",
-        brokenPath,
-        "--table",
-        table,
-      ],
+      [vendoredScript, "--output", vendoredPath, "--broken-contract", brokenPath, "--table", table],
       { encoding: "utf8" },
     );
     assert.equal(run.status, 0, run.stderr);
@@ -103,7 +95,9 @@ test("a changed copy is reported as drift and reaches the issue filer", () => {
   const vendor = "skills/write-css/vendor";
   const check = "scripts/check-good-css-drift.sh";
   fs.mkdirSync(path.join(plugin, "scripts"), { recursive: true });
-  fs.cpSync(path.join(repoRoot, "plugins/user-interface", vendor), path.join(plugin, vendor), { recursive: true });
+  fs.cpSync(path.join(repoRoot, "plugins/user-interface", vendor), path.join(plugin, vendor), {
+    recursive: true,
+  });
   fs.copyFileSync(path.join(repoRoot, "plugins/user-interface", check), path.join(plugin, check));
   const table = path.join(temp, "table.txt");
   fs.writeFileSync(table, `vojtaholik/good-css|${path.join(plugin, check)}|--check\n`, "utf8");
@@ -115,17 +109,27 @@ test("a changed copy is reported as drift and reaches the issue filer", () => {
     const env = { RUNNER_TEMP: temp };
     assert.equal(
       runVendoredDriftReport(env, (script, args) => {
-        const run = spawnSync("bash", [path.join(repoRoot, script), ...args, "--table", table], { encoding: "utf8" });
+        const run = spawnSync("bash", [path.join(repoRoot, script), ...args, "--table", table], {
+          encoding: "utf8",
+        });
         return { status: run.status ?? 2, stdout: run.stdout };
       }),
       0,
     );
     let actions = "";
     fileDriftIssues(env, (report) => {
-      const run = spawnSync("bash", [path.join(repoRoot, "scripts/upstream-drift-issues.sh"), "--dry-run", report], {
-        encoding: "utf8",
-        env: { ...process.env, RUNNER_TEMP: "", PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` },
-      });
+      const run = spawnSync(
+        "bash",
+        [path.join(repoRoot, "scripts/upstream-drift-issues.sh"), "--dry-run", report],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            RUNNER_TEMP: "",
+            PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+          },
+        },
+      );
       actions = run.stdout;
       return run.status ?? 2;
     });

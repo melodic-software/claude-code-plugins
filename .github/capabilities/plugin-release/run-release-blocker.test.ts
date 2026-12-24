@@ -9,8 +9,8 @@ import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import { blockerDedupeMarker } from "../merge-queue/blocker-issue-publisher.ts";
 import {
   RELEASE_BLOCKER_DEDUPE_KEY,
-  STALE_RELEASE_PR_DEDUPE_KEY,
   renderCircuitBreakerStateMarker,
+  STALE_RELEASE_PR_DEDUPE_KEY,
 } from "./run-circuit-breaker.ts";
 import { renderReleaseBlockerBody, runReleaseBlockerCli } from "./run-release-blocker.ts";
 
@@ -65,8 +65,9 @@ test("files locked Bug issue with models.issue-status.field-id from YAML when ci
 
   const fieldCall = calls.find((c) => c.path.endsWith("/issue-field-values"));
   assert.ok(fieldCall);
-  const fieldValues = (fieldCall.body as { issue_field_values: { field_id: number; value: string }[] })
-    .issue_field_values;
+  const fieldValues = (
+    fieldCall.body as { issue_field_values: { field_id: number; value: string }[] }
+  ).issue_field_values;
   assert.equal(fieldValues[0]?.field_id, 48484079);
   assert.equal(fieldValues[0]?.value, "needs-triage");
   assert.equal(JSON.parse(stdout.join("")).mode, "tripped");
@@ -168,7 +169,13 @@ test("re-tripping on a new base updates open or reopened blocker body so findOpe
   const newBase = "3333333333333333333333333333333333333333";
   const newHead = "4444444444444444444444444444444444444444";
   const marker = blockerDedupeMarker(RELEASE_BLOCKER_DEDUPE_KEY);
-  let storedIssue: { number: number; state: string; state_reason?: string; body: string; user: { login: string } } = {
+  let storedIssue: {
+    number: number;
+    state: string;
+    state_reason?: string;
+    body: string;
+    user: { login: string };
+  } = {
     number: 888,
     state: "closed",
     state_reason: "completed",
