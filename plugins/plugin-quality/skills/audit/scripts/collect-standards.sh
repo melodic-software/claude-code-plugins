@@ -104,7 +104,9 @@ emit_probe() {
 }
 
 topic_rel() {
-  if [[ -f "$ROOT/docs/contracts/$1/README.md" ]]; then
+  if [[ -f "$ROOT/lib/references/$1.md" ]]; then
+    printf 'lib/references/%s.md' "$1"
+  elif [[ -f "$ROOT/docs/contracts/$1/README.md" ]]; then
     printf 'docs/contracts/%s/README.md' "$1"
   else
     printf '%s/%s/README.md' "$home_out" "$1"

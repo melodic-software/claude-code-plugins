@@ -5,12 +5,12 @@ capability behind it is dead or its findings are invisible**. One contract: a co
 **fails loud** or **routes its findings into an agent-readable channel**, never both green and
 silent. "Green-with-hidden-findings" and "healthy-while-dead" are contract violations.
 
-The fleet already states slices of this doctrine in prose, in [`plugin-philosophy`](../../plugin-philosophy.md)
-[Prerequisites and failure behavior](../../plugin-philosophy.md#prerequisites-and-failure-behavior)
+The fleet already states slices of this doctrine in prose, in [`plugin-philosophy`](../../docs/plugin-philosophy.md)
+[Prerequisites and failure behavior](../../docs/plugin-philosophy.md#prerequisites-and-failure-behavior)
 ("No black boxes: a silently skipped feature is a defect"; "Do not swallow errors or claim success
 when the promised result was not produced"), and enforces one mechanical slice in CI
 (`silent-skip-gate` over `plugins/*/hooks/*.sh`). Under the
-[convention registry](../../plugin-philosophy.md#convention-registry)'s one-owner-per-concern rule,
+[convention registry](../../docs/plugin-philosophy.md#convention-registry)'s one-owner-per-concern rule,
 this doc closes the gap: a cross-surface contract for the **false-green** class that the hook-only
 gate cannot reach
 ([melodic-software/claude-code-plugins#532](https://github.com/melodic-software/claude-code-plugins/issues/532)).
@@ -32,7 +32,7 @@ It does not own:
   exist on a surface that reports failure correctly. Cross-link only.
 - **Hook prerequisite silent-skip (the `silent-skip-gate` slice).** A hook that quietly skips on a
   missing CLI is a *prerequisite-visibility* defect governed by
-  [`hook-observability`](../hook-observability/README.md) and mechanically enforced by
+  [`hook-observability`](../../docs/contracts/hook-observability/README.md) and mechanically enforced by
   `scripts/check-silent-skips.sh`. That gate covers `plugins/*/hooks/*.sh` entry scripts and the
   `scripts/*.test.sh` lines that score a skip as a pass; this convention generalizes the *outcome*
   rule to health-check, advisory, and gate surfaces. The hook
@@ -94,8 +94,8 @@ the contract only.
 
 | Existing surface | How it relates |
 |---|---|
-| [`plugin-philosophy` Prerequisites and failure behavior](../../plugin-philosophy.md#prerequisites-and-failure-behavior) | Prose doctrine this convention specializes for health/status/advisory/gate surfaces. Prerequisites section remains the entry point for runtime-absence classification; this doc adds the false-green class and surface taxonomy. |
-| [`hook-observability`](../hook-observability/README.md) | Owns the three hook output surfaces (`statusMessage`, `systemMessage`, telemetry). Prerequisite-skip visibility is one *hook-shaped* instance of the core contract. |
+| [`plugin-philosophy` Prerequisites and failure behavior](../../docs/plugin-philosophy.md#prerequisites-and-failure-behavior) | Prose doctrine this convention specializes for health/status/advisory/gate surfaces. Prerequisites section remains the entry point for runtime-absence classification; this doc adds the false-green class and surface taxonomy. |
+| [`hook-observability`](../../docs/contracts/hook-observability/README.md) | Owns the three hook output surfaces (`statusMessage`, `systemMessage`, telemetry). Prerequisite-skip visibility is one *hook-shaped* instance of the core contract. |
 | `silent-skip-gate` (`scripts/check-silent-skips.sh`) | Mechanical enforcement of the hook slice only. Not a stand-in for this convention. |
 | Hygiene lane aggregator `--self-test` | Conforming counter-example for engine health-check: self-test before trust. |
 
@@ -146,3 +146,10 @@ instance rows is a minor bump; docs-only clarification is a patch.
 ## External authority
 
 - `melodic-software/standards` `standards/engineering/enforceability-tiers.md`: tier vocabulary and routing rule.
+
+## Named readers
+
+- `docs/contracts/detector-findings/README.md` (shared-copied to 6 detector plugins)
+- `docs/contracts/retired-conventions/README.md`, `scripts/README.md`
+- `plugins/harness-ops/skills/behavior-probes/SKILL.md`, `plugins/mutation-testing/skills/audit/context/restoration-regimes.md`
+- `plugins/review/skills/fanout/context/fix-pass-mode.md`, `plugins/session-flow/skills/recommend-skills/`, `plugins/testing/skills/audit/SKILL.md`

@@ -9,7 +9,7 @@ plugin that reads config from a consuming repo resolves it the same way, so an o
 surface has learned all of them.
 
 This directory is the source of truth: `README.md` (the contract), `CHANGELOG.md` (version history),
-and topic siblings such as [`consumer-gotchas.md`](consumer-gotchas.md) (concatenating consumer gotchas
+and topic siblings such as [`consumer-gotchas.md`](../../../lib/references/config-cascade-consumer-gotchas.md) (concatenating consumer gotchas
 for participating skills, #3547). [`locations.md`](locations.md) is the one editable list of config
 file locations; each plugin that teaches one carries a generated copy at
 `reference/config-locations.md`.

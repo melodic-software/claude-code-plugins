@@ -152,12 +152,12 @@ collide on ports, containers and databases.
 
 A worktree's stage reads untrusted input when it works an `untrusted-provenance` item, a pull request
 from a fork, or raw intake (the stage table in
-[`docs/contracts/execution-target/`](../execution-target/README.md#required-plugins-per-stage)).
+[`lib/references/execution-target.md`](execution-target.md#required-plugins-per-stage)).
 No verb runs for such a worktree unless that stage runs on a cloud host whose stage-start probe
 passed. The skill skips every verb, says why, and continues without them.
 
 No stage meets that condition today: the lanes launcher sends no stage that may read untrusted input
-to any cloud host ([Untrusted-input stages](../execution-target/README.md#untrusted-input-stages)),
+to any cloud host ([Untrusted-input stages](execution-target.md#untrusted-input-stages)),
 so in practice the verbs never run for an untrusted-input worktree.
 
 ## Cloud sessions
@@ -232,3 +232,10 @@ why the [untrusted-input rule](#untrusted-input-worktrees) applies to cloud host
 
 Git history records each change. Removing or renaming a verb or a variable is a
 major bump; a new verb, variable or reader row is a minor bump; wording alone is a patch.
+
+## Named readers
+
+- `plugins/implementation/skills/implement-dispatch/SKILL.md`
+- `plugins/source-control/skills/worktree/context/` (`create.md`, `cleanup.md`)
+- `plugins/testing/skills/run-e2e/context/` (`e2e.md`, `own-driving.md`)
+- `plugins/work-items/skills/work/context/execute-and-pr.md`

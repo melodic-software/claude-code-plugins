@@ -20,7 +20,7 @@ and, when later evidence changes it, is re-stated as old → new → why.
 
 Several skills already practice parts of this under their own names (see
 [Adopters](#adopters) for the prior art), with no shared definition of the bar or the label. Under
-the [convention registry](../../plugin-philosophy.md#convention-registry)'s one-owner-per-concern
+the [convention registry](../../docs/plugin-philosophy.md#convention-registry)'s one-owner-per-concern
 rule, this doc is that shared definition.
 
 ## Boundary
@@ -97,7 +97,7 @@ When evidence changes a recommendation the user still has pending, restate it as
 why**: the superseded recommendation named as superseded, the replacement in its own outcome (a
 `Basis:`-labeled recommendation, or the withheld open question), and the evidence that moved it. Re-state only the recommendations that moved; name the rest as
 unchanged in one line. When the evidence is dispatched work that returned while open items wait on
-the user, [async-round-presentation](../async-round-presentation/README.md) governs instead: the
+the user, [async-round-presentation](async-round-presentation.md) governs instead: the
 moved item alone is re-sent in full, marked changed, and the rest are not re-sent. A pending recommendation the
 session has disproved is worse than none, because the user decides against it.
 
@@ -164,3 +164,9 @@ Other surfaces adopt on touch.
 This contract is versioned in git history. Changing the grounding bar, the
 label's values, or the re-emit shape is a major bump; additive guidance is a minor bump; docs-only
 clarification is a patch.
+
+## Named readers
+
+- `lib/recommendation-basis.md` (shared-copied to 13 plugins' `context/recommendation-basis.md`)
+- `plugins/discovery/scripts/contract.test.sh`
+- Skills citing the grounding bar / `Basis:` label (`adhd:clarify`, `architecture:improve`, `code-tidying`, `debugging:debug`, `discipline`, `discovery:research`, `github:advise`, `harness-ops:known-issues`, `naming`, `review`, `session-flow:retro`, `source-control`, `work-items:triage`)

@@ -169,7 +169,7 @@ id<TAB>kind<TAB>path<TAB>action<TAB>status<TAB>note
 |---|---|
 | 0 | No active leftover. `report-only` hits may still be listed as rows. At a root that is `$HOME` or not a repository, `kind: file` records were skipped (each named on stderr), not found absent. |
 | 1 | At least one active leftover was found. |
-| 2 | Usage error, unreadable manifest, or an invalid record. **An invalid record fails the whole run before any row is written**, naming the record and the field. Skipping an invalid record would leave a leftover nobody hears about ([liveness assertion](../../docs/contracts/liveness-assertion/README.md)). |
+| 2 | Usage error, unreadable manifest, or an invalid record. **An invalid record fails the whole run before any row is written**, naming the record and the field. Skipping an invalid record would leave a leftover nobody hears about ([liveness assertion](liveness-assertion.md)). |
 
 **Exit codes, `--clean <id>`:**
 

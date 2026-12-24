@@ -72,7 +72,7 @@ and name what the change does to each before recommending it. Every recommendati
 and docs cannot settle is withheld: present it as a decision point naming the evidence that would
 settle it, not as a recommendation. A changed recommendation is restated as old → new → why.
 Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md);
-full convention: `docs/contracts/recommendation-basis/README.md` in the marketplace repository.
+full convention: `lib/references/recommendation-basis.md` in the marketplace repository.
 
 ## 4. Advise
 

@@ -51,7 +51,7 @@ philosophy's setup contract owns that rule and this carve-out does not relax it.
 ### Route-row detect carve-out
 
 A route row's `detect` that names a third-party plugin and, for a third-party `kind: plugin` row,
-its `id` carry `name@marketplace`, as the [routing-as-data](../routing-as-data/README.md) doc sets; our own
+its `id` carry `name@marketplace`, as the [routing-as-data](../../../lib/references/routing-as-data.md) doc sets; our own
 marketplace's detects and ids stay bare. A route row is data a detector matches, not prose, so
 this carve-out leaves the gate rule above unchanged.
 

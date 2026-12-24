@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/discovery/*.md plugins/discovery/*.json
+# test-scope: plugins/discovery/*.md plugins/discovery/*.json lib/references/recommendation-basis.md
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -899,7 +899,7 @@ for name in single-source-content-claim-passes-flagged non-anthropic-first-party
 done
 assert_one_owner 'the single-source definition has exactly one owner' \
   "^$single_heading$" 'carry the heading'
-recbasis="$PLUGIN_ROOT/../../docs/contracts/recommendation-basis/README.md"
+recbasis="$PLUGIN_ROOT/../../lib/references/recommendation-basis.md"
 if [[ ! -f "$recbasis" ]]; then
   pass 'recommendation-basis carry-forward not checked outside the monorepo'
 elif grep -qE 'Basis: verified \(single source\)' "$recbasis"; then

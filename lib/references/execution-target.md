@@ -27,7 +27,7 @@ held in one YAML file the repository owner changes by pull request.
 the work loop (`/work-items:work-loop`), local triage (`/work-items:triage`) and the babysit loop
 (`/source-control:babysit-loop`, which runs `/source-control:babysit-prs`). In a repository that runs
 the PR pipeline's lanes, post-ready work is placed by the pipeline config
-([`lib/references/pr-pipeline.md`](../../../lib/references/pr-pipeline.md)), not by this file. Merge authority is
+([`lib/references/pr-pipeline.md`](pr-pipeline.md)), not by this file. Merge authority is
 not part of this setting and does not change with the host.
 
 ## The file
@@ -251,3 +251,10 @@ The lanes launcher carries a copy of the plugin column (`stage_required_plugins`
 
 Git history records each change. Removing or renaming a key or value is a major
 bump; a new value, key or reader row is a minor bump; wording alone is a patch.
+
+## Named readers
+
+- `docs/cloud-sessions.md`, `lib/references/workspace-environment.md`
+- `plugins/autonomy/reference/trigger-dispatch.md`
+- `plugins/harness-ops/skills/lanes/` (`SKILL.md`, `context/config.md`, `context/restart-consumer.md`)
+- `plugins/session-flow/skills/orchestrate/SKILL.md`

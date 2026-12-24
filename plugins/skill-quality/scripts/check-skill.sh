@@ -1164,7 +1164,7 @@ else
   note "completion-criteria signal present (or no 3+-step numbered procedure)"
 fi
 
-INVOCATION_RUBRIC='docs/contracts/invocation-mode/README.md'
+INVOCATION_RUBRIC='lib/references/invocation-mode.md'
 if [[ -z "$DMI_TRIMMED" ]]; then
   if [[ "$SKILL_REL" == plugins/*/skills/* ]]; then
     err "frontmatter has no explicit disable-model-invocation key — every skill in this marketplace states its invocation mode (the absent-key default is false; write it out so the choice is auditable). Rubric: $INVOCATION_RUBRIC"

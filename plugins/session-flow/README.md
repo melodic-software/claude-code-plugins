@@ -231,7 +231,7 @@ against the consuming repo's own conventions, checks Claude Code auto-memory for
 regressions, and codifies user-approved learnings. With the `retro_lenses` option at `3`, the analysis runs as three parallel review
 passes merged into one list. The `ci-runs` target runs the same analysis over chosen CI lane runs,
 read locally from their sealed transcripts in a lane transcript sink (the
-[lane-transcripts contract](../../docs/contracts/lane-transcripts/README.md)), and keeps a score
+[lane-transcripts contract](../../lib/references/lane-transcripts.md)), and keeps a score
 history per lane, which `/session-flow:audit-sessions trends` analyzes. A session retro gives no score.
 
 ```shell

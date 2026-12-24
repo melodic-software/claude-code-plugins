@@ -144,7 +144,7 @@ Two steps: the helper creates and places the worktree; the session then works in
 
 ## Workspace environment setup
 
-The contract is `docs/contracts/workspace-environment/README.md` in this plugin's marketplace repository. This step runs after a worktree exists and before anyone works in it, on the helper path, the plain `git worktree add` path above, and an orchestrated worker's non-entering path. It runs through the Bash tool, never from the `WorktreeCreate` hook, which this step leaves unchanged.
+The contract is `lib/references/workspace-environment.md` in this plugin's marketplace repository. This step runs after a worktree exists and before anyone works in it, on the helper path, the plain `git worktree add` path above, and an orchestrated worker's non-entering path. It runs through the Bash tool, never from the `WorktreeCreate` hook, which this step leaves unchanged.
 
 1. **Skip for an untrusted-input worktree.** When the worktree is for an `untrusted-provenance` item, a pull request from a fork, or raw intake, and this session is not a cloud session whose stage-start probe passed, run no verb. Say why and continue.
 2. **Read the entry from the default branch, never the working tree.** As separate Bash calls:

@@ -5,7 +5,7 @@ edit the canonical source, then rerun the script. -->
 
 The plugin-shipped statement of the recommendation-basis convention. The full
 convention, with its boundary and adopters, is
-`docs/contracts/recommendation-basis/README.md` in the marketplace repository.
+`lib/references/recommendation-basis.md` in the marketplace repository.
 
 - **Recommendation.** An option, verdict, default, or next step put to the
   user for a decision.
@@ -41,5 +41,5 @@ convention, with its boundary and adopters, is
   user, the async-round-presentation contract governs instead: the moved
   item alone is re-sent in full, marked changed, and the other open items
   are not re-sent until the user replies
-  (`docs/contracts/async-round-presentation/README.md` in the marketplace
+  (`lib/references/async-round-presentation.md` in the marketplace
   repository).
