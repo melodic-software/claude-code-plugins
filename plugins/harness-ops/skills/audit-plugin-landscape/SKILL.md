@@ -27,9 +27,9 @@ upstream stopped moving or a better alternative appeared.
   only files those write are the docs cache, fetched page copies in a scratch directory and
   research notes, never installed or tracked state.
 - **Recommends, never decides.** Each adopt, adapt or drop call is a recommendation in the report.
-  This repo decides what to adopt, the owner's dotfiles decide what is installed, and
-  `/harness-ops:plugins` and `chezmoi apply` keep installed state current. Filing the follow-up
-  issues is a person's step after reading the report.
+  This repo decides what to adopt, the user decides what is installed, and `/harness-ops:plugins`
+  keeps installed plugins current. Filing the follow-up issues is a person's step after reading the
+  report.
 
 ## Untrusted content
 

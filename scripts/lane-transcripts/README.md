@@ -3,7 +3,7 @@
 The transcript puller. CI keeps each lane leg's transcript for 7 days as a sealed artifact
 (ci-workflows' [`upload-lane-transcript`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/upload-lane-transcript/action.yml)); this copies
 them to a private sink outside CI, opens them with the private key, and keeps the sink's retention.
-It runs four times a night on the laptop. Needs Node 22 or later, `gh` signed in, and `unzip`.
+Nothing schedules it ([Running it](#running-it)). Needs Node 22 or later, `gh` signed in, and `unzip`.
 
 ```bash
 vault-exec --env LANE_TRANSCRIPT_PRIVATE_KEY=lane-transcript-private-key -- node scripts/lane-transcripts/pull.mjs pull
@@ -18,7 +18,7 @@ node scripts/lane-transcripts/pull.mjs backfill
 | Command | Does | Exit |
 |---|---|---|
 | `pull` | Copies every new `lane-transcript-*` artifact, then prunes | 0 done, including one that missed an artifact; 1 failed, and `ALERT:` on stderr when no pull succeeded in 5 days (a pull that missed an artifact and is that stale exits 1 too), or when a budget-stopped backlog is over 5 days old. A stale `pull-outcomes` prints its `ALERT:` here too but does not change this exit code, so a timer that chains the two still reaches it |
-| `pull --run RUN-ID` | Copies that one workflow run's `lane-transcript-*` artifacts, listed from the run itself, with the same checks and rows as `pull`; writes no pull state and prunes nothing, so the scheduled pull's cursors and resume point stay as they were | 0 done; 1 when an artifact was missed or the run's listing failed |
+| `pull --run RUN-ID` | Copies that one workflow run's `lane-transcript-*` artifacts, listed from the run itself, with the same checks and rows as `pull`; writes no pull state and prunes nothing, so the cursors and resume point of a plain `pull` stay as they were | 0 done; 1 when an artifact was missed or the run's listing failed |
 | `status` | Prints the last successful pull, its age, and the store's size and counts as JSON | 1 and `ALERT:` when no pull succeeded in 5 days, or a budget-stopped backlog is over 5 days old; the same two checks apply to `pull-outcomes` once it has run |
 | `query` | Prints the metrics rows matching every filter given, as JSONL with the transcript's absolute path | 0 |
 | `prune` | Applies retention alone | 0 |
@@ -280,18 +280,8 @@ The variable is set only after the private key is stored, so CI never seals to a
 `-o none` matters: `az keyvault secret set` otherwise prints the stored value. To rotate, run the
 same line; transcripts sealed under the old key count as `sealed_mismatch` until they expire.
 
-## Daily task
+## Running it
 
-A systemd user timer on the laptop, owned by `melodic-software/provisioning`
-(`templates/wsl-user-jobs/lane-transcript-pull/`), starts the job at 00:00, 02:00, 04:00 and 06:00
-with `Persistent=true`, so a run missed while the WSL distribution was down runs when it next
-starts. Each run uses the puller from `origin/main`, not the clone's working tree.
-
-`pull-outcomes` runs after `pull` in the same unit, never beside it: both rewrite `metrics.jsonl`.
-It runs whether `pull` succeeded, failed or was skipped, and without the private key. Either step
-is skipped when fewer than 2,000 REST calls remain on the `gh` login.
-
-A failed `pull` leaves the unit failed, which `systemctl --user --failed` shows, and raises a
-desktop toast. A failed `pull-outcomes` or a skipped step is only logged and leaves the unit
-successful. A timer that never fires raises nothing. `status` is the check for a failed
-`pull-outcomes`, a skipped step and a timer that never fires.
+Nothing schedules the puller. Run `pull` by hand within the 7 days CI keeps an artifact, then
+`pull-outcomes`, never beside it: both rewrite `metrics.jsonl`. Run `pull-outcomes` also when `pull`
+failed; it needs no private key. `status` shows how old the last successful run of each is.

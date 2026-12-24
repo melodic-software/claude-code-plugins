@@ -116,7 +116,7 @@ OUT_NOPY=$(env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEF
   PATH="$STUB" "$real_bash" "$SCRIPT" 2>&1) || rc=$?
 assert_exit "a missing python does not fail the run" 0 "$rc"
 assert_contains "the skip notice names the lane" "$OUT_NOPY" "autoMode block lane SKIPPED"
-assert_contains "and says why a POSIX fallback is not possible" "$OUT_NOPY" "non-strict JSON parser"
+assert_contains "and says why python3 is needed" "$OUT_NOPY" "written in Python"
 assert_contains "and states the blast radius" "$OUT_NOPY" "Every other stage of this skill is unaffected"
 assert_contains "the summary records the skip rather than reporting zero findings" "$OUT_NOPY" "status=skipped"
 

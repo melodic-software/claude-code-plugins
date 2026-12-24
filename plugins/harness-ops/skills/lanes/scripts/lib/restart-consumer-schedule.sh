@@ -154,9 +154,8 @@ Reader: $run_cmd
 
 == Windows — Task Scheduler (current user, no elevation, no stored password) ==
 
-  Run each schtasks line below from cmd.exe, on one line as printed (the
-  ClaudeCodeOtelPrune precedent's form; %USERNAME% and the \\" escaping are
-  cmd.exe syntax). NOT from Git Bash: MSYS path conversion rewrites /-style
+  Run each schtasks line below from cmd.exe, on one line as printed
+  (%USERNAME% and the \\" escaping are cmd.exe syntax). NOT from Git Bash: MSYS path conversion rewrites /-style
   options — 'schtasks /Query' becomes an invalid 'C:/Program Files/Git/Query'.
 
 schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_run_tr"

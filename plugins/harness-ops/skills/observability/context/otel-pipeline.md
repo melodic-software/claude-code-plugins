@@ -1,6 +1,6 @@
 # OTEL pipeline: collector, store, Aspire dashboard
 
-Machine config: provisioning's Collector configuration, named by the `otel_collector_config_ref`
+Machine config: your own Collector configuration, named by the `otel_collector_config_ref`
 option (`SKILL.md` shows its value).
 Emission env profile: [operator-setup-emission-privacy.md](operator-setup-emission-privacy.md)
 "Emission profile". Read routing: [read-routing.md](read-routing.md).
@@ -19,10 +19,9 @@ telemetry caps; restart resets it). DuckDB stays the persistent SSOT.
 
 ## Service ownership and health
 
-The Collector and dashboards are machine-owned, not Claude-session processes. Provisioning keeps
-the `otelcol-contrib` Windows service automatic and running from boot, and converges the dashboard
-Compose stack with Docker's `restart: always` policy. Do not create per-user scheduled tasks or
-SessionStart hooks to spawn either component.
+The Collector and dashboard are machine-owned, not Claude-session processes, and this plugin
+installs neither. Do not create per-user scheduled tasks or SessionStart hooks to spawn either
+component.
 
 Check the required Collector listener on the endpoint Claude Code exports to
 (`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, else `OTEL_EXPORTER_OTLP_ENDPOINT`, else the protocol's
@@ -43,16 +42,15 @@ Check the optional dashboard:
 curl --fail --silent http://127.0.0.1:18888/api/telemetry/resources >/dev/null
 ```
 
-Browse `http://127.0.0.1:18888`. Container:
-`local-otel-dashboard-claude-code`. If either component is unhealthy, follow
+Browse `http://127.0.0.1:18888`. If either component is unhealthy, follow
 [operator-setup-collector-daemon.md](operator-setup-collector-daemon.md); lifecycle repair belongs
-to the provisioning repository.
+to your machine provisioning.
 
 ## Store location
 
 | Variable | Role |
 |---|---|
-| `CC_OTEL_STORE` | Absolute machine store path set by provisioning (queries work from any worktree) |
+| `CC_OTEL_STORE` | Absolute machine store path, where the Collector's file exporters write (queries work from any worktree) |
 | Fallback | Repo-relative `.claude/observability/otel` when unset (development-only) |
 
 Files are gitignored per-developer-local. Content capture (prompts, API bodies) is opt-in via

@@ -42,9 +42,7 @@ acting on it (`/discovery:read-docs` caches the page). The upstream pages:
   handles project setup and runs in local and cloud sessions alike.
 - [What carries over from your setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup)
   is the key reference for which repo-committed and user-level config reaches a cloud session.
-  User-level `~/.claude` config does not, which is why the fleet `claude-permissions` floor, composed
-  locally by chezmoi into `~/.claude/settings.json`, never reaches a cloud session
-  ([#3172](https://github.com/melodic-software/claude-code-plugins/issues/3172)).
+  User-level `~/.claude` config does not.
 
 ## Set up your own (any account, machine, or repo)
 
@@ -243,11 +241,6 @@ Both exist in cloud sessions and don't conflict, because they serve different ca
 ### Known gap: Ubuntu-archive `gh` 2.45 vs the seam's 2.94 floor (#3169)
 
 [#3169](https://github.com/melodic-software/claude-code-plugins/issues/3169) closed not planned by the
-owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud sessions are in use.
-
-### Known gap: no fleet permission floor (#3172)
-
-[#3172](https://github.com/melodic-software/claude-code-plugins/issues/3172) closed not planned by the
 owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud sessions are in use.
 
 ### Maintenance caveats

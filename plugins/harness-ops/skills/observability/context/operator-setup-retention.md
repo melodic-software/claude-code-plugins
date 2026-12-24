@@ -52,7 +52,7 @@ line is inside the age windows.
 | `CC_OTEL_RETENTION_DAYS` | `7` | Hot window for structure events (everything that is not an `api_*_body` record). Older lines drop from hot, compacted to cold first. |
 | `CC_OTEL_BODY_RETENTION_DAYS` | `2` | Hot window for `api_request_body` / `api_response_body` records. Must not exceed the structure window (exit 2, reject rather than clamp). Aged body records are stripped in place; they never reach cold. |
 | `CC_OTEL_HOT_MAX_MB` | `1024` | Size cap per hot file in MiB; `0` disables. A file over the cap drops its oldest lines, compacted to cold first, until it fits, even inside the age windows. Must be a non-negative integer (exit 2 otherwise). |
-| `CC_OTEL_HOT_TOTAL_MAX_MB` | `1024` | Size cap in MiB on the three hot files together, the budget provisioning's `-Test` checks; `0` disables. Over it, the oldest lines across all three drop, compacted to cold first, until the files together fit, even inside the age windows. Each file is cut at the latest of its age cutoff, its per-file cap cutoff and this cap's cutoff, so whichever bound is tightest wins. Must be a non-negative integer (exit 2 otherwise). |
+| `CC_OTEL_HOT_TOTAL_MAX_MB` | `1024` | Size cap in MiB on the three hot files together; `0` disables. Over it, the oldest lines across all three drop, compacted to cold first, until the files together fit, even inside the age windows. Each file is cut at the latest of its age cutoff, its per-file cap cutoff and this cap's cutoff, so whichever bound is tightest wins. Must be a non-negative integer (exit 2 otherwise). |
 | `CC_OTEL_COLD_RETENTION_DAYS` | `30` | Cold window: a cold file compacted more than N days ago is deleted, so a cold row lives at most the structure window plus N days. We keep cold content about as long as transcripts; when that matters, compare N with Claude Code's [`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays). `0` disables (cold kept forever). Must be a non-negative integer (exit 2 otherwise). |
 | `CC_OTEL_COLD_KEEP_USER_PROMPTS` | off | `=1` keeps `user_prompt` bodies + the `prompt` and `prompt_text` attributes un-scrubbed in the cold tier. Default scrubs both (prompt frequency/timing analytics survive either way). |
 | `CC_OTEL_COLD_KEEP_CONTENT` | `1` (keep) | `=0` NULLs the other content-class columns (response text, tool payloads, command strings, error text, configuration text, `user_email`, absolute paths; listed in [privacy.md](privacy.md#otel-cold-tier-content-boundary)) and scrubs their attributes in the cold tier, logs, spans and metrics alike. Any other value keeps them. |
@@ -86,7 +86,7 @@ Windows, is retried next run), or `cold: expiry deferred` when another prune hol
 
 Two override surfaces with different reach. Pick by which consumers must honor the value:
 
-- **OS user environment variables (`setx`)** reach CC sessions and the daily Scheduled
+- **OS user environment variables (`setx`)** reach CC sessions and a daily Scheduled
   Task prune. The recipe for keeping raw bodies a full week and carrying prompts into cold:
 
   ```text
@@ -124,61 +124,50 @@ hour), logs it, and starts a stopped Collector on every path, the no-op ones inc
 prune that holds the sentinel past the hour fails the run with `action=error-lock-held`.
 `CC_OTEL_SENTINEL_MAX_AGE_MINUTES` (a positive integer, default 60) changes that hour. It is wired into `/harness-ops:observability clean`.
 
-### Windows: the provisioned daily Scheduled Task (no admin)
+### Windows: an optional daily Scheduled Task (no admin)
 
-Machine provisioning registers the prune on each fleet host as `ClaudeCodeOtelPrune`: daily at
-04:00 (off-peak, so the brief Collector stop rarely overlaps a session), as the console account,
-run level `Limited`. The same apply converges the scoped `SERVICE_STOP | SERVICE_START` grant the
-prune needs; the grant includes no service-configuration or ACL-writing rights.
+Nothing registers the prune for you: run `/harness-ops:observability clean` by hand, or register a
+daily Scheduled Task of your own. Name it `ClaudeCodeOtelPrune`, the name the probe below reads, and
+run it off-peak, so the brief Collector stop rarely overlaps a session. Its account needs
+`SERVICE_STOP | SERVICE_START` rights on the Collector service, and no service-configuration or
+ACL-writing rights. A standard account lacks those two rights, and granting them is a one-time step
+that needs admin; registering and running the task does not.
 
-The task runs a launcher, not a fixed path. On every run it reads the user-scope entry for this
+Make the action a launcher, not a fixed path. On every run it reads the user-scope entry for this
 plugin (key `harness-ops@<marketplace>`) in `installed_plugins.json` (under `CLAUDE_CONFIG_DIR`,
 else `~/.claude/plugins/`) and runs `skills/observability/scripts/prune-otel-store.sh` from that
-`installPath` through Git Bash (a machine or a user-scope Git for Windows install). A plugin
-update therefore needs no re-registration, and the orphan sweep of an old version directory
+`installPath` through Git Bash. A plugin update therefore needs no re-registration, and the orphan
+sweep of an old version directory
 ([plugins loading: cleanup of previous versions](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions))
-cannot strand the task. The log is `%LOCALAPPDATA%\provisioning\logs\ClaudeCodeOtelPrune.log`: one
-UTC timestamp line per run, the prune's output, then `done: <plugin key> <version>` or
-`failed: <reason>`. A missing plugin, a missing script and a failed prune each exit 1.
+cannot strand the task.
 
-The contract between the two repositories is three names: the plugin key, the public entry
-`skills/observability/scripts/prune-otel-store.sh`, and `CC_OTEL_STORE`. Renaming or moving that
-entry, or publishing the plugin from another marketplace, breaks the task. The plugin key is
-`harness-ops@<marketplace>`. Basis: `Get-OtelStorePruneArgument` in provisioning's
-`modules/Provisioning.Otel.ps1` and the `ClaudeCodeOtelPrune` registration in
-`modules/Provisioning.RemoteAccess.ps1` (the public entry from melodic-software/provisioning#1217,
-merged as `d178adf`; the `harness-ops@` key from melodic-software/provisioning#670, merged as
-`abfea9f`), read 2026-12-02; recheck when either repository changes one of the three names.
+Run the launcher with `pwsh.exe` and keep it inline in the task's arguments (`-Command`), with
+`installed_plugins.json`, `harness-ops@` and `skills/observability/scripts/prune-otel-store.sh`
+written out. The probe reads only the task's command and arguments, so it reports a launcher kept in
+a file as `unrecognized action`, and one that runs under `powershell.exe` as `stale path`.
 
-The next provisioning apply replaces a hand-registered task that names a versioned cache path or a
-copied script in place under the same name. On a machine
-without that provisioning, register an equivalent daily task whose action finds the install path
-at run time; one that names the versioned path breaks after the next plugin update.
-
-The task sees only OS user environment variables, so use the `setx` recipe above to override its
-retention windows.
+The task sees only OS user environment variables, so set `CC_OTEL_STORE` there and use the `setx`
+recipe above to override its retention windows.
 **Verify:** `bash <skill-dir>/scripts/probe-observability-state.sh --otel-store` prints six lines:
 the three hot files, `cold:<bytes>B (<n> files)`, `last-prune:<UTC time> (<age>)`, and
 `prune-task:<state>`. Every successful non-dry prune writes `<store>/.last-prune`;
-`last-prune:never` or an age of `2d` or more means the task is not firing or is failing (read its
-log). The `prune-task:` states, none of which prints text from the task, since the line reaches
-model context (read the action with `schtasks /query /tn "ClaudeCodeOtelPrune" /xml`):
+`last-prune:never` or an age of `2d` or more means that no prune runs, or that it is failing. The
+`prune-task:` states, none of which prints text from the task, since the line reaches model context
+(read the action with `schtasks /query /tn "ClaudeCodeOtelPrune" /xml`):
 
 | State | Meaning |
 |---|---|
-| `provisioned` | enabled, and the action is pwsh running the provisioning launcher: it names `installed_plugins.json`, the `harness-ops@` plugin key and the public prune entry |
-| `missing` | no `ClaudeCodeOtelPrune` task: run the provisioning apply |
+| `provisioned` | enabled, and the action is pwsh running a launcher as above: it names `installed_plugins.json`, the `harness-ops@` plugin key and the public prune entry |
+| `missing` | no `ClaudeCodeOtelPrune` task. The task is optional, so this is no fault by itself; `last-prune` says whether the store is pruned |
 | `disabled` | the task or its trigger is disabled |
-| `stale path` | a hand-registered task names a prune script that no longer exists, typically a version directory the orphan sweep removed; or a provisioning launcher names another plugin key or the retired `skills/observability/otel/` path: rerun the provisioning apply |
-| `hand-registered` | a hand-registered task whose script still exists: a versioned path breaks at the next plugin update, and a copied script never gets fixes |
-| `unrecognized action` | the task runs neither the launcher nor a prune script; a UNC path is never tested |
+| `stale path` | the task names a prune script that no longer exists, typically a version directory the orphan sweep removed; or its launcher names another plugin key or the retired `skills/observability/otel/` path: register it again |
+| `hand-registered` | the task names a script path, not a launcher, and that script still exists: a versioned path breaks at the next plugin update, and a copied script never gets fixes |
+| `unrecognized action` | the task runs neither a launcher nor a prune script; a UNC path is never tested |
 | `n/a (not Windows)`, `unknown (schtasks not found)` | not checked |
 
-Provisioning's `-Test` also reports the task, and reports drift when the hot files pass 1 GiB
-together or `cold/` passes 2 GiB. To run the task now, `schtasks /run /tn "ClaudeCodeOtelPrune"`
-from cmd.exe, then re-run a `--dry-run` to confirm the window held.
-**Reversal:** provisioning owns the task; remove it there (its host runbook), not by hand, or the
-next apply registers it again.
+To run the task now, `schtasks /run /tn "ClaudeCodeOtelPrune"` from cmd.exe, then re-run a
+`--dry-run` to confirm the window held.
+**Reversal:** `schtasks /delete /tn "ClaudeCodeOtelPrune"` from cmd.exe.
 
 ### macOS / Linux: lifecycle integration required
 

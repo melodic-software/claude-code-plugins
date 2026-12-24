@@ -38,9 +38,8 @@ while it holds; after that, an unattended local lane needs an `L2` launch or run
 ([isolation ladder, "Local lanes"](../../../plugins/autonomy/reference/guardrails/isolation-ladder.md#local-lanes)).
 The owner granted this exemption from that floor on 2026-11-18:
 
-- **Paths:** `/loop` lanes in an interactive session; the `claude-oom-notify` job in the
-  provisioning repository; and the `lanes` launcher's `--bg` launches, its `run-once` pass and its
-  restart consumer.
+- **Paths:** `/loop` lanes in an interactive session; and the `lanes` launcher's `--bg` launches, its
+  `run-once` pass and its restart consumer.
 - **Ends:** when this repository has no open issues and no open pull requests. The `L2` floor then
   applies to these paths again.
 - **Still required:** no path uses bypass mode or `--dangerously-skip-permissions`. The lane
