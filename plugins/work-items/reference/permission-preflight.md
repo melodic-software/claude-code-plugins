@@ -51,12 +51,11 @@ into broader grants (the never-self-retry posture: a denial is a stop, not a sig
 does not, and should not, probe the tracker script's `claim`/`reclaim` verbs (see "The allow floor"
 below for why a hand-maintained tracker-path rule doesn't fit that model). This preflight cannot
 surface one denial: the auto-mode classifier can refuse the tracker script's `reclaim` verb while
-allowing the sibling `claim` verb on the same script moments later. As of
-2026-07-25, **neither** verb carries an explicit
-`permissions.allow`/`deny` rule in the fleet's floor (`standards`,
-Pointer: [`components/claude-permissions/claude-permissions.json`](https://github.com/melodic-software/standards/blob/00bb4964877c4990f21b93a0d439913b0f0b73e7/components/claude-permissions/claude-permissions.json); recheck when that file gains a tracker-script rule). The asymmetry is therefore not an
-allow-list coverage gap of the kind this doc otherwise describes; it reads as the classifier's own
-heuristic judgment on the two commands.
+allowing the sibling `claim` verb on the same script moments later. When we saw this on 2026-07-25,
+**neither** verb carried an explicit `permissions.allow`/`deny` rule, and no fleet-wide permission
+floor exists now to supply one. The asymmetry is therefore not an allow-list coverage gap of the
+kind this doc otherwise describes; it reads as the classifier's own heuristic judgment on the two
+commands.
 
 Whether adding an explicit allow rule for the `reclaim` invocation would bypass that judgment is
 **not settled by this doc**: it turns on which allow-rule shapes auto mode suspends and whether the

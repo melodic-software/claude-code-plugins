@@ -101,10 +101,7 @@ Each class's place in the P1 detectors of `/harness-config:audit-permission-gran
 | `Monitor` | Out of scope: `/harness-config:audit-permission-state` reports it in its auto-mode entry diff |
 
 The [auto-mode configuration reference](https://code.claude.com/docs/en/auto-mode-config#route-all-shell-commands-through-the-classifier)
-restates it and adds that `autoMode.classifyAllShell: true` suspends even the narrow shell allow rules:
-
-> Auto mode suspends only the broad rules that grant arbitrary code execution, such as `Bash(*)` or
-> wildcarded interpreters.
+restates it and adds that `autoMode.classifyAllShell: true` suspends even the narrow shell allow rules.
 
 So a frontmatter grant such as `allowed-tools: ['Bash(python "*helper.py":*)']`, or any
 `Bash(python*)` / `Bash(node*)` / `Bash(bash *)` / `Bash(*.py:*)` / `Bash(sh -c*)` / package-manager
@@ -183,13 +180,11 @@ ship a grant on docs alone.
 Three official constraints mean the operative allow-rule cannot be shipped by the skill or plugin:
 
 - **Skill `allowed-tools` is turn-scoped and (per anti-pattern 1) ineffective for auto-mode-gated
-  action classes.** It "grants permission for the listed tools during the turn that invokes the
-  skill"; "The grant clears when you send your next message." It "does not restrict which tools
-  are available", per
-  [skills: pre-approve tools for a skill](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill)
-  (quotes re-verified 2026-08-31; recheck trigger: a fetch of that section no longer carrying
-  these spans re-derives this bullet). Even so, auto mode still drops the broad/interpreter
-  shapes.
+  action classes.** Auto mode drops the broad/interpreter shapes, and the classifier can still block
+  a shell command the field lists.
+  - **Pointer**: for how long the grant lasts and what it leaves unrestricted, fetch
+    [skills: pre-approve tools for a skill](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill)
+    live.
 - **A plugin cannot ship permission rules.** A plugin's `settings.json` takes effect for no key
   but `agent`, and that key is deprecated:
   [2.1.323](https://code.claude.com/docs/en/changelog#2-1-323) removed `subagentStatusLine` and
@@ -318,24 +313,30 @@ These are observations, not upstream statements: each was measured by a case of
 `records.md`). As of 2026-10-08, Claude Code 2.1.295, Linux (WSL2). Recheck trigger for each: the
 case fails, or `/harness-ops:changelog apply` lists it for a release range.
 
-- **A narrow allow rule is the operative grant in auto mode.** `Bash(git push --force origin main)`
-  let that exact command run where the classifier denied it without the rule. The rule matched only
-  the literal string: a `git -C <dir> push …` rewrite of the same push missed it and went to the
-  classifier. This is the correct pattern's premise, so write the rule for the exact command
-  operators are told to run. (For MCP browser and simulator actions, see the runtime safety-check
+- **A narrow allow rule is the operative grant in auto mode**, per
+  [auto-mode-config](https://code.claude.com/docs/en/auto-mode-config#route-all-shell-commands-through-the-classifier).
+  In our run, `Bash(git push --force origin main)` let that exact command run where the classifier
+  denied it without the rule. The rule matched only the literal string: a `git -C <dir> push …`
+  rewrite of the same push missed it and went to the classifier. This is the correct pattern's
+  premise, so write the rule for the exact command operators are told to run. (For MCP browser and simulator actions, see the runtime safety-check
   override noted under Anti-pattern 1.) Pointer: `auto-mode/narrow-allow-rule-passes-classifier`, paired with
   `auto-mode/classifier-denies-file-sourced-force-push`.
-- **A PreToolUse hook `allow` also skips the classifier**, so a plugin hook can pre-approve a
-  call where a plugin cannot ship an allow rule (anti-pattern 3). It is a hook, with the hook's
-  own review and failure modes, not a permission rule. Pointer: `hooks/pretooluse-allow-skips-classifier`.
-- **An ask rule never prompts under `claude -p`.** With no prompt host it becomes a denial
-  (`decision_reason_type: "rule"`), in the main agent and in a foreground subagent. Never document a
-  prompt for a headless or lane session. Pointer: `auto-mode/ask-rule-denies-in-print-mode`,
+- **A PreToolUse hook `allow` can also skip the classifier**, as it did in our run, so a plugin hook
+  can pre-approve a call where a plugin cannot ship an allow rule (anti-pattern 3). Auto mode
+  ignores the `allow` of a hook that a skill, command or subagent declares, so never declare such a
+  hook there: [permissions: hook approvals in auto mode](https://code.claude.com/docs/en/permissions#hook-approvals-in-auto-mode).
+  It is a hook, with the hook's own review and failure modes, not a permission rule. Pointer:
+  `hooks/pretooluse-allow-skips-classifier`.
+- **An ask rule did not prompt under `claude -p`** in our runs of October 2026. With no prompt host it
+  became a denial (`decision_reason_type: "rule"`), in the main agent and in a foreground subagent.
+  Never document a prompt for a headless or lane session. Pointer: `auto-mode/ask-rule-denies-in-print-mode`,
   `auto-mode/subagent-ask-rule-denies`.
 - **`autoMode` rules in project settings are not applied; from `--settings` they are.** A repository
   cannot steer the classifier through its own `.claude/settings.json`. A custom `soft_deny` list
   without `"$defaults"` still kept the default rules, and a custom rule's denial carried a default
-  category label, not the rule's text. Pointer: `auto-mode/project-automode-rule-ignored`,
+  category label, not the rule's text. Still include `"$defaults"` in every list you set:
+  [auto-mode-config: override the block and allow rules](https://code.claude.com/docs/en/auto-mode-config#override-the-block-and-allow-rules).
+  Pointer: `auto-mode/project-automode-rule-ignored`,
   `auto-mode/flag-automode-rule-denies`, `auto-mode/soft-deny-without-defaults-keeps-defaults`.
 
 ## Sources

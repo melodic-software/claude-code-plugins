@@ -93,11 +93,11 @@ then scanned each edit; it now reports at commit time). The next section's figur
 
 ## Reference figures (2026-09-02, after the hook-performance program)
 
-The fleet's reference wall-time measurement is now the dotfiles fan-out harness, run on a Windows
+These figures were taken with the dotfiles fan-out harness, since retired, on a Windows
 11 + Git Bash host (`common/measure-claude-hook-fanout.sh`, sha256
-`5a254b50a67a9e1b158ce9ff7bd3c7c53f7eade80e55a1b2f8c5075026067178`), which samples 22 events
-against the installed plugin cache, times each hook process in-process with `EPOCHREALTIME`, and
-interleaves a `bash -c :` spawn floor S with every sample. A run is valid at S at or below 160 ms;
+`5a254b50a67a9e1b158ce9ff7bd3c7c53f7eade80e55a1b2f8c5075026067178`). It sampled 22 events
+against the installed plugin cache, timed each hook process in-process with `EPOCHREALTIME`, and
+interleaved a `bash -c :` spawn floor S with every sample. A run was valid at S at or below 160 ms;
 figures below are spawn-equivalents (hook wall divided by the same-run S), which is the number that
 survives a change of host, with the reference-host conversion at S = 80 ms beside it. Every hook
 stays `type: command` in its plugin's `hooks/hooks.json`; the program removed no check, added no
