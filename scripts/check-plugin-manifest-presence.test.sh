@@ -41,156 +41,97 @@ write_marketplace() {
   } >"$MARKETPLACE"
 }
 
+catalog() {
+  {
+    printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n'
+    (($# == 0)) || printf '%s\t%s\n' "$@"
+  } | write_marketplace
+}
+
 run() { (cd "$TMP" && bash "$SUT" 2>&1); }
+
+expect_gate() {
+  local want="$1" label="$2" out rc needle
+  shift 2
+  out="$(run)"
+  rc=$?
+  if [[ $rc -ne $want ]]; then
+    fail "$label: want rc=$want, got rc=$rc: $out"
+    return
+  fi
+  for needle in "$@"; do
+    if [[ "$out" != *"$needle"* ]]; then
+      fail "$label: '$needle' not named in output: $out"
+      return
+    fi
+  done
+  ok "$label"
+}
 
 rm -rf "$TMP/plugins"
 make_plugin alpha
 make_plugin beta
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n' | write_marketplace
-out="$(run)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'no unregistered plugin directories' <<<"$out"; then
-  ok "happy path (manifests present, names match, no orphans) passes"
-else
-  fail "happy path should pass (rc=$rc): $out"
-fi
+catalog
+expect_gate 0 "happy path (manifests present, names match, no orphans) passes" 'no unregistered plugin directories'
 
 rm -rf "$TMP/plugins/alpha/.claude-plugin"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'MISSING MANIFEST' <<<"$out" && grep -q "'alpha'" <<<"$out"; then
-  ok "a plugin directory losing its .claude-plugin/plugin.json fails the gate"
-else
-  fail "missing manifest should fail (rc=$rc): $out"
-fi
+expect_gate 1 "a plugin directory losing its .claude-plugin/plugin.json fails the gate" 'MISSING MANIFEST' "'alpha'"
 make_plugin alpha
 
 rm -rf "$TMP/plugins/beta"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'MISSING PLUGIN DIRECTORY' <<<"$out" && grep -q "'beta'" <<<"$out"; then
-  ok "a catalog entry pointing at a vanished directory fails the gate"
-else
-  fail "vanished plugin directory should fail (rc=$rc): $out"
-fi
+expect_gate 1 "a catalog entry pointing at a vanished directory fails the gate" 'MISSING PLUGIN DIRECTORY' "'beta'"
 make_plugin beta
 
 make_plugin beta "not-beta"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'NAME MISMATCH' <<<"$out" && grep -q "'beta'" <<<"$out" && grep -q 'not-beta' <<<"$out"; then
-  ok "a manifest name/catalog key mismatch fails the gate"
-else
-  fail "name mismatch should fail (rc=$rc): $out"
-fi
+expect_gate 1 "a manifest name/catalog key mismatch fails the gate" 'NAME MISMATCH' "'beta'" 'not-beta'
 make_plugin beta
 
 mkdir -p "$TMP/plugins/beta/.claude-plugin"
 echo '{"version": "0.1.0"}' >"$TMP/plugins/beta/.claude-plugin/plugin.json"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'MALFORMED MANIFEST' <<<"$out"; then
-  ok "a manifest with no name field fails the gate"
-else
-  fail "manifest without a name field should fail (rc=$rc): $out"
-fi
+expect_gate 1 "a manifest with no name field fails the gate" 'MALFORMED MANIFEST'
 make_plugin beta
 
 make_plugin gamma
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'UNREGISTERED PLUGIN DIRECTORY' <<<"$out" && grep -q 'gamma' <<<"$out"; then
-  ok "a plugin directory with no catalog entry fails the gate"
-else
-  fail "unregistered plugin directory should fail (rc=$rc): $out"
-fi
+expect_gate 1 "a plugin directory with no catalog entry fails the gate" 'UNREGISTERED PLUGIN DIRECTORY' 'gamma'
 rm -rf "$TMP/plugins/gamma"
 
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\nevil\t../../etc\n' | write_marketplace
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'UNSAFE CATALOG SOURCE' <<<"$out" && grep -q 'evil' <<<"$out"; then
-  ok "a catalog source escaping the repo root fails the gate"
-else
-  fail "path-escaping catalog source should fail (rc=$rc): $out"
-fi
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n' | write_marketplace
+catalog evil ../../etc
+expect_gate 1 "a catalog source escaping the repo root fails the gate" 'UNSAFE CATALOG SOURCE' 'evil'
+catalog
 
 OUTSIDE="$(mktemp -d)" || exit 2
 mkdir -p "$OUTSIDE/.claude-plugin"
 printf '{"name":"evil"}\n' >"$OUTSIDE/.claude-plugin/plugin.json"
 for src in "$OUTSIDE" 'C:/outside'; do
-  printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\nevil\t%s\n' "$src" | write_marketplace
-  out="$(run)"
-  rc=$?
-  if [[ $rc -eq 1 ]] && grep -q 'UNSAFE CATALOG SOURCE' <<<"$out" && grep -q 'evil' <<<"$out"; then
-    ok "an absolute catalog source ($src) fails the gate without being probed"
-  else
-    fail "absolute catalog source $src should fail as unsafe (rc=$rc): $out"
-  fi
+  catalog evil "$src"
+  expect_gate 1 "an absolute catalog source ($src) fails the gate without being probed" 'UNSAFE CATALOG SOURCE' 'evil'
 done
 rm -rf "$OUTSIDE"
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n' | write_marketplace
+catalog
 
 printf 'alpha\t./plugins/alpha/\nbeta\tplugins/./beta\n' | write_marketplace
-out="$(run)"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "trailing-slash and dot-segment spellings of a registered directory stay green"
-else
-  fail "equivalent source spellings should pass (rc=$rc): $out"
-fi
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n' | write_marketplace
+expect_gate 0 "trailing-slash and dot-segment spellings of a registered directory stay green"
+catalog
 
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\nevil\t./plugins/.//../../etc/\n' | write_marketplace
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'UNSAFE CATALOG SOURCE' <<<"$out" && grep -q 'evil' <<<"$out"; then
-  ok "dot segments around a '..' do not launder a path-escaping source"
-else
-  fail "obfuscated path-escaping source should fail (rc=$rc): $out"
-fi
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n' | write_marketplace
+catalog evil ./plugins/.//../../etc/
+expect_gate 1 "dot segments around a '..' do not launder a path-escaping source" 'UNSAFE CATALOG SOURCE' 'evil'
+catalog
 
 mkdir -p "$TMP/plugins/alpha/bin"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "an empty top-level bin/ directory passes"
-else
-  fail "empty bin/ should pass (rc=$rc): $out"
-fi
+expect_gate 0 "an empty top-level bin/ directory passes"
 printf '#!/usr/bin/env bash\n' >"$TMP/plugins/alpha/bin/tool"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'TOP-LEVEL BIN DIRECTORY' <<<"$out" && grep -q 'plugins/alpha/bin' <<<"$out"; then
-  ok "a plugin with a populated top-level bin/ fails the gate"
-else
-  fail "populated bin/ should fail (rc=$rc): $out"
-fi
+expect_gate 1 "a plugin with a populated top-level bin/ fails the gate" 'TOP-LEVEL BIN DIRECTORY' 'plugins/alpha/bin'
 rm -rf "$TMP/plugins/alpha/bin"
 mkdir -p "$TMP/plugins/alpha/scripts/bin"
 printf 'x\n' >"$TMP/plugins/alpha/scripts/bin/tool"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "a bin/ below the plugin root does not trip the gate"
-else
-  fail "nested bin/ should pass (rc=$rc): $out"
-fi
+expect_gate 0 "a bin/ below the plugin root does not trip the gate"
 rm -rf "$TMP/plugins/alpha/scripts"
 
 make_plugin external-agents
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\nexternal-agents\t./plugins/external-agents\n' | write_marketplace
+catalog external-agents ./plugins/external-agents
 mkdir -p "$TMP/plugins/external-agents/bin"
 printf '#!/usr/bin/env node\n' >"$TMP/plugins/external-agents/bin/external-agents"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "external-agents' populated top-level bin/ passes (the one exemption)"
-else
-  fail "external-agents bin/ should pass (rc=$rc): $out"
-fi
+expect_gate 0 "external-agents' populated top-level bin/ passes (the one exemption)"
 mkdir -p "$TMP/plugins/beta/bin"
 printf 'x\n' >"$TMP/plugins/beta/bin/tool"
 out="$(run)"
@@ -202,23 +143,11 @@ else
 fi
 rm -rf "$TMP/plugins/beta/bin"
 printf 'x\n' >"$TMP/plugins/external-agents/bin/extra"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'plugins/external-agents/bin' <<<"$out"; then
-  ok "the exemption covers one file: anything else in external-agents' bin/ fails"
-else
-  fail "an extra file in external-agents bin/ should fail (rc=$rc): $out"
-fi
+expect_gate 1 "the exemption covers one file: anything else in external-agents' bin/ fails" 'plugins/external-agents/bin'
 rm -rf "$TMP/plugins/external-agents"
-printf 'alpha\t./plugins/alpha\nbeta\t./plugins/beta\n' | write_marketplace
+catalog
 
-out="$(run)"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "gate returns to green once every fixture is restored"
-else
-  fail "restored tree should pass (rc=$rc): $out"
-fi
+expect_gate 0 "gate returns to green once every fixture is restored"
 
 cat >"$MARKETPLACE" <<'EOF'
 {
@@ -246,13 +175,7 @@ cat >"$MARKETPLACE" <<'EOF'
   ]
 }
 EOF
-out="$(run)"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "git-subdir object source entries pass alongside relative string entries"
-else
-  fail "git-subdir object source entries should pass (rc=$rc): $out"
-fi
+expect_gate 0 "git-subdir object source entries pass alongside relative string entries"
 
 cat >"$MARKETPLACE" <<'EOF'
 {
@@ -280,13 +203,7 @@ cat >"$MARKETPLACE" <<'EOF'
   ]
 }
 EOF
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'UNSAFE CATALOG SOURCE' <<<"$out" && grep -q 'alpha' <<<"$out"; then
-  ok "git-subdir object source escaping the repo root fails as unsafe"
-else
-  fail "path-escaping git-subdir source should fail (rc=$rc): $out"
-fi
+expect_gate 1 "git-subdir object source escaping the repo root fails as unsafe" 'UNSAFE CATALOG SOURCE' 'alpha'
 
 cat >"$MARKETPLACE" <<'EOF'
 {
@@ -310,21 +227,9 @@ cat >"$MARKETPLACE" <<'EOF'
   ]
 }
 EOF
-out="$(run)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'UNSUPPORTED CATALOG SOURCE' <<<"$out" && grep -q 'alpha' <<<"$out"; then
-  ok "non-git-subdir object source with decoy path fails as unsupported"
-else
-  fail "non-git-subdir object source should fail as unsupported (rc=$rc): $out"
-fi
+expect_gate 1 "non-git-subdir object source with decoy path fails as unsupported" 'UNSUPPORTED CATALOG SOURCE' 'alpha'
 
 rm -f "$MARKETPLACE"
-out="$(run)"
-rc=$?
-if [[ $rc -eq 2 ]]; then
-  ok "missing marketplace.json exits 2"
-else
-  fail "missing marketplace.json should exit 2 (rc=$rc): $out"
-fi
+expect_gate 2 "missing marketplace.json exits 2"
 
 test_harness::report

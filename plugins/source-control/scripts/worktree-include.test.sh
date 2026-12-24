@@ -31,6 +31,16 @@ mkfixture() {
   printf '%s' "$repo"
 }
 
+mkincluded() {
+  local repo
+  repo="$(mkfixture)" || exit 2
+  printf '%s' "$1" >"$repo/.gitignore"
+  printf '%s' "$2" >"$repo/.worktreeinclude"
+  git -C "$repo" add .gitignore .worktreeinclude
+  git -C "$repo" commit -qm "add include rules"
+  printf '%s' "$repo"
+}
+
 run_inc() {
   local rc
   OUT=""
@@ -75,11 +85,7 @@ assert_file_exists "copy: nested .env matched by *.env copied" "$WT/sub/root-onl
 assert_file_absent "copy: gitignored-but-unmatched file skipped" "$WT/.work/a/b/OTHER.md"
 assert_file_absent "copy: unignored file never copied" "$WT/loose.txt"
 
-REPO_LEAD="$(mkfixture)" || exit 2
-printf '*.env\n' >"$REPO_LEAD/.gitignore"
-printf '/root-only.env' >"$REPO_LEAD/.worktreeinclude"
-git -C "$REPO_LEAD" add .gitignore .worktreeinclude
-git -C "$REPO_LEAD" commit -qm "leading slash only"
+REPO_LEAD="$(mkincluded $'*.env\n' '/root-only.env')" || exit 2
 mkdir -p "$REPO_LEAD/sub"
 printf 'root\n' >"$REPO_LEAD/root-only.env"
 printf 'sub\n' >"$REPO_LEAD/sub/root-only.env"
@@ -144,11 +150,7 @@ assert_contains "diff compares a path with spaces by content" "$OUT" $'MODIFIED\
 assert_not_contains "diff reads an identical copy whose path holds & as clean" "$OUT" 'a&b.txt'
 cp -p "$REPO/dir with spaces/my file.txt" "$WT/dir with spaces/my file.txt"
 
-REPO_ODD="$(mkfixture)" || exit 2
-printf 'cfg/\n' >"$REPO_ODD/.gitignore"
-printf 'cfg/\n' >"$REPO_ODD/.worktreeinclude"
-git -C "$REPO_ODD" add .gitignore .worktreeinclude
-git -C "$REPO_ODD" commit -qm "carry cfg"
+REPO_ODD="$(mkincluded $'cfg/\n' $'cfg/\n')" || exit 2
 WT_ODD="$TEST_TMPDIR/wt-odd"
 git -C "$REPO_ODD" worktree add -q -b feat/odd "$WT_ODD" main >/dev/null 2>&1
 mkdir -p "$REPO_ODD/cfg" "$WT_ODD/cfg"
@@ -230,11 +232,7 @@ assert_exit "diff without .worktreeinclude exits 0" 0 "$?"
 OUTSIDE_DIR="$TEST_TMPDIR/outside-target"
 mkdir -p "$OUTSIDE_DIR"
 printf 'keep-outside\n' >"$OUTSIDE_DIR/secret.env"
-REPO_SYM="$(mkfixture)" || exit 2
-printf '*.env\n.work/**\n' >"$REPO_SYM/.gitignore"
-printf '*.env\n.work/**/*.md\n' >"$REPO_SYM/.worktreeinclude"
-git -C "$REPO_SYM" add .gitignore .worktreeinclude
-git -C "$REPO_SYM" commit -q -m "add include rules for symlink test"
+REPO_SYM="$(mkincluded $'*.env\n.work/**\n' $'*.env\n.work/**/*.md\n')" || exit 2
 ln -s "$OUTSIDE_DIR/secret.env" "$REPO_SYM/linked-src.env"
 if [[ ! -L "$REPO_SYM/linked-src.env" ]]; then
   skip_case "symlinks: ln -s made a copy, not a symlink (Windows without symlink rights), so the symlink guards cannot be exercised"
@@ -278,11 +276,7 @@ count_objects() {
   find "$1/.git/objects" -type f ! -name 'packs' 2>/dev/null | wc -l | tr -d ' '
 }
 
-REPO_CI="$(mkfixture)" || exit 2
-printf '*.env\n' >"$REPO_CI/.gitignore"
-printf '*.env\n' >"$REPO_CI/.worktreeinclude"
-git -C "$REPO_CI" add .gitignore .worktreeinclude
-git -C "$REPO_CI" commit -qm "include env files"
+REPO_CI="$(mkincluded $'*.env\n' $'*.env\n')" || exit 2
 printf 'main-notes-v1\n' >"$REPO_CI/notes.env"
 printf 'same-size-a\n' >"$REPO_CI/keys.env"
 printf 'doomed\n' >"$REPO_CI/gone.env"
@@ -350,11 +344,7 @@ run_inc diff "$WT_CI" --main-root "$REPO_CI" --worktree-only
 assert_exit "carried manifest: no manifest exits 1" 1 "$?"
 assert_eq "carried-index: no manifest gives one NO-MANIFEST row" "NO-MANIFEST" "$(printf '%s\n' "$OUT" | cut -f1 | sort -u)"
 
-REPO_CE="$(mkfixture)" || exit 2
-printf '*.env\n' >"$REPO_CE/.gitignore"
-printf '*.env\n' >"$REPO_CE/.worktreeinclude"
-git -C "$REPO_CE" add .gitignore .worktreeinclude
-git -C "$REPO_CE" commit -qm "include env files"
+REPO_CE="$(mkincluded $'*.env\n' $'*.env\n')" || exit 2
 WT_CE="$TEST_TMPDIR/wt-ce"
 git -C "$REPO_CE" worktree add -q -b feat/ce "$WT_CE" main >/dev/null 2>&1
 run_inc diff "$WT_CE" --main-root "$REPO_CE" --worktree-only

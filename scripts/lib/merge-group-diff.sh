@@ -83,6 +83,22 @@ mg_diff::unchanged_since_base() {
   [[ -z "$changed" ]]
 }
 
+mg_diff::run_if_changed() {
+  local notice="$1"
+  local -a paths=()
+  shift
+  while [[ "$1" != -- ]]; do
+    paths+=("$1")
+    shift
+  done
+  shift
+  if mg_diff::unchanged_since_base "${paths[@]}"; then
+    echo "::notice::$notice"
+    return 0
+  fi
+  "$@"
+}
+
 mg_diff::changed_plugins() {
   local path
   for path in "${MG_DIFF_FILES[@]}"; do

@@ -8,7 +8,8 @@ set -uo pipefail
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 
 SELECTOR="${SELECTION_AUDIT_SELECTOR:-scripts/affected-tests.sh}"
-CHANGE_SHAPE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/plugins/code-tidying/skills/remove-comments/scripts/change-shape.sh"
+AUDIT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
+CHANGE_SHAPE="$AUDIT_ROOT/plugins/code-tidying/skills/remove-comments/scripts/change-shape.sh"
 # shellcheck source=scripts/lib/pytest-python.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/pytest-python.sh"
 # shellcheck source=scripts/lib/suite-shards.sh
@@ -107,54 +108,36 @@ fallback_corpus() {
   bash scripts/run-plugin-tests.sh --list 2>/dev/null
 }
 
-normpath() {
-  local p="$1" part
-  local -a parts=() norm_parts=()
-  IFS=/ read -ra parts <<<"$p"
-  for part in "${parts[@]}"; do
-    case "$part" in
-      "" | .) continue ;;
-      ..) ((${#norm_parts[@]})) && unset 'norm_parts[${#norm_parts[@]}-1]' ;;
-      *) norm_parts+=("$part") ;;
-    esac
-  done
-  local IFS=/
-  printf '%s' "${norm_parts[*]}"
-}
-
 package_triggers() {
-  local line pkg owner rest dep t
-  local -a extra=()
-  if [[ -f scripts/outside-node-packages.txt ]]; then
-    while IFS= read -r line; do
-      line="${line%%#*}"
-      read -r pkg _ <<<"$line"
-      [[ -n "$pkg" ]] || continue
-      pkg="${pkg%/}"
-      printf '%s/\t%s/\n' "$pkg" "$pkg"
-      if [[ -f "$pkg/package.json" ]] && command -v jq >/dev/null 2>&1; then
-        while IFS= read -r dep; do
-          [[ -n "$dep" ]] && printf '%s/\t%s/\n' "$pkg" "$(normpath "$pkg/$dep")"
-        done < <(jq -r '[.dependencies, .devDependencies] | map(. // {}) | add | to_entries[]
-            | select(.value | startswith("file:")) | .value | ltrimstr("file:")' "$pkg/package.json" 2>/dev/null | tr -d '\r')
-      fi
-    done <scripts/outside-node-packages.txt
-  fi
-  if [[ -f scripts/node-subprojects.txt ]]; then
-    while IFS= read -r line; do
-      line="${line%%#*}"
-      read -r pkg owner rest <<<"$line"
-      [[ -n "$pkg" && -n "$owner" ]] || continue
-      pkg="${pkg%/}"
-      owner="${owner%/}/"
-      printf '%s\t%s/\n' "$owner" "$pkg"
-      printf '%s\t%s\n' "$owner" "$owner"
-      read -ra extra <<<"$rest"
-      for t in "${extra[@]}"; do
-        [[ -n "$t" ]] && printf '%s\t%s\n' "$owner" "$t"
-      done
-    done <scripts/node-subprojects.txt
-  fi
+  local row pkg owner rest t
+  local -a packages=() subprojects=() extra=()
+  [[ -f scripts/outside-node-packages.txt || -f scripts/node-subprojects.txt ]] || return 0
+  # shellcheck source=scripts/lib/read-list.sh
+  source "$AUDIT_ROOT/scripts/lib/read-list.sh"
+  # shellcheck source=scripts/lib/node-file-deps.sh
+  source "$AUDIT_ROOT/scripts/lib/node-file-deps.sh"
+  [[ ! -f scripts/outside-node-packages.txt ]] || read_list::into packages scripts/outside-node-packages.txt --comments inline
+  [[ ! -f scripts/node-subprojects.txt ]] || read_list::into subprojects scripts/node-subprojects.txt --comments inline
+  for row in ${packages[@]+"${packages[@]}"}; do
+    read -r pkg _ <<<"$row"
+    pkg="${pkg%/}"
+    printf '%s/\t%s/\n' "$pkg" "$pkg"
+    [[ -f "$pkg/package.json" ]] || continue
+    while IFS= read -r t; do
+      printf '%s/\t%s/\n' "$pkg" "$t"
+    done < <(node_file_deps::dirs "$pkg" 2>/dev/null)
+  done
+  for row in ${subprojects[@]+"${subprojects[@]}"}; do
+    read -r pkg owner rest <<<"$row"
+    [[ -n "$owner" ]] || continue
+    owner="${owner%/}/"
+    printf '%s\t%s/\n' "$owner" "${pkg%/}"
+    printf '%s\t%s\n' "$owner" "$owner"
+    read -ra extra <<<"$rest"
+    for t in "${extra[@]}"; do
+      printf '%s\t%s\n' "$owner" "$t"
+    done
+  done
 }
 
 traceable() {

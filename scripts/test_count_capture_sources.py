@@ -130,6 +130,27 @@ class CountTest(unittest.TestCase):
             result["totals"]["wider"], {"prs_driven": 3, "features_driven": 3}
         )
 
+    def test_reads_merge_empty_and_parentless_commits(self) -> None:
+        self.git("checkout", "-q", "-b", "topic", "main")
+        self.write("plugins/alpha/skills/x/SKILL.md", "topic")
+        self.commit("topic work")
+        self.git("checkout", "-q", "-b", "merges", "main")
+        self.write("plugins/beta/skills/y/SKILL.md", "y")
+        self.commit("feat(beta): y (#5)")
+        self.git(
+            "merge", "-q", "--no-ff", "topic", "-m", "Merge pull request #6 from t"
+        )
+        self.git("commit", "-q", "--allow-empty", "-m", "chore: empty (#7)")
+        rows = ccs.count(self.repo, "merges", 14, HUB)["rows"]
+        self.assertEqual(
+            [(r["pr"], r["current"]) for r in rows[:3]],
+            [(7, []), (6, ["alpha"]), (5, ["beta"])],
+        )
+        self.git("checkout", "-q", "--orphan", "root")
+        self.commit("feat: first (#8)")
+        with self.assertRaises(ccs.af.RefusedError):
+            ccs.count(self.repo, "root", 14, HUB)
+
     def test_report_names_the_extra_captures(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):

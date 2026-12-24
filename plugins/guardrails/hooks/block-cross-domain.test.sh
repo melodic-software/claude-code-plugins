@@ -685,9 +685,7 @@ assert_silent "no domains configured: silent" "$GUARD_OUT"
 assert_contains "no domains configured: the prefilter misses" "$GUARD_ERR" "trace prefilter-miss"
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 NOJQ="$TEST_TMPDIR/nojq"
 write_map "$NOJQ" "$MAP"
 guard_invoke --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- "CLAUDE_PLUGIN_DATA=$NOJQ" \
@@ -870,16 +868,7 @@ assert_exit "dispatched, nothing named: exit 0" 0 "$GUARD_RC"
 assert_contains "dispatched, nothing named: the prefilter misses" "$GUARD_ERR" "trace prefilter-miss"
 assert_absent "dispatched, nothing named: the parser does not run" "$GUARD_ERR" "trace parse"
 
-ROW_ARGS=()
-while IFS= read -r arg; do [[ -n "$arg" ]] && ROW_ARGS+=("${arg%$'\r'}"); done < <(jq -r '
-  .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
-  | if (.args | type) == "array" then
-      .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
-    elif (.command | test("^set -- ")) then
-      .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
-    else
-      .command | split("run-guards.sh ") | .[1] | split(" ")[]
-    end' "$HOOKS_JSON")
+mapfile -t ROW_ARGS < <(bash_row_args)
 if [[ " ${ROW_ARGS[*]} " == *" block-cross-domain.sh "* ]]; then
   ok "the Bash|PowerShell row runs block-cross-domain.sh"
 else

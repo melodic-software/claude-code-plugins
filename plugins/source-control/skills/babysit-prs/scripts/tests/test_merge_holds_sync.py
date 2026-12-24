@@ -149,9 +149,8 @@ def python_closure(js_files: list[str]) -> list[str]:
     todo = _python_entries()
     floored = {g for g in FLOOR.all if g.endswith(".mjs") and (ROOT / g).is_file()}
     for name in sorted(floored | {n for n in js_files if (ROOT / n).is_file()}):
-        for path, _ in PY_RUN.findall((ROOT / name).read_text(encoding="utf-8")):
-            if path:
-                todo.append(ROOT / path)
+        text = (ROOT / name).read_text(encoding="utf-8")
+        todo.extend(ROOT / path for path in py_runs(text))
     return sorted(_py_import_closure(todo, SCRIPTS))
 
 
@@ -406,6 +405,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         )
         exempt = "plugins/evals/skills/plugin-eval/scripts/select-cases.py"
         unlisted = "plugins/evals/skills/plugin-eval/scripts/decide_release.py"
+        bare = "plugins/evals/skills/plugin-eval/scripts/decide_retry.py"
         runner = ".github/scripts/pr-merge/fixture-runner.mjs"
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -414,10 +414,12 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 (f"{scripts.as_posix()}/diff_risk.py", ""),
                 (exempt, "import json\n"),
                 (unlisted, "import json\n"),
+                (bare, "import json\n"),
                 (
                     runner,
                     f'run("python3", ["-I", "{exempt}"]);\n'
-                    f'run("python3", ["{unlisted}"]);\n',
+                    f'run("python3", ["{unlisted}"]);\n'
+                    f'exec("python3 {bare} --check");\n',
                 ),
             ):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -429,8 +431,10 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 FLOOR_EXEMPT_PYTHON=frozenset({exempt}),
             ):
                 fixture_closure = python_closure([runner])
-                self.assertIn(
-                    unlisted, fixture_closure, "the closure reaches the new file"
+                self.assertLessEqual(
+                    {unlisted, bare},
+                    set(fixture_closure),
+                    "the closure reaches the new files",
                 )
                 kept = floor_closure(fixture_closure)
                 self.assertEqual(
@@ -439,9 +443,9 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                     "only the exempt path leaves",
                 )
         self.assertEqual(
-            [unlisted],
+            [unlisted, bare],
             [f for f in kept if not in_floor(f)],
-            "the new file has no floor row, so the floor check fails on it alone",
+            "the new files have no floor row, so the floor check fails on them alone",
         )
 
     def test_the_floor_holds_the_python_that_decides_the_holds(self) -> None:

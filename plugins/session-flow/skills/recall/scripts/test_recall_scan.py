@@ -82,6 +82,12 @@ class RecallScanTest(unittest.TestCase):
             timeout=60,
         )
 
+    def scan_store(
+        self, directory: Path, *args: str
+    ) -> subprocess.CompletedProcess[str]:
+        store_args = ("--term", "retry budget", "--data-dir", str(self.tmp / "data"))
+        return self.run_scan("--dir", str(directory), *store_args, *args)
+
     def lines(self, result: subprocess.CompletedProcess[str]) -> list[dict]:
         return [json.loads(line) for line in result.stdout.splitlines()]
 
@@ -281,8 +287,7 @@ class RecallScanTest(unittest.TestCase):
             self.write_history(store, f"{n:016x}", f"s-{n}", "/work/orders/api")
         self.alpha.mkdir(parents=True)
 
-        argv = ["--dir", str(self.alpha), "--term", "retry budget"]
-        result = self.run_scan(*argv, "--data-dir", str(self.tmp / "data"))
+        result = self.scan_store(self.alpha)
 
         self.assertEqual(result.stdout.count("\n"), 200, result.stderr)
         self.assertIn(
@@ -433,13 +438,8 @@ class RecallScanTest(unittest.TestCase):
             [user("s-alpha", "2026-09-01T10:00:00Z", "retry budget")],
         )
 
-        result = self.run_scan(
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
+        result = self.scan_store(
+            self.alpha,
             "--sources-file",
             str(self.sources_file()),
         )
@@ -492,14 +492,7 @@ class RecallScanTest(unittest.TestCase):
         )
         self.alpha.mkdir(parents=True)
 
-        result = self.run_scan(
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
-        )
+        result = self.scan_store(self.alpha)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -527,17 +520,9 @@ class RecallScanTest(unittest.TestCase):
             "/elsewhere/other-repo",
         )
         self.alpha.mkdir(parents=True)
-        args = (
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
-        )
 
-        worktree = self.run_scan(*args)
-        everything = self.run_scan(*args, "--scope", "all")
+        worktree = self.scan_store(self.alpha)
+        everything = self.scan_store(self.alpha, "--scope", "all")
 
         self.assertEqual(
             (worktree.returncode, everything.returncode),
@@ -572,14 +557,7 @@ class RecallScanTest(unittest.TestCase):
         mine = self.tmp / "projects" / "-home-user-a-repos-orders"
         mine.mkdir(parents=True)
 
-        result = self.run_scan(
-            "--dir",
-            str(mine),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
-        )
+        result = self.scan_store(mine)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -600,13 +578,8 @@ class RecallScanTest(unittest.TestCase):
         if holder.mechanism == "missing":
             self.skipTest("no per-host lock on this platform")
 
-        result = self.run_scan(
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
+        result = self.scan_store(
+            self.alpha,
             "--sources-file",
             str(self.sources_file(lock_timeout_s=0)),
         )

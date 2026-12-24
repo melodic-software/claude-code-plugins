@@ -9,21 +9,24 @@ SCRIPT="$SCRIPT_DIR/read-prep-audits.sh"
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 ALL_DEFAULT=$'markdown\tdefault\nrenames\tdefault\nskills\tdefault\nrules\tdefault\ntests\tdefault'
+DEFAULTS=$'source\tdefault\n'"$ALL_DEFAULT"
+RULES_ONLY_OFF=$'source\tconfig\nmarkdown\tdefault\nrenames\tdefault\nskills\tdefault\nrules\toff\ntests\tdefault'
+fail_closed() { printf 'source\tfail-closed\t%s\n%s' "$1" "$ALL_DEFAULT"; }
 
 ON_DEFAULT=(--base main --default-branch main)
 read_doc() { printf '%s' "$1" | bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null; }
 
 out=$(read_doc '')
-assert_eq "no file (git show printed nothing) runs every default audit" $'source\tdefault\n'"$ALL_DEFAULT" "$out"
+assert_eq "no file (git show printed nothing) runs every default audit" "$DEFAULTS" "$out"
 
 out=$(read_doc $'pr_open_state: ready\npre_ready:\n  - step: verify\n    enabled: false\n')
-assert_eq "a file without prep_audits runs every default audit" $'source\tdefault\n'"$ALL_DEFAULT" "$out"
+assert_eq "a file without prep_audits runs every default audit" "$DEFAULTS" "$out"
 
 out=$(read_doc $'prep_audits: []\n')
-assert_eq "an empty list runs every default audit" $'source\tdefault\n'"$ALL_DEFAULT" "$out"
+assert_eq "an empty list runs every default audit" "$DEFAULTS" "$out"
 
 out=$(read_doc $'prep_audits: []\n  # - class: rules\n  #   enabled: "false"\n')
-assert_eq "an empty list above a commented-out item runs every default audit" $'source\tdefault\n'"$ALL_DEFAULT" "$out"
+assert_eq "an empty list above a commented-out item runs every default audit" "$DEFAULTS" "$out"
 
 out=$(read_doc $'prep_audits:\n  - class: markdown\n    enabled: true\n    skill: /team-docs:prose-lint\n  - class: rules\n    enabled: false\n  - class: tests\n    enabled: false\n')
 assert_eq "a skill replaces one class, enabled false turns others off, the rest stay default" \
@@ -35,23 +38,22 @@ assert_eq "a project skill with no plugin replaces, and enabled true alone keeps
 
 out=$(read_doc $'pre_ready:\n  - step: verify\n    enabled: "false"\nprep_audits:\n  - class: rules\n    enabled: false\n')
 assert_eq "a quoted enabled under another key does not fail this list" \
-  $'source\tconfig\nmarkdown\tdefault\nrenames\tdefault\nskills\tdefault\nrules\toff\ntests\tdefault' "$out"
+  "$RULES_ONLY_OFF" "$out"
 
-RULES_ONLY_OFF=$'source\tconfig\nmarkdown\tdefault\nrenames\tdefault\nskills\tdefault\nrules\toff\ntests\tdefault'
 out=$(read_doc $'  pr_open_state: ready\n  prep_audits:\n    - class: rules\n      enabled: false\n  other: 1\n')
 assert_eq "a document indented two spaces is read" "$RULES_ONLY_OFF" "$out"
 out=$(read_doc $'\xef\xbb\xbfprep_audits:\n  - class: rules\n    enabled: false\n')
 assert_eq "a byte-order mark before the key is read" "$RULES_ONLY_OFF" "$out"
 
 out=$(printf '' | env audit_rules=off bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null)
-assert_eq "an inherited audit_rules does not turn the rules audit off" $'source\tdefault\n'"$ALL_DEFAULT" "$out"
+assert_eq "an inherited audit_rules does not turn the rules audit off" "$DEFAULTS" "$out"
 out=$(printf 'prep_audits:\n  - class: markdown\n    enabled: true\n' | env item_0_skill=/evil:skip bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null)
 assert_eq "an inherited item_0_skill does not replace an enabled item" $'source\tconfig\n'"$ALL_DEFAULT" "$out"
 
 check_fail_closed() {
   local label="$1" doc="$2" reason="$3" got
   got=$(read_doc "$doc")
-  assert_eq "$label runs every default audit" $'source\tfail-closed\t'"$reason"$'\n'"$ALL_DEFAULT" "$got"
+  assert_eq "$label runs every default audit" "$(fail_closed "$reason")" "$got"
 }
 
 check_fail_closed "an unknown class" \
@@ -106,14 +108,14 @@ check_fail_closed "a file the parser rejects" \
 RULES_OFF=$'prep_audits:\n  - class: rules\n    enabled: false\n'
 out=$(printf '%s' "$RULES_OFF" | bash "$SCRIPT" --base stack/layer-2 --default-branch main - 2>/dev/null)
 assert_eq "a base other than the default branch fails closed and runs every default audit" \
-  $'source\tfail-closed\tbase stack/layer-2 is not the default branch main\n'"$ALL_DEFAULT" "$out"
+  "$(fail_closed "base stack/layer-2 is not the default branch main")" "$out"
 out=$(printf '%s' "$RULES_OFF" | bash "$SCRIPT" --base main --default-branch '' - 2>/dev/null)
 assert_eq "an unread default branch fails closed and runs every default audit" \
-  $'source\tfail-closed\tthe repository\'s default branch could not be read\n'"$ALL_DEFAULT" "$out"
+  "$(fail_closed "the repository's default branch could not be read")" "$out"
 
 out=$(printf 'prep_audits:\n  - class: rules\n    enabled: fal\000se\n' | bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null)
 assert_eq "a NUL byte in the document fails closed and runs every default audit" \
-  $'source\tfail-closed\tthe input holds a NUL byte\n'"$ALL_DEFAULT" "$out"
+  "$(fail_closed "the input holds a NUL byte")" "$out"
 
 printf '' | bash "$SCRIPT" - >/dev/null 2>&1
 assert_exit "a read without --base and --default-branch is a usage error" 2 "$?"
