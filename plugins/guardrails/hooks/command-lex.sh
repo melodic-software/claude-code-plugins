@@ -38,20 +38,39 @@ guard::lex_ps_takes_arg() {
   esac
 }
 
+guard::lex_env_split() {
+  local rest="$1" text="" unit
+  local re="^([[:space:]]|[^[:space:]'\"\\]+|'([^'\\]|[\\].)*'|\"([^\"\\]|[\\].)*\"|[\\].)"
+  while [[ "$rest" =~ $re ]]; do
+    unit="${BASH_REMATCH[0]}"
+    rest="${rest:${#unit}}"
+    case "$unit" in
+      "\\c"*) break ;;
+      [[:space:]] | "\\_") unit=" " ;;
+      "'"*) unit="${unit//"\\'"/"'\\''"}" ;;
+      "#"*) [[ -n "$text" && "$text" != *" " ]] || break ;;
+      *) ;;
+    esac
+    text+="$unit"
+  done
+  hook::env_s_split "$text"
+}
+
 guard::lex_unwrap_to() {
   local -n __lex_out="$1"
   local basename_to="$2" re_skip="^($3)$"
   shift 3
   local -a w=("$@")
-  local i=0 n=${#w[@]} tok split
+  local i=0 n=${#w[@]} tok split split_end=0 launcher=env
   local re_split='^(-[i0v]*S|--s[a-z-]*(=|$))(.*)$'
   while ((i < n)); do
     tok="${w[i]}"
-    if [[ "$tok" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?)$ ]]; then
+    if ((i < split_end)) && [[ "$tok" == *=* || "${tok##*/}" == *"\${"* ]]; then
+      tok="$launcher"
+    elif [[ "$tok" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?)$ ]]; then
       ((i += 2))
       continue
-    fi
-    if [[ "$tok" =~ ^([A-Za-z_][A-Za-z0-9_]*=|([0-9]*[<>]|&>).) ]]; then
+    elif [[ "$tok" =~ ^([A-Za-z_][A-Za-z0-9_]*=|([0-9]*[<>]|&>).) ]]; then
       ((i++))
       continue
     fi
@@ -71,6 +90,7 @@ guard::lex_unwrap_to() {
         i=$j
         ;;
       builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
+        launcher="$tok"
         while ((++i < n)); do
           if [[ "${w[i]}" == -- ]]; then
             ((i++))
@@ -78,7 +98,8 @@ guard::lex_unwrap_to() {
           elif [[ "$tok" == env && "${w[i]}" =~ $re_split ]]; then
             split="${BASH_REMATCH[3]}"
             [[ -n "$split${BASH_REMATCH[2]}" ]] || split="${w[++i]-}"
-            hook::env_s_split "$split"
+            guard::lex_env_split "$split"
+            ((split_end = ${#HOOK_ENV_S_WORDS[@]} + (split_end > i ? split_end - i : 1)))
             w=(env ${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:i+1}")
             i=0 n=${#w[@]}
           elif guard::launcher_takes_arg "$tok" "${w[i]}"; then

@@ -54,6 +54,10 @@ run_case "semicolon before &>/dev/null redirection then git commit" 'npm test; &
 run_case "semicolon before sudo/command/timeout git push" 'make test; timeout 30 git push origin main' 2
 run_case "semicolon before env -S git push" "npm test; env -vS 'git push'" 2
 run_case "semicolon before env -S git status" "npm test; env -S 'git status'" 0
+for operand in 'GIT_TRACE=1 # trace' 'GIT_TRACE=1 \c x' '${FOO}'; do
+  run_case "semicolon before git push after env -S operand: $operand" "npm test; env -S '$operand' git push" 2
+done
+run_case "git push in the comment of an env -S operand" "npm test; env -S 'git status # git push'" 0
 run_case "semicolon before sudo -n git push" 'npm test; sudo -n git push' 2
 run_case "semicolon before doas -n git push" 'npm test; doas -n git push' 2
 run_case "semicolon before nice -n 10 git push" 'npm test; nice -n 10 git push' 2

@@ -54,6 +54,11 @@ run_case "nice -n 10 npx without --no-install" 'nice -n 10 npx eslint .' 2 '--no
 run_case "npx inside env -S" "env -S 'npx eslint .'" 2 '--no-install'
 run_case "npx inside env --split-string=" "env --split-string='CI=1 npx' eslint ." 2 '--no-install'
 run_case "npx --no-install inside env -S" "env -S 'npx --no-install eslint .'" 0
+for operand in 'CI=1 # ci' 'CI=1 \c x' 'CI=1 \_' '${FOO}' '${FOO} -i' '1=2' 'timeout ${T}' "CI='it\\'s x' B=1"; do
+  run_case "npx after env -S operand: $operand" "env -S \"$operand\" npx eslint ." 2 '--no-install'
+done
+run_case "npx after env -S operand with a command" "env -S '\${HOME}/bin/tool' npx" 0
+run_case "npx in the comment of an env -S operand" "env -S 'jq . # npx x' data.json" 0
 run_case "npx after && chain" 'npm run build && npx vitest run' 2 '--no-install'
 run_case "npx inside bash -c" "bash -c 'npx create-app demo'" 2 '--no-install'
 run_case "npx inside bash -xc" "bash -xc 'npx create-app demo'" 2 '--no-install'
