@@ -13,14 +13,18 @@
         "useExhaustiveSwitchCases": "error",
         "useRegexpExec": "error"
       },
+      "performance": {
+        "noAccumulatingSpread": "error"
+      },
       "style": {
         "noNegationElse": "error",
+        "noUselessElse": "error",
         "useNumberNamespace": "error",
         "useSingleVarDeclarator": "error",
         "useThrowOnlyError": "error"
       },
       "suspicious": {
-        "noConsole": "error",
+        "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
         "noSkippedTests": "error",
         "useArraySortCompare": "error"
       }
@@ -32,6 +36,22 @@
     "indentWidth": 2,
     "lineWidth": 100,
     "lineEnding": "lf"
+  },
+  "css": {
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
+    }
+  },
+  "html": {
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
+    }
   },
   "markdown": {
     "formatter": {
