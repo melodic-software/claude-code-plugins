@@ -311,7 +311,7 @@ assert_eq "the budget does not leak across separate --glob flags" "0" "$over"
 
 small_scripts="$TMP/small-budget"
 mkdir -p "$small_scripts"
-cp "$SCRIPT_DIR/lib/"* "$small_scripts/"
+cp "$SCRIPT_DIR/lib/discover.sh" "$SCRIPT_DIR/lib/rule-frontmatter.awk" "$small_scripts/"
 sed 's/^MAX_BYTES=.*/MAX_BYTES=20/' "$SCRIPT" >"$small_scripts/glob-tools.sh"
 bytes_repo="$(fixture_repo "src/a.ts" "src/a.js")" || exit 2
 mkdir -p "$bytes_repo/.claude/rules"
