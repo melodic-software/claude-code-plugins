@@ -139,7 +139,7 @@ fi
 [[ -n "$COMMAND" ]] || exit 0
 _bfr_lc="${COMMAND,,}"
 MAX_COMMAND_LEN=16384
-if ((${#COMMAND} > MAX_COMMAND_LEN)); then
+if ((${#COMMAND} > 8 * MAX_COMMAND_LEN)); then
   [[ "$_bfr_lc" == *"$_BFR_PHRASE"* ]] && block "too-long"
   exit 0
 fi

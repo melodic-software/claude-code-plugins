@@ -1,0 +1,87 @@
+# shellcheck shell=bash
+
+[[ -n "${_GUARD_QUOTED_TEXT_LOADED:-}" ]] && return 0
+_GUARD_QUOTED_TEXT_LOADED=1
+
+_QT_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$_QT_DIR" == "${BASH_SOURCE[0]}" ]] && _QT_DIR=.
+QT_JQ=""
+IFS= read -r -d '' QT_JQ 2>/dev/null <"$_QT_DIR/quoted-text.jq" || :
+
+QT_MAX_LEN=65536
+QT_MAX_RAW=131072
+QT_FOR=""
+QT_READ=0
+QT_VIEW=""
+QT_SHELL=""
+QT_CLASS=()
+QT_TEXT=()
+: "${HOOK_BPS_ZSH_FOR:=}" "${HOOK_BPS_ZSH_AS:=}" "${HOOK_BPS_TIMEOUT:=5}"
+
+qt::read() {
+  ((QT_READ)) && [[ "$1" == "$QT_FOR" || "$1" == "$QT_VIEW" ]] && return 0
+  QT_READ=1
+  QT_FOR="$1"
+  QT_VIEW="$1"
+  QT_SHELL="$1"
+  QT_CLASS=()
+  QT_TEXT=()
+  local re=$'<<-?[ \t]*[^ \t\n;&|<>()]*[\'"\\\\]'
+  [[ "$1" == *'<<'* && "$1" =~ $re ]] || return 0
+  ((${#1} <= QT_MAX_RAW)) || return 0
+  local -a HOOK_HEREDOC_BODIES=() rows=()
+  hook::bash_parse_segments_shfmt "$1" : 1 || return 0
+  local text="$1" out
+  [[ "$1" != "$HOOK_BPS_ZSH_FOR" ]] || text="${HOOK_BPS_ZSH_AS:-$1}"
+  out=$(
+    set -o pipefail
+    hook::_bps_json bash "$text" "$HOOK_BPS_TIMEOUT" | jq -r "$QT_JQ" 2>/dev/null
+  ) || return 0
+  out="${out//$'\r'/}"
+  [[ -n "$out" ]] || return 0
+  mapfile -t rows <<<"$out"
+  ((${#rows[@]} == ${#HOOK_HEREDOC_BODIES[@]})) || return 0
+  [[ "${rows[*]}" == *' '[!s]* ]] || return 0
+  hook::_c_locale qt::_cut "$text"
+}
+
+qt::_cut() {
+  local t="$1" e s u c body end view="" shell="" at=0
+  local -i i
+  for i in "${!rows[@]}"; do
+    c="${rows[i]#* }"
+    e="${HOOK_HEREDOC_BODIES[i]}"
+    s="${e%% *}"
+    e="${e#* }"
+    u="${e%% *}"
+    body=""
+    if [[ "$c" != s && "$s" -ge "$at" ]]; then
+      body="${t:s:u-s}"
+      end="${body%$'\n'}"
+      if [[ "$end" == *$'\n'* ]]; then body="${end%$'\n'*}"$'\n'; else body=""; fi
+      view+="${t:at:s-at}"
+      shell+="${t:at:s-at}"
+      [[ "$c" == d ]] || view+="$body"
+      at=$((s + ${#body}))
+    else
+      c=s
+    fi
+    QT_CLASS+=("$c")
+    [[ "$c" != d ]] || body=""
+    QT_TEXT+=("$body")
+  done
+  QT_VIEW="$view${t:at}"
+  QT_SHELL="$shell${t:at}"
+}
+
+QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|(merge|enqueue)pullrequest|enablepullrequestautomerge|(remove|delete|update|clear)label'
+
+qt::within_to() {
+  local -i i
+  printf -v "$1" '%s' "$QT_VIEW"
+  ((${#QT_VIEW} > $2 && ${#QT_VIEW} <= QT_MAX_LEN)) || return 0
+  for i in "${!QT_TEXT[@]}"; do
+    [[ ! "${QT_TEXT[i],,}" =~ $QT_NAMES_RE ]] || return 0
+  done
+  printf -v "$1" '%s' "$QT_SHELL"
+}

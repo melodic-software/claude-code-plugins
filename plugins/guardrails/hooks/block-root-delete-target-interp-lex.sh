@@ -7,6 +7,8 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_RDT_DIR" == "${BASH_SOURCE[0]}" ]] && _RDT_DIR=.
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
+# shellcheck source=quoted-text.sh
+source "$_RDT_DIR/quoted-text.sh" || exit 70
 
 # shellcheck disable=SC2154 # false-positive: words and n come from rdt_check_segment's dynamic scope
 rdt_interp_check() {
@@ -118,10 +120,13 @@ rdt_interp_check() {
 
 # shellcheck disable=SC2034 # false-positive: rdt_hd_run is read by rdt_check_operand in operands.sh
 rdt_ix_heredocs() {
-  local rdt_hd_run=1 k m st no d0="$rdt_deleter" unk0="$rdt_cd_unknown" ref0="$rdt_cd_refuse"
-  local -a hdb=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}) ix=() lg=() sts=() bodies=() orig=()
+  local rdt_hd_run=1 k m c st no d0="$rdt_deleter" unk0="$rdt_cd_unknown" ref0="$rdt_cd_refuse"
+  local -a hdb=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}) ix=() lg=() sts=() bodies=() orig=() cls=()
+  [[ "$1" != "${QT_SHELL-}" ]] || cls=(${QT_CLASS[@]+"${QT_CLASS[@]}"})
   for k in "${!rdt_hd_lang[@]}"; do
     for ((m = 0; m < ${#hdb[@]}; m++)); do
+      c="${cls[m]:-s}"
+      [[ "$c" == s || "$c" == "${rdt_hd_lang[k]}" || "$c" == "${rdt_hd_lang[k]}x" ]] || continue
       ix+=("$m")
       lg+=("${rdt_hd_lang[k]}")
       sts+=("${rdt_hd_st[k]-}")
@@ -131,6 +136,10 @@ rdt_ix_heredocs() {
   RDT_IX_BODIES=()
   hook::_c_locale rdt_ix_slice "$1" "${ix[@]}"
   bodies=(${RDT_IX_BODIES[@]+"${RDT_IX_BODIES[@]}"})
+  for k in "${!ix[@]}"; do
+    c="${cls[ix[k]]:-s}"
+    [[ "$c" == s ]] || bodies[k]="${QT_TEXT[ix[k]]}"
+  done
   orig=(${RDT_ORIGINS[@]+"${RDT_ORIGINS[@]}"})
   for ((k = 0; k < ${#lg[@]}; k++)); do
     st="${sts[k]}"
@@ -148,7 +157,9 @@ rdt_ix_heredocs() {
       continue
     fi
     RDT_ORIGINS=(${orig[@]+"${orig[@]:0:no}"})
-    rdt_ix_code "${lg[k]}" "${bodies[k]-}"
+    c="${cls[ix[k]]:-s}"
+    [[ "$c" != *x ]] || c=1
+    rdt_ix_code "${lg[k]}" "${bodies[k]-}" "$c"
     RDT_ORIGINS=(${orig[@]+"${orig[@]}"})
   done
   rdt_cd_unknown="$unk0"
@@ -188,21 +199,33 @@ rdt_ix_slice() {
 
 # shellcheck disable=SC2034 # false-positive: ix_m is read by rdt_ix_code in interp-eval.sh
 rdt_ix_lex() {
-  local r="$1" out="" ch re pfx raw kind mode ip tq cl apos="'" dq='"' bt='`' ce='*/'
-  local re_pct='^([xqQwWiI]?)([([{<])' re_q='^([qwx]?)([([{</|!~])'
-  r="${r//$'\001'/}"
-  r="${r//$'\002'/}"
+  local src="$1" r="" out="" at=0 ch re pfx raw kind mode ip tq cl apos="'" dq='"' bt='`' ce='*/'
+  local re_beside=$'\001s([0-9]+)\002[[:space:]]*$' re_pct='^([xqQwWiI]?)([([{<])' re_q='^([qwx]?)([([{</|!~])'
+  src="${src//$'\001'/}"
+  src="${src//$'\002'/}"
   case "$lang" in
     py) re="^([^${dq}${apos}#]*)([${dq}${apos}#])" ;;
     js) re="^([^${dq}${apos}${bt}/]*)([${dq}${apos}${bt}/])" ;;
     rb) re="^([^${dq}${apos}${bt}#%]*)([${dq}${apos}${bt}#%])" ;;
     *) re="^([^${dq}${apos}${bt}#q]*)([${dq}${apos}${bt}#q])" ;;
   esac
-  while [[ "$r" =~ $re ]]; do
+  while :; do
+    ((${#r} >= RDT_IX_NEAR)) || rdt_ix_more || :
+    if [[ ! "$r" =~ $re ]]; then
+      out+="$r"
+      r=""
+      rdt_ix_more || break
+      continue
+    fi
     rdt_deadline
+    if ((${#out} > 2 * RDT_IX_NEAR)) && [[ "${out: -RDT_IX_NEAR}" == *$'\n'* ]]; then
+      ix_m+="${out:0:-RDT_IX_NEAR}"
+      out="${out: -RDT_IX_NEAR}"
+    fi
     out+="${BASH_REMATCH[1]}"
     ch="${BASH_REMATCH[2]}"
     r="${r:${#BASH_REMATCH[0]}}"
+    ((${#r} >= 8)) || rdt_ix_more || :
     kind=s mode=2 ip=n raw="" cl="$ch"
     case "$ch" in
       '#')
@@ -210,20 +233,23 @@ rdt_ix_lex() {
           out+='#'
           continue
         fi
+        rdt_ix_reach $'\n'
         [[ "$lang" != py && "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%$'\n'*}"$'\n'
-        if [[ "$r" == *$'\n'* ]]; then r="${r#*$'\n'}"; else r=""; fi
+        r="${r#*$'\n'}"
         out+=$'\n'
         continue
         ;;
       /)
         if [[ "$r" == /* ]]; then
+          rdt_ix_reach $'\n'
           [[ "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%$'\n'*}"$'\n'
-          if [[ "$r" == *$'\n'* ]]; then r="${r#*$'\n'}"; else r=""; fi
+          r="${r#*$'\n'}"
           out+=$'\n'
         elif [[ "$r" == '*'* ]]; then
           r="${r:1}"
+          rdt_ix_reach "$ce"
           [[ "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%"$ce"*}"$'\n'
-          if [[ "$r" == *"$ce"* ]]; then r="${r#*"$ce"}"; else r=""; fi
+          r="${r#*"$ce"}"
           out+=' '
         else
           out+=/
@@ -274,8 +300,9 @@ rdt_ix_lex() {
             if [[ "$r" == "$ch$ch"* ]]; then
               r="${r:2}"
               tq="$ch$ch$ch"
+              rdt_ix_reach "$tq"
               raw="${r%%"$tq"*}"
-              if [[ "$raw" == "$r" ]]; then r=""; else r="${r:${#raw}+3}"; fi
+              r="${r:${#raw}+3}"
               cl=""
             fi
             ;;
@@ -306,24 +333,51 @@ rdt_ix_lex() {
       c:u) kind=d ;;
       *) ;;
     esac
+    if [[ "$lang$kind" == pys && "$out" =~ $re_beside ]]; then
+      ix_v[BASH_REMATCH[1]]+="$RDT_IX_DV"
+      continue
+    fi
     out+=$'\001'"$kind${#ix_v[@]}"$'\002'
     ix_v+=("$RDT_IX_DV")
     ix_k+=("$kind")
   done
-  ix_m="$out$r"
+  ix_m+="$out"
+}
+
+RDT_IX_NEAR=1024
+
+rdt_ix_more() {
+  ((at < ${#src})) || return 1
+  r+="${src:at:4*RDT_IX_NEAR}"
+  at=$((at + 4 * RDT_IX_NEAR))
+}
+
+rdt_ix_reach() {
+  local seen=""
+  while [[ "$seen$r" != *"$1"* ]]; do
+    seen+="$r"
+    r=""
+    rdt_ix_more || {
+      r="$seen$1"
+      return 0
+    }
+  done
+  r="$seen$r"
 }
 
 # shellcheck disable=SC1003 # false-positive: '\' is a literal backslash; invoked from rdt_ix_lex
 rdt_ix_until() {
   local seg esc bs='\'
   RDT_IX_S=""
-  while [[ -n "$r" ]]; do
+  while [[ -n "$r" ]] || rdt_ix_more; do
+    ((${#r} > 1)) || rdt_ix_more || :
     seg="${r%%"$1"*}"
     esc="${r%%"$bs"*}"
     ((${#esc} < ${#seg})) && seg="$esc"
     RDT_IX_S+="$seg"
     r="${r:${#seg}}"
-    [[ -n "$r" ]] || return 0
+    [[ -n "$r" ]] || continue
+    ((${#r} > 1)) || rdt_ix_more || :
     if [[ "$r" == "$bs"* ]]; then
       RDT_IX_S+="${r:0:2}"
       r="${r:2}"

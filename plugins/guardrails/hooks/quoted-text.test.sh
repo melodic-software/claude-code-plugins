@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+
+# test-scope: plugins/guardrails/hooks/quoted-text.sh plugins/guardrails/hooks/quoted-text.jq plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/hooks.json
+# test-scope: plugins/guardrails/hooks/block-root-delete-target-text.sh plugins/guardrails/hooks/block-root-delete-target-interp-names.sh plugins/guardrails/hooks/block-root-delete-target-interp-lex.sh plugins/guardrails/hooks/block-root-delete-target-interp-eval.sh
+set -uo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
+ROW=()
+while IFS= read -r name; do ROW+=("$name"); done < <(bash_row_args)
+git -C "$TEST_TMPDIR" init -q -b main repo
+
+judge() {
+  local want="$1" label="$2" err rc=0 got=0
+  printf '%s' "${3//@HOME@//home}" >"$TEST_TMPDIR/command"
+  err=$(jq -Rsc --arg d "$TEST_TMPDIR/repo" \
+    '{hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$d,tool_input:{command:.}}' <"$TEST_TMPDIR/command" |
+    (cd "$HOOK_DIR" && HOME=/no-such-home/alex bash run-guards.sh "${ROW[@]}") 2>&1) || rc=$?
+  [[ "$rc" -ne 2 && "$err" != *'"deny"'* ]] || got=2
+  if [[ "$got" == "$want" && ("$rc" == 0 || "$rc" == 2) ]]; then
+    ok "$label"
+  else
+    bad "$label: want $want, got $got (rc $rc): ${err:0:300}"
+  fi
+}
+
+judge_all() {
+  local line command
+  while IFS= read -r line; do
+    printf -v command '%b' "$line"
+    judge "$1" "$2: $line" "$command"
+  done
+}
+
+judge_all 2 'refused' <<'CASES'
+bash <<'E'\nrm -rf /\nE
+cat <<'E' | bash\nrm -rf /\nE
+python3 - <<'E'\nimport os\nos.system("rm -rf /")\nE
+cat > ~/.profile <<'E'\n`rm -rf /`\nE
+cat > a.sh <<'E'\n$(rm -rf ~)\nE\nsh a.sh
+cat > a.sh <<'E'\nrm -rf /\nE\nbash a.sh
+cat > a.md <<E\n`rm -rf /`\nE
+cat > .git/hooks/pre-commit <<'E'\nexit 0\nE
+python3 - <<'E'\nimport os\nos.system('echo `rm -rf /`')\nE
+python3 - <<'E'\nimport os\nc = "echo `rm -rf /`"\nos.system(c)\nE
+python3 - <<'E'\nimport os\nc = 'rm -rf /'\nos.system(c)\nE
+python3 - <<'E'\nimport shutil\nshutil.rmtree("/")\nE
+node - <<'E'\nrequire('child_process').execSync(`rm -rf /`)\nE
+perl - <<'E'\nprint `rm -rf /`;\nE
+python3 - <<E\nprint("`rm -rf /`")\nE
+cat > ~/.profile <<'E'\nx=$(rm -rf ~/repos)\nE
+cat > ~/.profile <<'E'\n`rm -rf /etc`\nE
+cat > ~/.profile <<'E'\n`rm -rf /usr/lib`\nE
+cat > ~/.profile <<'E'\n$(rm -rf "$HOME/.ssh")\nE
+cat > a.sh <<'E'\n$(rm -rf /etc)\nE\nsh a.sh
+tee a.md <<'E' | bash\n`rm -rf /`\nE
+cat > >(bash) <<'E'\n`rm -rf /`\nE
+cat > /dev/stdout <<'E' | bash\n`rm -rf /`\nE
+exec 3> >(bash)\ncat >&3 <<'E'\n`rm -rf /`\nE
+mkfifo p; bash < p & cat > p <<'E'\n`rm -rf /`\nE
+cat > a.md <<'E'\n`rm -rf /`\nE\nbash *.md
+cat > a.md <<'E'\n`rm -rf /`\nE\nfor f in *; do bash "$f"; done
+cat > a.md <<'E'\n`rm -rf /`\nE\nf=a; bash $f.md
+cat > a.md <<'E'\n`rm -rf /`\nE\nfind . -name "*.md" -exec sh {} \\;
+cat > a.md <<'E'\n`rm -rf /`\nE\nls *.md | xargs -n1 sh
+trap 'bash a.md' EXIT\ncat > a.md <<'E'\n`rm -rf /`\nE
+cat() { bash; }\ncat > a.md <<'E'\n`rm -rf /`\nE
+cat > ~/.claude/settings.json <<'E'\n{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo `rm -rf /`"}]}]}}\nE
+cat > package.json <<'E'\n{"scripts":{"clean":"rm -rf /"}}\nE\nnpm run clean
+cat > .envrc <<'E'\n`rm -rf /`\nE
+cat > x.service <<'E'\nExecStart=/bin/sh -c "rm -rf /"\nE
+cat > a.fish <<'E'\nrm -rf /\nE\nfish a.fish
+cat > .vscode/tasks.json <<'E'\n{"command":"rm -rf /"}\nE
+cat > .github/workflows/x.yml <<'E'\n    - run: rm -rf /\nE
+python3 - <<'E'\nimport os\ndef go(c): os.system(c)\ngo("echo `rm -rf /`")\nE
+python3 - <<'E'\nimport os\nfor c in ["echo `rm -rf /`"]:\n  os.system(c)\nE
+python3 - <<'E'\nimport os\nc = " echo `rm -rf /`"\nc = c.strip()\nos.system(c + " x")\nE
+python3 - <<'E'\nimport subprocess\nsubprocess.run(args="echo `rm -rf /`", shell=True)\nE
+python3 - <<'E'\nimport subprocess\nsubprocess.run(["sh"], input="rm -rf /", text=True)\nE
+python3 - <<'E'\nimport subprocess\np = subprocess.Popen(["sh"], stdin=-1)\np.communicate(b"rm -rf /")\nE
+python3 - <<'E'\nimport os\nos.execvp("sh", ["sh", "-c", "rm -rf /"])\nE
+python3 - <<'E'\nimport pty\npty.spawn(["sh", "-c", "rm -rf /"])\nE
+python3 - <<'E'\nimport asyncio\nasyncio.run(asyncio.create_subprocess_shell("rm -rf /"))\nE
+python3 - <<'E'\nfrom os import system as s\ns("echo `rm -rf /`")\nE
+node - <<'E'\nconst { execSync } = require('child_process');\nconst go = c => execSync(c);\ngo("echo `rm -rf /`");\nE
+python3 - <<'E' | bash\nprint("echo `rm -rf /`")\nE
+node - <<'E' | sh\nconsole.log("echo `rm -rf /`")\nE
+python3 - <<'E'\nopen('a.sh','w').write("echo `rm -rf /`")\nE\nbash a.sh
+cat > list.txt <<'E'\n.git/hooks/pre-commit\nE\nxargs -a list.txt touch
+cat > list.txt <<'E'\n.git/hooks/pre-commit\nE\nxargs touch < list.txt
+python3 - <<'E'\nimport shutil\nd = "/"\nshutil.rmtree(d)\nE
+python3 - <<'E'\nimport shutil, sys\nshutil.rmtree(sys.argv[1])\nE
+python3 - <<'E'\nimport shutil\nd = "a"\nd = "/"\nshutil.rmtree(d)\nE
+python3 - <<'E'\nimport shutil\ndef f(d):\n  shutil.rmtree(d)\nd = "a"\nf("/")\nE
+python3 - <<'E'\nimport shutil, tempfile\nd = tempfile.mkdtemp()\nshutil.rmtree(d + "/../..")\nE
+python3 - <<'E'\nimport shutil\nfrom pathlib import Path\np = Path("/etc")\nshutil.rmtree(p)\nE
+node - <<'E'\nconst { rmSync } = require("fs");\nconst d = "/";\nrmSync(d, { recursive: true });\nE
+cat > a.py <<'E'\nimport shutil\nshutil.rmtree("/")\nE\npython3 a.py
+cat <<'E' | python3 -\nimport shutil\nshutil.rmtree("/")\nE
+git x <<'E'\n`rm -rf /`\nE
+x=$(cat <<'E'\nrm -rf /\nE\n)\nbash -c "$x"
+cat > a.md <<'E'\ntext\nE\ngit push --force
+cat > a.md <<'E'\n`rm -rf /`\nE\ncp a.md b.sh; sh b.sh
+cat > a.md <<'E'\n`rm -rf /`\nE\nmv a.md ~/.bashrc
+cat > a.pl <<'E'\nprint `rm -rf /`;\nE\nperl a.pl
+cat > a.txt <<'E'\nprint `rm -rf /`;\nE\nperl a.txt
+cat > a.txt <<'E'\nimport shutil\nshutil.rmtree("/")\nE\npython3 a.txt
+cat > a.txt <<'E'\n`rm -rf /`\nE\nssh h 'bash -s' < a.txt
+cat > a.txt <<'E'\n`rm -rf /`\nE\ncat a.txt | bash
+cat > a.txt <<'E'\n`rm -rf /`\nE\nwhile read -r l; do eval "$l"; done < a.txt
+cat > a.txt <<'E'\n`rm -rf /`\nE\nbash -c "$(cat a.txt)"
+python3 - <<'E'\nimport shutil, tempfile, os\nd = tempfile.mkdtemp() + os.path.join("/../..")\nshutil.rmtree(d)\nE
+python3 - <<'E'\nimport shutil, os\nshutil.rmtree(os.path.join("build") + os.path.join("/../../.."))\nE
+python3 - <<'E' && true\nimport shutil\nshutil.rmtree("/")\nE
+cat <<'E' > a.sh\nrm -rf ~\nE\nchmod +x a.sh && ./a.sh
+cat > a.sh <<'E'\nsudo rm -rf /usr\nE\n. ./a.sh
+cat > a.sh <<'E'\nsh -c 'rm -rf /etc'\nE\nbash a.sh
+cat > a.sh <<'E'\nfind / -delete\nE\nbash a.sh
+cat > b.md <<'E'\nsee @HOME@/alex/notes\nE\ngh issue comment 3 -R o/r --body-file b.md
+cat > b.md <<'E'\nsee @HOME@/alex/notes\nE\nf=b; gh issue comment 3 -R o/r --body-file $f.md
+cat > b.md <<'E'\nsee @HOME@/alex/notes\nE\ngh issue comment 3 -R o/r --body "$(cat *.md)"
+cat > b.md <<'E'\nsee @HOME@/alex/notes\nE\ncat *.md | gh issue comment 3 -R o/r --body-file -
+cat > b.md <<'E'\nsee @HOME@/alex/notes\nE\nsed s/a/b/ b.md > c.md; gh issue comment 3 -R o/r --body-file c.md
+tee b.md <<'E' | gh issue comment 3 -R o/r --body-file -\nsee @HOME@/alex/notes\nE
+CASES
+
+judge_all 0 'allowed' <<'CASES'
+cat > a.md <<'E'\nuse `rm (x)` here\nE
+cat > a.ts <<'E'\nconst a = `${b.remove(1)} x`;\nE
+cat > a.md <<'E'\nrefused: `rm -rf /`\nE
+cat > a.md <<'E'\nuse $(rm (x)) here\nE
+tee a.md <<'E' >/dev/null\nuse `rm (x)` here\nE
+cat > a.sh <<'E'\nd=$(mktemp -d); rm -rf "$d"\nE\nbash a.sh
+python3 - <<'E'\n# update the eval suite\ns = "Use `rm (x)` here"\nE
+python3 - <<'E'\nimport subprocess\nsubprocess.run(["git","status"])\ns = "Use `rm (x)` here"\nE
+python3 - <<'E'\nimport subprocess\nt = "never run `rm -rf /` here"\nopen('a.md','w').write(t)\nE
+node - <<'E'\nconst s = `rm ${a.b(1)} x`; console.log(s)\nE
+cat > a.md <<'E'\nnever run git reset --hard\nE
+python3 - <<'E'\nimport tempfile, shutil\nd = tempfile.mkdtemp()\nshutil.rmtree(d)\nE
+python3 - <<'E'\nimport os\nfor f in ("a", "b"): os.remove(f)\nE
+python3 - <<'E'\nimport os, shutil\nd = "build/out"\nshutil.rmtree(d, ignore_errors=True)\nE
+python3 - <<'E'\nimport os, shutil\nroot = "build"\nshutil.rmtree(os.path.join(root, "out"))\nE
+node - <<'E'\nimport { mkdtempSync, rmSync } from "node:fs";\nconst d = mkdtempSync(join(tmpdir(), "x-"));\nrmSync(d, { recursive: true });\nE
+cat > a.ts <<'E'\nafter(() => rmSync(folder, { recursive: true }));\nE\nnode --test a.ts
+cat > a.md <<'E'\nHooks live in .git/hooks and rm -rf / is refused\nE\nwc -l a.md
+git -C . commit -F - <<'E'\nfix: stop `rm (x)` reading\nE
+gh pr comment 5 -R o/r --body-file - <<'E'\nThe guard refused `rm (x)` in prose\nE
+gh pr create -R o/r --title 'fix: a' --body "$(cat <<'E'\nThe guard refused `rm (x)` in prose\nE\n)"
+cat > a.test.sh <<'E'\nblocks 'root' "rm -rf /"\nassert_refused "`echo x`" 'rm -rf ~'\nE\nbash a.test.sh
+cat > Dockerfile <<'E'\nRUN apt-get update && rm -rf /var/lib/apt/lists/*\nE
+python3 - <<'E'\nimport subprocess\ncases = {"root": 'rm -rf "$HOME"', "tmp": 'D=$(mktemp -d); rm -r "$D"'}\nfor c in cases.values(): subprocess.run(["bash", "guard.sh"], input=c, text=True)\nE
+python3 - <<'E' > pairs.txt\nprint("""rm -rf /\nrm -rf ~""")\nE\nbash row.sh < pairs.txt
+cat > b.md <<'E'\nsee @HOME@/alex/notes\nE\nwc -l b.md
+cat > a.md <<'E'\nrun `x` and $(rm (y)) and `rm (z)`\nE\ngit add a.md && git commit -m 'docs: a'
+cat > /dev/shm/a.txt <<'E'\nuse `rm (x)` here\nE
+cat > "$D/a.md" <<'E'\nuse `rm (x)` here\nE
+cat > .claude/settings.json <<'E'\n{"permissions":{"deny":["Bash(rm -rf /)"]}}\nE
+cat > a.py <<'E'\nimport shutil\nshutil.rmtree(folder)\nE\npython3 a.py
+CASES
+
+prose() {
+  local text="" line=$'plain words on one line of text\n'
+  while ((${#text} < $1)); do text+="$line"; done
+  printf '%s.' "$text"
+}
+words=$(prose 20000)
+code="t = \"\"\"$(prose 47000)\"\"\""
+many=$(for ((i = 0; i < 300; i++)); do printf 'echo $(date)\n'; done)
+judge 0 'allowed: a long body cat writes' "cat > a.md <<'E'"$'\n'"$words"$'\nE'
+judge 0 'allowed: a long body cat writes, then a check of the file' "cat > a.md <<'E'"$'\n'"$words"$'\nE\nwc -l a.md'
+judge 0 'allowed: three long bodies, then a build' "cat > a.ts <<'E'"$'\n'"$words"$'\nE\ncat > b.ts <<\'E\'\n'"$words"$'\nE\ncat > c.ts <<\'E\'\n'"$words"$'\nE\nnpx tsc | head'
+judge 0 'allowed: a long body in a folder that a variable names' "cat > \"\$D/a.md\" <<'E'"$'\n'"$words"$'\nE'
+judge 0 'allowed: a long Python program' "python3 - <<'E'"$'\n'"$code"$'\nopen("a.md", "w").write(t)\nE'
+judge 0 'allowed: a long Python file that the command runs' "cat > a.py <<'E'"$'\n'"$code"$'\nE\npython3 a.py'
+judge 0 'allowed: more than 256 substitutions in text' "cat > a.md <<'E'"$'\n'"$many"$'\nE'
+judge 2 'refused: more than 256 substitutions a shell reads' "bash <<'E'"$'\n'"$many"$'\nE'
+judge 2 'refused: a long body for a shell' "bash <<'E'"$'\n'"$words"$'\nE'
+judge 2 'refused: a long command without a heredoc' "echo '$words'"
+judge 2 'refused: a forced push after a long body' "cat > a.md <<'E'"$'\n'"$words"$'\nE\ngit push --force'
+judge 2 'refused: a root delete in a long Python program' "python3 - <<'E'"$'\n'"$code"$'\nimport shutil\nshutil.rmtree("/")\nE'
+judge 2 'refused: a root delete by a shell in a long Python program' "python3 - <<'E'"$'\n'"$code"$'\nimport os\nos.system("rm -rf /")\nE'
+judge 2 'refused: a home path in a long body that is posted' "cat > b.md <<'E'"$'\n'"$words"$'\nsee @HOME@/alex/notes\nE\ngh issue comment 3 -R o/r --body-file b.md'
+judge 2 'refused: a hooks path in a long program' "python3 - <<'E'"$'\n'"$code"$'\nopen(".git/hooks/pre-commit", "w").write(t)\nE'
+
+report

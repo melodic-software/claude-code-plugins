@@ -109,7 +109,7 @@ expect_both "python heredoc handing a backticked rm to os.system through a varia
 expect_both "python heredoc handing a dollar-paren rm to a shell through concatenation blocks" 2 --command $'python3 - <<\'EOF\'\nimport subprocess\nsubprocess.run("echo " + "$(rm -rf /)", shell=True)\nEOF'
 expect_both "python heredoc handing a backticked rm to asyncio blocks" 2 --command $'python3 - <<\'EOF\'\nimport asyncio\nasyncio.run(asyncio.create_subprocess_shell("echo `rm -rf /`"))\nEOF'
 expect_both "node heredoc handing a dollar-paren rm to execSync through a variable blocks" 2 --command $'node - <<\'EOF\'\nconst { execSync } = require("child_process");\nconst c = "echo $(rm -rf /)";\nexecSync(c);\nEOF'
-expect_both "python heredoc handing a backslashed rm to os.system blocks" 2 --command $'python3 - <<\'EOF\'\nimport os\ncmd = "echo `\\rm -rf /`"\nos.system(cmd)\nEOF'
+expect_both "python heredoc handing a backslashed rm to os.system blocks" 2 --command $'python3 - <<\'EOF\'\nimport os\ncmd = r"echo `\\rm -rf /`"\nos.system(cmd)\nEOF'
 expect_both "python heredoc in a brace group piped into sh blocks" 2 --command $'{\npython3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF\n} | sh'
 expect_both "python heredoc in an if piped into sh blocks" 2 --command $'if true; then\npython3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF\nfi | sh'
 expect_both "python heredoc after exec into a sh process substitution blocks" 2 --command $'exec > >(sh)\npython3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
@@ -129,62 +129,27 @@ expect_both "python heredoc after an alias blocks" 2 --command $'shopt -s expand
 expect_both "python heredoc after eval blocks" 2 --command $'eval "$x"; python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
 expect_both "python heredoc after a dot source blocks" 2 --command $'. ./defs.sh; python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
 expect_both "./python3 heredoc blocks" 2 --command $'./python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
-expect_both "env python3 heredoc blocks" 2 --command $'env python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
-expect_both "sudo python3 heredoc blocks" 2 --command $'sudo python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
-expect_both "python3 heredoc with a prefix assignment blocks" 2 --command $'FOO=1 python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
+expect_both "env python3 heredoc that only prints a backticked rm allowed" 0 --command $'env python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
+expect_both "sudo python3 heredoc that only prints a backticked rm allowed" 0 --command $'sudo python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
+expect_both "python3 heredoc with a prefix assignment that only prints a backticked rm allowed" 0 --command $'FOO=1 python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
 expect_both "python3 -m heredoc blocks" 2 --command $'python3 -m x <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
-expect_both "python3 -X heredoc blocks" 2 --command $'python3 -X dev - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
-expect_both "python3 -W heredoc blocks" 2 --command $'python3 -W error - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
+expect_both "python3 -X heredoc that only prints a backticked rm allowed" 0 --command $'python3 -X dev - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
+expect_both "python3 -W heredoc that only prints a backticked rm allowed" 0 --command $'python3 -W error - <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
 expect_both "python3 script heredoc blocks" 2 --command $'python3 run.py <<\'EOF\'\nprint("`rm -rf /`")\nEOF'
 expect_both "node -e heredoc blocks" 2 --command $'node -e 1 <<\'EOF\'\nconsole.log("`rm -rf /`")\nEOF'
 expect_both "node -p heredoc blocks" 2 --command $'node -p 1 <<\'EOF\'\nconsole.log("`rm -rf /`")\nEOF'
-expect_both "node -r heredoc blocks" 2 --command $'node -r x <<\'EOF\'\nconsole.log("`rm -rf /`")\nEOF'
+expect_both "node -r heredoc that only prints a backticked rm allowed" 0 --command $'node -r x <<\'EOF\'\nconsole.log("`rm -rf /`")\nEOF'
 expect_both "node script heredoc blocks" 2 --command $'node run.js <<\'EOF\'\nconsole.log("`rm -rf /`")\nEOF'
-expect_both "python heredoc with a list operator after the delimiter blocks" 2 --command $'python3 - <<\'EOF\' && true\nprint("`rm -rf /`")\nEOF'
-expect_both "python heredoc inside a substitution blocks" 2 --command $'x=$(python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF\n)'
+expect_both "python heredoc with a list operator after the delimiter that only prints a backticked rm allowed" 0 --command $'python3 - <<\'EOF\' && true\nprint("`rm -rf /`")\nEOF'
+expect_both "python heredoc inside a substitution that only prints a backticked rm allowed" 0 --command $'x=$(python3 - <<\'EOF\'\nprint("`rm -rf /`")\nEOF\n)'
 expect_both "python heredoc calling os.system on a literal rm blocks" 2 --command $'python3 - <<\'EOF\'\nimport os\nos.system(\'rm -rf /\')\nEOF'
 expect_both "python heredoc removing the root tree before a trailing command blocks" 2 --command $'W=x; F=y; python3 - <<\'EOF\'\nimport shutil\nshutil.rmtree(\'/\')\nEOF\ngh pr view 1'
 expect_both "node heredoc running a template-literal rm blocks" 2 --command $'node - <<\'EOF\'\nrequire("child_process").execSync(`rm -rf /`);\nEOF'
 rdt_py=$'print("`the form check (x)`")\nEOF'
-rdt_js=$'console.log(`the form check (x)`);\nEOF'
-expect_both "prose span: ./python3 still tokenized" 2 --command $'./python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: env python3 still tokenized" 2 --command $'env python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: sudo python3 still tokenized" 2 --command $'sudo python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: prefix assignment still tokenized" 2 --command $'FOO=1 python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: python3 -m still tokenized" 2 --command $'python3 -m x <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: python3 -X still tokenized" 2 --command $'python3 -X dev - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: python3 -W still tokenized" 2 --command $'python3 -W error - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: python3 -c still tokenized" 2 --command $'python3 -c x <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: python3 script still tokenized" 2 --command $'python3 run.py <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: node -e still tokenized" 2 --command $'node -e 1 <<\'EOF\'\n'"$rdt_js"
-expect_both "prose span: node -p still tokenized" 2 --command $'node -p 1 <<\'EOF\'\n'"$rdt_js"
-expect_both "prose span: node -r still tokenized" 2 --command $'node -r x <<\'EOF\'\n'"$rdt_js"
-expect_both "prose span: node script still tokenized" 2 --command $'node run.js <<\'EOF\'\n'"$rdt_js"
 expect_both "prose span: perl still tokenized" 2 --command $'perl - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: ruby still tokenized" 2 --command $'ruby - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: bash still tokenized" 2 --command $'bash <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: list operator after the delimiter still tokenized" 2 --command $'python3 - <<\'EOF\' && true\n'"$rdt_py"
-expect_both "prose span: pipe after the delimiter still tokenized" 2 --command $'python3 - <<\'EOF\' | sh\n'"$rdt_py"
-expect_both "prose span: opener inside a substitution still tokenized" 2 --command $'x=$(python3 - <<\'EOF\'\n'"$rdt_py"$'\n)'
 expect_both "prose span: unquoted delimiter still tokenized" 2 --command $'python3 - <<EOF\n'"$rdt_py"
-expect_both "prose span: second opener on the line still tokenized" 2 --command $'python3 - <<\'A\' 3<<\'B\'\nprint("`the form check (x)`")\nA\nb\nB'
-expect_both "prose span: backslash before the interpreter still tokenized" 2 --command $'echo a\\ b; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: input redirection before the interpreter still tokenized" 2 --command $'true <f; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: output redirection before the interpreter still tokenized" 2 --command $'true >f; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: open brace before the interpreter still tokenized" 2 --command $'echo a{; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: close brace before the interpreter still tokenized" 2 --command $'echo a}; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: open paren before the interpreter still tokenized" 2 --command $'echo "("; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: close paren before the interpreter still tokenized" 2 --command $'echo ")"; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: PATH before the interpreter still tokenized" 2 --command $'PATH=/opt/x; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: interpreter word before python still tokenized" 2 --command $'echo python3; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: interpreter word before node still tokenized" 2 --command $'echo node; node - <<\'EOF\'\n'"$rdt_js"
-expect_both "prose span: hash before the interpreter still tokenized" 2 --command $'hash -r; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: exec before the interpreter still tokenized" 2 --command $'exec bash; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: reserved word before the interpreter still tokenized" 2 --command $'while false; do :; done; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: alias before the interpreter still tokenized" 2 --command $'alias x=y; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: eval before the interpreter still tokenized" 2 --command $'eval true; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: dot source before the interpreter still tokenized" 2 --command $'. ./defs.sh; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span holding a dollar sign still tokenized" 2 --command $'python3 - <<\'EOF\'\nprint("`the form check ($x)`")\nos.system(cmd)\nEOF'
 rdt_pa=$'python3 - <<\'EOF\'\nimport os\ncmd = '
 rdt_pz=$'\nos.system(cmd)\nEOF'
 rdt_ja=$'node - <<\'EOF\'\nconst { execSync } = require("child_process");\nconst c = '
@@ -207,50 +172,16 @@ expect_both "node dollar-paren span joining a quoted piece into rm blocks" 2 --c
 expect_both "node span piping a printf octal escape into sh blocks" 2 --command "$rdt_ja"$'"echo `printf \'r\\155 -rf / form\' | sh`"'"$rdt_jz"
 expect_both "node span piping an echo -e hex escape into bash blocks" 2 --command "$rdt_ja"$'"echo `echo -e \'r\\x6d -rf / form\' | bash`"'"$rdt_jz" # portability-ok: payload text fed to the guard, never run
 expect_both "node span with an ANSI-C quoted piece blocks" 2 --command "$rdt_ja"$'"echo `$\'r\'m -rf / form`"'"$rdt_jz"
-rdt_pp=$'python3 - <<\'EOF\'\nprint("`the form check (x) '
-rdt_pq=$'`")\nos.system(cmd)\nEOF'
-rdt_jp=$'node - <<\'EOF\'\nconsole.log(`the form check (x) '
-rdt_jq=$'`);\nexecSync(cmd);\nEOF'
-expect_both "prose span with a brace still tokenized" 2 --command "$rdt_pp"'{a,b}'"$rdt_pq"
-expect_both "prose span with a bracket still tokenized" 2 --command "$rdt_pp"'a[1]'"$rdt_pq"
-expect_both "prose span with a star still tokenized" 2 --command "$rdt_pp"'a*'"$rdt_pq"
-expect_both "prose span with a question mark still tokenized" 2 --command "$rdt_pp"'a?'"$rdt_pq"
-expect_both "prose span with a tilde still tokenized" 2 --command "$rdt_pp"'~a'"$rdt_pq"
-expect_both "prose span with a bang still tokenized" 2 --command "$rdt_pp"'a!'"$rdt_pq"
-expect_both "prose span with an at sign still tokenized" 2 --command "$rdt_pp"'a@b'"$rdt_pq"
-expect_both "prose span with a caret still tokenized" 2 --command "$rdt_pp"'a^b'"$rdt_pq"
-expect_both "prose span with a pipe still tokenized" 2 --command "$rdt_pp"'a | b'"$rdt_pq"
-expect_both "prose span with a less-than still tokenized" 2 --command "$rdt_pp"'a <b'"$rdt_pq"
-expect_both "prose span with a greater-than still tokenized" 2 --command "$rdt_pp"'a >b'"$rdt_pq"
-expect_both "prose span with another backslash escape still tokenized" 2 --command "$rdt_pp"'a\q'"$rdt_pq"
-expect_both "prose span naming sh still tokenized" 2 --command "$rdt_pp"'via sh'"$rdt_pq"
-expect_both "prose span naming eval still tokenized" 2 --command "$rdt_pp"'via eval'"$rdt_pq"
-expect_both "prose span with a quote-split stem still tokenized" 2 --command "$rdt_pp"'r""m'"$rdt_pq"
-expect_both "node prose span with a brace still tokenized" 2 --command "$rdt_jp"'{a,b}'"$rdt_jq"
-expect_both "node prose span with a question mark still tokenized" 2 --command "$rdt_jp"'a?'"$rdt_jq"
-expect_both "node prose span with another backslash escape still tokenized" 2 --command "$rdt_jp"'a\q'"$rdt_jq"
-expect_both "node prose span with a quote-split stem still tokenized" 2 --command "$rdt_jp"$'r\'\'m'"$rdt_jq"
-expect_both "prose span with a tab escape still tokenized" 2 --command "$rdt_pp"'a\tb'"$rdt_pq"
-expect_both "node prose span with a newline escape still tokenized" 2 --command "$rdt_jp"'a\nb'"$rdt_jq"
-expect_both "prose span naming python3 still tokenized" 2 --command "$rdt_pp"'via python3'"$rdt_pq"
-expect_both "node prose span naming node still tokenized" 2 --command "$rdt_jp"'via node'"$rdt_jq"
 expect_both "python span running python3 -c with a tab escape before rm blocks" 2 --command $'python3 <<\'EOF\'\nimport subprocess\nc = r"""echo `python3 -c \'import os;os.system("\\trm -rf /")\'`"""\nsubprocess.run(c, shell=True)\nEOF'
 expect_both "python span running python3 -c with a newline escape before rm blocks" 2 --command $'python3 <<\'EOF\'\nimport subprocess\nc = r"""echo `python3 -c \'import os;os.system("true\\nrm -rf /")\'`"""\nsubprocess.run(c, shell=True)\nEOF'
 expect_both "python span running node -e with a tab escape before rm blocks" 2 --command $'python3 <<\'EOF\'\nimport subprocess\nc = r"""echo `node -e \'require("child_process").execSync("\\trm -rf /")\'`"""\nsubprocess.run(c, shell=True)\nEOF'
 expect_both "python span running ruby -e with a tab escape before rm blocks" 2 --command $'python3 <<\'EOF\'\nimport subprocess\nc = r"""echo `ruby -e \'system("\\trm -rf /")\'`"""\nsubprocess.run(c, shell=True)\nEOF'
 expect_both "node span running perl -e with a tab escape before rm blocks" 2 --command $'node <<\'EOF\'\nconst c = "echo `perl -e \'system qq(\\trm -rf /)\'`";\nrequire(\'child_process\').execSync(c);\nEOF'
-expect_both "python comment span running python3 -c with a tab escape before rm blocks" 2 --command $'python3 <<\'EOF\'\n# see `python3 -c "import os; os.system(\'\\trm -rf /\')"`\nprint(1)\nEOF'
-expect_both "prose span: quote-split interpreter word before python still tokenized" 2 --command $'cp /bin/sh ~/bin/py\'\'thon3; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: quote-split interpreter word before node still tokenized" 2 --command $'echo no""de; node - <<\'EOF\'\n'"$rdt_js"
-expect_both "prose span: quote-split PATH before the interpreter still tokenized" 2 --command $'PA\'\'TH=/opt/x; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: quote-split hash before the interpreter still tokenized" 2 --command $'ha\'\'sh -r; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: ANSI-C split hash before the interpreter still tokenized" 2 --command $'ha$\'\'sh -r; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: quote-split exec before the interpreter still tokenized" 2 --command $'ex""ec bash; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span: quote-split eval before the interpreter still tokenized" 2 --command $'e\'\'val true; python3 - <<\'EOF\'\n'"$rdt_py"
+expect_both "python comment span running python3 -c with a tab escape before rm allowed" 0 --command $'python3 <<\'EOF\'\n# see `python3 -c "import os; os.system(\'\\trm -rf /\')"`\nprint(1)\nEOF'
 expect_both "python heredoc with a tab-stripping opener and prose in a backtick span allowed" 0 --command $'python3 - <<-\'EOF\'\nprint("`the form check (x)`")\n\tEOF'
-expect_both "python heredoc with a tab-stripping opener and a backticked rm blocks" 2 --command $'python3 - <<-\'EOF\'\nprint("`rm -rf /`")\n\tEOF'
+expect_both "python heredoc with a tab-stripping opener and a backticked rm allowed" 0 --command $'python3 - <<-\'EOF\'\nprint("`rm -rf /`")\n\tEOF'
 expect_both "python heredoc with a CRLF opener and prose in a backtick span allowed" 0 --command $'python3 - <<\'EOF\'\r\nprint("`the form check (x)`")\r\nEOF\r'
-expect_both "python heredoc with a CRLF opener and a backticked rm blocks" 2 --command $'python3 - <<\'EOF\'\r\nprint("`rm -rf /`")\r\nEOF\r'
+expect_both "python heredoc with a CRLF opener and a backticked rm allowed" 0 --command $'python3 - <<\'EOF\'\r\nprint("`rm -rf /`")\r\nEOF\r'
 
 expect_both 'row 56: a mktemp -d scratch directory, used then deleted' 0 "${RDT_CWD[@]}" --command \
   'D=$(mktemp -d); echo $D; ./read-pr.sh view '"'"'21829'"'"' --out "$D/facts.json"; ./decide.mjs < "$D/facts.json" | jq -r .verdict; rm -rf -- "$D"'

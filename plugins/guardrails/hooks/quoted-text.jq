@@ -1,0 +1,181 @@
+def hole: "\u0001";
+def text:
+  [.Parts[]? |
+    if .Type == "Lit" then (.Value | gsub("(?s)\\\\(?<c>.)|[*?{\\[]"; .c // hole))
+    elif .Type == "SglQuoted" then (if .Dollar then hole else .Value // "" end)
+    elif .Type == "DblQuoted" then
+      (.Parts[]? | if .Type == "Lit" then (.Value | gsub("\\\\(?<c>[\"\\\\$`\n])"; "\(.c)")) else hole end)
+    else hole end] | join("");
+def literal: contains(hole) | not;
+def tail: split(hole) | last // "";
+def base: split("/") | last // "";
+def kind: base | ascii_downcase | sub("\\.exe$"; "");
+def quoted: any(.Parts[]?; .Type == "SglQuoted" or .Type == "DblQuoted" or (.Type == "Lit" and (.Value | contains("\\"))));
+def is_stmt: (has("Cmd") or has("Redirs")) and (has("Type") | not);
+def is_heredoc: .Op == "<<" or .Op == "<<-";
+def on_stdin: (.N.Value // "0") == "0";
+
+def is_shell: IN("bash", "sh", "zsh", "dash", "ksh", "mksh", "fish", "busybox", "eval");
+def is_launcher: IN("sudo", "doas", "env", "timeout", "nice", "ionice", "nohup", "setsid", "stdbuf", "time", "command", "builtin", "exec");
+def is_python: test("^(python|pypy)[0-9.]*$");
+def is_node: IN("node", "nodejs");
+def is_reader: IN("cat", "tee", "wc", "grep", "egrep", "fgrep", "rg", "head", "tail", "sort", "uniq", "jq", "yq", "cut", "tr", "column", "nl", "tac", "fold", "fmt", "sed", "md5sum", "sha1sum", "sha256sum", "shasum");
+def takes_text: IN("gh", "git", "curl", "psql", "sqlite3", "pbcopy", "xclip");
+def only_reads: is_reader or IN("git", "gh", "ls", "stat", "file", "test", "[", "diff", "cmp", "echo", "printf", "mkdir", "touch", "less", "find", "which", "type", "du", "date", "rm", "rmdir", "cd");
+def runs_program: IN("perl", "ruby", "php", "lua", "osascript", "tclsh");
+def runs_text: IN("make", "just", "ssh", "docker", "podman", "kubectl", "su", "runuser", "chroot", "script", "tmux", "screen", "flock", "watch");
+def copies: IN("cp", "mv", "ln", "install", "rsync");
+
+def past_launcher:
+  if (.[0] // "" | kind | is_launcher) then
+    .[1:] | until(length == 0 or (.[0] | test("^(-|[0-9.]+[smhd]?$|[A-Za-z_][A-Za-z0-9_]*=)") | not); .[1:]) | past_launcher
+  else . end;
+def words: [(.Args // [])[] | text] | past_launcher;
+def shell_at:
+  if (.[0] // "" | IN("source", ".", "trap", "crontab", "at", "batch")) then 0 else map(kind | is_shell) | index(true) end;
+def runs_shell: shell_at != null;
+
+def risk:
+  base as $n
+  | if test("(^|/)(\\.git|\\.githooks|\\.husky|init\\.d|profile\\.d|cron[a-z.]*|autostart|LaunchAgents|LaunchDaemons)/")
+      or ($n | test("^\\.(profile|bashrc|bash_profile|bash_login|bash_logout|bash_aliases|zshrc|zshenv|zprofile|zlogin|zlogout|kshrc|xprofile|xinitrc|xsession|envrc|gitconfig)$"))
+    then 3
+    elif ($n | test("\\.(sh|bash|zsh|ksh|fish|bats|command|pl|rb|php|lua)$")
+        or (test("\\.") | not) and (IN("Dockerfile", "Containerfile", "LICENSE", "README", "CHANGELOG", "CODEOWNERS") | not))
+    then 2
+    else 0 end;
+
+def config:
+  test("\\.github/(workflows|actions)/")
+  or (base | test("^(package|tasks|settings(\\.local)?)\\.json$|\\.(service|timer|plist|desktop|mk)$|^(Makefile|makefile|crontab.*)$|lefthook|^\\.pre-commit"));
+
+def names($n):
+  if literal or (tail | contains("/")) then
+    ($n | gsub("(?<c>[^A-Za-z0-9_])"; "\\\(.c)")) as $e
+    | tail | test("(^|[^A-Za-z0-9_.-])" + $e + "($|[^A-Za-z0-9_-])")
+  else tail as $t | $n | endswith($t) end;
+def mentions($n): (literal or tail != "") and names($n);
+
+def sinks($to):
+  if type == "array" then .[] | sinks($to)
+  elif type != "object" then empty
+  elif is_stmt then
+    ([(.Redirs // [])[] | select(((.N.Value // "1") == "1") and (.Op | startswith(">") or startswith("&>")))] | last) as $out
+    | (if $out == null then $to elif $out.Op == ">&" then [{lost: true}] else [{file: ($out.Word | text)}] end) as $to
+    | {stmt: ., to: $to}, (.Cmd | sinks($to)), (.Redirs | sinks([{lost: true}]))
+  elif .Type == "BinaryCmd" and (.Op | startswith("|") and . != "||") then
+    (.Y | sinks($to)), (.Y as $y | .X | sinks([{pipe: $y}] + $to))
+  elif .Type == "CallExpr" then
+    (.Assigns | sinks([{name: true}])), (words as $w | .Args | sinks([{word: $w}] + $to))
+  elif .Type == "DeclClause" then .Args | sinks([{name: true}])
+  elif .Type == "FuncDecl" or .Type == "ProcSubst" then .[] | sinks([{lost: true}])
+  else .[] | sinks($to) end;
+
+def first_operand($valued; $code):
+  .[1:] | until(length == 0 or .[0] == "-" or (.[0] | startswith("-") | not) or (.[0] | test($code));
+    if (.[0] | test($valued)) then .[2:] else .[1:] end) | .[0] // "-";
+def from_runner:
+  if (.[0] // "" | kind | IN("uv", "uvx", "poetry", "pipenv", "pdm", "hatch", "rye", "mise")) then
+    (map(kind | is_python or is_node) | index(true)) as $i | if $i then .[$i:] else . end
+  else . end;
+def language: .[0] // "" | kind | if is_python then "py" elif is_node then "js" else null end;
+def program:
+  if language == "py" then first_operand("^-[BbdEhiIOPqRsSuvx]*[WX]$|^--check-hash-based-pycs$"; "^-[A-Za-z]*[cm]")
+  elif language == "js" then first_operand("^(-r|-C|--(require|import|loader|experimental-loader|conditions|input-type|env-file|title))$"; "^(-e|-p|-pe|-ep|--eval|--print)")
+  else "" end;
+def reads_program: program | IN("-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0");
+def file_language: ascii_downcase | if test("\\.pyw?$") then "py" elif test("\\.[cm]?[jt]sx?$") then "js" else null end;
+def git_message:
+  .[1:] | until(.[0] != "-C"; .[2:])
+  | (.[0] | IN("commit", "tag", "notes"))
+    and ((. as $a | [range(length) | select($a[.] == "--" or $a[.] == "--file=-" or ($a[.] | IN("-F", "--file")) and $a[. + 1] == "-") | $a[.]] | .[0]) // "--") != "--";
+def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
+
+[.. | objects] as $all
+| [sinks([]) | .cmd = .stmt.Cmd | .w = (if .cmd.Type? == "CallExpr" then .cmd | words else [] end) | .k = (.w[0] // "" | kind)] as $calls
+| [$all[] | select(.Type? == "FuncDecl") | .Name.Value] as $functions
+| [$all[] | select(.Name?.Value? != null and .Value?.Parts? != null)] as $assigned
+| [$calls[] | .stmt.Redirs[]? | select(.Op == "<") | .Word | text] as $read_files
+| [$calls[] as $r | $r.w as $w
+    | if ($w | length) == 0 then empty
+      elif $r.k == "chmod" then $w[1:][] | select(tail != "")
+      elif ($w | runs_shell) and ($r.k | only_reads | not) or $r.k == "find" and ($w | runs_shell) then
+        ($w | shell_at) as $i
+        | [$w[$i + 1:][] | select(test("^[-+]") | not)] as $o
+        | if $r.k | IN("xargs", "find", "parallel") then hole
+          elif ($o | length) > 0 then $o[0], ($o[1:][] | select(literal))
+          elif any($r.stmt.Redirs[]?; is_heredoc or .Op == "<<<") then empty
+          else [$r.stmt.Redirs[]? | select(.Op == "<") | .Word | text] | .[0] // hole end
+      elif $w[0] | contains("/") then $w[0]
+      elif $w[0] | literal | not then ($w[1:][] | select(tail != "")), (if ($w | length) == 1 then hole else empty end)
+      else empty end
+    | if (literal | not) and test("\\s") then hole else . end] as $run
+| any($run[]; . == hole) as $runs_unknown
+| any($calls[]; .k | IN("alias", "hash", "enable")) as $renamed
+| any($calls[]; .k == "" and any(.stmt.Redirs[]?; .Op | startswith(">")) and any(.cmd.Args[]?; text | kind == "exec")) as $moved
+| ($renamed or $moved or ($run | length) > 0 or any($assigned[]; .Name.Value == "PATH")
+    or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
+| def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
+  def used($n):
+    any($calls[]; ((.k | only_reads | not) or any(.to[]; .file)) and any(.w[]; mentions($n)))
+    or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
+  def written($f):
+    ($f | tail) as $t | ($t | base) as $n
+    | if $f == "/dev/null" then 0
+      elif $f == "" or ($f | test("^/(dev/(?!shm/)|proc/)")) then 4
+      elif $n == "" then (if $runs_unknown then 3 else 2 end)
+      else
+        ([($t | risk), (if $renamed or runs($n) then 3 else 0 end),
+          ([$calls[] | select(((.k | copies) or .k != "tee" and any(.to[]; .file // "/dev/null" | . != "/dev/null")) and any(.w[]; mentions($n)))
+            | if ($run | length) > 0 then 3 else 2, (.w[1:][], (.to[] | .file // empty) | risk) end] | max // 0),
+          (if any($calls[]; (.k | runs_program) and (.w | first_operand("^-[IMmrlF]$"; "^-[A-Za-z]*e") | . != "-" and mentions($n))
+              or (.k | runs_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n))))) then 2 else 0 end)] | max) as $l
+        | ([$calls[] | .w | from_runner | select(program | . != "-" and mentions($n)) | language] | .[0] // ($n | file_language)) as $p
+        | if $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and any(.w[]; mentions($n)))) then $p + "f"
+          elif $l < 3 and ($t | config) then "k"
+          elif $l > 0 then $l
+          elif ($f | literal | not) or used($n) then 1
+          else 0 end
+      end;
+  def worst: max_by(if type == "number" then . else 2.5 end);
+  def flow($to):
+    def reads($y): [flow($y.to), (select($y.k == "tee") | $y.w[1:][] | select(startswith("-") | not) | written(.))] | worst;
+    $to[0] as $s
+    | if $s == null then (if $moved then 3 else 1 end)
+      elif $s.lost then (if ($run | length) > 0 then 3 else 2 end)
+      elif $s.name then (if $runs_unknown then 3 else 1 end)
+      elif $s.file then written($s.file)
+      elif $s.word then
+        ($s.word[0] // "" | kind) as $k
+        | if $s.word | runs_shell then 4
+          elif $k | takes_text then 1
+          elif $k | IN("echo", "printf") then flow($to[1:])
+          elif $s.word | language then ($s.word | language) + "f"
+          else 4 end
+      else
+        ([$calls[] | select(.stmt == $s.pipe)] | .[0]) as $y
+        | if $y.k as $k | any($functions[]; . == $k) or ($y.w | runs_shell) then 4
+          elif $y.k | is_reader then reads($y)
+          elif $y.k | takes_text then 1
+          elif $y.w | from_runner | language then (if $y.w | from_runner | reads_program then ($y.w | from_runner | language) + "f" else 1 end)
+          else 4 end
+      end;
+  [$calls[] as $r | $r.stmt.Redirs[]? | select(is_heredoc)
+    | ($r.w | from_runner) as $w
+    | {o: .OpPos.Offset, c:
+        (if .Word | quoted | not then 4
+         elif ($r.w | length) == 0 or any($functions[]; . == $r.k) then 4
+         elif on_stdin | not then 2
+         elif $r.k == "tee" then [flow($r.to), ($r.w[1:][] | select(startswith("-") | not) | written(.))] | worst
+         elif $r.k | is_reader then flow($r.to)
+         elif $r.k | IN("read", "mapfile", "readarray") then flow([{name: true}])
+         elif ($r.k | takes_text) and ($r.to[0].pipe // {} | [sinks([])] | any(.stmt.Cmd | select(.Type? == "CallExpr") | words | runs_shell)) then 4
+         elif $r.k == "gh" then (if $r.w | gh_text then 1 else 2 end)
+         elif $r.k == "git" then (if $r.w | git_message then 1 else 2 end)
+         elif $r.k == "curl" then 1
+         elif $r.k | takes_text then 2
+         elif $w | reads_program then
+           ($w | language) + (if $doubtful or (flow($r.to) | . != 0 and . != 1) then "x" else "" end)
+         elif $w | language then 2
+         else 4 end | if type == "number" then ["d", "t0", "t1", "t2", "s"][.] else . end)}]
+| sort_by(.o) | map("\(.o) \(.c)") | .[]

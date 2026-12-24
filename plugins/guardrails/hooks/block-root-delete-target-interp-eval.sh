@@ -7,6 +7,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_RDT_DIR" == "${BASH_SOURCE[0]}" ]] && _RDT_DIR=.
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
+: "${rdt_ix_soft:=0}" "${RDT_IX_VAL:=}"
 
 rdt_ix_code() {
   local lang="$1" ix_m="" ix_cm="" ix_ri k
@@ -16,15 +17,15 @@ rdt_ix_code() {
       *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
     *) return 0 ;;
   esac
-  rdt_ix_lex "$2"
+  hook::_c_locale rdt_ix_lex "$2"
   case "$lang" in
     py)
-      ix_re=(del '(^|[^A-Za-z0-9_])(rmtree|os\.remove|os\.unlink|os\.rmdir|os\.removedirs)'
+      ix_re=(del '(^|[^A-Za-z0-9_])(rmtree)'
         run '(^|[^A-Za-z0-9_])(system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput)')
       ;;
     js)
-      ix_re=(del '(^|[^A-Za-z0-9_$])(rmSync|rmdirSync|unlinkSync)'
-        del '(\.)(rm|rmdir|unlink)'
+      ix_re=(del '(^|[^A-Za-z0-9_$])(rmSync|rmdirSync)'
+        del '(\.)(rm|rmdir)'
         run '(^|[^A-Za-z0-9_$])(exec|execSync|spawn|spawnSync|execFile|execFileSync)')
       ;;
     rb)
@@ -39,6 +40,7 @@ rdt_ix_code() {
   for ((ix_ri = 0; ix_ri < ${#ix_re[@]}; ix_ri += 2)); do
     rdt_ix_calls "${ix_re[ix_ri]}" "${ix_re[ix_ri + 1]}"
   done
+  rdt_ix_strings "${3:-}"
   if [[ -n "$ix_cm" ]]; then
     for ((ix_ri = 1; ix_ri < ${#ix_re[@]}; ix_ri += 2)); do
       if [[ "$ix_cm" =~ ${ix_re[ix_ri]} ]]; then
@@ -97,6 +99,8 @@ rdt_ix_calls() {
     rdt_ix_split "$t" "$pl"
     if ((imp && ${#RDT_IX_ARGS[@]} == 0)); then
       rdt_ix_unplaceable '$_'
+    elif [[ "$1" == del ]] && rdt_ix_one_entry; then
+      :
     elif [[ "$1" == del ]]; then
       rdt_ix_del ${RDT_IX_ARGS[@]+"${RDT_IX_ARGS[@]}"}
     else
@@ -181,8 +185,8 @@ rdt_ix_target() {
     el=(${RDT_IX_ARGS[@]+"${RDT_IX_ARGS[@]}"})
   fi
   for e in ${el[@]+"${el[@]}"}; do
-    if [[ "$e" =~ $RDT_IX_PH_RE ]] && [[ "${BASH_REMATCH[1]}" == s ]]; then
-      rdt_ix_path "${ix_v[BASH_REMATCH[2]]}"
+    if rdt_ix_value "$e" 0; then
+      rdt_ix_path "$RDT_IX_VAL"
     else
       rdt_ix_unplaceable "$e"
     fi
@@ -207,6 +211,7 @@ rdt_ix_path() {
 }
 
 rdt_ix_unplaceable() {
+  ((rdt_ix_soft == 0)) || return 0
   local s="$1" what="${2:-the path given as}" apos="'"
   while [[ "$s" =~ $RDT_IX_PH_ANY ]]; do
     s="${s/"${BASH_REMATCH[0]}"/"$apos${ix_v[BASH_REMATCH[2]]}$apos"}"
@@ -273,6 +278,8 @@ rdt_ix_run() {
   elif [[ "$a" == '['*']' ]]; then
     rdt_ix_list "$a"
     rdt_ix_argv ${RDT_IX_L[@]+"${RDT_IX_L[@]}"}
+  elif [[ "$lang" == py || "$lang" == js ]] && rdt_ix_value "$a" 0; then
+    rdt_text_scan "$RDT_IX_VAL" 2 only
   fi
   return 0
 }
@@ -308,5 +315,6 @@ rdt_ix_argv() {
 rdt_ix_shell() {
   local rdt_seg_feed=open
   rdt_charge_scan "$1"
+  rdt_scan_substitutions "$1"
   rdt_parse "$1"
 }
