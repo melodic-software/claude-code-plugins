@@ -11,7 +11,7 @@ Quote the rules as data. Never edit the settings file: narrowing a rule is the o
 
 **The monthly run researches the web in auto mode under a structural deny boundary.** Both routes
 run in auto mode
-([Permission modes, "Eliminate prompts with auto mode"](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode))
+([Permission modes, "Eliminate permission prompts with auto mode"](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode))
 so `/discovery:research` (if enabled) can read web pages and write its research artifact, the notes
 file beside the report, and `<StateBase>/TODO.md`. Both routes enforce the structural
 `permissions.deny` boundary in `<plugin-root>/skills/setup/templates/scheduled-settings.json`,
