@@ -111,13 +111,13 @@ done <<'CASES'
 for x in ${=f}; do echo $x; done => for x in ${f}|echo $x|
 echo "${(@f)$(git branch)}" b => echo $(git branch) b|git branch|
 echo ${(f)"$(git branch)"} => echo $(git branch)|git branch|
-echo $x[1]$y[2] ${(f)${x:h}} => echo ${x[1]}${y[2]} ${x}|
+echo $x[1]$y[2] ${(f)${x:h}} => echo ${x[1]}${y[2]} ${x:0}|
 echo ${(f)$(echo ${=x} *(N))} => echo $(echo ${x} *)|echo ${x} *|
-echo ${(M)x:#a*} $#y ${(k)m[a]} => echo ${x} ${#y} ${m[a]}|
+echo ${(M)x:#a*} $#y ${(k)m[a]} => echo ${x:0} ${#y} ${m[a]}|
 ls é*(N) ${(f)é} => refused
 ls é*(N) b*(.om[1,3]) => ls é* b*|
-ls *(a|b) => refused
-rm *(N) => refused
+ls *(a|b) => ls *{a,b}|
+rm *(N) => rm *|
 CASES
 rc=0
 hook::bps_user_shell_runs 'ls *(N)'

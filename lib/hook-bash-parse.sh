@@ -61,7 +61,8 @@ hook::bash_binding() {
   command -v timeout >/dev/null 2>&1 && __hb_to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
   __hb_out=$(
     set -o pipefail
-    printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
+    if [[ -n "$HOOK_BPS_ZSH_AS" && "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then printf '%s' "$HOOK_BPS_ZSH_AS"; else printf '%s' "$2"; fi |
+      ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
       { cd "$_HOOK_BASH_PARSE_DIR" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ${__hb_to[@]+"${__hb_to[@]}"} jq -r --arg w "$1" --arg tmp "${TMPDIR:-/tmp}" --arg special "$HOOK_BIND_SPECIAL_RE" -f hook-bash-bind.jq 2>/dev/null; }
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
@@ -90,7 +91,11 @@ hook::bash_parse_segments_uncached() {
 HOOK_BPS_JQ=""
 IFS= read -r -d '' HOOK_BPS_JQ 2>/dev/null <"$_HOOK_BASH_PARSE_DIR/hook-bash-parse.jq" || :
 
-HOOK_BPS_ZSH_RULE="${BASH_SOURCE[0]%/*}/hook-bash-parse-zsh.jq"
+HOOK_BPS_WORDS_JQ=""
+IFS= read -r -d '' HOOK_BPS_WORDS_JQ 2>/dev/null <"$_HOOK_BASH_PARSE_DIR/hook-bash-parse-zsh.jq" || :
+HOOK_BPS_REWRITE_JQ="${HOOK_BPS_WORDS_JQ%%def span:*}rewrite"
+HOOK_BPS_WORDS_JQ="def span:${HOOK_BPS_WORDS_JQ#*def span:}"
+HOOK_BPS_BOTH_JQ=". as \$tree | (\$tree | $HOOK_BPS_JQ), \" 'X' \", (\$tree | $HOOK_BPS_WORDS_JQ)"
 
 HOOK_BPS_TIMEOUT_MAX=15
 HOOK_BPS_TIMEOUT=5
@@ -115,11 +120,30 @@ HOOK_BPS_BACKQUOTES=0
 
 HOOK_BPS_ZSH_FOR=""
 HOOK_BPS_ZSH_AS=""
+HOOK_BPS_ZSH_OUT=""
 HOOK_BPS_ZSH_WHY=""
+HOOK_BPS_TEXT_AS=""
+HOOK_BPS_VALUE_RE=$'\\$[{A-Za-z0-9_@*]'
+HOOK_BPS_ASSIGN_RE=$'[]A-Za-z0-9_][+]?=|(^|[^A-Za-z0-9_])(for|set)[ \t]|[(][)]|\\$[A-Za-z0-9_@*]+:[A-Za-z]'
+HOOK_BPS_BARE_RE=$'\\$[=~^]+[A-Za-z_]'
+HOOK_BPS_WORDS_RE=$'(^|[^A-Za-z0-9_./])(eval|trap|alias|emulate|noglob|nocorrect|repeat|sched|zf_rm)[ \t]|(^|[;&|({ \t\n])(=[A-Za-z_]|-[ \t])'
 
 hook::bps_user_shell_runs() {
   HOOK_BPS_ZSH_FOR=$1
   HOOK_BPS_ZSH_AS=""
+}
+
+hook::_bps_mode_to() {
+  local __hu_mt=bash __hu_mt_sh="${CLAUDE_CODE_SHELL:-${SHELL:-}}"
+  if [[ -n "$HOOK_BPS_ZSH_FOR" && "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then
+    [[ "${__hu_mt_sh##*/}" != zsh ]] || __hu_mt=zsh
+  elif [[ -n "${HOOK_SHELL_C_ZSH:-}" && "$2" == "${HOOK_SHELL_C_OPERAND-}" ]]; then
+    __hu_mt=$HOOK_SHELL_C_ZSH
+  fi
+  if [[ "$__hu_mt" == zsh ]]; then
+    [[ ! "$2" =~ ([sS][hH]_?[wW][oO][rR][dD]_?[sS][pP][lL][iI][tT]|(^|[^A-Za-z0-9_.-])emulate[[:space:]]) ]] || __hu_mt=zsh-split
+  fi
+  printf -v "$1" '%s' "$__hu_mt"
 }
 
 hook::_bps_json() {
@@ -149,10 +173,12 @@ hook::_bps_zsh_edit_to() {
 hook::_bps_zsh_to() {
   local __hu_zt_left __hu_zt_out __hu_zt_as
   HOOK_BPS_ZSH_WHY=""
+  local __hu_zt_marks __hu_zt_mode=$5 __hu_zt_glob=$5
+  [[ "$2" != *[kK][sS][hH]*[gG][lL][oO][bB]* && "$2" != *emulate* ]] || __hu_zt_glob=bash
   hook::_bps_budget_left __hu_zt_left "$3" "$4" || return 1
   __hu_zt_out=$(
     set -o pipefail
-    hook::_bps_json zsh "$2" "$__hu_zt_left" | jq -r -f "$HOOK_BPS_ZSH_RULE" 2>/dev/null
+    hook::_bps_json zsh "$2"$'\n' "$__hu_zt_left" | jq -r --arg mode "$__hu_zt_glob" "$HOOK_BPS_REWRITE_JQ" 2>/dev/null
   ) || return 1
   __hu_zt_out=${__hu_zt_out//$'\r'/}
   if [[ "$__hu_zt_out" == '!'* ]]; then
@@ -160,37 +186,45 @@ hook::_bps_zsh_to() {
     return 1
   fi
   HOOK_BPS_ZSH_WHY="a part that bash and zsh read differently"
-  [[ -n "$__hu_zt_out" ]] || return 1
-  hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "$__hu_zt_out"
+  __hu_zt_marks=${__hu_zt_out%%$'\n'*}
+  __hu_zt_as=$2
+  [[ "$__hu_zt_out" == "$__hu_zt_marks" ]] ||
+    hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "${__hu_zt_out#*$'\n'}"
+  case "$__hu_zt_mode" in
+    bash) __hu_zt_mode=zsh ;;
+    decimals) __hu_zt_mode=bash ;;
+    *) ;;
+  esac
   __hu_zt_out=$(
     set -o pipefail
     for __hu_zt_lang in bash zsh; do
       hook::_bps_budget_left __hu_zt_left "$3" "$4" && hook::_bps_json "$__hu_zt_lang" "$__hu_zt_as" "$__hu_zt_left" || exit 1
-    done | jq -sj "if length == 2 and .[0] == .[1] and all(.. | objects; .Type != \"ExtGlob\") then .[0] else error end | $HOOK_BPS_JQ" 2>/dev/null
+    done | jq -sj --arg mode "$__hu_zt_mode" --argjson marks "$__hu_zt_marks" "if length == 2 and .[0] == .[1] and all(.. | objects; .Type != \"ExtGlob\") then .[0] else error end | $HOOK_BPS_BOTH_JQ" 2>/dev/null
   ) || return 1
   __hu_zt_out=${__hu_zt_out%$'\r'}
-  HOOK_BPS_ZSH_AS=$__hu_zt_as
+  HOOK_BPS_TEXT_AS=$__hu_zt_as
   HOOK_BPS_ZSH_WHY=""
-  if ((HOOK_BPS_MEMO)); then
-    HOOK_BPS_MEMO_KEY+=("$__hu_zt_as")
-    HOOK_BPS_MEMO_VAL+=("$__hu_zt_out")
-  fi
   printf -v "$1" '%s' "$__hu_zt_out"
 }
 
 hook::_bps_zsh_why() {
-  HOOK_BPS_FAIL+="; it parses as zsh, which the Bash tool may run, but the guards do not read $HOOK_BPS_ZSH_WHY there. Write that part in bash syntax"
+  HOOK_BPS_FAIL+="; it parses as zsh, but the guards do not read $HOOK_BPS_ZSH_WHY there. Write that part in bash syntax"
 }
 
 HOOK_BPS_MEMO=0
 HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 hook::_bps_shfmt_to() {
-  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
+  local __hu_bs_mode=${3:-bash} __hu_bs_key=$2 __hu_bs_jq=$HOOK_BPS_JQ __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
   HOOK_BPS_FAIL=""
+  HOOK_BPS_TEXT_AS=""
+  if [[ "$2" =~ $HOOK_BPS_WORDS_RE || ("$2" =~ $HOOK_BPS_VALUE_RE && "$2" =~ $HOOK_BPS_ASSIGN_RE) ]]; then
+    __hu_bs_key="$__hu_bs_mode $2"
+    __hu_bs_jq=$HOOK_BPS_BOTH_JQ
+  fi
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
-      if [[ "${HOOK_BPS_MEMO_KEY[__hu_bs_i]}" == "$2" ]]; then
+      if [[ "${HOOK_BPS_MEMO_KEY[__hu_bs_i]}" == "$__hu_bs_key" ]]; then
         printf -v "$1" '%s' "${HOOK_BPS_MEMO_VAL[__hu_bs_i]}"
         return 0
       fi
@@ -227,7 +261,7 @@ hook::_bps_shfmt_to() {
         ((__hu_bs_rr > 128)) && exit 142
         exit 254
       }
-    } 3>&1 | jq -j "$HOOK_BPS_JQ" 2>/dev/null
+    } 3>&1 | jq -j --arg mode "$__hu_bs_mode" --argjson marks '{}' "$__hu_bs_jq" 2>/dev/null
   ) || {
     __hu_bs_st=$?
     if [[ -n "$__hu_bs_t0" && -n "${EPOCHREALTIME:-}" ]]; then
@@ -242,8 +276,9 @@ hook::_bps_shfmt_to() {
     else
       local -a __hu_bs_to=()
       HOOK_BPS_ZSH_WHY=""
-      if ((__hu_bs_st == 1)) && [[ -n "$HOOK_BPS_ZSH_FOR" && "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then
-        hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" && return 0
+      if ((__hu_bs_st == 1)) && [[ "$__hu_bs_mode" != bash || "$2" == "$HOOK_BPS_ZSH_FOR" || "$2" == *[0-9].* ]]; then
+        [[ "$__hu_bs_mode" == bash && "$2" != "$HOOK_BPS_ZSH_FOR" ]] && __hu_bs_mode=decimals
+        hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" "$__hu_bs_mode" && return 0
       fi
       if ! hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0"; then
         HOOK_BPS_FAIL="shfmt rejected it but the parse used the whole ${HOOK_BPS_TIMEOUT:-5} s bound, leaving no time to read why (status $__hu_bs_st after $__hu_bs_ms ms)"
@@ -276,7 +311,7 @@ hook::_bps_shfmt_to() {
   }
   __hu_bs_out=${__hu_bs_out%$'\r'}
   if ((HOOK_BPS_MEMO)); then
-    HOOK_BPS_MEMO_KEY+=("$2")
+    HOOK_BPS_MEMO_KEY+=("$__hu_bs_key")
     HOOK_BPS_MEMO_VAL+=("$__hu_bs_out")
   fi
   printf -v "$1" '%s' "$__hu_bs_out"
@@ -409,8 +444,13 @@ hook::_bps_tree_decode() {
   local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst __hu_bwin
   local __hu_bcn=${#__hu_bcmd}
   __hu_bp=0 __hu_bps=0
+  __hu_bx=$__hu_bn
   while ((__hu_bi < __hu_bn)); do
     case "${__hu_bt[__hu_bi++]}" in
+      X)
+        __hu_bx=$__hu_bi
+        return 0
+        ;;
       G)
         __hu_bk=${__hu_bt[__hu_bi++]}
         __hu_br=${__hu_bt[__hu_bi++]}
@@ -551,6 +591,34 @@ hook::_bps_tree_decode() {
   done
 }
 
+hook::_bps_words_decode() {
+  local __hu_bi=$1 __hu_bk __hu_bs __hu_bc __hu_bq __hu_bw __hu_bn=${#__hu_bt[@]}
+  while ((__hu_bi < __hu_bn)); do
+    __hu_bk=${__hu_bt[__hu_bi++]}
+    __hu_bs=${__hu_bt[__hu_bi++]}
+    case "$__hu_bk" in
+      W)
+        __hu_xs+=("$__hu_bs")
+        __hu_bc=${__hu_bt[__hu_bi++]}
+        __hu_xc+=("$__hu_bc")
+        for (( ; __hu_bc > 0; __hu_bc--)); do
+          hook::_bps_tree_word
+          __hu_xw+=("$__hu_bw")
+          __hu_xq+=("$__hu_bq")
+        done
+        ;;
+      T)
+        __hu_btexts+=("${__hu_bt[__hu_bi]}" "${__hu_bt[__hu_bi + 1]}")
+        __hu_bi=$((__hu_bi + 2))
+        ;;
+      *)
+        HOOK_BPS_FAIL="a word that zsh splits or rewrites stands where the shell reads ${__hu_bt[__hu_bi]}, and the command does not show its text. Write that word out, or put -- before it"
+        return 1
+        ;;
+    esac
+  done
+}
+
 hook::_bps_give_up() {
   ((__hu_bsoft)) && return 1
   hook::_bps_refuse
@@ -591,6 +659,27 @@ hook::_bps_hd_check() {
   hook::_bps_give_up
 }
 
+hook::_bps_clear_segment() {
+  HOOK_SEG_WORD_QUOTED=()
+  HOOK_SEG_REDIR_OP=()
+  HOOK_SEG_REDIR_FD=()
+  HOOK_SEG_REDIR_TARGET=()
+  HOOK_SEG_REDIR_QUOTED=()
+  HOOK_SEG_REDIR_OPAQUE=()
+}
+
+hook::_bps_read_as() {
+  __hu_bcmd=$HOOK_BPS_TEXT_AS
+  if ((__hu_bz)); then
+    HOOK_BPS_ZSH_AS=$__hu_bcmd
+    HOOK_BPS_ZSH_OUT=$__hu_bout
+  fi
+}
+
+hook::_bps_trap_segment() {
+  [[ "$*" == *'$'* && "${1##*/}" == @(rm|rmdir|unlink|trash) ]] || "$__hu_btrap_cb" "$@"
+}
+
 # shellcheck disable=SC2034 # false-positive: HOOK_SEG_* are read by the callback's caller
 hook::bash_parse_segments_shfmt() {
   local __hu_bcmd=$1 __hu_bcb=$2 __hu_bsoft=${3:-0} __hu_bspan=${4:-} __hu_bout=""
@@ -607,18 +696,28 @@ hook::bash_parse_segments_shfmt() {
     hook::_bps_give_up || return 1
   fi
   local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
-  local __hu_bz=0 __hu_bt0=${EPOCHREALTIME:-} __hu_bs0=$SECONDS
+  local -a __hu_btexts=()
+  local -a __hu_xs=() __hu_xc=() __hu_xw=() __hu_xq=()
+  local __hu_bmode=${5:-} __hu_bz=0 __hu_bx=0 __hu_xi=0 __hu_xo=0 __hu_bt0=${EPOCHREALTIME:-} __hu_bs0=$SECONDS
   [[ -n "$HOOK_BPS_ZSH_FOR" && "$__hu_bcmd" == "$HOOK_BPS_ZSH_FOR" ]] && __hu_bz=1
-  ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]] && __hu_bcmd=$HOOK_BPS_ZSH_AS
-  hook::_bps_shfmt_to __hu_bout "$__hu_bcmd" || hook::_bps_give_up || return 1
-  ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]] && __hu_bcmd=$HOOK_BPS_ZSH_AS
+  [[ -n "$__hu_bmode" ]] || hook::_bps_mode_to __hu_bmode "$__hu_bcmd"
+  if ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]]; then
+    __hu_bout=$HOOK_BPS_ZSH_OUT
+    __hu_bcmd=$HOOK_BPS_ZSH_AS
+  else
+    hook::_bps_shfmt_to __hu_bout "$__hu_bcmd" "$__hu_bmode" || hook::_bps_give_up || return 1
+    if [[ -n "$HOOK_BPS_TEXT_AS" ]] ||
+      { [[ "$__hu_bmode" != bash && "$__hu_bcmd" =~ $HOOK_BPS_BARE_RE ]] && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0" "$__hu_bmode"; }; then
+      hook::_bps_read_as
+    fi
+  fi
   eval "__hu_bt=($__hu_bout)"
   hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
   if ((__hu_bext)); then
     HOOK_BPS_FAIL="an extglob pattern, which shfmt and bash do not read the same way"
     HOOK_BPS_ZSH_WHY=""
-    if ((__hu_bz)) && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0"; then
-      __hu_bcmd=$HOOK_BPS_ZSH_AS
+    if { ((__hu_bz)) || [[ "$__hu_bmode" != bash ]]; } && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0" "$__hu_bmode"; then
+      hook::_bps_read_as
       __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
       __hu_sp="" __hu_bsshift=0 __hu_spins=()
       eval "__hu_bt=($__hu_bout)"
@@ -628,6 +727,7 @@ hook::bash_parse_segments_shfmt() {
       hook::_bps_give_up || return 1
     fi
   fi
+  hook::_c_locale hook::_bps_words_decode "$__hu_bx" || hook::_bps_give_up || return 1
   local __hu_s __hu_w=0 __hu_r=0 __hu_a __hu_c __hu_x __hu_hm __hu_hl
   local -a __hu_argv=()
   for ((__hu_s = 0; __hu_s < ${#__hu_ac[@]}; __hu_s++)); do
@@ -643,16 +743,18 @@ hook::bash_parse_segments_shfmt() {
     __hu_w=$((__hu_w + __hu_a))
     __hu_r=$((__hu_r + __hu_c))
     "$__hu_bcb" "${__hu_argv[@]}"
+    while ((__hu_xi < ${#__hu_xs[@]} && __hu_xs[__hu_xi] == __hu_s)); do
+      __hu_a=${__hu_xc[__hu_xi++]}
+      hook::_bps_clear_segment
+      HOOK_SEG_WORD_QUOTED=("${__hu_xq[@]:__hu_xo:__hu_a}")
+      "$__hu_bcb" "${__hu_xw[@]:__hu_xo:__hu_a}"
+      __hu_xo=$((__hu_xo + __hu_a))
+    done
   done
-  HOOK_SEG_WORD_QUOTED=()
-  HOOK_SEG_REDIR_OP=()
-  HOOK_SEG_REDIR_FD=()
-  HOOK_SEG_REDIR_TARGET=()
-  HOOK_SEG_REDIR_QUOTED=()
-  HOOK_SEG_REDIR_OPAQUE=()
+  hook::_bps_clear_segment
   if [[ -n "$__hu_sp" ]]; then
     HOOK_HEREDOC_BODIES=()
-    hook::bash_parse_segments_shfmt "$__hu_sp" "$__hu_bcb" "$__hu_bsoft" "$__hu_bspan" || return 1
+    hook::bash_parse_segments_shfmt "$__hu_sp" "$__hu_bcb" "$__hu_bsoft" "$__hu_bspan" "$__hu_bmode" || return 1
     hook::_bps_hd_check map ${__hu_spins[@]+"${__hu_spins[@]}"} || return 1
   fi
   for __hu_x in ${__hu_bt_more[@]+"${__hu_bt_more[@]}"}; do
@@ -663,8 +765,14 @@ hook::bash_parse_segments_shfmt() {
       __hu_hm=joined
       __hu_hl="an unquoted here-doc body, its backslash-newlines joined, after a \`: <<DELIMITER\` first line"
     fi
-    hook::bash_parse_segments_shfmt "$__hu_x" "$__hu_bcb" "$__hu_bsoft" "$__hu_hl" || return 1
+    hook::bash_parse_segments_shfmt "$__hu_x" "$__hu_bcb" "$__hu_bsoft" "$__hu_hl" "$__hu_bmode" || return 1
     hook::_bps_hd_check "$__hu_hm" || return 1
+  done
+  local __hu_btrap_cb=$__hu_bcb
+  for ((__hu_s = 0; __hu_s < ${#__hu_btexts[@]}; __hu_s += 2)); do
+    __hu_c=$__hu_bcb
+    [[ "${__hu_btexts[__hu_s]}" != trap ]] || __hu_c=hook::_bps_trap_segment
+    hook::bash_parse_segments_shfmt "${__hu_btexts[__hu_s + 1]}" "$__hu_c" 1 "the text of a trap, an alias or eval" "$__hu_bmode" || :
   done
   HOOK_HEREDOC_BODIES=(${__hu_hb[@]+"${__hu_hb[@]}"})
   return 0

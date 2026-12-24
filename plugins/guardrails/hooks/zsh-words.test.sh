@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/hook-bash-parse-zsh.jq
+# test-scope: plugins/guardrails/hooks/hook-bash-bind.jq plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-shell-words.sh
+# test-scope: plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-pr-poller.sh plugins/guardrails/hooks/merge-guard.sh
+set -uo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
+jq_crlf_free
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
+export CLAUDE_PLUGIN_ROOT="${HOOK_DIR%/hooks}"
+git init -q "$TEST_TMPDIR/repo"
+
+ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' "$HOOK_DIR/hooks.json")
+RC=0
+ERR=""
+row() {
+  local payload
+  payload=$(jq -nc --arg c "$2" --arg d "$TEST_TMPDIR/repo" \
+    '{hook_event_name:"PreToolUse",session_id:"s",cwd:$d,tool_name:"Bash",tool_input:{command:$c}}')
+  RC=0
+  ERR=$(cd "$TEST_TMPDIR/repo" && SHELL=$1 "$BASH" -c "$ROW" <<<"$payload" 2>&1 >/dev/null) || RC=$?
+}
+expect() {
+  local shell=$1 want=$2 cmd
+  while IFS= read -r cmd; do
+    [[ -n "$cmd" ]] || continue
+    cmd=${cmd//<NL>/$'\n'}
+    row "/bin/$shell" "$cmd"
+    assert_exit "$shell, $want: ${cmd//$'\n'/ <NL> }" "$want" "$RC" "$ERR"
+  done
+}
+
+expect zsh 0 <<'CASES'
+x=(a b c); echo ${x[1,2]}; git log ${x[1,2]}
+echo ${(z)$(cat f)}
+x='log -1'; zsh -c "git $x"
+x='git log'; $=x; grep 'a$=b' f
+x=$(cat f); set -- ${=x}; gh api "repos/o/r/commits/$1"
+x='a b'; set -- ${=x}; echo $1
+x='a b'; ls ${=x} 2>&1 >/dev/null | head
+cat > a.txt <<'E'<NL>hi<NL>E<NL>x='a b'; echo ${=x}
+python3 - <<'E'<NL>f=lambda x:print((x[0],1) if x else [2]); a=[x for x in 'ab' if (x)]<NL>E<NL>x='a b'; echo ${=x}
+f() { echo ${=1}; }; f 'a b'
+f='a b'; git log ${=f}
+f='a b'; node ${=f}; timeout 5 node ${=f}; env A=1 node ${=f}; python3 ${=f}
+ls !(a)
+for p in 'one 1' 'two 2'; do set -- ${=p}; echo $1 $2; done
+f() { echo $1 $2; }; x='a b'; f ${=x}
+f='a.test.ts b.test.ts'; node --test ${=f} 2>&1 | tail -3
+P='python3 -I'; ${=P} a.py
+sleep 1 &!
+sleep 1 &|
+sed -n 1,5p =(git show HEAD:a.txt)
+source ./env.sh; x='a b'; echo ${=x}
+ls *.(jpg|png)(N)
+ls -d shape/(a|b)/*.png
+magick (video_game)*.png out.png
+p='a b'; git log --oneline -- ${=p}
+r='refs/pull/1/head refs/pull/2/head'; git fetch -q origin ${=r}
+a=(a.ts b.ts); git checkout -q origin/main -- $a
+P=$(pgrep -f myserver); kill ${=P}
+x='log --oneline'; git ${=x}
+g() { git -c user.name=t "$@"; }; g log --oneline; g commit -m x
+g() { git push origin "$@"; }; g HEAD:a
+echo $((3/2.0))
+grep -E "a\\$[0-9.]+" f.txt
+bash -c 'grep -E "a\\$[0-9.]+" f.txt'
+zsh -f -c 'print -r -- ${(ok)builtins}'
+zsh -c 'ls *(N)'
+noglob ls a*
+repeat 2 echo hi
+a=(-n b); grep $a
+trap 'rm -f $T' EXIT; ls *(N)
+rm **/*.txt; ls *(N)
+git add *(.)
+for d in *(/); do git -C ${d:t} status; done
+x='a b'; m="Drop --no-verify"; git commit -m $m; echo ${=x}
+print 'a b' | head; ls *(N)
+setopt extendedglob; ls *(N)
+time node ${=x}
+echo ${=x} > a.txt 2> b.txt
+CASES
+
+expect bash 0 <<'CASES'
+x='log -1'; bash -c "git $x"
+echo @(a|b)
+ls src/*(a|b)
+xargs git log < x
+b=$(git branch --show-current); git push origin $b
+f=$(mktemp); rm -f $f
+x='log --oneline'; git $x
+g() { git "$@"; }; g status; g log
+f() { git push origin "$@"; }
+t=typos; $t --config $(ls a.toml | head -1) x.py
+for t in typos; do $t --config $(ls a.toml b.toml | head -1) x.py; done
+CASES
+
+expect zsh 2 <<'CASES'
+x=(push --force); git ${x[1,2]}
+git ${(z)$(echo push --force)}
+x='push --force'; zsh -c "git $x"
+x='git push --force'; $=x
+x='pr merge 5'; gh ${=x}
+S=/tmp/a; foreach S (/ b); rm -rf $S; end
+setopt kshglob; rm -rf /@(etc|x)
+rm -rf /(etc|x)
+x=$(cat f); set -- ${=x}; git push "$1"
+x=$(cat f); git push origin$x${=x}
+cat <<'E'<NL>f(x)[*]<NL>E<NL>x='push --force'; git ${=x}
+x='a b'; set -- ${=x}; git push --force
+f() { git push --force ${=1}; }; f 'a b'
+x='git push --force'; ${=x}
+echo =(git push --force)
+x='a b'; echo ${=x}; sleep 1 && git push --force &!
+rm -rf /(etc|usr)
+rm -rf ~/(a|b)
+x=/etc/foo; rm -rf ${x:h}
+ls *(e:'git push --force':)
+x='a b'; source f; echo ${=x}; git reset --hard
+x='push --force'; git ${=x}
+x='-rf /'; rm ${=x}
+set -- push --force; git $@
+set -- push --force; git $*
+set -- push --force; git $argv
+set -- push --force; git "$@"
+a=(push --force); git $a
+a=(push --force); git "${a[@]}"
+a=(x push); git $a[2] --force
+a=(-rf /etc); rm $a
+a=(-rf /); rm $a
+x='--hard'; git reset ${=x}
+for x in '/etc a'; do set -- ${=x}; rm -rf $1; done
+for x in 'a b'; do set -- ${=x}; rm -rf /etc/$1; done
+set -- $(cat list); rm -rf $1
+g() { git "$@"; }; g push --force
+g() { git push origin "$@"; }; g --force
+x='commit --no-verify -m y'; git ${=x}
+x='-m y --no-verify'; git commit ${=x}
+x='-c core.hooksPath=/dev/null'; git ${=x} commit
+x='/etc -delete'; find ${=x}
+x='push --force'; sudo git ${=x}
+x='push --force'; timeout 5 git ${=x}
+R='rm -rf'; ${=R} /etc
+IFS=,; x='push,--force'; git ${=x}
+IFS=,; x='-rf,/etc'; rm ${=x}
+x=--FORCE; git push ${(L)x}
+x=PUSH; git ${(L)x} --force
+d=/USR; rm -rf "${(L)d}/bin"
+a=(git push --force); eval ${(j: :)a}
+x='GIT PUSH --FORCE'; eval ${(L)x}
+x='push:--force'; git ${(s.:.)x}
+rm -rf /var/tmp/a*(:h)
+rm -rf (.git|build)
+/usr/bin/(git|nosuch) push --force
+ls *(Ne{git push --force})
+ls *(oe:'cmd':)
+echo ${(Pe)x}
+set -- /var/tmp/a; 1=/etc; rm -rf $1
+setopt shwordsplit; x='push --force'; git $x; y='a b'; node ${=y}
+emulate sh; x='push --force'; git $x
+set -A functions g 'git push --force'; g; y='a b'; node ${=y}
+alias g='git push --force'; eval g; y='a b'; node ${=y}
+noglob git push --force; y='a b'; node ${=y}
+noglob git push --force
+repeat 3 git push --force
+=git push --force
+- git push --force
+builtin eval 'git push --force'; y='a b'; node ${=y}
+emulate sh -c 'git push --force'; y='a b'; node ${=y}
+sched +1 git push --force; y='a b'; node ${=y}
+trap 'git push --force' EXIT; y='a b'; node ${=y}
+trap 'rm -rf /' EXIT; y='a b'; node ${=y}
+zmodload zsh/files; zf_rm -rf /etc; y='a b'; node ${=y}
+x=/usr/a; rm -rf $x:h
+x=/a/b; rm -rf $x:h
+x=/a/b; rm -rf "$x:h"
+zsh -c 'x="push --force"; git ${=x}'
+zsh -c 'git push --force ${=x}'
+zsh -o shwordsplit -c 'x="push --force"; git $x'
+bash -c 'x="push --force"; git $x'
+echo $((3/2.0 + $(git push --force)))
+echo $((3/2.0)); git push --force
+git push --force<NL>echo 'a
+ls )
+xargs git push --force < x
+rm -rf /*~foo; ls *(N)
+rm -rf /^foo; ls *(N)
+x=$(cat f); git ${=x}
+x=$(cat f); git push ${=x}
+x=$(cat f); rm ${=x}
+x=$(cat f); ${=x} --force
+() { git push --force }
+{ rm -rf / }
+echo 'rm -rf /' > f | sh; ls *(N)
+print 'rm -rf /' | sh; ls *(N)
+CASES
+
+expect bash 2 <<'CASES'
+x='push --force'; bash -c "git $x"
+rm -rf /@(etc|x)
+shopt -s extglob<NL>rm -rf /*(etc|x)
+rm -rf /?(etc|x)
+xargs git push --force < x
+find . | xargs -0 -n 1 git reset --hard
+x='push --force'; git $x
+x='-rf /'; rm $x
+x='-m y --no-verify'; git commit $x
+set -- push --force; git $@
+t=git; $t -c core.hooksPath=x commit -m y
+for t in git; do $t -c "$k" status; done
+$t -c "$k" commit
+CASES
+
+report

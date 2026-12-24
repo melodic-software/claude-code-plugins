@@ -108,7 +108,8 @@ hook::env_s_split() {
 
 hook::shell_c_operand() {
   local -a w=("$@")
-  local n=${#w[@]} i=0 b t has_c=0
+  local n=${#w[@]} i=0 b t has_c=0 mode=""
+  HOOK_SHELL_C_ZSH=""
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
   ((i < n)) || return 1
   b="${w[i]##*/}"
@@ -126,7 +127,8 @@ hook::shell_c_operand() {
     *) ;;
   esac
   case "$b" in
-    bash | sh | zsh | dash | ksh | mksh) ;;
+    zsh) mode=zsh ;;
+    bash | sh | dash | ksh | mksh) ;;
     *) return 1 ;;
   esac
   ((i++))
@@ -137,9 +139,13 @@ hook::shell_c_operand() {
         ((i++))
         break
         ;;
-      -o | +o | -O | +O | --rcfile | --init-file) ((i += 2)) ;;
+      -o | +o | -O | +O | --rcfile | --init-file)
+        [[ -z "$mode" || "$t" != -o || ! "${w[i + 1],,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
+        ((i += 2))
+        ;;
       -*)
         [[ "$t" =~ ^-[A-Za-z]+$ && "$t" == *c* ]] && has_c=1
+        [[ -z "$mode" || ! "$t" =~ ^-[A-Za-z]*y ]] || mode=zsh-split
         ((i++))
         ;;
       *) break ;;
@@ -147,6 +153,8 @@ hook::shell_c_operand() {
   done
   ((has_c && i < n)) || return 1
   HOOK_SHELL_C_OPERAND="${w[i]}"
+  # shellcheck disable=SC2034 # false-positive: read by hook-bash-parse.sh
+  HOOK_SHELL_C_ZSH=$mode
   return 0
 }
 

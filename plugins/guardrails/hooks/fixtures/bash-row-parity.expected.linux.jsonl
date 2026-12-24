@@ -224,7 +224,7 @@
 {"id":221,"decision":"pass","lines":[]}
 {"id":222,"decision":"pass","lines":[]}
 {"id":223,"decision":"pass","lines":[]}
-{"id":224,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (an extglob pattern, which shfmt and bash do not read the same way; it parses as zsh, which the Bash tool may run, but the guards do not read a pattern or character outside quotes that zsh reads in its own way there. Write that part in bash syntax), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":224,"decision":"pass","lines":[]}
 {"id":225,"decision":"pass","lines":[]}
 {"id":226,"decision":"pass","lines":[]}
 {"id":227,"decision":"pass","lines":[]}
