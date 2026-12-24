@@ -40,7 +40,7 @@ rdt_ps_call_arg() {
 }
 
 rdt_ps_nested() {
-  # shellcheck disable=SC2034  # rdt_ps_lit_kept is read by rdt_ps_operand in win-cmd.sh
+  # shellcheck disable=SC2034 # false-positive: rdt_ps_lit_kept is read by rdt_ps_operand in win-cmd.sh
   local __t="$1" rdt_ps_lit_kept=0
   [[ -n "$RDT_PS_LIT" ]] && __t="${__t//"$RDT_PS_LIT"/\$}"
   local rdt_depth=$((rdt_depth + 1))
@@ -72,7 +72,7 @@ rdt_ps_b64_utf16_to() {
     fi
     ((__bd_b == 0 && ((__bd_lo >= 32 && __bd_lo < 127) || __bd_lo == 9 || __bd_lo == 10 || __bd_lo == 13))) || return 1
     printf -v __bd_x '%02x' "$__bd_lo"
-    # shellcheck disable=SC2059  # the format is the one byte's \x escape
+    # shellcheck disable=SC2059 # false-positive: the format is the one byte's \x escape
     printf -v __bd_c "\\x$__bd_x"
     __bd_out+="$__bd_c"
     __bd_lo=-1
@@ -255,7 +255,7 @@ rdt_ps_start() {
   rdt_ps_statement "$__prog" ${__pp[@]+"${__pp[@]}"}
 }
 
-# shellcheck disable=SC2034  # rdt_ps_pass belongs to rdt_ps_walk in ps-walk.sh
+# shellcheck disable=SC2034 # false-positive: rdt_ps_pass belongs to rdt_ps_walk in ps-walk.sh
 rdt_ps_statement() {
   local -a __w=("$@")
   ((${#__w[@]})) || return 0
@@ -295,7 +295,7 @@ rdt_ps_statement() {
   return 0
 }
 
-# shellcheck disable=SC2034  # rdt_ps_lvl_dec belongs to rdt_ps_walk in ps-walk.sh
+# shellcheck disable=SC2034 # false-positive: rdt_ps_lvl_dec belongs to rdt_ps_walk in ps-walk.sh
 rdt_ps_decoded() {
   local d=$rdt_ps_dec w c=""
   rdt_ps_dec=0

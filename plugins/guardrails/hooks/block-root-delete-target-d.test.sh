@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC2016,SC1003 # false-positive: command strings are text the guard reads
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
@@ -208,7 +207,6 @@ expect_both 'PS ri file (no -r) allowed' 0 \
 expect_both 'PS Get-Process allowed' 0 \
   --tool PowerShell --command 'Get-Process'
 
-# Outside-tree, with a payload cwd, same classes as Bash.
 # portability-ok: Windows path string in a test fixture, not a regex/sed construct
 expect_both 'PS Remove-Item -Recurse C:\Windows blocks with cwd' 2 \
   --tool PowerShell "${RDT_CWD[@]}" --command 'Remove-Item -Recurse C:\Windows'
@@ -223,7 +221,6 @@ expect "PS kill switch disables the guard" 0 \
   --tool PowerShell --command 'Remove-Item -Recurse C:\' \
   -- "CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_ENABLED=false"
 
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 for rdt_sep in $'\n' $'\r\n' $'\r'; do
   rdt_nl="LF"
   [[ "$rdt_sep" == $'\r\n' ]] && rdt_nl="CRLF"
@@ -375,7 +372,6 @@ expect_both 'PS Remove-Item -Recurse ${env:ProgramFiles(x86)} blocks (bare varia
 expect_both 'PS Remove-Item -Recurse ${env:ProgramFiles(x86)}\cache allowed' 0 \
   --tool PowerShell --command 'Remove-Item -Recurse ${env:ProgramFiles(x86)}\cache'
 
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 expect_both 'PS single-quoted outside target holding a $ blocks' 2 \
   --tool PowerShell "${RDT_CWD[@]}" --command "Remove-Item -Recurse -Force 'D:\\rdt-x\\a\$b'"
 expect_both 'PS ::$INDEX_ALLOCATION suffix on an outside directory blocks' 2 \

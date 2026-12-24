@@ -6,7 +6,7 @@ _GUARDRAILS_GUARD_REQUIRES_LOADED=1
 _GUARD_REQUIRES_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_GUARD_REQUIRES_DIR" == "${BASH_SOURCE[0]}" ]] && _GUARD_REQUIRES_DIR=.
 
-# shellcheck disable=SC2034  # read by run-guards.test.sh, which checks both projections against it
+# shellcheck disable=SC2034 # false-positive: read by run-guards.test.sh, which checks both projections against it
 declare -A GUARD_FIELDS=(
   ["run-guards"]='.tool_name .tool_input.command'
   ["block-body-format-violation"]='.tool_input.command .tool_name .cwd'
@@ -39,7 +39,7 @@ declare -A GUARD_FIELDS=(
   ["warn-plugin-cache-walk"]='.tool_input.command'
 )
 
-# shellcheck disable=SC2034  # read by run-guards.test.sh, which checks both projections against it
+# shellcheck disable=SC2034 # false-positive: read by run-guards.test.sh, which checks both projections against it
 declare -A GUARD_FIELDS_UNPRIMED=(
   ["block-body-format-violation"]=$'.tool_input.body\n.tool_input.owner\n.tool_input.repo\n.tool_input.method'
   ["block-fix-request-post"]=$'.tool_input.body\n.tool_input.comments'

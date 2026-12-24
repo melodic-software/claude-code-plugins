@@ -236,7 +236,6 @@ run_win "python heredoc decoy read then shutil.copy to /tmp (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); import shutil; shutil.copy(\'a\',\'/tmp/y\')\nEOF' 2
 run_win "python heredoc read then write open in the next segment (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); open(\'/tmp/y\', \'w\').write(d)\nEOF' 2
-# A shell expansion can splice a write mode into a quoted literal.
 # shellcheck disable=SC2016
 run_win "python read with \$m spliced into the literal (blocked)" \
   'm="'"'"', '"'"'w"; python3 -c "open('"'"'/tmp/x$m'"'"').read()"' 2
@@ -574,7 +573,6 @@ run_win_pwsh "PS: New-Item /c/tmp/x (blocked)" 'New-Item -Path /c/tmp/x -ItemTyp
 run_win_pwsh "PS: Add-Content C:/tmp/x (blocked)" 'Add-Content -Path C:/tmp/x -Value hi' 2
 run_win_pwsh "PS: [IO.File]::Open(C:/tmp/x, Create) (blocked)" "[IO.File]::Open('C:/tmp/x', 'Create')" 2
 
-# Literal $TEMP / $env:TEMP in fixture strings must not expand in this test process.
 # shellcheck disable=SC2016
 run_win "redirect >\$TEMP/x (allowed)" 'echo x > $TEMP/x' 0
 # shellcheck disable=SC2016

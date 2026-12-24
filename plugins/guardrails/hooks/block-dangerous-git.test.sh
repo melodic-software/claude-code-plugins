@@ -581,7 +581,6 @@ run "cat <<E; [[ \$s =~ k=(a|b) ]]⏎it's⏎E⏎git reset --hard (regex group wi
   $'cat <<E; [[ $s =~ k=(a|b) ]]\nit\'s\nE\ngit reset --hard' 2
 run "cat <<E; [[ \$s =~ k=(a>b) ]]⏎it's⏎E⏎git reset --hard (regex group with >, blocked)" \
   $'cat <<E; [[ $s =~ k=(a>b) ]]\nit\'s\nE\ngit reset --hard' 2
-# Array subscripts keep their quotes and substitutions; ( inside ${…} is text.
 # shellcheck disable=SC2016  # the substitutions are the command text under test
 {
   run "a=([\$(git reset --hard)]=1) (substitution in a subscript, blocked)" \
@@ -858,7 +857,6 @@ run_pwsh "PS: git --% clean -fd (stop-parsing token, fail-closed block)" \
   "git --% clean -fd" 2
 run_pwsh "PS: backtick-continued git reset --hard (fail-closed block)" \
   "$(printf 'git `\n reset --hard')" 2
-# Single-quoted `$(...)` is literal PowerShell text under test, not a Bash expansion.
 # shellcheck disable=SC2016
 run_pwsh "PS: git checkout via subexpression (fail-closed block)" \
   'git checkout $(Get-Branch)' 2
@@ -1067,7 +1065,6 @@ for env_write_case in "${env_write_cases[@]}"; do
 done
 run_pwsh "PS: a member call split after the dot beside a read-only git group (blocked)" \
   $'$t=[type]\'System.Environment\'; $t.\n  InvokeMember(\'SetEnvironmentVariable\',[Reflection.BindingFlags]::InvokeMethod,$null,$null,[object[]]@(\'GIT_PAGER\',\'x\')); & { git log }' 2
-# A write whose target is a plain literal, and ordinary loops, are not refused.
 # shellcheck disable=SC2016
 run_pwsh "PS: a literal-path write beside a read-only git group (allowed)" \
   "Set-Content -Path out.txt -Value \$x; & { git log }" 0
@@ -1264,7 +1261,7 @@ ps_shadow_input='x ${a`}b} ("y") w; q'
 for ps_shadow_fn in ps::blank_quoted_spans_to ps::fold_escaped_brace_closers_to \
   ps::call_site_operand_region_to ps::blank_bracket_interiors_to; do
   "$ps_shadow_fn" ps_shadow_ref "$ps_shadow_input"
-  # shellcheck disable=SC2154  # assigned indirectly, by the helper's `printf -v`
+  # shellcheck disable=SC2154 # false-positive: assigned indirectly, by the helper's `printf -v`
   assert_eq "$ps_shadow_fn assigns the caller's out, not its own local" \
     "$ps_shadow_ref" "$(ps_shadow_probe "$ps_shadow_fn" "$ps_shadow_input")"
 done

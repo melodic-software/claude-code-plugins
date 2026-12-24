@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=powershell-format
 RT_IDS=powershell
 PSF_SETTINGS=PSScriptAnalyzerSettings.psd1

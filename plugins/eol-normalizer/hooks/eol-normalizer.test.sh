@@ -230,7 +230,7 @@ expect "-text guard: CR preserved despite eol=lf" "2" "$(cr_count "$AUTOREPO/kee
 printf '#!/bin/sh\r\necho h\ri\r\n' >"$REPO/exec.sh"
 chmod 755 "$REPO/exec.sh"
 (
-  # shellcheck disable=SC2329  # invoked indirectly: the sourced lib's `command -v perl` probe hits this shadow
+  # shellcheck disable=SC2329 # false-positive: invoked indirectly: the sourced lib's `command -v perl` probe hits this shadow
   command() {
     if [[ "${1:-}" == "-v" && "${2:-}" == "perl" ]]; then return 1; fi
     builtin command "$@"

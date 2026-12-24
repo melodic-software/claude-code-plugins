@@ -102,7 +102,6 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
   exit 2
 fi
 # shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
-# shellcheck disable=SC1091
 source "$RESOLVE_SCOPES_LIB"
 PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
 if [[ ! -r "$PRINTABLE_LIB" ]]; then
@@ -110,7 +109,6 @@ if [[ ! -r "$PRINTABLE_LIB" ]]; then
   exit 2
 fi
 # shellcheck source=plugins/harness-config/lib/printable.sh
-# shellcheck disable=SC1091
 source "$PRINTABLE_LIB"
 
 PROJECT_ROOT=""
@@ -149,7 +147,6 @@ MANAGED_NOTE=""
 MANAGED_PRESENT=false
 if [[ -r "$MANAGED_SCOPE_LIB" ]]; then
   # shellcheck source=plugins/harness-config/lib/managed-scope.sh
-  # shellcheck disable=SC1091
   source "$MANAGED_SCOPE_LIB"
   MANAGED_FILE="$(mscope::base_file "${HOOK_COVERAGE_MANAGED_JSON:-}")"
   if [[ -f "$MANAGED_FILE" ]]; then
@@ -539,7 +536,6 @@ if [[ $REGISTRY_FALLBACKS -gt 0 && ! -f "$INSTALLED_JSON" ]]; then
   PARTIAL=1
 fi
 
-# Each single-quoted string below is a jq program run through jqn; its $names are jq bindings.
 # shellcheck disable=SC2016
 if [[ $EMIT_JSON -eq 1 ]]; then
   {

@@ -88,8 +88,7 @@ normalize() {
       print out line }'
 }
 
-# A Bash matcher also fires for a Monitor command, handed as a Bash call:
-# https://code.claude.com/docs/en/hooks#match-monitor-commands
+# Monitor commands: https://code.claude.com/docs/en/hooks#match-monitor-commands
 rows_for() {
   MSYS_NO_PATHCONV=1 jq -c --arg t "$1" --arg root "$(native "$ROOT")" '
     .hooks.PreToolUse[] | (.matcher as $m | def hit($n): $n | test("^(" + $m + ")$");

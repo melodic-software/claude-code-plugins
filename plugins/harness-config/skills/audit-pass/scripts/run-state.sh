@@ -2,11 +2,8 @@
 # Exit codes:
 #   0  the operation succeeded (for `classify`, the verdict is on stdout)
 #   2  usage error, rejected argument, or a missing environment prerequisite
-#   3  `partial append` only — FENCED. The record WAS written, to the writer's own
-#      epoch file so nothing interleaves, but the lease has moved on: this run has
-#      been superseded and must stop dispatching. Carried in the exit code rather
-#      than only in a stderr string, because a control that announces an abort
-#      nobody enforces is the defect this file exists to remove.
+#   3  `partial append` only: the record is written to the writer's own epoch
+#      file, but another run holds the lease, so this run must stop dispatching
 
 set -uo pipefail
 

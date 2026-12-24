@@ -36,7 +36,7 @@ matches_source=""
 while IFS= read -r row; do
   glob="${row#*(}"
   glob="${glob%)}"
-  # shellcheck disable=SC2053  # the glob is the pattern
+  # shellcheck disable=SC2053 # false-positive: the glob is the pattern
   [[ app.ts == $glob ]] && matches_source+="$row "
 done <<<"$rows"
 check "PreToolUse: no row matches src/app.ts, so a non-test path spawns nothing" '[[ -z "$matches_source" ]]'

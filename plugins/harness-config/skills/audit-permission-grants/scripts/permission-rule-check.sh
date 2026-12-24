@@ -194,19 +194,17 @@ fi
 source "$PATTERNS_LIB"
 
 _sl='/'
-# shellcheck disable=SC1003  # _bs is a literal single backslash, not an escape
+# shellcheck disable=SC1003 # false-positive: _bs is a literal single backslash, not an escape
 _bs='\'
 _seg="[^${_sl}${_bs}*<>\${}~ ]"
 _p2_path="${_sl}Users${_sl}${_seg}|${_sl}home${_sl}${_seg}|[A-Za-z]:[${_sl}${_bs}]Users[${_sl}${_bs}]${_seg}"
 P2_RULE_ERE="[A-Za-z_][A-Za-z0-9_]*\\(${CCPERM_BALANCED_ERE}(${_p2_path})${CCPERM_BALANCED_ERE}\\)"
 P2_TILDE_USER_RULE_ERE='Bash\((~[^/[:space:]~]+/|[[:space:]]+~[^/[:space:]~]+/)[^)]*\)'
 
-# Inert tokens inside Bash(...) only — not Read/Edit or other tools.
 # shellcheck disable=SC2016  # single quotes deliberate: \$ and % are literal ERE, not shell expansion
 P4_INERT_TOKEN_ERE='%USERPROFILE%|\$env:USERPROFILE'
 P4_BASH_INERT_ERE="Bash\\(${CCPERM_BALANCED_ERE}(${P4_INERT_TOKEN_ERE})${CCPERM_BALANCED_ERE}\\)"
 
-# The ${CLAUDE_*} tokens below are literal rule text, not shell expansions.
 # shellcheck disable=SC2016
 P4_PLUGIN_ONLY_TOKEN_ERE='\$\{CLAUDE_PLUGIN_ROOT\}|\$\{CLAUDE_PLUGIN_DATA\}'
 P4_BASH_PLUGIN_ONLY_ERE="Bash\\(${CCPERM_BALANCED_ERE}(${P4_PLUGIN_ONLY_TOKEN_ERE})${CCPERM_BALANCED_ERE}\\)"
@@ -276,7 +274,7 @@ is_plugin_skill() {
 }
 
 rule_matches() {
-  # shellcheck disable=SC2053 # $2 is a glob on purpose
+  # shellcheck disable=SC2053 # false-positive: $2 is a glob
   [[ "$1" == $2 ]] || return 0
   printf '%s\n' "$1" | grep -oE "$3" 2>/dev/null | sort -u
 }
@@ -310,7 +308,7 @@ scan_malformed_rule() {
   local text="$1" src="$2" rest tok
   rest="${text#"${text%%[![:space:]]*}"}"
   [[ -n "$rest" ]] || return 0
-  # https://code.claude.com/docs/en/permissions.md accepts a tool glob after a literal mcp__<server>__ prefix.
+  # Tool globs for MCP servers: https://code.claude.com/docs/en/permissions.md
   local mcp_glob_ere='^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_*-]*$'
   [[ "$rest" =~ $mcp_glob_ere ]] && return 0
   tok="$(printf '%s\n' "$rest" | grep -oE "^${CCPERM_TOOL_TOKEN_ERE}" 2>/dev/null | head -n 1 || true)"

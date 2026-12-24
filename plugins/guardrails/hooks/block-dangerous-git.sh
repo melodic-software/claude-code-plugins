@@ -58,14 +58,11 @@ MAX_COMMAND_LEN=16384
 
 emit_tel() { guard::emit_subject_tel block-dangerous-git "$@"; }
 
-# Is a form token in the block_dangerous_git_allow userConfig comma list?
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 allowed() {
   local tok="$1" list=",${CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW:-},"
   [[ "$list" == *,"$tok",* ]]
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 block() {
   local form="$1"
   allowed "$form" && return 0
@@ -73,7 +70,6 @@ block() {
   hook::refuse_queue "$2 $3; or the user adds $form to block_dangerous_git_allow."
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 block_clean_force() {
   repo_is_temp_scratch && return 0
   block "clean-force" \
@@ -83,7 +79,6 @@ block_clean_force() {
 
 _unpinned_lease_state=""
 _unpinned_lease_source=""
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 unpinned_lease_blocked() {
   [[ -n "$_unpinned_lease_state" ]] && return "$_unpinned_lease_state"
   _unpinned_lease_state=1
@@ -101,14 +96,12 @@ unpinned_lease_blocked() {
 
 PUSH_FORCE_FIX="--force-with-lease=<ref>:<full-sha>"
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 block_push_refspec_plus() {
   block "push-force" \
     "BLOCKED: a leading + on a push refspec is a force-push." \
     "Drop the +, or use $PUSH_FORCE_FIX"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 check_push_refspec_delete() {
   ((push_operands++))
   local after_repository_operand=$((push_operands > 1))
@@ -118,21 +111,18 @@ check_push_refspec_delete() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 block_checkout_tree_wide() {
   block "checkout-dot" \
     "BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change." \
     "Check out specific paths or stash first"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 block_restore_tree_wide() {
   block "restore-dot" \
     "BLOCKED: a worktree-wide git restore pathspec discards every unstaged change." \
     "Restore specific paths or stash first"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 abbrev_match() {
   local full="$1" word="$2" min="$3" p
   [[ "$word" == --* ]] || return 1
@@ -142,7 +132,6 @@ abbrev_match() {
   [[ "$full" == "$p"* ]]
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 is_push_value_opt() {
   local x="$1"
   [[ "$x" == *=* ]] && return 1
@@ -150,14 +139,12 @@ is_push_value_opt() {
     abbrev_match "receive-pack" "$x" 4 || abbrev_match "exec" "$x" 1
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 is_lease_opt() { abbrev_match "force-with-lease" "${1%%=*}" 7; }
 
 _repo_oid_width=""
 _repo_oid_width_key=""
 _repo_oid_width_err=""
 _lease_oid_width_unknown=0
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 repo_oid_width() {
   local key="$*" out
   [[ -n "$_repo_oid_width" && "$key" == "$_repo_oid_width_key" ]] && return 0
@@ -178,7 +165,6 @@ repo_oid_width() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 temp_root_persists() {
   local p="${1%/}/" t
   case "$p" in
@@ -192,7 +178,6 @@ temp_root_persists() {
 }
 _temp_scratch_key=""
 _temp_scratch=1
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 repo_is_temp_scratch() {
   local j key out top common unsafe=$'[][;&|\n\r$\\\\\'"`(){}<>*?#]'
   [[ "$TOOL_NAME" == "Bash" && -n "${HOME:-}" ]] || return 1
@@ -220,8 +205,6 @@ repo_is_temp_scratch() {
   _temp_scratch=0
 }
 
-# Reads $git_locating_opts from the calling check_segment frame.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 lease_expect_is_immutable() {
   local expect="$1"
   [[ -z "$expect" ]] && return 0
@@ -234,7 +217,6 @@ lease_expect_is_immutable() {
   ((${#expect} == _repo_oid_width))
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 git_locating_words_to() {
   local -n __glw_out="$1"
   local keep_c="$2" j=$(($3 + 1)) end="$4"
@@ -259,7 +241,6 @@ git_locating_words_to() {
   done
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 collect_git_locating_opts() {
   local gi="$1" sub_idx="$2" wdir
   shift 2
@@ -273,7 +254,6 @@ collect_git_locating_opts() {
   fi
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 lease_refs_equivalent() {
   local left_ref="$1" right_ref="$2"
   [[ "$left_ref" == "$right_ref" ]] && return 0
@@ -282,7 +262,6 @@ lease_refs_equivalent() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 lease_ref_claimed() {
   local seen="$1" ref="$2" r
   while IFS= read -r r; do
@@ -292,7 +271,6 @@ lease_ref_claimed() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 is_tree_wide_pathspec() {
   local magic pattern
   case "$1" in
@@ -317,7 +295,6 @@ is_tree_wide_pathspec() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 is_exclude_pathspec() {
   local magic
   case "$1" in
@@ -335,7 +312,6 @@ HOOK_ALIAS_WORK_MAX=128
 
 guard::alias_depth_max
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 reset_lease_state() {
   lease_tracking=0
   lease_movable=0
@@ -345,12 +321,10 @@ reset_lease_state() {
   lease_seen=""
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 short_has() {
   [[ "$1" =~ ^-[A-Za-z]+$ && "$1" == *"$2"* ]]
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=()
   local nseg gi k x rest ch sub sub_idx staged worktree dry forced excl pos opseen

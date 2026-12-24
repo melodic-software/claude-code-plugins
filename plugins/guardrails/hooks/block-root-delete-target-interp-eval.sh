@@ -307,7 +307,7 @@ rdt_ix_argv() {
   HOOK_SEG_REDIR_OP=(${op[@]+"${op[@]}"})
 }
 
-# shellcheck disable=SC2034  # rdt_seg_feed is read by rdt_parse in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: rdt_seg_feed is read by rdt_parse in bash-segment.sh
 rdt_ix_shell() {
   local rdt_seg_feed=open
   rdt_charge_scan "$1"

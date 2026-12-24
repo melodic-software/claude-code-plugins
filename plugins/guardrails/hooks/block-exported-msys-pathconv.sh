@@ -82,8 +82,7 @@ token_basename_to() {
 contains_shell_word() {
   local s="$1" tok base
   local -a tokens=()
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted
   tokens=($s)
   for tok in "${tokens[@]}"; do
     unquote_token_to tok "$tok"
@@ -118,8 +117,7 @@ is_exported_suppressor() {
 leaks_into_child_shell() {
   local s="$1" tok base seen=0
   local -a tokens=()
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted
   tokens=($s)
   for tok in "${tokens[@]}"; do
     unquote_token_to tok "$tok"

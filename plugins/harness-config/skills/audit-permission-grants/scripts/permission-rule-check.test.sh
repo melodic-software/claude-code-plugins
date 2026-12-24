@@ -24,7 +24,7 @@ run() { run_with_home "$1" "$ISOLATED_HOME" "${2:-}"; }
 run_with_config_dir() { env -u PERMISSION_HYGIENE_SCAN_ROOT CLAUDE_CONFIG_DIR="$2" HOME="$3" PERMISSION_HYGIENE_FIXTURE_DIR="$1" bash "$SCRIPT" "${4:-}"; }
 
 SL='/'
-# shellcheck disable=SC1003  # BS is a literal single backslash, not a quote escape
+# shellcheck disable=SC1003 # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 POSIX_MP="${SL}c${SL}Users${SL}alice${SL}.agents${SL}skills${SL}merge${SL}x.sh"
 WIN_MP="C:${BS}Users${BS}bob${BS}x.sh"

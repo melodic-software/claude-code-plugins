@@ -55,7 +55,7 @@ rdt_csv_paths_to() {
   done
 }
 
-# shellcheck disable=SC2034  # RDT_HOMEC and RDT_DOTS are read by judge-tree.sh
+# shellcheck disable=SC2034 # false-positive: RDT_HOMEC and RDT_DOTS are read by judge-tree.sh
 rdt_judge_pending() {
   local np=${#RDT_P_TEXT[@]}
   ((np)) || return 0
@@ -201,7 +201,7 @@ rdt_judge_pending() {
       g=0
       ((${RDT_P_Q[k]:-0} != 2)) && [[ "$word" == *[*?[]* ]] && g=1
       for c in ${wts[@]+"${wts[@]}"}; do
-        # shellcheck disable=SC2053  # the operand is meant to glob when g is 1
+        # shellcheck disable=SC2053 # false-positive: the operand is meant to glob when g is 1
         if [[ "${c,,}" == "${word,,}" || "${c,,}" == */"${word,,}" ]] ||
           { ((g)) && [[ "${c,,}" == ${word,,} || "${c,,}" == */${word,,} ]]; }; then
           rdt_add_pair "$c" whole "" "${RDT_P_TEXT[k]}"
@@ -322,7 +322,7 @@ rdt_judge_pending() {
     rdt_compared_to t "$hcl"
     RDT_PROT_A_HOME=${#RDT_PROT_A[@]}
     RDT_PROT_A+=("$t")
-    # shellcheck disable=SC2088  # the label names the directory, nothing expands it
+    # shellcheck disable=SC2088 # false-positive: the label names the directory, nothing expands it
     RDT_PROT_AW+=("~/.claude")
   fi
   for c in ${prot[@]+"${prot[@]}"}; do

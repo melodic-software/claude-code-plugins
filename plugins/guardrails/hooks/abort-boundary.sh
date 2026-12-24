@@ -36,14 +36,13 @@ guard::ps_parse_segments() {
   _GUARD_PS_TEXT=$2
   _GUARD_PS_CB=$3
   _GUARD_PS_IN_CB=0
-  # shellcheck disable=SC2329  # runs from hook-utils.sh
+  # shellcheck disable=SC2329 # false-positive: hook::bash_parse_segments calls it by name
   hook::_bps_refuse() { guard::_ps_refuse; }
   hook::bash_parse_segments "$1" guard::_ps_segment || rc=$?
   eval "$_GUARD_BPS_REFUSE_DEF"
   return "$rc"
 }
 
-# shellcheck disable=SC2329  # the parse callback guard::ps_parse_segments passes
 guard::_ps_segment() {
   local rc=0
   _GUARD_PS_IN_CB=1
@@ -52,7 +51,7 @@ guard::_ps_segment() {
   return "$rc"
 }
 
-# shellcheck disable=SC2016,SC2154,SC2329  # literal backticks; __hu_bcmd and __hu_bspan are hook::bash_parse_segments_shfmt's
+# shellcheck disable=SC2016 # false-positive: literal backticks
 guard::_ps_refuse() {
   ((_GUARD_PS_IN_CB || ${HOOK_BPS_FAIL_OPEN:-0})) && guard::_bps_refuse_base
   local why="${HOOK_BPS_FAIL-}" what="" advice="" arr=0 text="" rest pre q
@@ -93,7 +92,7 @@ guard::_ps_refuse() {
   exit 2
 }
 
-# shellcheck disable=SC2154  # HOOK_JQ_FIELDS_NUL is hook::jq_fields', loaded by every caller
+# shellcheck disable=SC2154 # false-positive: HOOK_JQ_FIELDS_NUL is hook::jq_fields', loaded by every caller
 guard::payload_verdict() {
   if (($1 == 2)); then
     guard::refuse_unparsable
@@ -117,7 +116,7 @@ guard::emit_subject_tel() {
   hook::json_str_object_to data tool "$tool" subject "$subject" form "$3"
   hook::emit_telemetry "$1" "PreToolUse" "$2" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
-# shellcheck disable=SC2154  # HOOK_ALIAS_WORK_MAX is hook-git-parse.sh's, loaded by every caller
+# shellcheck disable=SC2154 # false-positive: HOOK_ALIAS_WORK_MAX is hook-git-parse.sh's, loaded by every caller
 guard::alias_reexpand_admit() {
   hook::git_alias_admit "$@"
   local rc=$?
@@ -150,7 +149,7 @@ guard::refuse_config_env_alias() {
   guard::say_once "config-env-$1" "BLOCKED: git alias '$1' is defined via --config-env, so its expansion cannot be checked. Define it in git config or run the subcommand directly."
 }
 
-# shellcheck disable=SC2154  # HOOK_NOTICE_TO_USER is set by hook::notice_once
+# shellcheck disable=SC2154 # false-positive: HOOK_NOTICE_TO_USER is set by hook::notice_once
 guard::bad_switch_notice() {
   hook::notice_once "guardrails-bad-switch-$1" "$3" || return 0
   [[ "$HOOK_NOTICE_TO_USER" == 1 ]] || return 0

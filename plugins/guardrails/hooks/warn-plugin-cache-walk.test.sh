@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016,SC2088  # command strings are literal test input, never expanded here
+# shellcheck disable=SC2016,SC2088 # false-positive: command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 

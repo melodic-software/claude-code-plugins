@@ -113,7 +113,7 @@ fi
 
 FB_LOG="$WORK/compact-xtrace-fallback.log"
 (
-  # shellcheck disable=SC2329,SC2059 # imported by the child bash, not called here; forwards the caller's format verbatim
+  # shellcheck disable=SC2329,SC2059 # false-positive: the child bash imports and calls it, with the caller's format
   printf() {
     if [[ "${1:-}" == "-v" && "${3:-}" == *'%('*')T'* ]]; then return 1; fi
     builtin printf "$@"

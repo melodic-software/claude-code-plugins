@@ -8,7 +8,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2034,SC2154  # words and n come from rdt_check_segment; rdt_sink belongs to rdt_parse
+# shellcheck disable=SC2034,SC2154 # false-positive: words and n come from rdt_check_segment; rdt_sink belongs to rdt_parse
 rdt_sink_check() {
   local k=$(($1 + 1)) b w c=0 s=0 last=$((n - 1)) split=0 open=0
   local -a herestr=() q0=()
@@ -116,16 +116,14 @@ rdt_stdin_redir() {
   return 0
 }
 
-# shellcheck disable=SC2034  # rdt_hd_lang and rdt_hd_st belong to rdt_parse in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: rdt_hd_lang and rdt_hd_st belong to rdt_parse in bash-segment.sh
 rdt_hd_prog() {
   rdt_hd_lang[$1]="$3"
   rdt_hd_st[$1]="${#RDT_ORIGINS[@]} $rdt_cd_unknown $rdt_cd_refuse $2"
 }
 
-# shellcheck disable=SC2034  # rdt_seg_feed is read by rdt_parse in bash-segment.sh
 rdt_shell_prog() {
   local rdt_text_feed="" rdt_seg_feed=none rdt_dec_feed=0 t="$1" d
-  # shellcheck disable=SC2034  # read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
   rdt_scanned=$((rdt_scanned + ${#t}))
   ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
@@ -146,11 +144,11 @@ rdt_names_deleter() {
   esac
 }
 
-# shellcheck disable=SC2034  # rdt_seg_feed, rdt_dec_feed, and rdt_text_feed are read by rdt_parse in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: rdt_seg_feed, rdt_dec_feed, and rdt_text_feed are read by rdt_parse in bash-segment.sh
 rdt_scan_body() {
   local b="$1" rdt_seg_feed=open rdt_dec_feed=0 rdt_text_feed=""
   [[ -n "$b" ]] || return 0
-  # shellcheck disable=SC2034  # read by hook::_bps_refuse through dynamic scope
+  # shellcheck disable=SC2034 # false-positive: read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
   rdt_names_deleter "${b,,}" || return 0
   [[ "${rdt_span_gate:-}" == word ]] && rdt_span_prose "$b" && return 0
@@ -231,7 +229,7 @@ rdt_scan_gated() {
   rdt_scan_substitutions "$1" nested
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
+# shellcheck disable=SC1003 # false-positive: '\' compares a literal backslash char, not a quote escape
 rdt_scan_substitutions() {
   local s="$1" q="" c nx
   # shellcheck disable=SC2016  # literal $( and backtick check
@@ -359,7 +357,7 @@ rdt_scan_substitutions() {
       fi
       chunk="${s:i+1:2048}"
       if ((ansi)); then
-        # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+        # shellcheck disable=SC2295 # false-positive: the expansion is a pattern
         skip="${chunk%%$p_ansi}"
       else
         skip="${chunk%%\'*}"
@@ -453,10 +451,10 @@ rdt_scan_substitutions() {
       *)
         chunk="${s:i+1:2048}"
         if [[ "$q" == '"' ]]; then
-          # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+          # shellcheck disable=SC2295 # false-positive: the expansion is a pattern
           skip="${chunk%%$p_dq}"
         else
-          # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+          # shellcheck disable=SC2295 # false-positive: the expansion is a pattern
           skip="${chunk%%$p_unq}"
         fi
         i=$((i + ${#skip}))

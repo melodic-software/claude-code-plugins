@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC2016,SC1003 # false-positive: command strings are text the guard reads
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
@@ -723,7 +722,6 @@ expect_both 'unset suffixed: a name set in a bash -c program allowed' 0 "${RDT_C
 expect_both 'bare variable: "${X:?}/*" blocks like "$X/*"' 2 --command 'rm -rf "${X:?}/*"'
 expect_both 'bare variable: "${X:?}/*" blocks with a cwd' 2 "${RDT_CWD[@]}" --command 'rm -rf "${X:?}/*"'
 expect_both 'bare variable: "$X/build" allowed with a cwd' 0 "${RDT_CWD[@]}" --command 'rm -rf "$X/build"'
-# portability-ok: mktemp -d is the guarded command text under test, not run by this script
 expect_both 'partial expansion: mktemp value allowed' 0 "${RDT_CWD[@]}" --command 'd="$(mktemp -d)" && touch "$d/a" && rm -rf "${d:?}/a"'
 expect_both 'partial expansion: loop variable allowed' 0 "${RDT_CWD[@]}" --command 'for d in a b; do rm -rf "/tmp/rdt-pin/$d"; done'
 expect_both 'partial expansion: value set after another command allowed' 0 "${RDT_CWD[@]}" --command 'mkdir -p out && S=/tmp/rdt-pin; rm -rf "$S/x"'

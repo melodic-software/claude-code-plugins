@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # goimports -format-only: https://github.com/golang/tools/blob/master/cmd/goimports/goimports.go
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=go-format
 RT_IDS=go
 GF_INSTALL='go install golang.org/x/tools/cmd/goimports@latest (needs a Go toolchain: https://go.dev/dl/)'

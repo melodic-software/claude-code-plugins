@@ -52,7 +52,7 @@ rdt_segment() {
     if [[ "${HOOK_SEG_REDIR_OP[j]}" == '<'* && "${HOOK_SEG_REDIR_FD[j]:-0}" == 0 ]]; then
       rdt_seg_feed=open
       rdt_dec_feed=0
-      # shellcheck disable=SC2034  # rdt_text_feed is read by rdt_parse in bash-segment.sh
+      # shellcheck disable=SC2034 # false-positive: rdt_text_feed is read by rdt_parse in bash-segment.sh
       rdt_text_feed=""
     fi
   done
@@ -77,7 +77,7 @@ rdt_dec_grep() {
   return 0
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
+# shellcheck disable=SC1003 # false-positive: '\' compares a literal backslash char, not a quote escape
 rdt_bq_quoted() {
   local s="$1" o="" c q=""
   local -i i
@@ -141,7 +141,7 @@ rdt_text_class() {
         rdt_text_out=x
         return 0
       fi
-      # shellcheck disable=SC2059  # the command's own format, written out as that printf would
+      # shellcheck disable=SC2059 # false-positive: the command's own format, written out as that printf would
       printf -v out -- "$w" ${words[@]+"${words[@]:i+1}"} 2>/dev/null || return 0
       rdt_text_out="t$out"
       ;;
@@ -357,7 +357,7 @@ rdt_xargs_check() {
 }
 
 rdt_parallel_check() {
-  # shellcheck disable=SC2034  # rdt_fed is read by rdt_check_segment in bash-segment.sh
+  # shellcheck disable=SC2034 # false-positive: rdt_fed is read by rdt_check_segment in bash-segment.sh
   local k j e=$n w pk=p text args=0 files=0 rdt_deleter=0 rdt_fed=1
   local -a starts=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   for ((k = $1 + 1; k < n; k++)); do

@@ -38,7 +38,6 @@ stub() {
   chmod +x "$TEST_TMPDIR/$name"
 }
 SEEN="$TEST_TMPDIR/seen"
-# The stub bodies are written verbatim into stub scripts, so their `$` must not expand here.
 # shellcheck disable=SC2016
 stub allow.sh 'hook::buffer_stdin_to INPUT || { rc=$?; ((rc == 2)) && exit 2; exit 0; }
 hook::jq_fields "$INPUT" ".tool_input.command" ".tool_name" || exit 0
@@ -1515,7 +1514,7 @@ if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
       fi
       fast_sig="${#__rg_pw[@]}|${__rg_pw[*]}|${__rg_pw_q[*]}"
       sh_sig=""
-      # shellcheck disable=SC2329  # invoked via callback name by hook::bash_parse_segments_uncached
+      # shellcheck disable=SC2329 # false-positive: invoked via callback name by hook::bash_parse_segments_uncached
       _diff_cb() { sh_sig="$#|$*|${HOOK_SEG_WORD_QUOTED[*]}"; }
       hook::bash_parse_segments_uncached "$c" _diff_cb
       [[ "$fast_sig" == "$sh_sig" ]] || printf 'MISMATCH:%s:fast=%s:shfmt=%s\n' "$c" "$fast_sig" "$sh_sig"

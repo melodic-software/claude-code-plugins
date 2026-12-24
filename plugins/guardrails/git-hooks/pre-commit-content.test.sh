@@ -534,7 +534,7 @@ if ((HAS_GL)); then
     'the findings sort|-k1,1|token=%s\n'; do
     IFS='|' read -r label marker body <<<"$c"
     new_repo
-    # shellcheck disable=SC2059 # body is the fixture format
+    # shellcheck disable=SC2059 # false-positive: body is the fixture format
     printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
     git -C "$REPO" add notes.md
     expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
@@ -554,7 +554,7 @@ for c in \
   'the findings cut|-f3-|token=%s\n'; do
   IFS='|' read -r label marker body <<<"$c"
   new_repo
-  # shellcheck disable=SC2059 # body is the fixture format
+  # shellcheck disable=SC2059 # false-positive: body is the fixture format
   printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
   git -C "$REPO" add notes.md
   expect "a failing fallback scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing_fb "$REPO" "$marker")"
@@ -622,7 +622,7 @@ expect "a failing scan tool blocks: the NUL-file pass merge" "1|$SCAN_ERR" "$(ch
 for c in 'notes.md|token=%s\n' 'n.bin|MZ\0token=%s\n'; do
   IFS='|' read -r f body <<<"$c"
   new_repo
-  # shellcheck disable=SC2059 # body is the fixture format
+  # shellcheck disable=SC2059 # false-positive: body is the fixture format
   printf "$body" "$FAKE_GHP" >"$REPO/$f"
   git -C "$REPO" add "$f"
   expect "a secret whose label step prints nothing still blocks: $f" "1|$HINT" "$(SHIM_RC=0 check_failing_fb "$REPO" '-d: -f1')"

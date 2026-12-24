@@ -10,7 +10,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
-# shellcheck disable=SC2034  # read by guardrails-test-helpers.sh
 GUARD_UNDER_TEST="$HOOK"
 
 run() {
@@ -374,7 +373,6 @@ Windows separators into .git\hooks (blocked)|echo x > .git\\hooks\\pre-commit|2
 cat a hook (allowed)|cat .git/hooks/pre-commit|0
 ls the hooks dir (allowed)|ls .git/hooks|0
 cp a hook out (allowed)|cp .git/hooks/pre-commit /tmp/hook-copy|0
-# portability-ok: a command string the guard under test reads as data; never run
 grep in hooks (allowed)|grep -r lefthook .git/hooks|0
 lefthook install (allowed)|lefthook install|0
 lefthook install -f (allowed)|lefthook install -f|0

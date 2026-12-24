@@ -95,10 +95,8 @@ SOURCED_LIBS=(
   "hooks/hook-telemetry.sh"
   "hooks/hook-git-parse.sh"
 )
-set -f
 while IFS=$'\t' read -r ev cmd; do
-  # shellcheck disable=SC2206  # the split IS the point; globbing is off
-  toks=($cmd)
+  read -ra toks <<<"$cmd"
   skip=0
   for tok in "${toks[@]}"; do
     if ((skip == 2)); then
@@ -128,7 +126,6 @@ while IFS=$'\t' read -r ev cmd; do
     fi
   done
 done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .hooks[] | "\($ev)\t\(.command) \(((.args // []) | join(" ")))"' "$HOOK_DIR/hooks.json")
-set +f
 
 if ((${#REGISTERED[@]} >= 10)); then
   ok "hooks.json yields a registered set of ${#REGISTERED[@]} scripts"

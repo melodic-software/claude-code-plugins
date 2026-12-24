@@ -514,7 +514,6 @@ TWIN_OUT=$(
   load_spv_functions
   SPV_OUT=()
   lines() { ((${#SPV_OUT[@]})) && printf '%s\n' "${SPV_OUT[@]}"; }
-  # shellcheck disable=SC2030  # subshell-local loop variable inside $()
   for t in "${TWIN_CASES[@]}"; do
     spv_plain "$t" || {
       printf 'bad %q gate rejected plain text\n' "$t"
@@ -530,9 +529,9 @@ TWIN_OUT=$(
     [[ "$(lines | LC_ALL=C sort)" == "$(printf '%s' "$t" | sed -E 's/`[^`]*`//g' |
       grep -oE '[A-Za-z0-9][A-Za-z0-9._-]{1,}' | LC_ALL=C sort -u)" ]] || printf 'bad %q residue tokens\n' "$t" # portability-ok: grep -oE is only-matching extended regex, not GNU grep -P
     hook::_c_locale spv__nonblank "$t"
-    [[ "$(lines)" == "$(printf '%s' "$t" | grep -vE '^[[:space:]]*$')" ]] || printf 'bad %q nonblank\n' "$t" # portability-ok: grep -vE drops blank lines, not GNU grep -P
+    [[ "$(lines)" == "$(printf '%s' "$t" | grep -vE '^[[:space:]]*$')" ]] || printf 'bad %q nonblank\n' "$t"
     hook::_c_locale spv__nonblank "$t" 40
-    [[ "$(lines)" == "$(printf '%s' "$t" | grep -vE '^[[:space:]]*$' | head -40)" ]] || printf 'bad %q nonblank 40\n' "$t" # portability-ok: grep -vE drops blank lines, not GNU grep -P
+    [[ "$(lines)" == "$(printf '%s' "$t" | grep -vE '^[[:space:]]*$' | head -40)" ]] || printf 'bad %q nonblank 40\n' "$t"
   done
   for t in 'é `docs/gone.md`' $'esc \x1b[0m `x.md`' $'del \x7f'; do
     spv_plain "$t" && printf 'bad %q gate accepted\n' "$t"
@@ -545,7 +544,6 @@ else
   bad "builtin twins differ from the pipelines: $TWIN_OUT"
 fi
 
-# spellchecker:off
 OCC_WALK='BEGIN { n = 0; a = ENVIRON["HOOK_ANCHOR"] }
 { p = 1
   while (p <= length($0)) {
@@ -559,11 +557,9 @@ END { print n + 0 }'
 OCC_FILE="$REPO/occ-cases.txt"
 printf 'foo éfoo fooé foo_bar foo\r\n\xfffoo\xff 9foo foo9 _foo x.foo foo-x\n%s foo\n' \
   "$(printf 'w%.0s ' {1..6000})" >"$OCC_FILE"
-# spellchecker:on
 OCC_OUT=$(
   load_spv_functions
   for loc in C.UTF-8 C; do
-    # shellcheck disable=SC2030  # subshell-local loop variable inside $()
     for a in foo foo_bar 9foo foo9 _foo x w S3MARKb; do
       want=$(HOOK_ANCHOR="$a" LC_ALL=$loc awk "$OCC_WALK" "$OCC_FILE" 2>/dev/null)
       got=$(LC_ALL=$loc spv_word_occurrences "$a" "$OCC_FILE" 2>/dev/null)
@@ -763,10 +759,8 @@ CONC_BAD=0
 for _ in 1 2 3 4 5; do
   rm -f "$CACHE_DEL" "$CACHE_LS"
   (CLAUDE_PROJECT_DIR="$CACHE_REPO" bash "$HOOK" <<<"$CACHE_PAYLOAD" >"$TEST_TMPDIR/conc-a" 2>&1) &
-  # shellcheck disable=SC2031
   conc_pid_a=$!
   (CLAUDE_PROJECT_DIR="$CACHE_REPO" bash "$HOOK" <<<"$CACHE_PAYLOAD" >"$TEST_TMPDIR/conc-b" 2>&1) &
-  # shellcheck disable=SC2031
   conc_pid_b=$!
   wait "$conc_pid_a" || CONC_BAD=1
   wait "$conc_pid_b" || CONC_BAD=1

@@ -100,8 +100,7 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   fi
 fi
 
-# Sets PRP_HELP=1 when -h/--help appears before `--`: help never polls.
-# shellcheck disable=SC2329  # invoked by prp::segment
+# shellcheck disable=SC2329 # false-positive: invoked by prp::segment
 prp::args() {
   local word
   PRP_ARGS=()
@@ -123,7 +122,7 @@ prp::args() {
   return 0
 }
 
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 prp::segment() {
   [[ -z "$PRP_WATCH_HIT" ]] || return 0
   local -a w=("$@")

@@ -27,7 +27,6 @@ esac
 _DRIVE_TMP_CREATORS='tee|mktemp|mkdir|touch|dd|tee\.exe'
 _DRIVE_TMP_COPIERS='cp|mv|install|install\.exe|copy-item|move-item|copy|move|cpi|mi'
 _DRIVE_TMP_LEAD='((^|[[:space:]])sudo[[:space:]]+|^[[:space:]]*)'
-# shellcheck disable=SC2089,SC2090  # quotes in the character class are literal
 _DRIVE_TMP_CREATOR_QUOTED="${_DRIVE_TMP_LEAD}[\"']([^[:space:]\"']*/)?($_DRIVE_TMP_CREATORS)[\"']([[:space:]]|\$)"
 _DRIVE_TMP_CREATOR_UNQUOTED="${_DRIVE_TMP_LEAD}([^[:space:]\"']*/)?($_DRIVE_TMP_CREATORS)([[:space:]]|\$)"
 _DRIVE_TMP_CREATOR_BARE="[[:space:]]($_DRIVE_TMP_CREATORS)([[:space:]]|\$)"
@@ -65,7 +64,6 @@ emit_tel() { guard::emit_subject_tel block-windows-drive-tmp "$@"; }
 
 block() {
   local form="$1"
-  # Single-quoted on purpose: the Fix line shows the agent literal $TEMP spellings.
   # shellcheck disable=SC2016
   printf '%s\n' \
     'BLOCKED: write target is a drive-root temp path (<drive>:\tmp), not the platform temp directory.' \
@@ -253,8 +251,7 @@ segment_destination_operand_to() {
     local -
     set -f
   fi
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"
@@ -367,8 +364,7 @@ quoted_text_to_word_to() {
 segment_downloader_output_operand_to() {
   local __dt_dest="$1" __dt_tok __dt_out="" __dt_expect=0 __dt_pre __dt_rest
   local -a __dt_tokens=()
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"

@@ -5,18 +5,12 @@
 #      --plugin-data, no jq, no lib/state-key.sh)
 #   3  `write` only: the findings payload is not well-formed JSON, is more than
 #      one JSON document, or does not carry the shape `--implement` reads back.
-#      Every problem is listed on stderr and NOTHING is written.
+#      Every problem is on stderr, and nothing is written.
 #   4  `read` only: no findings are persisted at this project's derived key.
-#      This is an answer, not a failure, and it is deliberately distinct from 2
-#      so a caller can tell "nothing audited yet" from "you called me wrong".
 #   5  the persisted state is not in a usable condition: a history file, latest
 #      pointer or findings file that exists but is not a readable regular file,
 #      an incomplete publish (findings files with no pointer, or a `latest` that
 #      could not be replaced), or a run id whose 99 suffixed names are all taken.
-#      Distinct from 4 because UNREADABLE IS NOT ABSENT: reporting a state this
-#      script cannot read as "nothing is persisted" is how an operator loses a
-#      verdict set they already approved items from. Distinct from 2 because the
-#      caller did nothing wrong.
 set -uo pipefail
 
 PROG="findings-state.sh"

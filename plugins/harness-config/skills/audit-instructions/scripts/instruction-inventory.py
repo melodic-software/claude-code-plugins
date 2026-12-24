@@ -124,7 +124,7 @@ def _list_repo_files(root: Path) -> tuple[list[str], bool]:
     if not git_bin:
         return [], False
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [
                 git_bin,
                 "-C",
@@ -385,7 +385,7 @@ def _repo_identity(root: Path) -> str:
     git_bin = shutil.which("git")
     if git_bin:
         try:
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [git_bin, "-C", str(root), "remote", "get-url", "origin"],
                 capture_output=True,
                 text=True,

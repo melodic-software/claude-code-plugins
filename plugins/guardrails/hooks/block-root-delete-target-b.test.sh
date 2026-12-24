@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC2016,SC1003 # false-positive: command strings are text the guard reads
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
@@ -44,7 +43,6 @@ done <<'EOF'
 0|git rm -rf src
 0|rm -rf
 EOF
-# The escapes collapse to `\servershare`, a root-level name outside the tree.
 # portability-ok: a literal backslash pair in a command string fed to the guard, not a grep -E escape
 expect_both 'with cwd: rm -rf \\server\share' 2 "${RDT_CWD[@]}" --command 'rm -rf \\server\share'
 

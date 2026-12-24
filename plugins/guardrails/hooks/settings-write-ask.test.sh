@@ -129,7 +129,6 @@ assert_denies "$(run Write "$REPO/.claude/Settings.json")" \
 assert_denies "$(run Edit "$REPO/.claude/settings.LOCAL.json")" \
   "case-variant settings.local path still denies"
 
-# Windows-style path separators must still match.
 # portability-ok: the doubled backslashes are literal JSON escapes for printf, not a GNU regex class
 assert_denies "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\repo\\\\.claude\\\\settings.json"}}' | CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK")" \
   "backslash paths normalize and deny"

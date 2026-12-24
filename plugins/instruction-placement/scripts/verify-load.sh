@@ -139,7 +139,6 @@ cat >"$SETTINGS" <<JSON
 }
 JSON
 
-# Default --effort low (calibrated in docs/conventions/effort-calibration.md).
 if [[ -n "$EFFORT" ]]; then
   EFFORT_ARGS=(--effort "$EFFORT")
   RESOLVED_EFFORT="$EFFORT"

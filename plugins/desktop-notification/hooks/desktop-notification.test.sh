@@ -187,17 +187,15 @@ SLOW_SINK="$(make_sink "cat >/dev/null; sleep $SINK_SLEEP")"
 BASE_MS=""
 for ((_i = 0; _i < BASE_SAMPLES; _i++)); do
   _TS0=$EPOCHREALTIME
-  # shellcheck disable=SC2034  # captured so $() blocks until fd1 closes (baseline overhead)
-  _OUT_BASE="$(run "$(build_input permission_prompt)" HOOK_TELEMETRY_SINK="$BASE_SINK")"
+  run "$(build_input permission_prompt)" HOOK_TELEMETRY_SINK="$BASE_SINK" | cat >/dev/null
   _TS1=$EPOCHREALTIME
   _b=$(epoch_delta_ms "$_TS0" "$_TS1")
   if [[ -z "$BASE_MS" || $_b -lt $BASE_MS ]]; then BASE_MS=$_b; fi
 done
 
 _TS0=$EPOCHREALTIME
-# shellcheck disable=SC2034  # captured so $() blocks until fd1 closes, proving no fd1 leak
-_OUT_SLOW="$(run "$(build_input permission_prompt)" HOOK_TELEMETRY_SINK="$SLOW_SINK")"
-RC_SLOW=$?
+run "$(build_input permission_prompt)" HOOK_TELEMETRY_SINK="$SLOW_SINK" | cat >/dev/null
+RC_SLOW=${PIPESTATUS[0]}
 _TS1=$EPOCHREALTIME
 SLOW_MS=$(epoch_delta_ms "$_TS0" "$_TS1")
 
@@ -208,13 +206,12 @@ if [[ $RC_SLOW -eq 0 ]]; then ok "telemetry/slow-sink: hook exit 0"; else fail "
 if [[ $DELTA_MS -lt $THRESHOLD_MS ]]; then
   ok "telemetry/slow-sink: hook did not wait for the sink (delta ${DELTA_MS}ms << ${SINK_SLEEP}s sleep = no fd1 leak)"
 else
-  fail "telemetry/slow-sink: delta ${DELTA_MS}ms ≈ sink's ${SINK_SLEEP}s sleep — fd1 leak blocks \$() until the sink exits"
+  fail "telemetry/slow-sink: delta ${DELTA_MS}ms ≈ sink's ${SINK_SLEEP}s sleep — fd1 leak blocks the reader until the sink exits"
 fi
 
 FAIL_FILE="$(mktemp)"
 FAIL_SINK="$(make_sink "cat >\"$FAIL_FILE\"; exit 1")"
-# shellcheck disable=SC2034
-_OUT_FS="$(run "$(build_input permission_prompt)" HOOK_TELEMETRY_SINK="$FAIL_SINK")"
+run "$(build_input permission_prompt)" HOOK_TELEMETRY_SINK="$FAIL_SINK" >/dev/null
 RC_FS=$?
 wait_for_sink "$FAIL_FILE"
 if [[ $RC_FS -eq 0 ]]; then ok "telemetry/fail-sink: hook exit 0 despite sink failure"; else fail "telemetry/fail-sink: hook exit $RC_FS"; fi
@@ -240,7 +237,6 @@ OSA_LOG="$WORK/osa.log"
 { printf '#!/usr/bin/env bash\necho Darwin\n'; } >"$SHIM/uname"
 {
   printf '#!/usr/bin/env bash\n'
-  # $#/$@/$a must stay literal in the emitted stub script.
   # shellcheck disable=SC2016
   printf '{ printf "ARGC=%%s\\n" "$#"; for a in "$@"; do printf "ARG=[%%s]\\n" "$a"; done; printf "PROG<<\\n"; cat; printf "\\n>>PROG\\n"; } >%q\n' "$OSA_LOG"
 } >"$SHIM/osascript"

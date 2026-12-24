@@ -50,14 +50,12 @@ RAW_COMMAND="$COMMAND"
 
 emit_tel() { guard::emit_subject_tel block-noncanonical-commit "$@"; }
 
-# Is a form token in the block_noncanonical_commit_allow userConfig comma list?
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 allowed() {
   local tok="$1" list=",${CLAUDE_PLUGIN_OPTION_BLOCK_NONCANONICAL_COMMIT_ALLOW:-},"
   [[ "$list" == *,"$tok",* ]]
 }
 
-# shellcheck disable=SC2329,SC2016  # reached via the parse callback chain; literal `$` patterns
+# shellcheck disable=SC2016 # false-positive: literal `$` patterns
 msg_value_interpolates() {
   local v="$1" esc d body re_hd hd rest pre close depth i
   if [[ -n "${PS_HERESTRING_PLACEHOLDER+x}" && "$v" == "$PS_HERESTRING_PLACEHOLDER" ]]; then
@@ -115,7 +113,6 @@ msg_value_interpolates() {
   ((depth != 1))
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 explicit_git_dir_to() {
   local -n _egd_out="$1"
   shift
@@ -141,7 +138,6 @@ HOOK_FRAME_PREFIX_HAS_C=0
 declare -A _repo_git_probe_cache=()
 HOOK_REPO_GIT_PROBE_OUT=""
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 probe_key_to() {
   local -n __pk_out="$1"
   local __pk_q __pk_a
@@ -154,8 +150,6 @@ probe_key_to() {
   done
 }
 
-# Call as: repo_git_probe <dir> <git-arg>… — sets HOOK_REPO_GIT_PROBE_OUT.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 repo_git_probe() {
   local dir="$1" key out
   probe_key_to key "$@"
@@ -176,7 +170,6 @@ repo_git_probe() {
 
 declare -A _alias_launch_dir=()
 HOOK_ALIAS_LAUNCH_DIR=""
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 alias_launch_dir() {
   local dir="$1" key toplevel frame_nglob="$2"
   probe_key_to key "$dir"
@@ -198,8 +191,6 @@ alias_launch_dir() {
   [[ -n "$HOOK_ALIAS_LAUNCH_DIR" ]]
 }
 
-# Call as: collect_locating_globals <invocation-prefix words...> -> $locating_globals
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 collect_locating_globals() {
   local -a w=("$@")
   local n=$# j=0
@@ -220,8 +211,6 @@ collect_locating_globals() {
   return 0
 }
 
-# Called from walk_argv; ShellCheck misses calls made through the alias-expansion walk.
-# shellcheck disable=SC2329
 set_probe_locating() {
   HOOK_PROBE_LOCATING=()
   if ((${#HOOK_EFFECTIVE_LOCATING[@]} && HOOK_FRAME_PREFIX_HAS_C == 0)); then
@@ -230,7 +219,6 @@ set_probe_locating() {
   HOOK_PROBE_LOCATING+=(${locating_globals[@]+"${locating_globals[@]}"})
 }
 
-# shellcheck disable=SC2329
 shell_alias_inherited_locating() {
   if ((${#locating_globals[@]})); then
     HOOK_EFFECTIVE_LOCATING=("${HOOK_PROBE_LOCATING[@]}")
@@ -239,7 +227,6 @@ shell_alias_inherited_locating() {
   fi
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 shell_alias_reparse() {
   local -a saved_locating=(${HOOK_EFFECTIVE_LOCATING[@]+"${HOOK_EFFECTIVE_LOCATING[@]}"})
   HOOK_ALIAS_SEEN=()
@@ -252,7 +239,6 @@ shell_alias_reparse() {
   HOOK_ALIAS_SEEN=(${saved_seen[@]+"${saved_seen[@]}"} "$sub")
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 sequencer_in_progress() {
   local dir f repo="$1" explicit="$2"
   if [[ -n "$explicit" ]]; then
@@ -270,7 +256,6 @@ sequencer_in_progress() {
 }
 
 HOOK_PERSISTED_ALIAS_EXPS=()
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 persisted_alias_expansions() {
   local dir="$1" sub="$2"
   HOOK_PERSISTED_ALIAS_EXPS=()
@@ -283,12 +268,10 @@ persisted_alias_expansions() {
 HOOK_ALIAS_WORK_MAX=128
 guard::alias_depth_max
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 ensure_seg_dir() {
   [[ -n "$seg_dir" ]] || hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 git_alias_reexpand() {
   local -a nextw=()
   hook::env_s_split "$1"
@@ -296,7 +279,6 @@ git_alias_reexpand() {
   guard::alias_reexpand_admit git "${nextw[@]}" && check_segment "${nextw[@]}"
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=()
   local gi sub sub_idx nseg k word next exempt=0

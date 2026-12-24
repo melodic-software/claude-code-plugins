@@ -613,7 +613,6 @@ assert_contains "PS msg: iex of a literal gets the same actionable advice" \
   "$(pwsh_stderr "iex 'git commit --no-verify'")" \
   "Drop the iex/'&'/'.'"
 
-# --- #2662: headlines must not assert a git command is present -----------------
 # shellcheck disable=SC2016
 iex_nov_out="$(pwsh_stderr 'Invoke-Expression $cmd')"
 assert_contains "PS msg #2662: iex headline is shell-agnostic (no git-present claim)" \
