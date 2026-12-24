@@ -523,7 +523,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
             shared=self.shared(lane_gate(False)),
             share=functools.partial(babysit_postmerge.write_shared, path),
         )
-        reread = babysit_postmerge.read_shared(path)
+        reread: Any = babysit_postmerge.read_shared(path)
         assert reread is not None
         self.bound(reread.computed_at)
         self.judged_flight()
@@ -628,7 +628,8 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
                             policy_history, "merged_since_floor", return_value=floor
                         )
                     )
-                for shared in (None, babysit_postmerge.read_shared(path)):
+                stored: Any = babysit_postmerge.read_shared(path)
+                for shared in (None, stored):
                     gh = self.bound(shared.computed_at if shared else None)
                     if floor is not None:
                         gh.rest[NEWEST_CONFIG] = [{"sha": "f" * 40}]
@@ -653,7 +654,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         path = self.shared_file()
         self.aged(3)
         babysit_postmerge.write_shared(path, self.shared(lane_gate(False)))
-        reread = babysit_postmerge.read_shared(path)
+        reread: Any = babysit_postmerge.read_shared(path)
         assert reread is not None
         self.judged_flight()
         result = self.lane_assess(
