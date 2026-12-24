@@ -15,12 +15,13 @@ if [[ "$DRY_RUN" != "1" && -f scripts/ensure-assembled-plugins.sh ]] &&
   export PLUGIN_TEST_ASSEMBLED_ROOT="$ASSEMBLED_ROOT"
 fi
 
+RESOLVED_PATH=""
 resolve_path() {
   local target="$1"
   if [[ -n "$ASSEMBLED_ROOT" && "$target" == plugins/* ]]; then
-    printf '%s/%s' "$ASSEMBLED_ROOT" "$target"
+    RESOLVED_PATH="$ASSEMBLED_ROOT/$target"
   else
-    printf '%s' "$target"
+    RESOLVED_PATH="$target"
   fi
 }
 
@@ -95,8 +96,10 @@ run_step() {
   local lane="$1" key="$2" path part="" tests resolved
   path="${key%@*}"
   [[ "$key" == "$path" ]] || part="${key##*@}"
-  resolved="$(resolve_path "$path")"
-  tests="$(resolve_path plugins/planning/shared/tests)"
+  resolve_path "$path"
+  resolved="$RESOLVED_PATH"
+  resolve_path plugins/planning/shared/tests
+  tests="$RESOLVED_PATH"
   echo "::group::${lane}: ${key}"
   case "${lane}:${path}" in
     test-windows-*:plugins/machine-health/skills/audit/scripts/run-tests.ps1 | \
@@ -105,7 +108,8 @@ run_step() {
       echo "Delegated to shell: pwsh step (${key})"
       ;;
     test-windows-*:plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py)
-      run_in_dir "$(resolve_path plugins/disk-hygiene/skills/clean/scripts)" python -m unittest -v test_hygiene
+      resolve_path plugins/disk-hygiene/skills/clean/scripts
+      run_in_dir "$RESOLVED_PATH" python -m unittest -v test_hygiene
       ;;
     test-windows-*:scripts/check-exec-form-windows-probe.sh)
       local pyyaml_ver
@@ -119,13 +123,16 @@ run_step() {
       run_suites "${suites[@]}"
       ;;
     test-windows-*:plugins/performance/scripts/test_ratchet_stop.py)
-      run_in_dir "$(resolve_path plugins/performance/scripts)" python -m unittest -v test_ratchet_stop
+      resolve_path plugins/performance/scripts
+      run_in_dir "$RESOLVED_PATH" python -m unittest -v test_ratchet_stop
       ;;
     test-macos-*:plugins/performance/scripts/test_ratchet_stop.py)
-      run_with_timeout 120 "${lane}:${key}" bash -c 'cd "$1" && exec python -m unittest -v test_ratchet_stop' _ "$(resolve_path plugins/performance/scripts)"
+      resolve_path plugins/performance/scripts
+      run_with_timeout 120 "${lane}:${key}" bash -c 'cd "$1" && exec python -m unittest -v test_ratchet_stop' _ "$RESOLVED_PATH"
       ;;
     test-windows-*:plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh)
-      run_suites "$resolved" "$(resolve_path plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh)"
+      resolve_path plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
+      run_suites "$resolved" "$RESOLVED_PATH"
       ;;
     test-windows-*:plugins/source-control/scripts/test_worktree_inventory.py)
       run_cmd python -I -B "$resolved" -v WindowsInventoryTest
