@@ -287,6 +287,7 @@ out="$(nolint_check)"
 expect "missing actionlint: an agent fails with the install command" "1" "$?"
 expect "missing actionlint: the message names the tool and the skip key" \
   "FAIL: actionlint missing. Install: $INSTALL_HINT
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while actionlint is missing: git -c checks.skipmissing=actionlint commit ..." "$out"
 out="$(cd "$REPO" && PATH="$NOLINT" bash "$CHECK" 2>&1)"
 expect "missing actionlint: a person gets a notice and exit 0" "0|NOTICE: actionlint missing, so this check did not run. Install: $INSTALL_HINT" "$?|$out"

@@ -449,6 +449,7 @@ out="$(CLAUDECODE=1 check_on_path "$WORK/no-shellcheck")"
 expect "missing shellcheck: an agent fails with the install command" "1" "${out%%|*}"
 expect "missing shellcheck: the message names the tool and the skip key" \
   "FAIL: shellcheck missing. Install: $SC_INSTALL
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while shellcheck is missing: git -c checks.skipmissing=shellcheck commit ..." "${out#*|}"
 expect "missing shellcheck: a person gets a notice and exit 0" "0|NOTICE: shellcheck missing, so this check did not run. Install: $SC_INSTALL" "$(check_on_path "$WORK/no-shellcheck")"
 git -C "$REPO" config checks.skipmissing shellcheck

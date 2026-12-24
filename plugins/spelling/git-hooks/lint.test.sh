@@ -363,6 +363,7 @@ out="$(notypos_check)"
 expect "missing typos: an agent fails with the install command" "1" "$?"
 expect "missing typos: the message names the tool and the skip key" \
   "FAIL: typos missing. Install: cargo install typos-cli, or another method at https://github.com/crate-ci/typos#install
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while typos is missing: git -c checks.skipmissing=typos commit ..." "$out"
 git -C "$REPO" config checks.skipmissing typos
 out="$(notypos_check)"

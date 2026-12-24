@@ -419,6 +419,7 @@ git -C "$REPO" add a.ps1
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPWSH" bash "$CHECK" 2>&1)"
 expect "missing pwsh: an agent fails with the install command and the skip key" \
   "1|FAIL: pwsh missing. Install: $INSTALL_HINT
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while pwsh is missing: git -c checks.skipmissing=pwsh commit ..." "$?|$out"
 out="$(cd "$REPO" && PATH="$NOPWSH" bash "$CHECK" 2>&1)"
 expect "missing pwsh: a person gets a notice and exit 0" "0|NOTICE: pwsh missing, so this check did not run. Install: $INSTALL_HINT" "$?|$out"
@@ -436,6 +437,7 @@ INSTALL_MOD='pwsh -Command Install-Module PSScriptAnalyzer -Scope CurrentUser'
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "missing module: an agent fails with the install command" \
   "1|FAIL: PSScriptAnalyzer missing. Install: $INSTALL_MOD
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while PSScriptAnalyzer is missing: git -c checks.skipmissing=PSScriptAnalyzer commit ..." "$?|$out"
 out="$(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "missing module: a person gets a notice and exit 0" "0|NOTICE: PSScriptAnalyzer missing, so this check did not run. Install: $INSTALL_MOD" "$?|$out"
