@@ -88,6 +88,14 @@ for bad in '"../x"' '{"path":"../x"}' '{"path":"/abs"}' '{"path":".","exempt_pat
 done
 root="$(new_repo)"
 assert_contains "a non-string root extension is refused" "$(check "$root" --user-config '{"roots":["docs",{"path":".","extensions":[5]}]}')" "FAIL  key shape"
+two_errors="$(new_repo)"
+set_key "$two_errors" generated '"x"'
+for bad in 5 '"x/**"'; do
+  set_key "$two_errors" roots "[\"docs\",{\"path\":\".\",\"exempt_paths\":$bad}]"
+  out="$(check "$two_errors")"
+  assert_contains "exempt_paths of a root that are not a list are named ($bad)" "$out" "FAIL  key shape                   roots must hold strings or {path, extensions, exempt_paths} objects"
+  assert_contains "and the keys after it are still checked ($bad)" "$out" "FAIL  key shape                   generated must be an array"
+done
 assert_contains "a root path with a newline is refused" "$(check "$root" --user-config '{"roots":["docs",{"path":"a\nb"}]}')" "must stay inside the repository"
 
 for bad in '"docs"' 5 true null '{"path":"docs"}'; do
