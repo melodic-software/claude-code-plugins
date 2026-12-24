@@ -43,6 +43,16 @@ else
   fail "the pre-push entry stdin lines were: $(cat "$r/rec/stdin" 2>/dev/null); heads: ${heads[*]:-none}"
 fi
 
+r="$TMP/shared-ruff"
+make_root "$r" 'grep -q "^line-length" .ruff-standards.toml' ':'
+echo 'extend = ".ruff-standards.toml"' >"$r/ruff.toml"
+echo 'line-length = 88' >"$r/.ruff-standards.toml"
+if out="$(gate --root "$r" --force --runs 1 2>&1)" && grep -qE '^  commit-entry +[0-9.]+ s .* exit 0$' <<<"$out"; then
+  ok "the fixture has the shared Ruff file that ruff.toml extends"
+else
+  fail "commit-entry should find .ruff-standards.toml in the fixture: $out"
+fi
+
 # shellcheck disable=SC2016
 RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/origin/HEAD)...HEAD" | wc -l | tr -d " " >'"'$TMP/wide/rec/range'"
 r="$TMP/linked"
