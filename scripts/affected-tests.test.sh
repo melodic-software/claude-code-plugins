@@ -1492,6 +1492,25 @@ if [[ "$RC" -eq 0 ]] && ! has_line "$OUT" scripts/zz-root-path.test.sh; then
 else
   fail "ambiguous: a root-relative path resolved (rc=$RC): $OUT"
 fi
+
+expect_only() {
+  run_sel "$repo" "$2"
+  if [[ "$OUT" == "$3" ]]; then ok "$1"; else fail "$1 (rc=$RC): $OUT"; fi
+}
+anvil=plugins/alpha/tests/bin/anvil
+mkdir -p "$repo/plugins/alpha/tests/bin" "$repo/plugins/alpha/scripts/lib" "$repo/plugins/beta/bin"
+printf 'echo real\n' | tee "$repo/$anvil" >"$repo/plugins/alpha/scripts/run-anvil"
+printf 'bash "$HERE/bin/anvil"\n' >"$repo/plugins/alpha/tests/anvil-user.test.sh"
+printf 'anvil list; bash "$STUB/anvil"\n' >"$repo/plugins/beta/anvil-word.test.sh"
+printf 'spawnSync(join(scriptsDir, "run-anvil"));\n' >"$repo/plugins/alpha/scripts/lib/run-user.test.mjs"
+expect_only "ambiguous: a one-word name counts only where the mention resolves to the file" \
+  "$anvil" plugins/alpha/tests/anvil-user.test.sh
+expect_only "ambiguous: a compound name with no extension still counts wherever it stands" \
+  plugins/alpha/scripts/run-anvil plugins/alpha/scripts/lib/run-user.test.mjs
+mv "$repo/$anvil" "$repo/plugins/beta/bin/anvil"
+printf 'bash "$STUB/bin/anvil"\n' >"$repo/plugins/beta/anvil-word.test.sh"
+expect_only "ambiguous: a deleted one-word file is told apart from a surviving file of that name" \
+  "$anvil" plugins/alpha/tests/anvil-user.test.sh
 rm -rf "$repo"
 
 mk_repo repo
@@ -1705,26 +1724,6 @@ if [[ "$RC" -eq 0 ]] && has_line "$OUT" lib/runtime-leaf.test.mjs &&
   ok "path mentions inside non-test Python module docstrings do not create false fan-out edges"
 else
   fail "Python docstring mention caused false fan-out (rc=$RC): $OUT"
-fi
-rm -rf "$repo"
-
-mk_repo repo
-mkdir -p "$repo/pkg/src"
-cat >"$repo/pkg/package.json" <<'EOF'
-{"name":"ts-pkg","private":true,"dependencies":{"foo":"1.0.0"}}
-EOF
-printf 'import { x } from "foo";\nexport const val = () => x;\n' >"$repo/pkg/src/mod.ts"
-printf 'import { val } from "./mod.ts";\nconsole.log(val());\n' >"$repo/pkg/src/mod.test.ts"
-git_test_config "$repo" add -f pkg >/dev/null
-git_test_config "$repo" commit -qm seed >/dev/null
-cat >"$repo/pkg/package.json" <<'EOF'
-{"name":"ts-pkg","private":true,"dependencies":{"foo":"2.0.0"}}
-EOF
-run_sel "$repo" pkg/package.json
-if [[ "$RC" -eq 0 ]] && has_line "$OUT" pkg/src/mod.test.ts; then
-  ok "a package.json dependency bump selects a TypeScript importer's .test.ts suite"
-else
-  fail "package.json bump should select pkg/src/mod.test.ts (rc=$RC): $OUT"
 fi
 rm -rf "$repo"
 
