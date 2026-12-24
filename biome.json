@@ -84,10 +84,8 @@
         "plugins/source-control/lib/merge-holds.mjs",
         "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.mjs",
         "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.test.mjs",
-        "plugins/themes/hooks/bedroom/lights.ts",
         "plugins/themes/hooks/bedroom/pieces/sound.ts",
         "plugins/themes/hooks/bedroom/scene/parts/desk.ts",
-        "plugins/themes/hooks/make-colors.js",
         "plugins/toolchain/skills/check/scripts/lane-record.mjs",
         "plugins/toolchain/skills/check/scripts/lane-record.test.mjs",
         "plugins/user-experience/tests/detect.test.mjs",
@@ -109,7 +107,9 @@
         "plugins/planning/shared/web/web-vitals.attribution.iife.js",
         "plugins/planning/surface/tests/ui_*.js",
         "plugins/prototype/skills/explore-directions/scripts/*-browser*.js",
-        "plugins/testing/skills/audit/evals/fixtures/**"
+        "plugins/testing/skills/audit/evals/fixtures/**",
+        "plugins/themes/hooks/bedroom/{lights,core/signals.gen,pieces/index}.ts",
+        "plugins/themes/hooks/make-colors.{js,d.ts}"
       ],
       "formatter": {
         "enabled": false
