@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -38,7 +39,7 @@ BASE = "b" * 40
 MAIN = dict.fromkeys(skip.MAIN_PATHS, "c" * 40)
 
 
-def _node(number: int = 7, head: str = HEAD) -> dict:
+def _node(number: int = 7, head: str = HEAD) -> dict[str, Any]:
     return {
         "number": number,
         "headRefOid": head,
@@ -99,17 +100,17 @@ def _node(number: int = 7, head: str = HEAD) -> dict:
     }
 
 
-def _contexts(node: dict) -> dict:
+def _contexts(node: dict[str, Any]) -> dict[str, Any]:
     return node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]
 
 
-def _with_context(index: int, **fields) -> dict:
+def _with_context(index: int, **fields: Any) -> dict[str, Any]:
     node = _node()
     _contexts(node)["nodes"][index].update(fields)
     return node
 
 
-def _candidate(number: int = 7, head: str = HEAD) -> dict:
+def _candidate(number: int = 7, head: str = HEAD) -> dict[str, Any]:
     return {"number": number, "head": head, "updatedAt": "2026-10-19T10:00:00Z"}
 
 
@@ -119,7 +120,7 @@ ARTIFACTS = [
 ]
 
 
-def _key(node: dict | None = None, **over) -> str:
+def _key(node: dict[str, Any] | None = None, **over) -> str:
     state = skip.pr_state(node or _node())
     assert state is not None
     args = {

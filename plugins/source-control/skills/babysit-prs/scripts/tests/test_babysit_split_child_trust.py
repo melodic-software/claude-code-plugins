@@ -8,7 +8,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
-from collections.abc import Iterator
+from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 from unittest import mock
@@ -217,7 +217,7 @@ def fake_for(data: dict[str, Any], case: dict[str, Any], **kwargs: Any) -> FakeG
 
 
 @contextlib.contextmanager
-def served_by(fake: FakeGitHub) -> Iterator[None]:
+def served_by(fake: FakeGitHub) -> Generator[None]:
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),

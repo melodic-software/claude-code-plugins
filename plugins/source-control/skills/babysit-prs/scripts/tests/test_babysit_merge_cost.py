@@ -8,7 +8,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -231,7 +231,7 @@ def _pull_comment(**changes: Any) -> dict[str, Any]:
 @contextlib.contextmanager
 def _served(
     lanes: Lanes, comment_for: Callable[[str], Any], graphql: Callable[..., Any]
-) -> Iterator[None]:
+) -> Generator[None]:
     def get(endpoint: str, env: Any = None) -> tuple[int | None, Any]:
         if "/compare/" in endpoint or "/git/ref/" in endpoint:
             return lanes.get(endpoint, env)

@@ -73,7 +73,7 @@ def _job_for(check: dict[str, Any], **overrides: Any) -> dict[str, Any]:
 
 
 class RerunRateLimitedReview(unittest.TestCase):
-    def _assert_held(
+    def assert_held(
         self, report: dict[str, Any], posts: list[list[str]], reason: str = ""
     ) -> None:
         self.assertFalse(report["rerun"])
@@ -151,16 +151,16 @@ class RerunRateLimitedReview(unittest.TestCase):
         for conclusion in ("cancelled", "success"):
             with self.subTest(conclusion):
                 report, posts = self._run(attempt_conclusion=conclusion)
-                self._assert_held(report, posts, conclusion)
+                self.assert_held(report, posts, conclusion)
 
     def test_an_attempt_still_running_is_read_again_by_the_next_gate(self) -> None:
         report, posts = self._run(attempt_conclusion=None)
-        self._assert_held(report, posts)
+        self.assert_held(report, posts)
         self.assertFalse(report["reason"].startswith(skip.STABLE_RERUNS), report)
 
     def test_before_the_reset_a_rate_limit_waits(self) -> None:
         report, posts = self._run(now="2026-10-09T14:59:00Z")
-        self._assert_held(report, posts, "2026-10-09T15:00:00Z")
+        self.assert_held(report, posts, "2026-10-09T15:00:00Z")
         self.assertEqual(len(self.reads), 2)
 
     def test_other_failure_class_is_never_rerun(self) -> None:
@@ -193,13 +193,13 @@ class RerunRateLimitedReview(unittest.TestCase):
 
     def test_an_install_failure_is_rerun_once(self) -> None:
         report, posts = self._run(job=_job(run_attempt=2), annotations=[INSTALL_FAILED])
-        self._assert_held(report, posts, "re-run at most once")
+        self.assert_held(report, posts, "re-run at most once")
 
     def test_an_install_failure_beside_a_rate_limit_waits(self) -> None:
         report, posts = self._run(
             annotations=[INSTALL_FAILED, RATE_LIMITED], now="2026-10-09T10:01:00Z"
         )
-        self._assert_held(report, posts, "2026-10-09T15:00:00Z")
+        self.assert_held(report, posts, "2026-10-09T15:00:00Z")
 
     def test_a_credential_failure_beside_an_install_failure_is_never_rerun(
         self,
@@ -222,7 +222,7 @@ class RerunRateLimitedReview(unittest.TestCase):
                 report, posts = self._run(
                     annotations=[text], now="2026-10-09T10:01:00Z"
                 )
-                self._assert_held(report, posts)
+                self.assert_held(report, posts)
 
     def test_the_gate_reruns_only_classes_whose_rerun_binds(self) -> None:
         self.assertLessEqual(
@@ -237,7 +237,7 @@ class RerunRateLimitedReview(unittest.TestCase):
         report, posts = self._run(
             annotations=[{"annotation_level": "notice", "message": RATE_LIMITED}]
         )
-        self._assert_held(report, posts)
+        self.assert_held(report, posts)
 
     def test_a_publish_rate_limit_reruns_its_lane(self) -> None:
         primary = evidence_tests.PUBLISH_RATE_LIMIT["message"]
@@ -272,7 +272,7 @@ class RerunRateLimitedReview(unittest.TestCase):
 
     def test_a_rate_limit_still_waits_five_hours(self) -> None:
         report, posts = self._run(now="2026-10-09T12:00:00Z")
-        self._assert_held(report, posts, "2026-10-09T15:00:00Z")
+        self.assert_held(report, posts, "2026-10-09T15:00:00Z")
         report, posts = self._run(now="2026-10-09T15:00:00Z")
         self.assertTrue(report["rerun"], report)
         self.assertEqual(len(posts), 1)
@@ -282,7 +282,7 @@ class RerunRateLimitedReview(unittest.TestCase):
         report, posts = self._run(
             annotations=[publish, RATE_LIMITED], now="2026-10-09T12:00:00Z"
         )
-        self._assert_held(report, posts, "2026-10-09T15:00:00Z")
+        self.assert_held(report, posts, "2026-10-09T15:00:00Z")
 
     def test_a_publish_rate_limit_beside_an_install_failure_waits_an_hour(
         self,
@@ -291,14 +291,14 @@ class RerunRateLimitedReview(unittest.TestCase):
         report, posts = self._run(
             annotations=[publish, INSTALL_FAILED], now="2026-10-09T10:30:00Z"
         )
-        self._assert_held(report, posts, "2026-10-09T11:00:00Z")
+        self.assert_held(report, posts, "2026-10-09T11:00:00Z")
 
     def test_a_publish_rate_limit_on_a_rerun_attempt_is_never_rerun(self) -> None:
         publish = evidence_tests.PUBLISH_RATE_LIMIT["message"]
         report, posts = self._run(
             job=_job(run_attempt=2), annotations=[publish], now="2026-10-10T10:00:00Z"
         )
-        self._assert_held(report, posts, "re-run at most once")
+        self.assert_held(report, posts, "re-run at most once")
 
     def test_a_publish_failure_the_evidence_refuses_is_never_rerun(self) -> None:
         primary = evidence_tests.PUBLISH_RATE_LIMIT["message"]
@@ -325,11 +325,11 @@ class RerunRateLimitedReview(unittest.TestCase):
 
     def test_a_rerun_attempt_is_not_rerun_again(self) -> None:
         report, posts = self._run(job=_job(run_attempt=2))
-        self._assert_held(report, posts)
+        self.assert_held(report, posts)
 
     def test_a_job_on_another_head_is_left_alone(self) -> None:
         report, posts = self._run(job=_job(head_sha=base.STALE))
-        self._assert_held(report, posts)
+        self.assert_held(report, posts)
 
     def test_a_rollup_check_id_matching_the_job_reruns(self) -> None:
         report, _ = self._run(check={**CHECK, "id": str(JOB_ID)})
@@ -393,7 +393,7 @@ def _summary(body: str) -> dict[str, Any]:
 
 class LostReviewRerun(unittest.TestCase):
     _run = RerunRateLimitedReview._run
-    _assert_held = RerunRateLimitedReview._assert_held
+    assert_held = RerunRateLimitedReview.assert_held
 
     def _lost(self, conclusion: str = "cancelled", **kwargs: Any) -> Any:
         kwargs.setdefault("annotations", [])
@@ -474,11 +474,11 @@ class LostReviewRerun(unittest.TestCase):
 
     def test_a_lost_rerun_is_not_rerun_again(self) -> None:
         report, posts = self._lost(job=_job(conclusion="cancelled", run_attempt=2))
-        self._assert_held(report, posts, "re-run at most once")
+        self.assert_held(report, posts, "re-run at most once")
 
     def test_a_lost_job_in_a_failed_attempt_is_not_rerun(self) -> None:
         report, posts = self._lost(attempt_conclusion="failure")
-        self._assert_held(report, posts, "'failure'")
+        self.assert_held(report, posts, "'failure'")
 
     def test_a_lost_run_with_no_pull_request_number_is_not_rerun(self) -> None:
         report, posts = self._lost(number=None)
