@@ -67,10 +67,6 @@
         "plugins/planning/shared/tests/ui_proto.js",
         "plugins/planning/shared/web/core.js",
         "plugins/planning/shared/web/proto-pin.js",
-        "plugins/planning/surface/tests/ui_a.js",
-        "plugins/planning/surface/tests/ui_c.js",
-        "plugins/planning/surface/tests/ui_journey.js",
-        "plugins/planning/surface/tests/ui_page.js",
         "plugins/plugin-profiles/hooks/plugin-profile.test.ts",
         "plugins/plugin-profiles/scripts/profiles.mjs",
         "plugins/plugin-profiles/scripts/profiles.test.mjs",
@@ -88,7 +84,6 @@
         "plugins/source-control/lib/merge-holds.mjs",
         "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.mjs",
         "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.test.mjs",
-        "plugins/testing/skills/audit/evals/fixtures/**",
         "plugins/themes/hooks/bedroom/lights.ts",
         "plugins/themes/hooks/bedroom/pieces/sound.ts",
         "plugins/themes/hooks/bedroom/scene/parts/desk.ts",
@@ -99,6 +94,22 @@
         "plugins/user-interface/tests/detect.test.mjs",
         "scripts/lane-transcripts/pull.mjs",
         "scripts/lane-transcripts/pull.test.mjs"
+      ],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      }
+    },
+    {
+      "includes": [
+        "plugins/*/skills/*/vendor/**",
+        "plugins/*/workflows/*.js",
+        "plugins/planning/shared/web/web-vitals.attribution.iife.js",
+        "plugins/planning/surface/tests/ui_*.js",
+        "plugins/prototype/skills/explore-directions/scripts/*-browser*.js",
+        "plugins/testing/skills/audit/evals/fixtures/**"
       ],
       "formatter": {
         "enabled": false
