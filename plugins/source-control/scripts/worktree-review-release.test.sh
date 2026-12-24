@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: lib/automation-conventions-query.jq
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
