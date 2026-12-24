@@ -48,7 +48,7 @@ their text moved to those files.
 | attribution | `skills/audit/reference/source-fetch.md:65` | Summarizing fetch of a page | kept | Fallback for when the cached `.md` read fails; the primary read is already on the cache |
 | autonomy | `skills/setup/context/pipeline-slots.md:52` | WebFetch on each vendor's pricing page | kept | Pricing pages are marketing pages read for the current price, shown with the fetch date, and the skill writes nothing to disk |
 | context7 | `skills/lookup/scripts/update.sh:95` | curl of upstream `SKILL.md` files at a pinned SHA | kept | Drift check: compares exact upstream bytes against a baseline, so a copy another session cached is no evidence; a skill source file, not a docs page |
-| context7 | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
+| context7 | `lib/cli-version-check.mjs:126` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | discovery | `agents/research-verifier.md:4` | WebFetch grant | kept | Read-only verifier with no Bash; reads the parent's snapshot from disk and uses WebFetch only for a cited page the snapshot lacks |
 | discovery | `agents/researcher.md:179` | curl download of artifacts too large to read in context | kept | Same as the `discipline-protocols.md:53` row: the artifact's bytes are kept as downloaded |
 | discovery | `agents/sweep-worker.md:4` | WebFetch grant | kept | No shell by design; docs pages reach it as slices (page sections) that the docs-fetcher agent read through the cache |
@@ -60,13 +60,13 @@ their text moved to those files.
 | education | `skills/teach/context/pedagogy.md:35` | WebFetch as the last fallback | kept | Fallback for when `/discovery:research`, which reads through the cache, is not enabled; the plugin carries no cache copy |
 | event-storming | `skills/methodology/SKILL.md:95` | WebSearch and WebFetch for domain context | kept | Open research on search results, not docs pages; WebFetch's prompt pulls the domain facts |
 | event-storming | `skills/simulation/reference/agentic-simulation.md:173` | WebSearch and WebFetch for domain context | kept | Same as the methodology row |
-| external-agents | `scripts/lib/update.mjs:16` | Read of the provider's config reference docs page (called at `:68`) | migrated | Now reads via `readCachedPage()` through `scripts/fetch-docs.sh --cache --profile generic` |
-| external-agents | `scripts/lib/update.mjs:79` | HEAD request to the provider's docs index | kept | Reachability probe; reads no body |
-| external-agents | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
+| external-agents | `scripts/lib/update.mjs:20` | Read of the provider's config reference docs page (called at `:244`) | migrated | Now reads via `readCachedPage()` through `scripts/fetch-docs.sh --cache --profile generic` |
+| external-agents | `scripts/lib/update.mjs:111` | HEAD request to the provider's docs index | kept | Reachability probe; reads no body |
+| external-agents | `lib/cli-version-check.mjs:126` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | firecrawl | `skills/firecrawl/SKILL.md:80` | Prefer WebFetch for a simple page, the Firecrawl CLI otherwise | kept | Routing for any page, including pages that block plain HTTP clients or need JavaScript; the cache's curl read is blocked the same way |
 | firecrawl | `skills/update/scripts/update.sh:53` | curl of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | firecrawl | `skills/update/scripts/update.sh:60` | curl of the upstream `SKILL.md` | kept | Drift check against a baseline; a skill source file, not a docs page |
-| firecrawl | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
+| firecrawl | `lib/cli-version-check.mjs:126` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | gaming | `skills/dlss5/reference/upstream-watch.md:56` | WebFetch on NVIDIA's GeForce news index | kept | News index read for new title names, not a docs page |
 | gaming | `skills/dlss5/scripts/Dlss5.Paths.ps1:8` | `Invoke-WebRequest` for release metadata | kept | API call with request headers, not a page |
 | gaming | `skills/dlss5/scripts/Dlss5.Builds.ps1:142` | `Invoke-WebRequest` download of a pinned zip | kept | Binary download |
@@ -107,7 +107,7 @@ their text moved to those files.
 | playbooks | `skills/boris/scripts/update.sh:84` | curl of the upstream skill file | kept | Drift check that vendors the bytes verbatim; a skill source file, not a docs page |
 | playbooks | `skills/boris/vendor/upstream-skill.md:45` | Upstream text telling a session to WebFetch a version URL | kept | Vendored third-party text treated as data; the skill never runs it (`skills/boris/scripts/update.sh:190`) |
 | playbooks | `skills/skill-authoring/scripts/update.sh:74` | curl of the upstream skill file | kept | Drift check that vendors the bytes verbatim; a skill source file, not a docs page |
-| playwright | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
+| playwright | `lib/cli-version-check.mjs:126` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | plugin-quality | `agents/auditor.md:6` | WebFetch grant | kept | Fallback for when `fetch-docs.sh` records a page unread or writes no manifest |
 | session-flow | `skills/workflow/context/continuation.md:233` | Fallback pointer read when the discovery plugin is not enabled | migrated | Now reads through `scripts/fetch-docs.sh --cache` per `reference/docs-lookup-procedure.md` |
 | session-flow | `skills/retro/reference/ecosystem-improvement-catalog.md:14` | WebFetch when the manifest records the page unread | kept | Fallback; the primary read is already on the cache |

@@ -2,6 +2,7 @@
 // edit the canonical source, then rerun the script.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import { canonicalOrigin } from "./dev-origin.mjs";
 
 export function fenceHeaders(bridgeOrigin) {
@@ -22,11 +23,13 @@ function main(argv) {
     process.exit(2);
   }
   try {
-    for (const [name, value] of Object.entries(fenceHeaders(argv[0]))) console.log(`${name}: ${value}`);
+    for (const [name, value] of Object.entries(fenceHeaders(argv[0])))
+      console.log(`${name}: ${value}`);
   } catch (err) {
     console.error(`harness-fence: ${err.message}`);
     process.exit(2);
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
+  main(process.argv.slice(2));

@@ -9,9 +9,15 @@ export const parseObject = (text) => {
   }
 };
 
-const lastLine = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
+const lastLine = (text) =>
+  text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .at(-1) ?? "";
 
-export const parseEnvelope = (stdout) => parseObject(stdout.trim()) ?? parseObject(lastLine(stdout));
+export const parseEnvelope = (stdout) =>
+  parseObject(stdout.trim()) ?? parseObject(lastLine(stdout));
 
 function readEvents(output, stdout) {
   const seen = { thread: null, lastStage: null, errors: [], items: [] };
@@ -19,8 +25,10 @@ function readEvents(output, stdout) {
     if (!line.startsWith("{")) continue;
     const event = parseObject(line);
     if (typeof event?.type !== "string") continue;
-    if (event.type === output.thread_event && seen.thread === null) seen.thread = event[output.thread_field] ?? null;
-    if (output.failure_events.includes(event.type)) seen.errors.push(event.error?.message ?? event.message ?? event.type);
+    if (event.type === output.thread_event && seen.thread === null)
+      seen.thread = event[output.thread_field] ?? null;
+    if (output.failure_events.includes(event.type))
+      seen.errors.push(event.error?.message ?? event.message ?? event.type);
     if (event.type === output.item_event && isMap(event.item)) seen.items.push(event.item);
     if (!event.type.startsWith(output.item_prefix)) seen.lastStage = event.type;
   }
@@ -42,7 +50,9 @@ function deniedItems(rules, items) {
   return denied;
 }
 
-const describe = (item) => item.command ?? (Array.isArray(item.changes) ? item.changes.map((c) => c.path).join(", ") : item.type);
+const describe = (item) =>
+  item.command ??
+  (Array.isArray(item.changes) ? item.changes.map((c) => c.path).join(", ") : item.type);
 
 function unavailable(record, text, now) {
   for (const rule of record.unavailable ?? []) {
@@ -58,7 +68,10 @@ function unavailable(record, text, now) {
   return null;
 }
 
-export function classify(record, { exitCode, stdout, stderr, finalMessage, mode, spec, cliLog = "", now = Date.now() }) {
+export function classify(
+  record,
+  { exitCode, stdout, stderr, finalMessage, mode, spec, cliLog = "", now = Date.now() },
+) {
   const output = record.output;
   let thread = null;
   let message = finalMessage ?? "";
@@ -73,8 +86,12 @@ export function classify(record, { exitCode, stdout, stderr, finalMessage, mode,
     thread = seen.thread;
     const deniedSet = deniedItems(record.soft_deny, seen.items);
     denied = deniedSet.map(describe);
-    failedCommands = seen.items.filter((i) => i.status === "failed" && !deniedSet.includes(i)).map(describe);
-    mcp = seen.items.filter((i) => (output.mcp_item_types ?? []).includes(i.type)).map((i) => `${i.server}.${i.tool}`);
+    failedCommands = seen.items
+      .filter((i) => i.status === "failed" && !deniedSet.includes(i))
+      .map(describe);
+    mcp = seen.items
+      .filter((i) => (output.mcp_item_types ?? []).includes(i.type))
+      .map((i) => `${i.server}.${i.tool}`);
     if (seen.errors.length) {
       error = seen.errors.at(-1);
       why.push(error);
@@ -87,22 +104,32 @@ export function classify(record, { exitCode, stdout, stderr, finalMessage, mode,
       why.push("no JSON result on stdout");
     } else {
       thread = envelope[output.thread_field] ?? null;
-      message = typeof envelope[output.message_field] === "string" ? envelope[output.message_field] : "";
+      message =
+        typeof envelope[output.message_field] === "string" ? envelope[output.message_field] : "";
       if (envelope[output.error_field]) error = String(envelope[output.error_field]);
       for (const rule of record.soft_deny) {
         if (rule.kind !== "json_array_nonempty" || !Array.isArray(envelope[rule.field])) continue;
-        denied.push(...envelope[rule.field].map((d) => d?.display_name ?? d?.action ?? JSON.stringify(d)));
+        denied.push(
+          ...envelope[rule.field].map((d) => d?.display_name ?? d?.action ?? JSON.stringify(d)),
+        );
       }
-      if (envelope[output.status_field] !== output.success_value) why.push(error ?? `${output.status_field} is ${JSON.stringify(envelope[output.status_field])}`);
+      if (envelope[output.status_field] !== output.success_value)
+        why.push(
+          error ?? `${output.status_field} is ${JSON.stringify(envelope[output.status_field])}`,
+        );
     }
     for (const rule of record.soft_deny) {
-      if (rule.kind === "stderr_substring" && stderr.includes(rule.text) && denied.length === 0) denied.push(rule.text);
+      if (rule.kind === "stderr_substring" && stderr.includes(rule.text) && denied.length === 0)
+        denied.push(rule.text);
     }
   }
 
   let printed = null;
   if (exitCode !== 0) {
-    const lines = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const lines = stderr
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
     printed = lines.find((l) => /^error\b/i.test(l)) ?? lines.at(-1) ?? null;
     if (error === null && printed) why.unshift(printed);
     why.unshift(`exit ${exitCode}`);
@@ -113,7 +140,9 @@ export function classify(record, { exitCode, stdout, stderr, finalMessage, mode,
   const fallback = (spec ?? record.modes[mode])?.fallback_warning;
   if (fallback && stderr.includes(fallback.pattern)) {
     if (fallback.applied && cliLog.includes(fallback.applied)) {
-      notices.push(`the CLI warned "${fallback.pattern}", but its log shows the mode was applied ("${fallback.applied}")`);
+      notices.push(
+        `the CLI warned "${fallback.pattern}", but its log shows the mode was applied ("${fallback.applied}")`,
+      );
     } else {
       notices.push(`the CLI warned: ${fallback.pattern}`);
       if (fallback.severity === "downgrade") why.push(`the ${mode} mode was not applied`);

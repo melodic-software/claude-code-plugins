@@ -17,7 +17,9 @@ export function canonicalOrigin(input) {
     throw new Error(`${JSON.stringify(input)} is not its own origin; pass ${url.origin}`);
   }
   if (!/^[a-z0-9.-]+$/.test(url.hostname)) {
-    throw new Error(`${JSON.stringify(input)} has a host a CSP frame-src cannot name; use a name such as localhost`);
+    throw new Error(
+      `${JSON.stringify(input)} has a host a CSP frame-src cannot name; use a name such as localhost`,
+    );
   }
   return url.origin;
 }
@@ -35,4 +37,5 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
+  main(process.argv.slice(2));
