@@ -99,6 +99,42 @@ def run_scan(
     return code, json.loads(stdout.getvalue())
 
 
+def run_guard_main(
+    payload: dict[str, Any],
+    flags: Iterable[str],
+    *,
+    managed: Path,
+    settings: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> tuple[int, str]:
+    argv = [str(SCRIPT_DIR / "destructive_guard.py"), *flags]
+    stdout = io.StringIO()
+    with ExitStack() as stack:
+        for patch in (
+            mock.patch("sys.stdin", io.StringIO(json.dumps(payload))),
+            redirect_stdout(stdout),
+            mock.patch.object(guard.sys, "argv", argv),
+            mock.patch.object(
+                guard.killswitch_config, "managed_settings_path", lambda: managed
+            ),
+        ):
+            stack.enter_context(patch)
+        if settings is not None:
+            stack.enter_context(
+                mock.patch.object(
+                    guard, "_resolve_user_settings_path", lambda: settings
+                )
+            )
+        if env is not None:
+            stack.enter_context(mock.patch.dict(os.environ, env, clear=True))
+        code = guard.main()
+    return code, stdout.getvalue()
+
+
+def guard_payload(command: str, tool_name: str = "Bash") -> dict[str, Any]:
+    return {"tool_name": tool_name, "tool_input": {"command": command}}
+
+
 def same_target(target: Path | None) -> Callable[[Path], bool]:
     def matches(path: Path) -> bool:
         if target is None:
@@ -9508,6 +9544,20 @@ class GuardTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def _guard_output(
+        self,
+        payload: dict[str, Any],
+        flags: Iterable[str],
+        *,
+        settings: Path | None = None,
+        env: dict[str, str] | None = None,
+    ) -> dict[str, Any] | None:
+        code, text = run_guard_main(
+            payload, flags, managed=self._managed, settings=settings, env=env
+        )
+        self.assertEqual(0, code)
+        return json.loads(text) if text.strip() else None
+
     def _invoke_guard(
         self,
         command: str,
@@ -9517,32 +9567,13 @@ class GuardTests(unittest.TestCase):
         session_id: str | None = None,
     ) -> dict[str, object] | None:
         self._set_kill_switch(enabled)
-        argv = [str(SCRIPT_DIR / "destructive_guard.py")]
+        flags: list[str] = []
         if self._authorized_data_root:
-            argv += ["--authorized-data-root", self._authorized_data_root]
-        payload: dict[str, object] = {"tool_input": {"command": command}}
-        if tool_name:
-            payload["tool_name"] = tool_name
+            flags = ["--authorized-data-root", self._authorized_data_root]
+        payload = guard_payload(command, tool_name)
         if session_id is not None:
             payload["session_id"] = session_id
-        stdin = io.StringIO(json.dumps(payload))
-        stdout = io.StringIO()
-        with (
-            mock.patch("sys.stdin", stdin),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.object(
-                guard, "_resolve_user_settings_path", lambda: self._settings
-            ),
-            mock.patch.object(
-                guard.killswitch_config,
-                "managed_settings_path",
-                lambda: self._managed,
-            ),
-        ):
-            self.assertEqual(0, guard.main())
-        value = stdout.getvalue()
-        return json.loads(value) if value.strip() else None
+        return self._guard_output(payload, flags, settings=self._settings)
 
     def _decision_reason(self, result: dict[str, object]) -> str:
         output = cast("dict[str, object]", result["hookSpecificOutput"])
@@ -10200,8 +10231,7 @@ class GuardTests(unittest.TestCase):
         env: dict[str, str] | None = None,
     ) -> dict[str, object] | None:
         self._set_kill_switch(enabled)
-        argv = [
-            str(SCRIPT_DIR / "destructive_guard.py"),
+        flags = [
             "--mode",
             "engine-gate",
             "--plugin-root",
@@ -10209,24 +10239,9 @@ class GuardTests(unittest.TestCase):
             "--authorized-data-root",
             os.fspath(self._data_root if data_root is None else data_root),
         ]
-        stdin = io.StringIO(
-            json.dumps({"tool_name": tool_name, "tool_input": {"command": command}})
+        return self._guard_output(
+            guard_payload(command, tool_name), flags, env=env or {}
         )
-        stdout = io.StringIO()
-        with (
-            mock.patch("sys.stdin", stdin),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.dict("os.environ", env or {}, clear=True),
-            mock.patch.object(
-                guard.killswitch_config,
-                "managed_settings_path",
-                lambda: self._managed,
-            ),
-        ):
-            self.assertEqual(0, guard.main())
-        text = stdout.getvalue().strip()
-        return json.loads(text) if text else None
 
     _UNWRITTEN_MARKER = "/data/guard-launch-monitor/s-1.launched"
 
@@ -10267,29 +10282,8 @@ class GuardTests(unittest.TestCase):
     def _run_guard_belt(
         self, command: str, tool_name: str = "Bash"
     ) -> dict[str, object] | None:
-        argv = [
-            str(SCRIPT_DIR / "destructive_guard.py"),
-            "--authorized-data-root",
-            os.fspath(self._data_root),
-        ]
-        stdin = io.StringIO(
-            json.dumps({"tool_name": tool_name, "tool_input": {"command": command}})
-        )
-        stdout = io.StringIO()
-        with (
-            mock.patch("sys.stdin", stdin),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.dict("os.environ", {}, clear=True),
-            mock.patch.object(
-                guard.killswitch_config,
-                "managed_settings_path",
-                lambda: self._managed,
-            ),
-        ):
-            self.assertEqual(0, guard.main())
-        text = stdout.getvalue().strip()
-        return json.loads(text) if text else None
+        flags = ["--authorized-data-root", os.fspath(self._data_root)]
+        return self._guard_output(guard_payload(command, tool_name), flags, env={})
 
     def test_denied_engine_command_is_recorded_with_its_rule_and_input(self) -> None:
         elsewhere = Path(self._cfg.name) / "elsewhere"
@@ -10410,25 +10404,14 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(3, len(self.decision_records()))
 
     def test_an_unparsable_payload_deny_is_recorded(self) -> None:
-        argv = [
-            str(SCRIPT_DIR / "destructive_guard.py"),
+        flags = [
             "--mode",
             "engine-gate",
             "--authorized-data-root",
             os.fspath(self._data_root),
         ]
-        stdout = io.StringIO()
-        with (
-            mock.patch("sys.stdin", io.StringIO('{"tool_input": {}}')),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.dict("os.environ", {}, clear=True),
-        ):
-            self.assertEqual(0, guard.main())
-        self.assertEqual(
-            "deny",
-            json.loads(stdout.getvalue())["hookSpecificOutput"]["permissionDecision"],
-        )
+        result = self._guard_output({"tool_input": {}}, flags, env={})
+        self.assert_verdict("deny", result, "unparsable payload")
         (entry,) = self.decision_records()
         self.assertEqual("unparsable-payload", entry["rule"])
         self.assertEqual("deny", entry["decision"])
@@ -10505,67 +10488,17 @@ class GuardTests(unittest.TestCase):
         blocker = Path(self._cfg.name) / "a-file-not-a-directory"
         blocker.write_text("", encoding="utf-8")
         unwritable = blocker / "plugin-data"
-        argv = [
-            str(SCRIPT_DIR / "destructive_guard.py"),
-            "--mode",
-            "engine-gate",
-            "--authorized-data-root",
-            os.fspath(unwritable),
-        ]
         command = self._engine_command("scan", data_root=unwritable)
-        stdout = io.StringIO()
-        with (
-            mock.patch(
-                "sys.stdin",
-                io.StringIO(
-                    json.dumps(
-                        {"tool_name": "Bash", "tool_input": {"command": command}}
-                    )
-                ),
-            ),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.dict("os.environ", {}, clear=True),
-        ):
-            self.assertEqual(0, guard.main())
-        self.assertEqual(
-            "allow",
-            json.loads(stdout.getvalue())["hookSpecificOutput"]["permissionDecision"],
-        )
+        result = self.run_guard_engine_gate(command, data_root=unwritable)
+        self.assert_verdict("allow", result, command)
         self.assertFalse(unwritable.exists())
 
     def test_the_record_can_be_turned_off_without_changing_a_verdict(self) -> None:
-        argv = [
-            str(SCRIPT_DIR / "destructive_guard.py"),
-            "--mode",
-            "engine-gate",
-            "--authorized-data-root",
-            os.fspath(self._data_root),
-        ]
         command = self._engine_command("scan")
-        stdout = io.StringIO()
-        with (
-            mock.patch(
-                "sys.stdin",
-                io.StringIO(
-                    json.dumps(
-                        {"tool_name": "Bash", "tool_input": {"command": command}}
-                    )
-                ),
-            ),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.dict(
-                "os.environ",
-                {guard.guard_decision_log.DISABLE_ENV: "off"},
-                clear=True,
-            ),
-        ):
-            self.assertEqual(0, guard.main())
-        self.assertEqual(
-            "allow",
-            json.loads(stdout.getvalue())["hookSpecificOutput"]["permissionDecision"],
+        result = self.run_guard_engine_gate(
+            command, env={guard.guard_decision_log.DISABLE_ENV: "off"}
         )
+        self.assert_verdict("allow", result, command)
         self.assertEqual([], self.decision_records())
 
     def test_engine_gate_defers_all_non_engine_commands(self) -> None:
@@ -12664,43 +12597,19 @@ class GuardTests(unittest.TestCase):
                 f'"{self.python_command()}" "{script}" scan --target t --output {self.output_arg} '
                 f'--data-root "{Path(temporary).resolve()}"'
             )
-            environment = {
-                key: value
-                for key, value in os.environ.items()
-                if key != "CLAUDE_PLUGIN_DATA"
-            }
-            stdin = io.StringIO(json.dumps({"tool_input": {"command": command}}))
-            stdout = io.StringIO()
-            with (
-                mock.patch("sys.stdin", stdin),
-                redirect_stdout(stdout),
-                mock.patch.dict("os.environ", environment, clear=True),
-            ):
-                self.assertEqual(0, guard.main())
-            result = json.loads(stdout.getvalue())
-            self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+            result = self.run_guard_hook_argv(command, None)
+            self.assert_verdict("deny", result, command)
+
+    def _run_guard_flags(self, command: str, *flags: str) -> dict[str, object]:
+        result = self._guard_output({"tool_input": {"command": command}}, flags)
+        assert result is not None
+        return result
 
     def run_guard_hook_argv(
         self, command: str, authorized: str | None
     ) -> dict[str, object]:
-        argv = [str(SCRIPT_DIR / "destructive_guard.py")]
-        if authorized is not None:
-            argv += ["--authorized-data-root", authorized]
-        environment = {
-            key: value
-            for key, value in os.environ.items()
-            if key != "CLAUDE_PLUGIN_DATA"
-        }
-        stdin = io.StringIO(json.dumps({"tool_input": {"command": command}}))
-        stdout = io.StringIO()
-        with (
-            mock.patch("sys.stdin", stdin),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.dict("os.environ", environment, clear=True),
-        ):
-            self.assertEqual(0, guard.main())
-        return json.loads(stdout.getvalue())
+        flags = [] if authorized is None else ["--authorized-data-root", authorized]
+        return self._run_guard_flags(command, *flags)
 
     def test_guard_authorizes_data_root_from_hook_argv_without_env(self) -> None:
         script = SCRIPT_DIR / "hygiene.py"
@@ -12786,22 +12695,7 @@ class GuardTests(unittest.TestCase):
     def run_guard_plugin_root(
         self, command: str, plugin_root: str
     ) -> dict[str, object]:
-        argv = [str(SCRIPT_DIR / "destructive_guard.py"), "--plugin-root", plugin_root]
-        environment = {
-            key: value
-            for key, value in os.environ.items()
-            if key != "CLAUDE_PLUGIN_DATA"
-        }
-        stdin = io.StringIO(json.dumps({"tool_input": {"command": command}}))
-        stdout = io.StringIO()
-        with (
-            mock.patch("sys.stdin", stdin),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.dict("os.environ", environment, clear=True),
-        ):
-            self.assertEqual(0, guard.main())
-        return json.loads(stdout.getvalue())
+        return self._run_guard_flags(command, "--plugin-root", plugin_root)
 
     def test_guard_derives_data_root_from_plugin_root_argv(self) -> None:
         script = SCRIPT_DIR / "hygiene.py"
@@ -13878,29 +13772,15 @@ class GuardTests(unittest.TestCase):
         stderr_stream: io.StringIO | None = None,
     ) -> tuple[int, str, str]:
         self._set_kill_switch(True)
-        argv = [str(SCRIPT_DIR / "destructive_guard.py"), *(argv_extra or [])]
-        payload: dict[str, object] = {"tool_input": {"command": command}}
-        if tool_name:
-            payload["tool_name"] = tool_name
-        stdin = io.StringIO(json.dumps(payload))
-        stdout = io.StringIO()
         stderr = stderr_stream if stderr_stream is not None else io.StringIO()
-        with (
-            mock.patch("sys.stdin", stdin),
-            redirect_stdout(stdout),
-            redirect_stderr(stderr),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.object(
-                guard, "_resolve_user_settings_path", lambda: self._settings
-            ),
-            mock.patch.object(
-                guard.killswitch_config,
-                "managed_settings_path",
-                lambda: self._managed,
-            ),
-        ):
-            exit_code = guard.main()
-        return exit_code, stdout.getvalue(), stderr.getvalue()
+        with redirect_stderr(stderr):
+            exit_code, stdout = run_guard_main(
+                guard_payload(command, tool_name),
+                argv_extra or [],
+                managed=self._managed,
+                settings=self._settings,
+            )
+        return exit_code, stdout, stderr.getvalue()
 
     def test_internal_failure_in_decide_exits_2_with_diagnostic_not_1(self) -> None:
         with mock.patch.object(
@@ -15160,20 +15040,11 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
 
     def run_main(self, command: str, argv: list[str]) -> dict[str, object]:
         guard._directory_marketplace_install.cache_clear()
-        stdin = io.StringIO(
-            json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+        code, text = run_guard_main(
+            guard_payload(command), argv[1:], managed=self.managed
         )
-        stdout = io.StringIO()
-        with (
-            mock.patch("sys.stdin", stdin),
-            redirect_stdout(stdout),
-            mock.patch.object(guard.sys, "argv", argv),
-            mock.patch.object(
-                guard.killswitch_config, "managed_settings_path", lambda: self.managed
-            ),
-        ):
-            self.assertEqual(0, guard.main())
-        return json.loads(stdout.getvalue())["hookSpecificOutput"]
+        self.assertEqual(0, code)
+        return json.loads(text)["hookSpecificOutput"]
 
     def assert_fails_closed(self) -> None:
         self.assertIsNone(self.resolve())
