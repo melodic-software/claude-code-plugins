@@ -174,6 +174,17 @@ if [[ $rc -eq 0 ]]; then ok "(c) scanner error exits 0"; else fail "(c) exit $rc
 assert_no_decision "(c) scanner error: no decision" "$out"
 assert_contains "(c) logs the error" "$(cat "$CLAUDE_PLUGIN_DATA/test-weaken.log" 2>/dev/null)" "scanner exited 3"
 
+mkdir -p "$TMP/shim"
+cat >"$TMP/shim/awk" <<EOF
+#!/usr/bin/env bash
+[[ "\$*" == *test-weaken-report.awk* ]] && exit 2
+exec "$(command -v awk)" "\$@"
+EOF
+chmod +x "$TMP/shim/awk"
+run Edit "$REPO/src/sum.test.ts" "$DROP_EXPECT" PATH="$TMP/shim:$PATH"
+assert_no_decision "(c) unreadable report: no decision" "$out"
+assert_contains "(c) logs the unreadable report" "$(cat "$CLAUDE_PLUGIN_DATA/test-weaken.log" 2>/dev/null)" "cannot read the scanner's report"
+
 cat >"$TMP/hang.sh" <<'EOF'
 #!/usr/bin/env bash
 sleep 30

@@ -14,7 +14,6 @@ EOF
 )"
 
 SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
-PATHGLOB="$SCRIPT_DIR/pathglob.py"
 
 usage() {
   cm_usage_banner --usage "$USAGE"
@@ -140,4 +139,4 @@ GLOB_SPECS=()
 for language in "${!LANGUAGE_GLOBS[@]}"; do
   GLOB_SPECS+=("${language}=${LANGUAGE_GLOBS[$language]}")
 done
-"${PY[@]}" -I "$SCRIPT_DIR/classify_languages.py" "$PATHGLOB" "$FILE_LIST" "$DISABLED_CSV" "$EXT_MAP" "${GLOB_SPECS[@]}"
+"${PY[@]}" -I "$SCRIPT_DIR/classify_languages.py" "$FILE_LIST" "$DISABLED_CSV" "$EXT_MAP" "${GLOB_SPECS[@]}"

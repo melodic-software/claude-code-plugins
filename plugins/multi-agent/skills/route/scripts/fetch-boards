@@ -225,7 +225,7 @@ while IFS=$'\t' read -r row_id row_link row_max_age _ row_expect; do
   records_file=""
   unmatched=""
   if [[ "$page_state" == "read" && -n "$page_file" && -f "$page_file" ]]; then
-    page_date="$(extract_page_date "$page_file")"
+    page_date="$(extract_page_date "$page_file")" || die "cannot read the page date of $page_file"
     page_date="${page_date%$'\r'}"
     if [[ -f "$SCRIPT_DIR/parse-board" ]] && command -v node >/dev/null 2>&1; then
       cand_parsed="${page_file}.parsed.json"

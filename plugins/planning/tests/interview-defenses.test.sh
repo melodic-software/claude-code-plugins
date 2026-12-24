@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md
+# test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md plugins/planning/scripts/round-codes/*.awk
 # shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
@@ -354,9 +354,10 @@ pin "lane-terminal.md: the terminal round prints its citations in the resolved c
 pin "lane-terminal.md: the round check holds the round to the resolved questions_per_round" "$LANE_TERMINAL" \
   "check-round-codes.sh\" --ledger <memory_dir>/<topic-slug>/interview-checklist.md --cap <questions_per_round>"
 ROUND_CHECK="$PLUGIN_DIR/scripts/check-round-codes.sh"
-round_kinds="$(grep -o 'print[f]* "[a-z-]*=' "$ROUND_CHECK" | sed 's/.*"//' | grep -vxE 'check=|codes=' | sort -u)"
+ROUND_CODES=("$PLUGIN_DIR"/scripts/round-codes/*.awk)
+round_kinds="$(grep -ho 'print[f]* "[a-z-]*=' "${ROUND_CODES[@]}" | sed 's/.*"//' | grep -vxE 'check=|codes=' | sort -u)"
 if [[ -z "$round_kinds" ]]; then
-  fail "no failure kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
+  fail "no failure kinds read from scripts/round-codes"
 fi
 fix_filter="$(grep -m1 -F "sed -n -E 's/^(" "$ROUND_CHECK")"
 plain_kinds="|$(sed -E 's/.*s\/\^\(([a-z|-]+)\)=.*/\1/' <<<"$fix_filter")|"
@@ -371,7 +372,7 @@ for kind in $round_kinds; do
     fail "check-round-codes.sh prints $kind failures with no fix_hint label for them (${ROUND_CHECK#"$PLUGIN_DIR/"})"
   fi
 done
-sub_kinds="$(grep -E 'print[f]? "(missing|preview)=' "$ROUND_CHECK" | while IFS= read -r line; do
+sub_kinds="$(grep -hE 'print[f]? "(missing|preview)=' "${ROUND_CODES[@]}" | while IFS= read -r line; do
   kind="$(sed -E 's/.*print[f]? "(missing|preview)=.*/\1/' <<<"$line")"
   {
     grep -oE '=(%d|[0-9]+):[a-z-]+' <<<"$line" | sed 's/.*://'
@@ -379,7 +380,7 @@ sub_kinds="$(grep -E 'print[f]? "(missing|preview)=' "$ROUND_CHECK" | while IFS=
   } | sed "s/^/$kind:/"
 done | sort -u)"
 if [[ -z "$sub_kinds" ]]; then
-  fail "no missing= or preview= sub-kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
+  fail "no missing= or preview= sub-kinds read from scripts/round-codes"
 fi
 for sub in $sub_kinds; do
   if has_hint "$sub"; then

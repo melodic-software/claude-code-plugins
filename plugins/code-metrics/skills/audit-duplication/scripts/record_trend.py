@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import json
 import os
 import re
 import stat
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple, cast
 
 NAME = re.compile(r"^audit-duplication-(\d{8}T\d{6}Z)(?:-(\d+))?\.json$")
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
@@ -15,10 +18,22 @@ class RejectedDocumentError(Exception):
     pass
 
 
+class CloneClass(NamedTuple):
+    keys: list[tuple[str, int]]
+    lines: int | None
+
+
+class Baseline(NamedTuple):
+    path: Path
+    stamp: str
+    clone_groups: int
+    copies: dict[tuple[str, int], int]
+
+
 UNREADABLE = (RejectedDocumentError, OSError, ValueError, RecursionError)
 
 
-def is_natural(value):
+def is_natural(value: object) -> bool:
     return (
         isinstance(value, int)
         and not isinstance(value, bool)
@@ -26,54 +41,59 @@ def is_natural(value):
     )
 
 
-def natural(value):
+def natural(value: Any) -> int:
     if not is_natural(value):
         raise RejectedDocumentError("not an integer from 0 to MAX_COUNT")
     return value
 
 
-def mapping(value):
+def mapping(value: object) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise RejectedDocumentError("not an object")
-    return value
+    return cast("dict[str, Any]", value)
 
 
-def clone_group_count(document):
+def clone_group_count(document: dict[str, Any]) -> int:
     summary = mapping(document.get("summary", {}))
     if document.get("status") == "empty" or "duplicated_lines" not in summary:
         raise RejectedDocumentError("measured nothing")
     return natural(summary.get("clone_groups", 0))
 
 
-def scope_mode(document):
+def scope_mode(document: dict[str, Any]) -> object:
     return mapping(document.get("scope", {})).get("mode")
 
 
-def instance_key(instance):
-    name = mapping(instance).get("file")
+def instance_key(instance: object) -> tuple[str, int]:
+    place = mapping(instance)
+    name = place.get("file")
     if not isinstance(name, str) or "\n" in name or "\r" in name:
         raise RejectedDocumentError("instance file is not a one-line string")
-    return name, natural(instance.get("start_line"))
+    return name, natural(place.get("start_line"))
 
 
-def clone_classes(document):
-    rows = document.get("measures", [])
-    if not isinstance(rows, list):
-        raise RejectedDocumentError("measures is not a list")
-    found = []
-    for row in rows:
-        instances = mapping(row).get("instances")
-        if instances is None:
+def sequence(value: object, name: str) -> list[object]:
+    if not isinstance(value, list):
+        raise RejectedDocumentError(f"{name} is not a list")
+    return cast("list[object]", value)
+
+
+def clone_classes(document: dict[str, Any]) -> list[CloneClass]:
+    found: list[CloneClass] = []
+    for item in sequence(document.get("measures", []), "measures"):
+        row = mapping(item)
+        if row.get("instances") is None:
             continue
-        if not isinstance(instances, list) or not instances:
-            raise RejectedDocumentError("instances is not a non-empty list")
+        instances = sequence(row["instances"], "instances")
+        if not instances:
+            raise RejectedDocumentError("instances is empty")
         keys = sorted(instance_key(instance) for instance in instances)
         lines = mapping(row.get("values", {})).get("lines")
-        found.append((keys, len(keys), lines if is_natural(lines) else None))
+        found.append(CloneClass(keys, lines if is_natural(lines) else None))
     return found
 
 
-def load_document(path):
+def load_document(path: Path) -> dict[str, Any]:
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
     with os.fdopen(os.open(path, flags), "rb") as handle:
         info = os.fstat(handle.fileno())
@@ -85,8 +105,8 @@ def load_document(path):
     return mapping(json.loads(data.decode("utf-8")))
 
 
-def list_earlier_reports(directory):
-    reports = []
+def list_earlier_reports(directory: str) -> list[Path]:
+    reports: list[tuple[tuple[str, int], Path]] = []
     for path in Path(directory).iterdir():
         match = NAME.match(path.name)
         if match:
@@ -94,40 +114,44 @@ def list_earlier_reports(directory):
     return [path for _, path in sorted(reports, reverse=True)]
 
 
-def parse_baseline(path, mode, schema):
+def parse_baseline(path: Path, mode: object, schema: object) -> Baseline:
     previous = load_document(path)
     stamp = previous.get("generated_at")
     if not isinstance(stamp, str) or not STAMP.fullmatch(stamp):
         raise RejectedDocumentError("generated_at is not a timestamp")
     if scope_mode(previous) != mode or previous.get("schema") != schema:
         raise RejectedDocumentError("measured another scope or schema")
-    copies = {}
+    copies: dict[tuple[str, int], int] = {}
     count = clone_group_count(previous)
-    for keys, class_copies, _ in clone_classes(previous):
-        for key in keys:
-            copies[key] = max(class_copies, copies.get(key, 0))
-    return {"path": path, "stamp": stamp, "count": count, "copies": copies}
+    for clone_class in clone_classes(previous):
+        for key in clone_class.keys:
+            copies[key] = max(len(clone_class.keys), copies.get(key, 0))
+    return Baseline(path, stamp, count, copies)
 
 
-def read_baseline(path, mode, schema):
+def read_baseline(path: Path, mode: object, schema: object) -> Baseline | None:
     try:
         return parse_baseline(path, mode, schema)
     except UNREADABLE:
         return None
 
 
-def find_baseline(directory, mode, schema):
+def find_baseline(directory: str, mode: object, schema: object) -> Baseline | None:
     baselines = (
         read_baseline(path, mode, schema) for path in list_earlier_reports(directory)
     )
     return next(filter(None, baselines), None)
 
 
-def compare_classes(classes, copies_before):
-    new_classes, grown_classes = [], []
-    for keys, copies, lines in classes:
+def compare_classes(
+    classes: list[CloneClass], copies_before: dict[tuple[str, int], int]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    new_classes: list[dict[str, Any]] = []
+    grown_classes: list[dict[str, Any]] = []
+    for keys, lines in classes:
+        copies = len(keys)
         name, start_line = keys[0]
-        entry = {
+        entry: dict[str, Any] = {
             "file": name,
             "start_line": start_line,
             "copies": copies,
@@ -141,7 +165,7 @@ def compare_classes(classes, copies_before):
     return new_classes, grown_classes
 
 
-def main(directory, current_path, line_path):
+def main(directory: str, current_path: str, line_path: str) -> int:
     current = json.loads(Path(current_path).read_text(encoding="utf-8"))
     try:
         count = clone_group_count(current)
@@ -152,14 +176,14 @@ def main(directory, current_path, line_path):
     baseline = find_baseline(directory, mode, current.get("schema"))
     if baseline is None:
         return 1
-    delta = count - baseline["count"]
-    new_classes, grown_classes = compare_classes(classes, baseline["copies"])
+    delta = count - baseline.clone_groups
+    new_classes, grown_classes = compare_classes(classes, baseline.copies)
     current["trend"] = {
         "clone_groups": count,
-        "previous_clone_groups": baseline["count"],
+        "previous_clone_groups": baseline.clone_groups,
         "delta": delta,
-        "previous_generated_at": baseline["stamp"],
-        "previous_document": str(baseline["path"]),
+        "previous_generated_at": baseline.stamp,
+        "previous_document": str(baseline.path),
         "new_classes": new_classes,
         "grown_classes": grown_classes,
     }
@@ -167,8 +191,8 @@ def main(directory, current_path, line_path):
         json.dumps(current, indent=2) + "\n", encoding="utf-8"
     )
     Path(line_path).write_text(
-        f"Clone trend: {count} clone class(es) now, {baseline['count']} in the previous run "
-        f"({baseline['stamp']}), delta {delta:+d}; {len(new_classes)} class(es) new since then, "
+        f"Clone trend: {count} clone class(es) now, {baseline.clone_groups} in the previous run "
+        f"({baseline.stamp}), delta {delta:+d}; {len(new_classes)} class(es) new since then, "
         f"{len(grown_classes)} with more copies.\n",
         encoding="utf-8",
     )

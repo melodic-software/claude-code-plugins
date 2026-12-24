@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { devNull } from 'node:os'
-import { dirname, join } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { devNull, tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { row, runFetchBoardsCacheFixture, runFetchBoardsOnce } from './lib/test-fixtures.mjs'
 import { decide as routeReadGate } from '#plugins/multi-agent/hooks/route-read-gate.mjs'
@@ -216,4 +216,23 @@ test('fetch-boards marks --out so the route read gate denies the lead its page a
   assert.ok(board.parsed_file, 'the fixture page parses')
   assert.match(read(board.parsed_file), /board-reader/)
   assert.equal(read(join(dirname(board.file), '..', 'manifest.json')), null)
+})
+
+test('fetch-boards stops when it cannot read a page date', requireBash, (t) => {
+  const shim = mkdtempSync(join(tmpdir(), 'fetch-boards-awk-'))
+  const path = process.env.PATH
+  t.after(() => {
+    process.env.PATH = path
+    rmSync(shim, { recursive: true, force: true })
+  })
+  const awk = spawnSync('bash', ['-c', 'command -v awk'], { encoding: 'utf8' }).stdout.trim()
+  writeFileSync(
+    join(shim, 'awk'),
+    `#!/usr/bin/env bash\n[[ "$*" == *latest-date.awk* ]] && exit 2\nexec "${awk}" "$@"\n`,
+    { mode: 0o755 },
+  )
+  process.env.PATH = `${shim}${delimiter}${path}`
+  const { res } = runFetchBoardsOnce(t, [TERMINAL_BENCH_ROW], { 'www-tbench-ai/leaderboard.md': SPARROW_PAGE.replace('Leaderboard', 'TERMINAL-BENCH') })
+  assert.equal(res.status, 2, res.stderr)
+  assert.match(res.stderr, /cannot read the page date of /)
 })

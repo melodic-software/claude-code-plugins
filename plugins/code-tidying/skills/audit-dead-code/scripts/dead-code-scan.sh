@@ -14,6 +14,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/dead-code-shapes.sh
 source "$SCRIPT_DIR/lib/dead-code-shapes.sh"
 
+for program in unreferenced-files.awk lib/knip-json.awk; do
+  [[ -r "$SCRIPT_DIR/$program" ]] && continue
+  echo "dead-code-scan.sh: cannot read $SCRIPT_DIR/$program, so nothing was scanned" >&2
+  exit 2
+done
+
 INVOCATION_CWD="$PWD"
 TAB=$'\t'
 

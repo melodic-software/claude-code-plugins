@@ -64,17 +64,19 @@ SCANNER="${TEST_WEAKEN_SCANNER:-$HOOK_DIR/../skills/audit/scripts/cant-fail-scan
 limit="${TEST_WEAKEN_TIMEOUT:-8}"
 testing::run_scanner "$limit" "$work/out" --file "$FILE" --inventory "$old" --inventory "$work/new"
 
-if ((SCAN_RC != 0)); then
-  why="scanner exited $SCAN_RC"
-  ((SCAN_RC > 128)) && why="scanner timed out after ${limit}s"
+give_up() {
+  local why="$1" log
   log="$DATA/test-weaken.log"
   if [[ -f "$log" ]] && (($(wc -c <"$log") > 1048576)); then mv -f -- "$log" "$log.1" 2>/dev/null; fi
   printf '%s test-weaken: %s: %s\n' "$(date -u +%FT%TZ)" "$FILE" "$why" >>"$log"
   printf 'test-weaken: %s: %s\n' "$FILE" "$why" >&2
   hook::finish error findings array '[]'
-fi
+}
 
-report="$(awk -F'\t' -f "$HOOK_DIR/test-weaken-report.awk" "$work/out")"
+((SCAN_RC <= 128)) || give_up "scanner timed out after ${limit}s"
+((SCAN_RC == 0)) || give_up "scanner exited $SCAN_RC"
+
+report="$(awk -F'\t' -f "$HOOK_DIR/test-weaken-report.awk" "$work/out")" || give_up "cannot read the scanner's report"
 [[ -n "$report" ]] || hook::finish ok findings array '[]'
 head="${report%%$'\n'*}"
 body="${report#*$'\n'}"

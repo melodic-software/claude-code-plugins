@@ -198,8 +198,8 @@ if [[ "$CMD" == run ]]; then
   base_rc=$?
   ((base_rc != 0)) || refuse "the command passes on base $base_sha"
   ((base_rc == head_rc)) || refuse "base $base_sha fails with exit $base_rc, not $head_rc"
-  failing_names "$work/head.log" >"$work/head.names"
-  failing_names "$work/base.log" >"$work/base.names"
+  failing_names "$work/head.log" >"$work/head.names" || refuse "cannot list the failing tests of the head"
+  failing_names "$work/base.log" >"$work/base.names" || refuse "cannot list the failing tests of the base"
   if [[ -s "$work/head.names" || -s "$work/base.names" ]]; then
     cut -f1 "$work/head.names" | LC_ALL=C sort >"$work/head.sorted"
     ! grep -Eq ' \(exit (1(2[89]|[3-9][0-9])|2[0-9][0-9])\)$' "$work/head.sorted" ||
