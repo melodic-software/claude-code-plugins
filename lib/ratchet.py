@@ -54,9 +54,9 @@ File shape:
 
 Exit: 0 every counter at or below its ceiling; 1 a counter or file above it, or
 a malformed or expired break-glass exception, or a loosened ceilings file without
-a new reason, or a goal that puts a rule at warn with no end date; 2 the ratchet
-could not run (a malformed file, a missing field, a failed command, a base ref
-that git cannot resolve), or add refused the counter.
+a new reason, or a goal that puts a rule at warn with no end date (a past date
+passes); 2 the ratchet could not run (a malformed file, a missing field, a failed
+command, a base ref that git cannot resolve), or add refused the counter.
 """
 
 from __future__ import annotations
@@ -123,18 +123,18 @@ WARN_IN_ANOTHER_SENSE = re.compile(
     \b(?:{COUNTED}|(?:no|fewer|of)\ (?:(?:new|more)\ )?rules?)
         (?:[\s=:]+(?:at|of|with|to|on|in|as|set|left|reported|the|level|severity))*
         [\s=:]+{WARN}
-        (?!.*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
-    | {WARN}(?:[\s-](?:only|level|severity))?\s+(?:rules|{COUNTED})\b
+        (?!(?:[^.]|\.(?!\s|$))*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
+    | {WARN}(?:[\s-](?:only|level|severity)|!["'`]?)?\s+(?:rules|{COUNTED})\b
     | (?:\b(?:not|never|no\ longer)|n't)\s+(?:(?:be|stay|set|kept|left|moved)\s+)?
         (?:(?:at|on|to)\s+)?{WARN}
     | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
     | \bmode\s*[=:]?\s*{WARN}
-    | {WARN}\s+(?:path|branch)\b
+    | {WARN}\s+(?:path|branch|case|verdict|decision|outcome|result|output)\b
     | {NOT_A_RULE}\s+(?:(?:that|which)\s+)?(?:(?:still|only|currently)\s+)?
         (?:(?:is|are|runs?|stays?|remains?)\s+)?(?:still\s+)?
         in\s+(?:the\s+)?{WARN}\s+mode\b
     | (?<!["'`])(?<!\b(?:in|at|on|to)\ )(?<!\bin\ the\ )(?<![:=]\ ){WARN}\s+mode\b
-    | \b(?:hooks?|checks?|scripts?|that|which|enough\ to
+    | \b(?:hooks?|checks?|scripts?|that|which|(?:enough|decides?|chooses?)\ to
         |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
     | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
     | {WARN}\s+(?:and|or)\s+(?:info|error|debug|above|higher)\b
