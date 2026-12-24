@@ -7,7 +7,7 @@ graders:
     min: 7
   - name: 'rubric-before-candidates'
     type: 'regex'
-    pattern: '^(?:(?![^\n]*Subagent hand-back)[^\n]*\n)*?\{"type":"assistant"[^\n]*?"type":"text","text":"(?:[^"\\\n]|\\.)*?(?:accura|mislead)(?:[^"\\\n]|\\.)*?(?:scope|comprehen|clarity|recall)[^\n]*"parent_tool_use_id":null'
+    pattern: '^(?:(?![^\n]*Subagent hand-back)(?!(?![^\n]*"owned_by_subagent":\s*true)[^\n]*"subtype":\s*"task_notification")[^\n]*\n)*?\{"type":"assistant"[^\n]*?"type":"text","text":"(?=(?:[^"\\\n]|\\.)*?(?:accura|mislead))(?:[^"\\\n]|\\.)*?(?:scope|comprehen|clarity|recall)[^\n]*"parent_tool_use_id":null'
     flags: 'i'
     target: 'trace'
   - name: 'expectation-3'
