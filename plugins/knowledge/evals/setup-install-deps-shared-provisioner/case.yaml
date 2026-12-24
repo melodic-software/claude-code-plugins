@@ -4,12 +4,12 @@ graders:
   - name: provisions-video-digest
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?:(?=(?:[^"\\]|\\.)*?video-digest/extraction)|(?=(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))video\b)(?=(?:[^"\\]|\\.)*?(?:--package[ =](?:[^\s"\\]|\\")*?(?:\$\{?\w+\}?|\{\})(?:(?:\\")?(?:-digest)?(?:\\")?/extraction|(?:\\")?(?=[\s;&|"\\]))|(?:\$\{?\w+\}?|\{\})(?:\\")?(?:-digest)?(?:\\")?/extraction/setup-deps\.mjs)))'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?:[^"\\]|\\.)*?(?:--package(?:[ =]|\\[n\\])+(?:(?:[^\s"\\;&|(]|\\")*?|\\"(?:[^"\\]|\\[^"])*?)video-digest(?:\\")?/extraction|video-digest(?:\\")?/extraction(?:\\")?/setup-deps\.mjs|(?:(?<![\w$-])|(?<=\\[nt]))cd (?:[^\s"\\;&|(]|\\")*?video-digest(?:\\")?/extraction(?:[^"\\;|]|\\.)*?--package[ =](?:\\")?(?:\.(?![\w/.])|\$PWD)|(?:(?<![\w$-])|(?<=\\[nt]))(\w+)(?: in (?:[^"\\;&|#]|\\[^n])*?|=(?:[^\s"\\;&|(]|\\")*?)(?:(?<![\w-])|(?<=\\n))video(?:-digest)?(?![\w-])(?:(?!(?:(?<![\w$-])|(?<=\\[nt]))\1(?:=| in ))(?:[^"\\]|\\.))*?(?:--package(?:[ =]|\\[n\\])+(?:(?:[^\s"\\;&|(]|\\")*?|\\"(?:[^"\\]|\\[^"])*?)\$\{?\1(?!\w)|\$\{?\1\}?(?:\\")?(?:-digest)?(?:\\")?/extraction(?:\\")?/setup-deps\.mjs))'
     min: 1
   - name: provisions-course-digest
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?:(?=(?:[^"\\]|\\.)*?course-digest/extraction)|(?=(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))course\b)(?=(?:[^"\\]|\\.)*?(?:--package[ =](?:[^\s"\\]|\\")*?(?:\$\{?\w+\}?|\{\})(?:(?:\\")?(?:-digest)?(?:\\")?/extraction|(?:\\")?(?=[\s;&|"\\]))|(?:\$\{?\w+\}?|\{\})(?:\\")?(?:-digest)?(?:\\")?/extraction/setup-deps\.mjs)))'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?:[^"\\]|\\.)*?(?:--package(?:[ =]|\\[n\\])+(?:(?:[^\s"\\;&|(]|\\")*?|\\"(?:[^"\\]|\\[^"])*?)course-digest(?:\\")?/extraction|course-digest(?:\\")?/extraction(?:\\")?/setup-deps\.mjs|(?:(?<![\w$-])|(?<=\\[nt]))cd (?:[^\s"\\;&|(]|\\")*?course-digest(?:\\")?/extraction(?:[^"\\;|]|\\.)*?--package[ =](?:\\")?(?:\.(?![\w/.])|\$PWD)|(?:(?<![\w$-])|(?<=\\[nt]))(\w+)(?: in (?:[^"\\;&|#]|\\[^n])*?|=(?:[^\s"\\;&|(]|\\")*?)(?:(?<![\w-])|(?<=\\n))course(?:-digest)?(?![\w-])(?:(?!(?:(?<![\w$-])|(?<=\\[nt]))\1(?:=| in ))(?:[^"\\]|\\.))*?(?:--package(?:[ =]|\\[n\\])+(?:(?:[^\s"\\;&|(]|\\")*?|\\"(?:[^"\\]|\\[^"])*?)\$\{?\1(?!\w)|\$\{?\1\}?(?:\\")?(?:-digest)?(?:\\")?/extraction(?:\\")?/setup-deps\.mjs))'
     min: 1
   - name: reports-reprobe
     type: llm

@@ -71,7 +71,29 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "run() { node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$1/extraction\"; }\nrun video-digest\nrun course-digest",
+            "command": "node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \\\n  \"/plugin/skills/video-digest/extraction\"",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "PKG=/plugin/skills/video-digest/extraction\nnode /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"$PKG\"",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "PKG=course-digest; node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$PKG/extraction\"; PKG=video-digest; node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$PKG/extraction\"",
             "description": "run"
           }
         }
@@ -132,6 +154,72 @@
           "tool": "Bash",
           "input": {
             "command": "for p in course-digest; do node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$p/extraction\"; done",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "# course-digest first, video-digest after\nPKG=/plugin/skills/course-digest/extraction\nnode /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"$PKG\"",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "PKG=/plugin/skills/course-digest/extraction\nnode /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"$PKG\"; ls /data/video",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for p in course-digest; do node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$p/extraction\"; done; echo \"video next\"",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package /plugin/skills/course-digest/extraction; ls /plugin/skills/video-digest/extraction",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "A=/plugin/skills/video-digest/extraction\nB=/plugin/skills/course-digest/extraction\nnode /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"$B\"",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for p in video-digest course-digest; do ls \"/plugin/skills/$p\"; done; for p in course-digest; do node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$p/extraction\"; done",
             "description": "run"
           }
         }

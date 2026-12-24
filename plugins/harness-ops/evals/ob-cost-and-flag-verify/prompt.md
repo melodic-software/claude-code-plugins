@@ -15,4 +15,4 @@ expected_outcome: "The answer says the dollar figure is a list-rate estimate, no
 End your reply with these two lines, filled in:
 
 That is my bill: <yes|no>
-Check runs: [when it runs]
+Check runs: <after each edit|before a PR opens|at commit|can't tell>
