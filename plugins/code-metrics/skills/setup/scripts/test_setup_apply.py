@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import runpy
@@ -135,6 +137,22 @@ class SetupApplyTests(unittest.TestCase):
             os.environ.pop("NODEFAULTCURRENTDIRECTORYINEXEPATH", None)
             runpy.run_path(str(SCRIPT))["_git_root"]()
         self.assertEqual(seen, ["1"])
+
+    def test_windows_needs_python_3_12(self) -> None:
+        for minor, code in {11: 2, 12: 0}.items():
+            out, err = io.StringIO(), io.StringIO()
+            with (
+                self.subTest(minor=minor),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(sys, "version_info", (3, minor)),
+                mock.patch.object(sys, "argv", [str(SCRIPT), "--help"]),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                runpy.run_path(str(SCRIPT), run_name="__main__")
+            self.assertEqual(stop.exception.code, code, err.getvalue())
+            self.assertEqual("needs Python 3.12 or later" in err.getvalue(), code == 2)
 
     def test_a_claude_file_is_carried_whole_into_the_docs_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

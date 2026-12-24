@@ -27,7 +27,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jsonc_parser import JsoncParseError, parse_jsonc
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 9)
 PRUNE_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "target", "dist", "build", "__pycache__"}
 )
@@ -977,7 +977,9 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            f"config-exclusion-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            f"config-exclusion-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later, "
+            f"not {sys.version_info[0]}.{sys.version_info[1]}: install it from "
+            "https://www.python.org/downloads/ and run the script with it",
             file=sys.stderr,
         )
         sys.exit(2)

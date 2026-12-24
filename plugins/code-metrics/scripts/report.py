@@ -65,7 +65,7 @@ from pathglob import root_relative
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 9)
 SCHEMA = "code-metrics/v3"
 ROOT_KINDS = ("repository", "directory")
 RUN_STATUSES = ("ok", "partial", "unavailable", "not-applicable", "deferred")

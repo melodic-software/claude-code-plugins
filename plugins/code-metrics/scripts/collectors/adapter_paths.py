@@ -36,7 +36,7 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 9)
 PATHS_FROM = "--paths-from"
 UNKNOWN_VERSION = "unknown-version"
 DUP_MIN_TOKENS = "50"
@@ -50,7 +50,9 @@ def require_python(script: str) -> None:
     """Exit 2 when the interpreter is below the adapter set's floor."""
     if sys.version_info < MIN_PYTHON:
         print(
-            f"{script} needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            f"{script} needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later, "
+            f"not {sys.version_info[0]}.{sys.version_info[1]}: install it from "
+            "https://www.python.org/downloads/ and run the script with it",
             file=sys.stderr,
         )
         sys.exit(2)

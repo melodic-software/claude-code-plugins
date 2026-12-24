@@ -15,7 +15,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 source "$SCRIPT"
 cm_resolve_python
 assert_eq "resolves an interpreter" 0 "$?"
-assert_eq "floor read from report.py" "3.9" "$CM_PYTHON_FLOOR"
+assert_eq "floor read from report.py" "3.9+ (3.12+ on Windows)" "$CM_PYTHON_FLOOR"
 "${PY[@]}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)'
 assert_eq "PY runs and satisfies the floor" 0 "$?"
 
@@ -24,8 +24,8 @@ assert_eq "the interpreter gets the setting that keeps the working directory out
 
 planted="$(mktemp -d)" || exit 2
 printf '@exit /b 1\r\n' >"$planted/git.bat"
-out="$(cd "$planted" && "${PY[@]}" -c 'import os, shutil, sys; print(sys.version_info >= (3, 12) and os.path.dirname(shutil.which("git")) == ".")')"
-assert_eq "a git.bat in the working directory is not the git that Python 3.12 or later finds" "False" "$out"
+out="$(cd "$planted" && "${PY[@]}" -c 'import os, shutil; print(os.path.dirname(shutil.which("git")) == ".")')"
+assert_eq "a git.bat in the working directory is not the git that the interpreter finds" "False" "$out"
 rm -rf "$planted"
 
 stubs="$(mktemp -d)"
@@ -51,6 +51,15 @@ assert_eq "py -3 resolves as two array elements" "py|-3|" "$out"
 cp "$stubs/python3" "$stubs/py"
 out="$(PATH="$stubs:$PATH" bash -c 'source "$1"; cm_resolve_python; printf "%s:%s" "$?" "${#PY[@]}"' _ "$SCRIPT")"
 assert_eq "no interpreter returns 1 with an empty PY" "1:0" "$out"
+
+for minor in 11 12; do
+  cat >"$stubs/python3" <<EOF
+#!/usr/bin/env bash
+exec "$real_python" -I -c "import sys; sys.platform = 'win32'; sys.version_info = (3, $minor); \$3"
+EOF
+  out="$(PATH="$stubs:$PATH" bash -c 'source "$1"; cm_resolve_python; printf "%s" "$?"' _ "$SCRIPT")"
+  assert_eq "Python 3.$minor on Windows" "$((minor < 12))" "$out"
+done
 
 out="$("${PY[@]}" -c 'print("a"); print("b")' | od -An -c | tr -s ' \n' ' ')"
 assert_eq "PY output carries no CR on this machine" " a \n b \n " "$out"

@@ -46,7 +46,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 9)
 USAGE = "  setup-apply.py [--dir <repo-root> | --file <path>] [<key>=<value>...]"
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN_ROOT = HERE.parents[2]
@@ -469,7 +469,9 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            f"setup-apply.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            f"setup-apply.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later, "
+            f"not {sys.version_info[0]}.{sys.version_info[1]}: install it from "
+            "https://www.python.org/downloads/ and run the script with it",
             file=sys.stderr,
         )
         sys.exit(2)

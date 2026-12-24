@@ -188,11 +188,11 @@ def floor(p):
         if isinstance(node, ast.Assign):
             for t in node.targets:
                 if isinstance(t, ast.Name) and t.id == "MIN_PYTHON":
-                    return ast.literal_eval(node.value)
+                    return ast.unparse(node.value)
     return None
-print(floor(sys.argv[1]), floor(sys.argv[2]))
+print(floor(sys.argv[1]) == floor(sys.argv[2]))
 ' "$SCANNER" "$PLUGIN_ROOT/scripts/report.py")"
-assert_eq "config-exclusion-scan.py matches report.py Python 3.9 floor" "(3, 9) (3, 9)" "$floor_pair"
+assert_eq "config-exclusion-scan.py has the Python floor of report.py" "True" "$floor_pair"
 
 SYM_OUTSIDE="$TMP/outside-secret.txt"
 printf '%s\n' 'OUTSIDE_SECRET_SENTINEL_99123' >"$SYM_OUTSIDE"
@@ -348,6 +348,21 @@ finally:
 ' "$@" >/dev/null; } 2>&1
 }
 assert_eq "the Windows git lookup skips the working directory" "{'1'}" "$(lookup_setting "$SCANNER" --repo "$REPO" --json)"
+
+on_windows_python() {
+  { python3 -c '
+import runpy, shutil, subprocess, sys
+sys.platform, sys.version_info = "win32", (3, int(sys.argv[1]))
+sys.argv = sys.argv[2:]
+sys.path.insert(0, sys.argv[0].rpartition("/")[0])
+runpy.run_path(sys.argv[0], run_name="__main__")
+' "$@" >/dev/null; } 2>&1
+  printf '%s' "$?"
+}
+assert_eq "Python 3.11 on Windows is refused with what to install" \
+  "config-exclusion-scan.py needs Python 3.12 or later, not 3.11: install it from https://www.python.org/downloads/ and run the script with it
+2" "$(on_windows_python 11 "$SCANNER" --help)"
+assert_eq "Python 3.12 on Windows is accepted" "0" "$(on_windows_python 12 "$SCANNER" --help)"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

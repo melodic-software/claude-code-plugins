@@ -35,12 +35,14 @@ paths narrow either. Nothing depends on a framework, a build system, or the publ
 
 ## Requirements
 
-- **Bash 4 or later and Python 3.9 or later** (`python3`, `python`, or `py -3`), plus `git` for
-  change scope. macOS ships bash 3.2, so install a current bash (`brew install bash`); Windows
-  needs Git Bash. Every entry point checks the bash version and stops with that remediation.
-  Python is required for correctness: every entry point stops with a remediation message when it
-  is absent. `/code-metrics:audit-suppressions` needs Python 3.11 or later and exits 2 with a
-  one-line message below it.
+- **Bash 4 or later and Python 3.9 or later, on Windows 3.12 or later** (`python3`, `python`, or
+  `py -3`), plus `git` for change scope. On Windows an older Python
+  [looks for programs in the working directory first](https://docs.python.org/3/library/shutil.html#shutil.which),
+  so it could run a program of the audited repository. macOS ships bash 3.2, so install a current
+  bash (`brew install bash`); Windows needs Git Bash. Every entry point checks the bash version and
+  stops with that remediation. Python is required for correctness: every entry point stops with a
+  remediation message when it is absent. `/code-metrics:audit-suppressions` needs Python 3.11 or
+  later and exits 2 with a one-line message below it.
 - **Collectors, all optional.** A language whose collector is absent reports `unavailable` with the
   install hint and the run continues; nothing is installed on your behalf.
 
