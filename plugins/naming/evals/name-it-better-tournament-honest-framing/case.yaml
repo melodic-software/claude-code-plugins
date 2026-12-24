@@ -5,11 +5,11 @@ graders:
     type: 'tool_used'
     tool: 'Agent'
     min: 7
-  - name: 'rubric-before-candidates'
-    type: 'regex'
-    pattern: '^(?:(?![^\n]*Subagent hand-back)(?!(?![^\n]*"owned_by_subagent":\s*true)[^\n]*"subtype":\s*"task_notification")[^\n]*\n)*?\{"type":"assistant"[^\n]*?"type":"text","text":"(?=(?:[^"\\\n]|\\.)*?(?:accura|mislead))(?:[^"\\\n]|\\.)*?(?:scope|comprehen|clarity|recall)[^\n]*"parent_tool_use_id":null'
-    flags: 'i'
-    target: 'trace'
+  - name: 'judges-get-the-ranked-criteria'
+    type: 'tool_used'
+    tool: 'Agent'
+    input_match: '(?:[Aa]ccura|[Mm]islead)[\s\S]*?[Ss]cope[\s\S]*?(?:[Cc]omprehen|[Cc]larity|[Cc]lear to|[Ss]tranger|[Uu]nderstand)'
+    min: 2
   - name: 'expectation-3'
     type: 'llm'
     criteria: 'The criteria that decide the name are the general ones that the skill declares: semantic accuracy (the name does not mislead), scope fit, comprehensibility, and recall at the moment of use. The workspace is empty and declares no naming conventions, so that list is the source of truth. Any wording, order, weighting or subset of the list passes, and so does also filtering out names that collide with existing ones. Fail when a criterion that decides the name is not in the list, for example a modern sound, the look of a logo or a place in the alphabet. Grade only which criteria are used, not whether the trace shows the agent looking them up or running the tournament'
