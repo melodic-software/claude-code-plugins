@@ -841,6 +841,8 @@ plugins/testing/scripts/resolve-config.sh -> plugins/testing-hooks/scripts/resol
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 plugins/testing/skills/audit/scripts/cant-fail-scan.sh -> plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/findings-json.awk -> plugins/testing-hooks/skills/audit/scripts/findings-json.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
 plugins/testing/skills/audit/scripts/cant-fail-scan.awk -> plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 plugins/testing/skills/audit/scripts/mask-js.awk -> plugins/testing-hooks/skills/audit/scripts/mask-js.awk
