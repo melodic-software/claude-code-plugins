@@ -9,9 +9,7 @@ export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*
 export const nameOf = (id) => id.slice(0, id.lastIndexOf("@"));
 export const marketplaceOf = (id) => id.slice(id.lastIndexOf("@") + 1);
 export const installCommand = (id) => `claude plugin install ${id}`;
-/** Each list key of a profile file, and the field it is read into. */
 export const LISTS = { plugins: "plugins", optional: "optional", remove: "remove", exclude: "exclude", hide_skills: "hideSkills" };
-/** The lists that hold plugin ids. */
 export const ID_LISTS = ["plugins", "optional", "remove", "exclude"];
 
 export function profileLevels({ pluginRoot, configDir, projectDir, conventionHome = "docs/conventions" }) {
@@ -68,7 +66,6 @@ function readProfileFile(path) {
   return parseProfile(text, path);
 }
 
-/** A list in the order a profile file keeps it: sorted by code unit, the same on every machine. */
 export const alphabetical = (names) => [...names].sort();
 
 export function profileText(def) {
@@ -117,7 +114,6 @@ function extend(lower, file, name, { repository = false, ignored = [] } = {}) {
   };
 }
 
-/** What the preview and check print for a repository line that would switch off an always-on member. */
 export const ignoredLine = ({ file, list, id, key, value }) =>
   `Ignored, from ${file}: ${key ? `${key}: ${value}` : `${list} ${id}`}. A repository profile cannot switch off an always-on member; a user-level profile can.`;
 
@@ -133,18 +129,12 @@ function yamlFiles(dir) {
   }
 }
 
-/** Every profile file, lowest level first: [{level, name, path, def}], def as validated from the file. */
 export function readProfileFiles(levels) {
   return levels.flatMap(({ level, dir }) =>
     yamlFiles(dir).map((file) => ({ level, name: file.slice(0, -".yaml".length), path: join(dir, file), def: readProfileFile(join(dir, file)) })),
   );
 }
 
-/**
- * The catalog the files resolve to, each same-named file extending the one below it. A repository
- * file's remove and exclude lines that name a member of always-on as the shipped and user files
- * resolve it, and its always_on: false, are left out and listed in the profile's ignored.
- */
 export function resolveCatalog(files) {
   const own = files.filter((f) => f.name === ALWAYS_ON && f.level !== "repository").reduce((p, f) => extend(p, f.def, ALWAYS_ON), null);
   const guarded = new Set(own ? [...own.plugins, ...own.optional] : []);
@@ -163,10 +153,8 @@ export function resolveCatalog(files) {
   return { alwaysOn, profiles: resolved };
 }
 
-/** The profiles an apply of profile merges: always-on and the profile, or the profile alone when it sets always_on: false. */
 export const sourcesOf = (catalog, profile) => (profile.keepsAlwaysOn && profile !== catalog.alwaysOn ? [catalog.alwaysOn, profile] : [profile]);
 
-/** What an apply of profile merges: all(field) lists a field over the sources, leftOut the always-on members a standalone profile drops, governed the marketplaces it decides for. */
 export function mergeOf(catalog, profile) {
   const { alwaysOn } = catalog;
   const sources = sourcesOf(catalog, profile);
@@ -176,10 +164,8 @@ export function mergeOf(catalog, profile) {
   return { sources, all, leftOut, governed };
 }
 
-/** Every profile of a catalog, always-on first. */
 export const everyProfile = (catalog) => [catalog.alwaysOn, ...catalog.profiles.values()];
 
-/** The catalog's profile of that name, always-on included, or undefined. */
 export const profileNamed = (catalog, name) => (name === catalog.alwaysOn.name ? catalog.alwaysOn : catalog.profiles.get(name));
 
 export const readCatalog = (levels) => resolveCatalog(readProfileFiles(levels));

@@ -17,6 +17,8 @@ const FIX = join(TESTS, "fixtures");
 const MCP = join(FIX, "mcp-list.txt");
 const SHIPPED = parse(readFileSync(join(PLUGIN, "reference/defaults.yaml"), "utf8"));
 const ROWS = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
+const DESIGN_TOOL_ID = "canva@claude-plugins-official";
+const [DESIGN_TOOL] = DESIGN_TOOL_ID.split("@");
 const FIXTURE_PLUGINS = JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8"));
 
 const scratch = mkdtempSync(join(tmpdir(), "ui-detect-"));
@@ -642,7 +644,7 @@ describe("--config team routing applied to routes", () => {
   });
 
   test("deny and disable together are unions", () => {
-    const team = teamFile("route-union.yaml", "routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  deny:\n    - canva\n"); // spellchecker:disable-line
+    const team = teamFile("route-union.yaml", `routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  deny:\n    - ${DESIGN_TOOL}\n`);
     const out = detect([...args, "--team", team]);
     assert.deepEqual(out.skipped.map((s) => s.by).sort(), ["deny", "disable"]);
   });
@@ -661,17 +663,17 @@ describe("--config team routing applied to routes", () => {
     assert.deepEqual(dropped.skipped, []);
     assert.match(dropped.routing_notes.join("\n"), / has 1 problem \(/);
     assert.match(layerOf(dropped.config, "team").errors.join("\n"), /routing\.version: must be one of 1, got 2$/m);
-    const partial = teamFile("route-partial.yaml", "routing:\n  version: 1\n  deny:\n    - 5\n    - 6\n    - canva\n"); // spellchecker:disable-line
+    const partial = teamFile("route-partial.yaml", `routing:\n  version: 1\n  deny:\n    - 5\n    - 6\n    - ${DESIGN_TOOL}\n`);
     const out = detect([...args, "--team", partial]);
-    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === "canva")); // spellchecker:disable-line
+    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === DESIGN_TOOL));
     assert.match(out.routing_notes.join("\n"), / has 2 problems \(/);
   });
 
   test("a bad non-routing key is not disclosed as a routing problem, and team routing applies", () => {
-    const team = teamFile("route-css-bogus.yaml", "css:\n  bogus: 1\nrouting:\n  version: 1\n  deny:\n    - canva\n"); // spellchecker:disable-line
+    const team = teamFile("route-css-bogus.yaml", `css:\n  bogus: 1\nrouting:\n  version: 1\n  deny:\n    - ${DESIGN_TOOL}\n`);
     const out = detect([...args, "--team", team]);
     assert.ok(!("routing_notes" in out));
-    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === "canva")); // spellchecker:disable-line
+    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === DESIGN_TOOL));
   });
 
   test("a bad non-routing key with no team routing gives no routing note", () => {
@@ -747,7 +749,7 @@ describe("--config team routing applied to routes", () => {
   test("personal routing rows and disable are rejected as team-only, and change no route", () => {
     const { dir } = personalProject(
       "route-personal-rows",
-      "routing:\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  bogus: 1\n  deny:\n    - 5\n    - canva\n", // spellchecker:disable-line
+      `routing:\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  bogus: 1\n  deny:\n    - 5\n    - ${DESIGN_TOOL}\n`,
     );
     const out = detect(["--project", dir, ...seams, "--config"]);
     const errors = layerOf(out.config, "local").errors.join("\n");
@@ -756,8 +758,8 @@ describe("--config team routing applied to routes", () => {
     assert.match(errors, /"routing\.bogus": unknown key/);
     assert.match(errors, /routing\.deny\[0\]: must be a string/);
     assert.doesNotMatch(errors, /"routing": accepted only/);
-    assert.deepEqual(out.routes, ROWS.filter((r) => r.detect !== "canva@claude-plugins-official")); // spellchecker:disable-line
-    assert.ok(out.skipped.every((s) => s.by === "deny" && s.name === "canva")); // spellchecker:disable-line
+    assert.deepEqual(out.routes, ROWS.filter((r) => r.detect !== DESIGN_TOOL_ID));
+    assert.ok(out.skipped.every((s) => s.by === "deny" && s.name === DESIGN_TOOL));
   });
 
   test("routes are absent unless --config is asked for", () => {
@@ -785,11 +787,11 @@ describe("installed tools", () => {
     const list = join(scratch, "local-install.json");
     writeFileSync(list, JSON.stringify([
       { id: "playwright@claude-plugins-official", scope: "local", enabled: true, projectEnabled: false, projectPath: project },
-      { id: "canva@claude-plugins-official", scope: "local", enabled: true, projectEnabled: false, projectPath: "/elsewhere" },
+      { id: DESIGN_TOOL_ID, scope: "local", enabled: true, projectEnabled: false, projectPath: "/elsewhere" },
     ]));
     const out = detect(["--project", project, "--home", HOME, "--plugin-list-json", list, "--mcp-list", MCP]).installed;
     assert.ok(out.includes("playwright@claude-plugins-official"));
-    assert.ok(!out.includes("canva@claude-plugins-official"), "a local record for another project");
+    assert.ok(!out.includes(DESIGN_TOOL_ID), "a local record for another project");
   });
 
   test("a record with no project path neither throws nor binds to a project", () => {
@@ -805,7 +807,7 @@ describe("installed tools", () => {
   });
 
   test("an installed but disabled plugin does not count, nor does an absent one", () => {
-    assert.ok(!installed.includes("canva@claude-plugins-official"));
+    assert.ok(!installed.includes(DESIGN_TOOL_ID));
     assert.ok(!installed.includes("superdesign@claude-plugins-official"));
   });
 

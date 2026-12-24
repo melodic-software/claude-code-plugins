@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Exit: 0 ok; 1 catalog error; 2 usage.
-# shellcheck disable=SC2310,SC2311 # gh is the one-command wrapper from lib/gh.sh, so its status still reaches set -e
 set -euo pipefail
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=plugins/playbooks/lib/gh.sh
@@ -18,6 +17,7 @@ trap 'rm -rf "$tmp"' EXIT
 bash "$dir/catalog.sh" "$1" >"$tmp/rows"
 
 : >"$tmp/partial"
+# shellcheck disable=SC2310 # false-positive: the condition handles a failed gh
 if prs=$(gh pr list --state merged --search "head:chore/repo-sweep-" --limit 1000 \
   --json headRefName,body,mergedAt,isCrossRepository 2>/dev/null); then
   jq -r '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("chore/repo-sweep-")))]

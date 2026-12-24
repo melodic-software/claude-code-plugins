@@ -27,7 +27,7 @@ EOF
 derive_server() {
   local rel="$1" seg prev="" out=""
   local IFS='/'
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # false-positive: IFS splits the path here, and set -f stops globbing
   set -- $rel
   for seg in "$@"; do
     case "$seg" in

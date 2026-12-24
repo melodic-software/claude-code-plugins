@@ -144,10 +144,6 @@ function explainerPage(data, { brandingOption = null } = {}) {
   });
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string} the validated interactive page
- */
 export function buildExplainerPage(model, opts = {}) {
   return explainerPage(normalize(model), opts);
 }
@@ -262,10 +258,6 @@ function explainerRecord(view) {
   return `${out.join("\n").trimEnd()}\n`;
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string} the markdown record
- */
 export function buildExplainerRecord(model) {
   return explainerRecord(normalize(model));
 }

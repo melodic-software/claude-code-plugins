@@ -7,7 +7,6 @@ export const SCHEMA = 1;
 export const ABSENT = "absent";
 const SECTIONS = { enabledPlugins: "entries", skillOverrides: "skillOverrides" };
 
-/** The path with symbolic links resolved as far as it exists, so one folder has one key. */
 export function realPath(path) {
   for (let dir = resolve(path), rest = []; ; rest.unshift(basename(dir)), dir = dirname(dir)) {
     try {
@@ -32,7 +31,6 @@ export function readRecord(path) {
   }
 }
 
-/** The record of settingsFile from the first home holding one; path is where the first home keeps it. */
 export function findRecord(homes, settingsFile) {
   for (const home of homes) {
     const found = recordPath(home, settingsFile);
@@ -42,13 +40,11 @@ export function findRecord(homes, settingsFile) {
   return { path: recordPath(homes[0], settingsFile), found: null, record: null };
 }
 
-/** True when doc holds every entry the record wrote, one entry at least, apart from the ones a switch still owes. */
 export const holdsEveryEntry = (record, doc) => {
   const written = Object.entries(SECTIONS).flatMap(([key, section]) => Object.entries(record[section] ?? {}).map(([name, { after }]) => [key, name, after]));
   return written.length > 0 && written.every(([key, name, after]) => record.pending?.[name] !== undefined || (doc[key]?.[name] ?? ABSENT) === after);
 };
 
-/** The record with only the entries doc still holds as the record wrote them, and the ones a switch still owes that are not back at their before-value. */
 export function stillWritten(record, doc) {
   const out = { ...record };
   for (const [key, section] of Object.entries(SECTIONS)) {
@@ -68,7 +64,6 @@ export const deleteRecord = (path) => removeFile(path);
 
 const restoredPath = (home, settingsFile) => join(home, "restored", basename(recordPath(home, settingsFile)));
 
-/** The hash of the bytes reset left in settingsFile, from the first of homes holding a note of it; null with none. */
 export function restoredHashOf(homes, settingsFile) {
   for (const home of homes) {
     const hash = readJson(restoredPath(home, settingsFile))?.restoredHash;
@@ -77,15 +72,12 @@ export function restoredHashOf(homes, settingsFile) {
   return null;
 }
 
-/** Notes that reset left settingsFile holding the bytes whose hash is restoredHash, in the home where a record of it is saved. */
 export const noteRestored = (home, settingsFile, restoredHash) => replaceFile(restoredPath(home, settingsFile), recordText({ schema: SCHEMA, settingsFile, restoredHash }));
 
-/** Removes every note of settingsFile from homes. */
 export const forgetRestored = (homes, settingsFile) => {
   for (const home of homes) removeFile(restoredPath(home, settingsFile));
 };
 
-/** Removes each note in home whose file no longer holds the noted bytes; hashOfFile(path) gives a file's hash now. */
 export function forgetStaleRestored(home, hashOfFile) {
   let names;
   try {
@@ -102,7 +94,6 @@ export function forgetStaleRestored(home, hashOfFile) {
 
 class RecordChanged extends Error {}
 
-/** Replaces a record only while it still holds expected, checked just before the rename as the settings hash guard is; false when it changed. */
 export function swapRecord(path, expected, text) {
   try {
     replaceFile(path, text, {
@@ -117,7 +108,6 @@ export function swapRecord(path, expected, text) {
   }
 }
 
-/** Undoes this apply's record write only while the file still holds `ours`: puts back `previousText`, the exact text its claim replaced, or deletes the file when it held none. False when another writer replaced it, which is left as it is. */
 export function rollbackRecord(path, ours, previousText) {
   if (previousText !== null) return swapRecord(path, ours, previousText);
   if (readText(path) !== ours) return false;
@@ -138,7 +128,6 @@ export function baseline(doc, record) {
   return out;
 }
 
-/** apply: {profile, target, settingsFile, pluginVersion, appliedAt, doc, exists, final, phase, pending, installed} */
 export function nextRecord(previous, apply) {
   const record = {
     schema: SCHEMA,

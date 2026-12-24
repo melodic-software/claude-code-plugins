@@ -127,10 +127,6 @@ function contextRows(rows) {
     .join("\n");
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string}
- */
 export function buildBoundedContextPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Bounded-context analysis";

@@ -457,7 +457,7 @@ fi
 if (
   # shellcheck source=/dev/null
   source "$STAGED_DIR/lane-stop-gate-lib.sh"
-  # shellcheck disable=SC2329 # invoked indirectly by gate_managed_settings_files
+  # shellcheck disable=SC2329 # false-positive: gate_managed_settings_files calls it by name
   uname() { printf '%s\n' "${STUB_UNAME:-Linux}"; }
   export OSTYPE=msys
   for plat in Linux Darwin MINGW64_NT CYGWIN_NT bogus-platform; do
@@ -726,8 +726,7 @@ if (
   # shellcheck source=lane-stop-gate-lib.sh
   source "$STAGED_DIR/lane-stop-gate-lib.sh"
   gate_epochseconds_is_clock() { return 1; }
-  # The spoof is confined to this subshell; the Bash 5+ case below runs in another.
-  # shellcheck disable=SC2030
+  # shellcheck disable=SC2030 # false-positive: only this subshell may see the inherited value
   EPOCHSECONDS=1
   export EPOCHSECONDS
   got=""
@@ -748,7 +747,7 @@ if ((BASH_VERSINFO[0] >= 5)); then
     got=""
     gate_epoch_seconds_to got
     [[ "$got" =~ ^[0-9]+$ ]] || exit 1
-    # shellcheck disable=SC2031  # independent subshell; parent clock is the contract
+    # shellcheck disable=SC2031 # false-positive: this subshell must read the shell's own clock
     [[ "$got" == "$EPOCHSECONDS" ]] || exit 1
     exit 0
   ); then

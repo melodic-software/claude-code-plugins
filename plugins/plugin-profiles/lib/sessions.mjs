@@ -22,7 +22,6 @@ function agentsOf(run) {
 
 export const liveFolders = (env, run = () => listAgents(env)) => agentsOf(run).map((a) => a.cwd);
 
-/** Other sessions whose folder resolves to the same settings file: in a git repository, those in every worktree and subdirectory. */
 export function othersInFolder(folder, ownSessionId, run = listAgents, levelOptions = {}) {
   const agents = agentsOf(run);
   const fileOf = (dir) => realPath(folderLevel(dir, levelOptions).file);

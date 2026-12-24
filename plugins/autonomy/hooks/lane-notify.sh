@@ -28,8 +28,7 @@ OSA
         ;;
       Linux)
         if command -v notify-send >/dev/null 2>&1; then
-          # An unredirected background child keeps the hook running up to 10 seconds after it exits.
-          # https://code.claude.com/docs/en/hooks
+          # Background child output: https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process
           notify-send -- "$title" "$body" >/dev/null 2>&1 &
         fi
         ;;

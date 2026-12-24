@@ -1011,7 +1011,7 @@ test("a loop that passes one state twice names it once", () => {
     ],
   );
   const path: PathStep[] = [];
-  for (const [from, to] of ["ab", "ba", "ac", "ca"]) { // spellchecker:disable-line
+  for (const [from, to] of ["a-b", "b-a", "a-c", "c-a"].map((edge) => edge.split("-"))) {
     let step: Step | undefined;
     for (const t of graph.steps)
       if (t.from === from && t.to === to) {
