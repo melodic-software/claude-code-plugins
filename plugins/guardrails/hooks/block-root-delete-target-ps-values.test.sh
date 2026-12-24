@@ -24,7 +24,7 @@ $x="$env:TEMP\a"; if(Test-Path $x){ Remove-Item -LiteralPath $x -Recurse -Force 
 $x = "${env:TEMP}\a"~~Remove-Item $x -Recurse
 $X="$env:TEMP\a"; Remove-Item -Path "$x" -Recurse; "left: $(Test-Path $x)"
 $path="$env:TEMP\a"; Remove-Item -Path $path -Recurse -Force
-$t="$env:TEMP\a"; $x="$t\sub"; Remove-Item ${x} -Recurse
+$t="$env:TEMP\a"; $x="$t\in"; Remove-Item ${x} -Recurse
 $d=@("$env:TEMP\a", "$env:TEMP\c"); foreach ($x in $d) { Remove-Item $x -Recurse }
 $d=@(~~  "$env:TEMP\a"~~  "$env:TEMP\c"~~); Remove-Item $d -Recurse
 foreach($n in 'a','b'){ $p="$env:TEMP\$n"; if(Test-Path $p){ Remove-Item -LiteralPath $p -Recurse -Force; "gone: $p" } }
@@ -81,7 +81,7 @@ $x="$env:TEMP\a"; Get-Item C:\ -ov x; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Get-Item C:\ -OutV:x; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Write-Output C:\Users -pv x | Out-Null; Remove-Item $x -Recurse
 $x='C'; $x+=':\Users'; Remove-Item $x -Recurse -Force
-$x='sub'; $x+='\a\..\..\..\..\..\..\..\Documents'; Remove-Item $x -Recurse -Force
+$x='sub'; $x+='\..\..\..\Documents'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; $global:x='C:\Users'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; $script:x='C:\Users'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; ${global:x}='C:\Users'; Remove-Item $x -Recurse -Force
