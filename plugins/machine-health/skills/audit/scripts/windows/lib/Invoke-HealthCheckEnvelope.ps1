@@ -1,30 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Shared result envelope for a Windows health check. Dot-source it; do not call it.
-
-.DESCRIPTION
-Dot-sourcing is the point: -CheckBody then runs in the check's own scope, which
-is where Pester installs mocks. A function call would put the body in a scope
-those mocks do not reach.
-
-The envelope owns the stopwatch, the outer catch, the UNKNOWN fallback, the
-duration stamp, and (unless -PassThru) the result write. -CheckBody returns the
-one health result; -BodyArgument is splatted onto it. A throw, or a body that
-does not produce exactly one valid result, becomes
-ConvertTo-HealthFailureResult with -FailureSummary.
-
-$sw is the running clock. A body that budgets its own walk reads that same
-stopwatch.
-
--PassThru returns the stamped result instead of writing it.
-
-Custom checks under the state base may still use the earlier contract: set
-$id, $category, $commands, $FailureSummary and $CheckBody as variables, assign
-$result in the body, and dot-source this file without arguments. The parameter
-defaults read those variables. An assigned $result wins over body output.
-#>
 [CmdletBinding()]
 param(
     [string] $Id = $id,

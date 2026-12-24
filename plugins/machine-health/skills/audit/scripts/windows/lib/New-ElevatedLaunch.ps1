@@ -1,43 +1,11 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Prepare, look up and start the elevated pass.
-
-.DESCRIPTION
-New-ElevatedLaunch pre-creates <StateBase>/logs/elevated-result-<runStamp>.json,
-records its file ID from the creating handle, writes
-<StateBase>/logs/elevated-run-<runStamp>.ps1 (UTF-8 without a byte order mark:
-the Invoke-ElevatedBootstrap.ps1 functions, then one Invoke-ElevatedBootstrap
-call carrying the Get-ElevatedPassManifest hashes) and returns the launch record:
-{ ScriptPath, ScriptSha256, ResultPath, ResultFileId, ArgumentString }.
-
-New-ElevatedLaunch refuses unless the session token is a limited token with a
-linked administrator token (TOKEN_ELEVATION_TYPE Limited): with any other type
-UAC would ask for another account's credentials, and the import would refuse
-that account's result.
-
-Get-ElevatedLaunch rebuilds that record from <StateBase> and the shown hash,
-reading the result path and file ID from the script itself, so a later step
-needs no path but the state root. Start-ElevatedLaunch checks the record's
-ArgumentString against a rebuild and starts this session's own pwsh elevated
-with it, returning the exit code.
-
-Mechanism and refusals: reference/windows/elevation-matrix.md, "How to run
-elevated"; the ask and launch rules: SKILL.md, "Elevated pass".
-#>
-
 . (Join-Path $PSScriptRoot 'Open-NoFollowFile.ps1')
 . (Join-Path $PSScriptRoot 'Assert-StateBaseLocation.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-SkillRoot.ps1')
 . (Join-Path $PSScriptRoot 'Invoke-ElevatedBootstrap.ps1')
 
 function Get-TokenElevationType {
-    <#
-    .SYNOPSIS
-    The current token's TOKEN_ELEVATION_TYPE: Default (no linked token), Full
-    (elevated) or Limited (filtered, with a linked administrator token).
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
@@ -95,12 +63,6 @@ function Get-ElevatedLaunchArgument {
 }
 
 function Get-ElevatedPassManifest {
-    <#
-    .SYNOPSIS
-    The SHA-256 of each file the elevated pass loads, keyed by its path under the
-    skill root: the orchestrator, the lib and check scripts, the shipped catalog and
-    its schemas.
-    #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param([Parameter(Mandatory = $true)] [string] $SkillRoot)

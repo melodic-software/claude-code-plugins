@@ -1,16 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Reusable mock factories for machine-health Pester tests.
-
-.DESCRIPTION
-Each Build-Mock* function returns a PSCustomObject shaped like the corresponding
-real Win32 / MSFT class. Property names match what the skill's checks read --
-adding a property here that doesn't appear in the real class is a design smell.
-
-These factories exist so tests consistently use the same object shapes without
-copy-pasting [pscustomobject]@{} blobs.
-#>
 
 function Build-MockVolume {
     [CmdletBinding()]
@@ -224,18 +212,6 @@ function Build-MockReliabilityRecord {
 }
 
 function Build-MockEnvironmentKey {
-    <#
-    .SYNOPSIS
-    RegistryKey-shaped stand-in for HKCU:\Environment / HKLM Environment.
-
-    .DESCRIPTION
-    Check scripts call GetValueNames, GetValueKind, and the 3-arg GetValue
-    (name, default, RegistryValueOptions). A real RegistryKey does not
-    Export-Clixml in a form tests can rehydrate, so this factory is the
-    fixture surface. Entries is Name -> @{ Kind = 'String'|'ExpandString';
-    Value = '...' }. Credential tests plant a Value that the check must
-    never read -- GetValue still returns it if called, so a leak is visible.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(

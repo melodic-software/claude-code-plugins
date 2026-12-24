@@ -1,39 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Trend-aware severity adjustment + last_run annotation per the rubric in
-reference/shared/severity-rubric.md.
-
-.DESCRIPTION
-For each current check result:
-
- 1. Look up the most recent run in which this check.id ran SUCCESSFULLY
-    (history tail, filtered by that run's `checks_ran`).
- 2. Attach a `trend` field: { last_run, delta, adjusted_from } -- the shape
-    catalog/schemas/check-result.schema.json fixes (additionalProperties:false).
-    adjusted_from carries the pre-adjustment severity when step 3 upgrades.
- 3. Apply the severity adjustments this engine makes, both WARN -> CRIT: the
-    trend-relevant metric worsens by >= 5 (raw units or percentage points)
-    against that baseline, or drivers repeats CodeIntegrity events across
-    consecutive runs (Get-CodeIntegrityRepeat). The one exception: a
-    winget-upgrades WARN that carries a KEV match (detail.kev_match_count > 0)
-    is never raised, because that match is name-only evidence and a count
-    trend must not turn it into CRIT.
- 4. Record the adjustment reason in `notes` ("trend upgrade: <metric>: +N vs
-    prior", or "trend upgrade: repeat: ...").
-
-Upgrades only: severity never moves back down, so callers must not rely on this
-engine to walk an adjustment back.
-
-Conservative defaults: when in doubt, do not adjust. The rubric explicitly
-prefers the lower severity on ambiguity and relies on trend upgrades to
-catch real regressions. Never silently re-bucket -- every adjustment appends
-to notes.
-
-Neutrally named: cross-OS algorithm.
-#>
-
 . (Join-Path $PSScriptRoot 'Get-CheckLastRun.ps1')
 
 $script:TrendRule = @{
@@ -52,19 +18,6 @@ $script:TrendRule = @{
 }
 
 function Format-TrendCell {
-    <#
-    .SYNOPSIS
-    The glance-table Trend cell for one check result, in the glyphs
-    reference/shared/report-template.md defines: '↑' (the metric worsened),
-    '↓' (improved), '→' (steady) and '·' (no prior value to compare).
-
-    .DESCRIPTION
-    A moving metric carries its signed delta after the arrow. A row the trend
-    rule raised is always '↑', with the delta only when the delta itself is
-    worsening: the drivers repeat raises on CodeIntegrity events, whatever the
-    unsigned-in-store count did. Direction follows Get-TrendWorseningSign, not
-    the raw sign of the delta.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] $Result)
@@ -83,11 +36,6 @@ function Format-TrendCell {
 }
 
 function Get-TrendWorseningSign {
-    <#
-    .SYNOPSIS
-    -1 for a check whose trend metric worsens as it falls (battery capacity,
-    reliability stability), +1 for every other check.
-    #>
     [CmdletBinding()]
     [OutputType([int])]
     param([string] $CheckId)
@@ -178,12 +126,6 @@ function Invoke-TrendAnalysis {
 }
 
 function Get-TrendRelevantKey {
-    <#
-    .SYNOPSIS
-    Returns the single scalar detail key that represents the "trend signal"
-    for a given check. Conservative: one metric per check, chosen so history
-    queries are cheap.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [string] $CheckId)
@@ -193,17 +135,6 @@ function Get-TrendRelevantKey {
 }
 
 function Get-CodeIntegrityRepeat {
-    <#
-    .SYNOPSIS
-    The note text when drivers saw CodeIntegrity events this run AND in the most
-    recent prior run where it ran, with a newer event now; $null otherwise.
-
-    .DESCRIPTION
-    The check caps a single reading at WARN (check-catalog.md section 8). A repeat is a
-    newer event than the prior run's newest, so the same event re-read inside
-    the 7-day window never counts twice. A prior run recorded before the check
-    emitted code_integrity_newest_event_unix carries no marker and never upgrades.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param(

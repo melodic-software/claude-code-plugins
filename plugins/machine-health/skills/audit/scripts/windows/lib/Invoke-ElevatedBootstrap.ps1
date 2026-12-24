@@ -1,29 +1,6 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-The elevated pass's bootstrap: pin the environment, check the pass's files against
-the launcher's manifest, copy them into a folder only Administrators can write, and
-run the orchestrator from that copy.
-
-.DESCRIPTION
-New-ElevatedLaunch writes the text of every function in this file into the launcher
-script, so the shown hash covers them; the elevated process never loads this file.
-Each function therefore uses only .NET and the language itself, and none calls into
-another lib file.
-
-Invoke-ElevatedBootstrap returns the exit code: 4 when a manifest entry is missing,
-unreadable or does not hash to its value (nothing is copied and nothing runs), else
-the orchestrator's. Mechanism: reference/windows/elevation-matrix.md, "How to run
-elevated".
-#>
-
 function Test-ElevatedPassPath {
-    <#
-    .SYNOPSIS
-    Whether a manifest key is a path below the skill root: backslash-separated, no
-    rooted path, no empty segment, no segment starting with a dot.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [AllowEmptyString()] [string] $RelativePath)
@@ -32,10 +9,6 @@ function Test-ElevatedPassPath {
 }
 
 function Get-SystemEnvironmentVariable {
-    <#
-    .SYNOPSIS
-    The system variables only, from CreateEnvironmentBlock with no user token.
-    #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param()
@@ -69,12 +42,6 @@ public static extern bool DestroyEnvironmentBlock(IntPtr environment);
 }
 
 function Get-ElevatedPassEnvironment {
-    <#
-    .SYNOPSIS
-    The process variables the elevated pass sets: Path and each name HKCU\Environment
-    defines take their system value, or $null (removed) when the system defines none,
-    and PSModulePath holds only machine-wide module folders.
-    #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(
@@ -101,11 +68,6 @@ function Get-ElevatedPassEnvironment {
 }
 
 function New-ElevatedStagingFolder {
-    <#
-    .SYNOPSIS
-    Create a new, randomly named folder under ProgramData that only Administrators and
-    SYSTEM can open, owned by Administrators, and return its path.
-    #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([string])]
     param()
@@ -141,12 +103,6 @@ function New-ElevatedStagingFolder {
 }
 
 function Invoke-ElevatedBootstrap {
-    <#
-    .SYNOPSIS
-    Pin the environment, read each manifest file once from -SourceRoot, refuse on any
-    hash mismatch, write those bytes into a new staging folder and run the
-    orchestrator from it; the staging folder is removed afterwards.
-    #>
     [CmdletBinding()]
     [OutputType([int])]
     param(

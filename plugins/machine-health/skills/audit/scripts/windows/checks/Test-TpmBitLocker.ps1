@@ -1,9 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: TPM ownership + BitLocker volume status. Emits a CheckResult JSON on stdout.
-Admin-gated; non-elevated runs return UNKNOWN with needs_admin:true.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 

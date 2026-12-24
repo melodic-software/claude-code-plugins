@@ -1,18 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Parses the PowerShell command templates in the audit and setup SKILL.md files
-with hostile roots.
-
-.DESCRIPTION
-Claude Code substitutes ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA} and
-${user_config.report_dir} into skill content as text, so a root reaches each
-command as typed characters. Each template, run after its skill's roots block,
-must parse to the same commands whatever a root holds: PowerShell reads U+2018
-to U+201B as single quotes, and $( ) runs code outside a single-quoted string.
-The fallback values come from the audit SKILL.md, "Resolving output locations".
-#>
 
 BeforeDiscovery {
     $script:HostileRoots = @(

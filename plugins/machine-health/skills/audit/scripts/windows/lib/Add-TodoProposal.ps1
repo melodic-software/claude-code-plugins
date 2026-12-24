@@ -1,17 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-State-rooted TODO.md helpers: resolve its path, append a proposal, and render
-the report's "Open questions" section from the proposals a run queued.
-
-.DESCRIPTION
-TODO.md is machine state, so it lives under the state root and never in the
-plugin install directory (the shipped skills/audit/TODO.md is policy
-documentation). A proposal is one `### <Title>` section; a section whose title
-is already in the file is not appended twice.
-#>
-
 function Get-TodoPath {
     [CmdletBinding()]
     [OutputType([string])]

@@ -1,22 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Remediation: delete files older than 7 days from user/system temp paths.
-
-.DESCRIPTION
-Targets $env:TEMP, $env:LOCALAPPDATA\Temp, C:\Windows\Temp. Emits a
-RemediationAttempt JSON object on stdout.
-
-Reparse-point directories (junctions and symlinks) are skipped at descent
-time -- see Get-NonReparseFile for why a post-enumeration filter is unsafe.
-
-Locked files are counted in detail.skipped_locked and don't fail the
-remediation. Directories are never removed; empty directories remain.
-Files in Documents, Desktop, or OneDrive are not in temp paths and
-therefore never considered.
-
-Policy: reference/windows/remediation-policy.md#2-clear-tempfiles
-#>
 [CmdletBinding()]
 param(
     [int]$AgeDays = 7,

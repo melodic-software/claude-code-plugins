@@ -1,26 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-DiskHealth.ps1.
-
-.DESCRIPTION
-Pins these fixes:
-
-1. The original-report regression: unlettered volumes (e.g., the Windows
-   Recovery Environment partition) must not bleed into the user-visible
-   severity computation. The old filter took Fixed+NTFS/ReFS regardless of
-   DriveLetter, which caused "at 84.8% used / blank drive" findings.
-
-2. SMART temperature thresholds use the drive's self-reported
-   TemperatureMax (from Get-StorageReliabilityCounter). The previous
-   hardcoded 55/65 C was too warm for some consumer SSDs and too cold for
-   server-grade NVMe. Fallback to the old thresholds only when the drive
-   does not expose TemperatureMax.
-
-3. The worst-volume used_pct is emitted as a top-level scalar in detail so
-   the history flattener (scalars only) persists it for disk trend deltas.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-DiskHealth' `

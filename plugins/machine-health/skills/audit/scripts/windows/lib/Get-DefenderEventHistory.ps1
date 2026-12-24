@@ -1,45 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Read Defender detections (events 1116/1117) and exclusion changes (event 5007)
-from the Defender Operational log, unelevated (reference/windows/check-catalog.md
-section 5, "Needs admin").
-
-.DESCRIPTION
-Defender's threat-detection cmdlets forget detections after the scan-history
-purge delay (Set-MpPreference -ScanPurgeItemsAfterDelay), so detection history
-comes from the event log instead, back to the log's oldest retained record.
-EventData is read by field name from ToXml(); localized message and action text
-never leaves this file.
-
-Returns { ReadState, LogOldestRecord, SkippedRecords, Detections, ExclusionChanges }:
-
- - ReadState: ok | absent | denied | error. A query that finds no matching
-   event is absent (zero), not an error; a missing log is an error. A record
-   that cannot be parsed is skipped and counted in SkippedRecords, and any skip
-   makes the read error while the parsed records still count.
- - Detections: one per (threat id, resource, detection id), at that
-   detection's latest 1116. A 1117 pairs with it by threat id and detection id;
-   a 1117's Path can differ from its 1116's, so the resource is not part of the
-   pair. ActionSucceeded is true when a paired 1117's action id is a
-   remediating action in the Set-MpPreference threat action table (verified
-   against 1117 events whose Action Name matched), false for any other action,
-   and $null when no 1117 paired. An empty threat id or path reads as a fixed
-   marker, and an empty detection id falls back to the detection time, so
-   sparse events never share an identity. ThreatName and Resource are machine
-   text: control characters become spaces and the length is capped.
- - ExclusionChanges: the latest 5007 change per (type, value) under the
-   Defender Exclusions registry keys, with Type from the shared exclusion type
-   map and Change added | removed. Only the Paths, Extensions and Processes
-   keys are read; TemporaryPaths and IpAddresses are out of scope.
-
-Event ids and fields: the Defender Antivirus event reference,
-https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-microsoft-defender-antivirus#event-id-1116
-(as of 2026-10-21; recheck when a Defender platform release renames these
-EventData fields or adds a remediating action).
-#>
-
 . (Join-Path $PSScriptRoot 'New-DefenderExclusionItem.ps1')
 
 $script:DefenderEventLogName = 'Microsoft-Windows-Windows Defender/Operational'

@@ -1,13 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.DESCRIPTION
-The netsh text below follows the shape of `netsh http show servicestate
-view=requestq` captured on a Windows 11 host (build 26300): unindented
-"Request queue name:" lines open each queue, "ID: <pid>, image: ..." lines
-list its owners, and "Registered URLs:" lists URLs with their port. Ids,
-service names and URL paths are made up.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-ListenerOwner.ps1'

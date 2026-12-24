@@ -1,8 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: .NET / Node / Python SDK versions vs EOL table. Emits a CheckResult JSON on stdout.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 

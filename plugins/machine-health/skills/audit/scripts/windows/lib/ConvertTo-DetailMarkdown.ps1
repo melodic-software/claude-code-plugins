@@ -1,29 +1,8 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Render one check result's detail as the compact key/value table each finding
-block carries (reference/shared/report-template.md, the detail slot).
-
-.DESCRIPTION
-The finding block is where a reader decides whether to trust a WARN or CRIT,
-so the evidence has to be in the report, not only in latest.json. Scalars
-render first so counts and markers survive truncation; collections render as
-a count plus a short preview, and full inventories stay in the appendix
-(ConvertTo-AppendixMarkdown). Past -MaxRows the table stops and names how
-many fields remain in latest.json.
-
-Neutrally named: cross-OS algorithm, no Windows-specific logic.
-#>
-
 . (Join-Path $PSScriptRoot 'ConvertTo-TopMetrics.ps1')
 
 function Format-MarkdownCell {
-    <#
-    .SYNOPSIS
-    One value made safe for a markdown table cell:     pipes escaped, line breaks
-    collapsed, long text cut to -MaxLength with a trailing "...".
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param(

@@ -144,18 +144,16 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   ```powershell
   Get-Service | Where-Object { $_.StartType -eq 'Automatic' -and $_.Status -ne 'Running' }
 
-  # Get delayed-start state via WMI (StartType is coarser)
+  # Only Win32_Service has DelayedAutoStart
   Get-CimInstance Win32_Service | Where-Object { $_.StartMode -eq 'Auto' }
-  # DelayedAutoStart exists on Win32_Service
-
   # System uptime for the delayed-start exception
   (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
   ```
 
 - **Severity rubric:**
-  - `WARN`: any Automatic service stopped.
+  - `WARN`: any Automatic service stopped, except a trigger-start one (it has a `TriggerInfo` registry key): Windows starts it only when a [trigger event](https://learn.microsoft.com/en-us/windows/win32/services/service-trigger-events) occurs.
   - `INFO`: Automatic-delayed-start service stopped AND system uptime <10 minutes (still starting).
-  - `OK`: no stopped Automatic services.
+  - `OK`: no other Automatic service is stopped.
 
 - **Notes:** The startup inventory lives in [21. Startup items](#21-startup-items); this check
   reads services only. **Remediation allowed:** one `Start-Service` attempt per stopped Automatic service (see `remediation-policy.md`).
@@ -200,7 +198,7 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Detection history:** we read detections from the event log rather than Defender's
   threat-detection cmdlets, because those drop detections after a purge delay. Each detection,
   including a later one of the same threat on the same file, is its own item and its own mute.
-  How events pair and which actions count as remediated: `scripts/windows/lib/Get-DefenderEventHistory.ps1`.
+  A 1117 pairs with its 1116 by threat id and detection id; their paths can differ. The actions that count as remediated: `scripts/windows/lib/Get-DefenderEventHistory.ps1`.
   - Pointers: the purge delay, the
     [`-ScanPurgeItemsAfterDelay` parameter](https://learn.microsoft.com/en-us/powershell/module/defender/set-mppreference#-scanpurgeitemsafterdelay);
     event ids and fields, the
@@ -1061,17 +1059,17 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **What it lists:** every extension installed in each Chrome, Edge and Firefox profile, one
   mutable item per extension (FindingKey kind `ext`: browser, profile folder, extension id), plus
   the Edge and Chrome forcelist and ExtensionSettings policies in both HKLM and HKCU, each row
-  labeled with its hive; which hive wins is not resolved. How each source is read (profile
-  discovery, the Preferences merge and stub drop, location mapping, the size cap) is documented in
-  `Get-ChromiumExtension.ps1`, `Get-FirefoxExtension.ps1`, `Get-ExtensionPolicy.ps1` and
-  `New-ExtensionRecord.ps1`.
+  labeled with its hive; which hive wins is not resolved. In Chrome and Edge,
+  one of `Preferences` and `Secure Preferences` can hold a full entry and the other a stub, so the
+  two are merged per extension id (`Secure Preferences` wins); an entry with no location after the
+  merge is dropped. Firefox themes, language packs and dictionaries are not listed.
 
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted extension that is any of: loaded unpacked or from the command line;
     installed at the store location but not from the web store (Edge records `from_webstore`
     false for its own Add-ons store and for the Chrome Web Store, so for an Edge extension whose
     manifest `update_url` is either store's update endpoint the check asks that store's update
-    service whether it lists the id, through `Get-StoreListing.ps1`: listed counts as from the
+    service whether it lists the id, with an undocumented [Omaha update check](https://github.com/google/omaha/blob/main/doc/ServerProtocolV3.md): listed counts as from the
     store, while unlisted, or a lookup that fails, stays flagged with its reason); a Chromium store, external or
     policy extension whose install path is absolute (the browser keeps those relative to the
     profile); a Chromium policy extension that no forcelist or ExtensionSettings entry names; a
@@ -1139,9 +1137,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   `listener`: executable path, protocol, port). One program bound to several addresses on a port is
   one item at its widest bind (`any`, then `specific`, then `loopback`). A kernel-owned listener
   (process id 4 with no request-queue owner, such as SMB or NetBIOS) has no executable path, so
-  its key uses the fixed identity `system` in place of the path. How a port's owner is
-  resolved, in which order, and how http.sys ports are traced to their request queue owner is
-  documented in `Get-ListenerOwner.ps1`; `path_source` and `via_http_sys` say which step answered.
+  its key uses the fixed identity `system` in place of the path. `path_source` says how the
+  owner was found: `process` (the kernel's image path), else `process-reported` (`Get-Process`, which
+  the process can influence), else `service`. An http.sys port counts as its request-queue owner's
+  (`via_http_sys`).
 
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted listener bound beyond loopback whose binary's signature is not `Valid`, or
@@ -1180,9 +1179,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   ```
 
 - **What it lists:** inbound allow rules that did not ship with Windows and are bound to a
-  program. Which rules count as candidates, how built-in rules are recognized, how the reads are
-  joined, the per-rule port-filter fallback and its cap and budget, and how `program_state` is
-  decided are documented in `Get-FirewallRuleInventory.ps1`.
+  program. Group Policy, MDM and dynamic rules are dropped. The unelevated bulk port-filter read
+  stops at the first filter it may not open, so a per-version rule it missed gets its own read, within
+  a cap and a time budget. `program_state` is `unknown` after an access error, for a network path
+  (never probed: that would reach another machine) and once the budget is spent.
 - **Items:** one per candidate (FindingKey kind `firewall`, identity the rule `Name`), except that
   rules whose program paths differ only in a dotted-version folder (per-version runtime rules)
   become one item with `rule_count`, keyed by the path with that folder as `*`, direction,

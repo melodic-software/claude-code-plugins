@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Windows Update + pending reboot. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#1-windows-update--pending-reboot for rubric.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 

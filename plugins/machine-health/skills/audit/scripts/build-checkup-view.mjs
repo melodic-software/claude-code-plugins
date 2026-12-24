@@ -103,14 +103,6 @@ function itemEvidence(item, exclusion) {
     .map(([name, value]) => text(`${name}: ${value}`));
 }
 
-/**
- * The page data and the id map rows for one run. Pure: no file access.
- *
- * @param {unknown} latest the parsed latest.json
- * @param {string[]} remediations the shipped remediation ids
- * @param {string} report the file name of the run's markdown report
- * @returns {{ data: object, rows: Record<string, object> }}
- */
 export function toCheckupData(latest, remediations, report) {
   if (!isObject(latest) || !Array.isArray(latest.checks)) {
     throw new CheckupInputError("latest.json holds no checks array");
@@ -177,7 +169,6 @@ export function toCheckupData(latest, remediations, report) {
   };
 }
 
-/** The template with its hidden run choice set to the lowercased run stamp. */
 export function withRunChoice(template, runStamp) {
   if (!STAMP.test(runStamp) || template.split(RUN_PLACEHOLDER).length !== 2) {
     throw new CheckupInputError("the template needs exactly one run choice placeholder and a valid run stamp");

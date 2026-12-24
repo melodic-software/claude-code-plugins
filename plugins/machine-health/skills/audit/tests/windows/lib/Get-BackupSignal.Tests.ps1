@@ -1,14 +1,6 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-BackupSignal.ps1. Event ids and the version
-id shape come from the lib docblock and check-catalog.md section 27; the error ids are
-the ones Get-WinEvent raised on a host with no Backup events and no such log.
-wbadmin fixtures hold identifier-shaped lines only, never label text.
-#>
-
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-BackupSignal.ps1'
 

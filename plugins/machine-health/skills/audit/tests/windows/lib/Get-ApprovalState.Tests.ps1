@@ -1,16 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-ApprovalState.ps1 -- the reader, which
-reads only approvals.json, and the Test-ApprovalGranted helper.
-
-.DESCRIPTION
-Every run consults approvals.json before dispatching any remediation. These
-tests pin the fail-safe posture: missing files, empty files, invalid JSON,
-and schema violations all produce a default "nothing
-approved" state rather than throwing.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-ApprovalState.ps1' -MockHelpers

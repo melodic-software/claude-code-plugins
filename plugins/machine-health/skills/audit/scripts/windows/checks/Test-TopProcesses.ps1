@@ -1,17 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: what is using this machine's CPU and memory over a short window. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#26-top-processes for rubric.
-
-.DESCRIPTION
-Samples processes and system counters over -SampleSeconds (Get-ProcessSample)
-and grades the system counters. The bands, their mapping to severity, the
-sustained window and why the listed processes never raise severity are the
-catalog section's decisions (see above). -SampleSeconds keeps a default for
-direct runs; the orchestrator validates and passes the run's window.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,

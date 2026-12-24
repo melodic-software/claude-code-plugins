@@ -1,8 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: user certificate expiry (CurrentUser\My). Emits a CheckResult JSON on stdout.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 

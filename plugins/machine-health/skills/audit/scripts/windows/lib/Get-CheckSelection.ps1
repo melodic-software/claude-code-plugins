@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Split the enabled checks into the ones due to run this run and the ones a
-monthly cadence defers, using each check's last-run from the history tail.
-
-.DESCRIPTION
-Cadence lives on the merged catalog entry (`cadence`: weekly | monthly; absent =
-weekly). Only the `weekly` RunMode honors a monthly demotion -- `on-demand` and
-`first-run` always run every enabled check (the user asked explicitly, or there
-is no baseline yet). A monthly check runs on a weekly run only when it has not
-run within the monthly interval; a check with no recorded last run (never ran,
-or history predates `checks_ran`) is treated as due -- the safe default.
-
-Pure: no logging, no clock reads beyond the injected -Now. Returns
-@{ due = <entries[]>; skipped = <records[]> } so the orchestrator can log the
-skips and dispatch the due set. Neutrally named: cross-OS algorithm.
-#>
-
 . (Join-Path $PSScriptRoot 'Get-CheckLastRun.ps1')
 
 function Get-CheckSelection {

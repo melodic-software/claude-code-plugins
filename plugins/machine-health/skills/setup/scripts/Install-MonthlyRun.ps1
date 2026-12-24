@@ -1,16 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Writes the monthly wrapper and its scheduled-settings.json deny boundary into
-<StateBase>/scheduler/, and tells whether existing copies are current.
-
-.DESCRIPTION
-setup's schedule step writes both copies with Install-MonthlyRun, and its check
-step compares them with Test-MonthlyRunCurrent: a plugin update that changes
-either template leaves the installed copy stale until check refreshes it or
-schedule runs again. Each copy is written through Write-StateFile, so an
-interrupted write leaves the old copy or the new one, never a partial file.
-#>
 
 Set-StrictMode -Version 3.0
 

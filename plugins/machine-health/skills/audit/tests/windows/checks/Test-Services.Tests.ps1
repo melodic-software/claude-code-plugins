@@ -1,21 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-Services.ps1.
-
-.DESCRIPTION
-Pins the rubric:
-
-1. Trigger-start services stopped are EXPECTED, not a finding. Flagging
-   any Automatic service in Stopped state as WARN would produce false
-   positives for modern Windows trigger-start services (dnscache,
-   WSearch, gupdate, edgeupdate, MapsBroker, and many more).
-
-2. The DelayedAutoStart + uptime-based downgrade never masks a
-   concurrent plain-Auto stopped service: the bucket structure sorts
-   stopped services by kind before computing severity.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Services' `

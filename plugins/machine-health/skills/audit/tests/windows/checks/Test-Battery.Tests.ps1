@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-Battery.ps1.
-
-.DESCRIPTION
-Pins these fixes:
-
-1. Locale-robust battery-report parsing. The previous code matched the
-   English labels "DESIGN CAPACITY" and "FULL CHARGE CAPACITY". On
-   localized Windows those labels are translated and the check
-   produced null capacity readings. New parser reads the first two
-   mWh values from the Installed Batteries section regardless of
-   language.
-
-2. Accept both comma and dot thousands separators.
-
-3. Null-comparison ordering (PSSA rule).
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Battery' -MockHelpers

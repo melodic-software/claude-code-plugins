@@ -1,16 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: the largest folders under the user profile and the reclaim locations.
-Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#20-storage-top-n for rubric.
-
-.DESCRIPTION
-Sizes the folders directly under each root through Measure-FolderSize and
-lists the largest per root as FindingItems of kind 'folder'. The roots, the
-never-descend rule and the budget are stated in that catalog section.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -25,11 +13,6 @@ $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot '..\lib\Measure-FolderSize.ps1')
 
 function Get-StorageRoot {
-    <#
-    .SYNOPSIS
-    The roots to size, in scan order, each with its reclaim hint. Path is the
-    exact string passed to Measure-FolderSize, which hands it back as `input`.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param()

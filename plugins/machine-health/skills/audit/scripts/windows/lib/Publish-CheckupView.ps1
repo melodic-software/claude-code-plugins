@@ -1,25 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Build the run's decision page, prune older runs' pages after a successful
-build, and note the outcome in the markdown report.
-
-.DESCRIPTION
-The orchestrator calls this after it writes the report. node runs
-scripts/build-checkup-view.mjs over latest.json into <StateBase>/views. Only
-when that build exits Ok are older runs' pages pruned (Remove-OldCheckupView,
-by exact path); node missing or a failed build leaves every older page in
-place. Each outcome is logged and appended to the report under
-"## Decision page".
-
-A synced StateBase has no latest.json, so -StateWritable $false builds
-nothing, prunes nothing and leaves the report alone.
-
-Returns the page path when a page was built, else nothing. Get-CheckupViewPath
-names that path before the build, for latest.json.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 . (Join-Path $PSScriptRoot 'Get-RemediationId.ps1')
 . (Join-Path $PSScriptRoot 'Remove-OldCheckupView.ps1')

@@ -8,7 +8,7 @@ BeforeAll {
         function Get-CimInstance {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
                 'PSAvoidOverwritingBuiltInCmdlets', '',
-                Justification = 'Defined only when the Cim cmdlets are absent so Pester can mock the call.')]
+                Justification = 'false-positive: defined only where the cmdlet is absent, so that Pester can mock it.')]
             param([string] $ClassName)
             throw "Get-CimInstance is not available ($ClassName)"
         }

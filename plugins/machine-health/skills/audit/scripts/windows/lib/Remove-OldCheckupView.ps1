@@ -1,25 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Keep the decision pages of the newest runs in <StateBase>/views and delete the
-older runs' files by their exact paths.
-
-.DESCRIPTION
-A run's page is three files: checkup-<runStamp>.html, .json and .ids.json.
-Runs are the stamps of file names that match that shape exactly; any other
-file in the folder is never touched. The newest -Keep runs stay, counting the
-current run. For every older run the three paths are computed from its stamp
-and each one present is deleted with -LiteralPath; nothing is deleted by
-wildcard.
-
-Nothing is deleted unless all three files of -CurrentStamp exist, so a failed
-or partial build leaves every older page in place. The orchestrator calls this
-after a successful build; the builder never deletes.
-
-Returns the deleted paths.
-#>
-
 function Remove-OldCheckupView {
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([string])]

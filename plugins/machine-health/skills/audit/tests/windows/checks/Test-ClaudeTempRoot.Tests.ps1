@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-ClaudeTempRoot.ps1.
-
-.DESCRIPTION
-The check resolves its own root from the environment, so every test points
-CLAUDE_CODE_TMPDIR at a fixture tree and restores the prior environment
-afterwards. TEMP and LOCALAPPDATA are redirected too: they are the fallback
-candidates, and a developer machine has a real populated %TEMP%\claude that
-would otherwise leak into the result.
-
-Coverage boundary: the size arms (>=1 GB INFO, >=5 GB WARN) are not exercised
-here -- a fixture cannot allocate gigabytes, and a sparse-file workaround
-depends on NTFS plus fsutil authority the suite must not assume. Those arms are
-covered by running the check against a real populated root. The per-file
-task-output arm is exercised through -TaskOutputWarnBytes, which lowers its
-1 GB threshold to a size a fixture can write.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-ClaudeTempRoot' `

@@ -1,20 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: winget app updates vs CISA KEV. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#6-winget-app-updates for rubric.
-
-.PARAMETER LogPath
-Run log the KEV cache fetch appends its egress line to. The orchestrator passes
-its per-run log here so the CISA fetch lands in the same egress audit trail that
-populates urls_called; omitted, the fetch still runs but goes unlogged.
-
-.PARAMETER LockFile
-Package-lock outcome files whose locked packages count as held, not behind.
-Defaults to the user and machine package-sync outcome files; missing ones are
-skipped.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,

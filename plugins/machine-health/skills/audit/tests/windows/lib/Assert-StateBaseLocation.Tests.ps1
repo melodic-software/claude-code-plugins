@@ -1,12 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Assert-StateBaseLocation.ps1 -- the sync-root
-rule: a OneDrive variable prefixing the path flags it; the path or an ancestor
-carrying ReparsePoint plus a cloud attribute bit only warns, as does an
-ordinary junction.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Assert-StateBaseLocation.ps1'

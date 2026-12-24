@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Defender status + threats. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#5-defender-status--threats for rubric.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,

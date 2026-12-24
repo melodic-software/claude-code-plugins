@@ -1,18 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: unexpected entries at fixed-volume roots. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#19-drive-root-litter for rubric.
-
-.DESCRIPTION
-Lists each fixed-volume root non-recursively and diffs it against the
-expected-entry baseline in reference/windows/drive-root-baseline.jsonc.
-The system drive gets the full baseline diff; a non-system volume root
-legitimately holds arbitrary user content, so only known litter-name shapes
-are reported there. Read-only: the check never deletes, moves, or modifies
-anything it finds.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -28,12 +14,6 @@ $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot '..\lib\Resolve-SkillRoot.ps1')
 
 function Get-BaselineList {
-    <#
-    .SYNOPSIS
-    Returns one pattern list from the parsed baseline, throwing a message that
-    names the missing piece rather than letting StrictMode produce a generic
-    property error.
-    #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param(
@@ -62,19 +42,6 @@ function Test-NameMatchesAny {
 }
 
 function Get-RootResidue {
-    <#
-    .SYNOPSIS
-    Lists one volume root (non-recursive) and returns the entries the baseline
-    does not account for.
-
-    .DESCRIPTION
-    Posture depends on the volume:
-      - system:      report every entry not matching all_volumes + system_drive.
-      - non-system:  report only entries matching data_volume_litter shapes;
-                     everything else is presumed intentional user content.
-    Owner and directory-emptiness are best-effort context: either can be
-    unreadable without elevation, and a $null there never changes severity.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(

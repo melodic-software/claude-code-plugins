@@ -1,29 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Returns the winget packages held on purpose: by a winget pin, or by a version
-lock in a package-lock outcome file.
-
-.DESCRIPTION
-Get-WingetLockedPackage returns `@{ locked = @{ <id> = @{ basis; lock; gate } }; errors = [string[]] }`:
-
-- Every id `winget pin list` prints. A Pinning, Blocking or PinnedByManifest pin
-  holds the package at any version; a Gating pin carries its gated version in
-  `gate` and holds only an upgrade outside that range.
-- Every row with a non-empty `lock` in each -LockFile that exists, with `lock`
-  the locked version. A lock file is JSON `{ packages: [ { id, lock, ... } ] }`
-  (the outcome files the dotfiles and provisioning package syncs write). A
-  missing file is skipped; an unreadable one is named in `errors`. When a Gating
-  pin also names the id, the entry keeps the pin and adds the file's `lock` and
-  its `lock_basis`, so the lock still holds an upgrade the gate allows.
-
-Get-WingetLockBasis says whether one upgrade record is held. A locked package is
-held only while its installed version is at or past the lock, so a package a
-failed sync left below its own lock still counts as behind. Neither function
-throws on an odd version string: one it cannot parse compares as text.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 $script:WingetPinTypes = @('Blocking', 'Pinning', 'Gating', 'PinnedByManifest', 'Unknown')

@@ -1,20 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Validates that an object conforms to the ApprovalState schema.
-
-.DESCRIPTION
-Mirrors Assert-CheckResult and Assert-CatalogEntry for the approvals.json
-payload. The authoritative schema is catalog/schemas/approvals.schema.json;
-this function pins the shape rules the orchestrator actually relies on
-(schema_version, remediations shape, optional reviewed_checks and migration
-blocks).
-
-Returns $true on success; throws on violation. Callers typically catch and
-log the message while falling back to default (nothing approved).
-#>
-
 function Assert-ApprovalState {
     [CmdletBinding()]
     [OutputType([bool])]

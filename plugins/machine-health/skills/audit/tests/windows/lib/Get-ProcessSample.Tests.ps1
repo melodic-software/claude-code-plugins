@@ -1,14 +1,6 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-ProcessSample.ps1. Expected values are computed
-by hand from the mocked snapshots: CPU share = delta seconds / (interval x CPUs) x 100.
-Counter sample shapes follow a real Get-Counter read (lowercased \\host\object\counter
-paths, Status 0 for a valid sample).
-#>
-
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-ProcessSample.ps1'
 

@@ -1,27 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Remediation: one Start-Service attempt per stopped Automatic service.
-
-.DESCRIPTION
-Accepts either a single service name via -ServiceName or a full services
-CheckResult via -Finding (string or PSCustomObject). Emits a JSON array
-of RemediationAttempt objects on stdout -- one per service targeted.
-
-The orchestrator passes the finding explicitly via -Finding, matching
-the contract used by every other remediation; reading it from
-[Console]::In is unreliable under Start-Job isolation and some
-PowerShell hosts.
-
--ExcludedService names services this remediation never touches: a target
-whose name equals an entry (case-insensitive) is skipped before any
-Get-Service or Start-Service call, gets no attempt record, and is reported
-on the information stream. The orchestrator passes the per-host list from
-approvals.json check_overrides.services.service_exclusions.
-
-Policy: reference/windows/remediation-policy.md#1-restart-stoppedservice
-Philosophy: reference/shared/remediation-philosophy.md
-#>
 [CmdletBinding(DefaultParameterSetName = 'Finding', SupportsShouldProcess = $true, ConfirmImpact = 'Low')]
 param(
     [Parameter(ParameterSetName = 'Service')]

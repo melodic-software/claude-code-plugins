@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/remediations/Clear-TempFiles.ps1.
-
-.DESCRIPTION
-Pins three safety behaviors of the temp-file remediation:
-
-1. Reparse-point safety. A malicious or misconfigured junction or
-   symlink under %TEMP% can point outside the temp tree (or at
-   critical system paths), so any file or directory carrying the
-   ReparsePoint attribute is skipped instead of scanned through.
-
-2. Age filter: only files older than -AgeDays are eligible; newer
-   files are preserved regardless of location.
-
-3. Locked-file handling: Remove-Item failures don't break the whole
-   remediation -- they're counted and reported.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Remediation 'Clear-TempFiles'

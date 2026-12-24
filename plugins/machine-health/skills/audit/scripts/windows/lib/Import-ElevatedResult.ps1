@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Merge an elevated pass's result file into a standard run's check results.
-
-.DESCRIPTION
-The acceptance rules are in reference/windows/elevation-matrix.md, "How to run
-elevated". A refused file changes no result and adds one UNKNOWN
-'elevated-pass' result naming why. An accepted file replaces the run's result
-for each check id in -AllowedCheckIds and appends the ones the run lacks; a
-result for an id outside -AllowedCheckIds is dropped and counted in one INFO
-'elevated-pass' result. A file whose ran_at is more than -MaxAge before
--RunStart is refused.
-
-Returns Results (the merged list), ElevatedChecks (the ids imported), Rejected
-(the refusal reason, or $null) and Log (the document's log lines, each one
-line and capped, at most 200; empty when refused).
-#>
-
 . (Join-Path $PSScriptRoot 'Get-ElevatedResultFormat.ps1')
 . (Join-Path $PSScriptRoot 'Assert-CheckResult.ps1')
 . (Join-Path $PSScriptRoot 'Read-SharedText.ps1')

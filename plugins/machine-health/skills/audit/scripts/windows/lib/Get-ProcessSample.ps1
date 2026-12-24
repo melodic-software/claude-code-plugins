@@ -1,33 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Sample per-process CPU share and system-wide performance counters over one window.
-
-.DESCRIPTION
-Takes two Get-Process snapshots -SampleSeconds apart and computes each process's
-CPU share from them (formula and its rationale: reference/windows/check-catalog.md
-section 26). A process absent from the first snapshot started inside the window,
-so all of its processor time counts. Snapshots join on Id plus start time, so a
-reused process id never yields a delta against an unrelated process.
-
-The system counters in $ProcessSampleCounter are read with Get-Counter during the
-window, between the two snapshots, so the call takes about -SampleSeconds plus
-snapshot cost. Counter paths are English; on another display language the read
-fails and ReadState is 'error'.
-
-Returns:
-  IntervalSeconds  measured seconds between the snapshots
-  LogicalCpus      Win32_ComputerSystem NumberOfLogicalProcessors, else
-                   [Environment]::ProcessorCount
-  Processes        Name, Id, CpuPct (null when processor time is unreadable),
-                   WorkingSetBytes, PrivateBytes, Path, PathState (ReadState)
-  Counters         CpuTotalPct, ProcessorQueueLength, CommittedPct, AvailableMb,
-                   TotalPhysicalMb, DiskLatencyMs (median per-second sample of the
-                   slower of read and write), each null when unread
-  ReadState        'ok' when every counter read, else 'error'
-#>
-
 $script:ProcessSampleCounter = [pscustomobject]@{
     Paths          = [ordered]@{
         CpuTotalPct          = '\Processor(_Total)\% Processor Time'
@@ -139,11 +111,6 @@ function Get-ProcessSample {
 }
 
 function Get-ProcessSnapshot {
-    <#
-    .SYNOPSIS
-    One Get-Process pass reduced to plain values. Processor time and start time
-    are null where the process denies the read.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([switch] $CpuOnly)

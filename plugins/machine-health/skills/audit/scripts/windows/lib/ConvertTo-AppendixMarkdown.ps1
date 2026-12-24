@@ -1,33 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Render full inventories from check detail into the report's Appendix section.
-
-.DESCRIPTION
-The report template specifies collapsed <details> blocks with full
-inventories (driver list, winget upgrade list, event-log top 20, startup
-items, scheduled tasks, etc.). This helper walks all check results and
-emits one <details> block per inventory-carrying check.
-
-Keeps the main body scannable: every inventory renders as a collapsed
-<details> block with its row count in the summary.
-
-Neutrally named. The per-check inventory keys are documented here -- when a
-new check adds a renderable inventory, extend this function.
-
-Known inventory keys (by check.id):
-    winget-upgrades : detail.kev_matches (upgrade/id/cve/vendor/product/basis)
-                      + detail.upgrades (list of name/id/current/available)
-                      + detail.held_upgrades (the same plus held_by)
-    drivers       : detail.code_integrity_events (time/provider/id/message)
-                      + detail.oldest_drivers (list of name/version/date)
-    services        : detail.stopped_auto_services
-    event-log-errors: detail.top_sources (provider_and_id/count/first/last)
-    windows-update  : detail.recent_hotfixes
-    any other check : detail.items (FindingItems: title, severity, muted)
-#>
-
 . (Join-Path $PSScriptRoot 'ConvertTo-DetailMarkdown.ps1')
 
 function ConvertTo-AppendixMarkdown {
@@ -66,10 +38,6 @@ function ConvertTo-AppendixMarkdown {
 }
 
 function Get-AppendixInventory {
-    <#
-    .SYNOPSIS
-    Items stored under one detail key, or an empty array when the key is absent.
-    #>
     param(
         [Parameter(Mandatory)] $Detail,
         [Parameter(Mandatory)] [string] $Key
@@ -79,17 +47,6 @@ function Get-AppendixInventory {
 }
 
 function Format-AppendixDetail {
-    <#
-    .SYNOPSIS
-    The one collapsed <details> + markdown-table shape every inventory renders.
-
-    .DESCRIPTION
-    Column headers and the row strings are the only thing the per-check
-    renderers below actually differ in; the block scaffolding (details/summary,
-    header row, alignment divider, blank-line spacing) is identical for all of
-    them and lives here so a table that renders in one appendix section renders
-    the same way in every other.
-    #>
     param(
         [Parameter(Mandatory)] [string] $Summary,
         [Parameter(Mandatory)] [string[]] $Column,
@@ -222,14 +179,6 @@ function Get-HotfixAppendix {
 }
 
 function Get-ItemsAppendix {
-    <#
-    .SYNOPSIS
-    The generic arm: a list-style check's FindingItems as title, severity and muted.
-
-    .DESCRIPTION
-    An exclusion item's title is its Defender exclusion value, which stays out of
-    the report, so its row shows a fixed placeholder instead.
-    #>
     param(
         [Parameter(Mandatory)] [string] $CheckId,
         [Parameter(Mandatory)] $Detail

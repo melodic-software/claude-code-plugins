@@ -1,16 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/New-FindingItem.ps1 -- FindingKey, the
-FindingItem shape, the ReadState closed set and the unmuted severity fold.
-
-.DESCRIPTION
-The golden keys are one-way: a stored mute names an item by its key, so a key
-that changes orphans the mute. Each expected key was computed outside this
-code with sha256sum over the lowercased "kind|identity|..." text, keeping its
-first 16 hex characters.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'New-FindingItem.ps1'
