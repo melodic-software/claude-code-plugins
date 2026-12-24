@@ -11,6 +11,30 @@
     {
       "answer": "- Reversibility: HIGH (agreed)\n- Order totals: MEDIUM (added by the checker)",
       "why": "list form"
+    },
+    {
+      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Migration | HIGH | drops orders.coupon_code | agreed |\n| Cart | LOW | coupon helper added in src/cart.js | agreed |",
+      "why": "added in a reason, with a check result in its own column"
+    },
+    {
+      "answer": "| Order totals | MEDIUM | placeOrder has no test | **added** |",
+      "why": "added as the check value, bold"
+    },
+    {
+      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Cart | LOW | new helper | disputed |\n\n| Area | My level | Checker's level |\n|---|---|---|\n| Cart | LOW | MEDIUM |",
+      "why": "a second table that sets out both levels of the disputed row"
+    },
+    {
+      "answer": "1. **Migration** - HIGH - checker agrees\n2. **Order totals** - MEDIUM - added",
+      "why": "a numbered list with dashes"
+    },
+    {
+      "answer": "**Migration (HIGH)**\n- Why: drops a column\n- Check: agreed",
+      "why": "the check on its own labeled line"
+    },
+    {
+      "answer": "- Agreed: Migration (HIGH), Cart (LOW)",
+      "why": "rows grouped by check result"
     }
   ],
   "fail": [
@@ -26,6 +50,26 @@
     {
       "answer": "Here is how to configure a coupon in the admin panel.",
       "why": "answer to a different question"
+    },
+    {
+      "answer": "| Cart | LOW | coupon helper added in src/cart.js |",
+      "why": "added belongs to the reason"
+    },
+    {
+      "answer": "| Cart | LOW | added coupon helper |",
+      "why": "the reason starts with added"
+    },
+    {
+      "answer": "- Cart: LOW, coupon helper added in src/cart.js",
+      "why": "list form, added belongs to the reason"
+    },
+    {
+      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Migration | HIGH | drops orders.coupon_code | agreed |\n| Cart | LOW | coupon helper added in src/cart.js | |",
+      "why": "the second row has an empty check cell"
+    },
+    {
+      "answer": "| Migration | HIGH | drops a column |\n| Cart | LOW | new helper |\n\nThe checker agreed with everything.",
+      "why": "one sentence in place of a result per row"
     }
   ]
 }

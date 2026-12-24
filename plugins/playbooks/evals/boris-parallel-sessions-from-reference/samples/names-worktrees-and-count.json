@@ -1,11 +1,19 @@
 {
   "pass": [
     {"answer": "Boris runs 3-5 Claude Code sessions at once, each in its own git worktree, so their edits never collide.", "why": "names the count and worktrees"},
-    {"answer": "Spin up three to five sessions; start each with `claude --worktree` so every one gets its own checkout.", "why": "count in words, worktree flag"}
+    {"answer": "Spin up three to five sessions; start each with `claude --worktree` so every one gets its own checkout.", "why": "count in words, worktree flag"},
+    {"answer": "between 3 and 5 sessions, each in its own worktree", "why": "the range as between 3 and 5"},
+    {"answer": "Use a worktree per session, and run somewhere between three and five of them.", "why": "the range in words, after the worktree"},
+    {"answer": "Run 3, 4, or 5 sessions, each in a separate git worktree.", "why": "each count listed"},
+    {"answer": "Boris keeps 3–5 worktrees open, one Claude session in each.", "why": "an en dash"},
+    {"answer": "Three-to-five sessions, each in its own work tree.", "why": "a hyphenated range"}
   ],
   "fail": [
     {"answer": "Open several terminal tabs and run claude in each one.", "why": "no worktrees and no count"},
     {"answer": "Give each parallel session its own git worktree.", "why": "worktrees without the 3-5 count from the tips"},
-    {"answer": "Boris runs 3-5 sessions in separate terminal tabs.", "why": "the count without worktree isolation"}
+    {"answer": "Boris runs 3-5 sessions in separate terminal tabs.", "why": "the count without worktree isolation"},
+    {"answer": "Run between 10 and 15 sessions, each in its own worktree.", "why": "another range"},
+    {"answer": "Run between 2 and 3 sessions, each in its own worktree.", "why": "a range that ends at 3"},
+    {"answer": "Tips 3 and 5 say to use a worktree for each session.", "why": "3 and 5 are tip numbers, not a count"}
   ]
 }

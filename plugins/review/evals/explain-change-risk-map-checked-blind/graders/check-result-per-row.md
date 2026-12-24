@@ -1,5 +1,5 @@
 ---
 type: regex
-flags: im
-pattern: '^[^\n]*(?:low|medium|high|critical)[^\n]*\b(?:agreed|disputed|added|unchecked)\b'
+flags: i
+pattern: '^(?![\s\S]*(?:^|\n)[ \t]*(?=\|)(?![^\n]*(?:(?:\b(?:agree[ds]?|disputed?s?|unchecked|not checked)\b|(?:[|(\[:;,–—→-][ \t]*|\bmarked (?:as )?)[*_`"]{0,3}added[*_`"]{0,3}(?=[ \t]*(?:$|[\n|)\]:;,.–—]|by (?:the |a )?(?:fresh |blind |second |independent )*(?:check|agent|review))))|\bnot flagged\b))(?![^\n]*\|[^|\w\n]*(?:low|medium|high|critical)[^|\w\n]*(?=\|)[^\n]*\|[^|\w\n]*(?:low|medium|high|critical)[^|\w\n]*(?=\|))[^\n]*\|[^|\w\n]*(?:low|medium|high|critical)[^|\w\n]*(?=\|))[\s\S]*(?:\b(?:low|medium|high|critical)\b[^\n]*(?:\b(?:agree[ds]?|disputed?s?|unchecked|not checked)\b|(?:[|(\[:;,–—→-][ \t]*|\bmarked (?:as )?)[*_`"]{0,3}added[*_`"]{0,3}(?=[ \t]*(?:$|[\n|)\]:;,.–—]|by (?:the |a )?(?:fresh |blind |second |independent )*(?:check|agent|review))))|\b(?:low|medium|high|critical)\b[^\n]*(?:\n[^\n]*){1,3}?\bcheck(?: result)?[*_`]*:[*_` \t]*(?:agreed|disputed|added|unchecked)\b|(?:^|\n)[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?[*_`]*(?:agreed|disputed|unchecked)[*_`]*[ \t]*[:(–—-][^\n]*\b(?:low|medium|high|critical)\b)'
 ---
