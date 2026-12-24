@@ -12021,7 +12021,7 @@ class GuardTests(unittest.TestCase):
                 f'"/usr/bin/other" "{script}" {tail}',
                 "/usr/bin/other",
             ),
-            "wrong script": (f'"{python}" "/tmp/other.py" {tail}', "/tmp/other.py"),  # noqa: S108  # synthetic command string in guard test
+            "wrong script": (f'"{python}" "/tmp/other.py" {tail}', "/tmp/other.py"),
             "unknown subcommand": (
                 f'"{python}" "{script}" bogus --data-root "{root}"',
                 "bogus",
@@ -12548,7 +12548,7 @@ class GuardTests(unittest.TestCase):
         cases = {
             "/usr/lib/cargo/bin/coreutils/ls": True,
             (Path.home() / ".cargo/bin/ls").as_posix(): False,
-            "/tmp/cargo/bin/coreutils/ls": False,  # noqa: S108  # synthetic path string in guard test
+            "/tmp/cargo/bin/coreutils/ls": False,
             "/usr/lib/cargo/bin/su": False,
         }
         for target, trusted in cases.items():
@@ -12824,7 +12824,7 @@ class GuardTests(unittest.TestCase):
         gate passes.
         """
         bare = "[ -d /tmp/example ]"
-        self.assertEqual(["-d", "/tmp/example"], guard._parse_bracket_test_words(bare))  # noqa: S108  # synthetic bracket expression in guard test
+        self.assertEqual(["-d", "/tmp/example"], guard._parse_bracket_test_words(bare))
         self.assertFalse(guard.is_exact_readonly_supporting_command(bare))
 
         absolute = "/usr/bin/[ -d /tmp/example ]"
@@ -12832,7 +12832,7 @@ class GuardTests(unittest.TestCase):
         self.assertIsNotNone(parsed)
         assert parsed is not None
         self.assertEqual("/usr/bin/[", parsed[0])
-        self.assertEqual(["-d", "/tmp/example"], parsed[1])  # noqa: S108  # synthetic bracket expression in guard test
+        self.assertEqual(["-d", "/tmp/example"], parsed[1])
         with mock.patch.object(
             guard, "_trusted_system_readonly_head", return_value=False
         ) as untrusted:
@@ -18623,7 +18623,7 @@ class InventoryCommandTests(unittest.TestCase):
         runs = self.data_root / hygiene.engine_grammar.RUN_MARKER_DIRNAME
         runs.mkdir(parents=True, exist_ok=True)
         marker = runs / hygiene.engine_grammar.run_marker_filename("sess-inv-1")
-        marker.write_text(json.dumps({"ends_with": "/tmp/plan.json"}), encoding="utf-8")  # noqa: S108  # synthetic path string in marker test
+        marker.write_text(json.dumps({"ends_with": "/tmp/plan.json"}), encoding="utf-8")
         old_stamp = time.time() - hygiene.engine_grammar.RUN_IDLE_TIMEOUT_SECONDS - 60
         os.utime(marker, (old_stamp, old_stamp))
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "sess-inv-1"}):

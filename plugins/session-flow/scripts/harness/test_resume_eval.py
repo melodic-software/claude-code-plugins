@@ -211,7 +211,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "GH_TOKEN": "g",
         "GITHUB_TOKEN": "g2",
         "CLAUDE_CODE_PROJECT_DIR_NAME": "pinned",
-        "TMPDIR": "/tmp",  # noqa: S108 -- test input asserting TMPDIR is overridden
+        "TMPDIR": "/tmp",
     }
     env = resume_eval.child_env(
         parent,
@@ -231,7 +231,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         assert key not in env
     assert env["TMPDIR"] == "/e/t" and env["GH_CONFIG_DIR"] == "/e/gh"
     assert env["PATH"] == "/e/bin:/usr/bin" and env["HOME"] == "/h"
-    assert parent["GH_TOKEN"] == "g"  # noqa: S105 -- test fixture value
+    assert parent["GH_TOKEN"] == "g"
     for tool in (
         "WebFetch",
         "WebSearch",
@@ -774,8 +774,8 @@ def test_resource_guard_names_every_floor_it_breaks():
     )
     assert resume_eval.resource_stops(bad) == [
         "root disk under 50 GB free",
-        "/tmp under 500 MB free",  # noqa: S108 -- expected guard message
-        "/tmp under 50,000 free inodes",  # noqa: S108 -- expected guard message
+        "/tmp under 500 MB free",
+        "/tmp under 50,000 free inodes",
         "MemAvailable under 8 GiB",
         "swap in use over 6 GiB",
         "--root or --tmpdir filesystem under 10 GB free",

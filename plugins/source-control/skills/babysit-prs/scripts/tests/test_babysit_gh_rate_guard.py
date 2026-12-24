@@ -480,7 +480,7 @@ class HeadroomShares(GuardCase):
         self.assertTrue(gh.low_headroom())
 
     def test_at_the_read_floor_the_read_runs(self) -> None:
-        os.environ["API_BUDGET_TOKEN"] = "lanes-app"  # noqa: S105 -- dummy test token env value
+        os.environ["API_BUDGET_TOKEN"] = "lanes-app"
         floor = self.shares("lanes-app")["read-floor"]
         self.answer(0, head(200, **core(int(floor * 5000))) + "{}")
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
