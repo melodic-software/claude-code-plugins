@@ -475,6 +475,26 @@ check "each install is named on stderr" \
 : >"$tmp/npm.log"
 run "${npm_env[@]}" -- --base base --tests
 check "--tests installs nothing where node_modules is current" '[[ $RC == 0 && ! -s "$tmp/npm.log" ]]'
+no_lefthook_path=''
+while IFS= read -r -d: path_dir; do
+  if [[ -e "$path_dir/lefthook" ]]; then
+    without_lefthook="$(mktemp -d "$tmp/without-lefthook.XXXXXX")" || exit 2
+    ln -s "$path_dir"/* "$without_lefthook"
+    rm "$without_lefthook/lefthook"
+    path_dir="$without_lefthook"
+  fi
+  no_lefthook_path+="${no_lefthook_path:+:}$path_dir"
+done <<<"$tmp/npmbin:$PATH:"
+: >"$repo/lefthook.yml"
+run "${npm_env[@]}" PATH="$no_lefthook_path" -- --base base --tests
+check "--tests names the missing git hooks when lefthook is not on PATH" \
+  '[[ $RC == 0 && $ERR == *"setup-env: lefthook is not on PATH"*"pre-commit commit-msg pre-push"* ]]'
+printf '#!/usr/bin/env bash\necho "hooks folder is read-only" >&2\nexit 1\n' >"$tmp/npmbin/lefthook"
+chmod +x "$tmp/npmbin/lefthook"
+run "${npm_env[@]}" -- --base base --tests
+check "--tests shows why lefthook install failed" \
+  '[[ $RC == 0 && $ERR == *"hooks folder is read-only"*"setup-env: lefthook install failed"* ]]'
+rm "$repo/lefthook.yml"
 echo '{"v":3}' >"$repo/package-lock.json"
 run "${npm_env[@]}" -- --base base --tests
 check "--tests reinstalls the tree whose lockfile changed" \
