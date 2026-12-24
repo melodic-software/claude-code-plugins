@@ -158,7 +158,7 @@ task, your output destination, or the main session's sink and confirm gate.
    a forced fetch that fails is `unread`, never stale.
    Verify against the page file itself (or `docs-cache.sh read --raw` or `slice`), never a cached
    summary or note, and write no summary or note into the cache.
-   `WebFetch` is rung 2, which that convention calls degraded (how WebFetch reads a page:
+   `WebFetch` is rung 2, which that page calls degraded (how WebFetch reads a page:
    [WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior)). Fall back to it in exactly these cases: the manifest records the
    page `unread` for any reason other than `not-in-index` (name the reason in the citation), the
    reason is `curl-missing` because this host has no `curl` (a host without `curl` is a supported
