@@ -149,12 +149,6 @@ ALLOWLIST = [
     phrase(
         "rung", r"\bfetch-route rungs?\b", "Read the page by the fetch-route rungs."
     ),
-    path(
-        "rung",
-        "docs/contracts/upstream-drift/**",
-        "docs/contracts/upstream-drift/README.md",
-        RUNG_LINE,
-    ),
     path("rung", "docs/official-docs.md", "docs/official-docs.md", RUNG_LINE),
     *(
         path("rung", file, file, RUNG_LINE)
