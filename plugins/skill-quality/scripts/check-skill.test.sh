@@ -5601,7 +5601,7 @@ fi
 
 ST_TOOL="$TMP/tools/skill-quality"
 mkdir -p "$ST_TOOL"
-cp "$SCRIPT_DIR/check-skill.sh" "$SCRIPT_DIR/skill-frontmatter.sh" "$SCRIPT_DIR/metadata-registry.txt" "$ST_TOOL/"
+cp -R "$SCRIPT_DIR/check-skill.sh" "$SCRIPT_DIR/skill-frontmatter.sh" "$SCRIPT_DIR/awk" "$SCRIPT_DIR/metadata-registry.txt" "$ST_TOOL/"
 : >"$ST_TOOL/settings-token-baseline.txt"
 out="$(run_st_default "$TMP" "$ST_TOOL/check-skill.sh" "$SKILLS" st-misread 2>&1)"
 rc=$?

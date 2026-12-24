@@ -14,83 +14,12 @@ skill_frontmatter::extract() {
   '
 }
 
-# shellcheck disable=SC2016  # awk source: its backticks are comment text
-SKILL_FRONTMATTER_AWK_STRIP_COMMENT='
-# Cut a trailing YAML comment from a plain or flow scalar. A quoted scalar
-# ends at its closing quote and anything after it is comment; a plain scalar
-# ends at the first whitespace-preceded `#`. An unterminated quote is left
-# whole, because malformed YAML is not for this helper to guess at.
-# \047 is a single quote: the awk program is single-quoted by the shell, so
-# spelling the character out would end the program mid-expression.
-function fm_strip_comment(v,   n, q, i, ch) {
-  n = length(v)
-  if (n == 0) return v
-  q = substr(v, 1, 1)
-  if (q == "\"" || q == "\047") {
-    i = 2
-    while (i <= n) {
-      ch = substr(v, i, 1)
-      if (q == "\"" && ch == "\\") { i += 2; continue }
-      if (ch == q) {
-        # A single-quoted YAML scalar escapes one quote by doubling it.
-        if (q == "\047" && substr(v, i + 1, 1) == "\047") { i += 2; continue }
-        return substr(v, 1, i)
-      }
-      i++
-    }
-    return v
-  }
-  # A value that opens with `#` is all comment: the scalar is empty.
-  if (q == "#") return ""
-  if (match(v, /[[:space:]]+#/)) return substr(v, 1, RSTART - 1)
-  return v
-}
-'
-
-# shellcheck disable=SC2016,SC2034 # false-positive: awk source, read by the scripts that source this file
-SKILL_FENCE_AWK='
-function fence_line(   mark, rest) {
-  if (!match($0, /^[[:space:]]*(```+|~~~+)/)) return 0
-  mark = substr($0, 1, RLENGTH)
-  rest = substr($0, RLENGTH + 1)
-  gsub(/[[:space:]]/, "", mark)
-  if (!fence && mark ~ /^`/ && rest ~ /`/) return 0
-  if (!fence) fence = mark
-  else if (index(mark, fence) == 1 && rest ~ /^[[:space:]]*$/) fence = ""
-  return 1
-}
-'
+# shellcheck disable=SC2034 # false-positive: read by the scripts that source this file
+SKILL_FRONTMATTER_AWK_STRIP_COMMENT="$(<"${BASH_SOURCE[0]%/*}/awk/strip-yaml-comment.awk")"
 
 skill_frontmatter::field() {
   local key="$1"
-  awk -v k="$key" "$SKILL_FRONTMATTER_AWK_STRIP_COMMENT"'
-    $0 ~ "^" k ":[[:space:]]*" {
-      val = $0
-      sub("^" k ":[[:space:]]*", "", val)
-      if (val ~ /^[|>]([0-9][+-]?|[+-][0-9]?)?[[:space:]]*(#.*)?$/) {
-        # Text capture for the checks (not a full YAML parser): a frontmatter
-        # key sits at column 0, so every indented line is block content and the
-        # first column-0 line is the next key. Collecting on that boundary
-        # ignores the indent indicator entirely, so an explicit indent smaller
-        # than the first content line cannot drop later lines. Leading indent is
-        # stripped per line (irrelevant to length / trigger / phrasing checks).
-        fold = (val ~ /^>/)
-        out = ""; started = 0
-        while ((getline line) > 0) {
-          if (line ~ /^[[:space:]]*$/) { if (started) out = out (fold ? " " : "\n"); continue }
-          if (line !~ /^[[:space:]]/) break
-          sub(/^[[:space:]]+/, "", line)
-          if (started) out = out (fold ? " " : "\n")
-          out = out line
-          started = 1
-        }
-        print out
-        exit
-      }
-      print fm_strip_comment(val)
-      exit
-    }
-  '
+  awk -v k="$key" -f "${BASH_SOURCE[0]%/*}/awk/strip-yaml-comment.awk" -f "${BASH_SOURCE[0]%/*}/awk/frontmatter-field.awk"
 }
 
 skill_frontmatter::metadata_field() {
