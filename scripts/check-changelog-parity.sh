@@ -13,6 +13,11 @@ cd "${CHANGELOG_PARITY_ROOT:-${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}}" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
 
+if ! awk -f "$SCRIPT_DIR/lib/changelog-rendered-lines.awk" /dev/null; then
+  echo "check-changelog-parity: scripts/lib/changelog-rendered-lines.awk does not run, so no changelog was checked. Fix the error that awk printed above." >&2
+  exit 2
+fi
+
 MIN_REPEATED_BODY=120
 
 NO_OP_BUMPS="${CHANGELOG_NO_OP_BUMPS:-scripts/changelog-no-op-bumps.txt}"
@@ -80,8 +85,12 @@ changelog_versions() {
 changelog_versions_batch() {
   local batch_mode="$1"
   shift
+  batch_rows=""
   (($# > 0)) || return 0
-  awk -v mode="$batch_mode" -f "$SCRIPT_DIR/lib/changelog-versions-batch.awk" "$@"
+  if ! batch_rows="$(awk -v mode="$batch_mode" -f "$SCRIPT_DIR/lib/changelog-versions-batch.awk" "$@")"; then
+    echo "check-changelog-parity: scripts/lib/changelog-versions-batch.awk failed, so no changelog was checked. Fix the error that awk printed above." >&2
+    exit 2
+  fi
 }
 
 rev_show() {
@@ -142,6 +151,7 @@ if [[ "$mode" == "--check-order" ]]; then
   duplicated=0
   checked=${#existing_changelogs[@]}
   if ((checked > 0)); then
+    changelog_versions_batch order "${existing_changelogs[@]}"
     while IFS=$'\t' read -r kind changelog a b; do
       b="${b%$'\r'}"
       a="${a%$'\r'}"
@@ -157,7 +167,7 @@ if [[ "$mode" == "--check-order" ]]; then
           ;;
         *) ;;
       esac
-    done < <(changelog_versions_batch order "${existing_changelogs[@]}")
+    done <<<"$batch_rows"
   fi
 
   if ((misordered > 0 || duplicated > 0)); then
@@ -189,10 +199,11 @@ if [[ "$mode" == "--check" ]]; then
   done
   declare -A newest_ver=()
   if ((${#check_changelogs[@]} > 0)); then
+    changelog_versions_batch first "${check_changelogs[@]}"
     while IFS=$'\t' read -r _cf _cv; do
       _cv="${_cv%$'\r'}"
       [[ -n "$_cf" && -z "${newest_ver[$_cf]:-}" ]] && newest_ver["$_cf"]="$_cv"
-    done < <(changelog_versions_batch first "${check_changelogs[@]}")
+    done <<<"$batch_rows"
   fi
   for manifest in ${manifests[@]+"${manifests[@]}"}; do
     plugin_dir="${manifest%/.claude-plugin/plugin.json}"

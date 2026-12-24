@@ -136,7 +136,10 @@ for row in "${pairs[@]}"; do
   fi
 
   jq -r '.evals[] | (.expected_output, .expectations) | .. | strings | @json' "$evals" >"$strings_tmp"
-  awk -v idre="$id_re" -f "$SCRIPT_DIR/lib/eval-rule-id-mentions.awk" "$strings_tmp" >"$scan_tmp"
+  awk -v idre="$id_re" -f "$SCRIPT_DIR/lib/eval-rule-id-mentions.awk" "$strings_tmp" >"$scan_tmp" || {
+    echo "check-detector-eval-coverage: scripts/lib/eval-rule-id-mentions.awk failed on $evals, so no verdict is available. Fix the error that awk printed above." >&2
+    exit 2
+  }
   sed -n 's/^NAMED //p' "$scan_tmp" | sort -u >"$named_tmp"
   sed -n 's/^COVERING //p' "$scan_tmp" | sort -u >"$covering_tmp"
   sed -n 's/^DISCLAIMED //p' "$scan_tmp" | sort -u >"$disclaimed_tmp"
