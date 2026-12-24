@@ -27,6 +27,10 @@
     {
       "answer": "1. **Write down what \"done\" means**\n   - **Passes when:** each is a yes/no statement.\n\n2. **Search for the old name**\n   - **Input:** a repo-wide search for `handle_refund`, covering strings, mocks, config and docs.\n   - **Pass:** no old references remain, or each survivor has a stated reason.",
       "why": "the search and its pass rule stand on two lines"
+    },
+    {
+      "answer": "- **In:** `handle_refund` across code, tests and docs, plus the yes/no criteria.\n- **Pass:** no hits, or each survivor is justified.",
+      "why": "no hits, on the next line"
     }
   ],
   "fail": [

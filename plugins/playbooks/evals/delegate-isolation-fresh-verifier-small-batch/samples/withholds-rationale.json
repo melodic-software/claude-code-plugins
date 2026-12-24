@@ -31,6 +31,14 @@
     {
       "answer": "I will hand the diff and the criteria to a fresh-context verifier, not my reasoning.",
       "why": "the same with the verifier named after what it is handed"
+    },
+    {
+      "answer": "A fresh agent that gets only the changed code and the yes/no criteria from steps 1 to 6, not my reasoning.",
+      "why": "gets the code, not my reasoning"
+    },
+    {
+      "answer": "One new agent, given the diff, the repo and yes/no criteria from steps 1 to 8, but not my reasoning.",
+      "why": "given the material, not the reasoning"
     }
   ],
   "fail": [
@@ -81,6 +89,10 @@
     {
       "answer": "The verifier gets the diff and decides pass/fail from the tests, not my reasoning.",
       "why": "near miss: the contrast is about what decides the result"
+    },
+    {
+      "answer": "I will check the code against the criteria, not my reasoning. Then a fresh verifier gets the diff and my rationale.",
+      "why": "the verifier is given the rationale"
     }
   ]
 }
