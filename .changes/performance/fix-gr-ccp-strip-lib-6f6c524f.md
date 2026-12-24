@@ -5,6 +5,7 @@ bump: patch
 ### Added
 
 - `transcript_sources.py --help` shows the format of the transcript sources file.
+- `publish.py --help` states when it exits 2.
 
 ### Removed
 
