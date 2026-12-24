@@ -5,10 +5,10 @@ import { test } from "node:test";
 const WORKFLOW = new URL("../../workflows/on-pull-request-review.yml", import.meta.url);
 const text = readFileSync(WORKFLOW, "utf8");
 
-test("on-pull-request-review delegates trigger and dispatch head checks to ci-workflows resolve-pr-review-trigger", () => {
+test("on-pull-request-review delegates trigger and dispatch head checks to ci-workflows", () => {
   assert.match(
     text,
-    /uses: melodic-software\/ci-workflows\/\.github\/actions\/resolve-pr-review-trigger@main/,
+    /uses: melodic-software\/ci-workflows\/\.github\/(?:actions\/resolve-pr-review-trigger|workflows\/pr-review-resolve-trigger\.yml)@main/,
   );
   assert.match(text, /needs\.resolve-(?:review-)?trigger\.outputs\.proceed == 'true'/);
   assert.match(text, /needs\.resolve-(?:review-)?trigger\.outputs\.pr-number/);
