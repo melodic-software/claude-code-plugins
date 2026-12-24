@@ -220,6 +220,34 @@ run_cases() {
     fail "the gate should skip a base-absent plugin, got: $out"
   fi
   rm -rf "$f"
+
+  new_fixture f
+  cp "$SELF_DIR/assemble-plugins.sh" "$f/scripts/assemble-plugins.sh"
+  cp -R "$SELF_DIR/plugin-bundles" "$f/scripts/plugin-bundles"
+  canonical_v1 >"$f/$CANONICAL"
+  : >"$f/scripts/shared-copies.txt"
+  mkdir -p "$f/plugins/planning/.claude-plugin" "$f/plugins/review/.claude-plugin"
+  printf '{"name":"planning","version":"0.1.0"}\n' >"$f/plugins/planning/.claude-plugin/plugin.json"
+  printf '{"name":"review","version":"0.1.0"}\n' >"$f/plugins/review/.claude-plugin/plugin.json"
+  printf '%s plugins/planning/reference/standards-contract.md\n%s plugins/review/reference/standards-contract.md\n' \
+    "$CANONICAL" "$CANONICAL" >"$f/scripts/plugin-bundles.txt"
+  base="$(git_fixture "$f")"
+  canonical_v1_1 >"$f/$CANONICAL"
+  bump "$f" planning 0.2.0
+  if out="$(run_gate "$f" "$base" 2>&1)"; then
+    fail "the gate should fail an unbumped plugin-bundles.txt carrier, got success: $out"
+  elif [[ "$out" == *"STALE VERSION: $CANONICAL changed vs $base but plugins/review/.claude-plugin/plugin.json"* ]]; then
+    ok "the gate discovers carriers registered only in scripts/plugin-bundles.txt and flags unbumped ones"
+  else
+    fail "expected STALE VERSION for review via plugin-bundles.txt, got: $out"
+  fi
+  bump "$f" review 0.2.0
+  if out="$(run_gate "$f" "$base" 2>&1)"; then
+    ok "the gate passes when all plugin-bundles.txt-only carriers bump"
+  else
+    fail "the gate should pass when all plugin-bundles.txt-only carriers bump, got: $out"
+  fi
+  rm -rf "$f"
 }
 
 home="docs/contracts/standards"

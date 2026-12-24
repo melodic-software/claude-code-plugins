@@ -45,13 +45,20 @@ if [[ -n "$base_contract" && "$head_contract" == "$base_contract" ]]; then
   stale=1
 fi
 
-manifest_dump="$(bash "$script_dir/sync-shared-copies.sh" --print-manifest)"
+manifest_dump="$({
+  if [[ -f "$script_dir/sync-shared-copies.sh" && -f "scripts/shared-copies.txt" ]]; then
+    bash "$script_dir/sync-shared-copies.sh" --print-manifest
+  fi
+  if [[ -f "$script_dir/assemble-plugins.sh" && -f "scripts/plugin-bundles.txt" ]]; then
+    bash "$script_dir/assemble-plugins.sh" --print-manifest
+  fi
+})"
 carriers=()
 while IFS= read -r copy; do
   [[ -n "$copy" ]] && carriers+=("$copy")
-done < <(awk -F'\t' -v s="$src" '$1 == "src" { on = ($2 == s) } on && $1 == "copy" { print $2 }' <<<"$manifest_dump")
+done < <(awk -F'\t' -v s="$src" '$1 == "src" { on = ($2 == s) } on && $1 == "copy" { print $2 }' <<<"$manifest_dump" | LC_ALL=C sort -u)
 if ((${#carriers[@]} == 0)); then
-  echo "error: scripts/shared-copies.txt registers no copy of $src." >&2
+  echo "error: neither scripts/shared-copies.txt nor scripts/plugin-bundles.txt registers a copy of $src." >&2
   exit 2
 fi
 for copy in "${carriers[@]}"; do

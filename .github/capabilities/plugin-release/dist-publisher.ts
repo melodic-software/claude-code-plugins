@@ -52,6 +52,7 @@ export interface PublishDistOptions {
   readonly authorEmail?: string;
   readonly commitMessage?: string;
   readonly allowBootstrap?: boolean;
+  readonly allowBootstrapRefresh?: boolean;
 }
 
 export interface PublishDistResult {
@@ -237,7 +238,12 @@ const validatePublishOptions = (
       throw new Error(`Invalid plugin name "${name}" in preStampedPlugins`);
     }
   }
-  if (options.releases.length === 0 && preStamped.length === 0 && !options.allowBootstrap) {
+  if (
+    options.releases.length === 0 &&
+    preStamped.length === 0 &&
+    !options.allowBootstrap &&
+    !options.allowBootstrapRefresh
+  ) {
     throw new Error("publishDistRelease requires at least one plugin release");
   }
   if (!DATE_RE.test(options.date)) {
@@ -261,7 +267,12 @@ export const publishDistRelease = (
   const { distDir, remote, branch } = validatePublishOptions(options);
   const preStamped = options.preStampedPlugins ?? [];
   const priorDistSha = resolvePriorDistSha(port, remote, branch, options.allowBootstrap ?? false);
-  if (options.releases.length === 0 && preStamped.length === 0 && priorDistSha !== null) {
+  if (
+    options.releases.length === 0 &&
+    preStamped.length === 0 &&
+    priorDistSha !== null &&
+    !options.allowBootstrapRefresh
+  ) {
     throw new Error(
       `Refusing empty dist publish: ${remote}/${branch} already exists at ${priorDistSha}`,
     );
