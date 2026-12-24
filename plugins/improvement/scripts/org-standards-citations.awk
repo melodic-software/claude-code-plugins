@@ -17,8 +17,9 @@ function check(cite, lo, hi,    n, P, i, k, p, q, l) {
     p = P[i]
     for (k = 0; k < 4 && (q = unescape(p)) != p; k++) p = q
     sub(/[ \t]+$/, "", p)
-    if (tolower(p) ~ /\.(md|markdown)$/) for (l = lo; l <= hi; l++)
-      print l "\037" cite "\037" p "\037" FIRST[l] "\037" LAST[l]
+    if (tolower(p) ~ /\.(md|markdown)$/) for (l = lo; l <= hi; l++) {
+      CITED[++cited] = l; CITE[cited] = cite "\037" p
+    }
   }
 }
 function tokens(s, lo,    n, W, i) {
@@ -48,13 +49,57 @@ function spans(B, S,    J, i, j, r, RP, RL, rest, off, a, A, m, at, len) {
     off += at + len - 1; rest = substr(rest, at + len)
   }
 }
-function bound_items(    i, first) {
-  for (i = 1; i <= nb; i++) { if (i == 1 || STARTS[i]) first = N[i]; FIRST[N[i]] = first }
-  for (i = nb; i >= 1; i--) LAST[N[i]] = (i < nb && !STARTS[i + 1]) ? LAST[N[i + 1]] : N[i]
+function indent_of(s,    i, c, col) {
+  for (i = 1; (c = substr(s, i, 1)) == " " || c == "\t"; i++) col = c == " " ? col + 1 : col + 4 - col % 4
+  return col + 0
+}
+function note_structure(line,    marker) {
+  INDENT[NR] = indent_of(line)
+  if (fence != "") {
+    UNIT[NR] = unit
+    marker = line; gsub(/[ \t\r]/, "", marker)
+    if (index(marker, fence) == 1 && marker ~ /^(`+|~+)$/) { fence = ""; alone = 1 }
+    return 0
+  }
+  if (line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) KIND[NR] = "item"
+  else if (line ~ /^[ \t]*#+[ \t]/) { KIND[NR] = "heading"; match(line, /#+/); LEVEL[NR] = RLENGTH }
+  else if (line ~ /^[ \t]*\|/) KIND[NR] = "row"
+  else if (alone) KIND[NR] = "text"
+  alone = KIND[NR] == "heading"
+  if (KIND[NR] != "") unit = NR
+  UNIT[NR] = unit
+  if (line ~ /^[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)*(```+[^`]*|~~~.*)$/) { match(line, /(`+|~+)/); fence = substr(line, RSTART, RLENGTH) }
+  else if (KIND[unit] == "text" && unit != NR && line ~ /^ ? ? ?(=+|-+)[ \t\r]*$/) {
+    KIND[unit] = "heading"; LEVEL[unit] = line ~ /=/ ? 1 : 2; alone = 1
+  }
+  return KIND[NR] != ""
+}
+function owner(l,    i) {
+  l = UNIT[l]
+  if (KIND[l] == "text" && INDENT[l]) for (i = l - 1; i > 0; i--) {
+    if (KIND[i] == "item" && INDENT[i] < INDENT[l]) return i
+    if (KIND[i] != "" && KIND[i] != "item" && !INDENT[i]) break
+  }
+  return l
+}
+function ends(i, at, kind) {
+  if (kind == "heading") return KIND[i] == "heading" && LEVEL[i] <= LEVEL[at]
+  return KIND[i] != "" && (INDENT[i] < INDENT[at] || INDENT[i] == INDENT[at] && KIND[i] != kind)
+}
+function last_line(at,    i, last, next_unit) {
+  for (i = last = at; i <= NR && (!KIND[i] || i == at); i++) if (UNIT[i]) last = i
+  if (KIND[at] == "row") return last
+  if (KIND[at] == "text") {
+    for (next_unit = last + 1; next_unit <= NR && !UNIT[next_unit]; next_unit++) ;
+    if (TEXT[last] !~ /:[*_ \t\r]*$/ || KIND[next_unit] !~ /^(item|row)$/) return last
+    for (i = next_unit; i <= NR && !ends(i, next_unit, KIND[next_unit]); i++) if (UNIT[i]) last = i
+    return last
+  }
+  for (i = last + 1; i <= NR && !ends(i, at, KIND[at] == "heading" ? "heading" : "nested"); i++) if (UNIT[i]) last = i
+  return last
 }
 function flush(    i) {
   if (nb) {
-    bound_items()
     for (i = 1; i <= nb; i++) { tokens(B0[i], N[i]); tokens(B1[i], N[i]) }
     spans(B0, S0); spans(B1, S1)
   }
@@ -69,16 +114,22 @@ function without_globs(s,    out, at, part) {
   }
   return out s
 }
-BEGIN { for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i }
+BEGIN { alone = 1; for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i }
 {
   line = $0
   gsub(/\037/, " ", line)
   gsub(/<[A-Za-z0-9_-]+>/, "x", line)
-  if (line ~ /^[ \t\r]*$/) { flush(); next }
+  if (line ~ /^[ \t\r]*$/) { flush(); alone = fence == ""; if (fence != "") UNIT[NR] = unit; next }
+  TEXT[NR] = line
+  if (note_structure(line)) in_code = 0
   line = without_globs(line)
   N[++nb] = NR; B0[nb] = B1[nb] = line
-  STARTS[nb] = line ~ /^[ \t]*([-*+]|[0-9]+[.)]|#+)[ \t]/ || line ~ /^[ \t]*\|/ || after_heading
-  after_heading = line ~ /^[ \t]*#+[ \t]/
   gsub(INVISIBLE, "", B0[nb]); gsub(INVISIBLE, " ", B1[nb])
 }
-END { flush() }
+END {
+  flush()
+  for (c = 1; c <= cited; c++) {
+    at = owner(CITED[c])
+    print CITED[c] "\037" CITE[c] "\037" at "\037" last_line(at)
+  }
+}

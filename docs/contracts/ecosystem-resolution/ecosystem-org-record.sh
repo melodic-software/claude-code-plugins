@@ -65,7 +65,7 @@ work_tree_names_org() {
 }
 
 org_unread_name_note() {
-  local why="the file does not parse. Fix: correct its JSON there"
+  local why="the file is not valid JSON with an object under conventions. Fix: correct it there"
   command -v jq >/dev/null || command -v node >/dev/null ||
     why="neither jq nor node is on PATH. Fix: install jq (https://jqlang.org/download/)"
   org_note "no organization records: $ORG_NAMED_IN at $1 was not read: $why. Removing the key is not a fix."

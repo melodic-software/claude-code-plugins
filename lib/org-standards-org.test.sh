@@ -32,6 +32,7 @@ assert_eq "no standards_repository: dir exits 3" "3" "$(code dir --root "$t")"
 printf '# Local\n' >"$t/REVIEW.md"
 assert_eq "no standards_repository: the repository criteria only" "# Local" "$(run review --root "$t")"
 
+FIX_NAME="Fix: write the repository there as <owner>/<repo>, or none for no org layer. Removing the key is not a fix"
 automation() { printf '{"conventions":{"standardsRepository":%s}}\n' "$2" >"$1/automation.json"; }
 t=$(target automation '')
 automation "$t" '"acme/standards"'
@@ -44,7 +45,12 @@ automation "$t" '"none"'
 assert_eq "automation.json says none: no org layer, whatever source-control.yaml says" "3|" "$(code dir --root "$t")|$(errs dir --root "$t")"
 automation "$t" '["acme/standards"'
 assert_eq "an automation.json that does not parse: exit 4, with the fix" "4|1" \
-  "$(code dir --root "$t")|$(errs dir --root "$t" | grep -c 'automation.json was not read: the file does not parse. Fix: correct its JSON')"
+  "$(code dir --root "$t")|$(errs dir --root "$t" | grep -c 'automation.json was not read: the file is not valid JSON with an object under conventions. Fix: correct it there')"
+for bad in null '" acme/standards"' '"acme"'; do
+  automation "$t" "$bad"
+  assert_eq "a malformed name in automation.json is no opt-out: exit 4, with the file and the fix: $bad" "4|1" \
+    "$(code dir --root "$t")|$(errs dir --root "$t" | grep -cE "^org-standards: conventions.standardsRepository .* in $t/automation.json is not <owner>/<repo>; .* $FIX_NAME\$")"
+done
 
 own=$(target own '')
 automation "$own" '"acme/standards"'
@@ -58,15 +64,15 @@ assert_eq "in the org repository itself without the org layer, its own file is r
   "$(STANDARDS_DIR="$TEST_TMPDIR/none" run review --root "$own")"
 
 t=$(target malformed 'standards_repository: not a repo\n')
-assert_eq "a malformed standards_repository is no org layer" "3" "$(code dir --root "$t")"
+assert_eq "a malformed standards_repository is no opt-out: exit 4" "4" "$(code dir --root "$t")"
 t=$(target control-repo "standards_repository: x"$'\033]0;TITLE\007y\033[31m\302\233'"/z"$'\n')
 capture dir --root "$t"
-assert_eq "a standards_repository holding ESC, an OSC title sequence, BEL and U+009B reaches stderr with every control character escaped" "3|1|0" \
-  "$RC|$(grep -cxF 'org-standards: standards_repository x\x1b]0;TITLE\x07y\x1b[31m\x9b/z is not <owner>/<repo>; no org layer' <<<"$ERR")|$(LC_ALL=C grep -cE $'[\001-\011\013-\037\177]|\302[\200-\237]' <<<"$ERR")"
+assert_eq "a standards_repository holding ESC, an OSC title sequence, BEL and U+009B reaches stderr with every control character escaped" "4|1|0" \
+  "$RC|$(grep -cF 'org-standards: standards_repository x\x1b]0;TITLE\x07y\x1b[31m\x9b/z in ' <<<"$ERR")|$(LC_ALL=C grep -cE $'[\001-\011\013-\037\177]|\302[\200-\237]' <<<"$ERR")"
 
 for dots in acme/.. acme/. acme/...; do
   t=$(target "dots-${dots##*/}" "standards_repository: $dots"$'\n')
-  assert_eq "a repository name of only dots ($dots) is no org layer" "3" "$(code dir --root "$t")"
+  assert_eq "a repository name of only dots ($dots) is no org layer" "4" "$(code dir --root "$t")"
 done
 
 t=$(target ci "$OPTED")

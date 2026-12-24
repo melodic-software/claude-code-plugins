@@ -128,24 +128,24 @@ automation_repository() {
 }
 
 org_name() {
-  local text="" repo="" key="conventions.standardsRepository" why
-  [[ ! -f "$root/automation.json" ]] || text=$(cat "$root/automation.json" 2>/dev/null) || true
+  local text="" repo="" key="conventions.standardsRepository" file="$root/automation.json" why
+  [[ ! -f "$file" ]] || text=$(cat "$file" 2>/dev/null) || true
   if [[ "$text" == *'"standardsRepository"'* ]] && ! repo=$(automation_repository "$text"); then
-    why="the file does not parse. Fix: correct its JSON"
+    why="the file is not valid JSON with an object under conventions. Fix: correct it there"
     command -v jq >/dev/null || command -v node >/dev/null ||
       why="neither jq nor node is on PATH. Fix: install jq (https://jqlang.org/download/)"
-    note "$key in $root/automation.json was not read: $why. Removing the key is not a fix; no org layer this run"
+    note "$key in $file was not read: $why. Removing the key is not a fix; no org layer this run"
     return 4
   fi
   repo=${repo%$'\r'}
   if [[ -z "$repo" ]]; then
-    key=standards_repository
-    repo=$(yaml_value "$root/docs/conventions/source-control.yaml" "$key")
+    key=standards_repository file="$root/docs/conventions/source-control.yaml"
+    repo=$(yaml_value "$file" "$key")
   fi
   case "$(lower "$repo")" in "" | none | false) return 3 ;; *) ;; esac
   if ! [[ "$repo" =~ $REPO_RE ]]; then
-    note "$key $repo is not <owner>/<repo>; no org layer"
-    return 3
+    note "$key $repo in $file is not <owner>/<repo>; no org layer this run. Fix: write the repository there as <owner>/<repo>, or none for no org layer. Removing the key is not a fix"
+    return 4
   fi
   printf '%s\n' "$repo"
 }
@@ -410,7 +410,7 @@ surfaces() {
 
 INVISIBLE='\302[\240\255]|\330[\200-\205\234]|\333\235|\334\217|\340\242[\220\221]|\340\243\242|\341\232\200|\341\240\216|\342\200[\200-\217\250-\257]|\342\201[\237-\244\246-\257]|\343\200\200|\357\273\277|\357\277[\271-\273]|\360\221\202\275|\360\221\203\215|\360\223\220[\260-\277]|\360\233\262[\240-\243]|\360\235\205[\263-\272]|\363\240\200[\201\240-\277]|\363\240\201[\200-\277]'
 review_drops() {
-  local root=$1 file=$2 line cite path first last why noted=" " drop=" "
+  local root=$1 file=$2 line cite path first last why fix noted=" " drop=" "
   while IFS="$US" read -r line cite path first last; do
     [[ "$noted" != *" $line "* ]] || continue
     if why=$(path_problem "$path"); then
@@ -420,7 +420,9 @@ review_drops() {
     else
       continue
     fi
-    note "$file:$line: citation $cite $why; its whole list item or paragraph (lines $first-$last) is left out. Fix: cite a file of that repository by its path from the root. Deleting the rule is not a fix"
+    fix="cite a file of that repository by its path from the root"
+    [[ "$path" != *'*'* ]] || fix+=", or put a file pattern alone in a code span without spaces"
+    note "$file:$line: citation $cite $why; the text it belongs to (lines $first-$last) is left out. Fix: $fix. Deleting the rule is not a fix"
     noted+="$line "
     while [[ "$first" -le "$last" ]]; do
       drop+="$first "

@@ -134,10 +134,12 @@ for bad in '"acme"' null '["acme/standards"]' '"acme/standards\nevil/standards"'
   expect "a malformed name in automation.json resolves nothing: $bad" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
   expect_error "and the line names the key" "conventions.standardsRepository in automation.json at origin/main is"
 done
-named_in_automation '{"conventions":{"standardsRepository":"acme/standards"}' acme/standards
-run bash
-expect "an automation.json that does not parse resolves nothing" "4|" "$RC|$OUT"
-expect_error "and the line says so" "was not read: the file does not parse. Fix: correct its JSON there"
+for unread in '{"conventions":{"standardsRepository":"acme/standards"}' '{"conventions":"standardsRepository","x":{"standardsRepository":1}}'; do
+  named_in_automation "$unread" acme/standards
+  run bash
+  expect "an automation.json the reader cannot read resolves nothing: $unread" "4|" "$RC|$OUT"
+  expect_error "and the line says so" "was not read: the file is not valid JSON with an object under conventions. Fix: correct it there"
+done
 named_in_automation "$NAMES_ACME" evil/standards
 mkdir -p "$WORK/no-json"
 for tool in bash git awk cat dirname head mkdir mktemp mv rm; do ln -sf "$(command -v "$tool")" "$WORK/no-json/$tool"; done

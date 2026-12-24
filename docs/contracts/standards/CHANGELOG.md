@@ -4,9 +4,10 @@
 
 The org layer's repository is named by `conventions.standardsRepository` in the root
 `automation.json` first, then by `standards_repository`. In the org repository itself, the composed
-review criteria are its merged `REVIEW.md`, once. A refused citation leaves out its whole list item
-or paragraph, not one line of it, and a file pattern in a code span is no citation. The schema, the
-index shape and the rungs are unchanged.
+review criteria are its merged `REVIEW.md`, once. A refused citation leaves out the text it belongs
+to with everything that depends on it, not one line, and a file pattern in a code span is no
+citation. A repository name that is not `<owner>/<repo>` gives exit 4, not 3. The schema, the index
+shape and the rungs are unchanged.
 
 ## 2.0.5 - 2026-12-19
 

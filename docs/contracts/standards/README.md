@@ -393,8 +393,9 @@ copied into each repository.
   subscriptions); `review` and `citations` print the review criteria and
   the citations in them a consumer may open (see Review criteria:
   `REVIEW.md`). Exit 3 means no
-  org layer; exit 4 means it could not be read this run (a failed refresh
-  keeps the cached copy, with a notice). `--root DIR` names the repository
+  org layer; exit 4 means it could not be read this run, a name that is not
+  `<owner>/<repo>` included (a failed refresh keeps the cached copy, with a
+  notice). `--root DIR` names the repository
   (default: the git top level). `--cached`, with `dir`, `index` or
   `guidance` only, reads the cached clone within the TTL and never fetches:
   with no cached clone, or one older than the TTL, it exits 4 and says to
@@ -511,10 +512,13 @@ starts it, and reads that file in place of `REVIEW.md`.
   opens a `REVIEW.md` citation only from this output, never by resolving
   the criteria text itself, and notes a citation it lacks as unresolved.
 - **Lines left out:** `org-standards.sh review` also leaves out, and reports,
-  each org list item, paragraph, heading or table row with a citation that is
-  absolute, has a `..` segment or resolves outside the org checkout
-  (Confinement), a guard for readers that do not yet read `citations`. It
-  leaves out the whole of it, so no rule is ever cut in half. It checks every
+  the org text around a citation that is absolute, has a `..` segment or
+  resolves outside the org checkout (Confinement), a guard for readers that
+  do not yet read `citations`. The text goes with what depends on it: a list
+  item with everything indented under it, a paragraph with the list or table
+  its final colon introduces, a heading with its section, a fenced block as a
+  whole, a table row alone. A refused paragraph inside a list item takes that
+  item with it. It checks every
   piece of a line a reader could
   resolve as a `.md` or `.markdown` file, case-insensitively: each token of
   the line, raw and with HTML tags removed; the whole content between each
