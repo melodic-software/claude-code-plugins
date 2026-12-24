@@ -68,7 +68,7 @@ class Fixture:
     def git(self, *args: str) -> str:
         git_bin = shutil.which("git")
         assert git_bin is not None
-        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        return subprocess.run(
             [git_bin, "-C", self.dir, *args], check=True, capture_output=True, text=True
         ).stdout.strip()
 
@@ -236,7 +236,7 @@ class DeletedLines(unittest.TestCase):
 
         def revert_block(sha: str) -> subprocess.CompletedProcess[str]:
             script = str(pathlib.Path(lift.__file__))
-            return subprocess.run(  # noqa: S603 -- test fixture runs trusted babysit_lift script
+            return subprocess.run(
                 [sys.executable, script, "revert-block", "--repo-dir", repo.dir, sha],
                 capture_output=True,
                 text=True,

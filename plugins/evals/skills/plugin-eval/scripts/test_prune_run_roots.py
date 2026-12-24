@@ -70,7 +70,7 @@ class PruneRunRootsTest(unittest.TestCase):
     def cli(
         self, *args: str, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             env=env or self.env,
             capture_output=True,

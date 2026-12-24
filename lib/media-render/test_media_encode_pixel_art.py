@@ -91,7 +91,7 @@ class PixelArtWebmTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             webm, wav, out = (Path(tmp) / n for n in ("in.webm", "a.wav", "out.webm"))
             ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",
@@ -106,7 +106,7 @@ class PixelArtWebmTest(unittest.TestCase):
                 ],
                 check=True,
             )
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",

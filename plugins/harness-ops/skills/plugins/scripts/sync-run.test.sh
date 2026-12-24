@@ -742,7 +742,7 @@ case_downgrade_and_ask_fail() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   write "$case_dir2/installed_plugins.json" '{
@@ -896,7 +896,7 @@ case_install_policies() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -1303,7 +1303,7 @@ case_timings() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -1318,7 +1318,7 @@ case_timings() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir3=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir3"/
+  cp -R "$case_dir"/. "$case_dir3"/
   : >"$case_dir3/claude.log"
   : >"$case_dir3/cc.log"
   : >"$case_dir3/normalize.log"
@@ -2366,7 +2366,7 @@ case_divergences_and_unset_config() {
     "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -2380,7 +2380,7 @@ case_divergences_and_unset_config() {
   unset_field_case() {
     local dir
     dir=$(new_case_dir)
-    cp -r "$case_dir"/. "$dir"/
+    cp -R "$case_dir"/. "$dir"/
     : >"$dir/claude.log"
     : >"$dir/cc.log"
     : >"$dir/normalize.log"
@@ -2986,7 +2986,7 @@ case_delisted_and_cache() {
     "$(grep -c 'declined@market1' <<<"$REPORT_TEXT" || true)"
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   write "$case_dir2/installed_plugins.json" "{

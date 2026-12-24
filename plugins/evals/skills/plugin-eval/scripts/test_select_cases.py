@@ -522,7 +522,7 @@ class SelectCasesTest(unittest.TestCase):
         self.assertTrue(res.stderr.strip())
 
     def test_missing_args_exits_2(self):
-        res = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        res = subprocess.run(
             [sys.executable, str(SCRIPT)],
             capture_output=True,
             text=True,

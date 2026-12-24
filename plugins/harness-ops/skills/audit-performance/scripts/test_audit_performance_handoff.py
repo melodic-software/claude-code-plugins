@@ -88,7 +88,7 @@ class HandoffGapTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sources = Path(tmp) / "sources.json"
             sources.write_text("{", encoding="utf-8")
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(
                 [
                     sys.executable,
                     engine.__file__,

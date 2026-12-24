@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=399
+EXPECTED_CASES=400
 
 EM=$'\xe2\x80\x94'
 CHECKMARK=$'\xe2\x9c\x85'
@@ -178,14 +178,12 @@ assert_contains "clean fixture: summary reports zero" "$out" "Summary total: 0 f
 
 out="$(bash "$DETECT" "$ALLRULES" 2>&1)"
 allrules_out="$out"
-assert_contains "roster: emoji-formatting fires on bullet line" "$out" "Finding: rule=ai-slop/audit/rule-emoji-formatting"
-assert_contains "roster: curly-artifacts fires" "$out" "Finding: rule=ai-slop/audit/rule-curly-artifacts"
-assert_contains "roster: negative-parallelism fires" "$out" "Finding: rule=ai-slop/audit/rule-negative-parallelism"
-assert_contains "roster: challenges-conclusion fires" "$out" "Finding: rule=ai-slop/audit/rule-challenges-conclusion"
-assert_contains "roster: knowledge-cutoff fires" "$out" "Finding: rule=ai-slop/audit/rule-knowledge-cutoff-disclaimer"
-assert_contains "roster: citation-artifacts fires" "$out" "Finding: rule=ai-slop/audit/rule-llm-citation-artifacts"
-assert_contains "roster: utm-params fires" "$out" "Finding: rule=ai-slop/audit/rule-utm-params"
-assert_contains "roster: copulative-avoidance density fires" "$out" "Finding: rule=ai-slop/audit/rule-copulative-avoidance"
+for rule in emoji-formatting curly-artifacts negative-parallelism challenges-conclusion knowledge-cutoff-disclaimer \
+  llm-citation-artifacts utm-params copulative-avoidance; do
+  assert_contains "roster: $rule fires" "$out" "Finding: rule=ai-slop/audit/rule-$rule"
+done
+printf '# Dagger\n\nTrade grew.\xe3\x80\x9085\xe2\x80\xa0L261-269\xe3\x80\x91\n' >"$TEST_TMPDIR/dagger.md"
+assert_contains "roster: citation-artifacts fires on a bracketed dagger reference" "$(bash "$DETECT" "$TEST_TMPDIR/dagger.md" 2>&1)" "Finding: rule=ai-slop/audit/rule-llm-citation-artifacts"
 assert_not_contains "roster: rule-of-three is rubric-demoted, no finding" "$out" "rule=ai-slop/audit/rule-rule-of-three"
 
 out="$(bash "$DETECT" "$MIDEMOJI" 2>&1)"
@@ -756,7 +754,7 @@ assert_contains "retired user-global JSON alone: ignored, team layer stands" "$o
 assert_not_contains "retired user-global JSON alone: not listed as a layer" "$out" "$DUALOLD"
 assert_not_contains "retired user-global JSON alone: no warning" "$out" "old path"
 err="$(HOME="$DUALHOME" CLAUDE_PROJECT_DIR="$DUALREPO" bash "$DETECT" "$CLEAN" 2>&1 >/dev/null)"
-assert_eq "retired user-global JSON alone: scan is quiet on stderr" "" "$err"
+assert_eq "retired user-global JSON alone: scan is quiet on stderr" "$err" ""
 
 printf '%s\n' 'thresholds:' '  ai_vocabulary: 11' >"$DUALLOCAL"
 out="$(HOME="$DUALHOME" CLAUDE_PROJECT_DIR="$DUALREPO" bash "$DETECT" --show-config 2>&1)"
@@ -1467,14 +1465,14 @@ assert_handoff_valid() {
     return
   fi
   verdict="$(HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$HANDOFF_SCHEMA" "$file" 2>&1)" && verdict=valid
-  assert_eq "$1" "valid" "$verdict"
+  assert_eq "$1" "$verdict" "valid"
 }
 assert_jq() {
   if ! command -v jq >/dev/null 2>&1; then
     skip "$1" "jq is missing"
     return
   fi
-  assert_eq "$1" "$2" "$(jq -r "$3" <<<"$4" 2>&1)"
+  assert_eq "$1" "$(jq -r "$3" <<<"$4" 2>&1)" "$2"
 }
 tree_snapshot() {
   (cd "$1" && find . -print | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort)
@@ -1546,8 +1544,8 @@ assert_exit "--json: combined with --list-targets is a usage error" 2 "$combo_rc
 before="$(tree_snapshot "$HREPO")"
 ro_out="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json --unattended 2>/dev/null </dev/null)"
 assert_handoff_valid "--unattended: the envelope validates" "$ro_out"
-assert_eq "--unattended: no file in the target repo is created or modified" "$before" "$(tree_snapshot "$HREPO")"
-assert_eq "--unattended: the work tree stays clean" "" "$(git -C "$HREPO" status --porcelain)"
+assert_eq "--unattended: no file in the target repo is created or modified" "$(tree_snapshot "$HREPO")" "$before"
+assert_eq "--unattended: the work tree stays clean" "$(git -C "$HREPO" status --porcelain)" ""
 
 SYMLINK_CASES=(
   "symlink: a tracked link out of the repository is named on stderr"
@@ -1756,14 +1754,14 @@ leftover_tmp="$(find "$TMP_WATCH" -mindepth 1 | wc -l | tr -d ' ')"
 assert_exit "single-pass batch: 51-file repo exits 0" 0 "$batch_rc"
 assert_handoff_valid "single-pass batch: JSON envelope validates" "$batch_json"
 assert_jq "single-pass batch: reports the one finding" "1" '.candidates | length' "$batch_json"
-assert_eq "single-pass batch: no per-file temp scan directory created" "0" "$scan_dir_calls"
-assert_eq "single-pass batch: no grep -r fan-out passes run" "0" "$grep_r_calls"
+assert_eq "single-pass batch: no per-file temp scan directory created" "$scan_dir_calls" "0"
+assert_eq "single-pass batch: no grep -r fan-out passes run" "$grep_r_calls" "0"
 if [[ "$mktemp_calls" -le 2 ]]; then
   pass "single-pass batch: at most a handful of temp creations (mktemp calls=$mktemp_calls)"
 else
   fail "single-pass batch: at most a handful of temp creations" "<= 2 mktemp calls" "$mktemp_calls"
 fi
-assert_eq "single-pass batch: no leftover files in TMPDIR" "0" "$leftover_tmp"
+assert_eq "single-pass batch: no leftover files in TMPDIR" "$leftover_tmp" "0"
 
 OUTSIDE_SECRET="$TEST_TMPDIR/outside-secret.md"
 printf '# Secret\n\nSensitive em dash %s LEAKED_SECRET_TOKEN here.\n' "$EM" >"$OUTSIDE_SECRET"
@@ -1870,8 +1868,8 @@ parity_declined="$(printf '%s\n' "$parity_scan" | awk '/^Declined: .* cause=excl
 expected_parity_included="$(printf '%s\n' docs/aaab1.md docs/cz.md docs/doc-10.md docs/lit1.md docs/va.md docs/x5.md keep/ok.md | LC_ALL=C sort)"
 expected_parity_declined="$(printf '%s\n' abs/hit.md 'docs/[draft/wip.md' 'docs/a+b(1).md' docs/c7.md docs/doc-1.md 'docs/lit[1].md' docs/v3.md docs/xa.md nested/a.md sub/nested/b.md | LC_ALL=C sort)"
 assert_eq "glob parity: --list-targets (bash) and scan (awk) agree on included files" "$parity_listed" "$parity_scanned"
-assert_eq "glob parity: excluded set matches bash and awk globs" "$expected_parity_declined" "$parity_declined"
-assert_eq "glob parity: included set matches non-excluded files" "$expected_parity_included" "$parity_scanned"
+assert_eq "glob parity: excluded set matches bash and awk globs" "$parity_declined" "$expected_parity_declined"
+assert_eq "glob parity: included set matches non-excluded files" "$parity_scanned" "$expected_parity_included"
 
 finish_cases "$EXPECTED_CASES" \
   "Either a case did not run, so this tally cannot be trusted, or a case was added or removed and EXPECTED_CASES needs updating."

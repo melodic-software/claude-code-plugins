@@ -1,6 +1,6 @@
 """Pure Bash command lexer, variable expander, and opening-assignment tracker.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -9,16 +9,16 @@ import re
 import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import List, Literal, Optional, Tuple, Union  # noqa: UP035  # Python 3.8 runtime type aliases
+from typing import Literal
 
-WordPart = Tuple[str, Optional[str]]  # noqa: UP006, UP045  # Python 3.8 runtime type alias
-OpToken = Tuple[Literal["op"], str]  # noqa: UP006  # Python 3.8 runtime type alias
-WordToken = Tuple[Literal["word"], List[WordPart]]  # noqa: UP006  # Python 3.8 runtime type alias
-Token = Union[OpToken, WordToken]  # noqa: UP007  # Python 3.8 runtime type alias
-ShellWord = Tuple[str, bool, Optional[int]]  # noqa: UP006, UP045  # Python 3.8 runtime type alias
-InlineItem = Tuple[str, str]  # noqa: UP006  # Python 3.8 runtime type alias
-SegmentWord = Union[str, Tuple[WordPart, ...], None]  # noqa: UP006, UP007  # Python 3.8 runtime type alias
-CommandSegment = Tuple[Tuple[SegmentWord, ...], bool, bool]  # noqa: UP006  # Python 3.8 runtime type alias
+WordPart = tuple[str, str | None]
+OpToken = tuple[Literal["op"], str]
+WordToken = tuple[Literal["word"], list[WordPart]]
+Token = OpToken | WordToken
+ShellWord = tuple[str, bool, int | None]
+InlineItem = tuple[str, str]
+SegmentWord = str | tuple[WordPart, ...] | None
+CommandSegment = tuple[tuple[SegmentWord, ...], bool, bool]
 
 BASH_READERS: dict[str, tuple[str, str, bool]] = {
     "cat": ("nbsvetAET", "", False),

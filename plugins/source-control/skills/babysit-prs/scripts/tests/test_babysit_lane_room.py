@@ -137,7 +137,7 @@ def run_settle(
 def head_of(root: pathlib.Path) -> str:
     git_bin = shutil.which("git")
     assert git_bin is not None
-    return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+    return subprocess.run(
         [git_bin, "-C", str(root), "rev-parse", "HEAD"],
         check=True,
         capture_output=True,
@@ -1433,7 +1433,7 @@ class CheckCodeUnchanged(unittest.TestCase):
     def git(cls, *args: str) -> str:
         git_bin = shutil.which("git")
         assert git_bin is not None
-        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        return subprocess.run(
             [
                 git_bin,
                 "-C",

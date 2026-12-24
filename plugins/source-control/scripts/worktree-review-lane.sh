@@ -615,7 +615,7 @@ for line in "${rows[@]}"; do
     --output-format json --json-schema "$SCHEMA" <"$jdir/prompt" >"$jdir/out" 2>"$jdir/err") || jrc=$?
   cls=""
   if ((jrc == 124)); then
-    cls=timeout
+    cls="timeout"
   elif ! jq -e 'type == "object"' "$jdir/out" >/dev/null 2>&1; then
     cls="$(classify_error "$jdir/out" "$jdir/err")"
     [[ "$cls" == error ]] && cls=crash

@@ -1,5 +1,5 @@
 """Reads `git diff -U0` text into hunks and tells a cut from an edit that keeps every old word.
-Shared by `select_mapping.py`. Python 3.8+, standard library only.
+Shared by `select_mapping.py`. Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

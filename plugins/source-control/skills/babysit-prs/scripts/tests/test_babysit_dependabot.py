@@ -2073,7 +2073,7 @@ class CdnSyncIsTheGates(unittest.TestCase):
             json.dumps(_REGULAR),
         )
         vectors = list(CDN_SYNC_VECTORS.values())
-        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        proc = subprocess.run(
             [
                 shutil.which("node") or "node",
                 "--input-type=module",

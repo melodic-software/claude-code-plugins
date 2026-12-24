@@ -13,7 +13,7 @@ Exit codes:
   2  unusable input
   3  internal gate bug
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

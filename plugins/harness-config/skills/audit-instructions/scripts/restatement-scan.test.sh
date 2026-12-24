@@ -87,6 +87,10 @@ NESTED="$TEST_TMPDIR/nested-fence.md"
 awk '{ print } /^Sweep source/ { print "\n````text\n```\nRotate the signing keys before each release.\n````" }' "$DESC" >"$NESTED"
 assert_eq "code after a shorter fence inside a longer one is not read as prose" "1" "$(scan --count "$NESTED")"
 
+INLINE_CODE="$TEST_TMPDIR/inline-code.md"
+awk '{ print } /^Sweep source/ { print "\n```x``` marks code.\nRotate the signing keys before each release." }' "$DESC" >"$INLINE_CODE"
+assert_eq "prose after a line that opens with inline code in triple backticks is read" "0" "$(scan --count "$INLINE_CODE")"
+
 printf 'x\351\n' >"$TEST_TMPDIR/latin1.md"
 assert_eq "a file that is not UTF-8 does not end the scan" \
   "$(scan --count "$DESC")" "$(scan --count "$TEST_TMPDIR/latin1.md" "$DESC")"

@@ -59,9 +59,7 @@ import re
 import sys
 from pathlib import Path
 
-# `zip(strict=True)` needs Python 3.10:
-# https://docs.python.org/3/library/functions.html#zip
-MIN_PYTHON = (3, 10)
+MIN_PYTHON = (3, 12)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEFAULTS = (

@@ -101,9 +101,7 @@ class GateCase(unittest.TestCase):
 
     def git(self, *args: str) -> None:
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test runs git in a temp repo
-            [git_bin, *args], cwd=self.root, check=True
-        )
+        subprocess.run([git_bin, *args], cwd=self.root, check=True)
 
     def write(self, relative: str, content: str) -> None:
         path = self.root / relative
@@ -112,7 +110,7 @@ class GateCase(unittest.TestCase):
         self.git("add", "-A")
 
     def run_gate(self, *extra: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # test invokes local gate script via sys.executable
+        return subprocess.run(
             [
                 sys.executable,
                 str(GATE),

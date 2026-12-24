@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility_results.py plugins/harness-ops/skills/audit-skill-visibility/tests/fixtures/*
 set -euo pipefail
+shopt -s inherit_errexit
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 

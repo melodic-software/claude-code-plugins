@@ -146,7 +146,7 @@ built-in pipeline terms `unit NN` and `SOURCES.md`; it reads no consumer configu
 equal digest-map, digest-file and status-row counts), plus
 [`check-html-rows.py`](../scripts/check-html-rows.py) when digests carry `**FN.**` rows quoted
 from `source.html`. Invocation in
-[pipeline-hardening.md](pipeline-hardening.md). Prerequisite: `python3` (3.9+). A PASS covers only what each script prints. Their
+[pipeline-hardening.md](pipeline-hardening.md). Prerequisite: `python3` (3.10+). A PASS covers only what each script prints. Their
 negative-control evidence is `scripts/test_check_fences_exact.py`,
 `scripts/test_check_snippets.py`, `scripts/test_check_prose_terms.py`,
 `scripts/test_check_sources_parity.py` and
