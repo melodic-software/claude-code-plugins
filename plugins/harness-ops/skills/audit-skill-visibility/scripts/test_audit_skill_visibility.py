@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -35,7 +36,14 @@ def _skill(name, source="plugin"):
 NOW = _utc(2026, 8, 18)
 
 
-def _classify(denominator, events=(), *, clock=NOW, days=400, **options):
+def _classify(
+    denominator: list[dict[str, Any]],
+    events: Iterable[dict[str, Any]] = (),
+    *,
+    clock: datetime = NOW,
+    days: int = 400,
+    **options: Any,
+) -> dict[str, Any]:
     options.setdefault("horizons", {"native": clock - timedelta(days=days)})
     return engine.classify(
         denominator, list(events), config=engine.Config(), clock=clock, **options
@@ -1400,7 +1408,7 @@ class RenderTablesTest(unittest.TestCase):
     LOSE their descriptions is a different, withheld claim.
     """
 
-    def _model(self, entries):
+    def _model(self, entries: list[dict[str, Any]]) -> dict[str, Any]:
         return _classify(
             entries, listing_config=engine.ListingConfig(context_window_tokens=200_000)
         )
@@ -1525,7 +1533,13 @@ class RenderTablesTest(unittest.TestCase):
         self.assertIn("Not enabled: 1 installed plugin (1 skill)", md)
         self.assertNotIn("scope not read", md)
 
-    def _axes_model(self, entries, pins=None, env=None, layers=None):
+    def _axes_model(
+        self,
+        entries: list[dict[str, Any]],
+        pins: dict[str, Any] | None = None,
+        env: dict[str, str] | None = None,
+        layers: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         base = {
             "context_window": 200_000,
             "bytes_per_token": 4,
@@ -2416,10 +2430,10 @@ class ResolveInstalledTest(unittest.TestCase):
     """
 
     @staticmethod
-    def _manifest(**plugins):
+    def _manifest(**plugins: list[dict[str, str]]) -> dict[str, Any]:
         return {"version": 2, "plugins": plugins}
 
-    def _two_scope_manifest(self):
+    def _two_scope_manifest(self) -> dict[str, Any]:
         return self._manifest(
             **{
                 "alpha@mkt": [
@@ -3331,7 +3345,7 @@ class ListingCaptureTest(unittest.TestCase):
         )
         self.assertEqual(listing["coverage"], "enumerated-only")
 
-    def _fitting_model(self, capture):
+    def _fitting_model(self, capture: dict[str, Any] | None) -> dict[str, Any]:
         return _classify(
             [_competing("p:a", 5)],
             horizons={},
@@ -3355,7 +3369,7 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(model["listing"]["verdict"], "listing-fits")
         self.assertEqual(model["skills"][0]["starvation"]["verdict"], "listing-fits")
 
-    def _fleet_model(self, denominator):
+    def _fleet_model(self, denominator: list[dict[str, Any]]) -> dict[str, Any]:
         return _classify(
             denominator,
             horizons={},
@@ -3462,7 +3476,12 @@ class AliasedCaptureEntryTest(unittest.TestCase):
 class StaleCaptureEntryTest(unittest.TestCase):
     """A captured plugin entry the fleet no longer has is not a fixed cost."""
 
-    def _model(self, denominator, capture, budget):
+    def _model(
+        self,
+        denominator: list[dict[str, Any]],
+        capture: dict[str, Any],
+        budget: int,
+    ) -> dict[str, Any]:
         return _classify(
             denominator,
             horizons={},
