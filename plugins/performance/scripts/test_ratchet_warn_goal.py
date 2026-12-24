@@ -150,6 +150,8 @@ ALLOWED = (
     "no rule left at warn",
     "one query for the entries that are at warn or above",
     "one query for the logs that are at warn and error events",
+    "no warn or error level events",
+    "no warn and error severity findings",
 )
 
 

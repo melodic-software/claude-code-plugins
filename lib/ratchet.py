@@ -137,7 +137,7 @@ WARN_IN_ANOTHER_SENSE = re.compile(
     | \b(?:hooks?|checks?|scripts?|that|which|(?:enough|decides?|chooses?)\ to
         |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
     | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
-    | {WARN}\s+(?:and|or)\s+(?:above|higher|(?:info|error|debug)\s+{COUNTED})\b
+    | {WARN}\s+(?:and|or)\s+(?:above|higher|(?:info|error|debug)(?:[\s-](?:level|severity))?\s+{COUNTED})\b
     """,
     re.IGNORECASE | re.VERBOSE,
 )
