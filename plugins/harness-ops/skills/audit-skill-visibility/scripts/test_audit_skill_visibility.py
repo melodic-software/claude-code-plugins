@@ -1489,10 +1489,9 @@ class RenderTablesTest(unittest.TestCase):
         self.assertNotIn("collect usage", actions)
 
     def test_a_rejected_settings_file_is_not_reported_as_a_false_entry(self):
-        rejected = self._described("off:one", 50)
-        rejected["plugin_enabled"] = False
-        rejected["plugin_enabled_evidence"] = engine.REJECTED_FILE + "/u/settings.json"
-        md = engine._render_markdown(self._model([rejected]))
+        md = self._never_enabled_md(
+            engine.REJECTED_FILE + "/u/settings.json", name="off:one"
+        )
         self.assertIn("holds a non-Boolean value", md)
         self.assertIn("every `enabledPlugins` value true or false", md)
         self.assertNotIn("entry sets it to false", md)
@@ -1519,8 +1518,8 @@ class RenderTablesTest(unittest.TestCase):
         )
         self.assertNotIn("scope not read", reach)
 
-    def _never_enabled_md(self, evidence):
-        row = self._described("off:s0", 50)
+    def _never_enabled_md(self, evidence: str, name: str = "off:s0") -> str:
+        row = self._described(name, 50)
         row["plugin_enabled"] = False
         row["plugin_enabled_evidence"] = evidence
         return engine._render_markdown(self._model([row]))

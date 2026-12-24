@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from claude_state_file import state_file
+from hidden_causes import HIDDEN_INTROS, HIDDEN_REMEDIES
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -617,7 +618,7 @@ def collect_user_and_project_skills(
 SYNCED_PREFIX = "anthropic-skills:"
 
 
-def _load_json(path: Path) -> dict:
+def _load_json(path: Path) -> dict[str, object]:
     try:
         with path.open(encoding="utf-8") as handle:
             blob = json.load(handle)
@@ -627,7 +628,9 @@ def _load_json(path: Path) -> dict:
 
 
 def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
-    account = _load_json(Path(claude_json_path)).get("oauthAccount") or {}
+    account = _load_json(Path(claude_json_path)).get("oauthAccount")
+    if not isinstance(account, dict):
+        return None
     org, user = account.get("organizationUuid"), account.get("accountUuid")
     if not (isinstance(org, str) and isinstance(user, str) and org and user):
         return None
@@ -902,7 +905,7 @@ def collect_installed(
     the settings read would report every plugin off.
     """
 
-    def _load(name: str) -> dict:
+    def _load(name: str) -> dict[str, object]:
         return _load_json(Path(plugins_dir) / name)
 
     marketplaces = _load("known_marketplaces.json")
@@ -910,7 +913,7 @@ def collect_installed(
         if not isinstance(entry, dict):
             continue
         location = entry.get("installLocation")
-        if location:
+        if isinstance(location, str) and location:
             catalog = _load_json(Path(location) / ".claude-plugin" / "marketplace.json")
             plugins = catalog.get("plugins")
             entry["_catalog"] = plugins if isinstance(plugins, list) else []
@@ -931,9 +934,11 @@ def collect_installed(
 def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
     blob = _load_json(Path(claude_json_path))
     first_start = blob.get("firstStartTime")
-    if not first_start:
+    if not isinstance(first_start, str) or not first_start:
         return [], None
-    return parse_native(blob.get("skillUsage") or {}, _parse_ts(first_start))
+    recorded = blob.get("skillUsage")
+    usage: dict[str, object] = recorded if isinstance(recorded, dict) else {}
+    return parse_native(usage, _parse_ts(first_start))
 
 
 _ENTRY_SUFFIX = re.compile(
@@ -2801,19 +2806,6 @@ def _hidden_by_override(row: dict) -> bool:
     return "skill-override-off" in row["reachability"]["causes"]
 
 
-HIDDEN_INTROS = {
-    "plugin-not-enabled": (
-        "Hidden: the owning plugin is installed but an `enabledPlugins` "
-        "entry sets it to false, so none of its skills load."
-    ),
-    "settings-file-rejected": (
-        "Hidden: the owning plugin is named only in a settings file whose "
-        "`enabledPlugins` holds a non-Boolean value, so Claude Code skips every "
-        "entry in that block and none of its skills load."
-    ),
-}
-
-
 def _render_hidden(skills: list[dict], cause: str, intro: str) -> list[str]:
     hidden: dict[str, dict] = {}
     for row in skills:
@@ -3007,7 +2999,6 @@ def _render_next_actions(model: dict) -> list[str]:
         for row in model["skills"]
         if not _hidden_by_override(row)
     )
-    causes = {c for row in model["skills"] for c in row["reachability"]["causes"]}
     listing = model.get("listing") or {}
     steps: list[str] = []
     if counts.get("misconfigured"):
@@ -3015,16 +3006,9 @@ def _render_next_actions(model: dict) -> list[str]:
             f"fix the frontmatter of the {counts['misconfigured']} misconfigured "
             f"{_plural(counts['misconfigured'], 'skill')} listed under Reachability"
         )
-    if "plugin-not-enabled" in causes:
-        steps.append(
-            "enable the hidden plugins in the scope that disables them, or "
-            "leave them off on purpose"
-        )
-    if "settings-file-rejected" in causes:
-        steps.append(
-            "make every `enabledPlugins` value true or false in the settings "
-            "files named under Reachability"
-        )
+    for cause, remedy in HIDDEN_REMEDIES.items():
+        if any(cause in row["reachability"]["causes"] for row in model["skills"]):
+            steps.append(remedy)
     if listing and listing_overflows(listing):
         steps.append(
             "trim the longest competing descriptions, or " + _budget_control(listing)

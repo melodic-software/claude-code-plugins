@@ -47,6 +47,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
+from install_scope import install_applies, scope_rank
+
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
@@ -75,8 +77,6 @@ MIN_PYTHON = (3, 11)
 ACTIVE_SESSION_WINDOW_S = 3600
 STALE_SWEEP_DAYS = 2.0
 SUBPROCESS_TIMEOUT_S = 20
-
-SCOPE_PRECEDENCE = ("local", "project", "user")
 
 ALLOWLISTED_READS = (
     "settings.json",
@@ -1962,24 +1962,16 @@ def classify_hooks(entries: list[dict[str, Any]]) -> dict:
     }
 
 
-def _install_applies(install: dict, project_dir: Path | None) -> bool:
-    if install.get("scope") not in ("project", "local"):
-        return True
-    recorded = install.get("projectPath")
-    if not project_dir or not recorded:
-        return False
-    return Path(recorded).resolve() == project_dir.resolve()
-
-
 def winning_install_path(installs: object, project_dir: Path | None) -> str | None:
     """The path of the one install record that loads in `project_dir`: local, project, user."""
     if not isinstance(installs, list):
         return None
-    candidates = [i for i in installs if isinstance(i, dict) and i.get("installPath")]
-    rank = {scope: index for index, scope in enumerate(SCOPE_PRECEDENCE)}
+    candidates: list[dict[str, object]] = [
+        i for i in installs if isinstance(i, dict) and i.get("installPath")
+    ]
     winner = min(
-        (i for i in candidates if _install_applies(i, project_dir)),
-        key=lambda i: rank.get(i.get("scope"), len(rank)),
+        (i for i in candidates if install_applies(i, project_dir)),
+        key=scope_rank,
         default=None,
     )
     return str(winner["installPath"]) if winner else None
