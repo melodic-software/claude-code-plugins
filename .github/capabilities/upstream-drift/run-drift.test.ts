@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-test-helpers.mjs .github/scripts/lib/github-repo-root.mjs lib/test-tmp.mjs scripts/upstream-drift-vendored-report.sh scripts/upstream-drift-issues.sh
+// test-scope: .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-test-helpers.mjs .github/scripts/lib/github-repo-root.mjs lib/test-tmp.mjs scripts/upstream-drift-vendored-report.sh scripts/upstream-drift-issues.sh scripts/plugin-bundles/package.json
 // test-scope: plugins/user-interface/scripts/check-good-css-drift.sh plugins/user-interface/skills/write-css/vendor/check-css.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

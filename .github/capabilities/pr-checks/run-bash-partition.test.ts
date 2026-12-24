@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/run-bash-partition.ts .github/scripts/lib/step-runtime.mjs
+// test-scope: .github/capabilities/pr-checks/run-bash-partition.ts .github/scripts/lib/step-runtime.mjs .github/package.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
