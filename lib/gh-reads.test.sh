@@ -29,6 +29,7 @@ cat >"$STUB/bin/gh" <<'EOF'
 printf '%s\n' "$*" >>"$STUB/calls"
 mode=$(cat "$STUB/mode" 2>/dev/null)
 inc=0
+[[ -z ${DELAY:-} ]] || sleep "$DELAY"
 for a; do [[ $a == -i ]] && inc=1; done
 # A captured answer with gh's own line endings: \n after the status line, \r\n after each header and the blank line,
 # no newline after the body. A status argument makes a refusal from the same headers, with no body and
@@ -352,6 +353,12 @@ read -r until _ <"$ST/cooldown-core"
 within "retry-after: the cool-down lasts the Retry-After" "$ST/cooldown-core" $((now + 30)) $((now + 31))
 assert_eq "secondary-cools-all: a secondary limit cools down every pool with one epoch" "$until $until $until $until" \
   "$(for p in core graphql search code_search; do read -r u _ <"$ST/cooldown-$p" && printf '%s ' "$u"; done | sed 's/ $//')"
+
+fresh
+now=$(date -u +%s)
+printf secondary >"$STUB/mode"
+DELAY=2 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "retry-after-slow: the Retry-After counts from the answer, not from the call" "$ST/cooldown-core" $((now + 32)) $(($(date -u +%s) + 30))
 
 reads() { XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" "$@"; }
 

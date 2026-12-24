@@ -8,7 +8,7 @@
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec "${GHX_BIN:-gh}" "$@" ;; esac }
 set -u
 
-reads_version=9
+reads_version=10
 max_reset=$((1000000000000 - 1))
 all_pools='core graphql search code_search'
 
@@ -589,6 +589,7 @@ fetch() {
   t0=${EPOCHREALTIME:-}
   "$bin" "${a[@]}" >"$tmp/o" 2>"$tmp/e"
   rc=$?
+  now=${EPOCHSECONDS:-$(date -u +%s)}
   ms=-
   [[ -n $t0 ]] && ms=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 1000))
   status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' nexturl=''
