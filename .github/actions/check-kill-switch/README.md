@@ -116,8 +116,8 @@ Set `budget: "true"` only on a workflow's first gate on a schedule or event that
 work. Today those are `upstream-apply-changelog` and `on-claude-code-release`
 (`select-release`). Every other gate reads the switches, and its lane block where it passes `lane`,
 only, so a low budget never throws away work already under way: the model legs, the writes, pushes
-and publishes after a model turn (including the gate inside `setup-maintenance-write`), the red-main
-demotion jobs, and the plugin evals, which a person or a pull request starts.
+and publishes after a model turn (including the gate inside `setup-maintenance-write`) and the
+plugin evals, which a person or a pull request starts.
 
 No workflow passes `project`, `defer` or `wait-seconds` today; the inputs stay for a gate that
 needs them. A budget stop ends the run neutral: a notice, no failed step. A job that sets
@@ -140,7 +140,7 @@ stop through `stop-notice` rather than a step of its own. `{why}` reads "the GIT
 low until `<reset>` (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
 `lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
 nor a block stop is read as a switch. The `select-release` gates of `upstream-apply-changelog` and
-`on-claude-code-release` and the red-main report gate in `file-demotion-issues` pass `stop-notice`; the other gates write no notice
+`on-claude-code-release` pass `stop-notice`; the other gates write no notice
 and skip the steps their `proceed` guards. Three switch-only gates keep their own
 `Stop when the kill switch is on` step, which writes `::error` and fails the job on a switch or
 lane-block stop: `pr-run-plugin-evals`'s `compare-prepare` and `compare-record`, and the eval leg's

@@ -22,15 +22,12 @@ const BESPOKE_CAPABILITIES = {
       "publish-changelog-intake": { enabled: true, effect: "issue-write" },
     },
   },
-  "file-demotion-issues": {
+  "example-lane": {
     enabled: true,
     allowedEffects: ["branch-push", "pull-request-write"],
     activities: {
-      "push-red-main-revert": { enabled: true, effect: "branch-push" },
-      "open-red-main-revert-pr": {
-        enabled: true,
-        effect: "pull-request-write",
-      },
+      "push-branch": { enabled: true, effect: "branch-push" },
+      "open-pull-request": { enabled: true, effect: "pull-request-write" },
     },
   },
 };
@@ -43,14 +40,14 @@ const BESPOKE_CASES = [
     { contents: "read", "pull-requests": "read", issues: "write" },
   ],
   [
-    "file-demotion-issues",
-    "push-red-main-revert",
+    "example-lane",
+    "push-branch",
     "branch-push",
     { contents: "write", "pull-requests": "read", issues: "read" },
   ],
   [
-    "file-demotion-issues",
-    "open-red-main-revert-pr",
+    "example-lane",
+    "open-pull-request",
     "pull-request-write",
     { contents: "read", "pull-requests": "write", issues: "write" },
   ],
@@ -86,7 +83,7 @@ test("DEFAULT_CONFIG_PATH is automation.json and covers every canonical broker e
   });
 });
 
-test("automation.json capabilities resolve all 8 bespoke write activities with canonical grants", () => {
+test("automation.json capabilities resolve each write activity with canonical grants", () => {
   const dir = tempDir("automation-grant-bespoke-");
   writeConfig(join(dir, "automation.json"), { capabilities: BESPOKE_CAPABILITIES });
   const outDir = tempDir("automation-grant-out-");
@@ -248,8 +245,8 @@ test("symlink escape outside base-path is refused", () => {
   );
 });
 
-test("shipped repository automation.json resolves all 8 bespoke write activities", () => {
-  for (const [lane, activity, effect, grant] of BESPOKE_CASES) {
+test("shipped repository automation.json resolves the changelog intake activity", () => {
+  for (const [lane, activity, effect, grant] of BESPOKE_CASES.filter(([name]) => name === "upstream-apply-changelog")) {
     assert.deepEqual(
       resolveAutomationGrant({ basePath: REPO_ROOT, lane, activity }),
       { applies: true, effect, grant },
@@ -337,8 +334,8 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
   const parsed = runMain(
     {
       BASE_PATH: dir,
-      LANE: "file-demotion-issues",
-      ACTIVITY: "open-red-main-revert-pr",
+      LANE: "example-lane",
+      ACTIVITY: "open-pull-request",
       RUNNER_TEMP: "/tmp/rt",
       OPTIONS_JSON: JSON.stringify({
         "config-path": "custom.json",
@@ -360,7 +357,7 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
 test("main writes every output in order, for an applied and for a disabled grant with options", () => {
   const dir = tempDir("automation-grant-order-");
   const capabilities = structuredClone(BESPOKE_CAPABILITIES);
-  capabilities["file-demotion-issues"].enabled = false;
+  capabilities["example-lane"].enabled = false;
   writeConfig(join(dir, "automation.json"), { capabilities });
   const written = (LANE, ACTIVITY) => {
     const outFile = join(dir, `${LANE}.out`);
@@ -375,7 +372,7 @@ test("main writes every output in order, for an applied and for a disabled grant
     `applies=true\neffect=issue-write\ncontents=read\npull-requests=read\nissues=write\nactions=\nactions-variables=\n${options}`,
   );
   assert.equal(
-    written("file-demotion-issues", "push-red-main-revert"),
+    written("example-lane", "push-branch"),
     `applies=false\neffect=\ncontents=\npull-requests=\nissues=\nactions=\nactions-variables=\n${options}`,
   );
 });

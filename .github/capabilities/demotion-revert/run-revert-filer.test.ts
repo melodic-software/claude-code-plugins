@@ -15,35 +15,8 @@ import { test } from "node:test";
 import {
   BOT_LOGIN_PATTERN,
   fileRevertDemotionIssue,
-  shouldReportRedMain,
   validateRevertHandoff,
 } from "./run-revert-filer.ts";
-
-test("shouldReportRedMain admits only unrecovered, unexcused non-app red PR Require Checks runs on main", () => {
-  const base = {
-    name: "PR Require Checks",
-    event: "schedule",
-    conclusion: "failure",
-    branch: "main",
-    repo: "o/r",
-    repository: "o/r",
-    recovered: "false",
-    excused: "false",
-    senderId: "123",
-    appSenderId: "999",
-  };
-  assert.equal(shouldReportRedMain(base), true);
-  assert.equal(
-    shouldReportRedMain({ ...base, event: "workflow_dispatch" }),
-    true,
-  );
-  assert.equal(shouldReportRedMain({ ...base, event: "push" }), false);
-  assert.equal(shouldReportRedMain({ ...base, recovered: "true" }), false);
-  assert.equal(shouldReportRedMain({ ...base, excused: "true" }), false);
-  assert.equal(shouldReportRedMain({ ...base, senderId: "999" }), false);
-  assert.equal(shouldReportRedMain({ ...base, branch: "feat" }), false);
-  assert.equal(shouldReportRedMain({ ...base, repo: "fork/r" }), false);
-});
 
 test("validateRevertHandoff accepts well-formed revert records and rejects malformed inputs", () => {
   const sha = "0123456789abcdef0123456789abcdef01234567";

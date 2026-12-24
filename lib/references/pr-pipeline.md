@@ -111,8 +111,8 @@ GitHub merge queue; `.github/workflows/on-pull-request-merge.yml` (`stages.merge
 
 ### Red main
 
-- **Shared default-branch `push` recovery:** `.github/workflows/on-red-main-recovery.yml`, which the `standards` sync delivers from `components/red-main-recovery/on-red-main-recovery-canary.yml`. It invokes `melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@main` with the broker grants in `automation.json` (`capabilities.recover-red-main`) for `PR Require Checks` `push` runs on `main` (and `workflow_dispatch`): culprit attribution, demotion clearance, `post-merge: reverted` labeling, and signed auto-revert pull requests.
-- **Active repo-specific plugin demotion boundary:** `.github/workflows/file-demotion-issues.yml` and `.github/scripts/post-merge-demotion-alert/` remain the active red-`main` workflow and stay repo-local while live `babysit-prs` contract suites (`scripts/post-merge-demotion-alert.test.sh`, `.github/scripts/post-merge-demotion-alert/workflow.test.mjs`, `resolve-automation-grant.test.mjs`, and `plugins/source-control/skills/babysit-prs/scripts/tests/`) depend on them. They cover `Post Merge Detect Silent Revert` (`push`), scheduled/dispatched `PR Require Checks` (non-`push`, so no trigger overlap with `on-red-main-recovery.yml`), `babysit_postmerge.py` suite quarantine judging, `lift-content v1` blocks, `merge-path` PR labeling, and 4-hour `close-cleared` reconciliation.
+- **Recovery:** `.github/workflows/on-red-main-recovery.yml` calls `recover-red-main.yml` in `melodic-software/ci-workflows`. That is the only automation that names a culprit and opens a revert pull request. It is a managed file from `melodic-software/standards`. It acts on completed scheduled runs of `PR Require Checks` on `main`, and on `workflow_dispatch`. It would also act on `push` runs, but `pr-require-checks.yml` has no `push` trigger.
+- **Demotion records:** `.github/workflows/file-demotion-issues.yml` and `.github/scripts/post-merge-demotion-alert/` stay in this repository because `babysit-prs` and `work-items` read their records. They react to the same scheduled runs, to dispatched ones, and to `Post Merge Detect Silent Revert`. They judge quarantined suites, file and close demotion records, file fix issues, and add `post-merge: reverted` to each merged pull request that a push to `main` reverts. They revert nothing.
 
 ### Review-lane holds
 
@@ -178,5 +178,5 @@ GitHub merge queue, `ci-status`, and `on-pull-request-merge.yml` / `merge-pull-r
 
 - `docs/plugin-philosophy.md`, `docs/conventions/source-control.md`, `lib/references/lifecycle-map.md`
 - `lib/references/execution-target.md`, `docs/contracts/enforcement-ladder/README.md` and `lib/references/loop-lane/*`
-- `.github/lane-funding.schema.json`, `.github/scripts/post-merge-demotion-alert/report.mjs`, `.github/scripts/pr-merge/merge-holds.test.mjs`
+- `.github/lane-funding.schema.json`, `.github/scripts/pr-merge/merge-holds.test.mjs`
 - `plugins/autonomy/reference/guardrails/work-classes.md`, `plugins/source-control/skills/pull-request/reference/{create,create-body-and-gate,merge}.md`, `plugins/work-items/skills/triage/context/sweep.md`

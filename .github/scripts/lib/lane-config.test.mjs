@@ -8,23 +8,17 @@ import { fileURLToPath } from "node:url";
 
 import { REPO_ROOT as REPO } from "./github-repo-root.mjs";
 import { tempDir } from "./github-test-helpers.mjs";
-import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelRoute, readPostMerge, readRedMain } from "./lane-config.mjs";
+import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelRoute } from "./lane-config.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./lane-config.mjs", import.meta.url));
 
-test("the shipped .github/automation-lanes.json holds valid issueStatus, postMerge, redMain, modelRoutes and lanes", () => {
+test("the shipped .github/automation-lanes.json holds valid issueStatus, redMain, modelRoutes and lanes", () => {
   const config = readLaneConfig(REPO);
   assert.match(config.agentIdentity, /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$/);
   const status = readIssueStatus(REPO);
   assert.equal(status["field-id"], 48484079);
   assert.equal(status.options["86380005"], "needs-human");
-  const postMerge = readPostMerge(REPO);
-  assert.equal(postMerge.agentIdentity, config.agentIdentity);
-  assert.deepEqual(postMerge.paths["owner-agent"], { mode: "record", enqueuers: ["kyle-sexton"] });
-  const redMain = readRedMain(REPO);
-  assert.equal(redMain.agentIdentity, config.agentIdentity);
-  assert.equal(redMain.redMain["dry-run"], true);
-  assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
+  assert.deepEqual(config.redMain, { "confirm-wait-minutes": 55 });
   assert.throws(() => readModelRoute(REPO, "verify-pr"), /has no modelRoutes\.verify-pr block/);
   assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "90" });
   assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), { profile: "summary", model: "sonnet", effort: "medium", "max-turns": "6" });

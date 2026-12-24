@@ -2,7 +2,7 @@
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
 # test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json .github/capabilities/package.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/lib/step-runtime.mjs .github/scripts/post-merge-demotion-alert/retry-undelivered.sh
-# test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
+# test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -1001,9 +1001,9 @@ if ! grep -qx 'GET graphql' <<<"$LOG" || [[ "$OUT" != *"was put in the merge que
   fail "the person-merged revert was not looked up for #1234 and judged: log='$LOG' out='$OUT'"
 fi
 
-if [[ "$RC" -eq 0 && "$(out_value merged-prs)" == 1300 && "$(out_value reverted-prs)" == 1234 &&
+if [[ "$RC" -eq 0 && "$(out_value reverted-prs)" == 1234 &&
 -z "$(out_value revert-title)" ]] && ! grep -qE '^(POST|PATCH|PUT) ' <<<"$LOG"; then
-  ok "a revert of an owner-login merge hands its numbers to the merge-path labels and files no record"
+  ok "a revert of an owner-login merge hands its number to the label-reverted job and files no record"
 else
   fail "owner-login revert hand-off: rc=$RC log='$LOG' output='$(cat "$TMP_ROOT/stub/output")'"
 fi
@@ -1021,7 +1021,7 @@ Find out why the pull request was reverted, then reference this record from the 
 if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Re-land or confirm the revert of #1234 at ${HEAD_SHA:0:12}" &&
 "$(out_value revert-body)" == "$expected_body" && "$(out_value revert-commits)" == "$HEAD_SHA" &&
 "$(out_value revert-filer)" == 'melodic-automation-lanes[bot]' && "$(out_value reverted-prs)" == 1234 ]]; then
-  ok "a lane revert's record is unchanged, and its number still reaches the merge-path labels"
+  ok "a lane revert's record is unchanged, and its number still reaches the label-reverted job"
 else
   fail "lane revert record changed: rc=$RC output='$(cat "$TMP_ROOT/stub/output")'"
 fi
@@ -1468,7 +1468,6 @@ fi
 JUDGE=0 RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 judged="$(cat "$TMP_ROOT/stub/judge" 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$(fixes)" -eq 0 && "$OUT" == *"not a demotion"* &&
-"$(grep -x 'excused=true' "$TMP_ROOT/stub/output")" == excused=true &&
 "$judged" == "--repo o/r --judge-run 4242 --attempt 2 --checks-file "*" --file-quarantine" &&
 "$(cat "$TMP_ROOT/stub/judge.checks")" == 'Test Bash' ]]; then
   ok "a run the judge excuses (exit 0) files no record and no fix issue"
@@ -1497,7 +1496,7 @@ fi
 for code in 1 3; do
   JUDGE=$code RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(post_fields)"$'\n' == *"- Newly failing: Test Bash"* ]] &&
-    ! grep -q excused "$TMP_ROOT/stub/output"; then
+    [[ "$OUT" != *"outside the merges' affected set or quarantined"* ]]; then
     ok "a judge exit $code files the record as before"
   else
     fail "judge exit $code: rc=$RC log='$LOG' out='$OUT'"
@@ -1549,7 +1548,7 @@ JUDGE=1 JUDGE_DEMOTING='["Test Bash"]' RUNS="$(baseline_run 4141 failure)" \
 BASE_JOBS="$(job 2 'Test Bash' 'Run the bash tests')" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(post_fields)"$'\n' == *"- Newly failing: Test Bash"* &&
 "$(cat "$TMP_ROOT/stub/judge.baseline" 2>/dev/null)" == 'Test Bash' && ! -s "$TMP_ROOT/stub/judge.checks" ]] &&
-  ! grep -q excused "$TMP_ROOT/stub/output"; then
+  [[ "$OUT" != *"outside the merges' affected set or quarantined"* ]]; then
   ok "a baseline-red check whose quarantine expired (judge exit 1) files the record"
 else
   fail "expired quarantine on a baseline check: rc=$RC log='$LOG' out='$OUT'"
@@ -1558,7 +1557,7 @@ fi
 JUDGE=0 RUNS="$(baseline_run 4141 failure)" BASE_JOBS="$(job 2 'Test Bash' 'Run the bash tests')" \
   run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$OUT" == *"already failing before"* ]] &&
-  ! grep -q excused "$TMP_ROOT/stub/output"; then
+  [[ "$OUT" != *"outside the merges' affected set or quarantined"* ]]; then
   ok "a baseline-red check the judge does not demote (exit 0) files nothing, as before"
 else
   fail "baseline-red, judge 0: rc=$RC log='$LOG' out='$OUT'"
@@ -1896,7 +1895,7 @@ else
   fail "failed retry then filing: rc=$RC log='$LOG' out='$OUT'"
 fi
 RETRY_OUTCOME=failure JUDGE=0 RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-if [[ "$RC" -eq 1 ]] && grep -qx 'excused=true' "$TMP_ROOT/stub/output"; then
+if [[ "$RC" -eq 1 && "$OUT" == *"outside the merges' affected set or quarantined: not a demotion"* ]]; then
   ok "a failed retry fails a run the judge excuses too"
 else
   fail "failed retry on an excused run: rc=$RC out='$OUT'"
@@ -2109,7 +2108,7 @@ else
   fail "filing with one marker written: rc=$RC log='$LOG' out='$OUT'"
 fi
 JUDGE=0 JUDGE_QUARANTINE='[77, 78]' DISPATCH_FAIL=1 MARK_FAIL='*' RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-if [[ "$RC" -eq 1 && "$(sent_numbers)" == "77 78" ]] && grep -qx 'excused=true' "$TMP_ROOT/stub/output"; then
+if [[ "$RC" -eq 1 && "$(sent_numbers)" == "77 78" && "$OUT" == *"outside the merges' affected set or quarantined: not a demotion"* ]]; then
   ok "a quarantine marker that cannot be written still tries the next issue and exits 1"
 else
   fail "quarantine with failed markers: rc=$RC log='$LOG' out='$OUT'"
@@ -2216,16 +2215,15 @@ NEWER_GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z)"
 GREEN="$NEWER_GREEN" dispatched_red
 if [[ "$RC" -eq 0 && "$OUT" == *"main already recovered: run 4300"*"nothing filed"* ]] &&
   [[ "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 1 ]] &&
-  ! grep -qv '^GET ' <<<"$LOG" && grep -qx 'GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10' <<<"$LOG" &&
-  grep -qx 'recovered=true' "$TMP_ROOT/stub/output"; then
+  ! grep -qv '^GET ' <<<"$LOG" && grep -qx 'GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10' <<<"$LOG"; then
   ok "a dispatched run ends its wait at the first poll and files nothing when a newer run on main passed"
 else
   fail "dispatched run, main recovered: rc=$RC log='$LOG' out='$OUT' output='$(cat "$TMP_ROOT/stub/output")'"
 fi
 
 GREEN="$NEWER_GREEN" NEWER_FROM=3 dispatched_red
-if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 3 ]] &&
-  ! grep -qv '^GET ' <<<"$LOG" && grep -qx 'recovered=true' "$TMP_ROOT/stub/output"; then
+if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 3 && "$OUT" == *"main already recovered: run 4300"* ]] &&
+  ! grep -qv '^GET ' <<<"$LOG"; then
   ok "a dispatched run keeps waiting until a newer run on main passes, then files nothing"
 else
   fail "dispatched run, main recovers at poll 3: rc=$RC log='$LOG' out='$OUT'"
@@ -2234,7 +2232,7 @@ fi
 GREEN="$NEWER_GREEN" FAIL_NEWER_READ=1 dispatched_red
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq "$confirm_wait" && "$(posts)" -eq 1 ]] &&
   [[ "$(grep -c '^GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10$' <<<"$LOG")" -eq $((confirm_wait + 1)) ]] &&
-  ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+  [[ "$OUT" != *"already recovered"* ]]; then
   ok "a failing newer-run lookup keeps the dispatched run waiting the full $confirm_wait polls, then files"
 else
   fail "dispatched run, newer-run lookup fails: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
@@ -2242,8 +2240,7 @@ fi
 
 GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z feat/x), $(newer_run 4301 2026-10-17T16:51:00Z main x/fork)" dispatched_red
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 11 && "$OUT" != *"already recovered"* ]] &&
-  grep -qx 'GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10' <<<"$LOG" &&
-  ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+  grep -qx 'GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10' <<<"$LOG"; then
   ok "a dispatched run with no re-run still files when no newer run on this repository's main passed"
 else
   fail "dispatched run, main still red: rc=$RC log='$LOG' out='$OUT'"
@@ -2251,7 +2248,7 @@ fi
 
 GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z main o/r pull_request)" dispatched_red
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq "$confirm_wait" && "$(posts)" -eq 1 ]] &&
-  [[ "$OUT" != *"already recovered"* ]] && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+  [[ "$OUT" != *"already recovered"* ]]; then
   ok "a newer pull_request run with head branch main is not a recovery of main"
 else
   fail "dispatched run, newer pull_request run on main: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
@@ -2261,29 +2258,28 @@ GREEN="$NEWER_GREEN" ATTEMPT=1 RERUN=never \
   run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 20 ]] &&
   grep -qx 'POST repos/o/r/issues' <<<"$LOG" && ! grep -q 'status=success&per_page=10$' <<<"$LOG" &&
-  ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+  [[ "$OUT" != *"already recovered"* ]]; then
   ok "a workflow_run event waits its full 20 polls without the newer-run lookup, then files"
 else
   fail "workflow_run event, newer run on main: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
 fi
 
 GREEN="$NEWER_GREEN" NEWER_FROM=2 RERUN=failure dispatched_red
-if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$(fixes)" -eq 0 && "$OUT" == *"at attempt 2, but main already recovered: run 4300"* ]] &&
-  grep -qx 'recovered=true' "$TMP_ROOT/stub/output"; then
+if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$(fixes)" -eq 0 && "$OUT" == *"at attempt 2, but main already recovered: run 4300"* ]]; then
   ok "a dispatched run whose re-run also failed files nothing when a newer run on main passed"
 else
   fail "dispatched run, re-run failed, main recovered: rc=$RC posts=$(posts) fixes=$(fixes) log='$LOG' out='$OUT'"
 fi
 
 GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z | jq -c '.run_attempt = 2')" dispatched_red
-if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]] && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]]; then
   ok "a newer run green only at attempt 2 is not a recovery of main"
 else
   fail "newer run green at attempt 2: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
 fi
 for who in actor triggering_actor; do
   GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z | jq -c --arg k "$who" '.[$k].login = "octocat"')" dispatched_red
-  if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]] && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+  if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]]; then
     ok "a person's green dispatch ($who octocat) is not a recovery of main"
   else
     fail "person's green dispatch ($who): rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
@@ -2300,7 +2296,7 @@ NEWER=fedcba9876543210fedcba9876543210fedcba98
 for status in ahead identical; do
   GREEN="$NEWER_GREEN" ANCESTRY=$status dispatched_red
   if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$OUT" == *"main already recovered: run 4300"* ]] &&
-    grep -qx "GET repos/o/r/compare/$SHA...$NEWER" <<<"$LOG" && grep -qx 'recovered=true' "$TMP_ROOT/stub/output"; then
+    grep -qx "GET repos/o/r/compare/$SHA...$NEWER" <<<"$LOG"; then
     ok "a newer green run whose head is $status of the red SHA suppresses the alert"
   else
     fail "newer green run, ancestry $status: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
@@ -2309,7 +2305,7 @@ done
 for status in diverged behind fail; do
   GREEN="$NEWER_GREEN" ANCESTRY=$status dispatched_red
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 11 && "$OUT" != *"already recovered"* ]] &&
-    grep -qx "GET repos/o/r/compare/$SHA...$NEWER" <<<"$LOG" && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+    grep -qx "GET repos/o/r/compare/$SHA...$NEWER" <<<"$LOG"; then
     ok "a newer green run whose head does not descend from the red SHA (compare $status) files"
   else
     fail "newer green run, ancestry $status: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
@@ -2320,7 +2316,7 @@ MAIN_TIP=abcdefabcdefabcdefabcdefabcdefabcdefabcd
 for status in diverged behind fail fail-ref; do
   GREEN="$NEWER_GREEN" ON_MAIN=$status dispatched_red
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]] &&
-    grep -qx 'GET repos/o/r/git/ref/heads/main' <<<"$LOG" && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
+    grep -qx 'GET repos/o/r/git/ref/heads/main' <<<"$LOG"; then
     ok "a newer green run off main's history (main tip compare $status) files"
   else
     fail "newer green run off main, $status: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
