@@ -95,7 +95,7 @@ section below owns the full rule). `babysit_loop_merge` is the other policy-floo
 surface (the consumer-config layering convention's sanctioned policy-floor class, declared here next
 to its key): **raises bind from the team-tracked layer only**. Every increase in *standing* merge
 authority is a reviewable, versioned config change, per the loop-lane convention's "Merge-rung
-raises are seam-only" rule. The personal override and an invocation argument may
+raises come only from the tracked config" rule. The personal override and an invocation argument may
 each select a *lower* (safer) rung than the effective team-tracked value, never a higher one; a
 raise supplied by any of them is ignored and reported.
 
@@ -317,7 +317,7 @@ state.
 
 `lib/config-root.sh` is the resolver for the scripts and skills that call it: `resolve`, `classify`
 (`repo`, `non-repo`, or `home`), and `same` (physical path equality). `parse-branch-issue.sh`
-sources it, and `commit` and `pull-request` (`create.md`) run `classify` before reading the team
+sources it, and `commit` and `pull-request` (`create-body-and-gate.md`) run `classify` before reading the team
 or personal override layer. `setup` does not call it: its `check` and `apply` steps apply the same rule
 inline (`skills/setup/reference/apply-convention.md`).
 
