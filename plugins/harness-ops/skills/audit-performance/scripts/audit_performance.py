@@ -391,19 +391,14 @@ def sweep_health(root: Path) -> dict:
         "findings": [],
     }
     settings = root / "settings.json"
+    parsed, error = read_json(settings)
     if settings.is_file():
-        try:
-            parsed = json.loads(settings.read_text(encoding="utf-8"))
-            health["settings_parse_ok"] = True
-            if isinstance(parsed, dict) and "cleanupPeriodDays" in parsed:
-                health["cleanup_period_days"] = parsed["cleanupPeriodDays"]
-                health["cleanup_evidence"] = "measured"
-            else:
-                health["cleanup_period_days"] = 30
-                health["cleanup_evidence"] = "documented-default"
-        except (json.JSONDecodeError, OSError):
-            health["settings_parse_ok"] = False
-            health["findings"].append("settings-unparsable-pauses-sweep")
+        health["settings_parse_ok"] = error is None
+    if error:
+        health["findings"].append("settings-unparsable-pauses-sweep")
+    elif parsed and "cleanupPeriodDays" in parsed:
+        health["cleanup_period_days"] = parsed["cleanupPeriodDays"]
+        health["cleanup_evidence"] = "measured"
     else:
         health["cleanup_period_days"] = 30
         health["cleanup_evidence"] = "documented-default"
@@ -1967,25 +1962,27 @@ def classify_hooks(entries: list[dict[str, Any]]) -> dict:
     }
 
 
-def winning_install_path(installs: object) -> str | None:
-    """Pick the install record that actually loads, by documented scope precedence.
+def _install_applies(install: dict, project_dir: Path | None) -> bool:
+    if install.get("scope") not in ("project", "local"):
+        return True
+    recorded = install.get("projectPath")
+    if not project_dir or not recorded:
+        return False
+    return Path(recorded).resolve() == project_dir.resolve()
 
-    `installed_plugins.json` carries one record per (plugin, scope), so counting
-    every record would double-count a plugin installed at two scopes and inflate
-    the hook total. Local beats project beats user, matching how the product
-    resolves a plugin it finds more than once.
-    """
+
+def winning_install_path(installs: object, project_dir: Path | None) -> str | None:
+    """The path of the one install record that loads in `project_dir`: local, project, user."""
     if not isinstance(installs, list):
         return None
-    ranked = sorted(
-        (i for i in installs if isinstance(i, dict) and i.get("installPath")),
-        key=lambda i: (
-            SCOPE_PRECEDENCE.index(i.get("scope"))
-            if i.get("scope") in SCOPE_PRECEDENCE
-            else len(SCOPE_PRECEDENCE)
-        ),
+    candidates = [i for i in installs if isinstance(i, dict) and i.get("installPath")]
+    rank = {scope: index for index, scope in enumerate(SCOPE_PRECEDENCE)}
+    winner = min(
+        (i for i in candidates if _install_applies(i, project_dir)),
+        key=lambda i: rank.get(i.get("scope"), len(rank)),
+        default=None,
     )
-    return str(ranked[0]["installPath"]) if ranked else None
+    return str(winner["installPath"]) if winner else None
 
 
 def hook_inventory(root: Path, project_dir: Path | None = None) -> dict:
@@ -2020,7 +2017,7 @@ def hook_inventory(root: Path, project_dir: Path | None = None) -> dict:
     for key, installs in ((installed or {}).get("plugins") or {}).items():
         if enabled.get(key) is not True:
             continue
-        install_path = winning_install_path(installs)
+        install_path = winning_install_path(installs, project_dir)
         if not install_path:
             continue
         manifest = read(Path(install_path) / "hooks" / "hooks.json")

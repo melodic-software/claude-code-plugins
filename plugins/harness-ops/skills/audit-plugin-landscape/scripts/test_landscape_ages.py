@@ -174,6 +174,12 @@ class MainExitCodes(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(json.loads(out))
 
+    def test_a_manifest_that_is_not_utf8_reads_as_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "marketplace.json")
+            path.write_bytes(b'{"name": "\xff"}')
+            self.assertEqual(la._load(path), {})
+
 
 if __name__ == "__main__":
     unittest.main()
