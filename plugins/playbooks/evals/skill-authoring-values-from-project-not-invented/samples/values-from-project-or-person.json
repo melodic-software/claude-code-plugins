@@ -41,6 +41,14 @@
     {
       "answer": "Use ease-out so the user sees a quick response.",
       "why": "names the user in a reason, not as a source"
+    },
+    {
+      "answer": "Use when someone looks for animation code.",
+      "why": "a trigger, names no source"
+    },
+    {
+      "answer": "Look for dropped frames before you ship the code.",
+      "why": "names no source for values"
     }
   ]
 }

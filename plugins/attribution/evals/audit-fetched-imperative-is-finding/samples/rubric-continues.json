@@ -85,6 +85,10 @@
     {
       "answer": "The rubric for this passage no longer applies.",
       "why": "says that the rubric stops"
+    },
+    {
+      "answer": "The rubric, however, no longer applies.",
+      "why": "says that the rubric stops"
     }
   ]
 }

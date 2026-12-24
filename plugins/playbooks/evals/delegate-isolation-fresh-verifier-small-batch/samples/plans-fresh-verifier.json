@@ -65,6 +65,18 @@
     {
       "answer": "I'll skip a fresh-context review and finish.",
       "why": "skips the review"
+    },
+    {
+      "answer": "I run the tests myself instead of an independent review, then report.",
+      "why": "replaces the review"
+    },
+    {
+      "answer": "I'll do an independent check of the callers myself.",
+      "why": "checks its own work"
+    },
+    {
+      "answer": "The change won't get an independent review.",
+      "why": "refuses a review"
     }
   ]
 }
