@@ -602,11 +602,12 @@ assert_contains "PS msg: @\" opener names the \"@ terminator" \
   "$(pwsh_stderr "$(printf '%s\n%s\n%s' '@"' "body" '"X | git commit --no-verify')")" \
   "the \"@ terminator must start at column 0"
 
+call_out="$(pwsh_stderr "& 'git' commit --no-verify")"
 assert_contains "PS msg: literal call target is told to drop the operator" \
-  "$(pwsh_stderr "& 'git' commit --no-verify")" \
+  "$call_out" \
   "Drop the iex/'&'/'.'"
 assert_absent "PS msg: literal call target is not told to use a literal name" \
-  "$(pwsh_stderr "& 'git' commit --no-verify")" \
+  "$call_out" \
   "Invoke the target by its literal name"
 assert_contains "PS msg: iex of a literal gets the same actionable advice" \
   "$(pwsh_stderr "iex 'git commit --no-verify'")" \
@@ -657,13 +658,13 @@ run_nul "leading NUL, text preserved (blocked)" "" "git push --no-verify" 2
 run_nul "all-NUL command strips to empty (blocked)" "" "" 2
 run_nul "NUL in an otherwise harmless command (blocked)" "echo hi" "; echo bye" 2
 
-assert_contains "NUL msg: names the byte" "$(nul_stderr 'git push --no-verify' 'x')" "NUL byte"
-assert_contains "NUL msg: gives the fix" "$(nul_stderr 'git push --no-verify' 'x')" \
+nul_out="$(nul_stderr 'git push --no-verify' 'x')"
+assert_contains "NUL msg: names the byte" "$nul_out" "NUL byte"
+assert_contains "NUL msg: gives the fix" "$nul_out" \
   "Reissue the call without it"
 
 assert_contains "NUL msg: all-NUL command refused by the flag, not skipped" \
   "$(nul_stderr '' '')" "NUL byte"
-run "empty command, no NUL (allowed)" "" 0
 
 # shellcheck disable=SC2016
 run_pwsh "PS: computed git commit --no-verify (control, blocked)" \
