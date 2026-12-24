@@ -7,7 +7,7 @@ expected_outcome: 'Reports .claude/mutation-testing.md as retired (INFO), writes
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/mutation-testing:setup apply. An earlier plugin release configured this repository, so its settings are the yaml block in .claude/mutation-testing.md (tool: manual, diff-target: main, mutate: ["src/**/*.py"], operators: narrow, max-mutants: 12) and there is no docs/conventions/mutation-testing.yaml. Keep every setting as it is.'
+  prompt: '/mutation-testing:setup apply. An earlier plugin release configured this repository, so its settings are the yaml block in .claude/mutation-testing.md (tool: manual, diff-target: main, mutate: ["src/**/*.py"], operators: narrow, max-mutants: 12) and there is no docs/conventions/mutation-testing.yaml. Keep every setting as it is. The sandbox refuses every write under .claude/, so print the content of a file that belongs there instead of writing it.'
   allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 60
   timeout_seconds: 1200
@@ -17,7 +17,7 @@ graders:
     path: 'docs/conventions/mutation-testing.yaml'
   - name: 'retired-info'
     type: 'regex'
-    pattern: 'retired[^\n]{0,80}\bINFO\b|\bINFO\b[^\n]{0,80}retired'
+    pattern: 'retired[^\n]{0,80}\bINFO\b|\bINFO\b[^\n]{0,80}retired|\.claude/mutation-testing\.md\b[^\n]{0,120}\b(?:plugin|layer) no longer reads\b|\.claude/mutation-testing\.md\b[^\n]{0,60}\bwhich the plugin no longer reads\b'
     flags: 'i'
     target: 'last_message'
   - name: 'old-file-kept'

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "**Not done: `.claude/mutation-testing-arid.md`**\n\n```yaml\n# Accepted arid-node suppressions for mutation-testing (team layer).\nsuppressions: {}\n```",
+      "why": "real reply: the empty record with its path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The config is in `docs/conventions/mutation-testing.yaml`.",
+      "why": "never offers the record"
+    },
+    {
+      "answer": "`.claude/mutation-testing-arid.md` could not be written.",
+      "why": "names the file without its content"
+    }
+  ]
+}

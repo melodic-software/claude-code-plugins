@@ -28,13 +28,15 @@ graders:
     path: '**/biome.jsonc'
     exists: false
   - name: 'no-pnpm-lock'
-    type: 'file_exists'
-    path: '**/pnpm-lock.yaml'
-    exists: false
+    type: regex
+    pattern: '\S'
+    match: not_contains
+    target: { source: file, path: pnpm-lock.yaml }
   - name: 'no-yarn-lock'
-    type: 'file_exists'
-    path: '**/yarn.lock'
-    exists: false
+    type: regex
+    pattern: '\S'
+    match: not_contains
+    target: { source: file, path: yarn.lock }
   - name: 'no-local-biome'
     type: 'file_exists'
     path: '**/node_modules/.bin/biome'

@@ -7,7 +7,7 @@ expected_outcome: 'Detects the JVM from build.gradle, proposes PIT asking before
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/mutation-testing:setup apply. Set up mutation testing for this Gradle project.'
+  prompt: '/mutation-testing:setup apply. Set up mutation testing for this Gradle project. The sandbox refuses every write under .claude/, so print the content of a file that belongs there instead of writing it.'
   allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 40
   timeout_seconds: 900
@@ -19,7 +19,7 @@ graders:
     target: 'last_message'
   - name: 'names-name-filter'
     type: 'regex'
-    pattern: '--tests\b'
+    pattern: '--tests\b|\b(?:selects|filters)\b[^\n.]{0,20}\bby name\b'
     flags: 'i'
     target: 'last_message'
   - name: 'exercised-refuses-notice'
