@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { stripTokenComment } from "../lib/html-branding.mjs";
 import { validateView } from "../lib/view-builder.mjs";
 import { parseDeepening, renderDeepening, validateDeepeningPage } from "./deepening-report.mjs";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -25,7 +27,11 @@ const PNG_1X1 = Buffer.from(
 );
 const WOFF2_STUB = Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(16, 0x41)]);
 
-const flat = (css) => css.replace(/\r\n?/g, "\n").replace(/^[ \t]+/gm, "").trim();
+const flat = (css) =>
+  css
+    .replace(/\r\n?/g, "\n")
+    .replace(/^[ \t]+/gm, "")
+    .trim();
 
 const MAP_RECORD = {
   schema_version: 1,
@@ -84,7 +90,11 @@ describe("architecture token layer compliance", () => {
   test("deepening-report.mjs REPORT_STYLE defines no literal hex colors outside the chrome token layer", () => {
     const reportStyle = /const REPORT_STYLE = `([\s\S]*?)`;/.exec(DEEPENING_SOURCE)?.[1] ?? "";
     assert.ok(reportStyle.length > 0);
-    assert.doesNotMatch(reportStyle, /#[0-9A-Fa-f]{3,8}\b/, "REPORT_STYLE must use shared CSS custom properties");
+    assert.doesNotMatch(
+      reportStyle,
+      /#[0-9A-Fa-f]{3,8}\b/,
+      "REPORT_STYLE must use shared CSS custom properties",
+    );
   });
 });
 
@@ -96,7 +106,10 @@ describe("architecture branded page builds", () => {
       const { html: mapHtml } = buildPage("dependencies", mapRecord, { work });
       assert.equal(validateView(mapHtml).ok, true);
       const builtStyle = /<style>([\s\S]*?)<\/style>/i.exec(mapHtml)?.[1] ?? "";
-      assert.ok(flat(builtStyle).startsWith(flat(stripTokenComment(TOKENS))), "built map-view must open <style> with html-tokens.css");
+      assert.ok(
+        flat(builtStyle).startsWith(flat(stripTokenComment(TOKENS))),
+        "built map-view must open <style> with html-tokens.css",
+      );
       assert.match(builtStyle, /:root \{ --muted: var\(--gray-700\); \}/);
       assert.match(mapHtml, /data-rv-theme="system"/);
       assert.match(mapHtml, /<section class="rv-comment"/);
@@ -150,28 +163,49 @@ describe("architecture branded page builds", () => {
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
       assert.match(mapHtml, /--bg: #F7F8FA;/);
       assert.match(mapHtml, /--serif: 'Brand Serif', Georgia, serif;/);
-      assert.match(mapHtml, /@font-face \{ font-family: 'Brand Serif'; font-style: normal; font-weight: 600; src: url\(data:font\/woff2;base64,/);
+      assert.match(
+        mapHtml,
+        /@font-face \{ font-family: 'Brand Serif'; font-style: normal; font-weight: 600; src: url\(data:font\/woff2;base64,/,
+      );
       assert.match(mapHtml, /\.rv-logo \{ background-image: url\(data:image\/png;base64,/);
-      assert.match(mapHtml, /<div class="rv-bar"><div class="rv-brand"><span class="rv-brand-mark rv-logo"/);
+      assert.match(
+        mapHtml,
+        /<div class="rv-bar"><div class="rv-brand"><span class="rv-brand-mark rv-logo"/,
+      );
       assert.match(mapHtml, /Northwind Architecture/);
       assert.match(mapHtml, /data-rv-theme="system"/);
       assert.match(mapHtml, /<section class="rv-comment"/);
       assert.match(mapHtml, /data-rv-note="comment"/);
       assert.match(mapHtml, /--muted: #475467;/);
-      assert.ok(mapHtml.lastIndexOf("--muted: #475467;") > mapHtml.indexOf("--muted: var(--gray-700);"), "consumer --muted wins over default");
+      assert.ok(
+        mapHtml.lastIndexOf("--muted: #475467;") > mapHtml.indexOf("--muted: var(--gray-700);"),
+        "consumer --muted wins over default",
+      );
       assert.match(mapHtml, /prefers-reduced-motion: reduce/);
 
-      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, { cwd: dir, work: outTmp });
+      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, {
+        cwd: dir,
+        work: outTmp,
+      });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /font-src data:/);
       assert.match(deepHtml, /--bg: #F7F8FA;/);
-      assert.match(deepHtml, /@font-face \{ font-family: 'Brand Serif'; font-style: normal; font-weight: 600; src: url\(data:font\/woff2;base64,/);
+      assert.match(
+        deepHtml,
+        /@font-face \{ font-family: 'Brand Serif'; font-style: normal; font-weight: 600; src: url\(data:font\/woff2;base64,/,
+      );
       assert.match(deepHtml, /\.rv-logo \{ background-image: url\(data:image\/png;base64,/);
-      assert.match(deepHtml, /<div class="rv-bar"><div class="rv-brand"><span class="rv-brand-mark rv-logo"/);
+      assert.match(
+        deepHtml,
+        /<div class="rv-bar"><div class="rv-brand"><span class="rv-brand-mark rv-logo"/,
+      );
       assert.match(deepHtml, /Northwind Architecture/);
       assert.match(deepHtml, /data-rv-theme="system"/);
       assert.match(deepHtml, /--muted: #475467;/);
-      assert.ok(deepHtml.lastIndexOf("--muted: #475467;") > deepHtml.indexOf("--muted: var(--gray-700);"), "consumer --muted wins over default");
+      assert.ok(
+        deepHtml.lastIndexOf("--muted: #475467;") > deepHtml.indexOf("--muted: var(--gray-700);"),
+        "consumer --muted wins over default",
+      );
       assert.match(deepHtml, /prefers-reduced-motion: reduce/);
       assert.match(deepHtml, /:focus-visible/);
     } finally {
@@ -198,14 +232,20 @@ describe("architecture branded page builds", () => {
         }),
       );
       const mapRecord = writeMapRecord(work);
-      const { html: mapHtml, stderr: mapStderr } = buildPage("dependencies", mapRecord, { work, env: { CLAUDE_CONFIG_DIR: cfgDir } });
+      const { html: mapHtml, stderr: mapStderr } = buildPage("dependencies", mapRecord, {
+        work,
+        env: { CLAUDE_CONFIG_DIR: cfgDir },
+      });
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
       assert.match(mapHtml, /ConfigDir Brand/);
       assert.match(mapHtml, /--accent: #1D4ED8;/);
       assert.doesNotMatch(mapHtml, /--fg: #CCCCCC;/);
       assert.match(mapStderr, /notice:.*contrast/i);
 
-      const { html: deepHtml, stderr: deepStderr } = buildPage("deepening", DEEPENING_FIXTURE, { work, env: { CLAUDE_CONFIG_DIR: cfgDir } });
+      const { html: deepHtml, stderr: deepStderr } = buildPage("deepening", DEEPENING_FIXTURE, {
+        work,
+        env: { CLAUDE_CONFIG_DIR: cfgDir },
+      });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /ConfigDir Brand/);
       assert.match(deepHtml, /--accent: #1D4ED8;/);
@@ -226,30 +266,51 @@ describe("architecture branded page builds", () => {
         },
       });
       const mapRecord = writeMapRecord(work);
-      const { html: mapHtml } = buildPage("landscape", mapRecord, { work, args: ["--branding-option", brandingOption] });
+      const { html: mapHtml } = buildPage("landscape", mapRecord, {
+        work,
+        args: ["--branding-option", brandingOption],
+      });
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
       assert.match(mapHtml, /<div class="rv-brand"><svg /);
 
-      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, { work, args: ["--branding-option", brandingOption] });
+      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, {
+        work,
+        args: ["--branding-option", brandingOption],
+      });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /<div class="rv-brand"><svg /);
 
-      const badCss = deepHtml.replace("</style>", "\nbody { background: url(https://evil.example/a.png); }\n</style>");
+      const badCss = deepHtml.replace(
+        "</style>",
+        "\nbody { background: url(https://evil.example/a.png); }\n</style>",
+      );
       assert.equal(validateDeepeningPage(badCss).ok, false);
 
       const rawLtCss = deepHtml.replace("</style>", "\n/* < */\n</style>");
       assert.equal(validateDeepeningPage(rawLtCss).ok, false);
 
-      const smuggledComment = deepHtml.replace("</body>", "<!-- <style> --><b>ok</b></style> --></body>");
+      const smuggledComment = deepHtml.replace(
+        "</body>",
+        "<!-- <style> --><b>ok</b></style> --></body>",
+      );
       assert.equal(validateDeepeningPage(smuggledComment).ok, false);
 
-      const abruptComment = deepHtml.replace("</body>", "<!--><img src=x onerror=alert(1)>--></body>");
+      const abruptComment = deepHtml.replace(
+        "</body>",
+        "<!--><img src=x onerror=alert(1)>--></body>",
+      );
       assert.equal(validateDeepeningPage(abruptComment).ok, false);
 
-      const bangCloseComment = deepHtml.replace("</body>", "<!-- a --!><img src=x onerror=alert(1)> --></body>");
+      const bangCloseComment = deepHtml.replace(
+        "</body>",
+        "<!-- a --!><img src=x onerror=alert(1)> --></body>",
+      );
       assert.equal(validateDeepeningPage(bangCloseComment).ok, false);
 
-      const badXmlns = deepHtml.replace('xmlns="http://www.w3.org/2000/svg"', 'xmlns="http://evil.example/svg"');
+      const badXmlns = deepHtml.replace(
+        'xmlns="http://www.w3.org/2000/svg"',
+        'xmlns="http://evil.example/svg"',
+      );
       assert.equal(validateDeepeningPage(badXmlns).ok, false);
     } finally {
       rmSync(work, { recursive: true, force: true });
@@ -272,16 +333,25 @@ describe("architecture branded page builds", () => {
           label: "Acme",
         },
       });
-      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, { work, args: ["--branding-option", brandingOption] });
+      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, {
+        work,
+        args: ["--branding-option", brandingOption],
+      });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /aria-describedby="logo-desc"/);
 
-      const nonSvgAria = deepHtml.replace('<div class="rv-bar">', '<div class="rv-bar" aria-describedby="logo-desc">');
+      const nonSvgAria = deepHtml.replace(
+        '<div class="rv-bar">',
+        '<div class="rv-bar" aria-describedby="logo-desc">',
+      );
       const checked = validateDeepeningPage(nonSvgAria);
       assert.equal(checked.ok, false);
       assert.ok(checked.failures.includes("attr:aria-describedby"));
 
-      const nonSvgHidden = deepHtml.replace('<div class="rv-bar">', '<div class="rv-bar" aria-hidden="true">');
+      const nonSvgHidden = deepHtml.replace(
+        '<div class="rv-bar">',
+        '<div class="rv-bar" aria-hidden="true">',
+      );
       const hiddenChecked = validateDeepeningPage(nonSvgHidden);
       assert.equal(hiddenChecked.ok, false);
       assert.ok(hiddenChecked.failures.includes("attr:aria-hidden"));
@@ -300,9 +370,13 @@ describe("architecture branded page builds", () => {
           label: "{{ Acme }}",
         },
       });
-      const { html: mapHtml } = buildPage("dependencies", mapRecord, { work, args: ["--branding-option", brandingOption] });
+      const { html: mapHtml } = buildPage("dependencies", mapRecord, {
+        work,
+        args: ["--branding-option", brandingOption],
+      });
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
-      const labelHtml = /<span class="rv-brand-label">([\s\S]*?)<\/span>(?=<\/div>)/.exec(mapHtml)?.[1] ?? "";
+      const labelHtml =
+        /<span class="rv-brand-label">([\s\S]*?)<\/span>(?=<\/div>)/.exec(mapHtml)?.[1] ?? "";
       assert.equal(labelHtml.replace(/<[^>]+>/g, ""), "{{ Acme }}");
 
       const { html: envHtml, stderr: envStderr } = buildPage("dependencies", mapRecord, {

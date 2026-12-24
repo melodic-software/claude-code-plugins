@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { tempDir } from "#lib/test-tmp.mjs";
 
 const TESTS = dirname(fileURLToPath(import.meta.url));
@@ -36,9 +37,22 @@ describe("findings", () => {
     assert.deepEqual(Object.keys(r.sections), ["Findings", "Suppressed", "Judgment"]);
     assert.deepEqual(
       hits(r.sections.Findings, file),
-      ["13 duration", "13 motion", "2 hover", "3 logical", "6 outline", "7 ease-in", "8 color", "9 transition-all"].sort(),
+      [
+        "13 duration",
+        "13 motion",
+        "2 hover",
+        "3 logical",
+        "6 outline",
+        "7 ease-in",
+        "8 color",
+        "9 transition-all",
+      ].sort(),
     );
-    assert.ok(r.sections.Findings.includes(`${file}:3 [logical] \`margin-left\` is physical. Write \`margin-inline-start\`.`));
+    assert.ok(
+      r.sections.Findings.includes(
+        `${file}:3 [logical] \`margin-left\` is physical. Write \`margin-inline-start\`.`,
+      ),
+    );
     assert.deepEqual(hits(r.sections.Suppressed, file), []);
   });
 
@@ -67,7 +81,9 @@ describe("findings", () => {
     const r = review(["--config", "{}", file]);
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(hits(r.sections.Findings, file), []);
-    assert.ok(r.sections.Judgment.some((line) => line.includes(file) && /no <style> block/.test(line)));
+    assert.ok(
+      r.sections.Judgment.some((line) => line.includes(file) && /no <style> block/.test(line)),
+    );
   });
 
   test("Judgment names the checks no linter makes", () => {
@@ -89,7 +105,11 @@ describe("findings", () => {
 describe("suppression", () => {
   test("a rule in css.rules.disable moves its finding to Suppressed with the config reason", () => {
     const file = at("all-rules.css");
-    const r = review(["--config", JSON.stringify({ css: { rules: { disable: ["color"] } } }), file]);
+    const r = review([
+      "--config",
+      JSON.stringify({ css: { rules: { disable: ["color"] } } }),
+      file,
+    ]);
     assert.equal(r.status, 1, r.stderr);
     assert.ok(!hits(r.sections.Findings, file).includes("8 color"));
     assert.deepEqual(hits(r.sections.Suppressed, file), ["8 color"]);
@@ -107,11 +127,18 @@ describe("suppression", () => {
 
 describe("duration ceiling", () => {
   const scratch = tempDir("ui-review-duration-");
-  const lower = JSON.stringify({ css: { rules: { disable: [] } }, animation: { duration_ms: { large: 200 } } });
+  const lower = JSON.stringify({
+    css: { rules: { disable: [] } },
+    animation: { duration_ms: { large: 200 } },
+  });
 
   for (const [name, text, line] of [
     ["slow.css", ".menu {\n  color: oklch(50% 0.1 200);\n  transition: opacity 250ms;\n}\n", "3"],
-    ["slow.html", "<p>hi</p>\n<style>\n  .menu {\n    transition-duration: 250ms;\n  }\n</style>\n", "4"],
+    [
+      "slow.html",
+      "<p>hi</p>\n<style>\n  .menu {\n    transition-duration: 250ms;\n  }\n</style>\n",
+      "4",
+    ],
   ]) {
     test(`a caller's lower ceiling reports a 250ms transition the shipped 300ms allows (${name})`, () => {
       const file = join(scratch, name);
@@ -154,9 +181,13 @@ describe("usage and crash exit 2", () => {
     const root = tempDir("ui-review-novendor-");
     mkdirSync(join(root, "scripts"));
     copyFileSync(REVIEW, join(root, "scripts/review.mjs"));
-    const r = spawnSync(process.execPath, [join(root, "scripts/review.mjs"), "--config", "{}", at("clean.css")], {
-      encoding: "utf8",
-    });
+    const r = spawnSync(
+      process.execPath,
+      [join(root, "scripts/review.mjs"), "--config", "{}", at("clean.css")],
+      {
+        encoding: "utf8",
+      },
+    );
     assert.equal(r.status, 2, r.stderr);
     assert.match(r.stderr, /review\.mjs failed/);
   });
@@ -183,8 +214,12 @@ describe("paths", () => {
 });
 
 test("review.mjs runs where starting a child process is denied", () => {
-  const r = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*", REVIEW, "--config", "{}", at("all-rules.css")], {
-    encoding: "utf8",
-  });
+  const r = spawnSync(
+    process.execPath,
+    ["--permission", "--allow-fs-read=*", REVIEW, "--config", "{}", at("all-rules.css")],
+    {
+      encoding: "utf8",
+    },
+  );
   assert.equal(r.status, 1, r.stderr);
 });

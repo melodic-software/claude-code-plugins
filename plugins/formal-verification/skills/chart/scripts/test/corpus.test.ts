@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { check, PINNED_FLAGS } from "../run.ts";
 import { toolArgs } from "./tlc.ts";
 
@@ -252,44 +253,42 @@ test("a property that breaks on a loop draws the loop and reports it", skipOpt, 
   assert.equal(read(path.join(out, "chart.mmd")).match(/^ {2}class s\d+ repeats$/gm)?.length, 3);
 });
 
-test(
-  "a property's loop comes from the whole state graph when TLC explores for over 3 seconds",
-  { skip },
-  () => {
-    const base = writeSpec(
-      "SlowLoop",
-      [
-        "---- MODULE SlowLoop ----",
-        "EXTENDS Integers, TLC",
-        "VARIABLE x",
-        'Late(v) == IF \\E i \\in 1..2000000000 : TLCGet("duration") >= 6 THEN v ELSE v',
-        "Init == x = 0",
-        "Deep == x \\in 0..14 /\\ x' = IF x = 5 THEN Late(x + 1) ELSE x + 1",
-        "Turn == x = 15 /\\ x' = 16",
-        "Back == x = 16 /\\ x' = 15",
-        "Leave == x = 0 /\\ x' = -1",
-        "Return == x = -1 /\\ x' = 0",
-        "Next == Deep \\/ Turn \\/ Back \\/ Leave \\/ Return",
-        "Spec == Init /\\ [][Next]_x /\\ WF_x(Next)",
-        "Prop == <>(x = 99)",
-        "====",
-      ],
-      "SPECIFICATION Spec\nPROPERTY Prop\n",
-    );
-    const out = path.join(path.dirname(base), "out");
-    const r = spawnSync(
-      process.execPath,
-      [path.join(here, "../statechart.ts"), `${base}.tla`, "--out", out, ...toolArgs()],
-      { encoding: "utf8" },
-    );
-    assert.equal(r.stderr, "");
-    assert.equal(r.status, 1);
-    assert.match(
-      read(path.join(out, "report.md")),
-      /^## Prop breaks\nTLC's counterexample is in tlc-Prop\.out\. It has 17 steps:\n```\n0\. 0\n1\. Deep: 1\n(.*\n){14}16\. Turn: 16\n17\. Back: 15\n```\nThe run loops through "15" and "16" forever\.$/m,
-    );
-  },
-);
+test("a property's loop comes from the whole state graph when TLC explores for over 3 seconds", {
+  skip,
+}, () => {
+  const base = writeSpec(
+    "SlowLoop",
+    [
+      "---- MODULE SlowLoop ----",
+      "EXTENDS Integers, TLC",
+      "VARIABLE x",
+      'Late(v) == IF \\E i \\in 1..2000000000 : TLCGet("duration") >= 6 THEN v ELSE v',
+      "Init == x = 0",
+      "Deep == x \\in 0..14 /\\ x' = IF x = 5 THEN Late(x + 1) ELSE x + 1",
+      "Turn == x = 15 /\\ x' = 16",
+      "Back == x = 16 /\\ x' = 15",
+      "Leave == x = 0 /\\ x' = -1",
+      "Return == x = -1 /\\ x' = 0",
+      "Next == Deep \\/ Turn \\/ Back \\/ Leave \\/ Return",
+      "Spec == Init /\\ [][Next]_x /\\ WF_x(Next)",
+      "Prop == <>(x = 99)",
+      "====",
+    ],
+    "SPECIFICATION Spec\nPROPERTY Prop\n",
+  );
+  const out = path.join(path.dirname(base), "out");
+  const r = spawnSync(
+    process.execPath,
+    [path.join(here, "../statechart.ts"), `${base}.tla`, "--out", out, ...toolArgs()],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 1);
+  assert.match(
+    read(path.join(out, "report.md")),
+    /^## Prop breaks\nTLC's counterexample is in tlc-Prop\.out\. It has 17 steps:\n```\n0\. 0\n1\. Deep: 1\n(.*\n){14}16\. Turn: 16\n17\. Back: 15\n```\nThe run loops through "15" and "16" forever\.$/m,
+  );
+});
 
 for (const [width, height, config, status, drawn, chart, header] of [
   [
@@ -338,55 +337,53 @@ for (const [width, height, config, status, drawn, chart, header] of [
     "TLC reached more states than the chart budget of 500, so the chart draws only the bug paths: 79 states and 78 arrows.",
   ],
 ] as const)
-  test(
-    `TLC keeps the chart within its budget of 500 states on a ${width} by ${height} grid with ${config}`,
-    { skip },
-    () => {
-      const base = writeSpec(
-        "Wide",
-        [
-          "---- MODULE Wide ----",
-          "EXTENDS Naturals",
-          "VARIABLES x, y",
-          "Init == x = 0 /\\ y = 0",
-          `IncX == x < ${width - 1} /\\ x' = x + 1 /\\ y' = y`,
-          `IncY == y < ${height - 1} /\\ y' = y + 1 /\\ x' = x`,
-          "Next == IncX \\/ IncY",
-          "Typed == x \\in 0..39",
-          "Near == ~(x = 2 /\\ y = 1)",
-          `Far == ~(x = ${width - 1} /\\ y = ${height - 1})`,
-          "====",
-        ],
-        `INIT Init\nNEXT Next\n${config}\nCHECK_DEADLOCK FALSE\n`,
-      );
-      const tlc = path.join(path.dirname(base), "tlc");
-      const out = path.join(path.dirname(base), "out");
-      fs.mkdirSync(tlc);
-      const r = spawnSync(
-        process.execPath,
-        [
-          path.join(here, "../statechart.ts"),
-          `${base}.tla`,
-          "--out",
-          out,
-          ...toolArgs(path.join(here, "java.ts")),
-        ],
-        {
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            STATECHART_JAVA: process.env.JAVA ?? "java",
-            STATECHART_RECORD: tlc,
-          },
+  test(`TLC keeps the chart within its budget of 500 states on a ${width} by ${height} grid with ${config}`, {
+    skip,
+  }, () => {
+    const base = writeSpec(
+      "Wide",
+      [
+        "---- MODULE Wide ----",
+        "EXTENDS Naturals",
+        "VARIABLES x, y",
+        "Init == x = 0 /\\ y = 0",
+        `IncX == x < ${width - 1} /\\ x' = x + 1 /\\ y' = y`,
+        `IncY == y < ${height - 1} /\\ y' = y + 1 /\\ x' = x`,
+        "Next == IncX \\/ IncY",
+        "Typed == x \\in 0..39",
+        "Near == ~(x = 2 /\\ y = 1)",
+        `Far == ~(x = ${width - 1} /\\ y = ${height - 1})`,
+        "====",
+      ],
+      `INIT Init\nNEXT Next\n${config}\nCHECK_DEADLOCK FALSE\n`,
+    );
+    const tlc = path.join(path.dirname(base), "tlc");
+    const out = path.join(path.dirname(base), "out");
+    fs.mkdirSync(tlc);
+    const r = spawnSync(
+      process.execPath,
+      [
+        path.join(here, "../statechart.ts"),
+        `${base}.tla`,
+        "--out",
+        out,
+        ...toolArgs(path.join(here, "java.ts")),
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          STATECHART_JAVA: process.env.JAVA ?? "java",
+          STATECHART_RECORD: tlc,
         },
-      );
-      assert.equal(r.stderr, "");
-      assert.equal(r.status, status);
-      assert.equal(fs.existsSync(path.join(tlc, "ChartRun.out")), drawn);
-      assert.equal(fs.existsSync(path.join(out, "chart.mmd")), chart);
-      assert.equal(read(path.join(out, "report.md")).split("\n")[2], header);
-    },
-  );
+      },
+    );
+    assert.equal(r.stderr, "");
+    assert.equal(r.status, status);
+    assert.equal(fs.existsSync(path.join(tlc, "ChartRun.out")), drawn);
+    assert.equal(fs.existsSync(path.join(out, "chart.mmd")), chart);
+    assert.equal(read(path.join(out, "report.md")).split("\n")[2], header);
+  });
 
 for (const [what, tla, where] of [
   [
@@ -412,37 +409,33 @@ for (const [what, tla, where] of [
     /^\*\*\* Errors: 12\n+line 4, col 7 to line 4, col 8 of module Broken\n+Unknown operator: `u0'\.$/m,
   ],
 ] as const)
-  test(
-    `a spec with ${what} gets SANY's line and column, not a Java stack trace`,
-    { skip },
-    async () => {
-      const base = writeSpec("Broken", [...tla], "INIT Init\nNEXT Next\n");
-      const tlc = { jar: String(process.env.TLA2TOOLS), java: process.env.JAVA ?? "java" };
-      await assert.rejects(check(`${base}.tla`, `${base}.cfg`, tlc), (error: Error) => {
-        assert.match(error.message, /^SANY could not read .*Broken\.tla \(exit 1\):\n/);
-        assert.match(error.message, where);
-        assert.doesNotMatch(error.message, /^\s+at tla2sany\./m);
-        return true;
-      });
-    },
-  );
+  test(`a spec with ${what} gets SANY's line and column, not a Java stack trace`, {
+    skip,
+  }, async () => {
+    const base = writeSpec("Broken", [...tla], "INIT Init\nNEXT Next\n");
+    const tlc = { jar: String(process.env.TLA2TOOLS), java: process.env.JAVA ?? "java" };
+    await assert.rejects(check(`${base}.tla`, `${base}.cfg`, tlc), (error: Error) => {
+      assert.match(error.message, /^SANY could not read .*Broken\.tla \(exit 1\):\n/);
+      assert.match(error.message, where);
+      assert.doesNotMatch(error.message, /^\s+at tla2sany\./m);
+      return true;
+    });
+  });
 
-test(
-  "check() leaves no statechart- folder in the temp dir when it returns and when it throws",
-  { skip },
-  async () => {
-    const base = broken();
-    const tmp = tempDir();
-    const saved = process.env.TMPDIR;
-    process.env.TMPDIR = tmp;
-    try {
-      const tlc = { jar: String(process.env.TLA2TOOLS), java: process.env.JAVA ?? "java" };
-      await check(`${login}.tla`, `${login}.cfg`, tlc);
-      await assert.rejects(check(`${base}.tla`, `${base}.cfg`, tlc), /SANY could not read/);
-    } finally {
-      if (saved === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = saved;
-    }
-    assert.deepEqual(fs.readdirSync(tmp), []);
-  },
-);
+test("check() leaves no statechart- folder in the temp dir when it returns and when it throws", {
+  skip,
+}, async () => {
+  const base = broken();
+  const tmp = tempDir();
+  const saved = process.env.TMPDIR;
+  process.env.TMPDIR = tmp;
+  try {
+    const tlc = { jar: String(process.env.TLA2TOOLS), java: process.env.JAVA ?? "java" };
+    await check(`${login}.tla`, `${login}.cfg`, tlc);
+    await assert.rejects(check(`${base}.tla`, `${base}.cfg`, tlc), /SANY could not read/);
+  } finally {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+  }
+  assert.deepEqual(fs.readdirSync(tmp), []);
+});

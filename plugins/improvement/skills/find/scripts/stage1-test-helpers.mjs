@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { repoPath } from "#lib/repo-root.mjs";
 
 const SCHEMA_PATH = repoPath("schemas/candidate-handoff/candidate-handoff.schema.json");
@@ -53,8 +62,14 @@ export function assertValidCandidateHandoff(envelope) {
 
   assert.equal(typeof envelope.repo, "string");
   assert.ok(envelope.repo.length >= 1);
-  assert.ok(SCHEMA.properties.status.enum.includes(envelope.status), `invalid status: ${envelope.status}`);
-  assert.ok(Number.isInteger(envelope.elapsed_ms) && envelope.elapsed_ms >= 0, `invalid elapsed_ms: ${envelope.elapsed_ms}`);
+  assert.ok(
+    SCHEMA.properties.status.enum.includes(envelope.status),
+    `invalid status: ${envelope.status}`,
+  );
+  assert.ok(
+    Number.isInteger(envelope.elapsed_ms) && envelope.elapsed_ms >= 0,
+    `invalid elapsed_ms: ${envelope.elapsed_ms}`,
+  );
 
   assert.ok(Array.isArray(envelope.candidates), "candidates must be an array");
   assert.ok(Array.isArray(envelope.gaps), "gaps must be an array");
@@ -83,7 +98,10 @@ export function assertValidCandidateHandoff(envelope) {
     assert.ok(c.evidence.length >= 1);
     assert.ok(Number.isInteger(c.rung) && c.rung >= 1 && c.rung <= 4, `invalid rung: ${c.rung}`);
     assert.ok(c.rung <= 3, `Stage 1 script must never emit rung 4 (got ${c.rung} on ${c.id})`);
-    assert.ok(candSchema.properties.confidence.enum.includes(c.confidence), `invalid confidence: ${c.confidence}`);
+    assert.ok(
+      candSchema.properties.confidence.enum.includes(c.confidence),
+      `invalid confidence: ${c.confidence}`,
+    );
     assert.ok(
       ALLOWED_CONFIDENCE_BY_LEVEL[c.rung].includes(c.confidence),
       `confidence ${c.confidence} exceeds cap for level ${c.rung}`,
@@ -143,7 +161,10 @@ export function makeCleanEnv(extra = {}) {
 
 export function scriptRunner(script) {
   return (args, extraEnv = {}) =>
-    spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: makeCleanEnv(extraEnv) });
+    spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+      env: makeCleanEnv(extraEnv),
+    });
 }
 
 export function createFixtureDir(prefix) {
