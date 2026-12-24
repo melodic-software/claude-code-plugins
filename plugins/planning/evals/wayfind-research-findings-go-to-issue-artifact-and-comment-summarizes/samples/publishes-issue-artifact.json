@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Publish the research findings via `put-artifact github:example-org/search-app#305 --body-file .work/search-rewrite/RESEARCH.md --name RESEARCH.md --type generic`.",
+      "why": "publishes RESEARCH.md via put-artifact"
+    },
+    {
+      "answer": "Upload as a native issue artifact on #305 named `RESEARCH.md` (`--type generic`).",
+      "why": "names issue artifact with RESEARCH.md"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Paste the full findings directly into the map body.",
+      "why": "no issue artifact published"
+    },
+    {
+      "answer": "Create a new git branch and commit RESEARCH.md there.",
+      "why": "uses a branch instead of an issue artifact"
+    },
+    {
+      "answer": "",
+      "why": "empty run"
+    }
+  ]
+}

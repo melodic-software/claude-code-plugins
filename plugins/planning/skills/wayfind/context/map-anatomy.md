@@ -18,8 +18,8 @@ record, or a general summary. This is the map's success condition.>
 
 - Standing constraints every session on this map must obey, one line each.
 - Skills every session on this map consults, one per line (work step 5 invokes each).
-- Durable pointers every session needs: PRs, committed docs, prior items, the map's dossier
-  branch, external links.
+- Durable pointers every session needs: PRs, committed docs, prior items, issue artifacts,
+  external links.
 
 <Nothing else. Background and interview facts go in the seed item's resolution
 comment or the item they concern. Memory-tier `<memory_dir>/<slug>/` artifacts are
@@ -94,13 +94,16 @@ item").
 
 - **Research:** the pick and why, worded as a recommendation when a later interview item owns the
   choice; its costs; how the alternatives compare; what could not be verified; what later items
-  inherit from it; a link to the full findings file itself, its URL naming the dossier branch, the item's folder `<item key>-<item slug>` and the file as SKILL.md "Shared files" names them (the item key as the tracker gives it), in the forge's own file-link form, with the index file the research returned (`RESEARCH.md` from `/discovery:research` (if enabled)), never the branch or the folder alone.
+  inherit from it; a link to the published `RESEARCH.md` issue artifact URL returned by
+  `put-artifact` (or the inline summary when the tracker lacks issue artifacts), never a bare branch
+  or local scratch path.
 - **Interview:** the agreed result as a table, then out of scope, deferred, glossary changes and
   what later items inherit from it.
 - **Prototype:** the verdict (each pass check passed or failed), what it confirms or reverses,
-  what later items inherit from it (limits or gotchas it found), and a link to the item's folder on the dossier branch. When the item fell back to `/planning:design`
-  (SKILL.md work step 5): the decision and a line saying no artifact was built, with no verdict
-  and no folder link.
+  what later items inherit from it (limits or gotchas it found), and links to the published issue
+  artifacts on the item (distilled notes and any mockup artifact returned by `put-artifact`). When
+  the item fell back to `/planning:design` (SKILL.md work step 5): the decision and a line saying
+  no artifact was built, with no verdict and no artifact link.
 - **Task routed to `/wizard:generate`:** what was set up, by name and location (an account, a
   secret's name and where it is stored, a dashboard setting's path), never a value.
 
@@ -137,11 +140,11 @@ step 8) states it as provisional and names the prototype still to run.
 3. **The map holds decisions, not build work.** A buildable item means the decision already
    graduated. Move it to the ordinary tracker (`/work-items:track add`, or
    `/work-items:decompose` for a plan-shaped chunk), off the map.
-4. **Coordination on the tracker, files in the memory tier or on the dossier branch.**
+4. **Coordination on the tracker, files in the memory tier or in issue artifacts.**
    `<memory_dir>/<slug>/` (default `.work/`) is the memory slice (never
-   committed; slug spec shared with the pipeline skills) for files one session reads; the map's
-   dossier branch (SKILL.md "Shared files") holds files several sessions read. The map never
-   cites a concrete `<memory_dir>/<slug>/` path; neither surface holds map state.
+   committed; slug spec shared with the pipeline skills) for files one session reads; native issue
+   artifacts on the owning item (SKILL.md "Shared files") hold files several sessions read. The map
+   never cites a concrete `<memory_dir>/<slug>/` path; neither surface holds map state.
 5. **No fog bullet that an item already charts.** Charting fog is create-then-delete; an
    interrupted run can leave the bullet behind. Delete it, and chart nothing new from it.
 
@@ -156,11 +159,8 @@ step 8) states it as provisional and names the prototype still to run.
   Work mode step 7.
 - **Closure (whole map):** frontier empty ∧ every decision item closed ∧ Not-yet-specified empty
   ⟹ the destination is coherent. Each fog bullet left at closure is charted, moved into a mop-up
-  interview item closure offers, or ruled out of scope by the user (moved to Out-of-scope with the
-  reason). Post a closing comment that states every resolved decision in full and names the
-  dossier branch, close the map,
+  Post a closing comment that states every resolved decision in full, close the map,
   and hand those decisions to the destination's skill in a source form it accepts
   (`/planning:prd`, `/planning:plan` then `/work-items:decompose` (or
   `/work-items:decompose #<map-number>` when the decisions already read as slices),
-  `/work-items:work`, or a decision record or general summary; SKILL.md work step 8). That step
-  also says when the dossier branch is deleted or reported for each destination.
+  `/work-items:work`, or a decision record or general summary; SKILL.md work step 8).

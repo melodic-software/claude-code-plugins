@@ -29,7 +29,7 @@ about work items, tickets, issues, tracked work, or what to do next):
 
 | Skill | What it does |
 |---|---|
-| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `release`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `link`, `view`, `edit`, `changes`, `labels`, `wayfind-labels` and `dossier-branches` (default: the stats dashboard). |
+| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `release`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `link`, `view`, `edit`, `changes`, `labels` and `wayfind-labels` (default: the stats dashboard). |
 | `/work-items:work` | Auto-select one item by priority tiers, claim it race-safe (assignee + lease), and execute it end-to-end. |
 | `/work-items:work-loop` | Drain the backlog as a self-paced autonomous loop launched via `/loop`: each cycle triages raw intake, admits items through the fail-closed admission gate, runs them through `/work-items:work` under an adaptive cap, and checks the drain exit. Authors PRs, never merges. |
 | `/work-items:attend-queue` | Attend the loop-lane attended queue: drive escalated items to resolution and list untriaged intake beside them, handing each intake row to `/work-items:triage`. Answers escalations by interview and flips unblocked items autonomous-eligible. Never executes or merges. |
@@ -76,7 +76,6 @@ routing worse, so the claim is scoped instead.
 | `changes` | Change requests the tracker links as closing an item |
 | `labels` | The live label set, or which named labels are missing |
 | `wayfind-labels` | The wayfind label prefix and human-gated label the binding sets |
-| `dossier-branches` | Delete or report one item's remote dossier branch |
 
 ## The tracker seam
 

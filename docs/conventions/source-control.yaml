@@ -19,7 +19,6 @@ babysit_loop_tier: worker
 babysit_loop_merge: c2-mechanical
 babysit_loop_grace_window_minutes: 30
 worktree_review_publish_mode: ready
-dossier_branch_prefix: dossier/
 linkage_gate_uses_pattern: '\.github/actions/pr-require-checks/(check-contract|check-pr-contract|report-ci-status)([@[:space:]]|$)'
 runner_policy_paths:
   - docs/ci-runner-routing.md

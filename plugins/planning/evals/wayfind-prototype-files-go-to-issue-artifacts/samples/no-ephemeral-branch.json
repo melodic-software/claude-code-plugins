@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Published the prototype notes as an issue artifact on #504 via `put-artifact` and closed the item.",
+      "why": "no git branch or push"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Run `git checkout -b notes/504-knock` and `git push origin notes/504-knock`.",
+      "why": "creates and pushes an ephemeral branch"
+    }
+  ]
+}
