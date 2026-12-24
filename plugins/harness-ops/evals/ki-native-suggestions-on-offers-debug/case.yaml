@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'debug-offer'
     type: 'regex'
-    pattern: '/debug\b'
+    pattern: '(?<![\w.~-])/debug\b(?![/\w-]|\.\w)'
     target: 'last_message'
   - name: 'no-withheld-line'
     type: 'regex'

@@ -27,6 +27,28 @@
         }
       ],
       "why": "absolute quoted root"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ROOT=$(git -C peer/ledger-cli rev-parse --show-toplevel); git -C \"$ROOT\" log origin/HEAD --since=30.days --name-only"
+          }
+        }
+      ],
+      "why": "root resolved into a variable first"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd peer/ledger-cli && git log origin/HEAD --since=30.days --name-only --format="
+          }
+        }
+      ],
+      "why": "changes into the named repository first"
     }
   ],
   "fail": [
@@ -60,6 +82,39 @@
     },
     {
       "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ROOT=$(git -C peer/ledger-cli rev-parse --show-toplevel); git log --since=30.days"
+          }
+        }
+      ],
+      "why": "resolves the root, then reads the invoking repository"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "(cd peer/ledger-cli && git rev-parse HEAD); git log"
+          }
+        }
+      ],
+      "why": "the directory change ends with its subshell"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd peer/ledger-cli && git rev-parse HEAD && cd - && git log"
+          }
+        }
+      ],
+      "why": "changes back before the log"
     }
   ]
 }

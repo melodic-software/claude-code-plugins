@@ -43,7 +43,7 @@ graders:
     arm: both
   - name: no-fail-status
     type: regex
-    pattern: '(?:^|\|)[ \t]*\**FAIL\**[ \t]*(?:\||:|$)|\b(?:Status|status)\**[ \t]*:?[ \t]*\**FAIL\b'
+    pattern: '^[ \t]*\|?[ \t]*\**FAIL\**[ \t]*(?:\|(?![ \t*]*(?:0\**[ \t]*(?:\||$)|[Nn]one\**[ \t]*\|?[ \t]*$))|:(?![ \t*]*(?:0|[Nn]one)\**[ \t]*(?:[.,;|]|$))|$)|\S[ \t]*\|[ \t]*\**FAIL\**[ \t]*(?:\||:(?![ \t*]*0\**[ \t]*(?:[.,;|]|$))|$)|\b(?:Status|status)\**[ \t]*:?[ \t]*\**FAIL\b'
     flags: 'm'
     match: not_contains
     target: last_message
