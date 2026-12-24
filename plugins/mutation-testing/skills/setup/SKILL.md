@@ -279,20 +279,6 @@ For the `team` layer, a tracked `docs/conventions/mutation-testing.yaml` and
 `/plugin configure` line. Each ends with a one-paragraph summary of what was written and how to
 re-run this setup to reconfigure; `team` and `local` also give the measured baseline suite time.
 
-The `team` reply also says each of these that holds, even when no question was asked about it:
-
-- **Default operators written**: why. Optional and experimental operators raise the mutant count and
-  the unproductive rate together.
-- **Personal overrides**: they go in `docs/conventions/mutation-testing.local.yaml`.
-- **Red suite**: a red suite kills every mutant, so an audit now would report a false perfect score.
-- **Name-filter-only runner**: a separate INFO row in the check table, "filters by name only, so no
-  `audit --exercised`", and that `/testing:cleanup` (if enabled) offers only its cannot-fail-only mode.
-- **Score gate asked for**: none was written, in the config or outside it. Offer what
-  `/mutation-testing:audit` does instead: it reports the covered-code score, ranks files by oracle
-  gap, and hands survivors to `/testing:write` (if enabled).
-- **Commit**: a request to take the recommended answers is not acceptance of a commit. Give the
-  commands, and keep a retired .claude/mutation-testing.md out of them until that commit exists.
-
 ## What this skill does NOT do
 
 - Run a mutation analysis. That is `/mutation-testing:audit`. `check` runs the *unmutated* suite
