@@ -21,7 +21,7 @@ DISPATCH="$PLUGIN_ROOT/scripts/dispatch.sh"
 # shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
-cm_entry_args --usage "$USAGE" "$@"
+cm_entry_args "$USAGE" "$@"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
