@@ -42,9 +42,9 @@ def payload_for(ctx: Away, fixture: str, session: str) -> bytes:
 
 def run_node(
     ctx: Away, argv: list[str], payload: bytes, env: dict[str, str] | None = None
-):
+) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [shutil.which("node"), *argv],
+        [shutil.which("node") or "node", *argv],
         input=payload,
         capture_output=True,
         cwd=str(ctx.repo),
@@ -55,7 +55,7 @@ def run_node(
 
 def run_gate(
     ctx: Away, tail: list[str], payload: bytes, env: dict[str, str] | None = None
-):
+) -> subprocess.CompletedProcess[bytes]:
     return run_node(ctx, [str(HOOKS / "away-gate.mjs"), *tail], payload, env)
 
 
