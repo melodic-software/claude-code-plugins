@@ -3,14 +3,19 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  expandBundleManifestWithParts,
   FALLBACK_MANIFEST_PATH,
+  LEGACY_PARTS_PATH,
   PRIMARY_MANIFEST_PATH,
+  PRIMARY_PARTS_PATH,
   parseBundleManifest,
+  parseBundleParts,
   renderPrintManifest,
   resolveManifestPath,
+  resolvePartsPath,
 } from "./bundle-manifest.ts";
 
-describe("resolveManifestPath", () => {
+describe("resolveManifestPath and resolvePartsPath", () => {
   it("prefers scripts/plugin-bundles.txt when present", () => {
     const resolved = resolveManifestPath((p) => p === PRIMARY_MANIFEST_PATH);
     assert.equal(resolved, PRIMARY_MANIFEST_PATH);
@@ -19,6 +24,21 @@ describe("resolveManifestPath", () => {
   it("falls back to scripts/shared-copies.txt during Phase 2A transition", () => {
     const resolved = resolveManifestPath((p) => p === FALLBACK_MANIFEST_PATH);
     assert.equal(resolved, FALLBACK_MANIFEST_PATH);
+  });
+
+  it("resolves plugin-bundle-parts.txt, else shared-copy-parts.txt, else null", () => {
+    assert.equal(
+      resolvePartsPath((p) => p === PRIMARY_PARTS_PATH || p === LEGACY_PARTS_PATH),
+      PRIMARY_PARTS_PATH,
+    );
+    assert.equal(
+      resolvePartsPath((p) => p === LEGACY_PARTS_PATH),
+      LEGACY_PARTS_PATH,
+    );
+    assert.equal(
+      resolvePartsPath(() => false),
+      null,
+    );
   });
 });
 
@@ -136,5 +156,101 @@ describe("renderPrintManifest", () => {
   it("returns empty string for an empty manifest", () => {
     const manifest = parseBundleManifest("# empty\n\n");
     assert.equal(renderPrintManifest(manifest), "");
+  });
+});
+
+describe("parseBundleParts and expandBundleManifestWithParts", () => {
+  it("parses companion parts and expands them beside each parent copy, allowing direct registration in other plugins", () => {
+    const base = parseBundleManifest(
+      [
+        "lib/prerequisites.mjs plugins/actionlint/scripts/prerequisites.mjs",
+        "lib/prerequisites.mjs plugins/spelling/scripts/prerequisites.mjs",
+        "docs/contracts/ecosystem-resolution/generic-resolution.md plugins/actionlint/reference/ecosystem-resolution.md",
+        "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh plugins/source-control/reference/ecosystem-org-record.sh",
+      ].join("\n"),
+    );
+    const parts = parseBundleParts(
+      [
+        "# Companion parts",
+        "lib/prerequisites.mjs lib/prerequisites-manifest.mjs # inline note",
+        "docs/contracts/ecosystem-resolution/generic-resolution.md\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+      ].join("\r\n"),
+      PRIMARY_PARTS_PATH,
+    );
+
+    const expanded = expandBundleManifestWithParts(base.entries, parts);
+    assert.equal(expanded.entries.length, 7);
+    assert.deepEqual(expanded.pluginsByCanonical.get("lib/prerequisites-manifest.mjs"), [
+      "actionlint",
+      "spelling",
+    ]);
+    assert.deepEqual(
+      expanded.pluginsByCanonical.get("docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"),
+      ["actionlint", "source-control"],
+    );
+    assert.equal(
+      expanded.canonicalByDestination.get("plugins/actionlint/scripts/prerequisites-manifest.mjs"),
+      "lib/prerequisites-manifest.mjs",
+    );
+    assert.equal(
+      expanded.canonicalByDestination.get("plugins/actionlint/reference/ecosystem-org-record.sh"),
+      "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+    );
+    assert.equal(
+      expanded.byPlugin
+        .get("actionlint")
+        ?.find((e) => e.canonical === "lib/prerequisites-manifest.mjs")?.pluginRelPath,
+      "scripts/prerequisites-manifest.mjs",
+    );
+    assert.equal(
+      renderPrintManifest(expanded),
+      [
+        "src\tlib/prerequisites.mjs",
+        "copy\tplugins/actionlint/scripts/prerequisites.mjs",
+        "copy\tplugins/spelling/scripts/prerequisites.mjs",
+        "src\tlib/prerequisites-manifest.mjs",
+        "copy\tplugins/actionlint/scripts/prerequisites-manifest.mjs",
+        "copy\tplugins/spelling/scripts/prerequisites-manifest.mjs",
+        "src\tdocs/contracts/ecosystem-resolution/generic-resolution.md",
+        "copy\tplugins/actionlint/reference/ecosystem-resolution.md",
+        "src\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+        "copy\tplugins/actionlint/reference/ecosystem-org-record.sh",
+        "copy\tplugins/source-control/reference/ecosystem-org-record.sh",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("rejects traversal, cross-folder parts, duplicates, self-parts, and part-of-a-part chaining", () => {
+    assert.throws(() => parseBundleParts("../a.mjs ../b.mjs"), /invalid segment/u);
+    assert.throws(() => parseBundleParts("lib/a.mjs lib/a.mjs"), /canonical and part must differ/u);
+    assert.throws(() => parseBundleParts("lib/a.mjs docs/b.mjs"), /same folder/u);
+    assert.throws(
+      () => parseBundleParts("lib/a.mjs lib/part.mjs\nlib/b.mjs lib/part.mjs\n"),
+      /duplicate part/u,
+    );
+    assert.throws(
+      () => parseBundleParts("lib/a.mjs lib/b.mjs\nlib/b.mjs lib/c.mjs\n"),
+      /is itself a part of/u,
+    );
+    assert.throws(() => parseBundleParts("lib/a.mjs"), /expected "<canonical> <part>"/u);
+  });
+
+  it("rejects orphan part canonicals and destination collisions during expansion", () => {
+    const base = parseBundleManifest("lib/a.mjs plugins/alpha/lib/a.mjs\n");
+    const orphanParts = parseBundleParts("lib/orphan.mjs lib/orphan-part.mjs\n");
+    assert.throws(
+      () => expandBundleManifestWithParts(base.entries, orphanParts),
+      /has no copy in/u,
+    );
+
+    const collidingBase = parseBundleManifest(
+      "lib/a.mjs plugins/alpha/lib/a.mjs\nlib/part.mjs plugins/alpha/lib/part.mjs\n",
+    );
+    const parts = parseBundleParts("lib/a.mjs lib/part.mjs\n");
+    assert.throws(
+      () => expandBundleManifestWithParts(collidingBase.entries, parts),
+      /duplicate destination/u,
+    );
   });
 });

@@ -128,4 +128,43 @@ else
   fail "unknown flag should exit 2 (rc=$rc): $out"
 fi
 
+printf '#!/usr/bin/env bash\necho companion-part\n' >"$TMP/lib/helper-part.sh"
+chmod +x "$TMP/lib/helper-part.sh"
+printf 'lib/helper.sh lib/helper-part.sh\n' >"$TMP/scripts/plugin-bundle-parts.txt"
+
+out="$(bash "$SUT" --root "$TMP" --check 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q '4 entries verified' <<<"$out"; then
+  ok "--check expands companion parts from plugin-bundle-parts.txt"
+else
+  fail "--check should verify 4 expanded entries (rc=$rc): $out"
+fi
+
+out="$(bash "$SUT" --root "$TMP" --print-manifest 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q $'^src\tlib/helper-part.sh$' <<<"$out" && grep -q $'^copy\tplugins/alpha/scripts/helper-part.sh$' <<<"$out"; then
+  ok "--print-manifest emits expanded companion part src/copy rows"
+else
+  fail "--print-manifest missing companion part rows (rc=$rc): $out"
+fi
+
+out="$(bash "$SUT" --root "$TMP" --plugin alpha 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -f "$TMP/.dist/plugins/alpha/scripts/helper-part.sh" && -x "$TMP/.dist/plugins/alpha/scripts/helper-part.sh" ]]; then
+  ok "--plugin alpha materializes companion part beside parent preserving +x"
+else
+  fail "companion part materialization failed (rc=$rc): $out"
+fi
+
+mkdir -p "$TMP/plugins/alpha/scripts"
+printf 'committed part\n' >"$TMP/plugins/alpha/scripts/helper-part.sh"
+out="$(bash "$SUT" --root "$TMP" --check --strict-no-committed-copies 2>&1)"
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q 'plugins/alpha/scripts/helper-part.sh' <<<"$out"; then
+  ok "--check --strict-no-committed-copies rejects committed companion part copy"
+else
+  fail "--strict-no-committed-copies should reject committed part copy (rc=$rc): $out"
+fi
+rm -rf "$TMP/plugins/alpha/scripts"
+
 test_harness::report

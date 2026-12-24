@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseBundleManifest } from "../plugin-bundles/bundle-manifest.ts";
+import { createNodeFsPort } from "../plugin-bundles/adapters.ts";
+import { loadBundleManifest } from "../plugin-bundles/assembler.ts";
+import { PRIMARY_MANIFEST_PATH } from "../plugin-bundles/bundle-manifest.ts";
 import { emptyResult } from "./context.mjs";
 
-const BUNDLE_MANIFEST_REL = "scripts/plugin-bundles.txt";
+const BUNDLE_MANIFEST_REL = PRIMARY_MANIFEST_PATH;
 
 function verifyBundleDestinationsUncommitted(ctx, entries, fail) {
   for (const entry of entries) {
@@ -36,7 +38,7 @@ export function checkBundleHygiene(ctx) {
 
   let manifest;
   try {
-    manifest = parseBundleManifest(ctx.read(manifestFull), BUNDLE_MANIFEST_REL);
+    ({ manifest } = loadBundleManifest(createNodeFsPort(ctx.root), BUNDLE_MANIFEST_REL));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     fail(manifestFull, message);

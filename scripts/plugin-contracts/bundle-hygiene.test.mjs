@@ -86,4 +86,34 @@ describe("checkBundleHygiene", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("checks expanded companion parts for missing canonicals and committed copies", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/prerequisites.mjs", "export {};\n");
+      write("lib/prerequisites-manifest.mjs", "export {};\n");
+      write(
+        "scripts/plugin-bundles.txt",
+        "lib/prerequisites.mjs plugins/alpha/scripts/prerequisites.mjs\n",
+      );
+      write(
+        "scripts/plugin-bundle-parts.txt",
+        "lib/prerequisites.mjs lib/prerequisites-manifest.mjs\n",
+      );
+
+      const clean = checkBundleHygiene(buildCtx(root, []));
+      assert.deepEqual(clean.failures, []);
+
+      const committedPart = write(
+        "plugins/alpha/scripts/prerequisites-manifest.mjs",
+        "export {};\n",
+      );
+      const dirty = checkBundleHygiene(buildCtx(root, [committedPart]));
+      assert.equal(dirty.failures.length, 1);
+      assert.ok(dirty.failures[0].includes("plugins/alpha/scripts/prerequisites-manifest.mjs"));
+      assert.ok(dirty.failures[0].includes('from "lib/prerequisites-manifest.mjs"'));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

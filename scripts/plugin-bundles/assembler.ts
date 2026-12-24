@@ -1,18 +1,29 @@
 import path from "node:path";
 
 import type { BundleManifest } from "./bundle-manifest.ts";
-import { PLUGIN_NAME_RE, parseBundleManifest, resolveManifestPath } from "./bundle-manifest.ts";
+import {
+  expandBundleManifestWithParts,
+  FALLBACK_MANIFEST_PATH,
+  PLUGIN_NAME_RE,
+  PRIMARY_MANIFEST_PATH,
+  parseBundleManifest,
+  parseBundleParts,
+  resolveManifestPath,
+  resolvePartsPath,
+} from "./bundle-manifest.ts";
 import type { FsPort, GitPort } from "./ports.ts";
 
 export const DEFAULT_OUT_DIR = ".dist";
 
 export interface LoadedManifest {
   readonly manifestPath: string;
+  readonly partsPath: string | null;
   readonly manifest: BundleManifest;
 }
 
 export interface CheckBundlesOptions {
   readonly manifestPath?: string;
+  readonly partsPath?: string;
   readonly strictNoCommittedCopies?: boolean;
 }
 
@@ -26,6 +37,7 @@ export interface CheckBundlesResult {
 export interface AssemblePluginsOptions {
   readonly plugins?: readonly string[];
   readonly manifestPath?: string;
+  readonly partsPath?: string;
   readonly outDir?: string;
   readonly git?: GitPort;
 }
@@ -93,15 +105,53 @@ export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): strin
   return normalized;
 }
 
-export function loadBundleManifest(fs: FsPort, explicitManifestPath?: string): LoadedManifest {
-  const manifestPath = explicitManifestPath ?? resolveManifestPath((p) => fs.exists(p));
-  const stat = fs.lstat(manifestPath);
-  if (stat === null || stat.isSymbolicLink || !stat.isFile || hasSymlinkSegment(fs, manifestPath)) {
-    throw new Error(`${manifestPath} is not a regular file inside the checkout (no symbolic link)`);
+function assertRegularFileNoSymlink(fs: FsPort, relPath: string): void {
+  const stat = fs.lstat(relPath);
+  if (stat === null || stat.isSymbolicLink || !stat.isFile || hasSymlinkSegment(fs, relPath)) {
+    throw new Error(`${relPath} is not a regular file inside the checkout (no symbolic link)`);
   }
+}
+
+function selectPartsPath(
+  fs: FsPort,
+  explicitManifestPath?: string,
+  explicitPartsPath?: string,
+): string | null {
+  if (explicitPartsPath !== undefined) {
+    return explicitPartsPath;
+  }
+  const usesStandardManifest =
+    explicitManifestPath === undefined ||
+    explicitManifestPath === PRIMARY_MANIFEST_PATH ||
+    explicitManifestPath === FALLBACK_MANIFEST_PATH;
+  if (!usesStandardManifest) {
+    return null;
+  }
+  return resolvePartsPath((p) => fs.lstat(p) !== null);
+}
+
+export function loadBundleManifest(
+  fs: FsPort,
+  explicitManifestPath?: string,
+  explicitPartsPath?: string,
+): LoadedManifest {
+  const manifestPath = explicitManifestPath ?? resolveManifestPath((p) => fs.lstat(p) !== null);
+  assertRegularFileNoSymlink(fs, manifestPath);
   const content = fs.readTextFile(manifestPath);
-  const manifest = parseBundleManifest(content, manifestPath);
-  return { manifestPath, manifest };
+  const baseManifest = parseBundleManifest(content, manifestPath);
+  const partsPath = selectPartsPath(fs, explicitManifestPath, explicitPartsPath);
+  if (partsPath === null) {
+    return { manifestPath, partsPath: null, manifest: baseManifest };
+  }
+  assertRegularFileNoSymlink(fs, partsPath);
+  const parts = parseBundleParts(fs.readTextFile(partsPath), partsPath);
+  const manifest = expandBundleManifestWithParts(
+    baseManifest.entries,
+    parts,
+    partsPath,
+    manifestPath,
+  );
+  return { manifestPath, partsPath, manifest };
 }
 
 function checkCanonicalSources(
@@ -154,12 +204,12 @@ function checkNoCommittedCopies(
 }
 
 export function checkBundles(fs: FsPort, options: CheckBundlesOptions = {}): CheckBundlesResult {
-  const manifestPath = options.manifestPath ?? resolveManifestPath((p) => fs.exists(p));
+  const manifestPath = options.manifestPath ?? resolveManifestPath((p) => fs.lstat(p) !== null);
   const errors: string[] = [];
 
   let manifest: BundleManifest;
   try {
-    ({ manifest } = loadBundleManifest(fs, manifestPath));
+    ({ manifest } = loadBundleManifest(fs, options.manifestPath, options.partsPath));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return Object.freeze({
@@ -285,7 +335,7 @@ export function assemblePlugins(
   options: AssemblePluginsOptions = {},
 ): AssemblePluginsResult {
   const outDir = normalizeAndValidateOutDir(options.outDir ?? DEFAULT_OUT_DIR, fs);
-  const { manifestPath, manifest } = loadBundleManifest(fs, options.manifestPath);
+  const { manifestPath, manifest } = loadBundleManifest(fs, options.manifestPath, options.partsPath);
   const isFullAssembly = !options.plugins?.length;
   const targetPlugins = resolveTargetPlugins(fs, options.plugins);
 
