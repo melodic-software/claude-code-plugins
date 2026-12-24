@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/install-root-tools.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/plugin-eval/print-bash-traces.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/install-root-tools.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/plugin-eval/print-bash-traces.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh .github/scripts/lib/shared-action-release.bash
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -126,33 +126,80 @@ else
   fail "no bin dir: exit $rc, output [$out]"
 fi
 
-check_pinned_installer() {
-  local tool=$1 sha_var=$2 x64_asset=$3 arm64_asset=$4 cached_name=$5
-  local script="$S/lib/install-pinned-$tool.sh" cache="$T/$tool-cache" rc
-  local envs=(PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path")
-  expect "a downloaded X64 $tool asset with the wrong SHA-256 is refused" 1 "::error::$x64_asset does not match $sha_var" \
-    "${envs[@]}" RUNNER_ARCH=X64 -- "$script" "$T/bin"
-  mkdir -p "$cache"
-  printf x >"$cache/$cached_name"
-  rm -f "$T/curl-ran"
-  expect "a cached X64 $tool asset is checked too" 1 "::error::$x64_asset does not match $sha_var" \
-    "${envs[@]}" RUNNER_ARCH=X64 -- "$script" "$T/bin" "$cache"
-  if [[ ! -e "$T/curl-ran" ]]; then ok "a cached $tool asset is not downloaded again"; else fail "curl ran with the $tool asset cached"; fi
-  expect "a downloaded ARM64 $tool asset with the wrong SHA-256 is refused" 1 "::error::$arm64_asset does not match $sha_var" \
-    "${envs[@]}" RUNNER_ARCH=ARM64 -- "$script" "$T/bin"
-  out=$(env -i "$P" /bin/bash "$script" 2>&1)
-  rc=$?
-  if [[ $rc -eq 1 && $out == *"usage: install-pinned-$tool.sh <bin-dir> [cache-dir]" ]]; then
-    ok "no $tool bin dir is a usage error"
-  else
-    fail "no $tool bin dir: exit $rc, output [$out]"
-  fi
+go_version=$(sed -n 's/^GO_VERSION=//p' "$S/lib/install-pinned-goimports.sh")
+asset="go$go_version.linux-amd64.tar.gz"
+asset_arm="go$go_version.linux-arm64.tar.gz"
+goimports_envs=(PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path")
+expect "a downloaded X64 Go archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match GO_SHA256" \
+  "${goimports_envs[@]}" RUNNER_ARCH=X64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
+mkdir -p "$T/goimports-cache"
+printf x >"$T/goimports-cache/$asset"
+rm -f "$T/curl-ran"
+expect "a cached X64 Go archive is checked too" 1 "::error::$asset does not match GO_SHA256" \
+  "${goimports_envs[@]}" RUNNER_ARCH=X64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin" "$T/goimports-cache"
+if [[ ! -e "$T/curl-ran" ]]; then ok "a cached Go archive is not downloaded again"; else fail "curl ran with the Go archive cached"; fi
+expect "a downloaded ARM64 Go archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match GO_SHA256" \
+  "${goimports_envs[@]}" RUNNER_ARCH=ARM64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
+out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-goimports.sh" 2>&1)
+rc=$?
+if [[ $rc -eq 1 && $out == *"usage: install-pinned-goimports.sh <bin-dir> [cache-dir]" ]]; then
+  ok "no goimports bin dir is a usage error"
+else
+  fail "no goimports bin dir: exit $rc, output [$out]"
+fi
+
+actions="$T/ci workflows/.github/actions"
+mkdir -p "$actions/setup-api-budget" "$actions/_shared"
+cat >"$actions/_shared/install-release.sh" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "$RUNNER_TEMP/ci-workflows/bin"
+printf '%s\n' "$URL" "$SHA256" "$URL_ARM64" "$SHA256_ARM64" "member=$ARCHIVE_MEMBER" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"
+echo "$RUNNER_TEMP/ci-workflows/bin" >>"$GITHUB_PATH"
+EOF
+sha_x64=$(printf 'a%.0s' {1..64})
+sha_arm64=$(printf 'b%.0s' {1..64})
+
+write_shared_action() {
+  local tool=$1 version=$2
+  mkdir -p "$actions/$tool"
+  cat >"$actions/$tool/action.yml" <<EOF
+inputs:
+  version:
+    default: $version
+  sha256:
+    default: $sha_x64
+  windows-sha256:
+    default: $sha_arm64
+runs:
+  steps:
+    - env:
+        SHA256_ARM64: $sha_arm64
+    - env:
+        SHA256_ARM64: $sha_arm64
+EOF
 }
-asset=go1.27.4.linux-amd64.tar.gz
-check_pinned_installer goimports GO_SHA256 "$asset" go1.27.4.linux-arm64.tar.gz "$asset"
-check_pinned_installer shfmt SHFMT_SHA256 shfmt_v3.14.1_linux_amd64 shfmt_v3.14.1_linux_arm64 asset
-check_pinned_installer typos TYPOS_SHA256 typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz \
-  typos-v1.53.0-aarch64-unknown-linux-musl.tar.gz asset
+
+check_shared_installer() {
+  local tool=$1 x64_url=$2 arm64_url=$3 member=$4 want
+  local script="$S/lib/install-pinned-$tool.sh"
+  local envs=("$P" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/$tool-path" API_BUDGET_SCRIPT="$actions/setup-api-budget/api-budget.bash")
+  write_shared_action "$tool" 9.8.7
+  expect "$tool installs from the pins of the ci-workflows action" 0 "" "${envs[@]}" -- "$script" "$T/tools/bin"
+  want=$(printf '%s\n' "$x64_url" "$sha_x64" "$arm64_url" "$sha_arm64" "member=$member")
+  if [[ -x "$T/tools/bin/$tool" && "$(cat "$T/tools/bin/$tool")" == "$want" ]]; then
+    ok "$tool gets the release, both checksums and the archive member"
+  else
+    fail "$tool was installed from [$(cat "$T/tools/bin/$tool" 2>&1)]"
+  fi
+  if [[ ! -e "$T/$tool-path" ]]; then ok "$tool adds no folder of the runner to PATH"; else fail "$tool wrote [$(cat "$T/$tool-path")] to GITHUB_PATH"; fi
+  write_shared_action "$tool" moved
+  expect "$tool stops when the action no longer holds a version" 1 "::error::$actions/setup-api-budget/../$tool/action.yml holds no version in the form shared-action-release.bash reads. Fix: read the value from where ci-workflows now pins it. Not a fix: a second pin here." \
+    "${envs[@]}" -- "$script" "$T/tools/bin"
+}
+check_shared_installer shfmt https://github.com/mvdan/sh/releases/download/v9.8.7/shfmt_v9.8.7_linux_amd64 \
+  https://github.com/mvdan/sh/releases/download/v9.8.7/shfmt_v9.8.7_linux_arm64 ''
+check_shared_installer typos https://github.com/crate-ci/typos/releases/download/v9.8.7/typos-v9.8.7-x86_64-unknown-linux-musl.tar.gz \
+  https://github.com/crate-ci/typos/releases/download/v9.8.7/typos-v9.8.7-aarch64-unknown-linux-musl.tar.gz ./typos
 
 mkdir -p "$T/leg/.base" "$T/npm" "$T/tools"
 touch "$T/leg/.base/package.json" "$T/leg/.base/package-lock.json"
