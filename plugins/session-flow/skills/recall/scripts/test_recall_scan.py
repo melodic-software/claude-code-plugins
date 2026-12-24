@@ -655,30 +655,6 @@ class RecallScanTest(unittest.TestCase):
 
     def test_snippet_and_file_carry_no_host_home_path_or_email(self) -> None:
         home_b = "/" + "home/user-b"
-        sources = self.tmp / "sources.json"
-        sources.write_text(
-            json.dumps(
-                {
-                    "schema": "transcript-sources/v1",
-                    "sources": [
-                        {
-                            "name": "host-a-wsl",
-                            "host": "host-a",
-                            "platform": "wsl",
-                            "config_dir": str(self.tmp),
-                        },
-                        {
-                            "name": "host-b-wsl",
-                            "host": "host-b",
-                            "platform": "wsl",
-                            "config_dir": "/srv/user-b/.claude",
-                            "via": ["ssh", "host-b"],
-                        },
-                    ],
-                }
-            ),
-            encoding="utf-8",
-        )
         text = (
             f"retry budget on host-b in {home_b}/notes, ask ops-b" + "@" + "example.org"
         )
@@ -692,7 +668,7 @@ class RecallScanTest(unittest.TestCase):
             "--term",
             "retry budget",
             "--sources-file",
-            str(sources),
+            str(self.sources_file()),
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
