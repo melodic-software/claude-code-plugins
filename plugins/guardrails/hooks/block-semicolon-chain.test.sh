@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/command-lex.sh
+# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/command-lex.sh plugins/guardrails/hooks/hook-shell-words.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -52,6 +52,8 @@ run_case "semicolon before 2>&1 redirection then git push" 'npm test; 2>&1 git p
 run_case "semicolon before spaced 2> redirection then git push" 'npm test; 2> /dev/null git push' 2
 run_case "semicolon before &>/dev/null redirection then git commit" 'npm test; &>/dev/null git commit -m ok' 2
 run_case "semicolon before sudo/command/timeout git push" 'make test; timeout 30 git push origin main' 2
+run_case "semicolon before env -S git push" "npm test; env -vS 'git push'" 2
+run_case "semicolon before env -S git status" "npm test; env -S 'git status'" 0
 run_case "semicolon before sudo -n git push" 'npm test; sudo -n git push' 2
 run_case "semicolon before doas -n git push" 'npm test; doas -n git push' 2
 run_case "semicolon before nice -n 10 git push" 'npm test; nice -n 10 git push' 2

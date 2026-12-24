@@ -177,6 +177,19 @@ class CoreEvaluatorTests(GuardFixtureTestCase):
         self.assertEqual("allow", verdict.decision)
         self.assertEqual("kill-switch-probe", verdict.rule)
 
+    def test_an_unresolved_bundled_script_matches_no_command(self) -> None:
+        ctx = core.GuardContext(
+            authorized_data_root=self.data_root.as_posix(),
+            engine_script=self.base / "gone.py",
+            probe_script=self.base / "gone.py",
+        )
+        other = (self.base / "other.py").as_posix()
+        scan = self.scan_command(self.data_root / "snapshot.json")
+        for cmd in (scan.replace(self.engine, other), f'"{self.python}" "{other}"'):
+            with self.subTest(cmd=cmd):
+                verdict = core.evaluate_command(cmd, ctx)
+                self.assertEqual("deny", verdict.decision)
+
     def test_arbitrary_destructive_bash_denied_in_belt_and_deferred_in_engine_gate(
         self,
     ) -> None:

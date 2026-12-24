@@ -29,6 +29,9 @@ _normalize_case = cast("Callable[[str], str]", guard_shell_rules.normalize_case)
 _anchored_path = cast(
     "Callable[[Path, Path | None], Path]", guard_shell_rules.anchored_path
 )
+_literal_shell_words = cast(
+    "Callable[[str], list[str] | None]", guard_shell_rules.literal_shell_words
+)
 
 MODE_BELT = "belt"
 MODE_ENGINE_GATE = "engine-gate"
@@ -268,14 +271,13 @@ def classify_exact_engine_command(
     context: GuardContext | None = None,
 ) -> str | None:
     ctx = context or GuardContext()
-    tokens = guard_shell_rules.literal_shell_words(command)
+    tokens = _literal_shell_words(command)
     if tokens is None:
         return None
     if len(tokens) < 3 or not _is_current_python(tokens[0], ctx.resolved_python()):
         return None
     cwd = ctx.resolved_cwd()
-    engine_key = guard_shell_rules.script_path_key(str(ctx.resolved_engine_script()))
-    if guard_shell_rules.script_path_key(tokens[1], cwd=cwd) != engine_key:
+    if not _resolves_to_engine(tokens[1], ctx):
         return None
     subcommand = tokens[2]
     if subcommand not in ALLOWED_ENGINE_SUBCOMMANDS:
@@ -292,17 +294,14 @@ def is_exact_kill_switch_probe(
     command: str, *, context: GuardContext | None = None
 ) -> bool:
     ctx = context or GuardContext()
-    tokens = guard_shell_rules.literal_shell_words(command)
+    tokens = _literal_shell_words(command)
     if (
         tokens is None
         or len(tokens) != 2
         or not _is_current_python(tokens[0], ctx.resolved_python())
     ):
         return False
-    cwd = ctx.resolved_cwd()
-    return guard_shell_rules.script_path_key(
-        tokens[1], cwd=cwd
-    ) == guard_shell_rules.script_path_key(str(ctx.resolved_probe_script()))
+    return _resolves_to(tokens[1], ctx.resolved_probe_script(), ctx)
 
 
 def _relevance_check(context: GuardContext) -> Callable[[str, str], bool]:
@@ -323,12 +322,13 @@ def _relevance_check(context: GuardContext) -> Callable[[str, str], bool]:
     )
 
 
-def _resolves_to_engine(word: str, context: GuardContext) -> bool:
+def _resolves_to(word: str, script: Path, context: GuardContext) -> bool:
     key = guard_shell_rules.script_path_key(word, cwd=context.resolved_cwd())
-    engine_key = guard_shell_rules.script_path_key(
-        str(context.resolved_engine_script())
-    )
-    return key is not None and key == engine_key
+    return key is not None and key == guard_shell_rules.script_path_key(str(script))
+
+
+def _resolves_to_engine(word: str, context: GuardContext) -> bool:
+    return _resolves_to(word, context.resolved_engine_script(), context)
 
 
 def _wrong_python_reason(word: str, context: GuardContext) -> str:
@@ -410,7 +410,7 @@ def engine_mismatch_reason(
     context: GuardContext | None = None,
 ) -> str:
     ctx = context or GuardContext()
-    tokens = guard_shell_rules.literal_shell_words(command)
+    tokens = _literal_shell_words(command)
     if tokens is None:
         return guard_shell_rules.unparsable_reason(command)
     python_ok = _is_current_python(tokens[0], ctx.resolved_python())
@@ -461,7 +461,7 @@ def bash_denial_reason(
     elif engine:
         reason = engine_mismatch_reason(command, authority, context=ctx)
     else:
-        tokens = guard_shell_rules.literal_shell_words(command)
+        tokens = _literal_shell_words(command)
         wrong_python = (
             bool(tokens)
             and guard_shell_rules.is_interpreter(tokens[0])
@@ -532,7 +532,7 @@ def _snapshot_location(snapshot_path: str) -> str:
 
 def apply_reason(command: str) -> str:
     try:
-        words = guard_shell_rules.literal_shell_words(command) or []
+        words = _literal_shell_words(command) or []
         flags = {
             flag: words[index + 1]
             for index, flag in enumerate(words[:-1])
@@ -570,7 +570,7 @@ def apply_reason(command: str) -> str:
 
 def handoff_reason(command: str) -> str:
     try:
-        words = guard_shell_rules.literal_shell_words(command) or []
+        words = _literal_shell_words(command) or []
         values: dict[str, list[str]] = {
             flag: [] for flag in ("--snapshot", "--tier", "--path", "--vcs-evidence")
         }

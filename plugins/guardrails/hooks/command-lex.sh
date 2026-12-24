@@ -1,13 +1,16 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # false-positive: s, i, n, nl, tab, re_hd and TOOL_NAME come from the scan that calls these
 
+# shellcheck source=hook-shell-words.sh
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+
 guard::launcher_takes_arg() {
   case "$1:$2" in
     sudo:-u | sudo:-g | sudo:-C | sudo:-D | sudo:-h | sudo:-p | sudo:-r | sudo:-t | sudo:-T | sudo:-U | sudo:-R | \
       sudo:--user | sudo:--group | sudo:--close-from | sudo:--chdir | sudo:--host | sudo:--prompt | sudo:--role | \
       sudo:--type | sudo:--command-timeout | sudo:--other-user | sudo:--chroot | \
       doas:-u | doas:-C | \
-      env:-u | env:-C | env:-S | env:--unset | env:--chdir | env:--split-string | \
+      env:-a | env:-u | env:-C | env:--argv0 | env:--unset | env:--chdir | \
       nice:-n | nice:--adjustment | \
       timeout:-k | timeout:-s | timeout:--kill-after | timeout:--signal | \
       exec:-a)
@@ -40,7 +43,8 @@ guard::lex_unwrap_to() {
   local basename_to="$2" re_skip="^($3)$"
   shift 3
   local -a w=("$@")
-  local i=0 n=${#w[@]} tok
+  local i=0 n=${#w[@]} tok split
+  local re_split='^(-[i0v]*S|--s[a-z-]*(=|$))(.*)$'
   while ((i < n)); do
     tok="${w[i]}"
     if [[ "$tok" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?)$ ]]; then
@@ -71,6 +75,12 @@ guard::lex_unwrap_to() {
           if [[ "${w[i]}" == -- ]]; then
             ((i++))
             break
+          elif [[ "$tok" == env && "${w[i]}" =~ $re_split ]]; then
+            split="${BASH_REMATCH[3]}"
+            [[ -n "$split${BASH_REMATCH[2]}" ]] || split="${w[++i]-}"
+            hook::env_s_split "$split"
+            w=(env ${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:i+1}")
+            i=0 n=${#w[@]}
           elif guard::launcher_takes_arg "$tok" "${w[i]}"; then
             ((i++))
           elif [[ "${w[i]}" != -* ]]; then

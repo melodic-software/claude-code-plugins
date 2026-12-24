@@ -185,6 +185,15 @@ for cmd in "${literal_cmds[@]}"; do
   assert_exit "stays quiet on text bash does not run: $cmd" 0 "$(guard_exit "$cmd")"
 done
 
+for tool in Bash PowerShell; do
+  for cmd in "git.exe clean -fd" "rm.exe -rf x" "git.exe -C /r reset --hard"; do
+    assert_exit "blocks the .exe spelling via $tool: $cmd" 2 "$(guard_exit "$cmd" "$tool")"
+  done
+  for cmd in "git.exe status" "rm.exe file.txt" "git.exe clean -n" "node.exe clean -f"; do
+    assert_exit "allows the .exe spelling via $tool: $cmd" 0 "$(guard_exit "$cmd" "$tool")"
+  done
+done
+
 assert_exit "PowerShell tool blocks a git global option with a separate value" 2 \
   "$(guard_exit "git --git-dir /r/.git reset --hard" PowerShell)"
 

@@ -444,7 +444,7 @@ function validateStructure(binding) {
         continue;
       }
       checkAllowedKeys(entry, ["state", "ratified_by_change", "evidence_window", "ratified_at"], where);
-      if (!Object.hasOwn(entry, "state") || !checkEnum(entry.state, ["promoted", "unpromoted"], `${where}.state`)) continue;
+      if (!checkEnum(entry.state, ["promoted", "unpromoted"], `${where}.state`)) continue;
       if (!isNonEmptyString(entry.ratified_by_change)) {
         findings.push(`${where}.ratified_by_change: missing or empty — the flip is a reviewable change on the governance surface`);
       }
@@ -1841,7 +1841,7 @@ try {
   process.exit(2);
 }
 
-let binding = null;
+let binding;
 try {
   binding = JSON.parse(raw);
 } catch {
@@ -1849,7 +1849,7 @@ try {
 }
 
 let verdicts = [];
-if (binding !== null) {
+if (binding !== undefined) {
   validateStructure(binding);
   if (isPlainObject(binding)) verdicts = checkSemantics(binding, probeRoot, egressAllowList, credentialRoots);
 }

@@ -32,7 +32,7 @@ CLEAN_SCRIPT_NAMES='clean-caches|clean-build|git-prune|git-tree-reset-batch|git-
 CLEAN_SCRIPT_RE="(^|[[:space:][:punct:]])(${CLEAN_SCRIPT_NAMES})\\.sh([^[:alnum:]_.-]|$)"
 
 is_destructive() {
-  local cmd="$1"
+  local cmd="${1//.exe[[:blank:]]/ }"
   local gopt='((-C|-c|--(config|config-env|git-dir|work-tree|namespace|super-prefix|attr-source|exec-path))[[:space:]]+[^[:space:]]+[[:space:]]+|--[a-zA-Z-]+=[^[:space:]]+[[:space:]]+|(-[pP]|--[a-zA-Z-]+)[[:space:]]+)*'
   local force_re='[[:space:]]-[a-zA-Z]*f|[[:space:]]--force([^[:alnum:]_-]|$)'
   if grep -qE '(^|[[:space:];&|(])rm[[:space:]]' <<<"$cmd" &&
@@ -78,6 +78,7 @@ argv_destructive() {
   for ((i = 0; i < n; i++)); do
     word="${w[i]}"
     base_name_to base "$word"
+    [[ "${base,,}" != *.exe ]] || shell_name_to base "$word"
     [[ "$word" == "--apply" ]] && apply=1
     [[ "$base" =~ ^(${CLEAN_SCRIPT_NAMES})\.sh$ ]] && script=1
     case "$base" in
