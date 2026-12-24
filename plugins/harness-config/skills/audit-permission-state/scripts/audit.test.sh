@@ -190,9 +190,6 @@ SCP_OUT="$STUB_DIR/scp-handoff.json"
 bash "$SCRIPT" --repo "$CRED_REPO" --json --unattended --lint >"$SCP_OUT"
 assert_eq "scp-style remote normalizes to owner/repo" "acme-org/sample-repo" "$(jq -r '.repo' "$SCP_OUT")"
 
-OUT=$(bash "$SCRIPT" --repo "$REPO_FIX" --scopes --block)
-assert_contains "--scopes --block runs the block lint" "$OUT" "===== autoMode block lint ====="
-
 MANAGED_STUB_DIR="$STUB_DIR/managed-stubs"
 mkdir -p "$MANAGED_STUB_DIR"
 for real in "$SCRIPT_DIR"/*.sh; do

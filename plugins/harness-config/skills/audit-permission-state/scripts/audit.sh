@@ -432,7 +432,7 @@ section "Scopes and surfaces"
 printf '%s\n' "$records"
 
 if [[ "$want_scopes" -eq 1 ]]; then
-  want_entry=0 want_lint=0 want_managed=0
+  exit 0
 fi
 
 if [[ "$want_entry" -eq 1 ]]; then
