@@ -76,4 +76,22 @@ describe("dist-path-normalizer", () => {
       "plugins/alpha/hooks/check.sh",
     ]);
   });
+
+  it("normalizes expanded companion part paths back to their canonical sources", () => {
+    const destMap = buildDestinationToCanonicalMap(
+      "lib/prerequisites.mjs plugins/actionlint/scripts/prerequisites.mjs\n",
+      "scripts/plugin-bundles.txt",
+      "lib/prerequisites.mjs lib/prerequisites-manifest.mjs\n",
+      "scripts/plugin-bundle-parts.txt",
+    );
+
+    assert.equal(
+      normalizeDistPath(".dist/test-root/plugins/actionlint/scripts/prerequisites-manifest.mjs", destMap),
+      "lib/prerequisites-manifest.mjs",
+    );
+    assert.equal(
+      normalizeDistPath(".dist/plugins/actionlint/scripts/prerequisites-manifest.mjs", destMap),
+      "lib/prerequisites-manifest.mjs",
+    );
+  });
 });

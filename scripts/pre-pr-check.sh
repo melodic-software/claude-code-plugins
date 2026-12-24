@@ -371,8 +371,10 @@ if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" && -f "$ROOT/script
       sub(/#.*/, "")
       if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
     }
-    END { exit((found || changed["scripts/plugin-bundles.txt"]) ? 0 : 1) }
-  ' <(printf '%s\n' "${all_paths[@]}") "$ROOT/scripts/plugin-bundles.txt"; then
+    END {
+      exit((found || changed["scripts/plugin-bundles.txt"] || changed["scripts/plugin-bundle-parts.txt"] || changed["scripts/shared-copy-parts.txt"]) ? 0 : 1)
+    }
+  ' <(printf '%s\n' "${all_paths[@]}") <(cat "$ROOT/scripts/plugin-bundles.txt" "$ROOT/scripts/plugin-bundle-parts.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null); then
     need_plugin_bundles=1
   fi
 fi

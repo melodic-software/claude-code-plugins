@@ -285,4 +285,65 @@ describe("assemblePlugins", () => {
     assert.equal(fs.exists(".dist/plugins/beta/.claude-plugin/plugin.json"), false);
     assert.equal(fs.exists(".dist/plugins/alpha/.claude-plugin/plugin.json"), true);
   });
+
+  it("expands companion parts from plugin-bundle-parts.txt and legacy shared-copy-parts.txt", () => {
+    const fs = seedFixture()
+      .addFile("lib/helper-part.sh", "#!/usr/bin/env bash\necho part\n", 0o755)
+      .addFile("lib/util-schema.mjs", "export const schema = 1;\n", 0o644)
+      .addFile(
+        "scripts/shared-copy-parts.txt",
+        ["lib/helper.sh lib/helper-part.sh", "lib/util.mjs lib/util-schema.mjs"].join("\n"),
+      );
+
+    const check = checkBundles(fs);
+    assert.equal(check.ok, true);
+    assert.equal(check.entryCount, 6);
+
+    const assembled = assemblePlugins(fs);
+    assert.equal(assembled.plugins.length, 2);
+    assert.equal(
+      fs.readTextFile(".dist/plugins/alpha/scripts/helper-part.sh"),
+      "#!/usr/bin/env bash\necho part\n",
+    );
+    assert.equal(fs.lstat(".dist/plugins/alpha/scripts/helper-part.sh")?.mode, 0o755);
+    assert.equal(
+      fs.readTextFile(".dist/plugins/alpha/lib/util-schema.mjs"),
+      "export const schema = 1;\n",
+    );
+    assert.equal(
+      fs.readTextFile(".dist/plugins/beta/lib/util-schema.mjs"),
+      "export const schema = 1;\n",
+    );
+
+    fs.addFile("plugins/beta/lib/util-schema.mjs", "stale committed part copy");
+    const strictCheck = checkBundles(fs, { strictNoCommittedCopies: true });
+    assert.equal(strictCheck.ok, false);
+    assert.ok(
+      strictCheck.errors.some((e) => e.includes("plugins/beta/lib/util-schema.mjs")),
+    );
+  });
+
+  it("prefers plugin-bundle-parts.txt over shared-copy-parts.txt and rejects symlinked or missing parts", () => {
+    const fs = seedFixture()
+      .addFile("lib/util-schema.mjs", "export const schema = 1;\n", 0o644)
+      .addFile("scripts/plugin-bundle-parts.txt", "lib/util.mjs lib/util-schema.mjs\n")
+      .addFile("scripts/shared-copy-parts.txt", "lib/helper.sh lib/missing-legacy-part.sh\n");
+
+    const okCheck = checkBundles(fs);
+    assert.equal(okCheck.ok, true);
+    assert.equal(okCheck.entryCount, 5);
+
+    fs.files.delete("lib/util-schema.mjs");
+    const missingPart = checkBundles(fs);
+    assert.equal(missingPart.ok, false);
+    assert.ok(
+      missingPart.errors.some((e) => e.includes("missing canonical source: lib/util-schema.mjs")),
+    );
+
+    fs.files.delete("scripts/plugin-bundle-parts.txt");
+    fs.addSymlink("scripts/plugin-bundle-parts.txt");
+    const symlinkParts = checkBundles(fs);
+    assert.equal(symlinkParts.ok, false);
+    assert.ok(symlinkParts.errors.some((e) => e.includes("not a regular file")));
+  });
 });

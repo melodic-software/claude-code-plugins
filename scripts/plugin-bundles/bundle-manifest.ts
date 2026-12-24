@@ -1,5 +1,7 @@
 export const PRIMARY_MANIFEST_PATH = "scripts/plugin-bundles.txt";
 export const FALLBACK_MANIFEST_PATH = "scripts/shared-copies.txt";
+export const PRIMARY_PARTS_PATH = "scripts/plugin-bundle-parts.txt";
+export const LEGACY_PARTS_PATH = "scripts/shared-copy-parts.txt";
 export const PLUGIN_NAME_RE = /^[a-z0-9][a-z0-9-]*$/u;
 
 const WINDOWS_DRIVE_RE = /^[A-Za-z]:/u;
@@ -9,6 +11,12 @@ export interface BundleEntry {
   readonly destination: string;
   readonly plugin: string;
   readonly pluginRelPath: string;
+  readonly lineNumber: number;
+}
+
+export interface BundlePart {
+  readonly canonical: string;
+  readonly part: string;
   readonly lineNumber: number;
 }
 
@@ -31,11 +39,35 @@ function compareCodePoints(a: string, b: string): number {
   return 0;
 }
 
+function posixDirname(relPath: string): string {
+  const slash = relPath.lastIndexOf("/");
+  return slash === -1 ? "" : relPath.slice(0, slash);
+}
+
+function posixBasename(relPath: string): string {
+  const slash = relPath.lastIndexOf("/");
+  return slash === -1 ? relPath : relPath.slice(slash + 1);
+}
+
+function joinDirAndBase(dir: string, base: string): string {
+  return dir.length > 0 ? `${dir}/${base}` : base;
+}
+
 export function resolveManifestPath(exists: (relPath: string) => boolean): string {
   if (exists(PRIMARY_MANIFEST_PATH)) {
     return PRIMARY_MANIFEST_PATH;
   }
   return FALLBACK_MANIFEST_PATH;
+}
+
+export function resolvePartsPath(exists: (relPath: string) => boolean): string | null {
+  if (exists(PRIMARY_PARTS_PATH)) {
+    return PRIMARY_PARTS_PATH;
+  }
+  if (exists(LEGACY_PARTS_PATH)) {
+    return LEGACY_PARTS_PATH;
+  }
+  return null;
 }
 
 function stripInlineComment(rawLine: string): string {
@@ -135,58 +167,207 @@ function appendToMapList<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   }
 }
 
-export function parseBundleManifest(
-  content: string,
-  sourceLabel = PRIMARY_MANIFEST_PATH,
-): BundleManifest {
-  const entries: BundleEntry[] = [];
-  const canonicals: string[] = [];
-  const byPluginMut = new Map<string, BundleEntry[]>();
-  const byCanonicalMut = new Map<string, BundleEntry[]>();
-  const canonicalByDestination = new Map<string, string>();
-  const canonicalSet = new Set<string>();
+function parsePartLine(
+  rawLine: string,
+  lineNumber: number,
+  sourceLabel: string,
+): BundlePart | null {
+  const cleaned = stripInlineComment(rawLine);
+  if (cleaned.length === 0) {
+    return null;
+  }
+  const tokens = cleaned.split(/[ \t]+/u);
+  if (tokens.length !== 2) {
+    throw new Error(
+      `${sourceLabel}:${lineNumber}: expected "<canonical> <part>", got "${cleaned}"`,
+    );
+  }
+  const canonical = tokens[0] ?? "";
+  const part = tokens[1] ?? "";
+  assertSafeRelativePath(canonical, "canonical", sourceLabel, lineNumber);
+  assertSafeRelativePath(part, "part", sourceLabel, lineNumber);
+  if (canonical === part) {
+    throw new Error(`${sourceLabel}:${lineNumber}: canonical and part must differ ("${canonical}")`);
+  }
+  if (posixDirname(part) !== posixDirname(canonical)) {
+    throw new Error(
+      `${sourceLabel}:${lineNumber}: part "${part}" must sit in the same folder as canonical "${canonical}"`,
+    );
+  }
+  return Object.freeze({ canonical, part, lineNumber });
+}
 
+function buildPartsIndex(
+  parts: readonly BundlePart[],
+  sourceLabel: string,
+): ReadonlyMap<string, readonly BundlePart[]> {
+  const byCanonical = new Map<string, BundlePart[]>();
+  const ownerByPart = new Map<string, string>();
+  for (const row of parts) {
+    assertSafeRelativePath(row.canonical, "canonical", sourceLabel, row.lineNumber);
+    assertSafeRelativePath(row.part, "part", sourceLabel, row.lineNumber);
+    if (row.canonical === row.part) {
+      throw new Error(
+        `${sourceLabel}:${row.lineNumber}: canonical and part must differ ("${row.canonical}")`,
+      );
+    }
+    if (posixDirname(row.part) !== posixDirname(row.canonical)) {
+      throw new Error(
+        `${sourceLabel}:${row.lineNumber}: part "${row.part}" must sit in the same folder as canonical "${row.canonical}"`,
+      );
+    }
+    if (ownerByPart.has(row.part)) {
+      throw new Error(`${sourceLabel}:${row.lineNumber}: duplicate part "${row.part}"`);
+    }
+    ownerByPart.set(row.part, row.canonical);
+    appendToMapList(byCanonical, row.canonical, row);
+  }
+  for (const [canonical, list] of byCanonical) {
+    const parent = ownerByPart.get(canonical);
+    if (parent !== undefined) {
+      const lineNumber = list[0]?.lineNumber ?? 1;
+      throw new Error(
+        `${sourceLabel}:${lineNumber}: "${canonical}" is itself a part of "${parent}"; list its parts directly under "${parent}"`,
+      );
+    }
+  }
+  return byCanonical;
+}
+
+export function parseBundleParts(
+  content: string,
+  sourceLabel = PRIMARY_PARTS_PATH,
+): readonly BundlePart[] {
+  const parsed: BundlePart[] = [];
   const lines = content.replace(/\r\n?/gu, "\n").split("\n");
   for (let index = 0; index < lines.length; index += 1) {
-    const entry = parseManifestLine(lines[index] ?? "", index + 1, sourceLabel);
-    if (!entry) {
-      continue;
+    const row = parsePartLine(lines[index] ?? "", index + 1, sourceLabel);
+    if (row !== null) {
+      parsed.push(row);
     }
-    if (canonicalByDestination.has(entry.destination)) {
-      throw new Error(
-        `${sourceLabel}:${entry.lineNumber}: duplicate destination "${entry.destination}"`,
-      );
-    }
-    if (canonicalSet.has(entry.destination) || canonicalByDestination.has(entry.canonical)) {
-      throw new Error(
-        `${sourceLabel}:${entry.lineNumber}: path cannot be both a canonical source and a bundle destination ("${entry.canonical} ${entry.destination}")`,
-      );
-    }
+  }
+  buildPartsIndex(parsed, sourceLabel);
+  return Object.freeze(parsed);
+}
 
-    entries.push(entry);
-    canonicalByDestination.set(entry.destination, entry.canonical);
-    if (!canonicalSet.has(entry.canonical)) {
-      canonicalSet.add(entry.canonical);
-      canonicals.push(entry.canonical);
-    }
-    appendToMapList(byPluginMut, entry.plugin, entry);
-    appendToMapList(byCanonicalMut, entry.canonical, entry);
+interface ManifestBuilderState {
+  readonly entries: BundleEntry[];
+  readonly canonicals: string[];
+  readonly byPlugin: Map<string, BundleEntry[]>;
+  readonly byCanonical: Map<string, BundleEntry[]>;
+  readonly canonicalByDestination: Map<string, string>;
+  readonly canonicalSet: Set<string>;
+}
+
+function registerManifestEntry(
+  state: ManifestBuilderState,
+  entry: BundleEntry,
+  sourceLabel: string,
+  contextNote?: string,
+): void {
+  const suffix = contextNote ? ` (${contextNote})` : "";
+  if (state.canonicalByDestination.has(entry.destination)) {
+    throw new Error(
+      `${sourceLabel}:${entry.lineNumber}: duplicate destination "${entry.destination}"${suffix}`,
+    );
+  }
+  if (
+    state.canonicalSet.has(entry.destination) ||
+    state.canonicalByDestination.has(entry.canonical)
+  ) {
+    throw new Error(
+      `${sourceLabel}:${entry.lineNumber}: path cannot be both a canonical source and a bundle destination ("${entry.canonical} ${entry.destination}")${suffix}`,
+    );
   }
 
+  state.entries.push(entry);
+  state.canonicalByDestination.set(entry.destination, entry.canonical);
+  if (!state.canonicalSet.has(entry.canonical)) {
+    state.canonicalSet.add(entry.canonical);
+    state.canonicals.push(entry.canonical);
+  }
+  appendToMapList(state.byPlugin, entry.plugin, entry);
+  appendToMapList(state.byCanonical, entry.canonical, entry);
+}
+
+function finalizeManifest(state: ManifestBuilderState): BundleManifest {
   const pluginsByCanonical = new Map<string, readonly string[]>();
-  for (const [canonical, list] of byCanonicalMut) {
+  for (const [canonical, list] of state.byCanonical) {
     const uniquePlugins = [...new Set(list.map((entry) => entry.plugin))].sort(compareCodePoints);
     pluginsByCanonical.set(canonical, Object.freeze(uniquePlugins));
   }
 
   return Object.freeze({
-    entries: Object.freeze(entries),
-    canonicals: Object.freeze(canonicals),
-    byPlugin: byPluginMut,
-    byCanonical: byCanonicalMut,
+    entries: Object.freeze(state.entries),
+    canonicals: Object.freeze(state.canonicals),
+    byPlugin: state.byPlugin,
+    byCanonical: state.byCanonical,
     pluginsByCanonical,
-    canonicalByDestination,
+    canonicalByDestination: state.canonicalByDestination,
   });
+}
+
+export function expandBundleManifestWithParts(
+  entries: readonly BundleEntry[],
+  parts: readonly BundlePart[],
+  partsSourceLabel = PRIMARY_PARTS_PATH,
+  manifestSourceLabel = PRIMARY_MANIFEST_PATH,
+): BundleManifest {
+  const partsByCanonical = buildPartsIndex(parts, partsSourceLabel);
+  const state: ManifestBuilderState = {
+    entries: [],
+    canonicals: [],
+    byPlugin: new Map(),
+    byCanonical: new Map(),
+    canonicalByDestination: new Map(),
+    canonicalSet: new Set(),
+  };
+  const baseCanonicals = new Set<string>();
+
+  for (const entry of entries) {
+    baseCanonicals.add(entry.canonical);
+    registerManifestEntry(state, entry, manifestSourceLabel);
+    const companionParts = partsByCanonical.get(entry.canonical) ?? [];
+    for (const partRow of companionParts) {
+      const partBase = posixBasename(partRow.part);
+      const destination = joinDirAndBase(posixDirname(entry.destination), partBase);
+      const pluginRelPath = joinDirAndBase(posixDirname(entry.pluginRelPath), partBase);
+      const partEntry: BundleEntry = Object.freeze({
+        canonical: partRow.part,
+        destination,
+        plugin: entry.plugin,
+        pluginRelPath,
+        lineNumber: entry.lineNumber,
+      });
+      registerManifestEntry(state, partEntry, manifestSourceLabel, `part ${partRow.part}`);
+    }
+  }
+
+  for (const [canonical, list] of partsByCanonical) {
+    if (!baseCanonicals.has(canonical)) {
+      const lineNumber = list[0]?.lineNumber ?? 1;
+      throw new Error(
+        `${partsSourceLabel}:${lineNumber}: canonical "${canonical}" has no copy in ${manifestSourceLabel}`,
+      );
+    }
+  }
+
+  return finalizeManifest(state);
+}
+
+export function parseBundleManifest(
+  content: string,
+  sourceLabel = PRIMARY_MANIFEST_PATH,
+): BundleManifest {
+  const parsedEntries: BundleEntry[] = [];
+  const lines = content.replace(/\r\n?/gu, "\n").split("\n");
+  for (let index = 0; index < lines.length; index += 1) {
+    const entry = parseManifestLine(lines[index] ?? "", index + 1, sourceLabel);
+    if (entry !== null) {
+      parsedEntries.push(entry);
+    }
+  }
+  return expandBundleManifestWithParts(parsedEntries, [], PRIMARY_PARTS_PATH, sourceLabel);
 }
 
 export function renderPrintManifest(manifest: BundleManifest): string {

@@ -490,4 +490,26 @@ describe("runDistReleasePipeline", () => {
       fs.rmSync(tempRoot, { recursive: true, force: true });
     }
   });
+
+  it("materializes companion parts into dist and attributes changed part files in auto-patch releases", () => {
+    const repo = seedRepo()
+      .put("lib/shared.sh", "#!/usr/bin/env bash\necho v1\n", 0o755)
+      .put("lib/shared-part.sh", "#!/usr/bin/env bash\necho part-v2\n", 0o755)
+      .put("scripts/plugin-bundle-parts.txt", "lib/shared.sh lib/shared-part.sh\n")
+      .putPrior("plugins/alpha/lib/shared-part.sh", "#!/usr/bin/env bash\necho part-v1\n", "100755");
+
+    const res = runDistReleasePipeline(
+      { fsPort: repo, gitPort: repo, publishPort: repo, deleteFile: (p) => repo.deleted.push(p) },
+      { distDir: ".dist", date: "2026-12-24", bootstrapDist: false },
+    );
+
+    assert.equal(res.mode, "released");
+    assert.equal(res.releasedCount, 1);
+    assert.match(res.stdout, /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared-part\.sh/u);
+    assert.equal(
+      repo.readTextFile(".dist/plugins/alpha/lib/shared-part.sh"),
+      "#!/usr/bin/env bash\necho part-v2\n",
+    );
+    assert.equal(repo.lstat(".dist/plugins/alpha/lib/shared-part.sh")?.mode, 0o755);
+  });
 });

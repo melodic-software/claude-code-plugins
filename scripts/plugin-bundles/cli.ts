@@ -22,6 +22,7 @@ const USAGE = [
   "  --strict-no-committed-copies  With --check, fail if any bundle destination exists under plugins/",
   "  --print-manifest              Emit src/copy TSV lines compatible with scripts/affected-tests.sh",
   "  --manifest <path>             Override manifest path (default: scripts/plugin-bundles.txt, else scripts/shared-copies.txt)",
+  "  --parts <path>                Override companion parts path (default: scripts/plugin-bundle-parts.txt, else scripts/shared-copy-parts.txt)",
   `  --out-dir <dir>               Override output directory (default: ${DEFAULT_OUT_DIR})`,
   "  --root <dir>                  Override repository root directory",
   "  -h, --help                    Show this help message",
@@ -34,6 +35,7 @@ interface ParsedArgs {
   readonly plugins: readonly string[];
   readonly strictNoCommittedCopies: boolean;
   readonly manifestPath?: string;
+  readonly partsPath?: string;
   readonly outDir?: string;
   readonly rootDir?: string;
 }
@@ -43,6 +45,7 @@ interface ParseState {
   readonly plugins: string[];
   strictNoCommittedCopies: boolean;
   manifestPath?: string;
+  partsPath?: string;
   outDir?: string;
   rootDir?: string;
 }
@@ -84,6 +87,9 @@ function consumeFlag(argv: readonly string[], index: number, state: ParseState):
     case "--manifest":
       state.manifestPath = requireFlagValue(argv, index, "--manifest");
       return 2;
+    case "--parts":
+      state.partsPath = requireFlagValue(argv, index, "--parts");
+      return 2;
     case "--out-dir":
       state.outDir = requireFlagValue(argv, index, "--out-dir");
       return 2;
@@ -114,9 +120,53 @@ function parseCliArgs(argv: readonly string[]): ParsedArgs {
     plugins: state.plugins,
     strictNoCommittedCopies: state.strictNoCommittedCopies,
     ...(state.manifestPath === undefined ? {} : { manifestPath: state.manifestPath }),
+    ...(state.partsPath === undefined ? {} : { partsPath: state.partsPath }),
     ...(state.outDir === undefined ? {} : { outDir: state.outDir }),
     ...(state.rootDir === undefined ? {} : { rootDir: state.rootDir }),
   };
+}
+
+function runCheckMode(
+  fsPort: ReturnType<typeof createNodeFsPort>,
+  parsed: ParsedArgs,
+  io: CliIo,
+): number {
+  const result = checkBundles(fsPort, {
+    ...(parsed.manifestPath === undefined ? {} : { manifestPath: parsed.manifestPath }),
+    ...(parsed.partsPath === undefined ? {} : { partsPath: parsed.partsPath }),
+    strictNoCommittedCopies: parsed.strictNoCommittedCopies,
+  });
+  if (!result.ok) {
+    for (const err of result.errors) {
+      io.stderr(`error: ${err}\n`);
+    }
+    return 1;
+  }
+  io.stdout(
+    `Bundle manifest valid (${result.manifestPath}): ${result.entryCount} entries verified.\n`,
+  );
+  return 0;
+}
+
+function runAssembleMode(
+  mode: "all" | "plugin",
+  rootDir: string,
+  fsPort: ReturnType<typeof createNodeFsPort>,
+  parsed: ParsedArgs,
+  io: CliIo,
+): number {
+  const gitPort = createNodeGitPort(rootDir);
+  const result = assemblePlugins(fsPort, {
+    ...(mode === "plugin" ? { plugins: parsed.plugins } : {}),
+    ...(parsed.manifestPath === undefined ? {} : { manifestPath: parsed.manifestPath }),
+    ...(parsed.partsPath === undefined ? {} : { partsPath: parsed.partsPath }),
+    ...(parsed.outDir === undefined ? {} : { outDir: parsed.outDir }),
+    git: gitPort,
+  });
+  io.stdout(
+    `Assembled ${result.plugins.length} plugin(s) into ${result.outDir}/plugins/ from ${result.manifestPath}.\n`,
+  );
+  return 0;
 }
 
 function executeAction(
@@ -128,40 +178,15 @@ function executeAction(
   const fsPort = createNodeFsPort(rootDir);
   switch (mode) {
     case "print-manifest": {
-      const { manifest } = loadBundleManifest(fsPort, parsed.manifestPath);
+      const { manifest } = loadBundleManifest(fsPort, parsed.manifestPath, parsed.partsPath);
       io.stdout(renderPrintManifest(manifest));
       return 0;
     }
-    case "check": {
-      const result = checkBundles(fsPort, {
-        ...(parsed.manifestPath === undefined ? {} : { manifestPath: parsed.manifestPath }),
-        strictNoCommittedCopies: parsed.strictNoCommittedCopies,
-      });
-      if (!result.ok) {
-        for (const err of result.errors) {
-          io.stderr(`error: ${err}\n`);
-        }
-        return 1;
-      }
-      io.stdout(
-        `Bundle manifest valid (${result.manifestPath}): ${result.entryCount} entries verified.\n`,
-      );
-      return 0;
-    }
+    case "check":
+      return runCheckMode(fsPort, parsed, io);
     case "all":
-    case "plugin": {
-      const gitPort = createNodeGitPort(rootDir);
-      const result = assemblePlugins(fsPort, {
-        ...(mode === "plugin" ? { plugins: parsed.plugins } : {}),
-        ...(parsed.manifestPath === undefined ? {} : { manifestPath: parsed.manifestPath }),
-        ...(parsed.outDir === undefined ? {} : { outDir: parsed.outDir }),
-        git: gitPort,
-      });
-      io.stdout(
-        `Assembled ${result.plugins.length} plugin(s) into ${result.outDir}/plugins/ from ${result.manifestPath}.\n`,
-      );
-      return 0;
-    }
+    case "plugin":
+      return runAssembleMode(mode, rootDir, fsPort, parsed, io);
   }
 }
 

@@ -5,7 +5,13 @@ import { fileURLToPath } from "node:url";
 
 import { createNodeFsPort } from "./adapters.ts";
 import { loadBundleManifest } from "./assembler.ts";
-import { parseBundleManifest } from "./bundle-manifest.ts";
+import {
+  expandBundleManifestWithParts,
+  PRIMARY_MANIFEST_PATH,
+  PRIMARY_PARTS_PATH,
+  parseBundleManifest,
+  parseBundleParts,
+} from "./bundle-manifest.ts";
 
 export const DEFAULT_DIST_PREFIXES: readonly string[] = Object.freeze([
   ".dist/test-root/",
@@ -64,9 +70,20 @@ export const parseDestMapTsv = (tsvText: string): ReadonlyMap<string, string> =>
 
 export const buildDestinationToCanonicalMap = (
   manifestText: string,
-  manifestLabel = "scripts/plugin-bundles.txt",
+  manifestLabel = PRIMARY_MANIFEST_PATH,
+  partsText?: string,
+  partsLabel = PRIMARY_PARTS_PATH,
 ): ReadonlyMap<string, string> => {
-  const manifest = parseBundleManifest(manifestText, manifestLabel);
+  const baseManifest = parseBundleManifest(manifestText, manifestLabel);
+  const manifest =
+    partsText === undefined
+      ? baseManifest
+      : expandBundleManifestWithParts(
+          baseManifest.entries,
+          parseBundleParts(partsText, partsLabel),
+          partsLabel,
+          manifestLabel,
+        );
   const map = new Map<string, string>();
   for (const entry of manifest.entries) {
     map.set(entry.destination, entry.canonical);
