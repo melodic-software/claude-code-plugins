@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -223,7 +224,14 @@ run_cases() {
 
   new_fixture f
   cp "$SELF_DIR/assemble-plugins.sh" "$f/scripts/assemble-plugins.sh"
-  cp -R "$SELF_DIR/plugin-bundles" "$f/scripts/plugin-bundles"
+  mkdir -p "$f/scripts/plugin-bundles"
+  cp "$SELF_DIR/plugin-bundles/package.json" \
+    "$SELF_DIR/plugin-bundles/cli.ts" \
+    "$SELF_DIR/plugin-bundles/adapters.ts" \
+    "$SELF_DIR/plugin-bundles/assembler.ts" \
+    "$SELF_DIR/plugin-bundles/bundle-manifest.ts" \
+    "$SELF_DIR/plugin-bundles/ports.ts" \
+    "$f/scripts/plugin-bundles/"
   canonical_v1 >"$f/$CANONICAL"
   : >"$f/scripts/shared-copies.txt"
   mkdir -p "$f/plugins/planning/.claude-plugin" "$f/plugins/review/.claude-plugin"
