@@ -17,6 +17,9 @@ done <<'EOF'
 0|a cd chained up to the delete|cd /some/dir && D=$(mktemp -d) && rm -rf "$D"
 2|a cd that may skip mktemp|cd /some/dir && D=$(mktemp -d); rm -rf "$D"
 2|a cd that may skip mktemp, delete on the next line|cd /some/dir && D=$(mktemp -d)\nrm -r "$D"
+2|a delete after a semicolon on the line that opens a heredoc|cd /some/dir && D=$(mktemp -d) && cat > x <<'E'; rm -rf "$D"\nb\nE
+2|a delete after an or on the line that opens a heredoc|cd /some/dir && D=$(mktemp -d) && cat > x <<'E' \0174\0174 rm -rf "$D"\nb\nE
+0|a delete chained on the line that opens a heredoc|cd /some/dir && D=$(mktemp -d) && cat > x <<'E' && rm -rf "$D"\nb\nE
 2|a delete that runs when the cd fails|cd /some/dir && D=$(mktemp -d) \0174\0174 rm -rf "$D"
 2|a group a failed redirect skips|{ D=$(mktemp -d); } > /some/dir/x; rm -rf "$D"
 2|a slash behind a name that may be empty|D=$(mktemp -d); rm -rf "$D/"

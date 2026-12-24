@@ -296,6 +296,10 @@ none~a cd, then a relative template~cd /some/dir; D=$(MKT -d build.XXXXXX); rm -
 none~a -t template and a cd~D=$(MKT -d -t p.XXXXXX); cd /some/dir; rm -r $D
 none~a pushd~D=$(MKT -d); pushd /some/dir; rm -r $D
 none~a binding only a failed cd runs~cd /some/dir || D=$(MKT -d); rm -r $D
+none~a delete after a semicolon on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E'; rm -r $D\nb\nE
+none~a delete after an or on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E' || rm -r $D\nb\nE
+none~a delete after a piped here-doc~cd /some/dir && D=$(MKT -d) && cat <<'E' | tee x; rm -r $D\nb\nE
+tmp~a delete chained on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E' && rm -r $D\nb\nE
 none~a binding a cd in a longer list may skip~cd /some/dir && x && D=$(MKT -d); rm -r $D
 none~a cd through command~D=$(MKT -d); command cd /some/dir; rm -r $D
 EOF
