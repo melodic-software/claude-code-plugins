@@ -10,7 +10,7 @@ case "$mode" in
     if [[ "$mode" == "--with-pyright" ]]; then
       python -m pip install --only-binary=:all: --require-hashes \
         --requirement .github/requirements-pyright.txt
-      pyright --version && vulture --version
+      pyright --version
     fi
     ;;
   --tree-sitter)

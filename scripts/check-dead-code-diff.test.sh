@@ -12,12 +12,11 @@ CHECK="$SCRIPT_DIR/check-dead-code-diff.sh"
 
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
-export CI="" VULTURE_LOG="$tmp/vulture.log"
+export CI=""
 
 repo="$tmp/repo"
 mkdir -p "$repo/src" "$repo/tests" "$tmp/bin"
 git_init_test_repo "$repo" || exit 2
-printf 'def alive():\n    return 1\n' >"$repo/src/app.py"
 printf '%s\n' 'export const alive = 1;' 'export const preexistingUnused = 0;' "const \$store = 0;" 'const listed = 0;' \
   'export {' "  \$store," '  listed,' '};' >"$repo/src/app.mjs"
 git -C "$repo" add -A
@@ -43,17 +42,6 @@ rc=0
 out="$(DIFF_BASE="" bash "$CHECK" --root "$repo" 2>&1)" || rc=$?
 expect "empty DIFF_BASE exits 0 with notice" 0 "No diff base"
 
-cat >"$tmp/bin/vulture-dead" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >"${VULTURE_LOG:?}"
-printf 'src/app.py:4: unused function '\''dead'\'' (80%% confidence)\n' >&2
-exit 3
-EOF
-cat >"$tmp/bin/vulture-clean" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >"${VULTURE_LOG:?}"
-exit 0
-EOF
 cat >"$tmp/bin/knip-changed" <<'EOF'
 #!/usr/bin/env bash
 printf '{"files":[],"issues":[{"file":"src/app.mjs","exports":[{"name":"unusedExport"}],"types":[]}]}'
@@ -69,59 +57,31 @@ cat >"$tmp/bin/knip-preexisting" <<'EOF'
 printf '{"files":[],"issues":[{"file":"src/app.mjs","exports":[{"name":"preexistingUnused"},{"name":"$store"},{"name":"listed"}],"types":[]}]}'
 exit 1
 EOF
-chmod +x "$tmp/bin/vulture-dead" "$tmp/bin/vulture-clean" "$tmp/bin/knip-changed" "$tmp/bin/knip-unrelated" "$tmp/bin/knip-preexisting"
+chmod +x "$tmp/bin/knip-changed" "$tmp/bin/knip-unrelated" "$tmp/bin/knip-preexisting"
 
-printf 'def test_ok():\n    assert True\n' >"$repo/tests/test_app.py"
-git -C "$repo" add tests/test_app.py
+printf 'export const helper = 1;\n' >"$repo/tests/app.mjs"
+git -C "$repo" add tests/app.mjs
 git -C "$repo" commit -q -m "add test file"
-rm -f "$tmp/vulture.log"
-VULTURE_BIN="$tmp/bin/vulture-dead" run_check
-if ((rc == 0)) && [[ ! -e "$tmp/vulture.log" ]]; then
-  ok "test-only Python changes are excluded from vulture"
-else
-  bad "test-only Python changes are excluded from vulture" "rc=$rc out=$out"
-fi
-
-printf '\ndef dead():\n    return 2\n' >>"$repo/src/app.py"
-git -C "$repo" add src/app.py
-git -C "$repo" commit -q -m "edit python"
-rm -f "$tmp/vulture.log"
-VULTURE_BIN="$tmp/bin/vulture-dead" run_check
-if ((rc == 1)) && [[ "$out" == *"unused function 'dead'"* ]] && [[ "$(cat "$tmp/vulture.log")" == "--min-confidence 80 src/app.py" ]]; then
-  ok "vulture finding on changed Python file fails with --min-confidence 80"
-else
-  bad "vulture finding on changed Python file fails with --min-confidence 80" "rc=$rc out=$out log=$(cat "$tmp/vulture.log" 2>/dev/null)"
-fi
-
-VULTURE_BIN="$tmp/bin/vulture-clean" run_check
-expect "clean vulture exits 0" 0 "0 findings"
-
-VULTURE_BIN="$tmp/bin/missing-vulture" run_check
-expect "missing vulture degrades gracefully locally with notice" 0 "vulture not installed"
-
-VULTURE_BIN="$tmp/bin/missing-vulture" run_check --require-tools
-expect "missing vulture fails closed (exit 2) with --require-tools locally" 2 "vulture is required"
-
-CI=true VULTURE_BIN="$tmp/bin/missing-vulture" run_check
-expect "CI=true skips duplicate vulture pass (PR Run Checks enforces repo-wide vulture)" 0 "vulture): skipped in CI"
+KNIP_BIN="$tmp/bin/missing-knip" run_check --require-tools
+expect "a change to test files only needs no knip" 0 "0 changed JS/TS production file(s)"
 
 printf 'export const unusedExport = 2;\n' >>"$repo/src/app.mjs"
 git -C "$repo" add src/app.mjs
 git -C "$repo" commit -q -m "edit mjs"
 
-VULTURE_BIN="$tmp/bin/vulture-clean" KNIP_BIN="$tmp/bin/knip-unrelated" run_check
+KNIP_BIN="$tmp/bin/knip-unrelated" run_check
 expect "knip findings outside changed files are filtered out" 0 "dead-code-diff (knip): 1 JS/TS file(s) checked, 0 findings."
 
-VULTURE_BIN="$tmp/bin/vulture-clean" KNIP_BIN="$tmp/bin/knip-preexisting" run_check
+KNIP_BIN="$tmp/bin/knip-preexisting" run_check
 expect "pre-existing unused exports from base are not blamed on unrelated edits" 0 "dead-code-diff (knip): 1 JS/TS file(s) checked, 0 findings."
 
-VULTURE_BIN="$tmp/bin/vulture-clean" KNIP_BIN="$tmp/bin/knip-changed" run_check
+KNIP_BIN="$tmp/bin/knip-changed" run_check
 expect "knip finding on changed JS/TS file fails with file and export" 1 "src/app.mjs: unused export unusedExport"
 
-VULTURE_BIN="$tmp/bin/vulture-clean" KNIP_BIN="$tmp/bin/missing-knip" run_check
+KNIP_BIN="$tmp/bin/missing-knip" run_check
 expect "missing knip degrades gracefully locally with notice" 0 "knip not installed"
 
-VULTURE_BIN="$tmp/bin/vulture-clean" KNIP_BIN="$tmp/bin/missing-knip" run_check --require-tools
+KNIP_BIN="$tmp/bin/missing-knip" run_check --require-tools
 expect "missing knip fails closed (exit 2) with --require-tools" 2 "knip is required"
 
 cat >"$tmp/bin/knip-stall" <<'EOF'
@@ -135,8 +95,7 @@ EOF
 chmod +x "$tmp/bin/knip-stall"
 leak_dir="$tmp/leak"
 mkdir -p "$leak_dir"
-TMPDIR="$leak_dir" VULTURE_BIN="$tmp/bin/vulture-clean" \
-  KNIP_BIN="$tmp/bin/knip-stall" KNIP_RELEASE="$tmp/knip-release" \
+TMPDIR="$leak_dir" KNIP_BIN="$tmp/bin/knip-stall" KNIP_RELEASE="$tmp/knip-release" \
   bash "$CHECK" --root "$repo" --base "$base_sha" >/dev/null 2>&1 &
 check_pid=$!
 for _ in $(seq 1 200); do

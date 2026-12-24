@@ -3,9 +3,6 @@
     "ruff": {
       "maxFindings": 0
     },
-    "vulture": {
-      "maxFindings": 0
-    },
     "yamllint": {
       "maxFindings": 0
     },

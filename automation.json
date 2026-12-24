@@ -41,7 +41,6 @@
       "pyright",
       "pytest",
       "biome",
-      "vulture",
       "yamllint"
     ],
     "runChecks": {
