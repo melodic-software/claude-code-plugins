@@ -290,9 +290,10 @@ holds both files, when that relative path has a directory in it
 spells only the name (`$SKILL_DIR/SKILL.md`) or is relative to the root alone
 (`$ROOT/.github/workflows/pr-require-checks.yml`) does not resolve: tests build
 the same path under a temporary directory as often as they read the real file,
-so a suite that reads such a file declares it (R8). R5's shared-library copies
-are the exception and keep the plain rule: they share a basename on purpose and
-change together with their source.
+so a suite that reads such a file declares it (R8), and so does one that reaches
+it only by putting its folder on `PATH`. R5's shared-library copies are the
+exception and keep the plain rule: they share a basename on purpose and change
+together with their source.
 
 #### Comments
 

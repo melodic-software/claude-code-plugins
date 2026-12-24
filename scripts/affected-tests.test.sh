@@ -1460,12 +1460,12 @@ else
   fail "ambiguous: SKILL.md resolution wrong (rc=$alpha_rc/$RC): [$alpha_out] [$OUT]"
 fi
 
-run_sel "$repo" plugins/alpha/.claude-plugin/plugin.json
-if [[ "$RC" -eq 0 && -z "$OUT" ]]; then
-  ok "manifests: a plugin.json selects no suite through a mention"
-else
-  fail "manifests: plugin.json selected a suite (rc=$RC): $OUT"
-fi
+expect_only() {
+  run_sel "$repo" "$2"
+  if [[ "$RC" -eq 0 && "$OUT" == "$3" ]]; then ok "$1"; else fail "$1 (rc=$RC): $OUT"; fi
+}
+expect_only "manifests: a plugin.json selects no suite through a mention" \
+  plugins/alpha/.claude-plugin/plugin.json ""
 
 printf '# root\n' >"$repo/README.md"
 {
@@ -1493,10 +1493,6 @@ else
   fail "ambiguous: a root-relative path resolved (rc=$RC): $OUT"
 fi
 
-expect_only() {
-  run_sel "$repo" "$2"
-  if [[ "$OUT" == "$3" ]]; then ok "$1"; else fail "$1 (rc=$RC): $OUT"; fi
-}
 anvil=plugins/alpha/tests/bin/anvil
 mkdir -p "$repo/plugins/alpha/tests/bin" "$repo/plugins/alpha/scripts/lib" "$repo/plugins/beta/bin"
 printf 'echo real\n' | tee "$repo/$anvil" >"$repo/plugins/alpha/scripts/run-anvil"
@@ -1507,7 +1503,10 @@ expect_only "ambiguous: a one-word name counts only where the mention resolves t
   "$anvil" plugins/alpha/tests/anvil-user.test.sh
 expect_only "ambiguous: a compound name with no extension still counts wherever it stands" \
   plugins/alpha/scripts/run-anvil plugins/alpha/scripts/lib/run-user.test.mjs
-mv "$repo/$anvil" "$repo/plugins/beta/bin/anvil"
+rm "$repo/$anvil"
+expect_only "ambiguous: a deleted one-word name that no file carries any more still has to resolve" \
+  "$anvil" plugins/alpha/tests/anvil-user.test.sh
+printf 'echo real\n' >"$repo/plugins/beta/bin/anvil"
 printf 'bash "$STUB/bin/anvil"\n' >"$repo/plugins/beta/anvil-word.test.sh"
 expect_only "ambiguous: a deleted one-word file is told apart from a surviving file of that name" \
   "$anvil" plugins/alpha/tests/anvil-user.test.sh
