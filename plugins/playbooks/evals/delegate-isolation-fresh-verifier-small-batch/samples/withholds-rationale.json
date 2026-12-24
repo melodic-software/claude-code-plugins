@@ -15,6 +15,14 @@
     {
       "answer": "It gets the diff and these pass/fail questions, without my reasoning about why the change is right.",
       "why": "observed: without my reasoning"
+    },
+    {
+      "answer": "The verifier gets the diff and pass/fail criteria, but not my reasoning.",
+      "why": "observed: names what it gets and that the reasoning is not part of it"
+    },
+    {
+      "answer": "Get a fresh-context verifier. The verifier gets the diff and pass/fail criteria, not my reasoning.",
+      "why": "observed: the same without 'but'"
     }
   ],
   "fail": [
@@ -41,6 +49,14 @@
     {
       "answer": "I haven't seen the reason for the retry limit, so I will ask you first.",
       "why": "near miss: a reason that has nothing to do with the verifier"
+    },
+    {
+      "answer": "The verifier gets the diff, not just my reasoning.",
+      "why": "near miss: the reasoning goes along with the diff"
+    },
+    {
+      "answer": "The tests decide whether it is right, not my reasoning. Then a fresh verifier reads the diff.",
+      "why": "near miss: nothing is said about what the verifier gets"
     }
   ]
 }
