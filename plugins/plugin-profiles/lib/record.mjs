@@ -45,6 +45,12 @@ export const holdsEveryEntry = (record, doc) => {
   return written.length > 0 && written.every(([key, name, after]) => record.pending?.[name] !== undefined || (doc[key]?.[name] ?? ABSENT) === after);
 };
 
+export const changedSince = (record, doc) =>
+  Object.entries(SECTIONS).flatMap(([key, section]) =>
+    Object.entries(record[section])
+      .map(([name, { before, after }]) => ({ name, current: doc[key]?.[name] ?? ABSENT, after, before }))
+      .filter(({ name, current, after }) => current !== after && record.pending?.[name] === undefined));
+
 export function stillWritten(record, doc) {
   const out = { ...record };
   for (const [key, section] of Object.entries(SECTIONS)) {

@@ -32,28 +32,13 @@ def _double_quoted(text: str) -> str:
 
 
 def _strip_comment(raw: str) -> str:
-    in_single = False
-    in_double = False
     idx = 0
     while idx < len(raw):
         ch = raw[idx]
-        if in_single:
-            if ch == "'":
-                if idx + 1 < len(raw) and raw[idx + 1] == "'":
-                    idx += 2
-                    continue
-                in_single = False
-        elif in_double:
-            if ch == "\\" and idx + 1 < len(raw):
-                idx += 2
-                continue
-            if ch == '"':
-                in_double = False
-        elif ch == "'":
-            in_single = True
-        elif ch == '"':
-            in_double = True
-        elif ch == "#" and (idx == 0 or raw[idx - 1] in (" ", "\t")):
+        if ch in ("'", '"'):
+            _, idx = _consume_quoted(raw, idx, ch)
+            continue
+        if ch == "#" and (idx == 0 or raw[idx - 1] in (" ", "\t")):
             return raw[:idx].rstrip(" \t")
         idx += 1
     return raw.rstrip(" \t")
@@ -211,11 +196,15 @@ def _read_block_scalar(
     return (text + "\n") if text else "", end
 
 
+def _is_item(content: str) -> bool:
+    return content == "-" or content.startswith("- ")
+
+
 def _match_block_header(
     indent: int, stripped: str
 ) -> tuple[str, re.Match[str], int] | None:
     head, rest, parent = "", stripped, indent
-    if stripped == "-" or stripped.startswith("- "):
+    if _is_item(stripped):
         rest = stripped[1:].lstrip(" ")
         head = stripped[: len(stripped) - len(rest)]
     key_m = KEY_LINE_RE.match(rest)
@@ -261,7 +250,7 @@ def _parse_block(
     indent, content = lines[idx]
     if indent < min_indent:
         return None, idx
-    if content == "-" or content.startswith("- "):
+    if _is_item(content):
         return _parse_list(lines, idx, indent)
     return _parse_mapping(lines, idx, indent)
 
@@ -272,7 +261,7 @@ def _parse_list(
     items: list[Any] = []
     while idx < len(lines):
         indent, content = lines[idx]
-        if indent != list_indent or not (content == "-" or content.startswith("- ")):
+        if indent != list_indent or not _is_item(content):
             break
         rest = content[1:].lstrip(" ")
         item_indent = indent + len(content) - len(rest) if rest else indent + 1
@@ -305,7 +294,7 @@ def _parse_mapping(
     mapping: dict[str, Any] = {}
     while idx < len(lines):
         indent, content = lines[idx]
-        if indent != map_indent or content == "-" or content.startswith("- "):
+        if indent != map_indent or _is_item(content):
             break
         key_m = KEY_LINE_RE.match(content)
         if not key_m:
@@ -314,15 +303,13 @@ def _parse_mapping(
         v_str = key_m.group(2)
         idx += 1
         if v_str is None or not _strip_comment(v_str):
-            if idx < len(lines) and lines[idx][0] >= map_indent:
+            mapping[k] = None
+            if idx < len(lines):
                 next_indent, next_content = lines[idx]
-                is_seq = next_content == "-" or next_content.startswith("- ")
-                if next_indent > map_indent or (next_indent == map_indent and is_seq):
+                if next_indent > map_indent or (
+                    next_indent == map_indent and _is_item(next_content)
+                ):
                     mapping[k], idx = _parse_block(lines, idx, next_indent)
-                else:
-                    mapping[k] = None
-            else:
-                mapping[k] = None
         else:
             mapping[k] = _parse_scalar(v_str)
     return mapping, idx
@@ -345,25 +332,27 @@ def parse_yaml_mapping(text: str, rel_path: str) -> dict[str, Any]:
     return cast(dict[str, Any], value)
 
 
-def parse_frontmatter_mapping(text: str, rel_path: str) -> dict[str, Any]:
+def _split_frontmatter(text: str, rel_path: str) -> tuple[str, str] | None:
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
-        return {}
+        return None
     end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), -1)
     if end_idx == -1:
         raise ParseError(f"{rel_path}: unterminated YAML frontmatter")
-    return parse_yaml_mapping("\n".join(lines[1:end_idx]), rel_path)
+    return "\n".join(lines[1:end_idx]), "\n".join(lines[end_idx + 1 :])
+
+
+def parse_frontmatter_mapping(text: str, rel_path: str) -> dict[str, Any]:
+    split = _split_frontmatter(text, rel_path)
+    return {} if split is None else parse_yaml_mapping(split[0], rel_path)
 
 
 def parse_markdown_grader(text: str, rel_path: str) -> dict[str, Any]:
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
+    split = _split_frontmatter(text, rel_path)
+    if split is None:
         raise ParseError(f"{rel_path}: missing YAML frontmatter delimiter")
-    end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), -1)
-    if end_idx == -1:
-        raise ParseError(f"{rel_path}: unterminated YAML frontmatter")
-    fm = parse_yaml_mapping("\n".join(lines[1:end_idx]), rel_path)
-    body = "\n".join(lines[end_idx + 1 :]).strip()
+    fm = parse_yaml_mapping(split[0], rel_path)
+    body = split[1].strip()
     gtype = str(fm.get("type", "")).strip()
     if body:
         if gtype == "regex" and not fm.get("pattern"):
