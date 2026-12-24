@@ -144,13 +144,18 @@ cat >>"$std_dir/components/lefthook/format-grouped.yaml" <<'YAML'
             script: standards-settings.sh
             runner: sh
 YAML
-# shellcheck disable=SC2016
-{
-  printf '%s\n' '#!/bin/sh' 'grep -q "^FROM " "$1"' >"$std_dir/.lefthook/pre-commit/standards-dockerfile.sh"
-  printf '%s\n' '#!/bin/sh' 'jq -n --arg item "" -f "$1"' >"$std_dir/.lefthook/pre-commit/standards-jq.sh"
-  printf '%s\n' '#!/bin/sh' 'git show HEAD:automation.json | grep -q "$(cat .git/info/lefthook-remotes/standards/settings)"' \
-    >"$std_dir/.lefthook/pre-commit/standards-settings.sh"
-}
+cat >"$std_dir/.lefthook/pre-commit/standards-dockerfile.sh" <<'SH'
+#!/bin/sh
+grep -q "^FROM " "$1"
+SH
+cat >"$std_dir/.lefthook/pre-commit/standards-jq.sh" <<'SH'
+#!/bin/sh
+jq -n --arg item "" -f "$1"
+SH
+cat >"$std_dir/.lefthook/pre-commit/standards-settings.sh" <<'SH'
+#!/bin/sh
+git show HEAD:automation.json | grep -q "$(cat .git/info/lefthook-remotes/standards/settings)"
+SH
 timed_new_entries() {
   local what=$1 entry
   STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force --sizes 10000 --budget-ms $((9000 * x))

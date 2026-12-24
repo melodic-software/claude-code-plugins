@@ -43,9 +43,8 @@ sp__markers() {
   SP_MARKERS_READ=1
 }
 
-# shellcheck disable=SC2154 # CHECKS_MODE is set by check-lib.sh
 sp__head() {
-  if [[ "$CHECKS_MODE" != pre-commit || -n "${SP_WANT_DETAIL:-}" || ! -f "$1" || -L "$1" ]] || checks_partly_staged "$1"; then
+  if [[ "${CHECKS_MODE:-}" != pre-commit || -n "${SP_WANT_DETAIL:-}" || ! -f "$1" || -L "$1" ]] || checks_partly_staged "$1"; then
     checks_file_text "$1" 2>/dev/null | LC_ALL=C sed -e 's/^\(.\{512\}\).*/\1/' -e 5q | LC_ALL=C tr -d '\000'
     return
   fi
