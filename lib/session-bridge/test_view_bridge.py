@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -161,6 +162,16 @@ class TestPageAndToken(ViewCase):
         self.assertFalse(hub.expired())
         hub.last_wait -= 31
         self.assertTrue(hub.expired())
+
+    def test_a_truncated_lease_answer_reads_as_no_lease(self):
+        cut = http.client.IncompleteRead(b"{")
+        with (
+            unittest.mock.patch.object(sb, "running"),
+            unittest.mock.patch.object(
+                http.client.HTTPResponse, "read", side_effect=cut
+            ),
+        ):
+            self.assertIsNone(sb.watcher_lease(self.dir, "view"))
 
 
 class TestActions(ViewCase):

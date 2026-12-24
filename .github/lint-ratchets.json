@@ -16,7 +16,6 @@
         ".github/scripts/lib/gate-expression.mjs": 1,
         ".github/scripts/lib/gate-expression.test.mjs": 1,
         ".github/scripts/lib/github-client.mjs": 3,
-        ".github/scripts/lib/lane-level.test.mjs": 2,
         ".github/scripts/lib/lane-vocabulary.test.mjs": 1,
         ".github/scripts/lib/retry-fetch.test.mjs": 1,
         ".github/scripts/lib/trusted-actors.mjs": 2,
