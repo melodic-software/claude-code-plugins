@@ -1,6 +1,6 @@
 # testing-hooks
 
-The [`testing`](../testing/README.md) plugin's edit guard as its own plugin. It is hooks only: no
+The [`testing`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/README.md) plugin's edit guard as its own plugin. It is hooks only: no
 skills, so it can stay on in every session while the testing skills are enabled only when needed.
 Neither plugin depends on the other; enable either, or both.
 
@@ -20,7 +20,7 @@ Neither plugin depends on the other; enable either, or both.
 The hook is off until you turn on `test_guards_enabled`. Its rows match the test file names the
 shipped adapters claim; `/testing:setup check` lists any consumer glob the rows skip. It reads
 the same testing config as `/testing:audit` (`docs/conventions/testing.yaml` and its cascade, see
-the [testing README](../testing/README.md#configuration)), and finds the changes with a copy of the
+the [testing README](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/README.md#configuration)), and finds the changes with a copy of the
 `/testing:audit` scanner. The scanner, its adapters and the config resolver are copies of the
 `testing` plugin's files (`scripts/shared-copies.txt`); `skills/audit/` here holds only those
 copies, with no `SKILL.md`.

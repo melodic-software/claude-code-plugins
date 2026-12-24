@@ -868,7 +868,6 @@ run_guards::finish() {
   RUN_GUARDS_CUR=-1
   _GAB_CONTINUE=""
   run_guards::reap_guard_scratch
-  # shellcheck disable=SC2031 # false-positive: each process reads its own: the fork in run_guards::run_rest sets the subshell's
   if ((RUN_GUARDS_REPORT)); then
     local __rg_doc
     for __rg_doc in ${OUTS[@]+"${OUTS[@]}"}; do

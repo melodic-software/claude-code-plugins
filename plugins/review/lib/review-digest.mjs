@@ -14,6 +14,10 @@ export const DEFAULTS = Object.freeze({
   opt_in_label: "explain-change",
 });
 export const CONFIG_PATHS = Object.freeze([
+  "config/review-digest.yaml",
+  "config/review-digest.local.yaml",
+  "config/rendered-views.yaml",
+  "config/rendered-views.local.yaml",
   "docs/conventions/review-digest.yaml",
   "docs/conventions/review-digest.local.yaml",
   "docs/conventions/rendered-views.yaml",
@@ -21,7 +25,9 @@ export const CONFIG_PATHS = Object.freeze([
   ".gitmodules",
 ]);
 const TEAM_YAML = "docs/conventions/review-digest.yaml";
+const TEAM_YAMLS = Object.freeze(["config/review-digest.yaml", TEAM_YAML]);
 export const PERSONAL_YAML = "docs/conventions/review-digest.local.yaml";
+const PERSONAL_YAMLS = Object.freeze(["config/review-digest.local.yaml", PERSONAL_YAML]);
 export const OPTION_NAMES = Object.freeze({
   digest_policy: "digest_policy",
   max_files: "digest_max_files",
@@ -141,12 +147,17 @@ export function parseYamlLayer(text, label, path, warnings) {
 }
 
 function readTeamDigest(base, warnings) {
-  const yaml = base.read(TEAM_YAML);
-  if (yaml === null) {
-    if (base.ref && existsSync(join(base.root, TEAM_YAML))) warnings.push(`team ${TEAM_YAML}: not on the base commit ${base.ref}; layer ignored`);
-    return null;
+  for (const rel of TEAM_YAMLS) {
+    const yaml = base.read(rel);
+    if (yaml !== null) return { rel, value: parseYamlLayer(yaml, "team", rel, warnings) };
   }
-  return parseYamlLayer(yaml, "team", TEAM_YAML, warnings);
+  for (const rel of TEAM_YAMLS) {
+    if (base.ref && existsSync(join(base.root, rel))) {
+      warnings.push(`team ${rel}: not on the base commit ${base.ref}; layer ignored`);
+      break;
+    }
+  }
+  return null;
 }
 
 export function resolveDigestConfig(baseOid, options = {}) {
@@ -160,11 +171,14 @@ export function resolveDigestConfig(baseOid, options = {}) {
   if (root) {
     const base = baseReader(root, baseOid, warnings);
     const team = readTeamDigest(base, warnings);
-    if (team) layers.push({ label: "team", path: `${base.ref}:${TEAM_YAML}`, value: team });
-    const personal = join(root, PERSONAL_YAML);
-    if (existsSync(personal) && personalOverrideApplies(root, personal, warnings)) {
+    if (team?.value) layers.push({ label: "team", path: `${base.ref}:${team.rel}`, value: team.value });
+    for (const personalRel of PERSONAL_YAMLS) {
+      const personal = join(root, personalRel);
+      if (!existsSync(personal)) continue;
+      if (!personalOverrideApplies(root, personal, warnings)) continue;
       const value = parseYamlLayer(readFileSync(personal, "utf8"), "personal-override", personal, warnings);
       if (value) layers.push({ label: "personal-override", path: personal, value });
+      break;
     }
   }
   for (const layer of layers) {
@@ -173,10 +187,10 @@ export function resolveDigestConfig(baseOid, options = {}) {
       if (key === "$schema") continue;
       if (!Object.hasOwn(VALID, key)) {
         warnings.push(`${where}: unknown key ${key} is inert`);
-      } else if (!VALID[key](value)) {
-        warnings.push(`${where}: invalid ${key}; key ignored`);
-      } else {
+      } else if (VALID[key](value)) {
         config[key] = { value, source: where };
+      } else {
+        warnings.push(`${where}: invalid ${key}; key ignored`);
       }
     }
   }

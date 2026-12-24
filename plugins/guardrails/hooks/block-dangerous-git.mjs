@@ -6,6 +6,7 @@ import process from "node:process";
 import {
   evaluateDangerousGitCommand,
   parseTeamYamlDenyOnCrash,
+  TEAM_CONFIG_CANDIDATES,
   TEAM_CONFIG_REL,
 } from "../core/dangerous-git-policy.mjs";
 import { extractBashSubject } from "../core/shell-parse.mjs";
@@ -96,42 +97,49 @@ function shouldDenyOnCrash(env) {
     .filter(Boolean);
   const optHits = optList.includes(GUARD_NAME);
   let teamHits = false;
+  let teamRel = TEAM_CONFIG_REL;
   try {
     const cwd = env.CLAUDE_PROJECT_DIR || process.cwd();
-    const res = spawnSync(
-      "git",
-      [
-        "--no-pager",
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "-C",
-        cwd,
-        "show",
-        `refs/remotes/origin/HEAD:${TEAM_CONFIG_REL}`,
-      ],
-      { encoding: "utf8", timeout: 2000, windowsHide: true },
-    );
-    if (res.status === 0) {
-      const parsed = parseTeamYamlDenyOnCrash(res.stdout);
-      if (parsed.ok && parsed.entries.includes(GUARD_NAME)) teamHits = true;
+    for (const rel of TEAM_CONFIG_CANDIDATES) {
+      const res = spawnSync(
+        "git",
+        [
+          "--no-pager",
+          "-c",
+          "core.fsmonitor=false",
+          "-c",
+          "core.hooksPath=/dev/null",
+          "-C",
+          cwd,
+          "show",
+          `refs/remotes/origin/HEAD:${rel}`,
+        ],
+        { encoding: "utf8", timeout: 2000, windowsHide: true },
+      );
+      if (res.status === 0) {
+        const parsed = parseTeamYamlDenyOnCrash(res.stdout);
+        if (parsed.ok && parsed.entries.includes(GUARD_NAME)) {
+          teamHits = true;
+          teamRel = rel;
+          break;
+        }
+      }
     }
   } catch {}
-  return { optHits, teamHits };
+  return { optHits, teamHits, teamRel };
 }
 
 function handleInternalError(err, env) {
   const detail = err instanceof Error ? err.message : String(err);
   process.stderr.write(`${detail}\n`);
-  const { optHits, teamHits } = shouldDenyOnCrash(env);
+  const { optHits, teamHits, teamRel } = shouldDenyOnCrash(env);
   if (optHits || teamHits) {
     const why =
       optHits && teamHits
-        ? `the deny_on_crash option and deny_on_crash in ${TEAM_CONFIG_REL} both name this guard`
+        ? `the deny_on_crash option and deny_on_crash in ${teamRel} both name this guard`
         : optHits
           ? "the deny_on_crash option names this guard"
-          : `deny_on_crash in ${TEAM_CONFIG_REL} names this guard`;
+          : `deny_on_crash in ${teamRel} names this guard`;
     process.stderr.write(
       `guardrails ${GUARD_NAME}: guard did not run (internal error, rc=1); deny-on-crash: this tool call is denied because ${why}.\n`,
     );

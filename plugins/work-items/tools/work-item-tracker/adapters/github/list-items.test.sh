@@ -15,51 +15,52 @@ if command -v jq >/dev/null 2>&1; then
   mkdir -p "$FIX/adapters" "$FIX/bin"
   cp -R "$(dirname "$S")" "$FIX/adapters/github"
   cp -R "$(dirname "$S")/../../lib" "$FIX/lib"
-  jq '.limits.list_items_max = 2' "$(dirname "$S")/capabilities.json" >"$FIX/adapters/github/capabilities.json"
+  set_ceiling() {
+    jq --argjson max "$1" '.limits.list_items_max = $max' "$(dirname "$S")/capabilities.json" \
+      >"$FIX/adapters/github/capabilities.json"
+  }
+  set_ceiling 2
   cat >"$FIX/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$GH_STUB_ARGV"
 if [[ -n "${GH_STUB_LIST_FILE:-}" ]]; then cat "$GH_STUB_LIST_FILE"; else printf '%s\n' "${GH_STUB_LIST:?}"; fi
 EOF
   chmod +x "$FIX/bin/gh"
+  native_list() {
+    PATH="$FIX/bin:$PATH" GH_STUB_ARGV="$FIX/argv" bash "$FIX/adapters/github/list-items.sh" --repo o/r "$@"
+  }
   row() { printf '{"number":%s,"title":"t","state":"OPEN","assignees":[],"labels":[],"issueType":null,"blockedBy":{"nodes":[]},"url":"https://github.com/o/r/issues/%s","createdAt":"2026-03-0%sT10:00:00Z"}' "$1" "$1" "$1"; }
 
-  OUT="$(PATH="$FIX/bin:$PATH" GH_STUB_ARGV="$FIX/argv" GH_STUB_LIST="[$(row 1),$(row 2),$(row 3)]" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  OUT="$(GH_STUB_LIST="[$(row 1),$(row 2),$(row 3)]" native_list)"
   assert_eq "a listing past the ceiling → exit 0 (documented truncation)" "0" "$?"
   assert_eq "past the ceiling: truncated is true" "true" "$(jq -c '.truncated' <<<"$OUT")"
   assert_eq "past the ceiling: only the ceiling's worth of rows" \
     "github:o/r#1,github:o/r#2" "$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
   assert_contains "the request asks for one row past the ceiling" "$(cat "$FIX/argv")" "--limit 3"
 
-  OUT="$(PATH="$FIX/bin:$PATH" GH_STUB_ARGV="$FIX/argv" GH_STUB_LIST="[$(row 1),$(row 2)]" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  OUT="$(GH_STUB_LIST="[$(row 1),$(row 2)]" native_list)"
   assert_eq "exactly the ceiling's worth of rows: truncated is false" "false" "$(jq -c '.truncated' <<<"$OUT")"
   assert_eq "exactly the ceiling: every row kept" "2" "$(jq '.items | length' <<<"$OUT")"
   assert_eq "each row carries its createdAt as created_at" "2026-03-01T10:00:00Z,2026-03-02T10:00:00Z" \
     "$(jq -r '[.items[].created_at] | join(",")' <<<"$OUT")"
   assert_contains "createdAt is requested" "$(cat "$FIX/argv")" "url,createdAt"
 
-  OUT="$(PATH="$FIX/bin:$PATH" GH_STUB_ARGV="$FIX/argv" GH_STUB_LIST="$(jq -cn --argjson a "$(row 1)" --argjson b "$(row 2)" \
-    '[$a + {milestone: {number: 1, title: "After zero", description: "d", dueOn: null}}, $b + {milestone: null}]')" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  OUT="$(GH_STUB_LIST="$(jq -cn --argjson a "$(row 1)" --argjson b "$(row 2)" \
+    '[$a + {milestone: {number: 1, title: "After zero", description: "d", dueOn: null}}, $b + {milestone: null}]')" native_list)"
   assert_eq "each row carries its milestone title, or null" '["After zero",null]' "$(jq -c '[.items[].milestone]' <<<"$OUT")"
   assert_contains "milestone is requested" "$(cat "$FIX/argv")" "createdAt,milestone"
 
   : >"$FIX/argv"
-  PATH="$FIX/bin:$PATH" GH_STUB_ARGV="$FIX/argv" GH_STUB_LIST="[$(row 1)]" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r --label "area: ci" >/dev/null
+  GH_STUB_LIST="[$(row 1)]" native_list --label "area: ci" >/dev/null
   assert_contains "--label reaches gh issue list" "$(cat "$FIX/argv")" "--label area: ci --limit 3"
   assert_usage_error "$S" --label
 
-  jq '.limits.list_items_max = 1000' "$(dirname "$S")/capabilities.json" >"$FIX/adapters/github/capabilities.json"
+  set_ceiling 1000
   jq -cn '[range(1; 1001) | {number: ., title: "t", state: "OPEN", assignees: [], labels: [],
     issueType: null, blockedBy: {nodes: []}, url: "https://github.com/o/r/issues/\(.)"}]' >"$FIX/thousand.json"
-  OUT="$(PATH="$FIX/bin:$PATH" GH_STUB_ARGV="$FIX/argv" GH_STUB_LIST_FILE="$FIX/thousand.json" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r --label "area: ci")"
+  OUT="$(GH_STUB_LIST_FILE="$FIX/thousand.json" native_list --label "area: ci")"
   assert_eq "1000 labeled rows (the search cap) → truncated:true" "true" "$(jq -c '.truncated' <<<"$OUT")"
-  OUT="$(PATH="$FIX/bin:$PATH" GH_STUB_ARGV="$FIX/argv" GH_STUB_LIST_FILE="$FIX/thousand.json" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  OUT="$(GH_STUB_LIST_FILE="$FIX/thousand.json" native_list)"
   assert_eq "1000 unlabeled rows at a 1000 ceiling → truncated:false" "false" "$(jq -c '.truncated' <<<"$OUT")"
 
   REST="$FIX/rest"
@@ -94,7 +95,7 @@ EOF
     jq -cn --arg s "$1" --argjson r "$2" --arg l "${3:-}" \
       '{state: $s, state_reason: $r, labels: (if $l == "" then [] else [{name: $l}] end)}'
   }
-  jq '.limits.list_items_max = 10' "$(dirname "$S")/capabilities.json" >"$FIX/adapters/github/capabilities.json"
+  set_ceiling 10
   jq -cn --argjson i1 "$(issue 1 0)" --argjson i2 "$(issue 2 1)" --argjson i4 "$(issue 4 1)" \
     --argjson i5 "$(issue 5 2)" --argjson i6 "$(issue 6 1)" \
     '[$i1, $i2, {number: 3, title: "pr", state: "open", pull_request: {url: "u"}}, $i4, $i5, $i6]' >"$REST/page-1.json"
@@ -126,7 +127,7 @@ EOF
   assert_eq "REST session: each row carries its milestone title, or null" '["After zero",null]' \
     "$(jq -c '[.items[].milestone]' <<<"$(rest_list)")"
 
-  jq '.limits.list_items_max = 150' "$(dirname "$S")/capabilities.json" >"$FIX/adapters/github/capabilities.json"
+  set_ceiling 150
   jq -cn '[range(1; 101) | {number: ., title: "t", state: "open", assignees: [], labels: [], body: ("x" * 2048),
     html_url: "u", created_at: "2026-03-01T10:00:00Z", issue_dependencies_summary: {total_blocked_by: 0}}]' >"$REST/page-1.json"
   jq -cn '[range(101; 161) | {number: ., title: "t", state: "open", assignees: [], labels: [], body: ("x" * 2048),
@@ -163,27 +164,24 @@ else
 fi
 EOF
   chmod +x "$DUAL/bin/gh"
-  : >"$DUAL/argv"
-  OUT="$(PATH="$DUAL/bin:$PATH" GH_STUB_ARGV="$DUAL/argv" GH_STUB_FIXTURE="$FIXTURES/gh-issue-native-status-rest.json" \
-    GH_STUB_REST_FILE="$FIXTURES/gh-issue-native-status-rest.json" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  dual_list() {
+    : >"$DUAL/argv"
+    PATH="$DUAL/bin:$PATH" GH_STUB_ARGV="$DUAL/argv" GH_STUB_FIXTURE="$FIXTURES/gh-issue-native-status-rest.json" \
+      bash "$FIX/adapters/github/list-items.sh" --repo o/r
+  }
+  OUT="$(GH_STUB_REST_FILE="$FIXTURES/gh-issue-native-status-rest.json" dual_list)"
   assert_eq "gh issue list path: surfaces native_status via REST enrichment" \
     '["Backlog","In review",null]' "$(jq -c '[.items[].native_status]' <<<"$OUT")"
 
   jq 'map(del(.status))' "$FIXTURES/gh-issue-native-status-rest.json" >"$DUAL/unenrolled.json"
-  OUT="$(PATH="$DUAL/bin:$PATH" GH_STUB_ARGV="$DUAL/argv" GH_STUB_FIXTURE="$FIXTURES/gh-issue-native-status-rest.json" \
-    GH_STUB_REST_FILE="$DUAL/unenrolled.json" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  OUT="$(GH_STUB_REST_FILE="$DUAL/unenrolled.json" dual_list)"
   assert_eq "gh issue list path: un-enrolled repo degrades cleanly to native_status null" \
     '[null,null,null]' "$(jq -c '[.items[].native_status]' <<<"$OUT")"
 
   mkdir -p "$DUAL/pr-only"
   jq -cn '[range(1; 101) | {number: (5000 + .), pull_request: {url: "u"}}]' >"$DUAL/pr-only/page-1.json"
   cp "$FIXTURES/gh-issue-native-status-rest.json" "$DUAL/pr-only/page-2.json"
-  : >"$DUAL/argv"
-  OUT="$(PATH="$DUAL/bin:$PATH" GH_STUB_ARGV="$DUAL/argv" GH_STUB_FIXTURE="$FIXTURES/gh-issue-native-status-rest.json" \
-    GH_STUB_REST_DIR="$DUAL/pr-only" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  OUT="$(GH_STUB_REST_DIR="$DUAL/pr-only" dual_list)"
   assert_eq "gh issue list path: PR-only page 1 advances to page 2 and annotates native_status" \
     '["Backlog","In review",null]' "$(jq -c '[.items[].native_status]' <<<"$OUT")"
   assert_contains "gh issue list path: PR-only page 1 fetches page 2" "$(cat "$DUAL/argv")" "page=2"
@@ -198,11 +196,8 @@ EOF
   ]' >"$DUAL/pr-heavy/page-2.json"
   jq -cn '[{number: 99999, title: "should-not-fetch", state: "open", status: {id: 3, name: "Todo", category: "planned"}}]' \
     >"$DUAL/pr-heavy/page-3.json"
-  jq '.limits.list_items_max = 3' "$(dirname "$S")/capabilities.json" >"$FIX/adapters/github/capabilities.json"
-  : >"$DUAL/argv"
-  OUT="$(PATH="$DUAL/bin:$PATH" GH_STUB_ARGV="$DUAL/argv" GH_STUB_FIXTURE="$FIXTURES/gh-issue-native-status-rest.json" \
-    GH_STUB_REST_DIR="$DUAL/pr-heavy" \
-    bash "$FIX/adapters/github/list-items.sh" --repo o/r)"
+  set_ceiling 3
+  OUT="$(GH_STUB_REST_DIR="$DUAL/pr-heavy" dual_list)"
   assert_eq "gh issue list path: PR-heavy page 1 does not overcount PRs against limit and annotates page 2" \
     '["Backlog","In review","Todo"]' "$(jq -c '[.items[].native_status]' <<<"$OUT")"
   assert_eq "gh issue list path: stops once all requested issue numbers are covered (does not fetch page 3)" \

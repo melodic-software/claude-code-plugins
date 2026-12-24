@@ -11,9 +11,6 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 import exporters as _exporters
 from round_render import (
     FenceState,

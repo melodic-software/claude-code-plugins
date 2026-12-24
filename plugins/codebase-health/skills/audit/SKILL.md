@@ -402,6 +402,7 @@ report, then the rendered-view offer line when one applies, and **stop**; the Ph
 the deliverable.
 **With `--fix`**: present the full Phase 3 report, leave audited files alone, then hand
 off to the remediation skills below.
+"Get it sorted" in the request means this handoff, not an edit.
 
 ---
 
@@ -412,11 +413,11 @@ off to the remediation skills below.
 
 ## Related
 
-- Session drift: /session-flow:reanchor.
-- Upstream docs drift: /discipline:recheck-against-upstream.
-- Unattributed or stale claims: /attribution:audit.
-- Harness drift: /harness-config:audit.
-- Cross-repo duplicate files: /coupling:reduce.
+- Session: /session-flow:reanchor.
+- Upstream: /discipline:recheck-against-upstream.
+- Attribution: /attribution:audit.
+- Harness: /harness-config:audit.
+- Duplicates: /coupling:reduce.
 
 ## Remediation (delegated to other plugins)
 

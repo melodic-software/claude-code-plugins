@@ -12,10 +12,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-assert_ne() {
-  if [[ "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected difference, both were [$2]"; fi
-}
-
 if ! command -v git >/dev/null 2>&1; then
   echo "SKIP: git not installed" >&2
   exit 0

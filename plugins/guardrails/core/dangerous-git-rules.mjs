@@ -82,7 +82,7 @@ function getUnpinnedLeaseState(ctx) {
   if (team.warning) ctx.warnings.push(team.warning);
   ctx.unpinnedCache =
     team.state === "block"
-      ? { blocked: true, source: TEAM_CONFIG_REL }
+      ? { blocked: true, source: team.source || TEAM_CONFIG_REL }
       : { blocked: false, source: "" };
   return ctx.unpinnedCache;
 }

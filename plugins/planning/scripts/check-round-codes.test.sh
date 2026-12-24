@@ -43,16 +43,9 @@ round() {
 }
 
 runx() {
-  local label="$1" want="$2" ledger="$TMP/$3" file="$TMP/$4" pattern="$5" out got
+  local label="$1" want="$2" ledger="$TMP/$3" file="$TMP/$4" pattern="$5"
   shift 5
-  out="$(bash "$SUT" --ledger "$ledger" "$@" "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]] || { [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; }; then
-    fail "$label (want exit $want and /$pattern/, got exit $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  pass "$label"
+  expect_run "$label" "$want" "$pattern" bash "$SUT" --ledger "$ledger" "$@" "$file"
 }
 
 nox() {

@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
 import os
 import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
+from typing import Any
 
+from parser_paths import by_start_line, run_cli, to_int
 from parser_paths import norm as _norm
-from parser_paths import require_python, to_int
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from entity_free_xml import DeclaredEntityError, parse_entity_free
-
-FORMAT = "cobertura"
 
 
 def _line_map(element: ElementTree.Element) -> dict[int, int]:
@@ -80,8 +78,15 @@ def _function(method: ElementTree.Element) -> dict:
     }
 
 
-def parse(path: str) -> dict[str, dict]:
-    root = parse_entity_free(Path(path).read_bytes())
+def parse(path: str) -> dict[str, dict[str, Any]]:
+    try:
+        root = parse_entity_free(Path(path).read_bytes())
+    except DeclaredEntityError as exc:
+        raise DeclaredEntityError(
+            f"refused {path}: {exc}. A Cobertura report needs none: "
+            "generate this file again with an official release of the coverage tool. "
+            "Editing the report is not a fix"
+        ) from exc
     prefixes = _sources(root)
     scan_root = _scan_root()
     reported: set[str] = set()
@@ -103,33 +108,9 @@ def parse(path: str) -> dict[str, dict]:
             section["functions"] = (section["functions"] or []) + functions
     for section in files.values():
         if section["functions"]:
-            section["functions"].sort(
-                key=lambda f: (f["start_line"] is None, f["start_line"] or 0)
-            )
+            section["functions"].sort(key=by_start_line)
     return files
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 1:
-        print("usage: cobertura.py <artifact>", file=sys.stderr)
-        return 2
-    try:
-        print(json.dumps(parse(argv[0]), indent=2, sort_keys=True))
-    except DeclaredEntityError as exc:
-        print(
-            f"cobertura.py: refused {argv[0]}: {exc}. A Cobertura report needs none: "
-            "generate this file again with an official release of the coverage tool. "
-            "Editing the report is not a fix",
-            file=sys.stderr,
-        )
-        return 2
-    return 0
-
-
 if __name__ == "__main__":
-    require_python("cobertura.py")
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (OSError, ElementTree.ParseError) as exc:
-        print(f"cobertura.py: {exc}", file=sys.stderr)
-        sys.exit(2)
+    run_cli("cobertura.py", parse, ElementTree.ParseError)

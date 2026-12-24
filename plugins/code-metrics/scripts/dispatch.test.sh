@@ -100,6 +100,10 @@ assert_doc "adapter not shipped is the reason" "$out" \
   'd["run"][0]["status"]=="unavailable" and d["run"][0]["reason"]=="not-a-tool: adapter not shipped"'
 rm -f "$ladder"
 
+out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures cyclomatic,file_lines --language-globs $'l\377=*.py' "$SOURCES/cm_sample.py")"
+assert_doc "run rows keep the measure order, empty fields, and a reason that is not UTF-8" "$out" \
+  '[(r["measure"], r["status"], r["collector"], r["reason"], r["hint"]) for r in d["run"]]==[("cyclomatic","unavailable",None,"no shipped collector for the l\udcff language",None),("file_lines","ok","line-counter bundled",None,None)]'
+
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-complexity --measures cyclomatic,cognitive --all "$SOURCES")"
 rc=$?
 assert_eq "exit 0 with deferred and none rows" 0 "$rc"

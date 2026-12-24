@@ -106,6 +106,7 @@ flushes, queries, and prints the token itself; `ratchet.py` only runs the comman
 ## 3. The CI check
 
 `ratchet.py check` exits `0` at or below every ceiling, `1` when a counter is above its ceiling
+or its goal puts a rule at warn with no end date
 (naming it), and `2` when it could not measure. Any CI that runs a command and reads its exit status
 can host it. GitHub Actions:
 
