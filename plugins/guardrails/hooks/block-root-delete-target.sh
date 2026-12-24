@@ -180,9 +180,11 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
 else
   rdt_load_bash_core
   rdt_text=$COMMAND
-  if [[ -n "$HOOK_BPS_ZSH_FOR" && "$COMMAND" == *'$('* ]]; then
-    hook::bash_parse_segments "$COMMAND" :
-    [[ -n "$HOOK_BPS_ZSH_AS" ]] && rdt_text=$HOOK_BPS_ZSH_AS
+  if [[ "$COMMAND" == "$HOOK_BPS_ZSH_FOR" ]]; then
+    rdt_zsh_mark='[^[:space:];&|()<>$=!]\(|\$\{#?[^]A-Za-z0-9_#!?@*$}-]|\$\{#?\$[{(]|:#|\$[=^~+]'
+    [[ -n "$HOOK_BPS_ZSH_AS" || "$COMMAND" != *'$('* || ! "$COMMAND" =~ $rdt_zsh_mark ]] ||
+      hook::bash_parse_segments_shfmt "$COMMAND" : 1 || :
+    rdt_text=${HOOK_BPS_ZSH_AS:-$COMMAND}
   fi
   rdt_in_subst=1
   rdt_scan_substitutions "$rdt_text"

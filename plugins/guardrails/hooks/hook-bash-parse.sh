@@ -372,7 +372,7 @@ hook::_bps_shfmt_to() {
     else
       local -a __hu_bs_to=()
       HOOK_BPS_ZSH_WHY=""
-      if [[ -n "$HOOK_BPS_ZSH_FOR" && "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then
+      if ((__hu_bs_st == 1)) && [[ -n "$HOOK_BPS_ZSH_FOR" && "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then
         hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" && return 0
       fi
       if ! hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0"; then

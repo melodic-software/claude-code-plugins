@@ -135,8 +135,19 @@ quoted="echo '\${(f)x} *(N)' && ls"
 hook::bps_user_shell_runs "$quoted"
 hook::bash_parse_segments_shfmt "$quoted" collect 1
 hook::bps_user_shell_runs ""
-unset -f shfmt
-if [[ "$(<"$shfmt_log")" == "-ln bash --to-json" ]]; then ok "a command that parses as bash runs shfmt once"; else fail "shfmt runs for a bash command: $(<"$shfmt_log")"; fi
+seen_runs=$(<"$shfmt_log")
+: >"$shfmt_log"
+# shellcheck disable=SC2329 # false-positive: the library under test calls jq by name
+jq() {
+  cat >/dev/null
+  return 5
+}
+hook::bps_user_shell_runs 'echo $x[1]'
+hook::bash_parse_segments_shfmt 'echo $x[1]' collect 1
+hook::bps_user_shell_runs ""
+unset -f shfmt jq
+if [[ "$(<"$shfmt_log")" != *zsh* ]]; then ok "a jq failure on bash text starts no zsh reading"; else fail "shfmt runs after a jq failure: $(<"$shfmt_log")"; fi
+if [[ "$seen_runs" == "-ln bash --to-json" ]]; then ok "a command that parses as bash runs shfmt once"; else fail "shfmt runs for a bash command: $seen_runs"; fi
 rm -f "$shfmt_log"
 
 if command -v timeout >/dev/null 2>&1; then
