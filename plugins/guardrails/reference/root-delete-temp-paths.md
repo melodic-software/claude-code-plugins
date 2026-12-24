@@ -1,7 +1,7 @@
 # Temp paths `block-root-delete-target` allows
 
 The guard allows a recursive delete strictly under a temp root. This page says how it reads a
-wildcard and a `mktemp` name there.
+wildcard, a `mktemp` name and a variable that the command sets.
 
 ## A wildcard directly under a temp root
 
@@ -29,10 +29,12 @@ path were written out, and refuses it when one value is dangerous.
 
 - **Kept:** a subshell, an `if`, a loop, a function call, a `cd`, a heredoc and an unrelated `export`
   do not end the reading.
-- **Lost:** `read`, `unset`, `eval`, `source`, and a value that comes from another program, such as
-  `$(cat file)`. After these, the delete is refused, unless the command sets the name again. After
-  `eval` or `source`, a command word that is no program on `PATH` also loses every value, because it
-  can be a function that the guard has not seen.
+- **Lost:** a name that `read` or `unset` lists, every name after `eval` or `source`, and a value that
+  comes from another program, such as `$(cat file)`. The delete is then refused, unless the command sets
+  the name again.
+- **After `eval` or `source`:** a command word that is no program on `PATH` loses every value too,
+  because it can be a function that the guard has not seen. A trap, an `IFS` value or a name attribute that a
+  sourced file sets is not seen.
 - **A `cd` that can skip the assignment:** in `cd dir && D=$(mktemp -d); rm -r "$D"` a failed `cd`
   skips the assignment, and the delete runs with an older `D`. So this is refused. Join the delete
   with `&&` too, or write `cd dir || exit` first.

@@ -270,6 +270,13 @@ rdt_lit_case_bind() {
   rdt_lit_shape "$c"
 }
 
+# shellcheck disable=SC2154 # false-positive: RDT_SRC_WORDS is local to the scanner that calls this
+rdt_is_source_word() {
+  local w
+  for w in ${RDT_SRC_WORDS[@]+"${RDT_SRC_WORDS[@]}"}; do [[ "$w" != "$1" ]] || return 0; done
+  return 1
+}
+
 rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || compgen -G "$1" >/dev/null; }
 
 # shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this, HOOK_BIND_* to hook-bash-parse.sh
@@ -277,6 +284,7 @@ rdt_check_known() {
   local word="${3:-}$1" v x
   local -a known=() failed=()
   [[ "$TOOL_NAME" != "PowerShell" && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) || return 1
+  rdt_is_source_word "$word" || return 1
   if ! hook::bash_binding "$word" "$COMMAND"; then
     [[ "$HOOK_BIND_KIND" == unset ]] && ((${2:-0} < 2)) && rdt_block "bare-variable" "$1"
     return 1
@@ -297,7 +305,7 @@ rdt_check_known() {
 }
 
 rdt_check_operand() {
-  ((${rdt_cut:-0})) || ! rdt_check_known "$1" "$2" "${3:-}" || return 0
+  ! rdt_check_known "$1" "$2" "${3:-}" || return 0
   rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
   [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0
   rdt_check_case "$1" "$2" set "$RDT_LIT_SET_NAME" "$RDT_LIT_SET_VAL"
@@ -424,7 +432,7 @@ rdt_brace_rec() {
 }
 
 rdt_delete_operand() {
-  local w="$1" q="$2" x rdt_cut="${rdt_cut:-0}"
+  local w="$1" q="$2" x
   local -a bx=()
   [[ "$w" == "$RDT_IX_HOLE" ]] && rdt_block "interp-unplaceable" "a path the code computes"
   if [[ -z "$w" ]]; then
@@ -440,9 +448,8 @@ rdt_delete_operand() {
     rdt_brace_expand "$w" || rdt_block "brace" "'$w'"
     if ((${#RDT_BX[@]} != 1)) || [[ "${RDT_BX[0]}" != "$w" ]]; then
       bx=(${RDT_BX[@]+"${RDT_BX[@]}"})
-      ((rdt_cut)) || ! rdt_check_known "$w" "$q" "${3:-}" || return 0
+      ! rdt_check_known "$w" "$q" "${3:-}" || return 0
       ((q == 1)) && rdt_block "brace" "'$w'"
-      rdt_cut=1
       for x in ${bx[@]+"${bx[@]}"}; do
         [[ -n "$x" ]] && rdt_check_operand "$x" 0
       done

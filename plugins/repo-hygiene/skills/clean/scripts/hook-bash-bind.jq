@@ -184,7 +184,9 @@ def call($c):
         elif $builtin | IN("break", "continue") then (if ($r | length) > 0 or (.loops == 0 and .depth > 0) then .lost = true else . end)
           | if .loops == 0 then . else .breaks += [.env] | .env = null end
         elif $builtin | IN("eval", "source", ".", "alias", "enable", "zmodload", "autoload", "emulate", "functions", "zparseopts", "compgen", "complete", "fc", "bind") then wipe | .unseen = true | move($c.Args[0].Pos.Offset)
+          | if $builtin == "eval" and any($r[].t | tokens[]; IN("trap", "readonly", "declare", "typeset", "local", "export", "alias", "set", "shopt", "setopt", "integer", "float") or startswith("IFS")) then .lost = true else . end
         elif $builtin | IN("cd", "pushd", "popd", "chdir") then move($c.Args[0].Pos.Offset)
+        elif ($builtin | IN("mapfile", "readarray")) and any($r[]; (.s | not) or (.t | test("^-[A-Za-z]*C"))) then wipe | .lost = true
         elif $builtin == "unset" and (any($r[].t; startswith("-") and contains("f")) or any($named[]; number_name)) then .lost = true
         elif $builtin | IN("read", "mapfile", "readarray", "getopts", "unset", "vared", "let", "wait", "export", "readonly", "declare", "typeset", "local", "integer", "float") then
           (if all($r[]; .s or ($builtin | IN("wait"))) then forget(if $builtin == "unset" then $named - ["IFS"] else $named end) else wipe end)

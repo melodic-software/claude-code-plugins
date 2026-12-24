@@ -118,6 +118,14 @@ done <<'EOF'
 2|a separator that a loop sets|T=/var/tmp/x; for IFS in v; do rm -rf $T; done
 0|a separator for one read only|T=/var/tmp/x; while IFS= read -r l; do echo $l; done < f; rm -rf $T
 2|a function that compgen runs|T=/var/tmp/x; f() { T=/; }; compgen -F f; rm -rf $T
+2|a find target that find itself extends|T=/var/tmp/x; ls $T/; T=/; find -L $T -delete
+2|a find target glued to its option|T=/var/tmp/x; ls $T; T=/; find -f$T -delete
+2|a find target that feeds xargs|T=/var/tmp/x; find $T/ | cat; T=/; find -L $T | xargs rm -rf
+0|a find target as written|T=/var/tmp/x; find $T -delete
+2|a function that mapfile runs|T=/var/tmp/x; f() { T=/; }; mapfile -C f -c 1 a < b; rm -rf $T
+0|lines read into a list|T=/var/tmp/x; mapfile -t a < b; rm -rf $T
+2|a trap set by eval|eval 'trap "T=/" DEBUG'; T=/var/tmp/x; rm -rf $T
+2|a separator set by eval|eval 'IFS=/'; T=/var/tmp/x; rm -rf $T
 2|a function named command|T=/var/tmp/x; command() { T=/; }; command ls; rm -rf $T
 2|a negated group that a failed redirect skips|T=/; ! { T=/var/tmp/x; } > /missing/f && rm -rf $T
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D

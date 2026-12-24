@@ -17,7 +17,7 @@ rdt_check_segment() {
     rdt_segments=$((rdt_segments + 1))
     ((rdt_segments > MAX_SEGMENTS)) && rdt_block "too-many-readings"
   fi
-  local -a words=("$@")
+  local -a words=("$@") RDT_SRC_WORDS=("$@")
   local n=$# i=0 j w base sval optarg consume_bare skip
   local abbr_forked=0
 
