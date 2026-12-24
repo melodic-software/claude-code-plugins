@@ -228,7 +228,8 @@ function Get-CodeIntegrityRepeat {
     if ([long]$priorCount.Value -le 0) { return $null }
     if ([long]$newestProp.Value -le [long]$priorNewest.Value) { return $null }
 
-    return "CodeIntegrity events in consecutive runs ($($countProp.Value) now, $($priorCount.Value) prior, newer event since)"
+    return ("CodeIntegrity events in consecutive runs ($($countProp.Value) now, $($priorCount.Value) prior, newer " +
+        'event since)')
 }
 
 function Test-WorseningTrend {

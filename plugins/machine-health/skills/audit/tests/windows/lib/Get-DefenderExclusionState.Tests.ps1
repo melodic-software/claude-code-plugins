@@ -55,7 +55,10 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'reports masked when an elevated read still returns the placeholder' {
-        Mock Get-CimInstance { Build-MpPreference -Path @($script:Placeholder) -Extension @($script:Placeholder) -Process @($script:Placeholder) }
+        Mock Get-CimInstance {
+            Build-MpPreference -Path @($script:Placeholder) -Extension @($script:Placeholder) `
+                -Process @($script:Placeholder)
+        }
 
         $state = Get-DefenderExclusionState
         $state.ReadState | Should -Be 'masked'
@@ -63,7 +66,11 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'reads the native Defender CIM class elevated and drops null and blank entries' {
-        Mock Get-CimInstance { Build-MpPreference -Path @('X:\build', '', '   ') -Process @('tool.exe') } -ParameterFilter { $Namespace -eq 'root/Microsoft/Windows/Defender' -and $ClassName -eq 'MSFT_MpPreference' }
+        Mock Get-CimInstance {
+            Build-MpPreference -Path @('X:\build', '', '   ') -Process @('tool.exe')
+        } -ParameterFilter {
+            $Namespace -eq 'root/Microsoft/Windows/Defender' -and $ClassName -eq 'MSFT_MpPreference'
+        }
 
         $state = Get-DefenderExclusionState
         $state.ReadState | Should -Be 'ok'
@@ -79,7 +86,9 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'keeps a single real entry of each shape: rooted path, environment-variable path, extension, file name' {
-        Mock Get-CimInstance { Build-MpPreference -Path @('%ProgramData%\build') -Extension @('.tmp') -Process @('X:\tools\tool.exe') }
+        Mock Get-CimInstance {
+            Build-MpPreference -Path @('%ProgramData%\build') -Extension @('.tmp') -Process @('X:\tools\tool.exe')
+        }
 
         $state = Get-DefenderExclusionState
         $state.ReadState | Should -Be 'ok'

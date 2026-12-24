@@ -3,7 +3,8 @@
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-AppLastUse' `
-        -LibScript 'New-FindingItem.ps1', 'Get-InstalledApp.ps1', 'Read-UserAssist.ps1', 'Get-EvidenceWindow.ps1', 'Get-ElevatedAppEvidence.ps1'
+        -LibScript 'New-FindingItem.ps1', 'Get-InstalledApp.ps1', 'Read-UserAssist.ps1', 'Get-EvidenceWindow.ps1',
+    'Get-ElevatedAppEvidence.ps1'
 
     function Invoke-AppLastUse {
         param([string[]] $MutedKeys = @())
@@ -152,7 +153,10 @@ Describe 'Test-AppLastUse' -Tag 'check' {
 
     It 'credits no Prefetch launch to apps whose executables share a file name' {
         Initialize-Host -ElevatedState 'ok' -Prefetch @(
-            [pscustomobject]@{ ExeName = 'unins000.exe'; LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc) }
+            [pscustomobject]@{
+                ExeName = 'unins000.exe'
+                LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc)
+            }
         )
         Mock Get-InstalledApp {
             [pscustomobject]@{ ReadState = 'ok'; Apps = @(
@@ -187,9 +191,16 @@ Describe 'Test-AppLastUse' -Tag 'check' {
 
     It 'takes a launch from Prefetch by executable name and from BAM by volume path when elevated' {
         Initialize-Host -ElevatedState 'ok' -Prefetch @(
-            [pscustomobject]@{ ExeName = 'editor.exe'; LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc) }
+            [pscustomobject]@{
+                ExeName = 'editor.exe'
+                LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc)
+            }
         ) -Bam @(
-            [pscustomobject]@{ ExeName = 'viewer.exe'; Path = '\Apps\Viewer\viewer.exe'; LastRun = [datetime]::new(2026, 8, 1, 0, 0, 0, [DateTimeKind]::Utc) }
+            [pscustomobject]@{
+                ExeName = 'viewer.exe'
+                Path    = '\Apps\Viewer\viewer.exe'
+                LastRun = [datetime]::new(2026, 8, 1, 0, 0, 0, [DateTimeKind]::Utc)
+            }
         )
 
         $result = Invoke-AppLastUse

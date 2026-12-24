@@ -15,7 +15,8 @@ $ErrorActionPreference = 'Continue'
 $id = 'reliability'
 $category = 'reliability'
 $commands = @(
-    'Get-CimInstance Win32_ReliabilityStabilityMetrics | Group-Object { $_.TimeGenerated.Date } | Sort-Object { $_.Group[0].TimeGenerated } -Descending | Select-Object -First 7 | ForEach-Object Group'
+    ('Get-CimInstance Win32_ReliabilityStabilityMetrics | Group-Object { $_.TimeGenerated.Date } | Sort-Object { ' +
+    '$_.Group[0].TimeGenerated } -Descending | Select-Object -First 7 | ForEach-Object Group')
     'Get-CimInstance Win32_ReliabilityRecords | Where-Object { $_.TimeGenerated -ge (Get-Date).AddDays(-7) }'
 )
 

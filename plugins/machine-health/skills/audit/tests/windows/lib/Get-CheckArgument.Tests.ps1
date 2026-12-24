@@ -23,20 +23,23 @@ Describe 'Get-CheckArgument' -Tag 'lib' {
     }
 
     It 'gives the browser-extensions check a -LogPath so the store lookup is logged' {
-        $splat = Get-CheckArgument -CheckId 'browser-extensions' -ScriptPath (Join-Path $script:ChecksRoot 'Test-BrowserExtensions.ps1') `
+        $splat = Get-CheckArgument -CheckId 'browser-extensions' `
+            -ScriptPath (Join-Path $script:ChecksRoot 'Test-BrowserExtensions.ps1') `
             -RunLog 'C:\logs\run.log'
         $splat['LogPath'] | Should -Be 'C:\logs\run.log'
     }
 
     It 'gives the winget check a -LogPath so the KEV fetch is logged' {
-        $splat = Get-CheckArgument -CheckId 'winget-upgrades' -ScriptPath (Join-Path $script:ChecksRoot 'Test-WingetUpgrades.ps1') `
+        $splat = Get-CheckArgument -CheckId 'winget-upgrades' `
+            -ScriptPath (Join-Path $script:ChecksRoot 'Test-WingetUpgrades.ps1') `
             -RunLog 'C:\logs\run.log' -BatteryReportPath 'C:\logs\battery.html'
         $splat.ContainsKey('LogPath') | Should -BeTrue
         $splat['LogPath'] | Should -Be 'C:\logs\run.log'
     }
 
     It 'returns an empty hashtable for a check that takes no run-scoped arguments' {
-        $splat = Get-CheckArgument -CheckId 'disk-health' -ScriptPath (Join-Path $script:ChecksRoot 'Test-DiskHealth.ps1') `
+        $splat = Get-CheckArgument -CheckId 'disk-health' `
+            -ScriptPath (Join-Path $script:ChecksRoot 'Test-DiskHealth.ps1') `
             -RunLog 'C:\logs\run.log' -BatteryReportPath 'C:\logs\battery.html' -MutedKeys @('startup:7eef5f7d094fe8c0')
         $splat | Should -BeOfType [hashtable]
         $splat.Count | Should -Be 0
@@ -78,7 +81,8 @@ param([switch] $Human)
         }
 
         It 'gives a list-style battery check both -ReportPath and -MutedKeys' {
-            $both = Write-FixtureCheck -Name 'battery-with-items' -Body 'param([string] $ReportPath, [string[]] $MutedKeys)'
+            $both = Write-FixtureCheck -Name 'battery-with-items' `
+                -Body 'param([string] $ReportPath, [string[]] $MutedKeys)'
             $splat = Get-CheckArgument -CheckId 'battery' -ScriptPath $both -BatteryReportPath 'C:\logs\battery.html' `
                 -MutedKeys @('startup:7eef5f7d094fe8c0')
             $splat['ReportPath'] | Should -Be 'C:\logs\battery.html'
@@ -116,7 +120,8 @@ param([switch] $Human)
 
         It 'allows a window that reaches the sustained window and fits under its timeout' {
             $orchestrator = Join-Path $script:SkillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1'
-            $range = (Get-Command -Name $orchestrator -CommandType ExternalScript).Parameters['SampleSeconds'].Attributes |
+            $range = (Get-Command -Name $orchestrator `
+                    -CommandType ExternalScript).Parameters['SampleSeconds'].Attributes |
                 Where-Object { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
             $max = [int]$range.MaxRange
             $check = Join-Path $script:ChecksRoot 'Test-TopProcesses.ps1'

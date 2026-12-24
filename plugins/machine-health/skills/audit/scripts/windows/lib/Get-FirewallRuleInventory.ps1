@@ -126,7 +126,9 @@ function Get-FirewallRuleInventory {
     try {
         $active = @(Get-NetFirewallRule -PolicyStore ActiveStore -TracePolicyStore -ErrorAction Stop)
         $defaultNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        foreach ($d in @(Get-NetFirewallRule -PolicyStore SystemDefaults -ErrorAction Stop)) { [void]$defaultNames.Add([string]$d.Name) }
+        foreach ($d in @(Get-NetFirewallRule -PolicyStore SystemDefaults -ErrorAction Stop)) {
+            [void]$defaultNames.Add([string]$d.Name)
+        }
         $programs = @{}
         foreach ($f in @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -All -ErrorAction Stop)) {
             $programs[[string]$f.InstanceID] = [string]$f.Program
@@ -138,7 +140,8 @@ function Get-FirewallRuleInventory {
 
     $portErrors = $null
     $ports = @{}
-    foreach ($p in @(Get-NetFirewallPortFilter -PolicyStore ActiveStore -All -ErrorAction SilentlyContinue -ErrorVariable portErrors)) {
+    foreach ($p in @(Get-NetFirewallPortFilter -PolicyStore ActiveStore -All -ErrorAction SilentlyContinue `
+                -ErrorVariable portErrors)) {
         $ports[[string]$p.InstanceID] = $p
     }
     if (@($portErrors).Count -gt 0) { $result.PortReadState = Get-FirewallReadState -ErrorRecord @($portErrors)[0] }
@@ -152,7 +155,9 @@ function Get-FirewallRuleInventory {
     $budget = [System.Diagnostics.Stopwatch]::StartNew()
     $states = @{}
     $rules = foreach ($r in $foreign) {
-        if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Inbound' -or [string]$r.Action -ne 'Allow') { continue }
+        if ([string]$r.Enabled -ne 'True' -or [string]$r.Direction -ne 'Inbound' -or [string]$r.Action -ne 'Allow') {
+            continue
+        }
         $program = $programs[[string]$r.Name]
         if ([string]::IsNullOrWhiteSpace($program) -or $program -in @('Any', 'System')) { continue }
 
@@ -165,16 +170,22 @@ function Get-FirewallRuleInventory {
             $budget.ElapsedMilliseconds -lt $script:PortFallbackBudgetMs) {
             $result.PortFallbackReads++
             try {
-                $one = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $r -ErrorAction Stop | Select-Object -First 1
+                $one = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $r -ErrorAction Stop |
+                    Select-Object -First 1
                 if ($one) { $port = ConvertTo-PortField -Filter $one }
             } catch {
-                Write-Verbose "Get-FirewallRuleInventory: port filter for one rule unreadable ($($_.Exception.Message))."
+                Write-Verbose ('Get-FirewallRuleInventory: port filter for one rule unreadable ' +
+                    "($($_.Exception.Message)).")
             }
         }
 
         $stateKey = $expanded.ToLowerInvariant()
         if (-not $states.ContainsKey($stateKey)) {
-            $states[$stateKey] = if ($budget.ElapsedMilliseconds -lt $script:PortFallbackBudgetMs) { Get-ProgramState -Path $expanded } else { 'unknown' }
+            $states[$stateKey] = if ($budget.ElapsedMilliseconds -lt $script:PortFallbackBudgetMs) {
+                Get-ProgramState -Path $expanded
+            } else {
+                'unknown'
+            }
         }
 
         [pscustomobject]@{

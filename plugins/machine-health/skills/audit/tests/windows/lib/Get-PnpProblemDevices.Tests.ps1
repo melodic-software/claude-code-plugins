@@ -43,11 +43,11 @@ Describe 'Get-PnpProblemDevice' -Tag 'lib' {
 
     It 'ignores pnputil preamble banner when no devices have problems (regression)' {
         Mock Invoke-NativeCommand {
-            Build-PnpNativeResult -Output @"
+            Build-PnpNativeResult -Output @'
 Microsoft PnP Utility
 
 No devices match the specified filter.
-"@
+'@
         } -ParameterFilter { $Name -eq 'pnputil' }
         $result = @(Get-PnpProblemDevice)
         $result.Count | Should -Be 0
@@ -55,7 +55,7 @@ No devices match the specified filter.
 
     It 'parses real device blocks and skips the preamble' {
         Mock Invoke-NativeCommand {
-            Build-PnpNativeResult -Output @"
+            Build-PnpNativeResult -Output @'
 Microsoft PnP Utility
 
 Instance ID: ACPI\MOCK\0000
@@ -63,7 +63,7 @@ Device Description: Mock Device
 Class Name: Display
 Problem Code: 10 (CM_PROB_FAILED_START)
 Problem Status: 0xC0000001
-"@
+'@
         } -ParameterFilter { $Name -eq 'pnputil' }
         $result = @(Get-PnpProblemDevice)
         $result.Count | Should -Be 1

@@ -32,7 +32,8 @@ BeforeAll {
 
     function Build-NoiseEvent {
         param([datetime] $When = (Get-Date).AddHours(-6))
-        Build-MockEventLogRecord -ProviderName 'Microsoft-Windows-DistributedCOM' -Id 10016 -TimeCreated $When -LevelDisplayName 'Error'
+        Build-MockEventLogRecord -ProviderName 'Microsoft-Windows-DistributedCOM' -Id 10016 -TimeCreated $When `
+            -LevelDisplayName 'Error'
     }
 
     function Build-BugcheckEvent {
@@ -165,7 +166,8 @@ Describe 'Test-EventLogErrors -- failure modes' -Tag 'check' {
 
     It 'treats a localized no-match error as OK via the error id, not the message' {
         Mock Get-WinEvent {
-            $ex = [System.Exception]::new('Es wurden keine Ereignisse gefunden, die den angegebenen Kriterien entsprechen.')
+            $ex = [System.Exception]::new('Es wurden keine Ereignisse gefunden, die den angegebenen Kriterien ' +
+                'entsprechen.')
             throw [System.Management.Automation.ErrorRecord]::new(
                 $ex,
                 'NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand',

@@ -21,7 +21,8 @@ $ErrorActionPreference = 'Continue'
 $id = 'defender-exclusions'
 $category = 'security'
 $commands = @(
-    "Get-CimInstance -Namespace $script:DefenderPreferenceNamespace -ClassName $script:DefenderPreferenceClass | Select-Object ExclusionPath, ExclusionExtension, ExclusionProcess"
+    ("Get-CimInstance -Namespace $script:DefenderPreferenceNamespace -ClassName $script:DefenderPreferenceClass | " +
+    'Select-Object ExclusionPath, ExclusionExtension, ExclusionProcess')
 )
 
 $adminFieldList = @(
@@ -46,14 +47,17 @@ $checkBody = {
                     $expected = $type -eq 'path' -and (Test-DefenderKnownSafePath -Path $value)
                     $itemSeverity = $type -eq 'path' -and -not $expected ? 'WARN' : 'INFO'
                     $items.Add((New-DefenderExclusionItem -Type $type -Value $value -MutedKeys $MutedKeys `
-                                -Severity $itemSeverity -Title "$type exclusion: $value" -Fields @{ expected = $expected }))
+                                -Severity $itemSeverity -Title "$type exclusion: $value" `
+                                -Fields @{ expected = $expected }))
                 }
             }
 
-            $unexpectedPaths = @($items | Where-Object { $_.exclusion_type -eq 'path' -and -not $_.expected -and -not $_.muted } |
+            $unexpectedPaths = @($items |
+                    Where-Object { $_.exclusion_type -eq 'path' -and -not $_.expected -and -not $_.muted } |
                     ForEach-Object { $_.value })
             $severity = Get-UnmutedSeverity -Items $items.ToArray()
-            $summary = "$(@($state.Paths).Count) path exclusion(s), $(@($state.Extensions).Count) extension(s), $(@($state.Processes).Count) process(es)."
+            $summary = ("$(@($state.Paths).Count) path exclusion(s), $(@($state.Extensions).Count) extension(s), " +
+                "$(@($state.Processes).Count) process(es).")
             if ($unexpectedPaths.Count -gt 0) {
                 $summary = "$($unexpectedPaths.Count) unexpected Defender path exclusion(s)."
             }
@@ -65,7 +69,8 @@ $checkBody = {
                 exclusion_extension_count = @($state.Extensions).Count
                 exclusion_process_count   = @($state.Processes).Count
                 unexpected_path_count     = $unexpectedPaths.Count
-                unexpected_paths          = @($unexpectedPaths | Select-Object -First 20 | ForEach-Object { [pscustomobject]@{ path = $_ } })
+                unexpected_paths          = @($unexpectedPaths | Select-Object -First 20 |
+                        ForEach-Object { [pscustomobject]@{ path = $_ } })
                 list_state                = $state.ReadState
                 items_count               = $items.Count
                 muted_count               = @($items | Where-Object muted).Count

@@ -93,7 +93,9 @@ BeforeAll {
         Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKCU:\Environment' } -MockWith (
             { $userKey }.GetNewClosure()
         )
-        Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } -MockWith (
+        Mock Get-Item -ParameterFilter {
+            $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+        } -MockWith (
             { $machineKey }.GetNewClosure()
         )
     }
@@ -198,7 +200,8 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
             $entry = Join-Path $script:tmpDir ('x' * 300)
             $env:PATH = $script:tmpDir
             Install-EnvironmentMock ([pscustomobject]@{
-                    UserKey    = Build-MockEnvironmentKey -Entries @{ Path = @{ Kind = 'ExpandString'; Value = $entry } }
+                    UserKey    = Build-MockEnvironmentKey `
+                        -Entries @{ Path = @{ Kind = 'ExpandString'; Value = $entry } }
                     MachineKey = Build-MockEnvironmentKey -Entries @{}
                 })
 
@@ -239,7 +242,8 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
             $null = Use-EnvironmentFixture 'persisted-and-shadow'
 
             $result = Invoke-EnvironmentHealthAsObject
-            $result.summary | Should -Match 'Persisted PATH/environment: .*DISABLE_AUTOUPDATER.*\. Process PATH: 1 shadowed'
+            $result.summary |
+                Should -Match 'Persisted PATH/environment: .*DISABLE_AUTOUPDATER.*\. Process PATH: 1 shadowed'
         }
     }
 
@@ -305,7 +309,9 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
     Context 'degraded machine scope' {
         It 'continues with User-scope findings when HKLM Environment is unreadable' {
             $null = Use-EnvironmentFixture 'disable-autoupdater'
-            Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } -MockWith {
+            Mock Get-Item -ParameterFilter {
+                $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+            } -MockWith {
                 throw 'Access is denied.'
             }
 
@@ -336,7 +342,9 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
             Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKCU:\Environment' } -MockWith {
                 throw 'HKCU Environment missing'
             }
-            Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } -MockWith {
+            Mock Get-Item -ParameterFilter {
+                $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+            } -MockWith {
                 Build-MockEnvironmentKey -Entries @{}
             }
 

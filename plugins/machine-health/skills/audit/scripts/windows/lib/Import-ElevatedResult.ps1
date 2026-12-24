@@ -30,7 +30,8 @@ function Import-ElevatedResult {
     param(
         [Parameter(Mandatory = $true)] [string] $Path,
         [AllowEmptyCollection()] [object[]] $CheckResults = @(),
-        [string[]] $AllowedCheckIds = @(Get-ElevationMatrix | ForEach-Object { [string]$_.CheckId } | Select-Object -Unique),
+        [string[]] $AllowedCheckIds = @(
+            Get-ElevationMatrix | ForEach-Object { [string]$_.CheckId } | Select-Object -Unique),
         [string] $CurrentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value,
         [datetime] $RunStart = (Get-Date),
         [timespan] $MaxAge = [timespan]::FromHours(24)
@@ -74,7 +75,8 @@ function Import-ElevatedResult {
         }
         if ($null -eq $ranAt) { throw 'ran_at is missing or not a date-time.' }
         if ($ranAt.UtcDateTime -le $createdUtc) {
-            throw "ran_at $($ranAt.ToString('o')) is not later than the file's creation time $($createdUtc.ToString('o'))."
+            throw ("ran_at $($ranAt.ToString('o')) is not later than the file's creation time " +
+                "$($createdUtc.ToString('o')).")
         }
         if ($ranAt.UtcDateTime -lt $RunStart.ToUniversalTime().Subtract($MaxAge)) {
             throw "ran_at $($ranAt.ToString('o')) is more than $($MaxAge.TotalHours) hours before this run started."
@@ -131,7 +133,8 @@ function Import-ElevatedResult {
     }
     if ($droppedIds.Count -gt 0) {
         $note = New-UnknownCheckResult -Entry $noteEntry -ErrorReason 'none' `
-            -Summary "Elevated pass: dropped $($droppedIds.Count) result(s) for checks without an elevation-matrix row." `
+            -Summary ("Elevated pass: dropped $($droppedIds.Count) result(s) for checks without an " +
+            'elevation-matrix row.') `
             -Detail ([pscustomobject]@{ result_path = $fullPath; dropped_check_ids = $droppedIds.ToArray() })
         $note.severity = 'INFO'
         $note.ran_successfully = $true

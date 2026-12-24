@@ -266,7 +266,8 @@ function Measure-FolderSize {
         DeadlineMs     = [long]::MaxValue
         Prefix         = [string[]]@(Get-CloudSyncPrefix)
         CurrentRoot    = $null
-        SyncRoots      = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::OrdinalIgnoreCase)
+        SyncRoots      = [System.Collections.Specialized.OrderedDictionary]::new(
+            [System.StringComparer]::OrdinalIgnoreCase)
         SkippedReparse = 0
         Inaccessible   = 0
     }
@@ -283,7 +284,14 @@ function Measure-FolderSize {
         if ($path.Length -gt 3) { $path = $path.TrimEnd('\', '/') }
         if (-not $seen.Add($path)) { continue }
         $info = [System.IO.DirectoryInfo]::new($path)
-        $record = [pscustomobject]@{ input = $raw; path = $path; status = 'scanned'; logical_bytes = $null; file_count = $null; complete = $true }
+        $record = [pscustomobject]@{
+            input         = $raw
+            path          = $path
+            status        = 'scanned'
+            logical_bytes = $null
+            file_count    = $null
+            complete      = $true
+        }
         $roots.Add($record)
         $context.CurrentRoot = $record
 
@@ -363,7 +371,8 @@ function Measure-FolderSize {
             $allocatedComplete = $false
             continue
         }
-        $walk = Invoke-FolderWalk -Directory ([System.IO.DirectoryInfo]::new($f.path)) -Context $context -Mode 'Allocated'
+        $walk = Invoke-FolderWalk -Directory ([System.IO.DirectoryInfo]::new($f.path)) -Context $context `
+            -Mode 'Allocated'
         $f.allocated_bytes = $walk.Bytes
         if ($null -eq $walk.Bytes) { $allocatedComplete = $false }
     }

@@ -49,7 +49,8 @@ function Get-RunKeyEntry {
         if ($isFolder) {
             $folder = Get-StartupFolderPath -Scope $Scope
             if (-not $folder) { return [pscustomobject]@{ ReadState = 'absent'; Entries = @() } }
-            foreach ($file in @(Get-ChildItem -LiteralPath $folder -ErrorAction Stop | Where-Object { -not $_.PSIsContainer })) {
+            foreach ($file in @(Get-ChildItem -LiteralPath $folder -ErrorAction Stop |
+                        Where-Object { -not $_.PSIsContainer })) {
                 $entries.Add([pscustomobject]@{
                         Kind = 'startup-folder'; Scope = $Scope; Name = $file.Name; Command = $file.FullName
                     })
@@ -59,7 +60,10 @@ function Get-RunKeyEntry {
             foreach ($property in @($values | ForEach-Object { $_.PSObject.Properties })) {
                 if ($property.Name -in $script:RunKeySkippedProperty) { continue }
                 $entries.Add([pscustomobject]@{
-                        Kind = $Key.ToLowerInvariant(); Scope = $Scope; Name = $property.Name; Command = [string]$property.Value
+                        Kind    = $Key.ToLowerInvariant()
+                        Scope   = $Scope
+                        Name    = $property.Name
+                        Command = [string]$property.Value
                     })
             }
         }

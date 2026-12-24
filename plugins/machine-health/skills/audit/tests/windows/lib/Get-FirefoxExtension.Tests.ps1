@@ -66,7 +66,8 @@ Describe 'Get-FirefoxExtension' -Tag 'lib' {
                 )
             } | ConvertTo-Json -Depth 6)
         $script:Fake[(Join-Path $abs 'extensions.json')] = (@{ addons = @(
-                    (Get-TestAddon -Id 'two@example.test' -Location 'app-system-share' -SignedState 0 -Foreign $true -Active $false)
+                    (Get-TestAddon -Id 'two@example.test' -Location 'app-system-share' -SignedState 0 -Foreign $true `
+                        -Active $false)
                 )
             } | ConvertTo-Json -Depth 6)
 
@@ -102,9 +103,11 @@ Describe 'Get-FirefoxExtension' -Tag 'lib' {
     }
 
     It 'sets only the bad profile to error, and maps an unknown location to unknown in the good one' {
-        Register-FxFile 'profiles.ini' "[Profile0]`nName=a`nIsRelative=1`nPath=Profiles/a`n[Profile1]`nName=b`nIsRelative=1`nPath=Profiles/b"
+        Register-FxFile 'profiles.ini' `
+            "[Profile0]`nName=a`nIsRelative=1`nPath=Profiles/a`n[Profile1]`nName=b`nIsRelative=1`nPath=Profiles/b"
         Register-FxFile 'Profiles\a\extensions.json' '"just a string"'
-        Register-FxFile 'Profiles\b\extensions.json' (@{ addons = @((Get-TestAddon -Id 'x@example.test' -Location 'somewhere-new')) } | ConvertTo-Json -Depth 6)
+        Register-FxFile 'Profiles\b\extensions.json' `
+        (@{ addons = @((Get-TestAddon -Id 'x@example.test' -Location 'somewhere-new')) } | ConvertTo-Json -Depth 6)
         $r = Get-FirefoxExtension -FirefoxRoot $script:Root
         $r.ReadState | Should -Be 'error'
         ($r.Profiles | Where-Object ProfileDir -eq 'a').ReadState | Should -Be 'error'
@@ -114,7 +117,9 @@ Describe 'Get-FirefoxExtension' -Tag 'lib' {
 
     It 'reads a malformed signedState as unsigned and a malformed active flag as unknown' {
         Register-FxFile 'profiles.ini' "[Profile0]`nIsRelative=1`nPath=Profiles/a"
-        Register-FxFile 'Profiles\a\extensions.json' (@{ addons = @((Get-TestAddon -Id 'x@example.test' -SignedState 'signed' -Active 'yes')) } | ConvertTo-Json -Depth 6)
+        Register-FxFile 'Profiles\a\extensions.json' `
+        (@{ addons = @((Get-TestAddon -Id 'x@example.test' -SignedState 'signed' -Active 'yes')) } |
+                ConvertTo-Json -Depth 6)
         $e = (Get-FirefoxExtension -FirefoxRoot $script:Root).Extensions[0]
         $e.Signed | Should -BeFalse
         $e.Enabled | Should -BeNullOrEmpty

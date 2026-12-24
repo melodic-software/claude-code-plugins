@@ -53,8 +53,9 @@ Describe 'Test-FirewallRules' -Tag 'check' {
         $r.detail.items_count | Should -Be 0
     }
 
-    It 'stays INFO when a rule points at a program that no longer exists, counting it but keeping its name out of the summary' {
-        Register-FakeInventory -Rules @(Get-TestRecord -Name 'old' -Program (Join-Path $script:Root 'old.exe') -State 'not-found')
+    It 'stays INFO for a rule whose program is gone, counting it but keeping its name out of the summary' {
+        Register-FakeInventory `
+            -Rules @(Get-TestRecord -Name 'old' -Program (Join-Path $script:Root 'old.exe') -State 'not-found')
         $r = Invoke-FirewallRulesAsObject
         $r.severity | Should -Be 'INFO'
         $r.detail.not_found_count | Should -Be 1
@@ -81,7 +82,8 @@ Describe 'Test-FirewallRules' -Tag 'check' {
     }
 
     It 'keys an ungrouped rule by its Name, even with protocol and port unread' {
-        Register-FakeInventory -Rules @(Get-TestRecord -Name 'vendor-rule' -Program (Join-Path $script:Root 'a.exe') -PortRead $false)
+        Register-FakeInventory `
+            -Rules @(Get-TestRecord -Name 'vendor-rule' -Program (Join-Path $script:Root 'a.exe') -PortRead $false)
         $r = Invoke-FirewallRulesAsObject
         $item = $r.detail.items[0]
         $item.key | Should -Be (Get-FindingKey -Kind 'firewall' -Identity @('vendor-rule'))
@@ -92,8 +94,10 @@ Describe 'Test-FirewallRules' -Tag 'check' {
     It 'groups per-version rules into one item whose key survives a version change' {
         $pattern = Join-Path $script:Root '*\host.exe'
         Register-FakeInventory -Rules @(
-            (Get-TestRecord -Name 'v1' -Program (Join-Path $script:Root '1.0.1\host.exe') -Pattern $pattern -State 'not-found')
-            (Get-TestRecord -Name 'v2' -Program (Join-Path $script:Root '1.0.2\host.exe') -Pattern $pattern -State 'exists')
+            (Get-TestRecord -Name 'v1' -Program (Join-Path $script:Root '1.0.1\host.exe') -Pattern $pattern `
+                -State 'not-found')
+            (Get-TestRecord -Name 'v2' -Program (Join-Path $script:Root '1.0.2\host.exe') -Pattern $pattern `
+                -State 'exists')
         )
         $first = Invoke-FirewallRulesAsObject
         $first.detail.items_count | Should -Be 1
@@ -105,22 +109,26 @@ Describe 'Test-FirewallRules' -Tag 'check' {
         $item.program_state | Should -Be 'exists'
         $item.key | Should -Be (Get-FindingKey -Kind 'firewall' -Identity @($pattern, 'inbound', 'TCP', '8080'))
 
-        Register-FakeInventory -Rules @(Get-TestRecord -Name 'v3' -Program (Join-Path $script:Root '2.0.0\host.exe') -Pattern $pattern)
+        Register-FakeInventory `
+            -Rules @(Get-TestRecord -Name 'v3' -Program (Join-Path $script:Root '2.0.0\host.exe') -Pattern $pattern)
         (Invoke-FirewallRulesAsObject).detail.items[0].key | Should -Be $item.key
     }
 
     It 'calls a group not-found only when every version is missing' {
         $pattern = Join-Path $script:Root '*\host.exe'
         Register-FakeInventory -Rules @(
-            (Get-TestRecord -Name 'v1' -Program (Join-Path $script:Root '1.0\host.exe') -Pattern $pattern -State 'not-found')
-            (Get-TestRecord -Name 'v2' -Program (Join-Path $script:Root '2.0\host.exe') -Pattern $pattern -State 'unknown')
+            (Get-TestRecord -Name 'v1' -Program (Join-Path $script:Root '1.0\host.exe') -Pattern $pattern `
+                -State 'not-found')
+            (Get-TestRecord -Name 'v2' -Program (Join-Path $script:Root '2.0\host.exe') -Pattern $pattern `
+                -State 'unknown')
         )
         (Invoke-FirewallRulesAsObject).detail.items[0].program_state | Should -Be 'unknown'
     }
 
     It 'lists a per-version rule with unread protocol and port without a key' {
         Register-FakeInventory -PortReadState 'denied' -Rules @(
-            Get-TestRecord -Name 'v1' -Program (Join-Path $script:Root '1.0\host.exe') -Pattern (Join-Path $script:Root '*\host.exe') -PortRead $false
+            Get-TestRecord -Name 'v1' -Program (Join-Path $script:Root '1.0\host.exe') `
+                -Pattern (Join-Path $script:Root '*\host.exe') -PortRead $false
         )
         $r = Invoke-FirewallRulesAsObject
         { Assert-CheckResult $r } | Should -Not -Throw

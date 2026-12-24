@@ -71,7 +71,8 @@ function Read-UserAssist {
                 $entries.Add([pscustomobject]@{
                         Name    = $name
                         Path    = Resolve-UserAssistPath -Name $name
-                        LastRun = ConvertFrom-FileTimeBinary -Bytes $property.Value -Offset $script:UserAssistLastRunOffset
+                        LastRun = ConvertFrom-FileTimeBinary -Bytes $property.Value `
+                            -Offset $script:UserAssistLastRunOffset
                     })
             }
         }

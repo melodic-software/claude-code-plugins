@@ -70,7 +70,8 @@ function Get-RuleField {
         rule_name           = $Grouped ? $null : (Format-MachineText $first.Name)
         display_name        = Format-MachineText $first.DisplayName
         program             = Format-MachineText ($Grouped ? $first.ProgramPattern : $first.Program)
-        program_state       = $Grouped ? (Get-GroupProgramState -States @($Rules | ForEach-Object { $_.ProgramState })) : $first.ProgramState
+        program_state       = $Grouped ? (Get-GroupProgramState `
+                -States @($Rules | ForEach-Object { $_.ProgramState })) : $first.ProgramState
         rule_count          = $Rules.Count
         direction           = 'inbound'
         action              = 'allow'
@@ -103,15 +104,19 @@ $checkBody = {
                             -Severity $infoLevel -Title $title -Fields (Get-RuleField -Rules @($r))))
             } else {
                 $groupKey = "$($r.ProgramPattern.ToLowerInvariant())|$($r.Protocol)|$($r.LocalPort)"
-                if (-not $groups.Contains($groupKey)) { $groups[$groupKey] = [System.Collections.Generic.List[object]]::new() }
+                if (-not $groups.Contains($groupKey)) {
+                    $groups[$groupKey] = [System.Collections.Generic.List[object]]::new()
+                }
                 $groups[$groupKey].Add($r)
             }
         }
         foreach ($members in $groups.Values) {
             $first = $members[0]
             $items.Add((New-FindingItem -Kind 'firewall' `
-                        -Identity @($first.ProgramPattern, 'inbound', $first.Protocol, $first.LocalPort) -MutedKeys $MutedKeys `
-                        -Severity $infoLevel -Title "$($first.DisplayName) ($($members.Count) rules, $($first.ProgramPattern))" `
+                        -Identity @($first.ProgramPattern, 'inbound', $first.Protocol, $first.LocalPort) `
+                        -MutedKeys $MutedKeys `
+                        -Severity $infoLevel `
+                        -Title "$($first.DisplayName) ($($members.Count) rules, $($first.ProgramPattern))" `
                         -Fields (Get-RuleField -Rules @($members) -Grouped)))
         }
         $items = @($items | Sort-Object { $_.program }, { $_.title })
@@ -147,7 +152,13 @@ $checkBody = {
         New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
             -Summary 'Firewall rule inventory could not be read (error); informational check, nothing judged.' `
             -Commands $commands -NeedsAdmin $false -Notes (Format-MachineText $_.Exception.Message) `
-            -Detail @{ read_state = 'error'; baseline_hosts = $baselineHosts; items_count = 0; muted_count = 0; items = @() }
+            -Detail @{
+            read_state     = 'error'
+            baseline_hosts = $baselineHosts
+            items_count    = 0
+            muted_count    = 0
+            items          = @()
+        }
     }
 }
 . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `

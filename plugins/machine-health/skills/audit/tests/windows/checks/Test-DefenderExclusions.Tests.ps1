@@ -4,11 +4,17 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-DefenderExclusions' `
         -AsObject 'Invoke-DefenderExclusionsAsObject' `
-        -LibScript 'Test-IsElevated.ps1', 'New-FindingItem.ps1', 'New-DefenderExclusionItem.ps1', 'Get-DefenderExclusionState.ps1',
+        -LibScript 'Test-IsElevated.ps1', 'New-FindingItem.ps1', 'New-DefenderExclusionItem.ps1',
+    'Get-DefenderExclusionState.ps1',
     'Get-DefenderEventHistory.ps1', 'ConvertTo-DetailMarkdown.ps1' -MockHelpers
 
     function Build-ExclusionState {
-        param([string] $ReadState = 'ok', [string[]] $Paths = @(), [string[]] $Extensions = @(), [string[]] $Processes = @())
+        param(
+            [string] $ReadState = 'ok',
+            [string[]] $Paths = @(),
+            [string[]] $Extensions = @(),
+            [string[]] $Processes = @()
+        )
         [pscustomobject]@{ ReadState = $ReadState; Paths = $Paths; Extensions = $Extensions; Processes = $Processes }
     }
 
@@ -85,7 +91,8 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
 
     It 'keeps every current exclusion value out of the markdown detail and the summary, showing counts' {
         Mock Get-DefenderExclusionState {
-            Build-ExclusionState -Paths 'X:\SentinelUnexpected', 'X:\Profile\.dotnet' -Extensions '.sentinelext' -Processes 'sentinelproc.exe'
+            Build-ExclusionState -Paths 'X:\SentinelUnexpected', 'X:\Profile\.dotnet' -Extensions '.sentinelext' `
+                -Processes 'sentinelproc.exe'
         }
         $result = Invoke-DefenderExclusionsAsObject
         $md = ConvertTo-DetailMarkdown -Detail $result.detail -MaxRows 50
@@ -110,7 +117,8 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
 
     It 'counts a muted unexpected path as expected and does not raise severity' {
         Mock Get-DefenderExclusionState { Build-ExclusionState -Paths '<drive>:\sketchy\folder' }
-        $result = Invoke-DefenderExclusionWithMuteList -MutedKeys @(Get-FindingKey -Kind 'exclusion' -Identity 'path', '<drive>:\sketchy\folder')
+        $result = Invoke-DefenderExclusionWithMuteList `
+            -MutedKeys @(Get-FindingKey -Kind 'exclusion' -Identity 'path', '<drive>:\sketchy\folder')
         $result.severity | Should -Be 'OK'
         $result.detail.unexpected_path_count | Should -Be 0
         $result.detail.muted_count | Should -Be 1
@@ -123,7 +131,12 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
         Mock Get-DefenderEventHistory {
             [pscustomobject]@{
                 ReadState = 'ok'; LogOldestRecord = (Get-Date).AddDays(-90); SkippedRecords = 0; Detections = @()
-                ExclusionChanges = @([pscustomobject]@{ Type = 'path'; Value = 'X:\build'; Change = 'added'; ChangedAt = (Get-Date).AddDays(-40) })
+                ExclusionChanges = @([pscustomobject]@{
+                        Type      = 'path'
+                        Value     = 'X:\build'
+                        Change    = 'added'
+                        ChangedAt = (Get-Date).AddDays(-40)
+                    })
             }
         }
         $defenderPath = Join-Path (Split-Path $script:ScriptPath) 'Test-Defender.ps1'

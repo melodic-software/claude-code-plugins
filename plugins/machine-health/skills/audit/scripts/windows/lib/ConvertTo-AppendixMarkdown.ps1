@@ -137,7 +137,8 @@ function Get-WingetUpgradeAppendix {
     $held = @(Get-AppendixInventory -Detail $Detail -Key 'held_upgrades')
     if ($held.Count -gt 0) {
         $rows = foreach ($u in $held) {
-            ("| $(Format-MarkdownCell $u.name) | ``$(Format-MarkdownCell $u.id)`` | $(Format-MarkdownCell $u.current_version) | " +
+            ("| $(Format-MarkdownCell $u.name) | ``$(Format-MarkdownCell $u.id)`` | " +
+            "$(Format-MarkdownCell $u.current_version) | " +
             "$(Format-MarkdownCell $u.available_version) | $(Format-MarkdownCell $u.held_by) |")
         }
         $sections.Add((Format-AppendixDetail -Summary "winget upgrades held by a pin or lock ($($held.Count))" `
@@ -198,7 +199,8 @@ function Get-EventLogAppendix {
 
     $stamp = { param($t) $t ? (((Format-MarkdownCell $t) -split '\.')[0] -replace 'T', ' ') : '' }
     $rows = foreach ($e in $items) {
-        "| ``$(Format-MarkdownCell $e.provider_and_id)`` | $($e.count) | $(& $stamp $e.first_seen) | $(& $stamp $e.last_seen) |"
+        ("| ``$(Format-MarkdownCell $e.provider_and_id)`` | $($e.count) | $(& $stamp $e.first_seen) | " +
+        "$(& $stamp $e.last_seen) |")
     }
 
     return Format-AppendixDetail -Summary "event-log top sources ($($items.Count))" `

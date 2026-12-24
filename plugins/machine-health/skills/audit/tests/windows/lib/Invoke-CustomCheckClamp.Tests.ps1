@@ -2,7 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Invoke-CustomCheckClamp.ps1', 'ConvertFrom-Jsonc.ps1' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
+        -LibScript 'Invoke-CustomCheckClamp.ps1', 'ConvertFrom-Jsonc.ps1' -MockHelpers
 
     function Build-Run {
         param([hashtable] $Severities = @{}, [string[]] $ChecksRan)
@@ -26,8 +27,14 @@ BeforeAll {
     }
 
     function Invoke-MyCheckClamp {
-        param([string] $Severity = 'CRIT', $AdjustedFrom = $null, [object[]] $HistoryTail = @(), [string[]] $ReviewedIds = @())
-        Invoke-CustomCheckClamp -CheckResults @(Build-Result -Id 'my-check' -Severity $Severity -AdjustedFrom $AdjustedFrom) `
+        param(
+            [string] $Severity = 'CRIT',
+            $AdjustedFrom = $null,
+            [object[]] $HistoryTail = @(),
+            [string[]] $ReviewedIds = @()
+        )
+        Invoke-CustomCheckClamp `
+            -CheckResults @(Build-Result -Id 'my-check' -Severity $Severity -AdjustedFrom $AdjustedFrom) `
             -CustomIds @('my-check') -HistoryTail $HistoryTail -ReviewedIds $ReviewedIds
     }
 }
@@ -36,7 +43,8 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
     It 'caps a first-run custom CRIT at WARN and says why' {
         $out = Invoke-MyCheckClamp
         $out[0].severity | Should -Be 'WARN'
-        $out[0].notes | Should -Match 'custom check clamp: CRIT capped at WARN until it reports clean in 3 runs \(0 so far\)'
+        $out[0].notes |
+            Should -Match 'custom check clamp: CRIT capped at WARN until it reports clean in 3 runs \(0 so far\)'
     }
 
     It 'records the pre-clamp severity in clamped_from, in the result and its JSON' {
@@ -126,7 +134,8 @@ Describe 'Invoke-MachineHealthCheck custom-check clamp with a recorded review' -
         $catalogDir = New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'catalog') -Force
         $stateDir = New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'state') -Force
 
-        $shipped = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw | ConvertFrom-Jsonc
+        $shipped = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw |
+            ConvertFrom-Jsonc
         $entries = [System.Collections.Generic.List[object]]::new()
         foreach ($c in $shipped.checks) { $entries.Add(@{ id = $c.id; enabled = $false }) }
         foreach ($stub in @(
@@ -140,8 +149,9 @@ Describe 'Invoke-MachineHealthCheck custom-check clamp with a recorded review' -
                 })
             $result = [ordered]@{
                 id = $stub.Id; category = 'config'; os = 'windows'; ran_at = (Get-Date).ToUniversalTime().ToString('o')
-                severity = 'CRIT'; summary = "stub CRIT from $($stub.Id)"; detail = @{}; commands = @(); needs_admin = $false
-                ran_successfully = $true; duration_ms = 1; trend = $null; notes = $null; error = $null
+                severity = 'CRIT'; summary = "stub CRIT from $($stub.Id)"; detail = @{}; commands = @()
+                needs_admin = $false; ran_successfully = $true; duration_ms = 1
+                trend = $null; notes = $null; error = $null
             } | ConvertTo-Json -Depth 5 -Compress
             Set-Content -LiteralPath (Join-Path $checksDir "$($stub.Script).ps1") -Encoding utf8 -Value "'$result'"
         }

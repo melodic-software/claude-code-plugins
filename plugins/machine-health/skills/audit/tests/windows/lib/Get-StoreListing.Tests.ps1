@@ -27,13 +27,15 @@ Describe 'Get-StoreListing' -Tag 'lib' {
         Mock Invoke-AllowlistedWeb { [pscustomobject]@{ Content = $script:Response } }
         $absent = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 
-        $r = Get-StoreListing -UpdateUrl $script:Edge -ExtId $script:Listed, $script:Unlisted, $absent -LogPath 'C:\run.log'
+        $r = Get-StoreListing -UpdateUrl $script:Edge -ExtId $script:Listed, $script:Unlisted, $absent `
+            -LogPath 'C:\run.log'
 
         $r[$script:Listed] | Should -Be 'listed'
         $r[$script:Unlisted] | Should -Be 'unlisted'
         $r[$absent] | Should -Be 'unknown'
         Should -Invoke Invoke-AllowlistedWeb -Times 1 -Exactly -ParameterFilter {
-            $Uri.StartsWith("$script:Edge?") -and $Uri -match 'x=id%3Dlfochlioelphaglamdcakfjemolpichk%26v%3D0\.0\.0\.0%26uc' -and
+            $Uri.StartsWith("$script:Edge?") -and
+            $Uri -match 'x=id%3Dlfochlioelphaglamdcakfjemolpichk%26v%3D0\.0\.0\.0%26uc' -and
             $LogPath -eq 'C:\run.log'
         }
     }

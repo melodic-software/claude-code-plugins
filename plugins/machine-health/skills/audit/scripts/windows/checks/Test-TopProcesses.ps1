@@ -58,7 +58,10 @@ $checkBody = {
     $sustained = $SampleSeconds -ge $SustainedSeconds
 
     $signals = [System.Collections.Generic.List[pscustomobject]]::new()
-    $add = { param($metric, $level, $text) $signals.Add([pscustomobject]@{ metric = $metric; severity = $level; text = $text }) }
+    $add = {
+        param($metric, $level, $text)
+        $signals.Add([pscustomobject]@{ metric = $metric; severity = $level; text = $text })
+    }
 
     if ($null -ne $c.CpuTotalPct) {
         if ($c.CpuTotalPct -ge $band.CpuPct.WARN) {
@@ -77,10 +80,12 @@ $checkBody = {
         }
     }
     if ($null -ne $c.CommittedPct -and $c.CommittedPct -ge $band.CommittedPct.INFO) {
-        & $add 'committed_pct' ($c.CommittedPct -ge $band.CommittedPct.WARN ? 'WARN' : 'INFO') "$($c.CommittedPct)% committed"
+        & $add 'committed_pct' ($c.CommittedPct -ge $band.CommittedPct.WARN ? 'WARN' : 'INFO') `
+            "$($c.CommittedPct)% committed"
     }
     if ($sustained -and $null -ne $c.DiskLatencyMs -and $c.DiskLatencyMs -gt $band.DiskMs.INFO) {
-        & $add 'disk_latency_ms' ($c.DiskLatencyMs -gt $band.DiskMs.WARN ? 'WARN' : 'INFO') "disk latency $($c.DiskLatencyMs) ms"
+        & $add 'disk_latency_ms' ($c.DiskLatencyMs -gt $band.DiskMs.WARN ? 'WARN' : 'INFO') `
+            "disk latency $($c.DiskLatencyMs) ms"
     }
 
     $byCpu = @($sample.Processes | Where-Object { $null -ne $_.CpuPct } |

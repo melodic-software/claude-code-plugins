@@ -3,7 +3,8 @@
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-StartupItems' `
-        -LibScript 'New-FindingItem.ps1', 'Read-StartupApproved.ps1', 'Get-RunKeyEntry.ps1', 'Get-LogonTaskInventory.ps1'
+        -LibScript 'New-FindingItem.ps1', 'Read-StartupApproved.ps1', 'Get-RunKeyEntry.ps1',
+    'Get-LogonTaskInventory.ps1'
 
     function Invoke-StartupCheck {
         param([string[]] $MutedKeys = @())
@@ -32,8 +33,10 @@ BeforeAll {
         Initialize-EmptyHost
         Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hkcu' -and $Key -eq 'Run' } {
             Build-Read -Entries @(
-                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Updater'), (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Paused'),
-                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Odd'), (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Fresh')
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Updater'),
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Paused'),
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Odd'),
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Fresh')
             )
         }
         Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'RunOnce' } {
@@ -125,7 +128,9 @@ Describe 'Test-StartupItems' -Tag 'check' {
         }
 
         It 'reads UNKNOWN beside listed items when a location cannot be read' {
-            Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'Run' } { Build-Read -State 'denied' }
+            Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'Run' } {
+                Build-Read -State 'denied'
+            }
             $key = Get-FindingKey -Kind 'startup' -Identity @('hkcu', 'run', 'Odd')
 
             $result = Invoke-StartupCheck -MutedKeys @($key)

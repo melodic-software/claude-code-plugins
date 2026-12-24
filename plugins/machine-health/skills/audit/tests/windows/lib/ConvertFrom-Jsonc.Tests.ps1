@@ -20,9 +20,24 @@ Describe 'ConvertTo-PlainJson' -Tag 'lib' {
         }
 
         It '<Case>' -ForEach @(
-            @{ Case = 'preserves // inside a string literal (URL scheme)'; In = '{ "url": "https://example.com/path" }'; Property = 'url'; Expected = 'https://example.com/path' }
-            @{ Case = 'preserves // inside a string and strips a trailing comment on the same line'; In = '{ "url": "https://example.com" } // docs link'; Property = 'url'; Expected = 'https://example.com' }
-            @{ Case = 'preserves a // inside a string that ends near the line end'; In = '{ "pattern": "a//b" } // trailing'; Property = 'pattern'; Expected = 'a//b' }
+            @{
+                Case     = 'preserves // inside a string literal (URL scheme)'
+                In       = '{ "url": "https://example.com/path" }'
+                Property = 'url'
+                Expected = 'https://example.com/path'
+            }
+            @{
+                Case     = 'preserves // inside a string and strips a trailing comment on the same line'
+                In       = '{ "url": "https://example.com" } // docs link'
+                Property = 'url'
+                Expected = 'https://example.com'
+            }
+            @{
+                Case     = 'preserves a // inside a string that ends near the line end'
+                In       = '{ "pattern": "a//b" } // trailing'
+                Property = 'pattern'
+                Expected = 'a//b'
+            }
         ) {
             (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
@@ -37,8 +52,18 @@ Describe 'ConvertTo-PlainJson' -Tag 'lib' {
         }
 
         It '<Case>' -ForEach @(
-            @{ Case = 'strips a single-line /* */ comment'; In = '{ /* hello */ "x": 1 }'; Property = 'x'; Expected = 1 }
-            @{ Case = 'preserves /* inside a string literal'; In = '{ "pattern": "/* not a comment */" }'; Property = 'pattern'; Expected = '/* not a comment */' }
+            @{
+                Case     = 'strips a single-line /* */ comment'
+                In       = '{ /* hello */ "x": 1 }'
+                Property = 'x'
+                Expected = 1
+            }
+            @{
+                Case     = 'preserves /* inside a string literal'
+                In       = '{ "pattern": "/* not a comment */" }'
+                Property = 'pattern'
+                Expected = '/* not a comment */'
+            }
         ) {
             (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
@@ -46,8 +71,18 @@ Describe 'ConvertTo-PlainJson' -Tag 'lib' {
 
     Context 'escape sequences inside strings' {
         It '<Case>' -ForEach @(
-            @{ Case = 'handles escaped quotes without ending the string early'; In = '{ "q": "he said \"hi\" // still in string" }'; Property = 'q'; Expected = 'he said "hi" // still in string' }
-            @{ Case = 'handles backslash-backslash correctly (Windows paths)'; In = '{ "path": "C:\\Users\\<user>" }'; Property = 'path'; Expected = 'C:\Users\<user>' }
+            @{
+                Case     = 'handles escaped quotes without ending the string early'
+                In       = '{ "q": "he said \"hi\" // still in string" }'
+                Property = 'q'
+                Expected = 'he said "hi" // still in string'
+            }
+            @{
+                Case     = 'handles backslash-backslash correctly (Windows paths)'
+                In       = '{ "path": "C:\\Users\\<user>" }'
+                Property = 'path'
+                Expected = 'C:\Users\<user>'
+            }
         ) {
             (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }

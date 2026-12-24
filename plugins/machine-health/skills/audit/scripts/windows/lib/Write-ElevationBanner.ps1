@@ -125,7 +125,9 @@ function Get-ElevationCoverageMarkdown {
         '|---|---|---|---|'
         foreach ($m in $Matrix) { "| $($m.Feature) | $($m.CheckId) | $($m.Fields -join ', ') | $($m.Reason) |" }
         ''
-        'To populate these: ask the audit session for the elevated pass. It shows the launcher script and its SHA-256, launches it behind UAC only after the owner says yes, and imports its results into a standard run.'
+        ('To populate these: ask the audit session for the elevated pass. It shows the launcher script and its ' +
+        'SHA-256, launches it behind UAC only after the owner says yes, and imports its results into a ' +
+        'standard run.')
         '</details>'
     )
     return ($body -join "`n")

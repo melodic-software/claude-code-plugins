@@ -95,9 +95,10 @@ $checkBody = {
                 })
         }
         $truncatedIds = @($upgrades | ForEach-Object { "$($_.id)" } | Where-Object { $_.EndsWith([char]0x2026) })
+        $ignoreCase = [System.StringComparison]::OrdinalIgnoreCase
         $maybeHeldIds = @($truncatedIds | Where-Object {
                 $prefix = $_.TrimEnd([char]0x2026)
-                @($locked.Keys | Where-Object { $_.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+                @($locked.Keys | Where-Object { $_.StartsWith($prefix, $ignoreCase) }).Count -gt 0
             })
         $heldSuffix = $held.Count -gt 0 ? " $($held.Count) held by a winget pin or version lock, not counted." : ''
 
@@ -205,7 +206,8 @@ $checkBody = {
                 "($($kevMatches.Count) matched CVE $entryWord`: $cveList); installed versions not compared.")
         } elseif ($upgrades.Count -gt 0) {
             $severity = $behind.Count -gt 10 ? 'WARN' : 'INFO'
-            $summary = $behind.Count -gt 0 ? "$($behind.Count) apps behind on winget upgrades." : 'No unheld winget upgrades.'
+            $summary = 'No unheld winget upgrades.'
+            if ($behind.Count -gt 0) { $summary = "$($behind.Count) apps behind on winget upgrades." }
             $summary += $heldSuffix
         }
 
@@ -233,7 +235,8 @@ $checkBody = {
                 "is not matched: $($truncatedIds -join ', ').")
         }
         if ($maybeHeldIds.Count -gt 0) {
-            $notes.Add("A pin or lock may hold $($maybeHeldIds -join ', '), so upgrades_count is left out of the trend.")
+            $notes.Add("A pin or lock may hold $($maybeHeldIds -join ', '), so upgrades_count is left out " +
+                'of the trend.')
         }
 
         $detail = @{

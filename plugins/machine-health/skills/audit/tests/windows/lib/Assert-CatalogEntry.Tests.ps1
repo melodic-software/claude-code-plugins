@@ -63,14 +63,38 @@ Describe 'Assert-CatalogEntry' -Tag 'lib' {
 
         It 'rejects <Case>' -ForEach @(
             @{ Case = 'a non-kebab-case id'; Overrides = @{ id = 'DiskSpace' }; Message = '*kebab-case*' }
-            @{ Case = 'an unknown category'; Overrides = @{ category = 'hairdryers' }; Message = '*category*not in allowed set*' }
+            @{
+                Case      = 'an unknown category'
+                Overrides = @{ category = 'hairdryers' }
+                Message   = '*category*not in allowed set*'
+            }
             @{ Case = 'an empty os array'; Overrides = @{ os = @() }; Message = '*os list is empty*' }
-            @{ Case = 'a non-windows/macos/linux os value'; Overrides = @{ os = @('bsd') }; Message = "*os 'bsd' not in allowed set*" }
-            @{ Case = 'a script path outside the expected shape'; Overrides = @{ script = 'checks/foo.ps1' }; Message = '*scripts/<os>/checks/Name.ps1*' }
-            @{ Case = 'a malformed added_on date'; Overrides = @{ added_on = 'April 2026' }; Message = '*ISO 8601 date*' }
-            @{ Case = 'deprecated=true without a deprecation_reason'; Overrides = @{ deprecated = $true }; Message = '*no deprecation_reason*' }
+            @{
+                Case      = 'a non-windows/macos/linux os value'
+                Overrides = @{ os = @('bsd') }
+                Message   = "*os 'bsd' not in allowed set*"
+            }
+            @{
+                Case      = 'a script path outside the expected shape'
+                Overrides = @{ script = 'checks/foo.ps1' }
+                Message   = '*scripts/<os>/checks/Name.ps1*'
+            }
+            @{
+                Case      = 'a malformed added_on date'
+                Overrides = @{ added_on = 'April 2026' }
+                Message   = '*ISO 8601 date*'
+            }
+            @{
+                Case      = 'deprecated=true without a deprecation_reason'
+                Overrides = @{ deprecated = $true }
+                Message   = '*no deprecation_reason*'
+            }
             @{ Case = 'negative crash_count'; Overrides = @{ crash_count = -1 }; Message = '*crash_count is negative*' }
-            @{ Case = 'an unknown cadence'; Overrides = @{ cadence = 'hourly' }; Message = "*cadence 'hourly' not in allowed set*" }
+            @{
+                Case      = 'an unknown cadence'
+                Overrides = @{ cadence = 'hourly' }
+                Message   = "*cadence 'hourly' not in allowed set*"
+            }
         ) {
             $entry = Build-ValidEntry -Overrides $Overrides
             { Assert-CatalogEntry $entry } | Should -Throw -ExpectedMessage $Message

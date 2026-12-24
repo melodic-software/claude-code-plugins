@@ -24,11 +24,14 @@ Pins these fixes:
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-DiskHealth' `
-        -AsObject 'Invoke-DiskHealthAsObject' -LibScript 'Get-PhysicalDiskReliability.ps1', 'Test-IsElevated.ps1' -MockHelpers
+        -AsObject 'Invoke-DiskHealthAsObject' -LibScript 'Get-PhysicalDiskReliability.ps1', 'Test-IsElevated.ps1' `
+        -MockHelpers
 
     function Initialize-HealthyDiskMock {
         Mock Get-Volume { @(Build-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250) }
-        Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus { @(Build-MockPhysicalDisk -HealthStatus Healthy) }
+        Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
+            @(Build-MockPhysicalDisk -HealthStatus Healthy)
+        }
         Mock Get-PhysicalDiskReliability { Build-MockReliabilityCounter -Temperature 40 -TemperatureMax 70 }
     }
 }

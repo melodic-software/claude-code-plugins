@@ -128,7 +128,8 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
         Test-WorseningTrend -CheckId 'environment-health' -CurrentValue 420 -PriorValue 400 |
             Should -BeFalse -Because 'composite WARN causes must not escalate on PATH growth'
 
-        $result = Invoke-MetricTrend -Id 'environment-health' -Metric 'user_path_length' -Prior 400 -Detail @{ user_path_length = 420 }
+        $result = Invoke-MetricTrend -Id 'environment-health' -Metric 'user_path_length' -Prior 400 `
+            -Detail @{ user_path_length = 420 }
         $result[0].trend.delta | Should -Match 'user_path_length'
         $result[0].trend.delta | Should -Match '\+20'
         $result[0].severity | Should -Be 'WARN'
@@ -140,21 +141,24 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
         Test-WorseningTrend -CheckId 'drive-root-litter' -CurrentValue 15 -PriorValue 10 |
             Should -BeFalse -Because 'root litter is tidiness; its rubric caps at WARN'
 
-        $result = Invoke-MetricTrend -Id 'drive-root-litter' -Metric 'residue_count' -Prior 10 -Detail @{ residue_count = 15 }
+        $result = Invoke-MetricTrend -Id 'drive-root-litter' -Metric 'residue_count' -Prior 10 `
+            -Detail @{ residue_count = 15 }
         $result[0].trend.delta | Should -Match 'residue_count'
         $result[0].severity | Should -Be 'WARN'
         $result[0].trend.adjusted_from | Should -BeNullOrEmpty
     }
 
     It 'does not raise a winget-upgrades KEV name-match WARN to CRIT on a count trend' {
-        $result = Invoke-MetricTrend -Id 'winget-upgrades' -Metric 'upgrades_count' -Prior 12 -Detail @{ upgrades_count = 17; kev_match_count = 1 }
+        $result = Invoke-MetricTrend -Id 'winget-upgrades' -Metric 'upgrades_count' -Prior 12 `
+            -Detail @{ upgrades_count = 17; kev_match_count = 1 }
         $result[0].severity | Should -Be 'WARN'
         $result[0].trend.adjusted_from | Should -BeNullOrEmpty
         $result[0].trend.delta | Should -Be 'upgrades_count: +5 vs prior'
     }
 
     It 'still raises a winget-upgrades WARN with no KEV match to CRIT on a count trend' {
-        $result = Invoke-MetricTrend -Id 'winget-upgrades' -Metric 'upgrades_count' -Prior 12 -Detail @{ upgrades_count = 17; kev_match_count = 0 }
+        $result = Invoke-MetricTrend -Id 'winget-upgrades' -Metric 'upgrades_count' -Prior 12 `
+            -Detail @{ upgrades_count = 17; kev_match_count = 0 }
         $result[0].severity | Should -Be 'CRIT'
         $result[0].trend.adjusted_from | Should -Be 'WARN'
     }
@@ -175,7 +179,8 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
     }
 
     It 'treats battery downward drop as worsening (fullCapacityPct going down)' {
-        $result = Invoke-MetricTrend -Id 'battery' -Metric 'full_capacity_pct' -Prior 75 -Detail @{ full_capacity_pct = 69 }
+        $result = Invoke-MetricTrend -Id 'battery' -Metric 'full_capacity_pct' -Prior 75 `
+            -Detail @{ full_capacity_pct = 69 }
         $result[0].severity | Should -Be 'CRIT'
     }
 
@@ -280,7 +285,9 @@ Describe 'Format-TrendCell' -Tag 'lib' {
     }
 
     It 'renders a rise in an upward-worsening metric as worsening, raised or not' {
-        Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +8 vs prior' -AdjustedFrom 'WARN') | Should -Be '↑ +8'
+        Format-TrendCell `
+            -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +8 vs prior' -AdjustedFrom 'WARN') |
+            Should -Be '↑ +8'
         Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +3 vs prior') | Should -Be '↑ +3'
     }
 
@@ -290,23 +297,34 @@ Describe 'Format-TrendCell' -Tag 'lib' {
 
     It 'renders no movement as steady' {
         Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +0 vs prior') | Should -Be '→'
-        Format-TrendCell -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: 0 vs prior') | Should -Be '→'
+        Format-TrendCell -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: 0 vs prior') |
+            Should -Be '→'
     }
 
     It 'reads the direction of a downward-worsening metric the other way' {
-        Format-TrendCell -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: -6 vs prior' -AdjustedFrom 'WARN') | Should -Be '↑ -6'
-        Format-TrendCell -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: +2 vs prior') | Should -Be '↓ +2'
-        Format-TrendCell -Result (Build-TrendResult -Id 'reliability' -Delta 'stability_min_7d: -1.5 vs prior') | Should -Be '↑ -1.5'
+        Format-TrendCell `
+            -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: -6 vs prior' -AdjustedFrom 'WARN') |
+            Should -Be '↑ -6'
+        Format-TrendCell -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: +2 vs prior') |
+            Should -Be '↓ +2'
+        Format-TrendCell -Result (Build-TrendResult -Id 'reliability' -Delta 'stability_min_7d: -1.5 vs prior') |
+            Should -Be '↑ -1.5'
     }
 
     It 'renders a raised row as worsening even when its delta is missing, flat, or improving' {
         Format-TrendCell -Result (Build-TrendResult -Id 'drivers' -AdjustedFrom 'WARN') | Should -Be '↑'
-        Format-TrendCell -Result (Build-TrendResult -Id 'drivers' -Delta 'unsigned_in_store_count: +0 vs prior' -AdjustedFrom 'WARN') | Should -Be '↑'
-        Format-TrendCell -Result (Build-TrendResult -Id 'drivers' -Delta 'unsigned_in_store_count: -1 vs prior' -AdjustedFrom 'WARN') | Should -Be '↑'
+        Format-TrendCell `
+            -Result (Build-TrendResult -Id 'drivers' -Delta 'unsigned_in_store_count: +0 vs prior' `
+                -AdjustedFrom 'WARN') | Should -Be '↑'
+        Format-TrendCell `
+            -Result (Build-TrendResult -Id 'drivers' -Delta 'unsigned_in_store_count: -1 vs prior' `
+                -AdjustedFrom 'WARN') | Should -Be '↑'
     }
 
     It 'reads a delta printed in scientific notation' {
-        Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: -1E-05 vs prior') | Should -Be '↓ -1E-05'
-        Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +1.5E+03 vs prior') | Should -Be '↑ +1.5E+03'
+        Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: -1E-05 vs prior') |
+            Should -Be '↓ -1E-05'
+        Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +1.5E+03 vs prior') |
+            Should -Be '↑ +1.5E+03'
     }
 }

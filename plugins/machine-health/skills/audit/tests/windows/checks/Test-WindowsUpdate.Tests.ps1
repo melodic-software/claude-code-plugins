@@ -21,7 +21,8 @@ Pins the fixes landing in Phase 5f:
 #>
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WindowsUpdate' -AsObject 'Invoke-WindowsUpdateAsObject'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WindowsUpdate' `
+        -AsObject 'Invoke-WindowsUpdateAsObject'
 
     function Initialize-QuietUpdateHost {
         Mock Get-HotFix { @() }

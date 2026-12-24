@@ -20,7 +20,8 @@ task-output arm is exercised through -TaskOutputWarnBytes, which lowers its
 #>
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-ClaudeTempRoot' -AsObject 'Invoke-ClaudeTempRootAsObject' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-ClaudeTempRoot' `
+        -AsObject 'Invoke-ClaudeTempRootAsObject' -MockHelpers
 
     function Initialize-SessionDir {
         param(

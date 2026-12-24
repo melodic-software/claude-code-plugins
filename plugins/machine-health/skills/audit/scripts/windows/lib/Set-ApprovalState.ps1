@@ -29,9 +29,10 @@ The writer of both files under the rule in reference/shared/approvals.md,
 For mute, CheckId must be a shipped check id; for review-check, a custom one.
 RemediationId must be a shipped remediation (Get-RemediationId). ServiceName follows the CreateService rule: 1 to 256
 characters, no '/' or '\', and here also no control character and no leading or
-trailing whitespace, since Restart-StoppedService compares the exact name. state/approvals.lock (Enter-RunLock) is held across one
-read, the change, the schema check and one Write-StateFile replace, so a
-second writer waits and applies its change to the file the first one wrote. A
+trailing whitespace, since Restart-StoppedService compares the exact name.
+state/approvals.lock (Enter-RunLock) is held across one read, the
+change, the schema check and one Write-StateFile replace, so a second writer
+waits and applies its change to the file the first one wrote. A
 document that fails its schema is never written, which also refuses a malformed
 FindingKey; unmuting a key that is not muted, or including a service that is
 not excluded, throws. Writing under a StateBase
@@ -75,11 +76,19 @@ function Set-ApprovalState {
     $catalogRoot = Join-Path (Resolve-SkillRoot) 'catalog'
     $shippedCatalog = Join-Path $catalogRoot 'checks.jsonc'
     $remediationIds = @(Get-RemediationId)
-    $orNull = { param($Value) if ([string]::IsNullOrEmpty($Value)) { $null } else { [System.Text.Json.Nodes.JsonValue]::Create([string]$Value) } }
+    $orNull = {
+        param($Value)
+        if ([string]::IsNullOrEmpty($Value)) {
+            $null
+        } else {
+            [System.Text.Json.Nodes.JsonValue]::Create([string]$Value)
+        }
+    }
 
     $assertRemediation = {
         if ($request.RemediationId -notin $remediationIds) {
-            throw "Set-ApprovalState: '$($request.RemediationId)' is not a shipped remediation ($($remediationIds -join ', '))."
+            throw ("Set-ApprovalState: '$($request.RemediationId)' is not a shipped remediation " +
+                "($($remediationIds -join ', ')).")
         }
     }
     $objectOf = {
@@ -110,7 +119,8 @@ function Set-ApprovalState {
             $node['service_exclusions'] = [System.Text.Json.Nodes.JsonArray]::new()
         }
         if ($node['service_exclusions'] -isnot [System.Text.Json.Nodes.JsonArray]) {
-            throw 'Set-ApprovalState: check_overrides.services.service_exclusions is not an array; approvals.json left as it is.'
+            throw ('Set-ApprovalState: check_overrides.services.service_exclusions is not an array; approvals.json ' +
+                'left as it is.')
         }
         return , $node['service_exclusions']
     }
@@ -134,7 +144,9 @@ function Set-ApprovalState {
             File     = $mutesFile
             Validate = {
                 $shipped = @(& $idsOf $shippedCatalog)
-                if ($request.CheckId -notin $shipped) { throw "Set-ApprovalState: '$($request.CheckId)' is not a shipped check id." }
+                if ($request.CheckId -notin $shipped) {
+                    throw "Set-ApprovalState: '$($request.CheckId)' is not a shipped check id."
+                }
             }
             Apply    = {
                 param($Doc)
@@ -166,10 +178,15 @@ function Set-ApprovalState {
                 foreach ($pair in $Doc['checks']) {
                     $list = $pair.Value['muted_findings']
                     for ($i = $list.Count - 1; $i -ge 0; $i--) {
-                        if ($list[$i]['key'].GetValue[string]() -ceq $request.FindingKey) { $list.RemoveAt($i); $removed++ }
+                        if ($list[$i]['key'].GetValue[string]() -ceq $request.FindingKey) {
+                            $list.RemoveAt($i)
+                            $removed++
+                        }
                     }
                 }
-                if ($removed -eq 0) { throw "Set-ApprovalState: '$($request.FindingKey)' is not muted under any check." }
+                if ($removed -eq 0) {
+                    throw "Set-ApprovalState: '$($request.FindingKey)' is not muted under any check."
+                }
                 return $true
             }
         }
@@ -231,7 +248,9 @@ function Set-ApprovalState {
                 param($Doc)
                 $entry = $null
                 if ($null -ne $Doc['reviewed_checks']) { $entry = $Doc['reviewed_checks'][$request.CheckId] }
-                if ($null -eq $entry) { throw "Set-ApprovalState: '$($request.CheckId)' has no review recorded in reviewed_checks." }
+                if ($null -eq $entry) {
+                    throw "Set-ApprovalState: '$($request.CheckId)' has no review recorded in reviewed_checks."
+                }
                 $entry['reviewed'] = $false
                 $entry['reviewed_at'] = $now
                 return $true
@@ -262,7 +281,9 @@ function Set-ApprovalState {
                         if ($list[$i].GetValue[string]() -ieq $request.ServiceName) { $list.RemoveAt($i); $removed++ }
                     }
                 }
-                if ($removed -eq 0) { throw "Set-ApprovalState: '$($request.ServiceName)' is not in service_exclusions." }
+                if ($removed -eq 0) {
+                    throw "Set-ApprovalState: '$($request.ServiceName)' is not in service_exclusions."
+                }
                 return $true
             }
         }
@@ -286,7 +307,8 @@ function Set-ApprovalState {
 
     $lock = Enter-RunLock -StateDir $stateDir -Name 'approvals' -TimeoutSeconds $LockTimeoutSeconds
     if ($null -eq $lock) {
-        throw "Set-ApprovalState: '$(Join-Path $stateDir 'approvals.lock')' is held by another writer; gave up after $LockTimeoutSeconds s."
+        throw ("Set-ApprovalState: '$(Join-Path $stateDir 'approvals.lock')' is held by another writer; gave up " +
+            "after $LockTimeoutSeconds s.")
     }
     try {
         $now = (Get-Date).ToString('o')
@@ -307,8 +329,10 @@ function Set-ApprovalState {
             if (-not (& $spec.Apply $doc)) { return $null }
             $text = $doc.ToJsonString($jsonOptions)
             $schemaErrors = $null
-            if (-not (Test-Json -Json $text -SchemaFile $schemaPath -ErrorAction SilentlyContinue -ErrorVariable schemaErrors)) {
-                throw "Set-ApprovalState: the result does not match $($spec.File.Schema); '$target' left as it is. $($schemaErrors -join ' ')"
+            if (-not (Test-Json -Json $text -SchemaFile $schemaPath -ErrorAction SilentlyContinue `
+                        -ErrorVariable schemaErrors)) {
+                throw ("Set-ApprovalState: the result does not match $($spec.File.Schema); '$target' left as it " +
+                    "is. $($schemaErrors -join ' ')")
             }
             return $text
         }

@@ -47,7 +47,8 @@ function New-ExtensionRecord {
     )
 
     if ($LocationKind -cnotin $script:ExtensionLocationKinds) {
-        throw "New-ExtensionRecord: LocationKind '$LocationKind' is not one of $($script:ExtensionLocationKinds -join ', ')."
+        throw ("New-ExtensionRecord: LocationKind '$LocationKind' is not one of " +
+            "$($script:ExtensionLocationKinds -join ', ').")
     }
     [pscustomobject]@{
         Browser             = $Browser

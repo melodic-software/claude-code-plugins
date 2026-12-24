@@ -51,7 +51,11 @@ $checkBody = {
             'kernel' { 'system' }
             default { $null }
         }
-        $groupKey = if ($identity) { "$($identity.ToLowerInvariant())|$($l.Protocol)|$($l.Port)" } else { "pid:$($l.Pid)|$($l.Protocol)|$($l.Port)" }
+        $groupKey = if ($identity) {
+            "$($identity.ToLowerInvariant())|$($l.Protocol)|$($l.Port)"
+        } else {
+            "pid:$($l.Pid)|$($l.Protocol)|$($l.Port)"
+        }
         if (-not $groups.Contains($groupKey)) {
             $groups[$groupKey] = [pscustomobject]@{ Listener = $l; Identity = $identity; Scope = $l.BindScope }
         } elseif ($scopeRank[$l.BindScope] -gt $scopeRank[$groups[$groupKey].Scope]) {
@@ -64,7 +68,10 @@ $checkBody = {
         $writable = $false
         if ($l.Path) {
             foreach ($root in $writableRoots) {
-                if ($l.Path.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $writable = $true; break }
+                if ($l.Path.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $writable = $true
+                    break
+                }
             }
         }
         $fields = @{
@@ -102,7 +109,8 @@ $checkBody = {
     $warned = @($items | Where-Object { $_.severity -eq 'WARN' }).Count
     $mutedCount = @($items | Where-Object muted).Count
 
-    $summary = "$($items.Count) listening program/port pair(s), $warned exposed and unsigned or user-writable, $unresolved unresolved."
+    $summary = ("$($items.Count) listening program/port pair(s), $warned exposed and unsigned or user-writable, " +
+        "$unresolved unresolved.")
     $failure = @{}
     if (-not (Test-ReadStateUsable $read.ReadState)) {
         $summary = "Listening sockets could not be read ($($read.ReadState)). $summary"

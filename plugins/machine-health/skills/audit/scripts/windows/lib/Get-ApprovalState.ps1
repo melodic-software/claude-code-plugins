@@ -82,7 +82,10 @@ function Get-ReviewedCheckId {
     $prop = $State.PSObject.Properties['reviewed_checks']
     if ($null -eq $prop -or $null -eq $prop.Value) { return [string[]]@() }
     return [string[]]@($prop.Value.PSObject.Properties |
-            Where-Object { $_.Value -and $_.Value.PSObject.Properties['reviewed'] -and $_.Value.reviewed -is [bool] -and $_.Value.reviewed } |
+            Where-Object {
+                $_.Value -and $_.Value.PSObject.Properties['reviewed'] -and $_.Value.reviewed -is [bool] -and
+                $_.Value.reviewed
+            } |
             ForEach-Object { $_.Name })
 }
 

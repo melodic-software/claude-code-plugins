@@ -54,7 +54,8 @@ Describe 'Get-LogonTaskInventory' -Tag 'lib' {
         @($read.Tasks).Count | Should -Be 1
         $read.Tasks[0].TaskPath | Should -Be '\Vendor\'
         $read.Tasks[0].TaskName | Should -Be 'AtLogon'
-        $read.Tasks[0].Command | Should -Be 'X:\Apps\sync.exe --quiet; COM handler {00000000-0000-0000-0000-000000000001}'
+        $read.Tasks[0].Command |
+            Should -Be 'X:\Apps\sync.exe --quiet; COM handler {00000000-0000-0000-0000-000000000001}'
         $read.Tasks[0].Enabled | Should -BeTrue
     }
 

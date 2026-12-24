@@ -31,7 +31,8 @@ BeforeAll {
         $disk = $overlay.checks | Where-Object id -EQ 'disk-space'
         $disk.enabled = $true
         $disk | Add-Member -NotePropertyName script -NotePropertyValue 'scripts/windows/checks/Test-Stub.ps1'
-        Set-Content -LiteralPath (Join-Path $catalogDir 'checks.local.jsonc') -Value ($overlay | ConvertTo-Json -Depth 5) -Encoding utf8
+        Set-Content -LiteralPath (Join-Path $catalogDir 'checks.local.jsonc') `
+            -Value ($overlay | ConvertTo-Json -Depth 5) -Encoding utf8
     }
 
     function Get-TreeListing {
@@ -91,7 +92,8 @@ Describe 'Invoke-MachineHealthCheck run lock' -Tag 'orchestrator' {
         @($snapshot.remediations).Count | Should -Be 0
         $snapshot.duration_seconds | Should -Be 0
         Compare-Object $before $after | Should -BeNullOrEmpty
-        @(Get-ChildItem -LiteralPath $script:outputBase -Recurse -File -ErrorAction SilentlyContinue).Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath $script:outputBase -Recurse -File -ErrorAction SilentlyContinue).Count |
+            Should -Be 0
     }
 
     It 'releases run.lock when the run throws after taking it' {
@@ -125,7 +127,8 @@ Describe 'Invoke-MachineHealthCheck with a synced StateBase' -Tag 'orchestrator'
         $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-sync'
         $script:sync = Join-Path $script:root 'synced'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:sync 'mh-state')
-        Set-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Value '- [x] Enable Clear-TempFiles' -Encoding utf8
+        Set-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Value '- [x] Enable Clear-TempFiles' `
+            -Encoding utf8
         $env:OneDrive = $script:sync
     }
 
@@ -146,7 +149,8 @@ Describe 'Invoke-MachineHealthCheck with a synced StateBase' -Tag 'orchestrator'
         @($snapshot.checks | Where-Object id -EQ 'state-location').Count | Should -Be 1
         $reports = @(Get-ChildItem -LiteralPath (Join-Path $outputBase 'reports') -Filter 'health-*.md')
         $reports.Count | Should -Be 1
-        @(Select-String -LiteralPath $reports[0].FullName -Pattern '\| state-location \| \*\*UNKNOWN\*\*').Count | Should -Be 1
+        @(Select-String -LiteralPath $reports[0].FullName -Pattern '\| state-location \| \*\*UNKNOWN\*\*').Count |
+            Should -Be 1
     }
 
     It 'leaves no log default behind, so a writable run after a synced one in the same session writes its run log' {
@@ -177,7 +181,9 @@ Describe 'Invoke-MachineHealthCheck with a synced StateBase' -Tag 'orchestrator'
 
         $run.ExitCode | Should -Be 0
         $added = @(Compare-Object $before (Get-TreeListing $script:sync) |
-                ForEach-Object { if ($_.SideIndicator -eq '=>') { $_.InputObject } else { "removed: $($_.InputObject)" } })
+                ForEach-Object {
+                    if ($_.SideIndicator -eq '=>') { $_.InputObject } else { "removed: $($_.InputObject)" }
+                })
         $added.Count | Should -Be 3
         $added | Should -Contain '\mh-state\out\'
         $added | Should -Contain '\mh-state\out\reports\'
@@ -206,7 +212,8 @@ Describe 'Invoke-MachineHealthCheck -ElevatedResultPath' -Tag 'orchestrator' {
             elevated = $true
             user_sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
             results  = @([ordered]@{
-                    id = 'tpm-bitlocker'; category = 'security'; os = 'windows'; ran_at = $created.AddSeconds(4).ToString('o')
+                    id = 'tpm-bitlocker'; category = 'security'; os = 'windows'
+                    ran_at = $created.AddSeconds(4).ToString('o')
                     severity = 'OK'; summary = 'elevated tpm reading'; detail = @{}; commands = @(); needs_admin = $true
                     ran_successfully = $true; duration_ms = 5; trend = $null; notes = $null; error = $null
                 })
@@ -221,7 +228,9 @@ Describe 'Invoke-MachineHealthCheck -ElevatedResultPath' -Tag 'orchestrator' {
         $latest = Get-Content -LiteralPath (Join-Path $script:stateBase 'state\latest.json') -Raw | ConvertFrom-Json
         @($latest.elevated_checks) | Should -Be @('tpm-bitlocker')
         ($latest.checks | Where-Object id -EQ 'tpm-bitlocker').summary | Should -BeExactly 'elevated tpm reading'
-        $log = Get-Content -LiteralPath (Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log')[0].FullName -Raw
+        $log = Get-Content `
+            -LiteralPath (Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') `
+                -Filter 'run-*.log')[0].FullName -Raw
         $log | Should -Match ([regex]::Escape("elevated_result path=$resultPath imported checks=tpm-bitlocker"))
         $log | Should -Match 'elevated: check_ok id=tpm-bitlocker'
     }
@@ -246,7 +255,8 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
         try { $fileId = (Get-FileIdentity -Handle $created.SafeFileHandle).FileId } finally { $created.Dispose() }
 
         & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase (Join-Path $script:root 'output') `
-            -StateBase $script:stateBase -RunMode on-demand -SkipBanner -ResultPath $resultPath -ResultFileId $fileId 2>$null |
+            -StateBase $script:stateBase -RunMode on-demand -SkipBanner -ResultPath $resultPath `
+            -ResultFileId $fileId 2>$null |
             Out-Null
 
         $LASTEXITCODE | Should -Be 0
@@ -292,15 +302,18 @@ Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestr
             $c.enabled = $true
             $c | Add-Member -NotePropertyName cadence -NotePropertyValue 'monthly'
         }
-        $overlay | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Encoding utf8
+        $overlay | ConvertTo-Json -Depth 5 |
+            Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Encoding utf8
         $stateDir = New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'state') -Force
         @{ run_id = (Get-Date).AddDays(-3).ToString('o'); checks_ran = @($deferred.id) } | ConvertTo-Json -Compress |
             Set-Content -LiteralPath (Join-Path $stateDir 'history.jsonl') -Encoding utf8
-        $command = "[cultureinfo]::CurrentCulture = 'th-TH'; & '$script:Orchestrator' -OutputBase '$script:outputBase' " +
+        $command = "[cultureinfo]::CurrentCulture = 'th-TH'; & '$script:Orchestrator' -OutputBase " +
+        "'$script:outputBase' " +
         "-StateBase '$script:stateBase' -RunMode weekly -DryRun -SkipBanner | Out-Null"
         & pwsh -NoProfile -NonInteractive -Command $command 2>$null
         $script:ExitCode = $LASTEXITCODE
-        $script:Snapshot = [System.Text.Json.Nodes.JsonNode]::Parse((Get-Content -Raw -LiteralPath (Join-Path $stateDir 'latest.json')))
+        $script:Snapshot = [System.Text.Json.Nodes.JsonNode]::Parse((Get-Content -Raw `
+                    -LiteralPath (Join-Path $stateDir 'latest.json')))
         $script:Field = { param($Name) $script:Snapshot[$Name].GetValue[object]().ToString() }
     }
 
@@ -312,7 +325,8 @@ Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestr
         $script:ExitCode | Should -Be 0
         $stamp = & $script:Field 'run_stamp'
         $stamp | Should -Match '^\d{4}-\d{2}-\d{2}T\d{9}Z$'
-        $gregorianYear = [DateTimeOffset]::Parse((& $script:Field 'run_id'), [Globalization.CultureInfo]::InvariantCulture).UtcDateTime.Year
+        $gregorianYear = [DateTimeOffset]::Parse((& $script:Field 'run_id'),
+            [Globalization.CultureInfo]::InvariantCulture).UtcDateTime.Year
         [int]$stamp.Substring(0, 4) | Should -Be $gregorianYear
     }
 
@@ -323,7 +337,8 @@ Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestr
     }
 
     It 'records the decision page path under the state root views folder, named by the run stamp' {
-        & $script:Field 'page_path' | Should -BeExactly (Join-Path $script:stateBase "views\checkup-$(& $script:Field 'run_stamp').html")
+        & $script:Field 'page_path' |
+            Should -BeExactly (Join-Path $script:stateBase "views\checkup-$(& $script:Field 'run_stamp').html")
     }
 
     It 'records how many checks cadence deferred' {
@@ -333,7 +348,8 @@ Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestr
     It 'carries no scheduled-run field and its report names no research notes file without -Scheduled' {
         $script:Snapshot.AsObject().ContainsKey('new_finding_keys') | Should -BeFalse
         $script:Snapshot.AsObject().ContainsKey('discovery_path') | Should -BeFalse
-        Get-ChildItem -LiteralPath (Join-Path $script:outputBase 'reports') -File | Get-Content -Raw | Should -Not -Match 'discovery-'
+        Get-ChildItem -LiteralPath (Join-Path $script:outputBase 'reports') -File | Get-Content -Raw |
+            Should -Not -Match 'discovery-'
     }
 }
 
@@ -342,9 +358,11 @@ Describe 'Invoke-MachineHealthCheck -Scheduled' -Tag 'orchestrator' {
         $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-scheduled'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $script:outputBase = Join-Path $script:root 'output'
-        $run = Invoke-OrchestratorProcess -OutputBase $script:outputBase -StateBase $script:stateBase -Extra @('-DryRun', '-Scheduled')
+        $run = Invoke-OrchestratorProcess -OutputBase $script:outputBase -StateBase $script:stateBase `
+            -Extra @('-DryRun', '-Scheduled')
         $script:ExitCode = $run.ExitCode
-        $script:Snapshot = [System.Text.Json.Nodes.JsonNode]::Parse((Get-Content -Raw -LiteralPath (Join-Path $script:stateBase 'state\latest.json')))
+        $script:Snapshot = [System.Text.Json.Nodes.JsonNode]::Parse((Get-Content -Raw `
+                    -LiteralPath (Join-Path $script:stateBase 'state\latest.json')))
     }
 
     AfterAll {
@@ -372,7 +390,8 @@ Describe 'Invoke-MachineHealthCheck with a checked TODO.md and no approvals.json
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         Set-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Encoding utf8 `
             -Value "- [x] restart-stopped-service`n- [x] Enable Clear-TempFiles"
-        $script:Run = Invoke-OrchestratorProcess -OutputBase (Join-Path $script:root 'output') -StateBase $script:stateBase
+        $script:Run = Invoke-OrchestratorProcess -OutputBase (Join-Path $script:root 'output') `
+            -StateBase $script:stateBase
     }
 
     AfterAll {
@@ -382,7 +401,9 @@ Describe 'Invoke-MachineHealthCheck with a checked TODO.md and no approvals.json
     It 'approves nothing: TODO.md text never becomes an approval' {
         $script:Run.ExitCode | Should -Be 0
         Join-Path $script:stateBase 'state\approvals.json' | Should -Not -Exist
-        Get-Content -Raw -LiteralPath (Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log')[0].FullName |
+        Get-Content -Raw `
+            -LiteralPath (Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') `
+                -Filter 'run-*.log')[0].FullName |
             Should -Not -Match 'approvals_migrated'
     }
 }
@@ -407,17 +428,22 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
     Write-HealthResult
 '@
         $checks = Join-Path $copy 'scripts\windows\checks'
-        Set-Content -LiteralPath (Join-Path $checks 'Test-Services.ps1') -Encoding utf8 -Value ($stub -f 'services', 'services', 'OK')
+        Set-Content -LiteralPath (Join-Path $checks 'Test-Services.ps1') -Encoding utf8 `
+            -Value ($stub -f 'services', 'services', 'OK')
         $script:DiskCheck = Join-Path $checks 'Test-DiskHealth.ps1'
         $script:DiskStub = $stub
         Set-Content -LiteralPath $script:DiskCheck -Encoding utf8 -Value ($stub -f 'disk-space', 'storage', 'WARN')
-        Set-Content -LiteralPath (Join-Path $copy 'scripts\windows\remediations\Restart-StoppedService.ps1') -Encoding utf8 `
-            -Value '[CmdletBinding()] param($Finding, $ExcludedService) ''[{"id":"restart-stopped-service","target":"svc-a","succeeded":true}]'''
+        Set-Content -LiteralPath (Join-Path $copy 'scripts\windows\remediations\Restart-StoppedService.ps1') `
+            -Encoding utf8 `
+            -Value ('[CmdletBinding()] param($Finding, $ExcludedService) ' +
+            '''[{"id":"restart-stopped-service","target":"svc-a","succeeded":true}]''')
         $script:Orchestrate = {
             param([string] $Name)
             $output = Join-Path $script:root $Name
-            & pwsh -NoProfile -NonInteractive -File (Join-Path $script:root 'skill\scripts\windows\Invoke-MachineHealthCheck.ps1') `
-                -OutputBase $output -StateBase $script:stateBase -RunMode on-demand -SkipBanner -Force 2>$null | Out-Null
+            & pwsh -NoProfile -NonInteractive `
+                -File (Join-Path $script:root 'skill\scripts\windows\Invoke-MachineHealthCheck.ps1') `
+                -OutputBase $output -StateBase $script:stateBase -RunMode on-demand -SkipBanner -Force 2>$null |
+                Out-Null
             Get-ChildItem -LiteralPath (Join-Path $output 'reports') -Filter 'health-*.md' | Get-Content -Raw
         }
     }
@@ -428,7 +454,8 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
 
     It 'names every remediation in the report and the run log when none is approved' {
         $report = & $script:Orchestrate 'none'
-        $report | Should -Match '_No remediations attempted \(not approved: restart-stopped-service, clear-temp-files\)\._'
+        $report |
+            Should -Match '_No remediations attempted \(not approved: restart-stopped-service, clear-temp-files\)\._'
         $log = Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log' | Get-Content -Raw
         $log | Should -Match 'remediations_skipped reason=not_approved ids=restart-stopped-service,clear-temp-files'
     }
@@ -437,7 +464,9 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
         Set-Content -LiteralPath (Join-Path $script:stateBase 'state\approvals.json') -Encoding utf8 `
             -Value '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}}}'
         $report = & $script:Orchestrate 'mixed'
-        $report | Should -Match '- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n_Not attempted \(not approved: clear-temp-files\)\._'
+        $report |
+            Should -Match ('- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n_Not attempted \(not approved: ' +
+                'clear-temp-files\)\._')
     }
 
     It 'does not consider clear-temp-files when no volume is low on space, and queues a service restarted in 3 consecutive runs' {
@@ -457,7 +486,8 @@ Describe 'Invoke-MachineHealthCheck without -OutputBase' -Tag 'orchestrator' {
         $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-default'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $script:profile = Join-Path $script:root 'profile'
-        $roots = (Get-Content -LiteralPath (Join-Path $script:SkillRoot 'SKILL.md') -Raw) -match "Join-Path \`$env:USERPROFILE '([^']+)'"
+        $roots = (Get-Content -LiteralPath (Join-Path $script:SkillRoot 'SKILL.md') `
+                -Raw) -match "Join-Path \`$env:USERPROFILE '([^']+)'"
         $roots | Should -BeTrue
         $script:Expected = Join-Path $script:profile $Matches[1]
         $command = "`$env:USERPROFILE = '$script:profile'; & '$script:Orchestrator' -StateBase '$script:stateBase' " +

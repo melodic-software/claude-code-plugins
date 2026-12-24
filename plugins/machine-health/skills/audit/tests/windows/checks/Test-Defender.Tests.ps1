@@ -30,8 +30,10 @@ Pins these rubric fixes:
 #>
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Defender' -AsObject 'Invoke-DefenderAsObject' `
-        -LibScript 'New-FindingItem.ps1', 'New-DefenderExclusionItem.ps1', 'Get-DefenderEventHistory.ps1', 'ConvertTo-DetailMarkdown.ps1' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Defender' `
+        -AsObject 'Invoke-DefenderAsObject' `
+        -LibScript 'New-FindingItem.ps1', 'New-DefenderExclusionItem.ps1', 'Get-DefenderEventHistory.ps1',
+    'ConvertTo-DetailMarkdown.ps1' -MockHelpers
 
     if (-not (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue)) {
         throw ('Get-MpComputerStatus is not available on this host. ' +
@@ -74,7 +76,8 @@ BeforeAll {
         }
     }
 
-    $script:DefaultDetectionKey = Get-FindingKey -Kind 'detection' -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}'
+    $script:DefaultDetectionKey = Get-FindingKey -Kind 'detection' `
+        -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}'
 
     function New-ExclusionChange {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
@@ -233,7 +236,9 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'CRITs on a recent detection with no remediation recorded' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null) }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+        }
 
         $result = Invoke-DefenderAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
@@ -247,7 +252,9 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'CRITs on a recent detection whose recorded action did not remediate' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $false) }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $false)
+        }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'CRIT'
     }
@@ -266,7 +273,9 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'lists a detection older than 30 days as INFO history' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 31 -ActionSucceeded $null) }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 31 -ActionSucceeded $null)
+        }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'INFO'
@@ -278,13 +287,17 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
         Mock Get-MpComputerStatus {
             Build-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false
         }
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null) }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+        }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'CRIT'
     }
 
     It 'keeps a muted detection listed without raising severity' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null) }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+        }
 
         $result = Invoke-DefenderWithMuteList -MutedKeys @($script:DefaultDetectionKey)
         $result.severity | Should -Be 'OK'
@@ -294,7 +307,9 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'leaves a fully muted CRIT detection out of recent_threat_count and the summary' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null) }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+        }
 
         $result = Invoke-DefenderWithMuteList -MutedKeys @($script:DefaultDetectionKey)
         $result.severity | Should -Be 'OK'
@@ -333,7 +348,9 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'raises an INFO reading to UNKNOWN when the event history could not be read' {
-        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false }
+        Mock Get-MpComputerStatus {
+            Build-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false
+        }
         Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'error' }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'UNKNOWN'
@@ -348,7 +365,8 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'reports skipped records and never OK when some events could not be parsed' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'error' -SkippedRecords 2 -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+            New-EventHistory -ReadState 'error' -SkippedRecords 2 `
+                -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
         }
 
         $result = Invoke-DefenderAsObject
@@ -392,25 +410,35 @@ Describe 'Test-Defender -- recent exclusion additions (5007)' -Tag 'check' {
     }
 
     It 'lists a path added long ago as INFO history' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\build' -DaysAgo 40) }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' `
+                -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\build' -DaysAgo 40)
+        }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
     }
 
     It 'lists a recent addition under a known-safe path as INFO' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\Profile\.dotnet') }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\Profile\.dotnet')
+        }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
     }
 
     It 'lists a recent removal as INFO' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\build' -Change 'removed') }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' `
+                -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\build' -Change 'removed')
+        }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
     }
 
     It 'lists a recent process addition as INFO' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value 'tool.exe' -Type 'process') }
+        Mock Get-DefenderEventHistory {
+            New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value 'tool.exe' -Type 'process')
+        }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
     }
@@ -425,7 +453,12 @@ Describe 'Test-Defender -- exclusion change history (5007)' -Tag 'check' {
         Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus }
         Mock Get-DefenderEventHistory {
             New-EventHistory -ReadState 'ok' -ExclusionChanges @(
-                [pscustomobject]@{ Type = 'path'; Value = '<drive>:\Sentinel-5007-value'; Change = 'added'; ChangedAt = (Get-Date).AddDays(-3) }
+                [pscustomobject]@{
+                    Type      = 'path'
+                    Value     = '<drive>:\Sentinel-5007-value'
+                    Change    = 'added'
+                    ChangedAt = (Get-Date).AddDays(-3)
+                }
             )
         }
     }
@@ -451,7 +484,8 @@ Describe 'Test-Defender -- exclusion change history (5007)' -Tag 'check' {
     }
 
     It 'does not raise severity for a muted exclusion change' {
-        $result = Invoke-DefenderWithMuteList -MutedKeys @(Get-FindingKey -Kind 'exclusion' -Identity 'path', $script:Sentinel)
+        $result = Invoke-DefenderWithMuteList `
+            -MutedKeys @(Get-FindingKey -Kind 'exclusion' -Identity 'path', $script:Sentinel)
         $result.severity | Should -Be 'OK'
         $result.detail.muted_count | Should -Be 1
         $result.detail.exclusion_change_count | Should -Be 0

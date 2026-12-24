@@ -73,7 +73,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
     }
 
     It 'strips the query string from an update URL' {
-        Register-RegKey $script:EdgeForce @{ '1' = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;https://updates.example.test/crx?token=secret' }
+        Register-RegKey $script:EdgeForce `
+        @{ '1' = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;https://updates.example.test/crx?token=secret' }
         $row = Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm'
         $row.Entries[0].UpdateUrl | Should -Be 'https://updates.example.test/crx'
     }
@@ -84,7 +85,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
             '2' = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;$($script:EdgeStore.ToUpperInvariant())"
             '3' = 'cccccccccccccccccccccccccccccccc'
         }
-        @((Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm').Entries.OffStore) | Should -Be @($true, $false, $false)
+        @((Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm').Entries.OffStore) |
+            Should -Be @($true, $false, $false)
     }
 
     It 'judges Chrome entries against the Chrome Web Store URL, not the Edge one' {
@@ -92,7 +94,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
             '1' = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;$($script:ChromeStore)"
             '2' = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;$($script:EdgeStore)"
         }
-        @((Get-Row -Result (Get-ExtensionPolicy) -Browser 'chrome' -Hive 'hkcu').Entries.OffStore) | Should -Be @($false, $true)
+        @((Get-Row -Result (Get-ExtensionPolicy) -Browser 'chrome' -Hive 'hkcu').Entries.OffStore) |
+            Should -Be @($false, $true)
     }
 
     It 'reports domain membership, and records the failure when it cannot be read' {
@@ -107,8 +110,14 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
     It 'returns only installing ExtensionSettings ids, each with its off-store flag' {
         Register-RegKey 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' @{ ExtensionSettings = (@{
                     '*'                                = @{ installation_mode = 'blocked' }
-                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' = @{ installation_mode = 'force_installed'; update_url = 'https://updates.example.test/crx' }
-                    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' = @{ installation_mode = 'normal_installed'; update_url = $script:EdgeStore }
+                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' = @{
+                        installation_mode = 'force_installed'
+                        update_url        = 'https://updates.example.test/crx'
+                    }
+                    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' = @{
+                        installation_mode = 'normal_installed'
+                        update_url        = $script:EdgeStore
+                    }
                     'cccccccccccccccccccccccccccccccc' = @{ installation_mode = 'allowed' }
                     'dddddddddddddddddddddddddddddddd' = 'not an object'
                 } | ConvertTo-Json -Depth 4)
@@ -116,7 +125,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
         $row = Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm' -Kind 'extension-settings'
         $row.Matched | Should -BeTrue
         @($row.Entries | Sort-Object ExtId | ForEach-Object { "$($_.ExtId)=$($_.OffStore)=$($_.InstallMode)" }) |
-            Should -Be @('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=True=force_installed', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=False=normal_installed')
+            Should -Be @('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=True=force_installed',
+                'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=False=normal_installed')
     }
 
     It 'reports denied when a policy key cannot be read' {

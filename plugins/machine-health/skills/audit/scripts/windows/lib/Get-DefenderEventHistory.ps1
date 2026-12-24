@@ -85,7 +85,10 @@ function Get-DefenderEventHistory {
     $readState = 'ok'
     $records = @()
     try {
-        $records = @(Get-WinEvent -FilterHashtable @{ LogName = $script:DefenderEventLogName; Id = $script:DefenderEventIds } -ErrorAction Stop)
+        $records = @(Get-WinEvent -FilterHashtable @{
+                LogName = $script:DefenderEventLogName
+                Id      = $script:DefenderEventIds
+            } -ErrorAction Stop)
     } catch [System.UnauthorizedAccessException] {
         $readState = 'denied'
     } catch {
@@ -95,7 +98,8 @@ function Get-DefenderEventHistory {
 
     $oldest = $null
     try {
-        $oldest = (Get-WinEvent -LogName $script:DefenderEventLogName -Oldest -MaxEvents 1 -ErrorAction Stop).TimeCreated
+        $oldest = (Get-WinEvent -LogName $script:DefenderEventLogName -Oldest -MaxEvents 1 `
+                -ErrorAction Stop).TimeCreated
     } catch {
         Write-Verbose "Get-DefenderEventHistory: oldest record unreadable. $($_.Exception.Message)"
     }
@@ -111,7 +115,8 @@ function Get-DefenderEventHistory {
                 1116 {
                     $threatId = $data['Threat ID'] ? $data['Threat ID'] : $script:DefenderMissingField
                     $resource = $data['Path'] ? (ConvertTo-DefenderText $data['Path']) : $script:DefenderMissingField
-                    $detectionId = $data['Detection ID'] ? $data['Detection ID'] : ([datetime]$record.TimeCreated).ToString('o')
+                    $detectionId = $data['Detection ID']
+                    if (-not $detectionId) { $detectionId = ([datetime]$record.TimeCreated).ToString('o') }
                     $groupKey = "$threatId|$resource|$detectionId"
                     $prior = $detected[$groupKey]
                     if ($null -eq $prior -or $record.TimeCreated -gt $prior.DetectedAt) {
@@ -137,7 +142,8 @@ function Get-DefenderEventHistory {
                     $removed = ConvertFrom-DefenderExclusionValue -Text $data['Old Value']
                     $entry = $added ?? $removed
                     $changeKey = $entry ? "$($entry.Type)|$($entry.Value)".ToLowerInvariant() : $null
-                    if ($entry -and ($null -eq $changes[$changeKey] -or $record.TimeCreated -gt $changes[$changeKey].ChangedAt)) {
+                    if ($entry -and
+                        ($null -eq $changes[$changeKey] -or $record.TimeCreated -gt $changes[$changeKey].ChangedAt)) {
                         $changes[$changeKey] = [pscustomobject]@{
                             Type      = $entry.Type
                             Value     = $entry.Value

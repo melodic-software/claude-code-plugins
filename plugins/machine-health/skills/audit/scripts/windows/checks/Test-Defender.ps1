@@ -23,7 +23,8 @@ $id = 'defender'
 $category = 'security'
 $commands = @(
     'Get-MpComputerStatus'
-    "Get-WinEvent -FilterHashtable @{ LogName = '$script:DefenderEventLogName'; Id = $($script:DefenderEventIds -join ', ') }"
+    ("Get-WinEvent -FilterHashtable @{ LogName = '$script:DefenderEventLogName'; Id = " +
+    "$($script:DefenderEventIds -join ', ') }")
 )
 
 $recentDays = 30
@@ -50,8 +51,15 @@ $checkBody = {
         $coverageGap = $null -eq $history.LogOldestRecord -or [datetime]$history.LogOldestRecord -gt $cutoff
 
         $detectionItems = @(foreach ($d in $history.Detections) {
-                $itemSeverity = if ($d.DetectedAt -lt $cutoff) { 'INFO' } elseif ($d.ActionSucceeded -eq $true) { 'WARN' } else { 'CRIT' }
-                New-FindingItem -Kind 'detection' -Identity @($d.ThreatId, $d.Resource, $d.DetectionId) -MutedKeys $MutedKeys `
+                $itemSeverity = if ($d.DetectedAt -lt $cutoff) {
+                    'INFO'
+                } elseif ($d.ActionSucceeded -eq $true) {
+                    'WARN'
+                } else {
+                    'CRIT'
+                }
+                New-FindingItem -Kind 'detection' -Identity @($d.ThreatId, $d.Resource, $d.DetectionId) `
+                    -MutedKeys $MutedKeys `
                     -Severity $itemSeverity -Title "$($d.ThreatName) at $($d.Resource)" -Fields @{
                     threat_name      = $d.ThreatName
                     resource         = $d.Resource
@@ -63,7 +71,8 @@ $checkBody = {
                 $suspect = $c.Change -eq 'added' -and $c.Type -eq 'path' -and $c.ChangedAt -ge $cutoff -and
                 -not (Test-DefenderKnownSafePath -Path $c.Value)
                 New-DefenderExclusionItem -Type $c.Type -Value $c.Value -MutedKeys $MutedKeys `
-                    -Severity ($suspect ? 'WARN' : 'INFO') -Title "$($c.Type) exclusion $($c.Change): $($c.Value)" -Fields @{
+                    -Severity ($suspect ? 'WARN' : 'INFO') -Title "$($c.Type) exclusion $($c.Change): $($c.Value)" `
+                    -Fields @{
                     change     = $c.Change
                     changed_at = ([datetime]$c.ChangedAt).ToString('o')
                     label      = "history within log retention since $oldestText"
@@ -117,10 +126,12 @@ $checkBody = {
         }
 
         if ($recentThreats.Count -gt 0) {
-            $reasons.Add("$($recentThreats.Count) threat detection(s) in last $recentDays days, $($unremediated.Count) without a recorded remediation")
+            $reasons.Add("$($recentThreats.Count) threat detection(s) in last $recentDays days, " +
+                "$($unremediated.Count) without a recorded remediation")
         }
         if ($suspectAdds.Count -gt 0) {
-            $reasons.Add("$($suspectAdds.Count) path exclusion(s) added in last $recentDays days outside the known-safe list")
+            $reasons.Add("$($suspectAdds.Count) path exclusion(s) added in last $recentDays days outside the " +
+                'known-safe list')
         }
         if ($unmutedChanges.Count -gt 0) {
             $reasons.Add("$($unmutedChanges.Count) exclusion change(s) in the event log")
@@ -142,7 +153,8 @@ $checkBody = {
             $notesParts.Add("$($history.SkippedRecords) Defender event record(s) could not be parsed.")
         }
         if ($coverageGap) {
-            $notesParts.Add("The Defender event log does not reach back the full $recentDays days (oldest record: $($oldestText ?? 'unreadable')); older detections are not visible.")
+            $notesParts.Add("The Defender event log does not reach back the full $recentDays days (oldest record: " +
+                "$($oldestText ?? 'unreadable')); older detections are not visible.")
         }
         $noteAppend = $notesParts.Count -gt 0 ? ($notesParts -join ' ') : $null
 

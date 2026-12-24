@@ -204,7 +204,13 @@ $checkBody = {
             -RanSuccessfully $false `
             -ErrorMessage ($failedRoots -join '; ')
     } else {
-        $severity = if ($residueSorted.Count -ge 10) { 'WARN' } elseif ($residueSorted.Count -ge 1) { 'INFO' } else { 'OK' }
+        $severity = if ($residueSorted.Count -ge 10) {
+            'WARN'
+        } elseif ($residueSorted.Count -ge 1) {
+            'INFO'
+        } else {
+            'OK'
+        }
 
         $summary = if ($residueSorted.Count -eq 0) {
             "Volume roots clean: $($volumes.Count) root(s) scanned, no unexpected entries."
@@ -215,7 +221,13 @@ $checkBody = {
             $examples = @($residueSorted | Select-Object -First 3)
             $withPaths = "$lead ($(@($examples | ForEach-Object { "$($_.volume)$($_.name)" }) -join ', '))$tail"
             $withNames = "$lead ($(@($examples | ForEach-Object { $_.name }) -join ', '))$tail"
-            if ($withPaths.Length -le 240) { $withPaths } elseif ($withNames.Length -le 240) { $withNames } else { "$lead$tail" }
+            if ($withPaths.Length -le 240) {
+                $withPaths
+            } elseif ($withNames.Length -le 240) {
+                $withNames
+            } else {
+                "$lead$tail"
+            }
         }
 
         New-HealthResult -Id $id -Category $category -Os 'windows' `

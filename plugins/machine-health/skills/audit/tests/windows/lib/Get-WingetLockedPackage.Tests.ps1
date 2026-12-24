@@ -88,7 +88,9 @@ Describe 'Test-AtOrPastLock' -Tag 'lib' {
 
 Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     It 'holds every pinned id with no lock version, and lists pins with separate argv entries' {
-        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter {
+            $Name -eq 'winget'
+        }
 
         $state = Get-WingetLockedPackage -LockFile @()
         $state.errors.Count | Should -Be 0
@@ -120,7 +122,9 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'keeps a file lock alongside a Gating pin on the same id' {
-        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter {
+            $Name -eq 'winget'
+        }
         $file = Join-Path $TestDrive 'gated-packages.json'
         Set-Content -LiteralPath $file -Value (@{
                 packages = @(@{ id = 'Microsoft.PowerShell'; lock = '7.7.1' })
@@ -191,11 +195,20 @@ Describe 'Get-WingetLockBasis' -Tag 'lib' {
                 lock = '7.7.1'; lock_basis = 'lock 7.7.1 in user-packages.json'
             }
         }
-        $atLock = Get-Basis @{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' } -Locked $locked
+        $atLock = Get-Basis @{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' } `
+            -Locked $locked
         $atLock | Should -Be 'lock 7.7.1 in user-packages.json'
-        $belowLock = Get-Basis @{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.7.2' } -Locked $locked
+        $belowLock = Get-Basis @{
+            id                = 'Microsoft.PowerShell'
+            current_version   = '7.7.0'
+            available_version = '7.7.2'
+        } -Locked $locked
         $belowLock | Should -BeNullOrEmpty
-        $outsideGate = Get-Basis @{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.8.0' } -Locked $locked
+        $outsideGate = Get-Basis @{
+            id                = 'Microsoft.PowerShell'
+            current_version   = '7.7.0'
+            available_version = '7.8.0'
+        } -Locked $locked
         $outsideGate | Should -Be 'winget pin (Gating 7.7.*)'
     }
 

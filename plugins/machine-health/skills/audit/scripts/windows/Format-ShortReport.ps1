@@ -61,7 +61,9 @@ if (-not (Test-Path -LiteralPath $LatestPath -PathType Leaf)) {
         $text = Read-SharedText -Path $LatestPath
         $latest = $text | ConvertFrom-Json
         $runNode = [System.Text.Json.Nodes.JsonNode]::Parse($text)['run_id']
-        if ($runNode -isnot [System.Text.Json.Nodes.JsonValue] -or $runNode.GetValueKind() -ne 'String') { throw 'no run_id' }
+        if ($runNode -isnot [System.Text.Json.Nodes.JsonValue] -or $runNode.GetValueKind() -ne 'String') {
+            throw 'no run_id'
+        }
         $runId = $runNode.GetValue[string]()
         $runAt = [DateTimeOffset]::Parse($runId, [Globalization.CultureInfo]::InvariantCulture)
     } catch {
@@ -78,7 +80,9 @@ if ($failure) {
     $lines.Add("elevated: $((Get-Field $latest 'elevated') ? 'yes' : 'no'), mode: $(Get-Field $latest 'run_mode')")
 
     $counts = @{}
-    foreach ($s in $severityOrder) { $counts[$s] = @($checks | Where-Object { (Get-Field $_ 'severity') -eq $s }).Count }
+    foreach ($s in $severityOrder) {
+        $counts[$s] = @($checks | Where-Object { (Get-Field $_ 'severity') -eq $s }).Count
+    }
     $prior = @(Read-HistoryJsonl -Path (Join-Path (Split-Path -Parent $LatestPath) 'history.jsonl') -Tail 2 |
             Where-Object { (Get-Instant (Get-Field $_ 'run_id')) -ne $runAt.UtcTicks })
     $delta = Get-RunDelta -HistoryTail $prior -CurrentSeverityCounts @{ all = $counts } `
@@ -88,7 +92,9 @@ if ($failure) {
     $worst = @(@(foreach ($s in 'CRIT', 'WARN') { $checks | Where-Object { (Get-Field $_ 'severity') -eq $s } }) |
             Select-Object -First $worstShown)
     if ($worst.Count -eq 0) { $lines.Add('no WARN or CRIT findings') }
-    foreach ($c in $worst) { $lines.Add("[$(Get-Field $c 'severity')] $(Get-Field $c 'id'): $(Get-Field $c 'summary')") }
+    foreach ($c in $worst) {
+        $lines.Add("[$(Get-Field $c 'severity')] $(Get-Field $c 'id'): $(Get-Field $c 'summary')")
+    }
 
     $byId = @{}
     foreach ($c in $checks) { $byId[[string](Get-Field $c 'id')] = $c }
@@ -102,9 +108,27 @@ if ($failure) {
         "$count $Noun"
     }
     $headlines = @(
-        @{ Id = 'defender'; StateField = 'events_read_state'; CountField = 'recent_threat_count'; Noun = 'Defender detections'; Subject = 'detections' }
-        @{ Id = 'network-listeners'; StateField = 'read_state'; CountField = 'exposed_unsigned_count'; Noun = 'exposed listeners unsigned or user-writable'; Subject = 'listeners' }
-        @{ Id = 'defender-exclusions'; StateField = 'list_state'; CountField = 'unexpected_path_count'; Noun = 'unexpected path exclusions'; Subject = 'exclusions' }
+        @{
+            Id         = 'defender'
+            StateField = 'events_read_state'
+            CountField = 'recent_threat_count'
+            Noun       = 'Defender detections'
+            Subject    = 'detections'
+        }
+        @{
+            Id         = 'network-listeners'
+            StateField = 'read_state'
+            CountField = 'exposed_unsigned_count'
+            Noun       = 'exposed listeners unsigned or user-writable'
+            Subject    = 'listeners'
+        }
+        @{
+            Id         = 'defender-exclusions'
+            StateField = 'list_state'
+            CountField = 'unexpected_path_count'
+            Noun       = 'unexpected path exclusions'
+            Subject    = 'exclusions'
+        }
     ) | ForEach-Object { Get-Headline @_ }
     $lines.Add('intruder: ' + ($headlines -join '; '))
 
@@ -115,7 +139,14 @@ if ($failure) {
 
     $report = [string](Get-Field $latest 'report_path')
     $page = [string](Get-Field $latest 'page_path')
-    $lines.Add('report: ' + $(if (-not $report) { 'not recorded' } elseif (Test-Path -LiteralPath $report -PathType Leaf) { $report } else { 'not found' }))
+    $lines.Add('report: ' +
+        $(if (-not $report) {
+                'not recorded'
+            } elseif (Test-Path -LiteralPath $report -PathType Leaf) {
+                $report
+            } else {
+                'not found'
+            }))
     $lines.Add('page: ' + ($page -and (Test-Path -LiteralPath $page -PathType Leaf) ? $page : 'not built'))
 }
 

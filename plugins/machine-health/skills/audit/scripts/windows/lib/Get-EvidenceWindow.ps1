@@ -25,7 +25,8 @@ function Get-EvidenceWindow {
     $state = 'ok'
 
     try {
-        $seconds = (Get-ItemProperty -LiteralPath $script:OsVersionKey -Name 'InstallDate' -ErrorAction Stop).InstallDate
+        $seconds = (Get-ItemProperty -LiteralPath $script:OsVersionKey -Name 'InstallDate' `
+                -ErrorAction Stop).InstallDate
         $starts.Add([DateTimeOffset]::FromUnixTimeSeconds([long]$seconds).UtcDateTime)
     } catch {
         Write-Verbose "Get-EvidenceWindow: OS install date unreadable. $($_.Exception.Message)"

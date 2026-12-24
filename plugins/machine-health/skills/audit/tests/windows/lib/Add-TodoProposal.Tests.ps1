@@ -2,7 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Add-TodoProposal.ps1', 'Resolve-SkillRoot.ps1' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
+        -LibScript 'Add-TodoProposal.ps1', 'Resolve-SkillRoot.ps1' -MockHelpers
 }
 
 Describe 'Add-TodoProposal' -Tag 'lib' {

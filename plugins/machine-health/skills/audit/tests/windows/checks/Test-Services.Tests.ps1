@@ -125,8 +125,16 @@ Describe 'Test-Services -- delayed auto-start' -Tag 'check' {
     }
 
     It '<Case>' -ForEach @(
-        @{ Case = 'downgrades to INFO when only DelayedAutoStart services are stopped within 10 min of boot'; Minutes = 3; Expected = 'INFO' }
-        @{ Case = 'still WARNs when a DelayedAutoStart service is stopped well after boot'; Minutes = 120; Expected = 'WARN' }
+        @{
+            Case     = 'downgrades to INFO when only DelayedAutoStart services are stopped within 10 min of boot'
+            Minutes  = 3
+            Expected = 'INFO'
+        }
+        @{
+            Case     = 'still WARNs when a DelayedAutoStart service is stopped well after boot'
+            Minutes  = 120
+            Expected = 'WARN'
+        }
     ) {
         Initialize-UptimeMock -Minutes $Minutes
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Service' } -MockWith {

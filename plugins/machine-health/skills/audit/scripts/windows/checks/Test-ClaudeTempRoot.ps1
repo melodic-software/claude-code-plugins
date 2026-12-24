@@ -353,10 +353,13 @@ function Format-TaskOutputFinding {
 $id = 'claude-temp-root'
 $category = 'storage'
 $commands = @(
-    '$root = if ($env:CLAUDE_CODE_TMPDIR) { Join-Path $env:CLAUDE_CODE_TMPDIR ''claude'' } else { Join-Path $env:TEMP ''claude'' }'
+    ('$root = if ($env:CLAUDE_CODE_TMPDIR) { Join-Path $env:CLAUDE_CODE_TMPDIR ''claude'' } else { Join-Path ' +
+    '$env:TEMP ''claude'' }')
     'Get-ChildItem -LiteralPath $root -Recurse -File -Force | Measure-Object -Property Length -Sum'
-    'Get-ChildItem -LiteralPath $root -Directory -Force | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Force } | Measure-Object'
-    'Get-ChildItem -Path (Join-Path $root ''*\*\tasks\*.output'') -File -Force | Sort-Object Length -Descending | Select-Object -First 5 FullName, Length, LastWriteTimeUtc'
+    ('Get-ChildItem -LiteralPath $root -Directory -Force | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName ' +
+    '-Directory -Force } | Measure-Object')
+    ('Get-ChildItem -Path (Join-Path $root ''*\*\tasks\*.output'') -File -Force | Sort-Object Length -Descending | ' +
+    'Select-Object -First 5 FullName, Length, LastWriteTimeUtc')
 )
 
 $checkBody = {
@@ -472,6 +475,11 @@ $checkBody = {
             -NeedsAdmin $false @outcome
     }
 }
+$bodyArgument = @{
+    TaskOutputWarnBytes     = $TaskOutputWarnBytes
+    BudgetSeconds           = $BudgetSeconds
+    TaskOutputBudgetSeconds = $TaskOutputBudgetSeconds
+}
 . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
     -Commands $commands -FailureSummary 'Claude Code temp-root check failed.' -Human:$Human `
-    -CheckBody $checkBody -BodyArgument @{ TaskOutputWarnBytes = $TaskOutputWarnBytes; BudgetSeconds = $BudgetSeconds; TaskOutputBudgetSeconds = $TaskOutputBudgetSeconds }
+    -CheckBody $checkBody -BodyArgument $bodyArgument

@@ -65,7 +65,8 @@ $topN = 15
 $allocatedFileCap = 10000
 $commands = @(
     ("[System.IO.DirectoryInfo]::new(`$env:USERPROFILE).EnumerateFileSystemInfos('*', `$opts)" +
-    '  # manual stack, placeholder files (0x{0:X}) skipped, top {1} per root' -f [long]$script:PlaceholderSkipMask, $topN)
+    '  # manual stack, placeholder files (0x{0:X}) skipped, top {1} per root' -f [long]$script:PlaceholderSkipMask,
+    $topN)
     "GetCompressedFileSizeW(<file>)  # allocated pass, listed folders of at most $allocatedFileCap files"
 )
 
@@ -85,8 +86,10 @@ $checkBody = {
 
     $items = foreach ($f in $scan.folders) {
         $hint = $hintByInput[$f.input]
-        $title = $f.skip_reason ? "$($f.path) (skipped: cloud sync root)" : "$($f.path) ($(Format-ByteSize $f.logical_bytes))"
-        New-FindingItem -Kind 'folder' -Identity @($f.path) -Severity 'INFO' -Title $title -MutedKeys $MutedKeys -Fields @{
+        $size = $f.skip_reason ? 'skipped: cloud sync root' : (Format-ByteSize $f.logical_bytes)
+        $title = "$($f.path) ($size)"
+        New-FindingItem -Kind 'folder' -Identity @($f.path) -Severity 'INFO' -Title $title -MutedKeys $MutedKeys `
+            -Fields @{
             path            = $f.path
             root            = $f.root
             logical_bytes   = $f.logical_bytes
@@ -139,7 +142,8 @@ $checkBody = {
         $lead = "Largest folder $(Format-ByteSize $top1.logical_bytes): "
         $tail = "; $($items.Count) item(s) listed, $state."
         $room = 240 - $lead.Length - $tail.Length
-        $name = $top1.path.Length -le $room ? $top1.path : ('...' + $top1.path.Substring($top1.path.Length - ($room - 3)))
+        $name = $top1.path.Length -le $room ? $top1.path : ('...' +
+            $top1.path.Substring($top1.path.Length - ($room - 3)))
         "$lead$name$tail"
     } else {
         "No folders sized; $($items.Count) item(s) listed, $state."

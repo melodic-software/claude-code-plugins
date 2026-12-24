@@ -15,7 +15,8 @@ variables are not visible, so each mock spells its paths out.
 #>
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-StorageTopN' -LibScript 'New-FindingItem.ps1', 'Measure-FolderSize.ps1'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-StorageTopN' `
+        -LibScript 'New-FindingItem.ps1', 'Measure-FolderSize.ps1'
 
     function Invoke-StorageTopNAsObject {
         param([string[]] $MutedKeys = @())
@@ -70,7 +71,14 @@ BeforeAll {
             'PSUseShouldProcessForStateChangingFunctions', '',
             Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
         param([string] $Path, [long] $Bytes, [string] $Status = 'scanned')
-        return [pscustomobject]@{ input = $Path; path = $Path; status = $Status; logical_bytes = $Bytes; file_count = 10; complete = $true }
+        return [pscustomobject]@{
+            input         = $Path
+            path          = $Path
+            status        = $Status
+            logical_bytes = $Bytes
+            file_count    = 10
+            complete      = $true
+        }
     }
 
     function New-MutesScan {
@@ -144,8 +152,10 @@ Describe 'Test-StorageTopN' -Tag 'check' {
 
         $result = Invoke-StorageTopNAsObject
 
-        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Temp\setup-cache' }).reclaim_hint | Should -Be 'temp'
-        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Profile\Videos' }).reclaim_hint | Should -BeNullOrEmpty
+        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Temp\setup-cache' }).reclaim_hint |
+            Should -Be 'temp'
+        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Profile\Videos' }).reclaim_hint |
+            Should -BeNullOrEmpty
         $result.detail.roots[0].reclaim_hint | Should -Be 'temp'
     }
 

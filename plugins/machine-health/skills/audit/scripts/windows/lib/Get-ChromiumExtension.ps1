@@ -55,7 +55,8 @@ function Get-ChromiumInstallDir {
 
     foreach ($hive in @('HKLM:', 'HKCU:')) {
         try {
-            $exePath = (Get-ItemProperty -LiteralPath "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$Exe" -ErrorAction Stop).'(default)'
+            $exePath = (Get-ItemProperty -LiteralPath "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$Exe" `
+                    -ErrorAction Stop).'(default)'
         } catch {
             continue
         }
@@ -108,7 +109,11 @@ function ConvertTo-ChromiumRecord {
 
     $code = 0
     $parsed = [int]::TryParse([string]$Entry['location'], [ref]$code)
-    $kind = if ($parsed -and $script:ChromiumLocationKind.ContainsKey($code)) { $script:ChromiumLocationKind[$code] } else { 'unknown' }
+    $kind = if ($parsed -and $script:ChromiumLocationKind.ContainsKey($code)) {
+        $script:ChromiumLocationKind[$code]
+    } else {
+        'unknown'
+    }
     $manifest = if ($Entry['manifest'] -is [hashtable]) { $Entry['manifest'] } else { @{} }
     $active = if ($Entry['active_permissions'] -is [hashtable]) { $Entry['active_permissions'] } else { @{} }
 
@@ -118,7 +123,8 @@ function ConvertTo-ChromiumRecord {
     if ($path -is [string] -and $path) {
         $absolute = [System.IO.Path]::IsPathRooted($path)
         if ($InstallDir) {
-            $underInstall = $absolute -and $path.StartsWith($InstallDir.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)
+            $underInstall = $absolute -and
+            $path.StartsWith($InstallDir.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)
         }
     }
 
@@ -135,7 +141,8 @@ function ConvertTo-ChromiumRecord {
             $manifest['update_url'] -cin $script:StoreUpdateEndpoint) { $manifest['update_url'] } else { $null }
         Enabled             = Test-ChromiumEnabled -DisableReasons $Entry['disable_reasons']
         ApiPermissions      = [string[]]@($active['api'] | Where-Object { $_ -is [string] })
-        HostPatterns        = [string[]]@(@($active['explicit_host']) + @($active['scriptable_host']) | Where-Object { $_ -is [string] })
+        HostPatterns        = [string[]]@(@($active['explicit_host']) + @($active['scriptable_host']) |
+                Where-Object { $_ -is [string] })
         PathIsAbsolute      = $absolute
         UnderBrowserInstall = $underInstall
     }
@@ -181,7 +188,9 @@ function Get-ChromiumExtension {
     foreach ($profileDir in @($infoCache.Keys | Sort-Object)) {
         $state = 'ok'
         try {
-            if ($profileDir -match '[\\/:]' -or $profileDir -in @('.', '..')) { throw 'Profile name is not a folder name.' }
+            if ($profileDir -match '[\\/:]' -or $profileDir -in @('.', '..')) {
+                throw 'Profile name is not a folder name.'
+            }
             $merged = @{}
             foreach ($file in @('Preferences', 'Secure Preferences')) {
                 $read = Read-BrowserJsonFile -Path ([System.IO.Path]::Combine($UserDataRoot, $profileDir, $file))

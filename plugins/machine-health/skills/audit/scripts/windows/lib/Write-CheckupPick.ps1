@@ -42,7 +42,8 @@ function Write-CheckupPick {
             Set-ApprovalState -StateBase $StateBase -Action mute -CheckId $pick.CheckId -FindingKey $pick.FindingKey `
                 -Label $pick.Label -Notes $pick.Notes -RunId $pick.RunId
         } else {
-            Set-ApprovalState -StateBase $StateBase -Action approve -RemediationId $pick.RemediationId -Notes $pick.Notes -RunId $pick.RunId
+            Set-ApprovalState -StateBase $StateBase -Action approve -RemediationId $pick.RemediationId `
+                -Notes $pick.Notes -RunId $pick.RunId
         }
     }
 }

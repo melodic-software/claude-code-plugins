@@ -220,7 +220,8 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
                 Add-PassLog "check_skipped id=$id reason=invalid_entry"
                 continue
             }
-            if (-not ($effective -and ($effective.os -contains 'windows') -and $effective.enabled -and -not $effective.deprecated)) {
+            if (-not ($effective -and ($effective.os -contains 'windows') -and $effective.enabled -and
+                    -not $effective.deprecated)) {
                 Add-PassLog "check_skipped id=$id reason=disabled"
                 continue
             }
@@ -257,8 +258,10 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
 $osVersion = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Version } catch { 'unknown' }
 
 $guardWarnings = @()
-$stateLocation = Assert-StateBaseLocation -Path $StateBase -WarningVariable +guardWarnings -WarningAction SilentlyContinue
-$outputLocation = Assert-StateBaseLocation -Path $OutputBase -WarningVariable +guardWarnings -WarningAction SilentlyContinue
+$stateLocation = Assert-StateBaseLocation -Path $StateBase -WarningVariable +guardWarnings `
+    -WarningAction SilentlyContinue
+$outputLocation = Assert-StateBaseLocation -Path $OutputBase -WarningVariable +guardWarnings `
+    -WarningAction SilentlyContinue
 $stateWritable = -not $stateLocation.Synced
 foreach ($w in $guardWarnings) { [Console]::Error.WriteLine("[machine-health] WARNING: $w") }
 if (-not $stateWritable) {
@@ -287,7 +290,8 @@ if ($stateWritable) {
     $runLock = Enter-RunLock -StateDir $stateDir -Name 'run' -TimeoutSeconds 2
     if ($null -eq $runLock) {
         $lockPath = Join-Path $stateDir 'run.lock'
-        $lockResult = New-UnknownCheckResult -Entry ([pscustomobject]@{ id = 'run-lock'; category = 'config'; needs_admin = $false }) `
+        $lockResult = New-UnknownCheckResult `
+            -Entry ([pscustomobject]@{ id = 'run-lock'; category = 'config'; needs_admin = $false }) `
             -Summary "Another machine-health run holds '$lockPath'; this run did nothing." -ErrorReason 'run_locked'
         [Console]::Error.WriteLine("[machine-health] $($lockResult.summary)")
         if ($Human) {
@@ -386,7 +390,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         Write-MachineHealthLog "catalog_load_failed $($_.Exception.Message)"
         $catalog = [pscustomobject]@{ checks = @() }
     }
-    $shippedIds = @($catalog.checks | Where-Object { $_ -and $_.PSObject.Properties['id'] } | ForEach-Object { [string]$_.id })
+    $shippedIds = @($catalog.checks | Where-Object { $_ -and $_.PSObject.Properties['id'] } |
+            ForEach-Object { [string]$_.id })
     $customIds = @()
 
     $overlayPath = Join-Path $StateBase 'catalog\checks.local.jsonc'
@@ -398,7 +403,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
             $customIds = @($mergedChecks |
                     Where-Object { $_ -and $_.PSObject.Properties['id'] -and $shippedIds -notcontains [string]$_.id } |
                     ForEach-Object { [string]$_.id })
-            Write-MachineHealthLog "catalog_overlay_merged path=$overlayPath entries=$($mergedChecks.Count) custom=$($customIds.Count)"
+            Write-MachineHealthLog ("catalog_overlay_merged path=$overlayPath entries=$($mergedChecks.Count) " +
+                "custom=$($customIds.Count)")
         } catch {
             Write-MachineHealthLog "catalog_overlay_failed $($_.Exception.Message)"
         }
@@ -505,10 +511,15 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
     $elevatedChecks = @()
     if ($ElevatedResultPath) {
-        $import = Import-ElevatedResult -Path $ElevatedResultPath -CheckResults $checkResults.ToArray() -RunStart $runStart
+        $import = Import-ElevatedResult -Path $ElevatedResultPath -CheckResults $checkResults.ToArray() `
+            -RunStart $runStart
         $checkResults = [System.Collections.Generic.List[object]]::new([object[]]$import.Results)
         $elevatedChecks = @($import.ElevatedChecks)
-        $importOutcome = if ($import.Rejected) { "rejected reason=$($import.Rejected)" } else { "imported checks=$($elevatedChecks -join ',')" }
+        $importOutcome = if ($import.Rejected) {
+            "rejected reason=$($import.Rejected)"
+        } else {
+            "imported checks=$($elevatedChecks -join ',')"
+        }
         Write-MachineHealthLog "elevated_result path=$ElevatedResultPath $importOutcome"
         foreach ($line in $import.Log) { Write-MachineHealthLog "elevated: $line" }
     }
@@ -542,7 +553,15 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     }
 
     $remediationAttempts = [System.Collections.Generic.List[object]]::new()
-    $skipReason = if ($effectiveDry) { 'dry_run' } elseif ($userLoaded) { 'user_load' } elseif (-not $stateWritable) { 'state_location' } else { $null }
+    $skipReason = if ($effectiveDry) {
+        'dry_run'
+    } elseif ($userLoaded) {
+        'user_load'
+    } elseif (-not $stateWritable) {
+        'state_location'
+    } else {
+        $null
+    }
     $remediationsEnabled = $null -eq $skipReason
     $unapproved = [System.Collections.Generic.List[string]]::new()
 
@@ -642,7 +661,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
     if ($RunMode -eq 'first-run' -and $stateWritable) {
         try {
-            $hasWingetModule = $null -ne (Get-Module -ListAvailable Microsoft.WinGet.Client -ErrorAction SilentlyContinue)
+            $hasWingetModule = $null -ne (Get-Module -ListAvailable Microsoft.WinGet.Client `
+                    -ErrorAction SilentlyContinue)
             if (-not $hasWingetModule) {
                 $proposalTitle = 'First-run proposal: install Microsoft.WinGet.Client module'
                 $proposal = @'
@@ -725,7 +745,8 @@ modules. Harmless to ignore.
     $snapshot = New-RunSnapshot @discovery -RunId $runId -HostName $hostname -OsVersion $osVersion -Elevated $elevated `
         -RunMode $RunMode -DryRun $effectiveDry -Checks @($checkResults) -Remediations @($remediationAttempts) `
         -DiscoveredChecks @($discoveredChecks) -UrlsCalled @($urlsCalled) -DurationSeconds $durationSeconds `
-        -RunStamp $runStamp -ReportPath $reportPath -PagePath (Get-CheckupViewPath -StateBase $StateBase -RunStamp $runStamp) `
+        -RunStamp $runStamp -ReportPath $reportPath `
+        -PagePath (Get-CheckupViewPath -StateBase $StateBase -RunStamp $runStamp) `
         -CadenceDeferredCount @($selection.skipped).Count
     if ($ElevatedResultPath) { $snapshot['elevated_checks'] = $elevatedChecks }
 
@@ -814,7 +835,8 @@ modules. Harmless to ignore.
     if (-not $okList) { $okList = '_none_' }
 
     $glanceRows = @($checkResults | ForEach-Object {
-            "| $($_.category) | $(Format-CheckLabel -Id $_.id -CustomIds $customIds) | **$($_.severity)** | $($_.summary) | $(Format-TrendCell -Result $_) |"
+            ("| $($_.category) | $(Format-CheckLabel -Id $_.id -CustomIds $customIds) | **$($_.severity)** | " +
+            "$($_.summary) | $(Format-TrendCell -Result $_) |")
         }) -join "`n"
     $glanceTable = @"
 | Category | Check | Severity | Summary | Trend |
@@ -934,7 +956,8 @@ $glanceRows
         Write-Output "machine-health report: $reportPath"
         Write-Output "  severity: $oneLine"
         Write-Output "  duration: $durationHuman"
-        Write-Output ($stateWritable ? "  snapshot: $latestPath" : '  snapshot: not written (state folder under a cloud sync root)')
+        Write-Output ($stateWritable ? "  snapshot: $latestPath" : ('  snapshot: not written (state folder under a ' +
+                'cloud sync root)'))
         if ($pagePath) { Write-Output "  page: $pagePath" }
     } else {
         $snapshot | ConvertTo-Json -Depth 20

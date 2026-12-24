@@ -67,8 +67,16 @@ Request queue name: Request queue is unnamed.
 
 Describe 'ConvertTo-ExecutablePath' -Tag 'lib' {
     It 'reduces <Case>' -ForEach @(
-        @{ Case = 'a quoted path with arguments'; In = '"X:\Program Files\Vendor\agent.exe" --service'; Out = 'X:\Program Files\Vendor\agent.exe' }
-        @{ Case = 'an unquoted path with spaces and arguments'; In = 'X:\Program Files\Vendor\agent.exe -k netsvcs'; Out = 'X:\Program Files\Vendor\agent.exe' }
+        @{
+            Case = 'a quoted path with arguments'
+            In   = '"X:\Program Files\Vendor\agent.exe" --service'
+            Out  = 'X:\Program Files\Vendor\agent.exe'
+        }
+        @{
+            Case = 'an unquoted path with spaces and arguments'
+            In   = 'X:\Program Files\Vendor\agent.exe -k netsvcs'
+            Out  = 'X:\Program Files\Vendor\agent.exe'
+        }
         @{ Case = 'a bare path'; In = 'X:\Tools\tool.exe'; Out = 'X:\Tools\tool.exe' }
         @{ Case = 'a native-namespace prefix'; In = '\??\X:\Drivers\kd.sys'; Out = 'X:\Drivers\kd.sys' }
     ) {
@@ -106,7 +114,9 @@ Describe 'ConvertFrom-HttpRequestQueue' -Tag 'lib' {
 Describe 'Get-ListenerOwner' -Tag 'lib' {
     BeforeEach {
         Mock Get-NetTCPConnection {
-            if ($State -eq 'Established') { return @([pscustomobject]@{ LocalAddress = '10.0.0.5'; LocalPort = 50000; OwningProcess = 100 }) }
+            if ($State -eq 'Established') {
+                return @([pscustomobject]@{ LocalAddress = '10.0.0.5'; LocalPort = 50000; OwningProcess = 100 })
+            }
             @(
                 [pscustomobject]@{ LocalAddress = '0.0.0.0'; LocalPort = 8080; OwningProcess = 100 }
                 [pscustomobject]@{ LocalAddress = '127.0.0.1'; LocalPort = 9000; OwningProcess = 200 }
@@ -145,7 +155,8 @@ Describe 'Get-ListenerOwner' -Tag 'lib' {
         $byPort = Get-ByPort $r
 
         $byPort['tcp/8080'].PathSource | Should -Be 'process'
-        $byPort['tcp/8080'].Path | Should -Be $script:AppPath -Because 'the kernel-reported image wins over the process-reported path'
+        $byPort['tcp/8080'].Path |
+            Should -Be $script:AppPath -Because 'the kernel-reported image wins over the process-reported path'
         $byPort['tcp/8080'].BindScope | Should -Be 'any'
 
         $byPort['tcp/7100'].PathSource | Should -Be 'process-reported'
@@ -191,7 +202,9 @@ Describe 'Get-ListenerOwner' -Tag 'lib' {
 
     It 'runs netsh by its absolute path' {
         $result = Get-ListenerOwner
-        Should -Invoke Invoke-NativeCommand -ParameterFilter { $Name -eq (Join-Path $env:SystemRoot 'System32\netsh.exe') }
+        Should -Invoke Invoke-NativeCommand -ParameterFilter {
+            $Name -eq (Join-Path $env:SystemRoot 'System32\netsh.exe')
+        }
         $result.ReadState | Should -Be 'ok'
         (Get-ByPort $result)['tcp/5357'].HttpSys | Should -BeTrue
     }

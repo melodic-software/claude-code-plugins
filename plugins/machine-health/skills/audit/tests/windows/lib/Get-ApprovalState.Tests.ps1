@@ -99,7 +99,8 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
             Write-ApprovalsFile -Text '{"schema_version":"1.0","remediations":{"clear-temp-files":{"approved":true}}}'
             $holder = [System.IO.File]::Open($script:approvalsPath, 'Open', 'ReadWrite', 'ReadWrite')
             try {
-                $state = Get-ApprovalState -StateDir $script:stateDir -WarningVariable warned -WarningAction SilentlyContinue
+                $state = Get-ApprovalState -StateDir $script:stateDir -WarningVariable warned `
+                    -WarningAction SilentlyContinue
             } finally {
                 $holder.Dispose()
             }
@@ -150,8 +151,8 @@ Describe 'Test-ApprovalGranted' -Tag 'lib' {
 
 Describe 'Get-ServiceExclusion' -Tag 'lib' {
     It 'returns the service_exclusions list from a loaded approvals.json' {
-        $state = '{"schema_version":"1.0","remediations":{},"check_overrides":{"services":{"service_exclusions":["Spooler","WSearch"]}}}' |
-            ConvertFrom-Json
+        $state = ('{"schema_version":"1.0","remediations":{},' +
+            '"check_overrides":{"services":{"service_exclusions":["Spooler","WSearch"]}}}') | ConvertFrom-Json
         @(Get-ServiceExclusion -State $state) | Should -Be @('Spooler', 'WSearch')
     }
 
@@ -173,7 +174,8 @@ Describe 'Get-ServiceExclusion' -Tag 'lib' {
 Describe 'Get-ReviewedCheckId' -Tag 'lib' {
     It 'returns only the check ids recorded with reviewed true' {
         $state = ('{"schema_version":"1.0","remediations":{},"reviewed_checks":{' +
-            '"my-check":{"reviewed":true,"reviewed_at":"2026-10-21T12:00:00Z","reviewed_by":"setup apply","notes":null},' +
+            '"my-check":{"reviewed":true,"reviewed_at":"2026-10-21T12:00:00Z","reviewed_by":"setup ' +
+            'apply","notes":null},' +
             '"old-check":{"reviewed":false}}}') | ConvertFrom-Json
         @(Get-ReviewedCheckId -State $state) | Should -Be @('my-check')
     }

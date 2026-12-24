@@ -111,7 +111,8 @@ Describe 'Merge-CatalogOverlay' {
             $overlay = [pscustomobject]@{
                 checks = @([pscustomobject]@{ enabled = $false; category = 'storage' })
             }
-            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay -WarningAction SilentlyContinue
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay `
+                -WarningAction SilentlyContinue
             @($out).Count | Should -Be 2
             $out[0].id | Should -Be 'disk-space'
             $out[0].enabled | Should -BeTrue
@@ -124,7 +125,8 @@ Describe 'Merge-CatalogOverlay' {
             $overlay = [pscustomobject]@{
                 checks = @([pscustomobject]@{ id = '   '; category = 'network' })
             }
-            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay -WarningAction SilentlyContinue
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay `
+                -WarningAction SilentlyContinue
             @($out).Count | Should -Be 2
             $blank = @($out | Where-Object {
                     $_.PSObject.Properties['id'] -and [string]::IsNullOrWhiteSpace([string]$_.id)

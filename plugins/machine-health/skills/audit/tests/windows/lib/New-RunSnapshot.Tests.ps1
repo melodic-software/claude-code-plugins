@@ -29,9 +29,11 @@ BeforeAll {
 
 Describe 'Get-NewFindingKey' -Tag 'lib' {
     It 'returns only the unmuted key a check with a baseline did not hold before' {
-        $previous = Write-Previous @(Get-FixtureCheck -Id 'x' -Severity 'OK' -Items @((Get-FixtureItem $script:A), (Get-FixtureItem $script:B)))
+        $previous = Write-Previous @(Get-FixtureCheck -Id 'x' -Severity 'OK' `
+                -Items @((Get-FixtureItem $script:A), (Get-FixtureItem $script:B)))
         $now = @(
-            (Get-FixtureCheck -Id 'x' -Severity 'WARN' -Items @((Get-FixtureItem $script:B), (Get-FixtureItem $script:C)))
+            (Get-FixtureCheck -Id 'x' -Severity 'WARN' `
+                -Items @((Get-FixtureItem $script:B), (Get-FixtureItem $script:C)))
             (Get-FixtureCheck -Id 'y' -Severity 'INFO' -Items @(Get-FixtureItem $script:D))
         )
 
@@ -40,7 +42,8 @@ Describe 'Get-NewFindingKey' -Tag 'lib' {
 
     It 'leaves out a new key that is muted' {
         $previous = Write-Previous @(Get-FixtureCheck -Id 'x' -Severity 'OK' -Items @(Get-FixtureItem $script:A))
-        $now = @(Get-FixtureCheck -Id 'x' -Severity 'OK' -Items @((Get-FixtureItem $script:C), (Get-FixtureItem $script:E -Muted $true)))
+        $now = @(Get-FixtureCheck -Id 'x' -Severity 'OK' `
+                -Items @((Get-FixtureItem $script:C), (Get-FixtureItem $script:E -Muted $true)))
 
         @(Get-NewFindingKey -PreviousPath $previous -Checks $now) | Should -Be @($script:C)
     }
@@ -80,7 +83,8 @@ Describe 'Get-NewFindingKey' -Tag 'lib' {
 
     It 'keeps the baseline of an UNKNOWN check that still listed items, as an unelevated partial read does' {
         $previous = Write-Previous @(Get-FixtureCheck -Id 'x' -Severity 'UNKNOWN' -Items @(Get-FixtureItem $script:A))
-        $now = @(Get-FixtureCheck -Id 'x' -Severity 'UNKNOWN' -Items @((Get-FixtureItem $script:A), (Get-FixtureItem $script:C)))
+        $now = @(Get-FixtureCheck -Id 'x' -Severity 'UNKNOWN' `
+                -Items @((Get-FixtureItem $script:A), (Get-FixtureItem $script:C)))
 
         @(Get-NewFindingKey -PreviousPath $previous -Checks $now) | Should -Be @($script:C)
     }
@@ -99,8 +103,13 @@ Describe 'Get-NewFindingKey' -Tag 'lib' {
 
 Describe 'New-RunSnapshot scheduled fields' -Tag 'lib' {
     BeforeAll {
-        $script:Base = @{ RunId = '2026-10-01T09:00:00.0000000+00:00'; HostName = 'h'; OsVersion = '10'; Elevated = $false
-            RunMode = 'on-demand'; DryRun = $false
+        $script:Base = @{
+            RunId     = '2026-10-01T09:00:00.0000000+00:00'
+            HostName  = 'h'
+            OsVersion = '10'
+            Elevated  = $false
+            RunMode   = 'on-demand'
+            DryRun    = $false
         }
     }
 
@@ -115,7 +124,8 @@ Describe 'New-RunSnapshot scheduled fields' -Tag 'lib' {
     }
 
     It 'writes an empty array when no key is new' {
-        $node = [System.Text.Json.Nodes.JsonNode]::Parse((New-RunSnapshot @script:Base -DiscoveryPath 'R:/d.md' | ConvertTo-Json -Depth 5))
+        $node = [System.Text.Json.Nodes.JsonNode]::Parse((New-RunSnapshot @script:Base -DiscoveryPath 'R:/d.md' |
+                    ConvertTo-Json -Depth 5))
 
         $node['new_finding_keys'].ToJsonString() | Should -Be '[]'
     }

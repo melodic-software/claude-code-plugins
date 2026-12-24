@@ -210,8 +210,11 @@ Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
     }
 
     It 'excludes an event whose only image is under the active platform folder' {
-        $image = '\Device\HarddiskVolume3\ProgramData\Microsoft\Windows Defender\Platform\4.18.25010.11-0\DefenderSessionHelper.exe'
-        $e = Build-ImageHashEvent -Message "Windows is unable to verify the image integrity of the file $image because file hash could not be found on the system."
+        $image = ('\Device\HarddiskVolume3\ProgramData\Microsoft\Windows ' +
+            'Defender\Platform\4.18.25010.11-0\DefenderSessionHelper.exe')
+        $e = Build-ImageHashEvent `
+            -Message ("Windows is unable to verify the image integrity of the file $image because file hash could " +
+            'not be found on the system.')
         Mock Get-WinEvent { @($e) }.GetNewClosure()
 
         $result = Invoke-DriversAsObject
@@ -223,7 +226,9 @@ Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
 
     It 'keeps an event under an older platform folder' {
         $image = 'C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.24090.11-0\MpSvc.dll'
-        $e = Build-ImageHashEvent -Message "Windows is unable to verify the image integrity of the file $image because file hash could not be found on the system."
+        $e = Build-ImageHashEvent `
+            -Message ("Windows is unable to verify the image integrity of the file $image because file hash could " +
+            'not be found on the system.')
         Mock Get-WinEvent { @($e) }.GetNewClosure()
 
         $result = Invoke-DriversAsObject
@@ -234,7 +239,9 @@ Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
     It 'keeps an event where a platform process loads an image from elsewhere' {
         $proc = '\Device\HarddiskVolume3\ProgramData\Microsoft\Windows Defender\Platform\4.18.25010.11-0\MsMpEng.exe'
         $dll = '\Device\HarddiskVolume3\Users\u\AppData\Local\Temp\x.dll'
-        $e = Build-ImageHashEvent -Message "Code Integrity determined that a process ($proc) attempted to load $dll that did not meet the signing requirements."
+        $e = Build-ImageHashEvent `
+            -Message ("Code Integrity determined that a process ($proc) attempted to load $dll that did not meet " +
+            'the signing requirements.')
         Mock Get-WinEvent { @($e) }.GetNewClosure()
 
         $result = Invoke-DriversAsObject

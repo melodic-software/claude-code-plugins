@@ -16,8 +16,20 @@ BeforeAll {
     ) -join "`n"
 
     function Build-WingetCliResult {
-        param([string] $Status, [string] $Source = 'winget', $ExitCode = $null, [string] $Output = '', $ErrorText = $null)
-        [pscustomobject]@{ status = $Status; source = $Source; exit_code = $ExitCode; output = $Output; error = $ErrorText }
+        param(
+            [string] $Status,
+            [string] $Source = 'winget',
+            $ExitCode = $null,
+            [string] $Output = '',
+            $ErrorText = $null
+        )
+        [pscustomobject]@{
+            status    = $Status
+            source    = $Source
+            exit_code = $ExitCode
+            output    = $Output
+            error     = $ErrorText
+        }
     }
 }
 
@@ -49,7 +61,11 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
     }
 
     It 'passes upgrade flags as separate argv entries' {
-        Mock Invoke-NativeCommand { Build-WingetCliResult -Status 'Ok' -ExitCode 0 -Output $script:UpgradeTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand {
+            Build-WingetCliResult -Status 'Ok' -ExitCode 0 -Output $script:UpgradeTable
+        } -ParameterFilter {
+            $Name -eq 'winget'
+        }
 
         $result = Get-WingetPackageUpdate
         $result.error | Should -BeNullOrEmpty
@@ -87,7 +103,9 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
     }
 
     It 'reports the CLI missing when winget is not on PATH' {
-        Mock Invoke-NativeCommand { Build-WingetCliResult -Status 'Absent' -Source 'absent' } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-WingetCliResult -Status 'Absent' -Source 'absent' } -ParameterFilter {
+            $Name -eq 'winget'
+        }
 
         $result = Get-WingetPackageUpdate
         $result.upgrades | Should -BeNullOrEmpty
@@ -95,7 +113,9 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
     }
 
     It 'reports a failed CLI launch as a text-parse fallback error' {
-        Mock Invoke-NativeCommand { Build-WingetCliResult -Status 'Failed' -ErrorText 'boom' } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-WingetCliResult -Status 'Failed' -ErrorText 'boom' } -ParameterFilter {
+            $Name -eq 'winget'
+        }
 
         $result = Get-WingetPackageUpdate
         $result.upgrades | Should -BeNullOrEmpty
@@ -103,7 +123,11 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
     }
 
     It 'parses output from a nonzero winget exit instead of reporting an error' {
-        Mock Invoke-NativeCommand { Build-WingetCliResult -Status 'NonZero' -ExitCode 1 -Output $script:UpgradeTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand {
+            Build-WingetCliResult -Status 'NonZero' -ExitCode 1 -Output $script:UpgradeTable
+        } -ParameterFilter {
+            $Name -eq 'winget'
+        }
 
         $result = Get-WingetPackageUpdate
         $result.error | Should -BeNullOrEmpty

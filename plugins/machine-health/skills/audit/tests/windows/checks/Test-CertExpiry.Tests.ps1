@@ -2,7 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-CertExpiry' -AsObject 'Invoke-CertExpiryAsObject'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-CertExpiry' `
+        -AsObject 'Invoke-CertExpiryAsObject'
 
     function Build-MockCertEntry {
         param(

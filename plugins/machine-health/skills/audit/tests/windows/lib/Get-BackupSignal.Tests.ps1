@@ -71,7 +71,8 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
 
         It 'is present with the newest event 4 BackupTime as last success' {
             Mock Get-WinEvent {
-                (Build-BackupEvent -Id 4 -Time ([datetime]'2026-10-01T10:00:00Z') -BackupTime '2026-10-01T09:58:00.000Z')
+                (Build-BackupEvent -Id 4 -Time ([datetime]'2026-10-01T10:00:00Z') `
+                    -BackupTime '2026-10-01T09:58:00.000Z')
                 (Build-BackupEvent -Id 5 -Time ([datetime]'2026-10-08T10:00:00Z'))
             } -ParameterFilter { $FilterHashtable }
             $s = Get-Source (Get-BackupSignal -Elevated $false) 'system-image'
@@ -211,15 +212,33 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
         }
 
         It 'reads a Known Folder Move policy as <Expected> for <Case>' -ForEach @(
-            @{ Case = 'a tenant id with no folder selection'; Values = @{ KFMSilentOptIn = 'tenant' }; Expected = 'present' }
-            @{ Case = 'a tenant id selecting Desktop'; Values = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 1; KFMSilentOptInDocuments = 0 }; Expected = 'present' }
-            @{ Case = 'a tenant id with every folder value 0'; Values = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 0; KFMSilentOptInWithNotification = 1 }; Expected = 'absent' }
-            @{ Case = 'notification and prompt values without a tenant id'; Values = @{ KFMSilentOptInWithNotification = 1; KFMOptInWithWizard = 'tenant' }; Expected = 'absent' }
+            @{
+                Case     = 'a tenant id with no folder selection'
+                Values   = @{ KFMSilentOptIn = 'tenant' }
+                Expected = 'present'
+            }
+            @{
+                Case     = 'a tenant id selecting Desktop'
+                Values   = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 1; KFMSilentOptInDocuments = 0 }
+                Expected = 'present'
+            }
+            @{
+                Case     = 'a tenant id with every folder value 0'
+                Values   = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 0; KFMSilentOptInWithNotification = 1 }
+                Expected = 'absent'
+            }
+            @{
+                Case     = 'notification and prompt values without a tenant id'
+                Values   = @{ KFMSilentOptInWithNotification = 1; KFMOptInWithWizard = 'tenant' }
+                Expected = 'absent'
+            }
             @{ Case = 'a block-opt-in value'; Values = @{ KFMBlockOptIn = 1 }; Expected = 'absent' }
         ) {
             $policy = [pscustomobject]$Values
             Mock Test-Path { $true } -ParameterFilter { $LiteralPath -eq 'HKLM:\SOFTWARE\Policies\Microsoft\OneDrive' }
-            Mock Get-ItemProperty { $policy } -ParameterFilter { $LiteralPath -eq 'HKLM:\SOFTWARE\Policies\Microsoft\OneDrive' }
+            Mock Get-ItemProperty { $policy } -ParameterFilter {
+                $LiteralPath -eq 'HKLM:\SOFTWARE\Policies\Microsoft\OneDrive'
+            }
             $s = Get-Source (Get-BackupSignal -Elevated $false) 'onedrive-kfm'
             $s.State | Should -Be $Expected
             if ($Expected -eq 'present') { $s.Signal | Should -Be 'policy-key' }

@@ -38,7 +38,8 @@ function Get-DriverStoreInventory {
 
     $invoked = Invoke-NativeCommand -Name 'pnputil' -ArgumentList @('/enum-drivers')
     if ($invoked.status -ne 'Ok') {
-        Write-Verbose "Get-DriverStoreInventory: pnputil $($invoked.status) exit $($invoked.exit_code) $($invoked.error)"
+        Write-Verbose ("Get-DriverStoreInventory: pnputil $($invoked.status) exit $($invoked.exit_code) " +
+            "$($invoked.error)")
         return @()
     }
 

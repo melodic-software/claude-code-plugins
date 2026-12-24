@@ -91,7 +91,8 @@ BeforeAll {
 
     function Build-KevCache {
         param(
-            [object[]] $Vulnerabilities = @(Build-KevRecord -CveId 'CVE-2000-0000' -VendorProject 'Unrelated' -Product 'Thing'),
+            [object[]] $Vulnerabilities = @(
+                Build-KevRecord -CveId 'CVE-2000-0000' -VendorProject 'Unrelated' -Product 'Thing'),
             [string] $State = 'fresh',
             $AgeDays = 1,
             [string] $FetchError = $null
@@ -163,7 +164,8 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         $result.detail.held_count | Should -Be 12
         @($result.detail.upgrades).id | Should -Be @('Pub.App13', 'Pub.App14', 'Pub.App15')
         $result.detail.held_upgrades[0].held_by | Should -Be 'winget pin (Pinning)'
-        $result.summary | Should -Be '3 apps behind on winget upgrades. 12 held by a winget pin or version lock, not counted.'
+        $result.summary |
+            Should -Be '3 apps behind on winget upgrades. 12 held by a winget pin or version lock, not counted.'
     }
 
     It 'reports INFO when every upgrade is held' {
@@ -190,9 +192,12 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         Mock Get-WingetPackageUpdate {
             Build-WingetResult -Upgrades @(Build-UpgradeRecord -Name 'Mock App' -Id 'Mock.App')
         }
-        Mock Get-WingetLockedPackage { @{ locked = @{ 'mock.app' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() } }
+        Mock Get-WingetLockedPackage {
+            @{ locked = @{ 'mock.app' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() }
+        }
         Mock Get-CisaKevCache {
-            Build-KevCache -Vulnerabilities @(Build-KevRecord -CveId 'CVE-2025-12345' -VendorProject 'Mock' -Product 'App')
+            Build-KevCache `
+                -Vulnerabilities @(Build-KevRecord -CveId 'CVE-2025-12345' -VendorProject 'Mock' -Product 'App')
         }
 
         $result = Invoke-WingetUpgradesAsObject
@@ -201,7 +206,7 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         $result.detail.held_count | Should -Be 1
     }
 
-    It 'counts every upgrade, says why, and leaves upgrades_count out of the trend when pin and lock data cannot be read' {
+    It 'counts every upgrade and leaves upgrades_count out of the trend when pin and lock data cannot be read' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
         Mock Get-WingetLockedPackage { @{ locked = @{}; errors = @('winget pin list failed: exit code 5') } }
 
@@ -215,7 +220,9 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
 
     It 'keeps the other holds when one upgrade cannot be judged' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
-        Mock Get-WingetLockedPackage { @{ locked = @{ 'pub.app1' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() } }
+        Mock Get-WingetLockedPackage {
+            @{ locked = @{ 'pub.app1' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() }
+        }
         Mock Get-WingetLockBasis { 'winget pin (Pinning)' } -ParameterFilter { $Upgrade.id -ne 'Pub.App2' }
         Mock Get-WingetLockBasis { throw 'bad record' } -ParameterFilter { $Upgrade.id -eq 'Pub.App2' }
 
@@ -229,12 +236,16 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
     It 'counts only unheld upgrades in the summary when the KEV list is unusable' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
         Mock Get-WingetLockedPackage { Build-LockResult -Count 12 -Basis 'winget pin (Pinning)' }
-        Mock Get-CisaKevCache { Build-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null -FetchError 'timeout' }
+        Mock Get-CisaKevCache {
+            Build-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null -FetchError 'timeout'
+        }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'UNKNOWN'
         $result.detail.upgrades_count | Should -Be 3
-        $result.summary | Should -Match '^3 apps behind on winget upgrades; .* 12 held by a winget pin or version lock, not counted\.$'
+        $result.summary |
+            Should -Match ('^3 apps behind on winget upgrades; ' +
+                '.* 12 held by a winget pin or version lock, not counted\.$')
     }
 
     It 'names an upgrade id winget truncated and <Case>' -ForEach @(
@@ -245,7 +256,9 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         $heldEntries = @{}
         $Held | ForEach-Object { $heldEntries[$_] = @{ basis = 'winget pin (Pinning)'; lock = $null } }
         Mock Get-WingetLockedPackage { @{ locked = $heldEntries; errors = @() } }
-        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord -Name 'Cut' -Id "Vendor.LongProd$([char]0x2026)") }
+        Mock Get-WingetPackageUpdate {
+            Build-WingetResult -Upgrades @(Build-UpgradeRecord -Name 'Cut' -Id "Vendor.LongProd$([char]0x2026)")
+        }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'INFO'
@@ -318,7 +331,8 @@ Describe 'Test-WingetUpgrades -- CISA KEV correlation (ID-based match)' -Tag 'ch
         @{
             Case = 'does NOT match "WSL" against Microsoft/Windows KEV (regression for the 170-false-positive bug)'
             AppName = 'Windows Subsystem for Linux'; AppId = 'Microsoft.WSL'
-            KevVendor = 'Microsoft'; KevProduct = 'Windows'; KevCveIds = 'CVE-2025-60710', 'CVE-2023-36424', 'CVE-2008-0015'
+            KevVendor = 'Microsoft'; KevProduct = 'Windows'; KevCveIds = 'CVE-2025-60710', 'CVE-2023-36424',
+            'CVE-2008-0015'
             Severity = 'INFO'; MatchCount = 0
         }
         @{

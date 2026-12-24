@@ -49,7 +49,9 @@ $checkBody = {
         $source = [ordered]@{ Scope = $location.Scope }
         if ($location.ContainsKey('Key')) { $source['Key'] = $location.Key }
         $read = Get-RunKeyEntry @source
-        if (-not (Test-ReadStateUsable $read.ReadState)) { $unreadable.Add("$($source.Values -join ' '): $($read.ReadState)") }
+        if (-not (Test-ReadStateUsable $read.ReadState)) {
+            $unreadable.Add("$($source.Values -join ' '): $($read.ReadState)")
+        }
         if (@($read.Entries).Count -eq 0) { continue }
 
         $approved = @{}
@@ -64,7 +66,8 @@ $checkBody = {
         foreach ($entry in $read.Entries) {
             $state = $approved[$entry.Name]
             $approvedState = $state ? $state.State : 'none'
-            $items.Add((New-FindingItem -Kind 'startup' -Identity @($entry.Scope, $entry.Kind, $entry.Name) -MutedKeys $MutedKeys `
+            $items.Add((New-FindingItem -Kind 'startup' -Identity @($entry.Scope, $entry.Kind, $entry.Name) `
+                        -MutedKeys $MutedKeys `
                         -Severity ($approvedState -eq 'unknown' ? 'UNKNOWN' : 'INFO') -Title $entry.Name -Fields @{
                         kind              = $entry.Kind
                         scope             = $entry.Scope

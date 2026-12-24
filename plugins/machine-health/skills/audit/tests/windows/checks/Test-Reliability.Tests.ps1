@@ -2,7 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Reliability' -AsObject 'Invoke-ReliabilityAsObject' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Reliability' `
+        -AsObject 'Invoke-ReliabilityAsObject' -MockHelpers
 
     function Build-StabilityWeek {
         param([double] $Index)
@@ -63,7 +64,8 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
                 0..239 | ForEach-Object {
-                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -lt 48 ? 9.0 : 2.1) -TimeGenerated (Get-Date).AddHours(-$_)
+                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -lt 48 ? 9.0 : 2.1) `
+                        -TimeGenerated (Get-Date).AddHours(-$_)
                 }
             } else { @() }
         }
@@ -76,7 +78,8 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
                 0..239 | ForEach-Object {
-                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -eq 27 ? 2.9 : 3.05) -TimeGenerated (Get-Date).AddHours(-$_)
+                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -eq 27 ? 2.9 : 3.05) `
+                        -TimeGenerated (Get-Date).AddHours(-$_)
                 }
             } else { @() }
         }
@@ -132,7 +135,8 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
                 Build-StabilityWeek 9.0
             } else {
                 1..5 | ForEach-Object {
-                    Build-MockReliabilityRecord -SourceName $source -ProductName 'MockApp' -TimeGenerated (Get-Date).AddHours(-$_)
+                    Build-MockReliabilityRecord -SourceName $source -ProductName 'MockApp' `
+                        -TimeGenerated (Get-Date).AddHours(-$_)
                 }
             }
         }

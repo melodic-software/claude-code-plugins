@@ -11,7 +11,7 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         $id = 'envelope-probe'
         $category = 'network'
         $commands = @('noop')
-        $envelope = @{
+        $script:Splat = @{
             Id             = $id
             Category       = $category
             Commands       = $commands
@@ -24,7 +24,7 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
     }
 
     It 'emits one JSON result and stamps the duration' {
-        $json = . $script:Envelope @envelope
+        $json = . $script:Envelope @script:Splat
         $parsed = $json | ConvertFrom-Json
         $parsed.id | Should -Be 'envelope-probe'
         $parsed.severity | Should -Be 'OK'
@@ -34,13 +34,13 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
 
     It 'keeps the body result when the suite mocks Test-Path' {
         Mock Test-Path { $false }
-        $parsed = (. $script:Envelope @envelope) | ConvertFrom-Json
+        $parsed = (. $script:Envelope @script:Splat) | ConvertFrom-Json
         $parsed.severity | Should -Be 'OK'
     }
 
     It 'turns a thrown body into the UNKNOWN fallback' {
-        $envelope.CheckBody = { throw 'boom' }
-        $json = . $script:Envelope @envelope -FailureNeedsAdmin -FailureAdminFields 'secret'
+        $script:Splat.CheckBody = { throw 'boom' }
+        $json = . $script:Envelope @script:Splat -FailureNeedsAdmin -FailureAdminFields 'secret'
         $parsed = $json | ConvertFrom-Json
         $parsed.severity | Should -Be 'UNKNOWN'
         $parsed.ran_successfully | Should -BeFalse
@@ -54,8 +54,8 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         @{ Count = 0; Body = { } }
         @{ Count = 2; Body = { 'stray output'; 'result' } }
     ) {
-        $envelope.CheckBody = $Body
-        $parsed = (. $script:Envelope @envelope) | ConvertFrom-Json
+        $script:Splat.CheckBody = $Body
+        $parsed = (. $script:Envelope @script:Splat) | ConvertFrom-Json
         $parsed.severity | Should -Be 'UNKNOWN'
         $parsed.error | Should -Be 'Check envelope-probe did not produce exactly one health result.'
     }
@@ -63,26 +63,26 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
     It 'resolves a mock through the check scope' {
         function Get-EnvelopeProbe { 'real' }
         Mock Get-EnvelopeProbe { 'mocked' }
-        $envelope.CheckBody = {
+        $script:Splat.CheckBody = {
             New-HealthResult -Id $id -Category $category -Os 'windows' `
                 -Severity 'OK' -Summary (Get-EnvelopeProbe) -Commands $commands
         }
-        $json = . $script:Envelope @envelope
+        $json = . $script:Envelope @script:Splat
         ($json | ConvertFrom-Json).summary | Should -Be 'mocked'
     }
 
     It 'passes -BodyArgument to the body, which can read the running stopwatch' {
-        $envelope.CheckBody = {
+        $script:Splat.CheckBody = {
             param([string[]] $MutedKeys)
             New-HealthResult -Id $id -Category $category -Os 'windows' `
                 -Severity 'OK' -Summary "$($MutedKeys.Count) $($sw.IsRunning)" -Commands $commands
         }
-        $json = . $script:Envelope @envelope -BodyArgument @{ MutedKeys = 'a', 'b' }
+        $json = . $script:Envelope @script:Splat -BodyArgument @{ MutedKeys = 'a', 'b' }
         ($json | ConvertFrom-Json).summary | Should -Be '2 True'
     }
 
     It 'returns the stamped object and does not write JSON when PassThru is set' {
-        $returned = . $script:Envelope @envelope -PassThru
+        $returned = . $script:Envelope @script:Splat -PassThru
         $returned.summary | Should -Be 'ok'
         $returned.duration_ms | Should -BeOfType [int]
     }
@@ -122,7 +122,7 @@ Set-StrictMode -Version 3.0
             $text | Should -Not -Match 'Write-HealthResult -Human' -Because $check.Name
             $dotSource = "\. \(Join-Path \`$PSScriptRoot '\.\.\\lib\\Invoke-HealthCheckEnvelope\.ps1'\)"
             $tail = $check.Name -eq 'Test-Drivers.ps1' ? '\}' : '\z'
-            $text | Should -Match "(?m)^\s*$dotSource -Id [^{}]+-CheckBody \`$checkBody( [^{}]+\{[^{}]+\})?\s*$tail" `
+            $text | Should -Match "(?m)^\s*$dotSource -Id [^{}]+-CheckBody \`$checkBody( [^{}]+(\{[^{}]+\})?)?\s*$tail" `
                 -Because $check.Name
         }
     }

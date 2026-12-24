@@ -61,8 +61,16 @@ Describe 'Assert-ApprovalState' -Tag 'lib' {
 
     Context 'invalid states' {
         It 'rejects a reviewed_checks entry with <Case>' -ForEach @(
-            @{ Case = 'no reviewed field'; Entry = [pscustomobject]@{ notes = 'looked at it' }; Message = "*missing required field 'reviewed'*" }
-            @{ Case = 'a non-boolean reviewed'; Entry = [pscustomobject]@{ reviewed = 'yes' }; Message = '*reviewed must be a boolean*' }
+            @{
+                Case    = 'no reviewed field'
+                Entry   = [pscustomobject]@{ notes = 'looked at it' }
+                Message = "*missing required field 'reviewed'*"
+            }
+            @{
+                Case    = 'a non-boolean reviewed'
+                Entry   = [pscustomobject]@{ reviewed = 'yes' }
+                Message = '*reviewed must be a boolean*'
+            }
         ) {
             $state = Build-ValidState -Overrides @{ reviewed_checks = [pscustomobject]@{ 'my-check' = $Entry } }
             { Assert-ApprovalState $state } | Should -Throw -ExpectedMessage $Message
@@ -88,8 +96,16 @@ Describe 'Assert-ApprovalState' -Tag 'lib' {
         }
 
         It 'rejects an entry <Case>' -ForEach @(
-            @{ Case = 'missing approved'; Entry = [pscustomobject]@{ notes = 'forgot approved' }; Message = "*missing required field 'approved'*" }
-            @{ Case = 'with non-boolean approved'; Entry = [pscustomobject]@{ approved = 'yes please' }; Message = '*approved must be a boolean*' }
+            @{
+                Case    = 'missing approved'
+                Entry   = [pscustomobject]@{ notes = 'forgot approved' }
+                Message = "*missing required field 'approved'*"
+            }
+            @{
+                Case    = 'with non-boolean approved'
+                Entry   = [pscustomobject]@{ approved = 'yes please' }
+                Message = '*approved must be a boolean*'
+            }
         ) {
             $state = Build-ValidState -Overrides @{ remediations = [pscustomobject]@{ 'clear-temp-files' = $Entry } }
             { Assert-ApprovalState $state } | Should -Throw -ExpectedMessage $Message

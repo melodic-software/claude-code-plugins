@@ -309,7 +309,11 @@ $checkBody = {
     $nameToHits = @{}
     foreach ($dir in $processEntries) {
         $exists = $false
-        try { $exists = Test-Path -LiteralPath $dir -PathType Container -ErrorAction SilentlyContinue } catch { $exists = $false }
+        try {
+            $exists = Test-Path -LiteralPath $dir -PathType Container -ErrorAction SilentlyContinue
+        } catch {
+            $exists = $false
+        }
         if (-not $exists) { continue }
 
         $files = @()

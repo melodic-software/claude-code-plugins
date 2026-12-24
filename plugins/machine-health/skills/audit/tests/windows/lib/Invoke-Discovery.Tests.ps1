@@ -30,7 +30,8 @@ BeforeAll {
 Describe 'Invoke-Discovery' -Tag 'lib' {
     It 'returns no proposals when catalog already covers every detection' {
         $catalog = @(Build-CatalogEntry 'container-disk-usage')
-        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $true -SuggestedCheckId 'container-disk-usage')
+        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $true `
+                -SuggestedCheckId 'container-disk-usage')
 
         $out = @(Invoke-Discovery -Catalog $catalog -ProbeResults $probes)
         $out.Count | Should -Be 0
@@ -38,7 +39,8 @@ Describe 'Invoke-Discovery' -Tag 'lib' {
 
     It 'returns a proposal when detection is not in catalog' {
         $catalog = @()
-        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $true -SuggestedCheckId 'container-disk-usage')
+        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $true `
+                -SuggestedCheckId 'container-disk-usage')
 
         $out = @(Invoke-Discovery -Catalog $catalog -ProbeResults $probes)
         $out.Count | Should -Be 1
@@ -46,7 +48,8 @@ Describe 'Invoke-Discovery' -Tag 'lib' {
     }
 
     It 'skips probes where nothing is detected' {
-        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $false -SuggestedCheckId 'container-disk-usage')
+        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $false `
+                -SuggestedCheckId 'container-disk-usage')
         $out = @(Invoke-Discovery -Catalog @() -ProbeResults $probes)
         $out.Count | Should -Be 0
     }

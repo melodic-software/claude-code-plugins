@@ -70,13 +70,15 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
             $started = $script:T0.AddHours(-1)
             $script:Snapshots.Enqueue(@(
                     (Build-MockProcess -Id 0 -Name 'Idle' -CpuSeconds 5000 -StartTime $null)
-                    (Build-MockProcess -Id 100 -Name 'steady' -CpuSeconds 10 -StartTime $started -Path 'C:\app\steady.exe')
+                    (Build-MockProcess -Id 100 -Name 'steady' -CpuSeconds 10 -StartTime $started `
+                        -Path 'C:\app\steady.exe')
                     (Build-MockProcess -Id 200 -Name 'old' -CpuSeconds 100 -StartTime $started)
                     (Build-MockProcess -Id 300 -Name 'locked' -CpuSeconds $null -StartTime $null)
                 ))
             $script:Snapshots.Enqueue(@(
                     (Build-MockProcess -Id 0 -Name 'Idle' -CpuSeconds 5050 -StartTime $null)
-                    (Build-MockProcess -Id 100 -Name 'steady' -CpuSeconds 13 -StartTime $started -Path 'C:\app\steady.exe')
+                    (Build-MockProcess -Id 100 -Name 'steady' -CpuSeconds 13 -StartTime $started `
+                        -Path 'C:\app\steady.exe')
                     (Build-MockProcess -Id 200 -Name 'old' -CpuSeconds 1.2 -StartTime $script:T0.AddSeconds(5))
                     (Build-MockProcess -Id 400 -Name 'fresh' -CpuSeconds 0.6 -StartTime $script:T0.AddSeconds(3))
                     (Build-MockProcess -Id 300 -Name 'locked' -CpuSeconds $null -StartTime $null)
@@ -136,9 +138,12 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
 
         It 'averages each counter and takes the median of the slower disk direction in ms' {
             Mock Get-Counter {
-                (Build-CounterSet -Value @{ cpu = 20; queue = 2; committed = 50; available = 1000; read = 0.010; write = 0.020 })
-                (Build-CounterSet -Value @{ cpu = 40; queue = 4; committed = 60; available = 3000; read = 0.030; write = 0.005 })
-                (Build-CounterSet -Value @{ cpu = 90; queue = 9; committed = 90; available = 9000; read = 9; write = 9 } -Status 1)
+                (Build-CounterSet `
+                    -Value @{ cpu = 20; queue = 2; committed = 50; available = 1000; read = 0.010; write = 0.020 })
+                (Build-CounterSet `
+                    -Value @{ cpu = 40; queue = 4; committed = 60; available = 3000; read = 0.030; write = 0.005 })
+                (Build-CounterSet `
+                    -Value @{ cpu = 90; queue = 9; committed = 90; available = 9000; read = 9; write = 9 } -Status 1)
             }
             Initialize-SampleClock -Seconds 0, 15, 15
             $sample = Get-ProcessSample -SampleSeconds 15

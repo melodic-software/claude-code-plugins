@@ -140,7 +140,9 @@ Describe 'Test-TopProcesses' -Tag 'check' {
 
     Context 'counter read failure' {
         It 'is UNKNOWN, never OK, when the counters could not be read' {
-            Mock Get-ProcessSample { Build-Sample -Cpu $null -Queue $null -Committed $null -Available $null -Disk $null -ReadState 'error' }
+            Mock Get-ProcessSample {
+                Build-Sample -Cpu $null -Queue $null -Committed $null -Available $null -Disk $null -ReadState 'error'
+            }
             $result = Invoke-TopProcessCheck
             $result.severity | Should -Be 'UNKNOWN'
             $result.detail.counters_state | Should -Be 'error'

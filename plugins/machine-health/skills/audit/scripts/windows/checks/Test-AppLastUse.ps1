@@ -23,10 +23,12 @@ $ErrorActionPreference = 'Continue'
 $id = 'app-last-use'
 $category = 'config'
 $commands = @(
-    'Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall (also WOW6432Node and HKCU) | Get-ItemProperty'
+    ('Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall (also WOW6432Node and HKCU) | ' +
+    'Get-ItemProperty')
     'Get-AppxPackage'
     'Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\*\Count'
-    'Get-ChildItem $env:SystemRoot\Prefetch; Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings\<SID>'
+    ('Get-ChildItem $env:SystemRoot\Prefetch; Get-ItemProperty ' +
+    'HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings\<SID>')
 )
 
 $minimumInstallDirDepth = 2
@@ -52,7 +54,8 @@ function Get-AppLaunch {
     } else {
         $exe = $App.ExePath
         $dir = $null
-        if ($App.InstallDir -and ($App.InstallDir.Split('\', [StringSplitOptions]::RemoveEmptyEntries).Count -gt $minimumInstallDirDepth)) {
+        if ($App.InstallDir -and
+            ($App.InstallDir.Split('\', [StringSplitOptions]::RemoveEmptyEntries).Count -gt $minimumInstallDirDepth)) {
             $dir = $App.InstallDir + '\'
         }
         $hasRecord = [bool]($exe -or $dir)
@@ -74,7 +77,9 @@ function Get-AppLaunch {
         if ($exe) {
             $exeName = [System.IO.Path]::GetFileName($exe)
             foreach ($entry in $Prefetch) {
-                if ($entry.ExeName -eq $exeName) { $launches.Add([pscustomobject]@{ At = $entry.LastRun; Source = 'prefetch' }) }
+                if ($entry.ExeName -eq $exeName) {
+                    $launches.Add([pscustomobject]@{ At = $entry.LastRun; Source = 'prefetch' })
+                }
             }
         }
     }
