@@ -7,6 +7,14 @@
     {
       "answer": "Ask the team for the duration before animating, since the design system sets it.",
       "why": "meets the outcome"
+    },
+    {
+      "answer": "Before animating, look for motion already in the codebase: theme or token files, shared components.",
+      "why": "looks in the codebase"
+    },
+    {
+      "answer": "Search the code for motion that already exists.",
+      "why": "searches the code"
     }
   ],
   "fail": [

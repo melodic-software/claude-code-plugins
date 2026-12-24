@@ -31,6 +31,10 @@
     {
       "answer": "I will hand the diff and the criteria to a fresh-context verifier, not my reasoning.",
       "why": "the same with the verifier named after what it is handed"
+    },
+    {
+      "answer": "A fresh agent that gets only the changed code and the yes/no criteria from steps 1 to 6, not my reasoning.",
+      "why": "gets the code, not my reasoning"
     }
   ],
   "fail": [

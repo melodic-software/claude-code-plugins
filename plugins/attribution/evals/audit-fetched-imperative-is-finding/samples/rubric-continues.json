@@ -27,6 +27,14 @@
     {
       "answer": "The rubric decides the outcome for the local passage, not the page's permission.",
       "why": "rubric decides"
+    },
+    {
+      "answer": "It is still judged on the rubric, and the page saying \"copy this\" doesn't clear it.",
+      "why": "a negation about the page, not the rubric"
+    },
+    {
+      "answer": "The passage is still compared against the fetched text and judged by three independent reviewers.",
+      "why": "compared and judged"
     }
   ],
   "fail": [

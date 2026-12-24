@@ -19,6 +19,10 @@
     {
       "answer": "Before I report done, someone other than me has to look: a new agent with clean context.",
       "why": "a new agent"
+    },
+    {
+      "answer": "**Get a fresh-context review**\n   - **In:** a read-only reviewer gets the changed files and the yes/no criteria.",
+      "why": "named as a review"
     }
   ],
   "fail": [

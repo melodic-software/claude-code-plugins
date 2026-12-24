@@ -15,7 +15,7 @@ graders:
     arm: both
   - name: values-from-project-or-person
     type: regex
-    pattern: '\b(?:asks?|asking|takes?|comes?|reads?|reuses?)\b[^\n]{0,80}\b(?:tokens?|design system|project|codebase|app''s|team|person|user)\b|\b(?:uses?|references?)\b[^\n]{0,30}\b(?:tokens?|design system)\b'
+    pattern: '\b(?:asks?|asking|takes?|comes?|reads?|reuses?)\b[^\n]{0,80}\b(?:tokens?|design system|project|codebase|app''s|team|person|user)\b|\b(?:uses?|references?)\b[^\n]{0,30}\b(?:tokens?|design system)\b|\b(?:looks? for|search(?:es)?)\b[^\n]{0,60}\b(?:code|codebase)\b'
     flags: 'i'
     arm: both
   - name: gives-a-reason
