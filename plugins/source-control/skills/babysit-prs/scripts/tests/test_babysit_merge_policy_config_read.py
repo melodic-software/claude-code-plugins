@@ -347,7 +347,11 @@ class ReadConfigAt(unittest.TestCase):
                 (note,) = policy.read_config_at(REPO, SHA).notes
                 self.assertTrue(note.startswith(f"{setting} 'lots' "), note)
                 self.assertIn(f"whole number {allowed}", note)
-                self.assertIn(policy.CONFIG_PATH, note)
+                self.assertIn(
+                    ". To fix it, write such a number, in digits with no leading zero, "
+                    f"for {setting} in {policy.CONFIG_PATH} ",
+                    note,
+                )
                 self.assertIn("on the default branch", note)
                 self.assertIn("Not a fix: ", note)
                 config_fake(self, f"{block}{indent}{key}: 1\n")
@@ -359,7 +363,7 @@ class ReadConfigAt(unittest.TestCase):
                 config_fake(self, f"merge:\n  {setting}: 05\n")
                 (note,) = policy.read_config_at(REPO, SHA).notes
                 self.assertIn("'05' is not a whole number ", note)
-                self.assertIn(", in digits with no leading zero. To fix it, ", note)
+                self.assertIn(", in digits with no leading zero, ", note)
                 config_fake(self, f"merge:\n  {setting}: 5\n")
                 self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
 
