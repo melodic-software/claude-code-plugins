@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The fixture pages hold CSS and JavaScript source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset CHECK_DATA_ROOT
 

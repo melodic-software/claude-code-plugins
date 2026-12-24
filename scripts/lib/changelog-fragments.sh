@@ -74,7 +74,6 @@ changelog_fragments::newest_version() {
 _cf_manifest_version() { git show "$1:$2" 2>/dev/null | jq -r '.version // empty' 2>/dev/null; }
 _cf_manifest_sans_version() { git show "$1:$2" 2>/dev/null | jq -cS 'del(.version)' 2>/dev/null; }
 
-# shellcheck disable=SC2016 # jq variables, not shell ones
 _CF_COMPARE_JQ='
   def fallback: error("fallback");
   def canon:

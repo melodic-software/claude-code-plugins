@@ -72,7 +72,6 @@ first_step="$(awk '/^    steps:$/ { on = 1; next } on && /^      - / { n++ } n =
 dropin="$(awk '/- name: Write the source-control trust settings/ { on = 1; next } on && /^      - |^$/ { exit } on' <<<"$alert_job")"
 want_dropin='        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }'
-# shellcheck disable=SC2016 # literal workflow expressions, not shell
 if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\nmelodic-software/ci-workflows/.github/actions/setup-api-budget\nmelodic-software/ci-workflows/.github/actions/report-failure-issue\nmelodic-software/ci-workflows/.github/actions/setup-api-budget' &&
   "$dropin" == "$want_dropin" &&
   "$first_step" == *"- name: Resolve main's tip"* && "$first_step" == *"id: tip"* && "$first_step" == *"branch: main"* &&
@@ -1856,7 +1855,6 @@ retry_step="$(awk -v name="      - name: Retry undelivered hand-offs to intake t
 cp "$ROOT/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh" "$TMP_ROOT/retry.sh"
 file_step_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1 } on && /^        run: / { exit } on' "$WORKFLOW")"
 steps_in_order="$(sed -n 's/^      - name: //p' <<<"$alert_job" | paste -sd '|')"
-# shellcheck disable=SC2016 # literal workflow expressions, not shell
 if [[ -s "$TMP_ROOT/retry.sh" && "$retry_step" == *"run: bash .base/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh"* && "$steps_in_order" == *"Read the failed run|Close this account's refused-trigger issue|Retry undelivered hand-offs to intake triage|$NAME"* &&
   "$retry_step" == *"continue-on-error: true"* && "$file_step_env" == *'RETRY_OUTCOME: ${{ steps.retry.outcome }}'* ]]; then
   ok "the retry step runs after the run is read and before filing, never stops filing, and its outcome reaches the filing step"

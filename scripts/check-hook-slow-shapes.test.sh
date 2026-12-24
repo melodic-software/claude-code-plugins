@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies are literal shell/JSON/YAML carrying ${CLAUDE_PLUGIN_ROOT} and $TRANSCRIPT; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

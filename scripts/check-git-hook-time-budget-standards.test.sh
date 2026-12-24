@@ -9,7 +9,6 @@ unset GITHUB_ACTIONS GIT_DIR GIT_WORK_TREE GIT_CONFIG
 r="$TMP/standards-remote"
 std_dir="$TMP/std-cache"
 make_standards_root "$r" "$std_dir"
-# shellcheck disable=SC2016
 printf '%s\n' '#!/bin/sh' 'case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac' 'sleep 5' >"$std_dir/.lefthook/pre-commit/standards-format-js.sh"
 out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
 rc=$?

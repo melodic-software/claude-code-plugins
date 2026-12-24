@@ -249,7 +249,6 @@ fi
 
 FIN_WORK="$WORK/fin"
 mkdir -p "$FIN_WORK"
-# shellcheck disable=SC2016
 FIN_PROG='
 set -uo pipefail
 source "$1"

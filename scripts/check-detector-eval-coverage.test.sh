@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies are literal detector source in single quotes; expansion would destroy the shape under test
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)" || exit 2
@@ -394,7 +393,6 @@ fi
 rm -rf "$root"
 
 mk_tree
-# shellcheck disable=SC2016  # the unexpanded $sev IS the fixture; expanding it erases the defect
 mk_detector det.sh 'emit warning P1 SRC "message"' 'emit "$sev" P4 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
 run_gate "$(pair det.sh evals.json)" --check
@@ -406,7 +404,6 @@ fi
 rm -rf "$root"
 
 mk_tree
-# shellcheck disable=SC2016  # see above: the literal $id is the call site under test
 mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error "$id" SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
 run_gate "$(pair det.sh evals.json)" --check
@@ -695,7 +692,6 @@ fi
 rm -rf "$root"
 
 mk_tree
-# shellcheck disable=SC2016  # the unexpanded "$@" IS the fixture
 mk_detector det.sh 'emit_x() { emit error "$@"; }' 'emit_x error P4 SRC "message"' 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
 run_gate "$(pair det.sh evals.json)" --check
@@ -707,7 +703,6 @@ fi
 rm -rf "$root"
 
 mk_tree
-# shellcheck disable=SC2016  # see above
 mk_detector det.sh 'emit_x() {' '  emit error "$@"' '}' 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
 run_gate "$(pair det.sh evals.json)" --check
@@ -719,7 +714,6 @@ fi
 rm -rf "$root"
 
 mk_tree
-# shellcheck disable=SC2016  # the literal $emit_count is part of the fixture
 mk_detector det.sh 'local emit_count' 'declare -i emit_total' 'emit_count=0' \
   'echo "$emit_count"' 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
@@ -765,7 +759,6 @@ parser_sees_p1() {
   rm -rf "$root"
 }
 
-# shellcheck disable=SC2016  # the unexpanded $(emit ...) IS the call under test
 parser_sees_p1 'a command substitution inside double quotes (round 6)' 'x="$(emit error P1)"'
 parser_sees_p1 'a quoted command word' '"emit" error P1 SRC "message"'
 parser_sees_p1 'time -p in front of the call' 'time -p emit error P1 SRC "message"'
@@ -1045,9 +1038,7 @@ mk_evals evals.json "$(evals_json 'exercises P1 classification')"
 {
   printf '#!/usr/bin/env bash\n'
   printf 'emit() { return 0; }\n'
-  # shellcheck disable=SC2016  # the printer's own literal text, written verbatim
   printf 'emit managed dropin "$path"\n'
-  # shellcheck disable=SC2016  # see above
   printf 'emit user settings "$path"\n'
 } >"$root/plugins/demo/skills/printer/scripts/printer.sh"
 evals_json 'lists the scopes it read' >"$root/plugins/demo/skills/printer/evals/evals.json"

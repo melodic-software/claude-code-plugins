@@ -13,7 +13,6 @@ trap 'rm -rf "$TMP"' EXIT
 g() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
 
 shim() {
-  # shellcheck disable=SC2016 # the shim's own text
   printf '%s\n' '#!/bin/sh' 'src=$(printf '"'%s\\n'"' "$0" | tr '"'\\134'"' /)' \
     "exec sh \"\${src%/*}/../remote-entry.sh\" pre-commit $1 \"\${src%/*}/../../plugins/demo/git-hooks/$2\"" >"$r/.lefthook/pre-commit/demo-$2"
 }
@@ -31,9 +30,7 @@ make_repo() {
   shim demo-remote-format format.sh
   shim demo-remote-lint lint.sh
   shim demo-remote-kept kept.sh
-  # shellcheck disable=SC2016 # the fixture scripts' own text
   printf '%s\n' 'for f in $(git -c core.quotePath=false diff --cached --name-only); do' '  grep -q UNFORMATTED "$f" && printf formatted >"$f" && git add "$f"' 'done' 'exit 0' >"$r/plugins/demo/git-hooks/format.sh"
-  # shellcheck disable=SC2016
   printf '%s\n' '! git diff --cached | grep -q LINTFAIL' >"$r/plugins/demo/git-hooks/lint.sh"
   printf '%s\n' 'touch kept-ran' >"$r/plugins/demo/git-hooks/kept.sh"
   printf 'base\n' >"$r/README.md"
@@ -178,7 +175,6 @@ pre-commit:
       script: standards-comment-lint.sh
       runner: sh
 YAML
-# shellcheck disable=SC2016
 cat >"$std_remote/.lefthook/pre-commit/standards-format-js.sh" <<'SH'
 #!/bin/sh
 case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac
@@ -188,7 +184,6 @@ for f in "$@"; do
 done
 exit 0
 SH
-# shellcheck disable=SC2016
 cat >"$std_remote/.lefthook/pre-commit/standards-comment-lint.sh" <<'SH'
 #!/bin/sh
 case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac

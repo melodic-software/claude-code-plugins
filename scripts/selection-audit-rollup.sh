@@ -119,7 +119,6 @@ fi
 number="" state="" reason=""
 : >"$WORK_DIR/existing-body.txt"
 if ((DRY == 0)); then
-  # shellcheck disable=SC2016 # jq string interpolation, not shell
   if ! listing="$(MARKER="$MARKER" gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
     --jq '.[] | select(.pull_request == null)
       | select((.body // "") | sub("^[ \t\r\n]+"; "") | split("\n")[0] | rtrimstr("\r") == env.MARKER)

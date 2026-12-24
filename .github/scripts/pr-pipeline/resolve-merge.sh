@@ -245,7 +245,6 @@ fi
 
 hold_labels_json="$(load_hold_labels_json)"
 pr_json="$(gh api "repos/$repo/pulls/$pr_number")"
-# shellcheck disable=SC2016
 readarray -t pr_fields < <(jq -r '
   .state // "",
   .head.sha // "",
@@ -278,7 +277,6 @@ fi
 
 load_self_merging_app_ids
 if [[ "$event" != "workflow_dispatch" && "$pr_author_id" =~ ^[1-9][0-9]*$ ]]; then
-  # shellcheck disable=SC2016
   is_self_merging="$(jq -rn --argjson id "$pr_author_id" --argjson apps "$self_merging_app_ids_json" '($apps | index($id)) != null')"
   if [[ "$is_self_merging" == "true" ]]; then
     skip "PR #$pr_number author id $pr_author_id is a self-merging app (adoption.self-merging-apps)"
@@ -314,7 +312,6 @@ resolve_latest_pipeline_verdict() {
 
 trusted_checks_run() {
   local conclusion="$1"
-  # shellcheck disable=SC2016
   gh api "repos/$repo/actions/runs/$wr_run_id" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" --arg conclusion "$conclusion" 'select(
       .path == ".github/workflows/pr-require-checks.yml"
@@ -354,7 +351,6 @@ maybe_rerun_ci_status() {
   prc_jobs_rc=0
   prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
   [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
-  # shellcheck disable=SC2016
   job_class="$(jq -r '
     (.total_count // 999) as $total
     | (.jobs // []) as $jobs
@@ -391,7 +387,6 @@ reconcile_ci_status_rerun() {
   prc_runs_rc=$?
   set -e
   [[ "$prc_runs_rc" -eq 0 && -n "$prc_runs" ]] || return 0
-  # shellcheck disable=SC2016
   prc_candidates="$(jq -c --arg sha "$target_sha" --arg repo "$target_repo" --argjson pr "$target_pr" '
     [.workflow_runs // [] | .[] | select(
       .path == ".github/workflows/pr-require-checks.yml"

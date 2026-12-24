@@ -141,12 +141,10 @@ expect_file "an all-none plugin gets no CHANGELOG entry" "$f/plugins/beta/CHANGE
 rm -rf "$f"
 
 base_fixture f
-# shellcheck disable=SC2016  # the backticks are markdown, not command substitution
 add_fragment "$f" beta b-22222222 patch '### Fixed
 
 - Match `a\nb` and `C:\temp` literally.'
 run_release "$f" >/dev/null 2>&1
-# shellcheck disable=SC2016  # see above
 if grep -qF -- '- Match `a\nb` and `C:\temp` literally.' "$f/plugins/beta/CHANGELOG.md"; then
   ok "copies a fragment body byte for byte, backslashes included"
 else

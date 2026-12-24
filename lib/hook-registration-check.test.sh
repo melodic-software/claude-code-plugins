@@ -91,7 +91,6 @@ for script in "${carriers[@]}"; do
 
   other=PreToolUse
   [[ "$event" != PreToolUse ]] || other=PostToolUse
-  # shellcheck disable=SC2016
   fixture split '{"hooks":{"'"$event"'":[{"matcher":"Bash","hooks":[{"type":"command","command":"true"}]}],
 "'"$other"'":[{"matcher": "'"$matcher"'","hooks":[{"type":"command","command": "node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/'"$hook"'"]}]}]}}'
   out="$(bash "$CHECK")"

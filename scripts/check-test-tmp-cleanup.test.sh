@@ -11,9 +11,7 @@ SUT_SRC="$SCRIPT_DIR/check-test-tmp-cleanup.sh"
 
 MK="mk"'temp'
 
-# shellcheck disable=SC2016  # the fixture body must reach the file unexpanded
 write_clean() { printf 'd=$(%s -d)\ntrap '"'"'rm -rf "$d"'"'"' EXIT\n' "$MK" >"$1"; }
-# shellcheck disable=SC2016  # the fixture body must reach the file unexpanded
 write_offender() { printf 'd=$(%s -d)\nrm -rf "$d"\n' "$MK" >"$1"; }
 write_fixture_user() { printf 'fixture_tree::build f\nln -s /usr/bin/%s f/bin/\n' "$MK" >"$1"; }
 write_comment_only() { printf '# uses %s somewhere else\necho hi\n' "$MK" >"$1"; }

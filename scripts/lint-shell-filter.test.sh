@@ -62,13 +62,11 @@ lint_shell_caller="$(awk '
   on { print }
 ' "$WORKFLOW")"
 lint_shell_job="$(cat "$LINT_SHELL_WORKFLOW")"
-# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 if [[ "$lint_shell_caller" == *'standards-sha: ${{ needs.select-tests.outputs.standards_sha }}'* ]]; then
   ok "lint-shell caller forwards standards_sha"
 else
   fail "lint-shell caller missing standards-sha forwarding"
 fi
-# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 for want in \
   'STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}' \
   'uses: melodic-software/ci-workflows/.github/actions/download-standards@main' \
@@ -86,7 +84,6 @@ lint_full_step="$(awk '
   on && /^  - name: / { exit }
   on { print }
 ' <<<"$lint_shell_job")"
-# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 if [[ "$lint_full_step" == *'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'* ]]; then
   ok "lint_full step env carries STANDARDS_DIR"
 else

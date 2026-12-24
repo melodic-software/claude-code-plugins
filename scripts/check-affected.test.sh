@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The cases hold shell source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2

@@ -94,7 +94,6 @@ write_skill() {
     printf '%s\n' ''
     local bullet
     for bullet in "$@"; do
-      # shellcheck disable=SC2016 # markdown code spans use literal backticks
       printf -- '- `%s`: synthetic grammar bullet\n' "$bullet"
     done
     printf '%s\n' ''

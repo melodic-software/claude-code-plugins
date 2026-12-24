@@ -64,10 +64,8 @@ else
   fail "commit-entry should find $shared_biome in the fixture: $out"
 fi
 
-# shellcheck disable=SC2016
 RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/origin/HEAD)...HEAD" | wc -l | tr -d " " >'"'$TMP/wide/rec/range'"
 r="$TMP/linked"
-# shellcheck disable=SC2016
 make_root "$r" 'touch "${0%/*}/seen-through-link"' ':'
 env -u MSYS bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 >/dev/null 2>&1
 if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
@@ -146,7 +144,6 @@ r="$TMP/ownroot"
 make_root "$r" ':' ':'
 mkdir -p "$r/scripts"
 printf '%s\n' 'pre-push:' '  jobs:' '    - name: own-root' '      run: scripts/pp.sh {1}' >>"$r/lefthook.yml"
-# shellcheck disable=SC2016
 printf '%s\n' '#!/usr/bin/env bash' 'cd "$(dirname "$0")/.." || exit 2' "${RECORD_RANGE//wide/ownroot}" >"$r/scripts/pp.sh"
 chmod +x "$r/scripts/pp.sh"
 g "$r" add -A

@@ -210,14 +210,12 @@ recipe::hooks_description() {
 
 recipe::hook_userconfig_argv() {
   local body="$HOOKS_LABELED"
-  # shellcheck disable=SC2016  # the token is the literal violation; expansion would erase it
   [[ "$1" == violation ]] && body='{"description":"Guards Bash calls.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash","args":["${user_config.level}"]}]}]}}'
   capture_hooks_json_gate check-hook-userconfig-argv.sh "$body"
 }
 
 recipe::exec_form_windows_probe() {
   local body='{"description":"Asks.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["x.mjs"]}]}]}}'
-  # shellcheck disable=SC2016
   [[ "$1" == violation ]] && body='{"description":"Asks.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/x.sh","args":["a"]}]}]}}'
   capture_hooks_json_gate check-exec-form-windows-probe.sh "$body" check-hook-exec-form-frontmatter.py
 }
@@ -229,9 +227,7 @@ recipe::hook_exec_form() {
 }
 
 recipe::hook_slow_shapes() {
-  # shellcheck disable=SC2016  # the literal hooks.json command; Claude Code expands it, not this suite
   local cmd='bash "${CLAUDE_PLUGIN_ROOT}"/hooks/x.sh'
-  # shellcheck disable=SC2016  # see above
   [[ "$1" == violation ]] && cmd='"${CLAUDE_PLUGIN_ROOT}"/hooks/x.sh'
   fixture_tree::build f \
     --sut "$SELF_DIR/check-hook-slow-shapes.sh" \
@@ -250,13 +246,11 @@ recipe::killswitch_hoist() {
   fixture_tree::build f --sut "$SELF_DIR/check-killswitch-hoist.sh" --plugins || return 2
   mkdir -p "$f/lib" "$f/plugins/alpha/hooks"
   cp "$REPO_ROOT/lib/hook-output.sh" "$f/lib/hook-output.sh"
-  # shellcheck disable=SC2016  # the guard body is literal shell text; nothing here should expand
   guard='#!/usr/bin/env bash
 [[ "${CLAUDE_PLUGIN_OPTION_DEMO_GUARD_ENABLED:-true}" == "true" ]] || exit 0
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 exit 0'
   if [[ "$1" == violation ]]; then
-    # shellcheck disable=SC2016  # see above
     guard='#!/usr/bin/env bash
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 [[ "${CLAUDE_PLUGIN_OPTION_DEMO_GUARD_ENABLED:-true}" == "true" ]] || exit 0
@@ -280,9 +274,7 @@ recipe::docs_naming() {
 }
 
 recipe::plugin_imports() {
-  # shellcheck disable=SC2016  # the source lines are literal fixture text
   local load='source "$SCRIPT_DIR/../lib/x.sh"'
-  # shellcheck disable=SC2016
   [[ "$1" == violation ]] && load='source "$SCRIPT_DIR/../../beta/lib/x.sh"'
   fixture_tree::build f --sut "$SELF_DIR/check-plugin-imports.sh" --git --plugins --label plugin-imports || return 2
   mkdir -p "$f/plugins/alpha/scripts" "$f/plugins/beta/lib"
@@ -318,7 +310,6 @@ recipe::spoke_plugin_root() {
   fixture_tree::build f --sut "$SELF_DIR/check-spoke-plugin-root.sh" --label spoke-plugin-root || return 2
   mkdir -p "$f/${spoke%/*}"
   printf 'run <skill-dir>/scripts/a.sh\n' >"$f/$spoke"
-  # shellcheck disable=SC2016  # the token is literal fixture text
   [[ "$1" == violation ]] && printf 'run ${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/a.sh\n' >"$f/$spoke"
   printf '# none\n' >"$f/scripts/spoke-plugin-root-baseline.txt"
   capture run_in "$f" bash scripts/check-spoke-plugin-root.sh --check
@@ -388,9 +379,7 @@ recipe::changelog_fragments() {
 }
 
 recipe::pipefail_grep_q() {
-  # shellcheck disable=SC2016  # literal shell source for the fixture; nothing here should expand
   local body='grep -q x <<<"$v"'
-  # shellcheck disable=SC2016  # see above
   [[ "$1" == violation ]] && body='echo "$v" | grep -q x'
   fixture_tree::build f --sut "$SELF_DIR/check-pipefail-grep-q.sh" --git || return 2
   printf '%s\n' "$body" >"$f/scripts/sample.sh"

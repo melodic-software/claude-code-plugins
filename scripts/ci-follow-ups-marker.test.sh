@@ -16,7 +16,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 NAME='Require the advisory marker on each Follow-ups bullet'
 step="$(ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$WORKFLOW" "$NAME"
-# shellcheck disable=SC2016 # workflow literals to match, not shell expansions
 for line in "if: \${{ !cancelled() && github.event_name == 'pull_request' }}" \
   'PR_BODY: ${{ github.event.pull_request.body }}' \
   "FAIL_ON_UNMARKED_FOLLOW_UPS: 'false'"; do

@@ -111,7 +111,6 @@ EOF
   mkdir -p "$TEST_TMPDIR/stall-exec"
   for f in "$real_exec"/*; do ln -s "$f" "$TEST_TMPDIR/stall-exec/${f##*/}"; done
   rm "$TEST_TMPDIR/stall-exec/git-upload-pack"
-  # shellcheck disable=SC2016  # "$@" belongs to the written shim
   printf '#!/usr/bin/env bash\nexec "%s" "%s/git-upload-pack" "$@"\n' "$TEST_TMPDIR/stall-hook.sh" "$real_exec" >"$TEST_TMPDIR/stall-exec/git-upload-pack"
   chmod +x "$TEST_TMPDIR/stall-exec/git-upload-pack"
   pin stranger/filtered "$FILTERED"

@@ -22,7 +22,6 @@ hook_registration_check() {
     _hook_registration_row node FAIL "$HR_NODE_FAIL"
   fi
 
-  # shellcheck disable=SC2016  # hooks.json spells the token literally
   script_arg='${CLAUDE_PLUGIN_ROOT}/hooks/'"$HR_HOOK"
   if [[ ! -f "$hooks" ]]; then
     _hook_registration_row registration FAIL "$hooks is missing"

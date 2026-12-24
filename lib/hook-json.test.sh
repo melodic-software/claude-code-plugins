@@ -279,7 +279,6 @@ fast_fields_is_jq() {
   fi
 }
 fast_fields_is_jq "Bash payload" '{"session_id":"s","cwd":"C:\\code\\proj","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true","description":"probe"}}'
-# shellcheck disable=SC2016  # $_ is PowerShell syntax inside JSON fixture
 fast_fields_is_jq "PowerShell payload with braces and backslashes" '{"tool_name":"PowerShell","cwd":"C:\\Dev","tool_input":{"command":"Get-ChildItem C:\\Dev | Where-Object { $_.Name -like \"*x*\" }"}}'
 fast_fields_is_jq "escapes in command" '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"a\\nb\" && echo \"\\t\"\\\\x"}}'
 fast_fields_is_jq "CR stripped" '{"tool_name":"Bash","tool_input":{"command":"a\r\nb"}}'

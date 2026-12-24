@@ -52,7 +52,6 @@ emit_with_sink() {
 
 BOUND_MS=5000
 
-# shellcheck disable=SC2016  # $1 expands in the child shell, not here
 funcs=$(env -i "$BASH" -c 'source "$1" && declare -F' _ "$LIB_DIR/hook-test-sink.sh" 2>&1 | sed 's/^declare -f //')
 if [[ "$funcs" == $'check_envelope\nmake_sink\nwait_for_sink' ]]; then
   ok "source: defines check_envelope, make_sink and wait_for_sink and prints nothing"
@@ -66,7 +65,6 @@ for guard_case in "unset|-u WORK" "a file|WORK=$WORK/plain-file" "a missing path
   guard_label=${guard_case%%|*}
   guard_env=${guard_case#*|}
   read -ra guard_args <<<"$guard_env"
-  # shellcheck disable=SC2016 # false-positive: $1 expands in the child
   out=$(env "${guard_args[@]}" "$BASH" -c 'source "$1" && make_sink :' _ "$LIB_DIR/hook-test-sink.sh" 2>"$errf")
   rc=$?
   if [[ $rc -eq 2 && -z "$out" ]] && grep -q 'WORK' "$errf"; then
@@ -251,7 +249,6 @@ home_case() {
   done
   if [[ " $* " == *" contracts "* ]]; then
     mkdir -p "$repo/docs/conventions/hook-telemetry"
-    # shellcheck disable=SC2016  # $ref is a JSON key, not a shell expansion
     printf '{"$ref": "../../contracts/hook-telemetry/envelope.schema.json"}\n' \
       >"$repo/docs/conventions/hook-telemetry/envelope.schema.json"
   fi

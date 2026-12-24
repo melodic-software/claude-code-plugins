@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt scripts/check-vocabulary.py scripts/vocabulary-senses.json
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2

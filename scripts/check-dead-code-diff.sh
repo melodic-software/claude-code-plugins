@@ -137,7 +137,6 @@ else
     while IFS= read -r -d '' added_rel; do
       [[ -n "$added_rel" ]] && added_js["$added_rel"]=1
     done < <(git -C "$root" diff --name-only --diff-filter=A -z "$base...HEAD" 2>/dev/null)
-    # shellcheck disable=SC2016 # jq program variables, not shell expansion
     raw_findings="$(jq -r --argjson changed "$changed_json" '
       ($changed | map({(.): true}) | add // {}) as $set |
       ((.files // [])[] | select($set[.]) | "file\t\(.)\t"),

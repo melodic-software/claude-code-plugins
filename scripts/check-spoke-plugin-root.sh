@@ -38,7 +38,6 @@ shopt -u nullglob extglob
 declare -A hits=()
 if ((${#dirs[@]} > 0)); then
   rc=0
-  # shellcheck disable=SC2016  # the tokens are literal text, never expanded
   found="$(LC_ALL=C grep -rIoHF -e '${CLAUDE_PLUGIN_ROOT}' -e '${CLAUDE_SKILL_DIR}' -- "${dirs[@]}")" || rc=$?
   if ((rc > 1)); then
     printf 'check-spoke-plugin-root: grep failed (rc=%d) while searching the spokes\n' "$rc" >&2
@@ -72,7 +71,6 @@ for f in "${!listed[@]}"; do
 done
 
 if ((${#offenders[@]} == 0)); then
-  # shellcheck disable=SC2016  # the tokens are literal text in the message
   printf 'check-spoke-plugin-root: no unbaselined skill spoke names a path through ${CLAUDE_PLUGIN_ROOT} or ${CLAUDE_SKILL_DIR} (%d baselined).\n' \
     "${#listed[@]}"
   exit 0

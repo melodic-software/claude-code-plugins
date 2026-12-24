@@ -37,7 +37,6 @@ else
 fi
 
 ci_status="$(job_of ci-status)"
-# shellcheck disable=SC2016 # workflow expression to match, not shell
 if grep -qxF '    if: ${{ !cancelled() }}' <<<"$ci_status"; then
   ok "ci-status runs whenever the run is not cancelled, so a failed or skipped lane reaches the aggregate"
 else
@@ -80,7 +79,6 @@ else
   fail "actions/checkout without persist-credentials: false at line(s) $missing"
 fi
 
-# shellcheck disable=SC2016 # jq program to match, not shell
 queued_pr_script="$ROOT/.github/scripts/pr-require-checks/resolve-queued-pr.sh"
 if grep -qF "bash .github/scripts/pr-require-checks/resolve-queued-pr.sh" "$PLUGINS_ACTION" &&
   grep -qF "head_ref=\"\$(jq -r --arg repo \"\$GITHUB_REPOSITORY\" 'if .head.repo.full_name == \$repo then .head.ref else \"\" end' <<<\"\$pr\")\"" "$queued_pr_script"; then

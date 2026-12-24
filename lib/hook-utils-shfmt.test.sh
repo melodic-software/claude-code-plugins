@@ -63,7 +63,6 @@ has_seg() {
   fail "$desc: [$want] not in [$(printf '%s|' ${segs[@]+"${segs[@]}"})]"
 }
 
-# shellcheck disable=SC2016  # the substitutions are the command text under test
 {
   has_seg 'command substitution' 'echo $(git reset --hard)' 'git reset --hard'
   has_seg 'command substitution in double quotes' 'echo "x $(git reset --hard)"' 'git reset --hard'
@@ -107,7 +106,6 @@ words_are() {
   hook::bash_parse_segments_shfmt "$cmd" wq_collect
   if [[ "$wq_seen" == "$want" ]]; then ok "$desc"; else fail "$desc: got [$wq_seen], want [$want]"; fi
 }
-# shellcheck disable=SC2016  # the expansions are the command text under test
 {
   words_are 'written, double-quoted, escaped' 'cat "a" b\ c' 'cat|a|b c|0 2 1'
   words_are 'quoted spans side by side are all quoted' "x 'a'\"b\"" 'x|ab|0 2'
@@ -190,7 +188,6 @@ lc_was=$(declare -p LC_ALL 2>/dev/null)
 export LC_ALL=C.UTF-8
 mb='é日'
 before=${#mb}
-# shellcheck disable=SC2016  # the substitution is the command text under test
 hook::bash_parse_segments_shfmt 'echo $(x) é' :
 now=$(declare -p LC_ALL 2>/dev/null)
 if [[ "${#mb}" == "$before" && "$now" == 'declare -x LC_ALL="C.UTF-8"' ]]; then
@@ -201,7 +198,6 @@ fi
 unset LC_ALL
 eval "$lc_was"
 
-# shellcheck disable=SC2016  # the child shell expands these
 reader_child='source "$1/lib/hook-bash-parse.sh"; HOOK_BPS_TIMEOUT=$2; cb() { printf "CALLED\n"; }; PATH=$3; hook::bash_parse_segments_shfmt "git status" cb; printf "RETURNED\n"'
 BASH_BIN=$(type -P bash)
 refused_with() {
@@ -250,11 +246,9 @@ d=$(stub_dir slow jq sleep)
 stub_shfmt "$d" 'exec sleep 30'
 refused_with 'refused when shfmt exceeds the timeout' "$d" 1
 child_parse() {
-  # shellcheck disable=SC2016  # the child shell expands these
   env "${@:2}" "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$1" 2>&1
 }
 child_segments() {
-  # shellcheck disable=SC2016  # the child shell expands these
   "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" "$1" 2>&1
 }
 out=$(child_parse 'echo (')
@@ -280,12 +274,10 @@ reason_is 'the refusal names a missing jq' 'jq is not on PATH' "$(stub_dir no-jq
 reason_is 'the refusal names the timeout' 'shfmt ran past 1 s' "$(stub_dir slow jq sleep)" 1
 reason_has 'the timeout refusal names status 142' 'shfmt ran past 1 s (status 142 after '
 d=$(stub_dir signaled jq)
-# shellcheck disable=SC2016  # the stub expands these
 stub_shfmt "$d" 'kill -TERM $$'
 reason_is 'a signal death is not called a timeout' 'shfmt or jq ended on signal 15 after ' "$d"
 reason_has 'a signal death names its status' 'not on the 5 s bound (status 143)'
 d=$(stub_dir orphaned jq)
-# shellcheck disable=SC2016  # the stub expands these
 stub_shfmt "$d" 'kill -KILL $PPID'
 reason_is 'a lost exit status is not called a timeout' "shfmt's exit status never reached its reader" "$d"
 reason_has 'a lost exit status names status 254' 'inside the 5 s bound (status 254)'
@@ -344,7 +336,6 @@ reader_refuses 'a here-doc shfmt reads as empty but whose closing line comes lat
   $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\necho HIT >&2\nE' 'a here-doc whose text bash and shfmt may start on different lines'
 reader_refuses 'a double-quoted delimiter with a backslash escape is refused' \
   $': <<"E\\$"\nE$\necho HIT >&2\nE\\$' 'a here-doc delimiter with a backslash inside double quotes'
-# shellcheck disable=SC2016  # the substitutions are the command text under test
 hd_line_split=(
   'a backslash-newline in a regex-group substitution' $'[[ x =~ ($(: <<E \\\n)) ]]\necho HIT >&2\nE'
   'a backslash-newline in a command substitution' $'x=$(: <<E \\\n)\necho HIT >&2\nE'
@@ -370,7 +361,6 @@ for ((i = 0; i < ${#hd_line_split[@]}; i += 2)); do
   reader_refuses "a here-doc with ${hd_line_split[i]} on its operator line is refused" \
     "${hd_line_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
 done
-# shellcheck disable=SC2016  # literal $ in the commands and expected segments
 hd_header_open=(
   'a pipe into while' $'cat <<\'EOF\' | while read -r l; do\nbody\nEOF\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
   'a pipe into until' $'cat <<E | until ! read -r l; do\nbody\nE\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
@@ -390,7 +380,6 @@ for ((i = 0; i < ${#hd_header_open[@]}; i += 3)); do
 done
 out=$(child_segments \
   $'echo $((1<<2)); cat <<C <<D\nC\nd\nD\ncat <<A <<B\na\nA\nb\nB\necho OK')
-# shellcheck disable=SC2016  # a literal $(( in the expected segment
 if [[ "$out" == '<echo $((1<<2))><cat><cat><echo OK> rc=0' ]]; then
   ok 'a shift before a here-doc, and two here-docs on one line, still parse'
 else
@@ -398,7 +387,6 @@ else
 fi
 out=$(child_segments \
   $'x=$(cat <<"E"\nhi\nE\n); echo $(echo $((3<<1)))')
-# shellcheck disable=SC2016  # a literal $(( in the expected segment
 if [[ "$out" == *'<echo $((3<<1))> rc=0' ]]; then
   ok 'a here-doc whose text sits inside its substitution, and a shift inside one, still parse'
 else
@@ -427,15 +415,12 @@ hint_is 'an apostrophe in a comment above does not hide a find group' $'# don\'t
 hint_is 'an apostrophe in a here-document body above does not hide a find group' $'cat <<\'EOF\'\nit\'s\nEOF\nfind . -name \'a*\' ( -o -name b )' "$find_hint"
 hint_is 'a find group after a quote that opened on an earlier line names the cause' $'git commit -m \'a\nb\' && find . ( -name x )' "$find_hint"
 hint_is 'an unclosed single quote names the usual cause' "echo 'it's here'" 'an apostrophe inside single quotes'
-# shellcheck disable=SC2016  # the backtick is the command text under test
 hint_is 'an unclosed double quote names the usual cause' 'echo "a `b' 'a backtick inside double quotes'
 no_find_hint 'a stray ( outside find gets no find hint' 'echo ( x )'
 no_find_hint 'a stray ( in a later command than find gets no find hint' 'ls find f; echo a ( x )'
 no_find_hint 'a stray ( piped into find gets no find hint' 'echo a ( x ) | find . -name y'
 no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name x\necho a ( x )'
-# shellcheck disable=SC2016  # the command text under test
 no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
-# shellcheck disable=SC2016  # the child shell expands these
 hint_setup='source "$1/lib/hook-bash-parse.sh"; c=$(cat); err=$(printf %s "$c" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=' \
   hint_call='hook::_bps_syntax_hint "$c" "${err%%"$2"*}"' hint_clock='t0=$EPOCHREALTIME' \
   hint_result='printf "%s %s" $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${t0//[!0-9]/}) / 1000)) "$HOOK_BPS_FAIL"'
@@ -467,7 +452,6 @@ else
 fi
 utf8=''
 for loc in C.UTF-8 en_US.UTF-8; do
-  # shellcheck disable=SC2016  # the child shell expands these
   [[ $(env LC_ALL="$loc" "$BASH_BIN" -c 's=$1; printf %s "${#s}"' -- $'\xc3\xa9' 2>/dev/null) == 1 ]] && utf8=$loc && break
 done
 if [[ -n "$utf8" ]]; then
@@ -485,7 +469,6 @@ fi
 bound_is() {
   local desc=$1 want=$2 got
   shift 2
-  # shellcheck disable=SC2016  # the child shell expands these
   got=$(env -u CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS "$@" "$BASH_BIN" -c 'OSTYPE=$T_OSTYPE; source "$1/lib/hook-bash-parse.sh"; [[ -z "${T_CAP-}" ]] || hook::bps_cap_timeout "$T_CAP"; printf %s "$HOOK_BPS_TIMEOUT"' -- "$_T_ROOT" 2>&1)
   if [[ "$got" == "$want" ]]; then ok "$desc"; else fail "$desc: bound [$got], want [$want]"; fi
 }
@@ -510,7 +493,6 @@ printf '#!/bin/sh\nHOME=%q exec %q "$@"\n' "$HOME" "$(type -P shfmt)" >"$lbhome/
 chmod +x "$lbhome/.local/bin/shfmt"
 git_status_parses() {
   local out
-  # shellcheck disable=SC2016  # the child shell expands these
   if out=$(HOME=$2 "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$3" 2>&1) &&
     [[ "$out" == 'git status' ]]; then
     ok "$1"
@@ -530,7 +512,6 @@ extglob_refused() {
     fail "$1: exit $rc, [${out:0:200}]"
   fi
 }
-# shellcheck disable=SC2016  # the command text under test
 {
   extglob_refused 'a !(…) at a command start is refused' '!(git reset --hard)'
   extglob_refused 'a !(x)# then a command is refused' '!(x)#; git reset --hard'
@@ -583,7 +564,6 @@ form() {
   fi
 }
 hit_print() { printf '%s\n' "$*"; }
-# shellcheck disable=SC2016  # the substitutions are the command text under test
 {
   form refused '!(x)#; echo HIT >&2'
   form refused '@(x)#; echo HIT >&2'
@@ -597,7 +577,6 @@ hit_print() { printf '%s\n' "$*"; }
   form refused 'echo +(`echo HIT >&2`|)'
   form refused 'echo @(;$(echo HIT >&2))'
   form refused "echo @(x')'\$(echo HIT >&2)) #'"
-  # shellcheck disable=SC2016  # literal backticks in the command under test
   form refused "echo @(x')'\`echo HIT >&2\`) #'"
   form refused 'echo @(#$(echo HIT >&2))'
   form refused 'echo @(x #$(echo HIT >&2))'
@@ -651,7 +630,6 @@ guard_blocks() {
 }
 GIT_GUARD="$_T_ROOT/plugins/guardrails/hooks/block-dangerous-git.sh"
 ROOT_GUARD="$_T_ROOT/plugins/guardrails/hooks/block-root-delete-target.sh"
-# shellcheck disable=SC2016  # the substitutions are the command text under test
 {
   guard_blocks 'round-4: an esac pattern inside $(…) then #' "$GIT_GUARD" \
     'echo $(case x in a|esac) :;; esac)#; git reset --hard'
@@ -684,7 +662,6 @@ refuses_at() {
   if ((GUARD_RC == 0)); then ok "$1: the plain pair is allowed"; else fail "$1: the plain pair exits $GUARD_RC, [${GUARD_ERR:0:300}]"; fi
 }
 GD="$_T_ROOT/plugins/guardrails/hooks"
-# shellcheck disable=SC2016  # the commands are the text under test
 {
   CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true refuses_at 'top-level parse in a guard' "$GD/block-cd-prefix.sh" Bash \
     'cd /tmp; x[1]=2 echo hi' 'cd /tmp; x=2 echo hi'

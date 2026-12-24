@@ -125,8 +125,6 @@ steps_of() {
   done
 }
 
-# The aggregator feed rows for the named ids, in the shape pr-require-checks.yml uses.
-# shellcheck disable=SC2016 # deliberate: ${{ }} is workflow syntax, not a shell expansion
 feed_of() {
   local id
   for id in "$@"; do printf '            %s=${{ steps.%s.outcome }}\n' "$id" "$id"; done

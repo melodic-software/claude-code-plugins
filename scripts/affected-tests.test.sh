@@ -29,7 +29,6 @@ if [[ "\${1:-}" == "--print-manifest" ]]; then
 fi
 EOF
 }
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 write_raw_manifest() {
   printf '#!/usr/bin/env bash\nif [[ "${1:-}" == "--print-manifest" ]]; then\n  printf "%s"\n  exit 0\nfi\n' "$2" >"$1"
 }
@@ -40,13 +39,10 @@ NO_SUITE="$SELF_DIR/affected-tests-no-suite.txt"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-# A stand-in suite that is cheap to run and records that it ran.
-# shellcheck disable=SC2016 # deliberate: the emitted file must expand these, not this shell
 suite_body() {
   printf '#!/usr/bin/env bash\nprintf %%s "%s" >>"${MARKER_FILE:-/dev/null}"\nexit %s\n' "$1" "${2:-0}"
 }
 
-# shellcheck disable=SC2016 # deliberate: the emitted file must expand these, not this shell
 mk_widget_consumer() {
   printf 'source "$(dirname "${BASH_SOURCE[0]}")/widget.sh"\n' >"$1"
 }
@@ -196,7 +192,6 @@ fi
 
 fixture_tree::build shimdir --label affected-tests-shim
 REAL_GIT="$(command -v git)"
-# shellcheck disable=SC2016 # deliberate: the emitted shim must expand these, not this shell
 printf '#!/usr/bin/env bash\nif [[ "${1:-}" == "grep" ]]; then\n  echo "fatal: simulated git grep failure" >&2\n  exit 128\nfi\nexec "%s" "$@"\n' "$REAL_GIT" >"$shimdir/git"
 chmod +x "$shimdir/git"
 
@@ -275,7 +270,6 @@ fi
 
 for p in alpha beta; do
   printf 'u() { :; }\n' >"$repo/plugins/$p/hooks/util.sh"
-  # shellcheck disable=SC2016 # deliberate: the emitted file must expand these
   printf 'source "$(dirname "${BASH_SOURCE[0]}")/util.sh"\n' >"$repo/plugins/$p/hooks/$p-tool.sh"
   suite_body "$p-tool" >"$repo/plugins/$p/hooks/$p-tool.test.sh"
 done
@@ -603,7 +597,6 @@ fi
 rm -rf "$repo" "$marker"
 
 mk_repo repo_renamed
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 {
   printf '#!/usr/bin/env bash\n'
   printf 'set -euo pipefail\n'
@@ -728,7 +721,6 @@ fi
 
 printf 'export const w = 3;\n' >"$repo/eco/wrapped.mjs"
 printf 'import { w } from "./wrapped.mjs";\n' >"$repo/eco/wrapped-cases.test.mjs"
-# shellcheck disable=SC2016 # deliberate: the emitted file must expand these, not this shell
 printf 'node "$(dirname "$0")/wrapped-cases.test.mjs"\n' >"$repo/eco/wrapped-cases.test.sh"
 
 run_sel "$repo" eco/wrapped.mjs
@@ -879,9 +871,7 @@ fi
 mkdir -p "$repo/eco/hop" "$repo/eco/elsewhere"
 printf 'export const c = 3;\n' >"$repo/eco/hop/origin.js"
 printf 'echo "origin.js is the entry point"\n' >"$repo/eco/elsewhere/mention.test.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 printf 'node "$ROOT/eco/hop/origin.js"\n' >"$repo/eco/elsewhere/node-runs.test.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 printf 'cp "$SRC/eco/hop/origin.js" "$DEST"\n' >"$repo/eco/elsewhere/path-loads.test.sh"
 printf 'run_suite origin.js\n' >"$repo/eco/hop/wrapper.test.sh"
 printf 'node origin.js\n' >"$repo/eco/hop/node-wrapper.test.sh"
@@ -985,11 +975,7 @@ fi
 mk_repo repo
 mkdir -p "$repo/eco/chain"
 printf 'def helper():\n    return 1\n' >"$repo/eco/chain/helper.py"
-# The shell wrapper that drives the Python helper: one crossing, py -> sh.
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these, not this shell
 printf 'python3 "$(dirname "$0")/helper.py"\n' >"$repo/eco/chain/runner.sh"
-# A shell dependent of the wrapper: the SECOND edge, shell -> shell.
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these, not this shell
 printf 'source "$(dirname "$0")/runner.sh"\n' >"$repo/eco/chain/command.sh"
 suite_body command >"$repo/eco/chain/command.test.sh"
 
@@ -1023,7 +1009,6 @@ mkdir -p "$repo3/eco/name"
 printf 'echo get\n' >"$repo3/plugins/alpha/hooks/get.sh"
 
 printf 'echo target\n' >"$repo3/eco/name/deep-target.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 {
   printf '#!/usr/bin/env bash\n'
   printf 'bash "$REPO_ROOT/eco/name/deep-target.sh"\n'
@@ -1049,7 +1034,6 @@ printf 'echo plus\n' >"$repo3/eco/name/plus+tool.sh"
 
 printf 'echo defaulted\n' >"$repo3/eco/name/defaulted-target.sh"
 suite_body defaulted-target >"$repo3/eco/name/defaulted-target.test.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 {
   printf '#!/usr/bin/env bash\n'
   printf 'TARGET="${TARGET:-defaulted-target.sh}"\n'
@@ -1135,17 +1119,14 @@ mk_cmt_dependent() {
 }
 mk_cmt_dependent sh-comment sh '#!/usr/bin/env bash\n# see hub-target.sh\n  # also hub-target.sh\necho hub\n'
 mk_cmt_dependent js-comment js '// see hub-target.sh\n/* hub-target.sh */\n/**\n * hub-target.sh\n */\nexport const x = 1;\n'
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 mk_cmt_dependent sh-code sh 'source "$(dirname "$0")/hub-target.sh"\n'
 mk_cmt_dependent sh-trailing sh 'echo ok # runs after hub-target.sh\n'
 mk_cmt_dependent sh-quoted-hash sh 'echo "# hub-target.sh"\n'
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 mk_cmt_dependent sh-redirect sh 'printf x >"$T/hub-target.sh"\necho y >>$T/hub-target.sh\n'
 printf 'X = 2  # see hubmod.py\n' >"$repo3/eco/cmt/pytrail.py"
 printf 'import pytrail\n' >"$repo3/eco/cmt/test_pytrail.py"
 printf 'import hubmod  # eco/cmt/hubmod.py\n' >"$repo3/eco/cmt/pyimport.py"
 printf 'import pyimport\n' >"$repo3/eco/cmt/test_pyimport.py"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 mk_cmt_dependent sh-directive sh '# shellcheck source=hub-target.sh\n. "$HUB"\n'
 mk_cmt_dependent js-code js 'spawnSync("bash", ["hub-target.sh"]);\n'
 mk_cmt_dependent js-typeimport js '/** @import { T } from "./hub-target.sh" */\n/** @param {import("./hub-target.sh").T} t */\nexport const y = 2;\n'
@@ -1202,7 +1183,6 @@ test_bash_block="$(awk '
   }
   job == "test-bash"
 ' "$REPO_ROOT/.github/workflows/pr-require-checks.yml")"
-# shellcheck disable=SC2016 # deliberate: these are workflow literals to match, not shell expansions.
 if grep -q 'node .github/capabilities/pr-checks/run-bash-partition\.ts' "$live_ci" &&
   grep -q 'run-plugin-tests\.sh' "$bash_partition_script" &&
   grep -q '"--jobs"' "$bash_partition_script" &&
@@ -1409,7 +1389,6 @@ mkdir -p "$repo/$own_a/reference" "$repo/$own_a/scripts" "$repo/$own_b/reference
 for d in "$own_a" "$own_b" plugins/gamma/skills/sa; do
   printf '# probe\n' >"$repo/$d/reference/probe-doc.md"
 done
-# shellcheck disable=SC2016 # deliberate: the emitted fixtures must expand these
 {
   printf 'grep -q wording "$SKILL_DIR/reference/probe-doc.md"\n' >"$repo/$own_a/scripts/sa.test.sh"
   printf 'grep -q wording "$SKILL_DIR/reference/probe-doc.md"\n' >"$repo/$own_b/scripts/sb.test.sh"
@@ -1489,7 +1468,6 @@ else
 fi
 
 printf '# root\n' >"$repo/README.md"
-# shellcheck disable=SC2016 # deliberate: the emitted fixtures must expand these
 {
   printf 'grep -q x "$PLUGIN_DIR/README.md"\n' >"$repo/plugins/alpha/tests/readme.test.sh"
   printf 'grep -q x "$REPO_ROOT/README.md"\n' >"$repo/scripts/zz-root-readme.test.sh"

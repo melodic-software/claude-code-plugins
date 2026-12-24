@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)" || exit 2

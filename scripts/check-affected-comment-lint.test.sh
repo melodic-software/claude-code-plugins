@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-affected.sh scripts/lib/comment-lint-merge-base.sh scripts/check-affected-gates.txt plugins/code-tidying/git-hooks/* plugins/code-tidying/lib/* plugins/code-tidying/scripts/*
-# shellcheck disable=SC2016
 set -uo pipefail
 unset STANDARDS_DIR
 

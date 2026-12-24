@@ -9,7 +9,6 @@ SUT_SRC="$SCRIPT_DIR/check-convention-yaml.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SCRIPT_DIR/lib/fixture-tree.sh"
 
-# shellcheck disable=SC2016  # the stub's source; it expands when the stub runs
 STUB_BODY='#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$STUB_LOG"
 target="${!#}"
@@ -132,7 +131,6 @@ run_sut CHECK_JSONSCHEMA_BIN="$repo/.stub/absent"
 if [[ $RC -eq 2 && -n "$ERR" && -z "$OUT" ]]; then ok "$label"; else fail "$label: $(state)"; fi
 
 label="hostile file name is reported, not executed"
-# shellcheck disable=SC2016  # the literal $(...) is the hostile file name
 hostile='docs/conventions/$(touch PWNED).yaml'
 new_repo && put "$hostile" 'mode: on'
 run_sut BASH_COMPAT=51

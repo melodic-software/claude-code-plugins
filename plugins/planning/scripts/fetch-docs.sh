@@ -233,7 +233,6 @@ reset_g() {
   G_RETRY_AFTER="" G_RETRY_MS="" G_RETRIES=0 G_HELD="" G_IN_HAND=""
 }
 
-# shellcheck disable=SC2016 # Python source, not shell
 PIN_PY='
 import ipaddress, os, socket, sys
 host = sys.argv[1]

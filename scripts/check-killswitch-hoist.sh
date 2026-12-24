@@ -14,7 +14,6 @@ HOOK_UTILS="lib/hook-output.sh"
 pin_ok=0
 if [[ -f "$HOOK_UTILS" ]]; then
   is_enabled_body="$(awk '/^hook::is_enabled\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$HOOK_UTILS")"
-  # shellcheck disable=SC2016  # the helper's own source text, matched verbatim; nothing here should expand
   if [[ "$is_enabled_body" == *'CLAUDE_PLUGIN_OPTION_${1}_ENABLED'* &&
     "$is_enabled_body" == *'${!var_name:-true}'* &&
     "$is_enabled_body" == *'== "true"'* ]]; then
@@ -135,7 +134,6 @@ fi
 SWITCH_RE='^\[\[ "\$\{CLAUDE_PLUGIN_OPTION_[A-Z0-9_]+_ENABLED:-(true|false)\}" == "(true|false)" \]\] (\|\| exit 0|&& exit 0)$'
 SOURCE_RE='^[[:space:]]*(source|\.)[[:space:]]+'
 
-# shellcheck disable=SC2016  # a template for the reader to paste, meant literally
 HOIST_TEMPLATE='    [[ "${CLAUDE_PLUGIN_OPTION_<NAME>_ENABLED:-true}" == "true" ]] || exit 0'
 LEGACY_HELP=(
   "  That helper only exists after the library is sourced, which is the cost"

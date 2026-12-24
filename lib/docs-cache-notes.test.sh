@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: lib/docs-cache.sh lib/docs-cache-notes.sh
-# Markdown with backticks must reach the files unexpanded, so single quotes are the correct spelling.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

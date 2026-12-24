@@ -16,7 +16,6 @@ mk_tree() {
   fixture_tree::build "$1" --sut "$SUT_SRC" --label spoke-plugin-root || return 1
   dir="${!1}"
   mkdir -p "$dir/$SKILL/context" "$dir/$SKILL/reference/sub" "$dir/$SKILL/references" "$dir/$SKILL/actions"
-  # shellcheck disable=SC2016  # the token is literal fixture text
   {
     printf 'run ${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/a.sh\n' >"$dir/$SKILL/context/old.md"
     printf 'run ${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/a.sh\n' >"$dir/$SKILL/SKILL.md"
@@ -30,22 +29,18 @@ run_case() { test_harness::check_case mk_tree check-spoke-plugin-root.sh "$@"; }
 
 run_case "clean tree with a baselined spoke passes" 0 ":"
 
-# shellcheck disable=SC2016  # the token is literal fixture text in every setup below
 run_case "a new unlisted spoke fails and names it" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/context/fresh.md" \
   "$SKILL/context/fresh.md: contains"
 
-# shellcheck disable=SC2016
 run_case "a spoke under reference/ nested deeper fails" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/reference/sub/deep.md" \
   "$SKILL/reference/sub/deep.md: contains"
 
-# shellcheck disable=SC2016
 run_case "a spoke under references/ fails" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/references/r.md" \
   "$SKILL/references/r.md: contains"
 
-# shellcheck disable=SC2016
 run_case "a spoke under actions/ fails" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/actions/act.md" \
   "$SKILL/actions/act.md: contains"
@@ -54,21 +49,17 @@ run_case "a spoke under areas/ fails" 1 \
   "mkdir -p $SKILL/areas && printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/areas/shell.md" \
   "$SKILL/areas/shell.md: contains"
 
-# shellcheck disable=SC2016
 run_case "a skill-dir token in a reference spoke fails" 1 \
   "printf 'run \${CLAUDE_SKILL_DIR}/scripts/a.sh\n' >$SKILL/reference/r.md" \
   "$SKILL/reference/r.md: contains"
 
-# shellcheck disable=SC2016
 run_case "an actions/ spoke baselined at its combined count passes" 0 \
   "printf 'run \${CLAUDE_PLUGIN_ROOT}/a and \${CLAUDE_SKILL_DIR}/b\n' >$SKILL/actions/act.md && printf '%s/actions/act.md 2  # pending: fix\n' $SKILL >>scripts/spoke-plugin-root-baseline.txt"
 
-# shellcheck disable=SC2016
 run_case "a skill-dir hit added to a baselined spoke counts toward its total" 1 \
   "printf 'run \${CLAUDE_SKILL_DIR}/b.sh\n' >>$SKILL/context/old.md" \
   "$SKILL/context/old.md: has 2 occurrence(s)" "allows 1"
 
-# shellcheck disable=SC2016
 run_case "a token outside the spoke directories is not an offender" 0 \
   "mkdir -p $SKILL/scripts && printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/scripts/a.sh"
 
@@ -86,12 +77,10 @@ run_case "an empty baseline passes on a tree with no offender" 0 \
 run_case "a tree with no skills passes" 0 \
   "rm -r plugins && : >scripts/spoke-plugin-root-baseline.txt"
 
-# shellcheck disable=SC2016
 run_case "an added hit in a baselined spoke fails and names the counts" 1 \
   "printf 'run \${CLAUDE_PLUGIN_ROOT}/b.sh and \${CLAUDE_PLUGIN_ROOT}/c.sh\n' >>$SKILL/context/old.md" \
   "$SKILL/context/old.md: has 3 occurrence(s)" "allows 1"
 
-# shellcheck disable=SC2016
 run_case "two hits on one line count as two" 1 \
   "printf 'run \${CLAUDE_PLUGIN_ROOT}/a \${CLAUDE_PLUGIN_ROOT}/b\n' >$SKILL/context/old.md" \
   "$SKILL/context/old.md: has 2 occurrence(s)"
@@ -113,7 +102,6 @@ run_case "a missing baseline is an environment error" 2 \
 
 tree=""
 if mk_tree tree; then
-  # shellcheck disable=SC2016
   printf 'x ${CLAUDE_PLUGIN_ROOT}/y\n' >"$tree/$SKILL/context/fresh.md"
   test_harness::assert_discover_quiet "$tree/scripts/check-spoke-plugin-root.sh"
 else

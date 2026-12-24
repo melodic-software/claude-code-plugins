@@ -483,7 +483,6 @@ printf '# Changelog\n' >"$f/docs/contracts/sample/CHANGELOG.md"
 commit "$f" contract-changelog-change
 run_hook
 expect "a docs/contracts/*/CHANGELOG.md branch triggers changelog-parity" 1 "changelog-parity failed"
-# shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\n[[ "$1" != --check-order ]] || { echo "MISORDERED CHANGELOG: stub"; exit 1; }\nexit 2\n' \
   >"$f/scripts/check-changelog-parity.sh"
 commit "$f" parity-order-fails-beside-unrunnable-mode

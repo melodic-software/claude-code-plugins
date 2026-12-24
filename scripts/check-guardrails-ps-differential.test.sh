@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/*
-# shellcheck disable=SC2016  # planted source lines are literal shell
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
