@@ -83,13 +83,6 @@ Describe 'Get-MuteState and Get-MutedFindingKey' -Tag 'lib' {
             , $keys | Should -BeOfType [string[]]
             $keys.Count | Should -Be 0
         }
-    }
-
-    Context 'reading while another process holds the file' {
-        BeforeEach {
-            New-Item -ItemType Directory -Path $script:stateDir | Out-Null
-            Set-Content -LiteralPath $script:mutesPath -Value $script:ExampleJson -Encoding utf8
-        }
 
         It 'reads while another handle holds the file with ReadWrite' {
             $holder = [System.IO.File]::Open($script:mutesPath, 'Open', 'ReadWrite', 'ReadWrite')

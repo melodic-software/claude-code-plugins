@@ -58,6 +58,14 @@ before(() => {
   git(main, "worktree", "add", "-q", worktree);
 });
 
+const posixOnly = { skip: process.platform === "win32" };
+
+function assertRefused(r, pattern, label) {
+  assert.equal(r.status, 1, label);
+  assert.equal(r.stdout, "", label);
+  assert.match(r.stderr, pattern, label);
+}
+
 after(() => rmSync(base, { recursive: true, force: true }));
 
 describe("work root", () => {
@@ -86,9 +94,7 @@ describe("work root", () => {
     for (const value of [undefined, "", "   ", "${CLAUDE_PLUGIN_DATA}", "<plugin-data>"]) {
       const extraEnv = value === undefined ? {} : { CLAUDE_PLUGIN_DATA: value };
       const r = cli(outside, [], extraEnv);
-      assert.equal(r.status, 1, String(value));
-      assert.equal(r.stdout, "", String(value));
-      assert.match(r.stderr, /outside a git repository.*CLAUDE_PLUGIN_DATA/, String(value));
+      assertRefused(r, /outside a git repository.*CLAUDE_PLUGIN_DATA/, String(value));
       assert.throws(
         () => sessionRoot(outside, { ...env, ...extraEnv }),
         /outside a git repository.*CLAUDE_PLUGIN_DATA/,
@@ -124,12 +130,8 @@ describe("work root", () => {
 
   it("fails loud on an unset variable and prints no root", () => {
     const r = cli(main, ["--library-dir", "${KC_UNSET_DIR}"], { KC_UNSET_DIR: "" });
-    assert.equal(r.status, 1);
-    assert.equal(r.stdout, "");
-    assert.match(r.stderr, /KC_UNSET_DIR.*unset or empty/);
+    assertRefused(r, /KC_UNSET_DIR.*unset or empty/);
   });
-
-  const posixOnly = { skip: process.platform === "win32" };
 
   it("expands a leading ~ to the home directory", posixOnly, () => {
     assert.equal(workRoot({ libraryDir: "~/corpus", cwd: main, homedir: "/srv/home" }), "/srv/home/corpus");
@@ -157,9 +159,7 @@ describe("user_config tokens and the git environment", () => {
   it("fails loud on an unsubstituted user_config token inside a larger value and prints no root", () => {
     for (const value of ["${user_config.library_dir}/sub", "corpus/${user_config.library_dir}"]) {
       const r = cli(main, ["--library-dir", value]);
-      assert.equal(r.status, 1, value);
-      assert.equal(r.stdout, "", value);
-      assert.match(r.stderr, /unsubstituted/, value);
+      assertRefused(r, /unsubstituted/, value);
     }
   });
 
@@ -173,17 +173,13 @@ describe("user_config tokens and the git environment", () => {
     assert.equal(r.stdout, `${path.join(pluginData, "work")}\n`);
 
     const refused = cli(outside, [], { GIT_DIR: path.join(main, ".git"), GIT_WORK_TREE: main });
-    assert.equal(refused.status, 1);
-    assert.equal(refused.stdout, "");
-    assert.match(refused.stderr, /outside a git repository.*CLAUDE_PLUGIN_DATA/);
+    assertRefused(refused, /outside a git repository.*CLAUDE_PLUGIN_DATA/);
   });
 
   it("fails where a .git exists but git cannot read it, from the directory or below it", () => {
     for (const cwd of [broken, path.join(broken, "nested")]) {
       const r = cli(cwd, []);
-      assert.equal(r.status, 1, cwd);
-      assert.equal(r.stdout, "", cwd);
-      assert.match(r.stderr, /git could not read the repository/, cwd);
+      assertRefused(r, /git could not read the repository/, cwd);
     }
   });
 });
@@ -192,8 +188,6 @@ describe("progress key", () => {
   it("matches the base derivation's hand-computed value for a fixed path", () => {
     assert.equal(progressKey("/srv/work/api"), "api-0b860e31");
   });
-
-  const posixOnly = { skip: process.platform === "win32" };
 
   it("is byte-identical to the base derivation for the main checkout", posixOnly, () => {
     const r = cli(path.join(main, "docs"), ["--progress-key"]);

@@ -75,10 +75,10 @@ reasons, each measured rather than assumed:
   at this repository's configured `skillListingBudgetFraction`, measured in
   [cloud-sessions](../../cloud-sessions.md)) there is nothing to save. The saving
   that does move the verdict is at the source, owned by #4657's description-trim child.
-- **At least five candidates are operative Skill-tool targets, so a flip breaks live chains.**
-  Examples: `docs-hygiene:audit-encapsulation` from `extract-ssot`,
+- **Several candidates are operative Skill-tool targets, so a flip breaks live chains.**
+  Examples: `docs-hygiene:audit-encapsulation` from `extract-ssot`, and
   `docs-hygiene:audit-progressive-disclosure` from `instruction-placement:migrate` and
-  `docs-hygiene:write-for-agents`, and `harness-ops:audit-native-overlap` from `overengineering:justify`.
+  `docs-hygiene:write-for-agents`.
   The invocation-reach invariant below makes each of those unreachable under `true`.
 
 `/skill-doctor` ("flags skills in the listing that have never been invoked and says where to turn

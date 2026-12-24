@@ -9,7 +9,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/fleet-state.sh"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-
+mkdir "$TEST_TMPDIR/planted" && cd "$TEST_TMPDIR/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 FAILED=0
 CASE_NUM=0
 
@@ -2121,5 +2122,4 @@ assert_eq "pinned report: byte-identical to fixtures/fleet-state-pin.json with t
   "$(<"$SCRIPT_DIR/fixtures/fleet-state-pin.json")" "${out//"$case_dir"/<CASE>}"
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]] && exit 0
-exit 1
+((FAILED == 0))

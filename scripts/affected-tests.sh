@@ -16,6 +16,8 @@ cd "${AFFECTED_TESTS_ROOT:-$SCRIPT_DIR/..}" || exit 2
 . "$SCRIPT_DIR/lib/shard-spec.sh" || exit 2
 # shellcheck source=lib/affected-sync-manifests.sh
 . "$SCRIPT_DIR/lib/affected-sync-manifests.sh" || exit 2
+# shellcheck source=lib/suite-references.sh
+. "$SCRIPT_DIR/lib/suite-references.sh" || exit 2
 
 NO_SUITE_LIST="${AFFECTED_TESTS_NO_SUITE:-scripts/affected-tests-no-suite.txt}"
 SCOPES_LIST="${AFFECTED_TESTS_SCOPES:-}"
@@ -214,7 +216,8 @@ declare -A SYNC_SCRIPT_SRC=()
 declare -A AMBIGUOUS=()
 declare -A SYNC_MEMBER=()
 declare -a SCOPE_SUITES=() SCOPE_GLOBS=()
-CODE_SPECS=('*.sh' '*.bash' '*.js' '*.mjs' '*.cjs' '*.py' '*.ps1' '*.psm1')
+CODE_SPECS=()
+suite_references::code_specs_into CODE_SPECS
 UNTRACKED=()
 build_tree_index() {
   local b src copy suite
@@ -438,327 +441,11 @@ LANG_FAMILY=""
 lang_family() {
   case "$1" in
     *.sh | *.bash) LANG_FAMILY='sh' ;;
-    *.js | *.mjs | *.cjs | *.ts | *.tsx) LANG_FAMILY='node' ;;
+    *.js | *.mjs | *.cjs | *.ts | *.tsx | *.mts | *.cts) LANG_FAMILY='node' ;;
     *.py) LANG_FAMILY='py' ;;
     *.ps1 | *.psm1) LANG_FAMILY='ps' ;;
     *) LANG_FAMILY="ext:${1##*.}" ;;
   esac
-}
-
-index_lines() {
-  local rc=0
-  : >"$WORK_DIR/index-names"
-  : >"$WORK_DIR/index-stems"
-  awk -v namesf="$WORK_DIR/index-names" -v stemsf="$WORK_DIR/index-stems" -v plainf="$1" '
-    function dir_of(p) { sub(/[^\/]*$/, "", p); return p }
-    function base_of(p) { sub(/.*\//, "", p); return p }
-    function pkg_of(p) { p = dir_of(p); sub(/\/$/, "", p); return base_of(p) }
-    function stem(b) { if (b ~ /\.py$/ && length(b) > 3) print substr(b, 1, length(b) - 3) > stemsf }
-    function target(p, b) { print b > namesf; stem(b); if (b == "__init__.py" && pkg_of(p) != "") print pkg_of(p) > stemsf }
-    $0 == "" { next }
-    { b = base_of($0) }
-    FILENAME == plainf { stem(b); if (b == "__init__.py") target($0, b); next }
-    { target($0, b) }' "$1" "$2" || return 1
-  if [[ "$3" == /dev/null ]]; then
-    INDEX_ALL=/dev/null
-  else
-    INDEX_ALL="$WORK_DIR/index-all"
-    LC_ALL=C grep -aF -f "$WORK_DIR/index-names" "$3" >"$INDEX_ALL" || rc=$?
-    ((rc < 2)) || return 1
-  fi
-  rc=0
-  if [[ "$4" == /dev/null ]]; then
-    INDEX_IMP=/dev/null
-  else
-    INDEX_IMP="$WORK_DIR/index-imp"
-    LC_ALL=C grep -aF -f "$WORK_DIR/index-stems" "$4" >"$INDEX_IMP" || rc=$?
-    ((rc < 2)) || return 1
-  fi
-}
-
-token_hits() {
-  index_lines "$1" "$2" "$5" "$6" || return 1
-  awk -v plainf="$1" -v resf="$2" -v allf="$INDEX_ALL" -v impf="$INDEX_IMP" -v blockf="$WORK_DIR/generated-blocks" '
-    function dir_of(p) { sub(/[^\/]*$/, "", p); return p }
-    function base_of(p) { sub(/.*\//, "", p); return p }
-    function ends(s, t) { return length(s) >= length(t) && substr(s, length(s) - length(t) + 1) == t }
-    function in_gen_block(p, ln,   k) {
-      if (!(p in bn)) return 0
-      for (k = 1; k <= bn[p]; k++)
-        if (ln >= bs[p, k] && ln <= be[p, k]) return 1
-      return 0
-    }
-    FILENAME == blockf {
-      if ($0 == "") next
-      split($0, bf, "\t")
-      bn[bf[1]]++
-      bs[bf[1], bn[bf[1]]] = bf[2] + 0
-      be[bf[1], bn[bf[1]]] = bf[3] + 0
-      next
-    }
-    # Plain names: a basename that is itself a path token gets the exact test;
-    # anything else keeps the substring test rather than losing coverage.
-    FILENAME == plainf {
-      if ($0 == "") next
-      b = base_of($0)
-      if (b ~ /^[A-Za-z0-9_.-]+$/) want[b] = 1
-      else loose[b] = 1
-      if (b ~ /\.py$/) { want_stem[substr(b, 1, length(b) - 3)] = 1; pl[b, ++npl[b]] = $0 }
-      # A package initializer is reached through its package name (import_names).
-      if (b == "__init__.py") rt[b, ++nrt[b]] = $0
-      next
-    }
-    FILENAME == resf {
-      if ($0 == "") next
-      b = base_of($0)
-      rt[b, ++nrt[b]] = $0
-      next
-    }
-    FILENAME == allf {
-      b = base_of($0)
-      if (b in nrt) same[b, ++nsame[b]] = $0
-      next
-    }
-    # R3 (docs/ci-runner-routing.md#selection-rules) for a Python import, which names a module and never its file:
-    # `from a.b import c as d, e` names a.py and b.py, and c.py and e.py where
-    # the package a/b/ holds them, since an imported name can be a submodule.
-    # Same language, so no transition.
-    FILENAME == impf {
-      i = index($0, ":")
-      if (i == 0) next
-      path = substr($0, 1, i - 1)
-      text = substr($0, i + 1)
-      sub(/#.*/, "", text)
-      gsub(/[(),\\]/, " ", text)
-      n = split(text, w, /[ \t]+/)
-      from_line = 0; held = ""; mod = ""
-      for (j = 1; j <= n; j++) {
-        if (w[j] == "as") { j++; continue }
-        if (w[j] == "") continue
-        if (w[j] == "from") { from_line = 1; continue }
-        if (w[j] == "import") { if (from_line) held = from_pkg(path, mod); continue }
-        if (from_line && held == "") mod = w[j]
-        m = split(w[j], comp, ".")
-        for (k = 1; k <= m; k++) if (comp[k] != "") import_names(path, comp[k], held)
-      }
-      next
-    }
-    # from_pkg: the package directory of `from m import`, as "=" and the exact
-    # directory for a relative m, or "~" and the trailing path for an absolute
-    # one. Never empty, so it marks the names after `import` too.
-    function from_pkg(path, m,   a, d, r) {
-      d = match(m, /^\.+/) ? RLENGTH : 0
-      r = substr(m, d + 1)
-      gsub(/\./, "/", r)
-      if (r != "") r = r "/"
-      if (d == 0) return "~" r
-      for (a = dir_of(path); d > 1; d--) sub(/[^\/]*\/$/, "", a)
-      return "=" a r
-    }
-    # in_pkg: whether directory dt is the package held, "" holding everything.
-    function in_pkg(dt, held,   wd) {
-      if (held == "") return 1
-      wd = substr(held, 2)
-      if (substr(held, 1, 1) == "=") return dt == wd
-      return dt == wd || ends(dt, "/" wd)
-    }
-    # root_of: the plugin or lib root holding p (plugins/<p>/, lib/<l>/,
-    # .github/scripts/<x>/), empty outside one. An import never leaves it.
-    function root_of(p) {
-      if (match(p, /^(plugins|lib)\/[^\/]+\//) || match(p, /^\.github\/scripts\/[^\/]+\//))
-        return substr(p, 1, RLENGTH)
-      return ""
-    }
-    function print_ref(path, t,   key) {
-      key = path SUBSEP t
-      if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" t }
-    }
-    function keep_exec(path, name,   key) {
-      key = path SUBSEP name
-      if (!(key in kept)) order[++nkept] = key
-      kept[key] = 1
-    }
-    # import_names: module c, imported by path, names c.py when that is a
-    # frontier path under the importer root; an ambiguous c.py resolves when it
-    # is the only module of that name in the nearest directory, from the
-    # importer up to its root, holding one. An imported name (held set) names
-    # only a module of the package held.
-    function import_names(path, c, held,   b, k, r) {
-      b = c ".py"
-      r = root_of(path)
-      if (c in want_stem) for (k = 1; k <= npl[b]; k++)
-        if ((r == "" || index(pl[b, k], r) == 1) && in_pkg(dir_of(pl[b, k]), held)) {
-          keep_exec(path, b)
-          break
-        }
-      if (b in nrt) for (k = 1; k <= nrt[b]; k++)
-        if (rt[b, k] != path && in_pkg(dir_of(rt[b, k]), held) && nearest_module(path, rt[b, k], "")) {
-          print_ref(path, rt[b, k])
-        }
-      # Importing package c, or anything inside it, runs c/__init__.py.
-      b = "__init__.py"
-      if (b in nrt) for (k = 1; k <= nrt[b]; k++)
-        if (rt[b, k] != path && pkg_of(rt[b, k]) == c && in_pkg(parent_of(rt[b, k]), held) &&
-          nearest_module(path, rt[b, k], c)) {
-          print_ref(path, rt[b, k])
-        }
-    }
-    function pkg_of(p) { p = dir_of(p); sub(/\/$/, "", p); return base_of(p) }
-    function parent_of(p) { p = dir_of(p); sub(/[^\/]*\/$/, "", p); return p }
-    # uniq_suffix: the shortest path suffix, two components or more, that no
-    # other file of the same basename ends in; empty when there is none.
-    function uniq_suffix(t,   n, pa, k, j, suf, b, i, o, clash) {
-      n = split(t, pa, "/")
-      b = pa[n]
-      for (k = 2; k <= n; k++) {
-        suf = pa[n - k + 1]
-        for (j = n - k + 2; j <= n; j++) suf = suf "/" pa[j]
-        clash = 0
-        for (i = 1; i <= nsame[b]; i++) {
-          o = same[b, i]
-          if (o != t && (o == suf || ends(o, "/" suf))) { clash = 1; break }
-        }
-        if (!clash) return suf
-      }
-      return ""
-    }
-    # resolves: does path token pt, written in file namer, mean target t? Any
-    # mention from the directory of t does. A bare name does from a directory
-    # above t when no other file of that name sits below that directory. A path
-    # does when it ends in the shortest unique suffix of t, or in the path of t
-    # relative to a directory below the root holding both files, when that
-    # relative path has a directory in it ($SCRIPT_DIR/lib/x.sh,
-    # $PLUGIN_DIR/skills/<s>/SKILL.md).
-    function resolves(namer, pt, t,   u, a, i, b, rel) {
-      a = dir_of(namer)
-      if (a == dir_of(t)) return 1
-      b = base_of(t)
-      if (!index(pt, "/")) {
-        if (a != "" && index(t, a) != 1) return 0
-        for (i = 1; i <= nsame[b]; i++)
-          if (same[b, i] != t && (a == "" || index(same[b, i], a) == 1)) return 0
-        return 1
-      }
-      if (!(t in usuf)) usuf[t] = uniq_suffix(t)
-      u = usuf[t]
-      if (u != "" && (pt == u || ends(pt, "/" u))) return 1
-      for (; a != ""; sub(/[^\/]*\/$/, "", a)) {
-        if (index(t, a) != 1) continue
-        rel = substr(t, length(a) + 1)
-        if (index(rel, "/") && (pt == rel || ends(pt, "/" rel))) return 1
-      }
-      return 0
-    }
-    # nearest_module: whether t is the one module of its name in the nearest
-    # directory, from the importer namer up to its root (root_of, else the
-    # repository root), that holds any. The importer reaches it through its own
-    # directory, a tests/ parent or a sys.path entry for its plugin lib/, never
-    # across two candidates and never from another plugin.
-    # With pkg set, t is a package __init__.py and only those of package pkg count.
-    function nearest_module(namer, t, pkg,   a, b, i, n, hit, r) {
-      b = base_of(t)
-      r = root_of(namer)
-      for (a = dir_of(namer); ; sub(/[^\/]*\/$/, "", a)) {
-        n = 0; hit = 0
-        for (i = 1; i <= nsame[b]; i++)
-          if ((a == "" || index(same[b, i], a) == 1) && (pkg == "" || pkg_of(same[b, i]) == pkg)) {
-            n++; if (same[b, i] == t) hit = 1
-          }
-        if (n > 0) return n == 1 && hit
-        if (a == r) return 0
-      }
-    }
-    # runs_or_loads: R4 (docs/ci-runner-routing.md#selection-rules). An interpreter or process API on the line, or a path
-    # to the file.
-    function runs_or_loads(name, n,   j) {
-      if (exec_line) return 1
-      for (j = 1; j <= n; j++) if (ends(ptok[j], "/" name)) return 1
-      return 0
-    }
-    function keep(path, name, n) {
-      key = path SUBSEP name
-      if (!(key in kept)) { kept[key] = 0; order[++nkept] = key }
-      if (!kept[key] && runs_or_loads(name, n)) kept[key] = 1
-    }
-    # comment_only: a whole-line comment names nothing (docs/ci-runner-routing.md#comments),
-    # except a shellcheck source directive and a JSDoc type import.
-    function comment_only(path, text) {
-      if (path ~ /\.(js|mjs|cjs)$/)
-        return text ~ /^[ \t]*(\/\/|\/\*|\*([ \t\/]|$))/ && text !~ /@import|import\(/
-      if (text ~ /^[ \t]*#[ \t]*shellcheck[ \t]+source=/) return 0
-      return text ~ /^[ \t]*#/
-    }
-    # code_part: a shell, Python or PowerShell line with its trailing comment
-    # cut, a `#` outside quotes that starts the line or follows a blank, so
-    # `${#x}` and `$#` stay code. A trailing shellcheck source directive stays.
-    function code_part(text,   n, k, c, q, prev) {
-      n = length(text); q = ""; prev = " "
-      for (k = 1; k <= n; k++) {
-        c = substr(text, k, 1)
-        if (q == "\"" && c == "\\") { k++; prev = "x"; continue }
-        if (q != "") { if (c == q) q = ""; prev = c; continue }
-        if (c == "\"" || c == "'\''") q = c
-        else if (c == "#" && (prev == " " || prev == "\t") &&
-          substr(text, k) !~ /^#[ \t]*shellcheck[ \t]+source=/)
-          return substr(text, 1, k - 1)
-        prev = c
-      }
-      return text
-    }
-    {
-      i = index($0, ":")
-      # No separator means no path: git grep says "Binary file X matches" that way.
-      if (i == 0) next
-      path = substr($0, 1, i - 1)
-      rest = substr($0, i + 1)
-      j = index(rest, ":")
-      if (j == 0) next
-      lineno = substr(rest, 1, j - 1) + 0
-      if (in_gen_block(path, lineno)) next
-      text = substr(rest, j + 1)
-      if (comment_only(path, text)) next
-      # A Python import keeps its comment: `import x  # scripts/x.py` is how a
-      # module import, which never spells the file name, names the file.
-      if (index(text, "#") && (path ~ /\.(sh|bash|ps1|psm1)$/ || (path ~ /\.py$/ && text !~ /^[ \t]*(import|from)[ \t]/)))
-        text = code_part(text)
-      # A shell redirect target is written, not read: a suite that seeds a
-      # fixture with `printf x >"$dir/docs/a.md"` does not read docs/a.md.
-      if (path ~ /\.(sh|bash)$/) gsub(/>>?[ \t]*("[^"]*"|[^ \t;|&()<>]+)/, "", text)
-      # A word, not an extension: the `.sh` of `x.sh` is no interpreter.
-      exec_line = text ~ /(^|[^A-Za-z0-9_.-])(bash|sh|zsh|python3?|node|deno|pwsh|powershell|uv|npx|source|subprocess|Popen|check_output|check_call|spawn[A-Za-z0-9_]*|exec[A-Za-z0-9_]*|execa|child_process|Start-Process|Invoke-Expression)([^A-Za-z0-9_-]|$)/
-      # Path tokens. A leading `.` stays: `./x`, `../x` and `.claude-plugin/x`
-      # are paths, not punctuation.
-      np = split(text, ptok, /[^A-Za-z0-9_.\/-]+/)
-      for (j = 1; j <= np; j++) {
-        sub(/\.+$/, "", ptok[j])
-        sub(/^[-+=?]+/, "", ptok[j])
-        b = base_of(ptok[j])
-        if (!(b in nrt)) continue
-        for (k = 1; k <= nrt[b]; k++)
-          if (rt[b, k] != path && resolves(path, ptok[j], rt[b, k])) {
-            print_ref(path, rt[b, k])
-          }
-      }
-      n = split(text, tok, /[^A-Za-z0-9_.-]+/)
-      for (j = 1; j <= n; j++) {
-        t = tok[j]
-        if (t == "") continue
-        if (t in want) { keep(path, t, np); continue }
-        sub(/\.+$/, "", t)
-        if (t in want) { keep(path, t, np); continue }
-        sub(/^[-+=?.]+/, "", t)
-        if (t in want) keep(path, t, np)
-      }
-      for (name in loose)
-        if (index(text, name) > 0) keep_exec(path, name)
-    }
-    END {
-      for (k = 1; k <= nkept; k++) {
-        split(order[k], kv, SUBSEP)
-        print "p\t" kv[1] "\t" kv[2] "\t" kept[order[k]]
-      }
-    }
-  ' "$1" "$2" "$INDEX_ALL" "$INDEX_IMP" "$WORK_DIR/generated-blocks" "$3" >"$4"
 }
 
 package_scope_importers() {
@@ -997,7 +684,7 @@ select_for() {
       index_files=(/dev/null /dev/null)
       [[ -n "$resolve_key" || "$plain_key" == *.py$'\n'* ]] && index_files[0]="$WORK_DIR/resolvable-files"
       [[ "$plain_key$resolve_key" == *.py$'\n'* ]] && index_files[1]="$WORK_DIR/py-imports"
-      if ! token_hits "$WORK_DIR/plain" "$WORK_DIR/resolve" "$matched" "$hits" "${index_files[@]}"; then
+      if ! suite_references::find "$WORK_DIR" "$WORK_DIR/plain" "$WORK_DIR/resolve" "$matched" "$hits" "${index_files[@]}"; then
         echo "error: the token filter over the reverse lookup failed on the current level." >&2
         echo "       Refusing to continue: a partial filter silently UNDER-selects, and" >&2
         echo "       under-selection is reported as success by everything downstream." >&2

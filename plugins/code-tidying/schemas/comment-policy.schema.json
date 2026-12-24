@@ -58,12 +58,6 @@
       "items": { "type": "string", "minLength": 1 },
       "default": [],
       "description": "Repository-relative path globs, in comment_lint_exclude's syntax, of files whose opening comment block the comment lint passes: the comment lines after an optional shebang and any blank or set - lines, up to the first other line. Every other comment in the file is judged as before. For a summary a person reads before running the file; keep each entry as narrow as those files need and state its justification beside it. Team file only."
-    },
-    "comment_adr_dir": {
-      "type": "string",
-      "minLength": 1,
-      "default": "docs/adr",
-      "description": "Repository-relative folder of the decision records an ADR pointer comment names; the comment lint passes a pointer only when its record exists there. A value outside the repository is ignored and the default applies. Team file only."
     }
   }
 }

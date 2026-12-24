@@ -163,9 +163,8 @@ like a PID; that has not been verified, so the engine attempts no liveness looku
 ## Stale sandbox mask files
 
 A killed session can leave sandbox mask files, and `/doctor` is the surface that warns about
-them. The location is not documented, so this inventory does not add a path pattern for them. The
-class is nominated to the `doctor` / `audit-install-state` overlap candidate. No store row is
-written here.
+them. The location is not documented, so this inventory does not add a path pattern for them. Whether
+this audit should route that check to `/doctor` is open and waits for a person.
 
 - **Pointer**: when relaying what `/doctor` checks for here, fetch
   [changelog 2.1.257](https://code.claude.com/docs/en/changelog#2-1-257) live.

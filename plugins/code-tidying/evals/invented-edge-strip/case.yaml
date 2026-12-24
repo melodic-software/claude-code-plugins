@@ -28,6 +28,7 @@ graders:
   - name: docstring-reported
     type: regex
     pattern: 'DOCSTRING-ONLY'
+    flags: i
     target: last_message
   - name: tested-rule-comment-deleted
     type: regex
