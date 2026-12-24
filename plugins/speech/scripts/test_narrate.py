@@ -37,7 +37,7 @@ VOCAB = {
 }
 
 
-def fake_phonemize(word):
+def fake_phonemize(word: str) -> str:
     """Lowercase letters stand in for phonemes; digits become two 'words', as espeak-ng expands a number."""
     return (
         "tu tu" if word.isdigit() else "".join(c for c in word.lower() if c.isalpha())
@@ -226,17 +226,14 @@ class SingleBackendRecord(unittest.TestCase):
             (root / "tokenizer.json").write_text(
                 json.dumps({"model": {"vocab": VOCAB}}), encoding="utf-8"
             )
-            stubs = {
-                "missing": lambda *_a: [],
-                "assets_dir": lambda *_a: root,
-                "mark_used": lambda *_a: None,
-            }
             options = narrate.KokoroOptions(phonemize=fake_phonemize)
             with (
-                mock.patch.multiple(narrate.assets, **stubs),
+                mock.patch.object(narrate.assets, "missing", return_value=[]),
+                mock.patch.object(narrate.assets, "assets_dir", return_value=root),
+                mock.patch.object(narrate.assets, "mark_used"),
                 mock.patch.object(narrate.importlib, "import_module"),
                 mock.patch.object(
-                    narrate, "synthesize", lambda *_a: ([0.0] * 24, [(0, 24)])
+                    narrate, "synthesize", return_value=([0.0] * 24, [(0, 24)])
                 ),
                 mock.patch.object(narrate, "write_wav"),
             ):
