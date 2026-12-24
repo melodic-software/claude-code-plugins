@@ -120,32 +120,22 @@ Describe 'Test-Services -- trigger-start services' -Tag 'check' {
 }
 
 Describe 'Test-Services -- delayed auto-start' -Tag 'check' {
-    It 'downgrades to INFO when only DelayedAutoStart services are stopped within 10 min of boot' {
-        Set-UptimeMock -Minutes 3
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Service' } -MockWith {
-            @(New-MockCimService -Name 'Sense' -StartMode 'Auto' -DelayedAutoStart $true)
-        }
-        Mock Get-Service {
-            @(New-MockService -Name 'Sense' -Status 'Stopped' -StartType 'Automatic')
-        }
+    BeforeEach {
         Mock Test-ServiceTriggerStart { $false }
-
-        $result = Invoke-ServicesAsObject
-        $result.severity | Should -Be 'INFO'
     }
 
-    It 'still WARNs when a DelayedAutoStart service is stopped well after boot' {
-        Set-UptimeMock -Minutes 120
+    It '<Case>' -ForEach @(
+        @{ Case = 'downgrades to INFO when only DelayedAutoStart services are stopped within 10 min of boot'; Minutes = 3; Expected = 'INFO' }
+        @{ Case = 'still WARNs when a DelayedAutoStart service is stopped well after boot'; Minutes = 120; Expected = 'WARN' }
+    ) {
+        Set-UptimeMock -Minutes $Minutes
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Service' } -MockWith {
-            @(New-MockCimService -Name 'Sense' -StartMode 'Auto' -DelayedAutoStart $true)
+            @(New-MockCimService -Name 'Sense' -DelayedAutoStart $true)
         }
-        Mock Get-Service {
-            @(New-MockService -Name 'Sense' -Status 'Stopped' -StartType 'Automatic')
-        }
-        Mock Test-ServiceTriggerStart { $false }
+        Mock Get-Service { @(New-MockService -Name 'Sense' -Status 'Stopped') }
 
         $result = Invoke-ServicesAsObject
-        $result.severity | Should -Be 'WARN'
+        $result.severity | Should -Be $Expected
     }
 
     It 'WARNs when plain-Auto + DelayedAutoStart are both stopped at boot (regression)' {
@@ -162,7 +152,6 @@ Describe 'Test-Services -- delayed auto-start' -Tag 'check' {
                 New-MockService -Name 'Spooler' -Status 'Stopped' -StartType 'Automatic'
             )
         }
-        Mock Test-ServiceTriggerStart { $false }
 
         $result = Invoke-ServicesAsObject
         $result.severity | Should -Be 'WARN'
@@ -170,11 +159,14 @@ Describe 'Test-Services -- delayed auto-start' -Tag 'check' {
 }
 
 Describe 'Test-Services -- failure modes' -Tag 'check' {
-    It 'emits UNKNOWN when Get-Service fails' {
+    BeforeEach {
         Set-UptimeMock -Minutes 120
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Service' } -MockWith { @() }
-        Mock Get-Service { throw 'SCM unavailable' }
         Mock Test-ServiceTriggerStart { $false }
+    }
+
+    It 'emits UNKNOWN when Get-Service fails' {
+        Mock Get-Service { throw 'SCM unavailable' }
 
         $result = Invoke-ServicesAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
@@ -183,10 +175,7 @@ Describe 'Test-Services -- failure modes' -Tag 'check' {
     }
 
     It 'emits UNKNOWN when Get-Service returns zero entries (catastrophic SCM/RPC failure)' {
-        Set-UptimeMock -Minutes 120
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Service' } -MockWith { @() }
         Mock Get-Service { @() }
-        Mock Test-ServiceTriggerStart { $false }
 
         $result = Invoke-ServicesAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
@@ -195,10 +184,7 @@ Describe 'Test-Services -- failure modes' -Tag 'check' {
     }
 
     It 'completes enumeration when Get-Service returns partial results (WaaSMedicSvc ACL class)' {
-        Set-UptimeMock -Minutes 120
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Service' } -MockWith { @() }
         Mock Get-Service { @(New-MockService -Name 'Spooler' -Status 'Stopped' -StartType 'Automatic') }
-        Mock Test-ServiceTriggerStart { $false }
 
         $result = Invoke-ServicesAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
