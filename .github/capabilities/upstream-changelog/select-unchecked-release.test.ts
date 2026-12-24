@@ -91,7 +91,7 @@ test("each check that reached a result is recorded on its own, and one that did 
   const caller = workflow("on-claude-code-release.yml");
   assert.equal(jobOutputs("_upstream-apply-changelog-scrub.yml", "verify-env-scrub").result, "${{ steps.check.outputs.result }}");
   assert.match(
-    jobOutputs("_upstream-apply-changelog-native.yml", "read-release-models").result,
+    jobOutputs("_upstream-apply-changelog-native.yml", "read-release-models").result ?? "",
     /^\$\{\{ steps\.models\.outcome == 'success' && 'passed' \|\| steps\.models\.outcome == 'failure' && 'failed' \|\| '' \}\}$/,
   );
   const job = caller.job("record-result");
