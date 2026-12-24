@@ -6,6 +6,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { tempDir } from "../lib/test-tmp.mjs";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const SCRIPT = path.join(import.meta.dirname, "check-standards-readers.mjs");
 const OWN_URL = "https://github.com/melodic-software/claude-code-plugins";
 const RECORD = "schemas/ecosystem-commands/record.json";
@@ -78,7 +81,6 @@ function setUp({ standards = READS_OLD_PLACE } = {}) {
     `[user]\n\tname = fixture\n\temail = fixture@example.invalid\n[url "file://${ciWorkflows}"]\n\tinsteadOf = https://github.com/melodic-software/ci-workflows\n`,
   );
   process.env.GIT_CONFIG_GLOBAL = globalConfig;
-  process.env.GIT_CONFIG_NOSYSTEM = "1";
   makeRepository(ciWorkflows, { "README.md": "fixture\n" });
   const origin = makeRepository(path.join(root, "origin"), {
     [RECORD]: "{}\n",
