@@ -100,12 +100,14 @@ Describe 'Write-HealthResult' -Tag 'lib' {
         }
 
         It 'preserves detail depth up to 10 levels' {
+            $detail = @{ level = 'leaf' }
+            foreach ($n in 2..10) { $detail = @{ level = $detail } }
             $deep = New-HealthResult -Id 'disk-space' -Category 'storage' -Os 'windows' `
-                -Severity 'OK' -Summary 's' `
-                -Detail @{ a = @{ b = @{ c = @{ d = @{ e = 'leaf' } } } } }
+                -Severity 'OK' -Summary 's' -Detail $detail
             $out = $deep | Write-HealthResult
-            $parsed = $out | ConvertFrom-Json
-            $parsed.detail.a.b.c.d.e | Should -Be 'leaf'
+            $value = ($out | ConvertFrom-Json).detail
+            foreach ($n in 1..10) { $value = $value.level }
+            $value | Should -Be 'leaf'
         }
     }
 

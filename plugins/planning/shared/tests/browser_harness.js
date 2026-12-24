@@ -28,7 +28,7 @@ function loadPlaywright() {
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.unref(); s.on("error", rej); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => res(port)); }); });
 async function upOnSparePort(run) {
   for (let tries = 1; ; tries++) {
-    try { return run(await freePort()); } catch (e) { if (tries === 3 || !/Address already in use|is busy/.test(String(e.message))) throw e; }
+    try { return await run(await freePort()); } catch (e) { if (tries === 3 || !/Address already in use|is busy/.test(String(e.message))) throw e; }
   }
 }
 const guestKey = dir => JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")).session.guestKey;

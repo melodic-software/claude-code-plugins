@@ -114,7 +114,7 @@ class SessionCase(unittest.TestCase):
         p = subprocess.run(
             [sys.executable, str(ROUND), "--dir", str(d or self.dir), *args],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=60,
         )
         return p.returncode, p.stdout + p.stderr
@@ -130,7 +130,7 @@ class SessionCase(unittest.TestCase):
         p = subprocess.run(
             [BASH, str(CHECK), *[str(a) for a in args]],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=60,
         )
         return p.returncode, p.stdout + p.stderr
@@ -3379,7 +3379,8 @@ class TestImportLedger(SessionCase):
                 "- Q6 | answered | round 1 | Question Q6? | answer:: free-text: plain words",
             ],
         )
-        _rc, out = self.check("--ledger", first)
+        rc, out = self.check("--ledger", first)
+        self.assertEqual(rc, 0, out)
         self.assertIn("deferred=1 blocked=0 withdrawn=0 answered=5", out)
         fresh = self.import_fresh(first, validate=True)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
@@ -3756,11 +3757,9 @@ class TestSupersededByPlan(SessionCase):
                     ],
                 )
                 rc, out = self.check("--ledger", first)
-                self.assertIn("superseded=1", out)
-                [q] = json.loads((d / "questions.json").read_text(encoding="utf-8"))[
-                    "questions"
-                ]
-                self.assertEqual(q["recommendation"], new)
+                self.assertEqual((rc, "superseded=1" in out), (1, True), out)
+                doc = json.loads((d / "questions.json").read_text(encoding="utf-8"))
+                self.assertEqual(doc["questions"][0]["recommendation"], new)
 
     def test_a_cleared_hold_keeps_the_escaped_proposal(self):
         esc = exporters.esc_field
@@ -3785,7 +3784,7 @@ class TestSupersededByPlan(SessionCase):
                 rows = [f"- Q1 | superseded-by-plan | round 1 | Which? | {res}"]
                 self.assertEqual(register_rows(first), rows)
                 rc, out = self.check("--ledger", first)
-                self.assertIn("superseded=1", out)
+                self.assertEqual((rc, "superseded=1" in out), (1, True), out)
                 rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
                 self.assertEqual(rc, 0, out)
                 doc = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
@@ -3829,7 +3828,7 @@ class TestSupersededByPlan(SessionCase):
         ]
         self.assertEqual(register_rows(first), rows)
         rc, out = self.check("--ledger", first)
-        self.assertIn("superseded=1", out)
+        self.assertEqual((rc, "superseded=1" in out), (1, True), out)
         fresh = self.import_fresh(first, validate=True)
         doc = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         [q] = doc["questions"]
@@ -4052,7 +4051,7 @@ class TestSupersededByPlan(SessionCase):
                 rows = [f"- Q1 | superseded-by-plan | round 1 | Which? | {tail}"]
                 self.assertEqual(register_rows(first), rows)
                 rc, out = self.check("--ledger", first)
-                self.assertIn("superseded=1", out)
+                self.assertEqual((rc, "superseded=1" in out), (1, True), out)
                 rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
                 self.assertEqual(rc, 0, out)
                 got = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
@@ -5486,7 +5485,7 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
         )
         rc, out = self.rp("export-ledger", "--diff", str(ledger))
         self.assertIn("Q1 status: kept the ledger's reopened 'open'", out)
-        self.assertNotIn("conflict", out)
+        self.assertEqual((rc, "conflict" in out), (0, False), out)
 
     def test_a_different_page_answer_after_a_reopen_wins_the_sync(self):
         ledger = self.reopened_q1()
