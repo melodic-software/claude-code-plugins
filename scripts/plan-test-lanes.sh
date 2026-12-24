@@ -123,7 +123,7 @@ for f in ${changed[@]+"${changed[@]}"}; do
       whole_windows=1
       ;;
     pyproject.toml | uv.lock | requirements*.txt | .github/requirements-ci*.txt | plugins/animation/requirements.txt | plugins/playwright/skills/demo-video/requirements.txt | lib/media-render/requirements.txt) python_pin=1 ;;
-    .node-version | package.json | package-lock.json) node_pin=1 ;;
+    .node-version | .npmrc | package.json | package-lock.json) node_pin=1 ;;
     *) ;;
   esac
   case "$f" in

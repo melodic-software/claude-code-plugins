@@ -77,6 +77,7 @@ mk docs/conventions/pr-pipeline/pr-pipeline.schema.json "{}"
 mk .python-version 3.14
 mk pyproject.toml "[project]"
 mk .node-version 24
+mk .npmrc "ignore-scripts=true"
 mk .github/workflows/pr-require-checks.yml "name: ci"
 mk .github/workflows/pr-test-platforms.yml "name: test-windows"
 printf '%s\n' "# seconds" \
@@ -391,6 +392,11 @@ check "a change outside .github/workflows/ runs none of the packages that read e
 plan -- .node-version
 is "$(key node_packages | wc -w | tr -d ' ')" 11
 check "a Node pin runs every Node package" $?
+node_pin_plan="$OUT"
+
+plan -- .npmrc
+is "$RC" 0 && is "$OUT" "$node_pin_plan"
+check "the root npm settings start the same lanes as the Node pin" $?
 
 is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
   is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 11 &&
