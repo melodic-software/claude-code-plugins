@@ -188,10 +188,10 @@ link or without, is staged and deleted, and step 7 lists it as open root-cause w
 ## ADR pointers
 
 An ADR pointer is a one-line comment that names one of this repository's decision records and
-restates none of its reason ([keep-list.md](keep-list.md) sets the four conditions). It is not an
-exempt surface. The shipped keep list keeps it under `necessary`; `explanatory` keeps it because it
+restates none of its reason (`# See docs/adr/0042`). It is not an exempt surface. `necessary` and
+`none` delete it: the record is inside the codebase. `explanatory` keeps it because it
 passes criterion 2 ([triage.md](triage.md)): the record it names is where the reasoning lives, so
-finding that record is no ground for deletion; `none` deletes it. A pointer whose record is missing
+finding that record is no ground for deletion. A pointer whose record is missing
 is class A in every posture. A comment that adds the record's reason to the pointer is ordinary
 rationale and is staged and deleted like any other.
 

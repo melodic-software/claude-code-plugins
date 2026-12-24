@@ -5,10 +5,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$HERE"
 [[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
 PARSER="$LIB/yaml-subset.awk"
-KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint comment_adr_dir)
-TEAM_ONLY_KEYS=" comment_lint comment_adr_dir "
+KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint)
+TEAM_ONLY_KEYS=" comment_lint "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_adr_dir comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
+POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 TIGHTEN_KEYS=" comment_lint comment_posture "
 ORG_FILE=comment-policy.org.yaml
 SHIPPED_ORG="components/comment-policy/$ORG_FILE"
@@ -27,12 +27,12 @@ by key. <home> is the bound convention home (reference/config.md), docs/conventi
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
-comment_lint, comment_adr_dir, comment_lint_allow, comment_lint_exclude and
+comment_lint, comment_lint_allow, comment_lint_exclude and
 comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
 override <home>/comment-policy.local.yaml. When a layer's comment-policy file does not
 set a policy key, that layer's code-tidying file is read for it instead, and each
 code-tidying file that sets a policy key is named on stderr with the keys to move.
-comment_lint, comment_adr_dir and the three lists are read from the team layer only;
+comment_lint and the three lists are read from the team layer only;
 code-tidying.local.yaml is named with any of them it sets as keys to delete.
 
 <home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
@@ -131,8 +131,6 @@ valid() {
     comment_keep_list:/* | comment_keep_list:..) return 1 ;;
     comment_keep_list:../* | comment_keep_list:*/.. | comment_keep_list:*/../*) return 1 ;;
     comment_keep_list:*) [[ -f "$root/$2" && ! -L "$root/$2" ]] && inside_root "$root/$2" ;;
-    comment_adr_dir:/* | comment_adr_dir:.. | comment_adr_dir:../* | comment_adr_dir:*/.. | comment_adr_dir:*/../*) return 1 ;;
-    comment_adr_dir:*) [[ ! -e "$root/$2" ]] || inside_root "$root/$2/." ;;
     *) return 1 ;;
   esac
 }
