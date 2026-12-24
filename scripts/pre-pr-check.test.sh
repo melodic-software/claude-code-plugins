@@ -328,33 +328,48 @@ fi
 
 repo="$TMP/exec-bit"
 make_repo "$repo"
-printf '#!/usr/bin/env bash\necho hi\n' >"$repo/noexec.sh"
+noexec=$'it\'s $(touch ran) "noexec".sh'
+run_stated_command() {
+  local stated_command="${out#*'Fix: run "'}"
+  (cd "$repo" && bash -c "${stated_command%%"$1"*}")
+}
+printf '#!/usr/bin/env bash\necho hi\n' >"$repo/$noexec"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: untracked shebang file is not executable"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but is not executable."* ]]; then
   ok "exec-bit fails on an untracked shebang file missing +x"
 else
   fail "exec-bit should fail on untracked non-executable shebang (rc=$rc): $out"
 fi
 
-git_test_config "$repo" add noexec.sh
+run_stated_command $'".\n'
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears an untracked file whose name holds quotes and a command"
+else
+  fail "the stated command should clear the untracked file (rc=$rc): $out"
+fi
+
+chmod -x "$repo/$noexec"
+git_test_config "$repo" add -- "$noexec"
 git_test_config "$repo" commit -q -m "feat: add non-exec script"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: shebang file has git index mode 100644"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but git index mode is 100644."* ]]; then
   ok "exec-bit fails on a tracked shebang file with git index mode 100644"
 else
   fail "exec-bit should fail on tracked 100644 shebang (rc=$rc): $out"
 fi
 
-chmod +x "$repo/noexec.sh"
-git_test_config "$repo" update-index --chmod=+x -- noexec.sh
+run_stated_command '", then commit'
+git_test_config "$repo" commit -q -a -m "fix: make the script executable"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* ]]; then
-  ok "exec-bit passes once git index mode is 100755"
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears a tracked file, and a commit of everything keeps the mode"
 else
-  fail "exec-bit should pass after chmod +x (rc=$rc): $out"
+  fail "the stated command should clear the tracked file (rc=$rc): $out"
 fi
 
 repo="$TMP/test-gates"
