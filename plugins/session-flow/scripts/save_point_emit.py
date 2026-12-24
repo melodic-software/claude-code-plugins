@@ -10,8 +10,8 @@ from pathlib import Path
 
 from handoff_chain import HOP_FILE_SHAPES, journey, read_chain, trim_blank
 from handoff_fit import REOPEN_PREFIX
-from save_point_chain import _open_handoff, _readable_link
-from save_point_doc import Doc, _die, _posix, _same_file
+from save_point_chain import _readable_link, load_handoff
+from save_point_doc import Doc, RefusedError, _posix, _same_file
 from save_point_launch import RelayRequest, _emit_launch, _emit_relay
 from save_point_retire import _cap_state, _size_finding
 from save_point_schema import (
@@ -38,13 +38,11 @@ class EmitOptions:
 
 
 def cmd_read(args: argparse.Namespace) -> int:
-    link, code = _readable_link(args.file)
-    if link is None:
-        return code
+    link = _readable_link(args.file)
     body = link.section(args.section)
     if body is None:
         held = any(title == args.section for title, _ in link.sections)
-        return _die(
+        raise RefusedError(
             1,
             f"'## {args.section}' points at an archive file or heading that is not on disk: {_posix(link.path)}"
             if held
@@ -55,9 +53,7 @@ def cmd_read(args: argparse.Namespace) -> int:
 
 
 def cmd_chain(args: argparse.Namespace) -> int:
-    link, code = _readable_link(args.file)
-    if link is None:
-        return code
+    link = _readable_link(args.file)
     chain = read_chain(link.path)
     walk = journey(link.path, chain=chain)
     report = {
@@ -174,27 +170,26 @@ def _format_emit_output(out: list[str], mode: str) -> list[str]:
 
 def cmd_emit(args: argparse.Namespace) -> int:
     relay = RelayRequest(args.checkout, args.start_command) if args.relay else None
-    return emit_handoff(args.file, EmitOptions(args.format, True, args.shell, relay))
+    emit_handoff(args.file, EmitOptions(args.format, True, args.shell, relay))
+    return 0
 
 
-def emit_handoff(file: str | Path, options: EmitOptions) -> int:
-    doc, code = _open_handoff(str(file))
-    if doc is None:
-        return code
+def emit_handoff(file: str | Path, options: EmitOptions) -> None:
+    doc, _ = load_handoff(str(file))
     path = doc.path
     if any(FILL_MARK in line for line in doc.lines):
-        return _die(
+        raise RefusedError(
             1,
             f"unfinished skeleton (a {FILL_MARK} slot remains); never emitted: {_posix(path)}",
         )
     body = doc.section("Resume prompt")
     if body is None:
         if doc.shape in (None, 1):
-            return _die(
+            raise RefusedError(
                 1,
                 f"shape 1 handoff has no '## Resume prompt' section (legacy file, never rewritten): {_posix(path)}",
             )
-        return _die(1, f"'## Resume prompt' section absent: {_posix(path)}")
+        raise RefusedError(1, f"'## Resume prompt' section absent: {_posix(path)}")
     notices: list[str] = []
     if doc.shape in HOP_FILE_SHAPES and options.notice:
         size_notice = _emit_size_notice(doc)
@@ -205,7 +200,15 @@ def emit_handoff(file: str | Path, options: EmitOptions) -> int:
     for notice in notices:
         print(notice, file=sys.stderr)
     sys.stdout.write("\n".join(_format_emit_output(out, options.mode)) + "\n")
-    return _die(1, launch_error) if launch_error else 0
+    if launch_error:
+        raise RefusedError(1, launch_error)
+
+
+def emit_written(path: Path, options: EmitOptions) -> None:
+    try:
+        emit_handoff(path, options)
+    except RefusedError as refused:
+        refused.report()
 
 
 def _markdown_prompt(lines: list[str]) -> list[str]:

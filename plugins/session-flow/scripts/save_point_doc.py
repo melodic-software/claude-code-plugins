@@ -26,9 +26,14 @@ from save_point_schema import (
 )
 
 
-def _die(code: int, message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
-    return code
+class RefusedError(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+    def report(self) -> int:
+        print(f"error: {self}", file=sys.stderr)
+        return self.code
 
 
 def _universal(text: str) -> str:

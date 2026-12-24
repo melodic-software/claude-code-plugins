@@ -109,6 +109,8 @@ EMPTYGH
   )"
   assert_contains "unwritable TMPDIR is unavailable here too" "$mapfail_out" "PRDataUnavailable:"
   assert_not_contains "unwritable TMPDIR reports no count here too" "$mapfail_out" "PRCount:"
+else
+  skip_case "PR-map cases need jq"
 fi
 
 FL="$TEST_TMPDIR/fleet"

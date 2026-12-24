@@ -22,10 +22,10 @@ from save_point_amend_ops import (
     _load_amend_target,
     _not_tip,
 )
-from save_point_chain import _forked, _roll_back, _successor
+from save_point_chain import _refuse_fork, _roll_back, _successor
 from save_point_doc import (
     Doc,
-    _die,
+    RefusedError,
     _doc_from_lines,
     _posix,
     _text_lines,
@@ -34,7 +34,7 @@ from save_point_doc import (
     line_term,
     own_hop_path,
 )
-from save_point_emit import EmitOptions, emit_handoff
+from save_point_emit import EmitOptions, emit_written
 from save_point_retire import _apply_retire, _resolved
 from save_point_schema import AMENDED_HEADING
 from save_point_standing import (
@@ -66,30 +66,29 @@ class AmendOutcome:
 
 def _load_standing_for_amend(
     target: AmendTarget, hot: list[str], term: str
-) -> tuple[list[str], StandingState] | int:
+) -> tuple[list[str], StandingState]:
     doc = target.doc
     standing_key = doc.frontmatter.get("standing_rules") if fitted(doc.shape) else None
     if not standing_key:
         return hot, StandingState(None, None, None, None)
     if standing_key not in standing_rels(doc.frontmatter.get("chain_root", "")):
-        return _die(
+        raise RefusedError(
             1,
             f"standing_rules {standing_key!r} is not this chain's standing-rules file; nothing written",
         )
-    if (code := _forked(target.path, doc)) is not None:
-        return code
+    _refuse_fork(target.path, doc)
     standing_path = target.path.parent / standing_key
     try:
         standing_before = standing_path.read_bytes()
         standing_text = standing_before.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        return _die(
+        raise RefusedError(
             1,
             f"cannot read the standing-rules file {standing_key} ({exc}); nothing written",
-        )
+        ) from exc
     joined = _join_standing(hot, standing_text, term)
     if joined is None:
-        return _die(
+        raise RefusedError(
             1,
             f"the standing-rules file {standing_key} lacks a section this file points at; nothing written",
         )
@@ -103,39 +102,34 @@ def _apply_amend_edits(
     spec: AmendSpec,
     buf: AmendBuffers,
     hop_text: str,
-) -> int | None:
+) -> None:
     if spec.retire:
         refs = [(item["ref"], item["reason"].strip()) for item in spec.retire]
         moved = _apply_retire(buf.hot, buf.hop, refs, buf.rel)
         if isinstance(moved, str):
-            return _die(1, f"{moved}; nothing written")
+            raise RefusedError(1, f"{moved}; nothing written")
         buf.hot, buf.hop = moved
     retired_doc = _resolved(buf.hot, buf.hop, buf.rel)
-    if (code := _apply_section_rewrites(buf, spec.sections)) is not None:
-        return code
-    if (code := _apply_section_appends(buf, spec.append)) is not None:
-        return code
-    if (code := _apply_next_and_floors(buf, spec, target.path)) is not None:
-        return code
-    return _check_no_unretired_drops(
-        buf, spec.sections, target.doc, retired_doc, hop_text
-    )
+    _apply_section_rewrites(buf, spec.sections)
+    _apply_section_appends(buf, spec.append)
+    _apply_next_and_floors(buf, spec, target.path)
+    _check_no_unretired_drops(buf, spec.sections, target.doc, retired_doc, hop_text)
 
 
 def _stage_and_commit_amend(
     target: AmendTarget, outcome: AmendOutcome, json_arg: str
-) -> int | None:
+) -> None:
     staged: list[tuple[Path, Path]] = []
     try:
         for dest, payload, _ in outcome.writes:
             staged.append((dest, plugin_paths.stage_write(dest, payload)))
     except OSError as exc:
         _unstage(staged)
-        return _die(2, f"cannot stage a write ({exc}); nothing written")
+        raise RefusedError(2, f"cannot stage a write ({exc}); nothing written") from exc
     successor = _successor(target.path)
     if successor is not None:
         _unstage(staged)
-        return _not_tip(target.path, successor, json_arg)
+        raise _not_tip(target.path, successor, json_arg)
     for index, (dest, tmp) in enumerate(staged):
         exc = plugin_paths.replace_staged(tmp, dest)
         if exc is not None:
@@ -143,8 +137,7 @@ def _stage_and_commit_amend(
             result = _roll_back(
                 [(written, before) for written, _, before in outcome.writes[:index]]
             )
-            return _die(2, f"cannot write {dest} ({exc}); {result}")
-    return None
+            raise RefusedError(2, f"cannot write {dest} ({exc}); {result}")
 
 
 def _unstage(staged: list[tuple[Path, Path]]) -> None:
@@ -158,7 +151,7 @@ def _finalize_amend_outcome(
     buf: AmendBuffers,
     standing: StandingState,
     own: tuple[Path, bytes],
-) -> AmendOutcome | int:
+) -> AmendOutcome:
     if buf.replaced:
         end_last_line(buf.hop, buf.hop_term)
         stamp = target.now.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -177,10 +170,9 @@ def _finalize_amend_outcome(
         buf.hot, new_standing = _split_standing(
             buf.hot, standing.key, buf.term, _standing_header(target.doc)
         )
-        indexed = _index_split(buf.hot, target.path.parent, target.doc, buf.term)
-        if isinstance(indexed, int):
-            return indexed
-        buf.hot, index_path, new_index, index_prior = indexed
+        buf.hot, index_path, new_index, index_prior = _index_split(
+            buf.hot, target.path.parent, target.doc, buf.term
+        )
         buf.hot = _page_standing(buf.hot, len(new_standing.encode("utf-8")))
     new_hot, new_hop = "".join(buf.hot), "".join(buf.hop)
     texts: list[tuple[Path | None, str | None, bytes | None]] = [
@@ -197,7 +189,9 @@ def _finalize_amend_outcome(
         and (payload := text.encode("utf-8")) != before
     ]
     if not writes:
-        return _die(1, f"nothing to amend: {_posix(target.path)} would not change")
+        raise RefusedError(
+            1, f"nothing to amend: {_posix(target.path)} would not change"
+        )
     return AmendOutcome(
         new_hot=new_hot,
         new_hop=new_hop,
@@ -209,7 +203,7 @@ def _finalize_amend_outcome(
 
 def _validate_amend_outcome(
     target: AmendTarget, outcome: AmendOutcome
-) -> tuple[Doc, object, int] | int:
+) -> tuple[Doc, object, int]:
     built = _doc_from_lines(target.path, _text_lines(outcome.new_hot))
     built.size = len(outcome.new_hot.encode("utf-8"))
     findings, code = validate_doc(
@@ -233,7 +227,7 @@ def _validate_amend_outcome(
         for x in findings.fails:
             if _fail_key(x.text) in introduced:
                 print(f"FAIL: {x.text}", file=sys.stderr)
-        return _die(
+        raise RefusedError(
             1,
             f"the amend adds a FAIL the file did not have; nothing written: {_posix(target.path)}",
         )
@@ -243,40 +237,28 @@ def _validate_amend_outcome(
 def cmd_amend(args: argparse.Namespace) -> int:
     """Fold a late event into a filled shape-3/4/5 handoff file and its archive."""
     target = _load_amend_target(args)
-    if isinstance(target, int):
-        return target
     spec = _load_amend_spec(args.json, target.doc, target.path)
-    if isinstance(spec, int):
-        return spec
     own = own_hop_path(target.doc)
     rel = own.relative_to(target.path.parent).as_posix()
     try:
         hop_before = own.read_bytes()
         hop_text = hop_before.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        return _die(1, f"cannot read this hop's file {rel} ({exc}); nothing written")
+        raise RefusedError(
+            1, f"cannot read this hop's file {rel} ({exc}); nothing written"
+        ) from exc
     hot = target.text.splitlines(keepends=True)
     hop = hop_text.splitlines(keepends=True)
     term = line_term(hot)
-    loaded_standing = _load_standing_for_amend(target, hot, term)
-    if isinstance(loaded_standing, int):
-        return loaded_standing
-    hot, standing = loaded_standing
+    hot, standing = _load_standing_for_amend(target, hot, term)
     buf = AmendBuffers(
         hot=hot, hop=hop, term=term, hop_term=line_term(hop), rel=rel, replaced=[]
     )
-    if (code := _apply_amend_edits(target, spec, buf, hop_text)) is not None:
-        return code
+    _apply_amend_edits(target, spec, buf, hop_text)
     outcome = _finalize_amend_outcome(target, buf, standing, (own, hop_before))
-    if isinstance(outcome, int):
-        return outcome
-    validated = _validate_amend_outcome(target, outcome)
-    if isinstance(validated, int):
-        return validated
-    built, findings, code = validated
-    if (commit_rc := _stage_and_commit_amend(target, outcome, args.json)) is not None:
-        return commit_rc
+    built, findings, code = _validate_amend_outcome(target, outcome)
+    _stage_and_commit_amend(target, outcome, args.json)
     _print_verdict(built, findings, code)
     sys.stdout.flush()
-    emit_handoff(target.path, EmitOptions(args.format))
+    emit_written(target.path, EmitOptions(args.format))
     return 0

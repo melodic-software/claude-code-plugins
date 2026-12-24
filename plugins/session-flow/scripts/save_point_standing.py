@@ -22,8 +22,8 @@ from save_point_doc import (
     CheckKind,
     Doc,
     Findings,
+    RefusedError,
     _content_doc,
-    _die,
     _doc_from_lines,
     _ends_opening_ask,
     _line_parts,
@@ -370,7 +370,7 @@ def _split_index(
 
 def _index_split(
     hot: list[str], handoffs: Path, doc: Doc, term: str
-) -> tuple[list[str], Path, str | None, bytes | None] | int:
+) -> tuple[list[str], Path, str | None, bytes | None]:
     """`_split_index` against the chain's index on disk."""
     root = doc.frontmatter.get("chain_root", "")
     rel = index_rel(root)
@@ -381,8 +381,8 @@ def _index_split(
     except FileNotFoundError:
         prior, prior_text = None, None
     except (OSError, UnicodeDecodeError) as exc:
-        return _die(
+        raise RefusedError(
             1, f"cannot read the retired-entries index {rel} ({exc}); nothing written"
-        )
+        ) from exc
     out, text = _split_index(hot, rel, term, prior_text, _index_header(root))
     return out, target, text, prior

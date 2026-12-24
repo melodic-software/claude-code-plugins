@@ -66,12 +66,14 @@ for skill in "${SKILLS[@]}"; do
       required='bash <skill-dir>/scripts/'
       invocations="$(grep -F '<skill-dir>/scripts/' "$f" || true)"
       if [[ -n "$invocations" ]]; then
+        bad_invocations=0
         while IFS= read -r line; do
           if [[ "$line" != *"$required"* ]]; then
             fail "$f: context script invocation must use bash <skill-dir>/scripts/… — got: $line"
+            bad_invocations=1
           fi
         done <<<"$invocations"
-        pass "$f: context script invocations use interpreter-led <skill-dir> form"
+        [[ "$bad_invocations" -eq 0 ]] && pass "$f: context script invocations use interpreter-led <skill-dir> form"
       else
         pass "$f: context file has no bundled-script invocations to pin"
       fi

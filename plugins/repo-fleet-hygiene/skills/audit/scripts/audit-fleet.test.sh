@@ -1640,20 +1640,10 @@ assert_contains_file "fleet conformance summary" \
   "Finding: worktree-root-conformance-summary" "$conform_out"
 assert_contains_file "fleet summary counts outside/wrong-layout" \
   "2 of 5 linked worktrees are outside the configured root or wrong layout" "$conform_out"
-conform_outside_targets="$(grep -A2 -F 'Finding: worktree-outside-configured-root' "$conform_out" | grep -F 'Target: ' || true)"
-if [[ "$conform_outside_targets" == *acme-conform-feature-ok* ]]; then
-  printf 'FAIL: conforming worktree incorrectly flagged outside-root\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: conforming worktree is not flagged outside-root\n'
-fi
-conform_wrong_targets="$(grep -A2 -F 'Finding: worktree-wrong-layout' "$conform_out" | grep -F 'Target: ' || true)"
-if [[ "$conform_wrong_targets" == *acme-conform-feature-old* ]]; then
-  printf 'FAIL: renamed-branch create-shaped path incorrectly flagged wrong-layout\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: renamed-branch create-shaped path is not wrong-layout\n'
-fi
+assert_block_lacks "conforming worktree is not flagged outside-root" \
+  "$conform_out" "Target: $TMP/conform-root/acme-conform-feature-ok" 1 "worktree-outside-configured-root"
+assert_block_lacks "renamed-branch create-shaped path is not wrong-layout" \
+  "$conform_out" "Target: $TMP/conform-root/acme-conform-feature-old" 1 "worktree-wrong-layout"
 assert_contains_file "renamed-branch path counted conforming" \
   "2 conforming, 2 outside/wrong-layout, 1 tool-owned of 5 linked" "$conform_out"
 assert_not_contains_file "configured-root run does not claim unconfigured" \
@@ -1683,13 +1673,8 @@ MOCK_WORKTREEROOT_PATH="$TMP/other-root" MOCK_WORKTREEROOT_PATH_FOR="no-origin-c
   bash "$SCRIPT" --repo "$TMP/conform-canon" --repo "$TMP/no-origin-canon" --detail >"$per_repo_out" 2>&1 || true
 assert_contains_file "fleet default root still heads the report" \
   "Worktree root: $TMP/other-root (source: worktreeroot.path" "$per_repo_out"
-per_repo_outside_targets="$(grep -A2 -F 'Finding: worktree-outside-configured-root' "$per_repo_out" | grep -F 'Target: ' || true)"
-if [[ "$per_repo_outside_targets" == *no-origin-canon-feature-ok* ]]; then
-  printf 'FAIL: worktree under its own includeIf root flagged outside the fleet default root\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: worktree under its own includeIf root is not flagged outside the fleet default root\n'
-fi
+assert_block_lacks "worktree under its own includeIf root is not flagged outside the fleet default root" \
+  "$per_repo_out" "Target: $TMP/conform-root/no-origin-canon-feature-ok" 1 "worktree-outside-configured-root"
 assert_contains_file "per-repository rollup names the repository's own root" \
   "1 conforming, 0 outside/wrong-layout, 0 tool-owned of 1 linked (root $TMP/conform-root)" "$per_repo_out"
 assert_contains_file "the other repository still uses the fleet default root" \
@@ -1714,13 +1699,8 @@ MOCK_WORKTREEROOT_BY_REPO="conform-canon=$TMP/conform-root no-origin-canon=$TMP/
   MOCK_NO_ORIGIN_WT_PARENT="$TMP/split-root" \
   REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/conform-canon" HOME="$TMP/fake-home" \
   bash "$SCRIPT" --repo "$TMP/conform-canon" --repo "$TMP/no-origin-canon" --detail >"$split_out" 2>&1 || true
-split_outside_targets="$(grep -A2 -F 'Finding: worktree-outside-configured-root' "$split_out" | grep -F 'Target: ' || true)"
-if [[ "$split_outside_targets" == *no-origin-canon-feature-ok* ]]; then
-  printf 'FAIL: worktree under its own includeIf root flagged outside another repository root\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: worktree under its own includeIf root is not flagged outside\n'
-fi
+assert_block_lacks "worktree under its own includeIf root is not flagged outside another repository root" \
+  "$split_out" "Target: $TMP/split-root/no-origin-canon-feature-ok" 1 "worktree-outside-configured-root"
 assert_contains_file "per-repo includeIf root counts the worktree conforming" \
   "1 conforming, 0 outside/wrong-layout, 0 tool-owned of 1 linked (root $TMP/split-root)" "$split_out"
 assert_contains_file "fleet summary counts both repositories against their own roots" \

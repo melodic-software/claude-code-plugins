@@ -9,6 +9,7 @@ SKILLS=(explore-directions pressure-test)
 
 expected_granted() {
   case "$1" in
+    explore-directions | pressure-test) echo "detect-ecosystems.sh" ;;
     *) echo "" ;;
   esac
 }

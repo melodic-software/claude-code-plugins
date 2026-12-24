@@ -69,19 +69,21 @@ assert_not_contains "no deletion" "$out" "Deleted:"
 
 assert_not_contains "no placeholder owner/repo" "$out" "{owner}"
 
-if command -v jq >/dev/null 2>&1; then
-  fake_bin="$TEST_TMPDIR/fake-bin"
-  mkdir -p "$fake_bin"
-  cat >"$fake_bin/gh" <<'FAKEGH'
+write_pr_list_gh() {
+  mkdir -p "$1"
+  cat >"$1/gh" <<GH
 #!/usr/bin/env bash
-case "$*" in
-  *pr\ list*)
-    printf '%s\n' '[{"headRefName":"feat/closed","state":"CLOSED","number":99,"headRefOid":"abc"}]'
-    ;;
+case "\$*" in
+  *pr\ list*) printf '%s\n' '$2' ;;
   *) exit 1 ;;
 esac
-FAKEGH
-  chmod +x "$fake_bin/gh"
+GH
+  chmod +x "$1/gh"
+}
+
+if command -v jq >/dev/null 2>&1; then
+  fake_bin="$TEST_TMPDIR/fake-bin"
+  write_pr_list_gh "$fake_bin" '[{"headRefName":"feat/closed","state":"CLOSED","number":99,"headRefOid":"abc"}]'
   git -C "$TEST_TMPDIR/repo" checkout -b feat/closed >/dev/null 2>&1 || true
   git -C "$TEST_TMPDIR/repo" checkout main >/dev/null 2>&1 || git -C "$TEST_TMPDIR/repo" checkout -b main >/dev/null 2>&1
   closed_out="$(PATH="$fake_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
@@ -100,29 +102,13 @@ FAKEGH
   assert_file_absent "a live GitHub cool-down: the default-branch and PR-map reads go through lib/gh.sh and gh is not called" "$TEST_TMPDIR/cool/gh-called"
 
   empty_bin="$TEST_TMPDIR/empty-pr-bin"
-  mkdir -p "$empty_bin"
-  cat >"$empty_bin/gh" <<'EMPTYGH'
-#!/usr/bin/env bash
-case "$*" in
-  *pr\ list*) printf '%s\n' '[]' ;;
-  *) exit 1 ;;
-esac
-EMPTYGH
-  chmod +x "$empty_bin/gh"
+  write_pr_list_gh "$empty_bin" '[]'
   empty_pr_out="$(PATH="$empty_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
   assert_contains "a repo with no PRs reports a real count" "$empty_pr_out" "PRCount: 0"
   assert_not_contains "a repo with no PRs is not called unavailable" "$empty_pr_out" "PRDataUnavailable:"
 
   junk_bin="$TEST_TMPDIR/junk-pr-bin"
-  mkdir -p "$junk_bin"
-  cat >"$junk_bin/gh" <<'JUNKGH'
-#!/usr/bin/env bash
-case "$*" in
-  *pr\ list*) printf '%s\n' 'not json at all' ;;
-  *) exit 1 ;;
-esac
-JUNKGH
-  chmod +x "$junk_bin/gh"
+  write_pr_list_gh "$junk_bin" 'not json at all'
   junk_out="$(PATH="$junk_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
   assert_contains "unparsable gh output is unavailable" "$junk_out" "PRDataUnavailable:"
   assert_not_contains "unparsable gh output fabricates no count" "$junk_out" "PRCount:"
@@ -143,6 +129,8 @@ JUNKGH
   )"
   assert_contains "unwritable TMPDIR is unavailable" "$mapfail_out" "PRDataUnavailable:"
   assert_not_contains "unwritable TMPDIR reports no count" "$mapfail_out" "PRCount:"
+else
+  skip_case "PR-map cases need jq"
 fi
 
 FAILGH_BIN="$TEST_TMPDIR/failgh-bin"
