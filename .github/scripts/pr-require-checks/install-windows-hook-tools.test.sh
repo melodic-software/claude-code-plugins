@@ -12,6 +12,9 @@ SCRIPT="$SELF_DIR/install-windows-hook-tools.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+shellcheck_version=$(sed -n 's/^SHELLCHECK_VERSION=//p' "$SCRIPT")
+shellcheck_zip="shellcheck-v$shellcheck_version.zip"
+
 mkdir -p "$TMP/pybin" "$TMP/gobin" "$TMP/stubbin" "$TMP/repo/.github" "$TMP/rt" "$TMP/cache"
 cat >"$TMP/repo/.github/requirements-ci.txt" <<'EOF'
 pyyaml==6.0.2
@@ -55,7 +58,7 @@ fi
 python3 -c '
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w") as z:
-    z.writestr("shellcheck.exe", "#!/usr/bin/env bash\necho \"ShellCheck - shell script analysis tool\"\necho \"version: 0.11.0\"\n")
+    z.writestr("shellcheck.exe", "#!/usr/bin/env bash\necho \"ShellCheck - shell script analysis tool\"\necho \"version: $shellcheck_version\"\n")
 ' "\$out"
 EOF
 cat >"$TMP/stubbin/sha256sum" <<EOF
@@ -78,11 +81,11 @@ chmod +x "$TMP/pybin/python" "$TMP/gobin/go" "$TMP/stubbin/curl" "$TMP/stubbin/s
     SHELLCHECK_CACHE_DIR="$TMP/cache" bash "$SCRIPT" ruff pygments
 )
 rc=$?
-if [[ "$rc" -eq 0 && -f "$TMP/pybin/python3.exe" && -x "$TMP/rt/shellcheck-bin/shellcheck.exe" && -f "$TMP/cache/shellcheck-v0.11.0.zip" ]] &&
+if [[ "$rc" -eq 0 && -f "$TMP/pybin/python3.exe" && -x "$TMP/rt/shellcheck-bin/shellcheck.exe" && -f "$TMP/cache/$shellcheck_zip" ]] &&
   grep -qF 'ruff==0.15.0' "$TMP/rt/hook-tools-requirements.txt" &&
   grep -qF 'typos==1.53.0' "$TMP/rt/hook-tools-requirements.txt" &&
   ! grep -qF 'pyyaml' "$TMP/rt/hook-tools-requirements.txt" &&
-  grep -qxF "curl https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.zip" "$TMP/calls.log" &&
+  grep -qxF "curl https://github.com/koalaman/shellcheck/releases/download/v$shellcheck_version/$shellcheck_zip" "$TMP/calls.log" &&
   grep -qxF "go $TMP/rt/gobin:install golang.org/x/tools/cmd/goimports@v0.39.0" "$TMP/calls.log" &&
   grep -qxF "$TMP/rt/shellcheck-bin" "$TMP/path" &&
   grep -qxF "$TMP/rt/gobin" "$TMP/path"; then

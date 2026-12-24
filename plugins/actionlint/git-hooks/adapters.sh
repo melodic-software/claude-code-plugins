@@ -5,7 +5,7 @@
 RT_PLUGIN=actionlint
 RT_IDS=github-actions
 RT_DRIFT_CONFIGS="actionlint.yaml actionlint.yml"
-AL_INSTALL='the kjanat/actionlint v1.17.0 release asset, checked against its checksums file: https://github.com/kjanat/actionlint/releases/tag/v1.17.0'
+AL_INSTALL='the kjanat/actionlint v1.17.1 release asset, checked against its checksums file: https://github.com/kjanat/actionlint/releases/tag/v1.17.1'
 AL_FLAGS='-oneline -shellcheck= -pyflakes='
 AL_STANDARDS=""
 export AL_STANDARDS

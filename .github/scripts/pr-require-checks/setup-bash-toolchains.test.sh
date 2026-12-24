@@ -50,8 +50,9 @@ EOF
 chmod +x "$TMP/bin/"*
 
 mkdir -p "$TMP/home/.cache/ci-tools"
-printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5-amd64.gz"
-printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5-arm64.gz"
+duckdb_version=$(sed -n 's/^DUCKDB_VERSION=//p' "$ROOT/.github/scripts/lib/install-pinned-duckdb.sh")
+printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-$duckdb_version-amd64.gz"
+printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-$duckdb_version-arm64.gz"
 
 run_setup() {
   local needs=$1

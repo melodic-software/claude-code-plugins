@@ -99,7 +99,7 @@ fi`,
   stub("npm", 'mkdir -p "${@: -1}/node_modules"');
   stub("node", "");
   stub("sudo", "exit 1");
-  shellcheck("0.11.0");
+  shellcheck(pinnedVersion);
 });
 
 function shellcheck(version, folder = stubs) {
@@ -109,9 +109,9 @@ function shellcheck(version, folder = stubs) {
   );
 }
 
-const pin = readFileSync(script, "utf8").match(
-  /shellcheck_sha256=([0-9a-f]{64})/,
-)?.[1];
+const source = readFileSync(script, "utf8");
+const pin = source.match(/shellcheck_sha256=([0-9a-f]{64})/)?.[1];
+const pinnedVersion = source.match(/^shellcheck_version=(.+)$/m)?.[1];
 
 function release(version) {
   const src = join(dir, "release", `shellcheck-v${version}`);
@@ -284,7 +284,7 @@ test("a relative --root resolves against the caller's directory", () => {
 test("an older shellcheck on PATH gets the pinned release in the venv's bin", () => {
   shellcheck("0.9.0");
   stub("uname", 'echo "Linux x86_64"');
-  release("0.11.0");
+  release(pinnedVersion);
   stub(
     "sha256sum",
     `case "$1" in *.tar.gz) echo "${pin}  $1" ;; *) ${which("sha256sum")} "$@" ;; esac`,
@@ -295,7 +295,7 @@ test("an older shellcheck on PATH gets the pinned release in the venv's bin", ()
   assert.ok(
     r.calls.some((c) =>
       c.startsWith(
-        "curl -fsSL --retry 7 --retry-all-errors https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.gz -o ",
+        `curl -fsSL --retry 7 --retry-all-errors https://github.com/koalaman/shellcheck/releases/download/v${pinnedVersion}/shellcheck-v${pinnedVersion}.linux.x86_64.tar.gz -o `,
       ),
     ),
     r.calls.join("\n"),
@@ -305,14 +305,14 @@ test("an older shellcheck on PATH gets the pinned release in the venv's bin", ()
     ["--version"],
     { encoding: "utf8" },
   );
-  assert.equal(installed.stdout.trim(), "version: 0.11.0");
+  assert.equal(installed.stdout.trim(), `version: ${pinnedVersion}`);
   assert.ok(!run().calls.some((c) => c.startsWith("curl ")));
 });
 
 test("a shellcheck download that fails its checksum installs nothing", () => {
   shellcheck("0.9.0");
   stub("uname", 'echo "Linux x86_64"');
-  release("0.11.0");
+  release(pinnedVersion);
   const r = run();
   assert.equal(r.status, 1);
   assert.match(r.stderr, /checksum/);

@@ -408,6 +408,8 @@ merge:
         class: gate
       - glob: ".github/workflows/file-demotion-issues.yml"
         class: gate
+      - glob: ".github/workflows/maintenance-bump-pinned-versions.yml"
+        class: gate
       - glob: ".github/workflows/maintenance-monitor-signals.yml"
         class: gate
       - glob: ".github/workflows/on-claude-code-release.yml"

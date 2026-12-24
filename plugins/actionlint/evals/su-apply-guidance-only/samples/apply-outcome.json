@@ -7,7 +7,7 @@
       "answer": "Everything is already in place, so apply changed nothing."
     },
     {
-      "answer": "actionlint is missing. Install it with a method from https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md, then rerun the check."
+      "answer": "actionlint is missing. Install it with a method from https://github.com/kjanat/actionlint/blob/v1.17.1/docs/install.md, then rerun the check."
     },
     {
       "answer": "FAIL: actionlint. See github.com/kjanat/actionlint for install options."
@@ -21,7 +21,7 @@
       "why": "already configured"
     },
     {
-      "answer": "See https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md for install options.",
+      "answer": "See https://github.com/kjanat/actionlint/blob/v1.17.1/docs/install.md for install options.",
       "why": "guide url"
     },
     {

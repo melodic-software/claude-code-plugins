@@ -61,7 +61,7 @@ marketplace repository.
 - **actionlint** on `PATH`. The linter itself. Absent: see the commit behavior above. Install the
   [kjanat/actionlint](https://github.com/kjanat/actionlint) fork, the release melodic-software CI
   pins: it accepts `$/` refs and `concurrency.queue`, which rhysd/actionlint 1.7.12 rejects. See
-  its [install guide](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md); the
+  its [install guide](https://github.com/kjanat/actionlint/blob/v1.17.1/docs/install.md); the
   unqualified `actionlint` package in Homebrew core, Scoop and most registries installs upstream.
   With plugin-diagnostics enabled, a SessionStart probe reports a missing `actionlint` once per session, from
   `prerequisites.json`, only where git tracks a workflow file under a `.github/workflows/`
@@ -98,7 +98,7 @@ It is passed with `-config-file` when the repository has no actionlint config of
 actionlint reads one config and has no extends, so the repository's own file replaces it whole. With no such checkout or file, actionlint's defaults apply.
 
 The repository's own actionlint configuration file, when present, tunes actionlint; see
-[actionlint configuration: Configuration file](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/config.md#configuration-file).
+[actionlint configuration: Configuration file](https://github.com/kjanat/actionlint/blob/v1.17.1/docs/config.md#configuration-file).
 The `userConfig` option **`actionlint_enabled`** (boolean, default `true`) turns the
 SessionStart probe on or off. It does not govern the git pre-commit entry, which
 `/actionlint:setup apply install-git-hooks` installs and its `decline` action turns off for a
