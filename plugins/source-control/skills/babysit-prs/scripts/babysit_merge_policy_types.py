@@ -250,7 +250,7 @@ def resolve(repo: str, number: int | None = None) -> UnattendedPolicy:
     return UnattendedPolicy(
         reason,
         identities[0] if identities else None,
-        {"agentIdentities": identities} if number is not None else None,
+        None if number is None else {"agentIdentities": identities},
         enabled=False,
     )
 

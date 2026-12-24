@@ -18,9 +18,26 @@ load_kv() {
 
 resolve_unambiguous_base() {
   local p="$1" base_err="$2"
-  base_ref=$(resolve_base "$p") &&
-    base_sha=$(git -C "$p" rev-parse --verify "$base_ref^{commit}" 2>"$base_err") &&
-    ! { [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; }
+  if ! base_ref=$(resolve_base "$p"); then
+    base_reason="no-base-ref"
+  elif ! base_sha=$(git -C "$p" rev-parse --verify "$base_ref^{commit}" 2>"$base_err"); then
+    base_reason="base-unresolvable:$base_ref"
+  elif [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; then
+    base_reason="base-ref-ambiguous:$base_ref"
+  fi
+  [[ -z "$base_reason" ]]
+}
+
+resolve_single_merge_base() {
+  local count
+  mb=$(git -C "$1" merge-base --all "$base_sha" HEAD 2>/dev/null) || mb=""
+  count=$(printf '%s' "$mb" | grep -c .)
+  if ((count == 0)); then
+    base_reason="no-merge-base"
+  elif ((count > 1)); then
+    base_reason="ambiguous-merge-base-$count-candidates"
+  fi
+  [[ -z "$base_reason" ]]
 }
 
 phase1_worker() {
@@ -29,6 +46,7 @@ phase1_worker() {
   local landed="" method="none" base_col="" inprog="none"
   local staged="0" unstaged="0" conflicted="0" untracked="0"
   local need_p2="no" base_ok="no" base_ref="" base_sha="" mb="" repo_common=""
+  local base_reason="" need_base_col=""
   mkdir -p "$wdir"
   local WORKDIR="$wdir"
   if [[ ! -d "$p" ]]; then
@@ -71,12 +89,16 @@ phase1_worker() {
   else
     need_p2="yes"
     if [[ "$base_ok" == "yes" ]]; then
-      mb=$(git -C "$p" merge-base --all "$base_sha" HEAD 2>/dev/null) || mb=""
-      if [[ -n "$mb" && "$(printf '%s\n' "$mb" | grep -c .)" -eq 1 ]]; then
+      need_base_col="$base_ref@${base_sha:0:12}"
+      if resolve_single_merge_base "$p"; then
         repo_common=$(repo_common_dir "$p") || repo_common=""
-        git -C "$p" rev-list --no-merges "$mb..$base_sha" 2>/dev/null >"$wdir/need-base.commits" || : >"$wdir/need-base.commits"
+        if ! git -C "$p" rev-list --no-merges "$mb..$base_sha" 2>/dev/null >"$wdir/need-base.commits"; then
+          base_reason="base-range-unreadable"
+          : >"$wdir/need-base.commits"
+        fi
       fi
     fi
+    write_kv "$wdir/base.env" base_sha "$base_sha" mb "$mb" base_col "$need_base_col" base_reason "$base_reason"
   fi
   inprog=$(inprogress_of "$p")
   if status_counts "$p"; then
@@ -106,6 +128,20 @@ phase2_worker() {
   local WORKDIR="$wdir"
   classify_landed "$p"
   write_kv "$wdir/p2.env" landed "$L_STATE" method "$L_METHOD" base "$L_BASE" l_reason "$L_REASON"
+}
+
+peer_worker() {
+  local idx="$1" jdx peers=""
+  for ((jdx = 0; jdx < ${#T_PATH[@]}; jdx++)); do
+    if [[ $jdx -eq $idx || "${R_NOTGIT[$jdx]}" == "yes" || -z "${T_HEAD[$jdx]}" ]]; then
+      continue
+    fi
+    if [[ "${T_HEAD[$idx]}" == "${T_HEAD[$jdx]}" ]] ||
+      git -C "${T_PATH[$idx]}" merge-base --is-ancestor "${T_HEAD[$idx]}" "${T_HEAD[$jdx]}" 2>/dev/null; then
+      peers="${peers:+$peers,}${T_PATH[$jdx]}"
+    fi
+  done
+  write_kv "$WORKDIR/peers.$idx" peers "$peers"
 }
 
 cgroup_default_jobs() {

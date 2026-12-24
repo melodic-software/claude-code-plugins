@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
 import { resolve } from "./lib/config-cascade.mjs";
 import { conventionHome, sayErrors } from "./lib/convention-settings.mjs";
 
@@ -15,17 +16,26 @@ const KEY = "recurrence.min_occurrences";
 const say = (text) => process.stderr.write(`codify-settings: ${text}\n`);
 
 function gitRoot(dir) {
-  const r = spawnSync("git", ["-C", dir, "rev-parse", "--show-toplevel"], { cwd: ROOT, encoding: "utf8" });
+  const r = spawnSync("git", ["-C", dir, "rev-parse", "--show-toplevel"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
   return r.status === 0 ? r.stdout.trim() : dir;
 }
 
 let opts;
 try {
   ({ values: opts } = parseArgs({
-    options: { project: { type: "string" }, "user-ratchet-offer": { type: "string" }, "user-review-mining-prs": { type: "string" } },
+    options: {
+      project: { type: "string" },
+      "user-ratchet-offer": { type: "string" },
+      "user-review-mining-prs": { type: "string" },
+    },
   }));
 } catch {
-  say("usage: codify-settings.mjs [--project DIR] [--user-ratchet-offer V] [--user-review-mining-prs V]");
+  say(
+    "usage: codify-settings.mjs [--project DIR] [--user-ratchet-offer V] [--user-review-mining-prs V]",
+  );
   process.exit(2);
 }
 const project = resolvePath(opts.project ?? gitRoot(process.cwd()));
@@ -47,7 +57,15 @@ const scratch = mkdtempSync(join(tmpdir(), "codify-settings-"));
 let out;
 try {
   if (home === null) say(`${why}, so no settings file is read`);
-  out = resolve({ plugin: PLUGIN, projectRoot: project, home: home ?? scratch, schema, defaults, userConfig, userHome: scratch });
+  out = resolve({
+    plugin: PLUGIN,
+    projectRoot: project,
+    home: home ?? scratch,
+    schema,
+    defaults,
+    userConfig,
+    userHome: scratch,
+  });
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

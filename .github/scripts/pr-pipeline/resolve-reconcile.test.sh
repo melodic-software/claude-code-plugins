@@ -210,20 +210,20 @@ run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PA
   MOCK_PRC_RUNS_FILE="$PRC_RUNS_FULL_FAIL_OVER_OLDER" MOCK_PRC_RUN_ID="$PRC_OLDER_FULL_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" \
   MOCK_PRC_CONTRACT_RUN_ID="$PRC_CONTRACT_RUN_ID" MOCK_PRC_CONTRACT_JOBS_FILE="$PRC_JOBS_OTHER_FAIL" MOCK_RERUN_LOG="$RERUN_LOG" \
   "${WR_REVIEW[@]}" >/dev/null
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "merge stops at newer full run with real test failure instead of falling back to an older run"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected rerun when newer full run failed a non-CI-Status job: $(cat "$RERUN_LOG")"
+else
+  ok "merge stops at newer full run with real test failure instead of falling back to an older run"
 fi
 
 : >"$RERUN_LOG"
 run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" \
   MOCK_PRC_RUNS_FILE="$PRC_RUNS_SUCCESS_NEWEST" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   "${WR_REVIEW[@]}" >/dev/null
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "merge does not rerun when newest PR Require Checks run already succeeded"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected rerun when newest run already succeeded: $(cat "$RERUN_LOG")"
+else
+  ok "merge does not rerun when newest PR Require Checks run already succeeded"
 fi
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_IN_QUEUE" MOCK_JOBS_FILE="$PRC_JOBS_OTHER_FAIL" MOCK_RUNS_FILE="$RUNS_EMPTY" \
@@ -252,10 +252,10 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="
   MOCK_PRC_CONTRACT_RUN_ID="$PRC_CONTRACT_RUN_ID" MOCK_PRC_CONTRACT_JOBS_FILE="$PRC_JOBS_DRAFT" MOCK_RERUN_LOG="$RERUN_LOG" \
   "${WR_REVIEW[@]}")"
 assert_has "$res" "pipeline-outcome=pass" "merge keeps the passing verdict when the newest run judged a draft"
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "merge reruns nothing when the newest run judged a draft"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected rerun after a run that judged a draft: $(cat "$RERUN_LOG")"
+else
+  ok "merge reruns nothing when the newest run judged a draft"
 fi
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" "${PASS_MOCKS[@]}" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
@@ -306,10 +306,10 @@ PRC_RUNS_IN_PROGRESS_OVER_FAIL="$(prc_runs prc-runs-in-progress-over-fail.json "
 run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" \
   MOCK_PRC_RUNS_FILE="$PRC_RUNS_IN_PROGRESS_OVER_FAIL" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   "${WR_REVIEW[@]}" >/dev/null
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "merge stops at newer in_progress PR Require Checks run instead of rerunning an older failed run"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected rerun when a newer PR Require Checks run is in_progress: $(cat "$RERUN_LOG")"
+else
+  ok "merge stops at newer in_progress PR Require Checks run instead of rerunning an older failed run"
 fi
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" \
@@ -326,10 +326,10 @@ run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PA
   MOCK_PRC_RUNS_FILE="$PRC_RUNS_ATT2_OVER_OLDER" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_ATT1_JOBS_FAIL=1 \
   MOCK_PRC_CONTRACT_RUN_ID="$PRC_OLDER_FULL_ID" MOCK_PRC_CONTRACT_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   "${WR_REVIEW[@]}" >/dev/null
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "merge fails closed as ineligible when attempt-1 jobs fetch fails on attempt-2 run instead of rerunning an older run"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected rerun when attempt-1 jobs fetch failed on attempt-2 run: $(cat "$RERUN_LOG")"
+else
+  ok "merge fails closed as ineligible when attempt-1 jobs fetch fails on attempt-2 run instead of rerunning an older run"
 fi
 
 : >"$RERUN_LOG"
@@ -338,10 +338,10 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="
   MOCK_PRC_CONTRACT_RUN_ID="$PRC_OLDER_FULL_ID" MOCK_PRC_CONTRACT_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
 assert_has "$res" "proceed=false" "failed attempt-2 PR Require Checks with unreadable attempt-1 jobs does not invoke merge directly"
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "failed attempt-2 PR Require Checks fails closed as ineligible instead of falling back to older run when attempt-1 jobs fetch fails"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected fallback rerun on failed attempt-2 PR Require Checks when attempt-1 jobs fetch failed: $(cat "$RERUN_LOG")"
+else
+  ok "failed attempt-2 PR Require Checks fails closed as ineligible instead of falling back to older run when attempt-1 jobs fetch fails"
 fi
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_ATT1_JOBS_FAIL=1 MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \

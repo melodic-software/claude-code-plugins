@@ -177,7 +177,12 @@ def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
 def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> datetime:
     commits: Iterable[tuple[str, str]]
     local = _local_history(base_sha)
-    if local is not None:
+    if local is None:
+        commits = _api_history(repo, base_sha)
+
+        def read(sha: str) -> PipelineConfig:
+            return _config_read.read_config_at(repo, sha)
+    else:
         root, commits = local
 
         def read(sha: str) -> PipelineConfig:
@@ -190,12 +195,6 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
                     else None
                 ),
             )
-
-    else:
-        commits = _api_history(repo, base_sha)
-
-        def read(sha: str) -> PipelineConfig:
-            return _config_read.read_config_at(repo, sha)
 
     seen = False
     start: str | None = None

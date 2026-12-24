@@ -12,3 +12,12 @@ lib/git-hooks/install.mjs lib/git-hooks/retirement.mjs
 docs/contracts/ecosystem-resolution/generic-resolution.md docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
 lib/docs-cache.sh lib/docs-cache-sections.awk
 plugins/testing/skills/audit/scripts/cant-fail-scan.sh plugins/testing/skills/audit/scripts/findings-json.awk
+lib/prerequisites.mjs lib/prerequisites-manifest.mjs
+lib/automation-conventions.sh lib/automation-conventions-query.jq
+lib/automation-conventions.sh lib/automation-conventions-query.mjs
+lib/git-hooks/check-lib.sh lib/git-hooks/missing-tool.sh
+lib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh
+lib/org-standards.sh lib/org-standards-checkout.sh
+lib/org-standards.sh lib/org-standards-index.awk
+lib/org-standards.sh lib/org-standards-citations.awk
+lib/org-standards.sh lib/org-standards-records.awk

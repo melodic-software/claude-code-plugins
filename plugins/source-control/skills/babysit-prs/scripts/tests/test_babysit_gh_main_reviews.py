@@ -65,9 +65,9 @@ class CollectMainReviewsTests(unittest.TestCase):
         def fake_run(args: list[str], **_kw: Any) -> Any:
             downloads.append(args[1])
             body = (
-                archive
-                if archive is not None
-                else _zip({"verdict.json": '{"findings": 0}'})
+                _zip({"verdict.json": '{"findings": 0}'})
+                if archive is None
+                else archive
             )
             return subprocess.CompletedProcess(args, 0, body, b"")
 

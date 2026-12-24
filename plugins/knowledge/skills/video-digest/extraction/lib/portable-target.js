@@ -49,8 +49,7 @@ function normalizeOrigin(url) {
  */
 export function portableTargetName(target, deps = {}) {
   const { cwd = process.cwd(), checkoutOrigin: readCheckout = checkoutOrigin } = deps;
-  const isPath =
-    path.isAbsolute(target) || path.win32.isAbsolute(target) || /^[.~]/.test(target);
+  const isPath = path.isAbsolute(target) || path.win32.isAbsolute(target) || /^[.~]/.test(target);
   if (!isPath) return target;
   const resolved = path.resolve(cwd, target);
   const checkout = readCheckout(resolved);

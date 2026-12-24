@@ -4,7 +4,7 @@
 plugins/harness-config/skills/audit-automation-gaps/SKILL.md 2
 plugins/harness-config/skills/audit-automation-gaps/context/hook-timing.md 1
 plugins/harness-config/skills/audit-instructions/reference/bundled-claude-api.md 1
-plugins/harness-config/skills/audit-instructions/reference/criteria.md 39
+plugins/harness-config/skills/audit-instructions/reference/criteria.md 35
 plugins/harness-config/skills/audit-pass/reference/finding-identity.md 4
 plugins/harness-config/skills/audit-pass/reference/suppression.md 1
 plugins/harness-config/skills/audit-permission-grants/reference/criteria.md 1

@@ -62,25 +62,24 @@ worktree_mtime_epoch() {
   stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1" 2>/dev/null
 }
 
+worktree_gitfile_target() {
+  local target=""
+  [[ -f "$1" && ! -L "$1" ]] || return 1
+  IFS= read -r target <"$1"
+  [[ "$target" == "gitdir: "* ]] || return 1
+  target="${target#gitdir: }"
+  target="${target%$'\r'}"
+  [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="${1%/.git}/$target"
+  printf '%s' "$target"
+}
+
 worktree_gitdir_for_path() {
-  local path="$1" line target
+  local path="$1" target
   if [[ -d "$path/.git" && ! -L "$path/.git" ]]; then
     printf '%s/.git' "$path"
     return 0
   fi
-  if [[ -f "$path/.git" && ! -L "$path/.git" ]]; then
-    IFS= read -r line <"$path/.git" || return 1
-    line="${line%$'\r'}"
-    if [[ "$line" == "gitdir: "* ]]; then
-      target="${line#gitdir: }"
-      [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="$path/$target"
-      [[ -d "$target" ]] && {
-        printf '%s' "$target"
-        return 0
-      }
-    fi
-  fi
-  return 1
+  target="$(worktree_gitfile_target "$path/.git")" && [[ -d "$target" ]] && printf '%s' "$target"
 }
 
 worktree_last_touch_epoch() {

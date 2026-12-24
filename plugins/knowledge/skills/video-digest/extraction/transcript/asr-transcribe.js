@@ -126,7 +126,11 @@ export async function runAsrTranscription({
       error: `ASR output was not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-  if (!parsed || typeof parsed !== "object" || !Array.isArray(/** @type {{segments?: unknown}} */ (parsed).segments)) {
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !Array.isArray(/** @type {{segments?: unknown}} */ (parsed).segments)
+  ) {
     return { success: false, error: "ASR output JSON has no segments array" };
   }
   const record = /** @type {{ segments: unknown[], language?: unknown }} */ (parsed);

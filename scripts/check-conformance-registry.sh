@@ -42,15 +42,15 @@ while IFS= read -r line; do
   [[ -z "$lane" ]] && finding "$id" "empty lane"
   [[ -z "$checks" ]] && finding "$id" "empty checks"
 
-  if [[ "$owner" != *'#'* ]]; then
-    finding "$id" "owner '$owner' is not path#Heading"
-  else
+  if [[ "$owner" == *'#'* ]]; then
     owner_file="${owner%%#*}" owner_head="${owner#*#}"
     if [[ ! -f "$owner_file" ]]; then
       finding "$id" "owner file $owner_file not found"
     elif ! grep -qFx -e "## $owner_head" -e "### $owner_head" "$owner_file"; then
       finding "$id" "owner heading '$owner_head' not in $owner_file"
     fi
+  else
+    finding "$id" "owner '$owner' is not path#Heading"
   fi
 
   while IFS= read -r path; do

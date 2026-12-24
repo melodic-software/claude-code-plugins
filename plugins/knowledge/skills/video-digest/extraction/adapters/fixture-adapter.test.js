@@ -74,11 +74,7 @@ describeSourceAdapterContract(createSourceAdapter(fixtureSpec()), {
     { url: `https://${FIXTURE_HOST}/clip/abc_123`, sliceKey: "abc_123" },
     { url: `https://www.${FIXTURE_HOST}/clip/abc_123`, sliceKey: "abc_123" },
   ],
-  unclaimedUrls: [
-    `https://${FIXTURE_HOST}/about`,
-    "https://example.com/clip/abc_123",
-    "not a url",
-  ],
+  unclaimedUrls: [`https://${FIXTURE_HOST}/about`, "https://example.com/clip/abc_123", "not a url"],
   harvestMetadata: { id: "clip0", title: "Fixture Clip", description: "" },
 });
 

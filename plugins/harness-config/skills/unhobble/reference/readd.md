@@ -3,9 +3,9 @@
 1. Group ledger rows by suspected missing instruction. The gate: **at least two rows, same
    underlying cause.** One-off failures do not reopen a standing line; retry the task first.
    The grammar is shared with the Deletion watch: a row is one ledger line, rows that share an
-   underlying cause count as one, and the commit that acts cites the rows. The watch defines no second
-   grammar, only its own threshold: one attributed row after aggregation ends a watch, where restoring
-   here takes two. That asymmetry is this skill's rule, not the spec's: restoring is cheap and
+   underlying cause form one group, and the commit that acts cites the rows. The watch defines no second
+   grammar, only its own threshold: one attributed group ends a watch, where restoring
+   here takes two rows in one group. That asymmetry is this skill's rule, not the spec's: restoring is cheap and
    reversible, and the removal is the risky act.
 
    **Ledger grouping.** No script parses `stumbles.md` (`instruction-files.sh` handles instruction

@@ -1,7 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isEmptyDocument, parsesAsMapping, readItemNames } from "../skills/check/scripts/yaml-mapping.mjs";
+import {
+  isEmptyDocument,
+  parsesAsMapping,
+  readItemNames,
+} from "../skills/check/scripts/yaml-mapping.mjs";
 
 const CURRENT_FOLDER = "docs/conventions/ecosystems";
 const RECORD_FOLDERS = [CURRENT_FOLDER, ".claude/ecosystems"];
@@ -16,7 +20,9 @@ function readAutomationEcosystems(root) {
   try {
     const parsed = JSON.parse(readFileSync(autoPath, "utf8"));
     const ecosystems = parsed?.conventions?.ecosystems;
-    return ecosystems && typeof ecosystems === "object" && !Array.isArray(ecosystems) ? ecosystems : {};
+    return ecosystems && typeof ecosystems === "object" && !Array.isArray(ecosystems)
+      ? ecosystems
+      : {};
   } catch {
     return {};
   }
@@ -24,10 +30,15 @@ function readAutomationEcosystems(root) {
 
 const hasRecord = (root, id, autoEcos = readAutomationEcosystems(root)) =>
   Object.hasOwn(autoEcos, id) ||
-  RECORD_FOLDERS.some((folder) => LAYERS.some((layer) => existsSync(join(root, folder, `${id}${layer}`))));
+  RECORD_FOLDERS.some((folder) =>
+    LAYERS.some((layer) => existsSync(join(root, folder, `${id}${layer}`))),
+  );
 
 function suggestRecord(root, gate, layer, autoEcos) {
-  const isFreeId = RECORD_ID.test(gate) && !LINT_ONLY_RECORD.test(`${gate}.yaml`) && !hasRecord(root, gate, autoEcos);
+  const isFreeId =
+    RECORD_ID.test(gate) &&
+    !LINT_ONLY_RECORD.test(`${gate}.yaml`) &&
+    !hasRecord(root, gate, autoEcos);
   return isFreeId
     ? `${CURRENT_FOLDER}/${gate}${layer}`
     : `${CURRENT_FOLDER}/<name>${layer} (a name that no record has)`;
@@ -39,7 +50,8 @@ function gateMessage(root, where, gate, layer, autoEcos) {
 
 function automationGateMessage(root, id, gate, autoEcos) {
   const record = `automation.json#conventions.ecosystems.${id}`;
-  const isFreeId = RECORD_ID.test(gate) && !LINT_ONLY_IDS.includes(gate) && !hasRecord(root, gate, autoEcos);
+  const isFreeId =
+    RECORD_ID.test(gate) && !LINT_ONLY_IDS.includes(gate) && !hasRecord(root, gate, autoEcos);
   const target = `conventions.ecosystems.${isFreeId ? gate : "<name>"}`;
   return `${record}: gate ${gate} never runs. /toolchain:check skips the yaml and cross-cutting records, and /toolchain:lint runs no gates. Fix: unless another record already runs this command, add ${target} in automation.json${isFreeId ? "" : " (a name that no record has)"} with the gate's cmd as check-cmd, globs for the files it checks, and build-cmd and test-cmd set to null. Put its requires under requires.check-cmd and its remediation in notes. Then delete the gate from ${record}, and delete only that ecosystem's entry when no key is left in it. Not a fix: renaming the gate, changing its trigger-globs, or deleting it while no other record runs the command.`;
 }
@@ -74,7 +86,10 @@ function listLintOnlyRecords(root) {
   return RECORD_FOLDERS.filter((folder) => existsSync(join(root, folder))).flatMap((folder) =>
     readdirSync(join(root, folder))
       .sort()
-      .map((name) => ({ file: `${folder}/${name}`, layer: LINT_ONLY_RECORD.exec(name)?.groups.layer }))
+      .map((name) => ({
+        file: `${folder}/${name}`,
+        layer: LINT_ONLY_RECORD.exec(name)?.groups.layer,
+      }))
       .filter(({ layer }) => layer),
   );
 }

@@ -284,7 +284,7 @@ def _issue_status(owner: str, name: str) -> policy.IssueStatusConfig | None:
     pm = _pm()
     try:
         text = pm._default_branch_text(owner, name, pm.policy.CONFIG_PATH)
-        status = pm.policy._issue_status_config(text) if text is not None else None
+        status = None if text is None else pm.policy._issue_status_config(text)
     except PostMergeReadError:
         return None
     return status if status is not None and not status.error else None

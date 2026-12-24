@@ -171,10 +171,10 @@ commit_all "$repo" unicode
 want=("$quoted_name")
 expect_paths "into returns a C-quotable pathname verbatim" --
 line_wise="$(git -C "$repo" diff --name-only "$base")"
-if [[ "$line_wise" != "$quoted_name" ]]; then
-  ok "the line-wise read this helper replaced does mangle that name (guard is live)"
-else
+if [[ "$line_wise" == "$quoted_name" ]]; then
   fail "line-wise read did not mangle the name — core.quotePath may be off, weakening the guard above"
+else
+  ok "the line-wise read this helper replaced does mangle that name (guard is live)"
 fi
 
 repo="$(mk_repo)" || exit 2

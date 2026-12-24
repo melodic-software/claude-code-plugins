@@ -43,8 +43,14 @@ test("refuses a gate in a yaml record and says how to fix it", () => {
   const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: GATE });
   assert.equal(status, 1);
   assert.equal(findings.length, 1);
-  assert.ok(findings[0].startsWith(`${RECORDS}/yaml.yaml: gate runner-policy never runs.`), findings[0]);
-  assert.match(findings[0], /Fix: .* write docs\/conventions\/ecosystems\/runner-policy\.yaml .*check-cmd/);
+  assert.ok(
+    findings[0].startsWith(`${RECORDS}/yaml.yaml: gate runner-policy never runs.`),
+    findings[0],
+  );
+  assert.match(
+    findings[0],
+    /Fix: .* write docs\/conventions\/ecosystems\/runner-policy\.yaml .*check-cmd/,
+  );
   assert.match(findings[0], /Not a fix: /);
 });
 
@@ -65,7 +71,10 @@ test("reads every layer and folder that can hold a lint-only record", () => {
   ];
   const { status, findings } = check(Object.fromEntries(files.map((file) => [file, GATE])));
   assert.equal(status, 1);
-  assert.deepEqual(findings.map((line) => line.split(":")[0]), files);
+  assert.deepEqual(
+    findings.map((line) => line.split(":")[0]),
+    files,
+  );
   assert.deepEqual(
     findings.map(suggestedRecord),
     ["", ".local", ".org", ""].map((layer) => `${RECORDS}/runner-policy${layer}.yaml`),
@@ -75,7 +84,7 @@ test("reads every layer and folder that can hold a lint-only record", () => {
 test("names each gate of a list, whatever its YAML style", () => {
   const { findings } = check({
     [`${RECORDS}/yaml.yaml`]:
-      "check-cmd: |\n  actionlint\n  yamllint .\ngates:\n- cmd: a\n  name: \"First gate\" # note\n- cmd: b\n- name: \"Check #1\" # note\n- name: Third\n    gate\nnotes: >-\n  name: none\n",
+      'check-cmd: |\n  actionlint\n  yamllint .\ngates:\n- cmd: a\n  name: "First gate" # note\n- cmd: b\n- name: "Check #1" # note\n- name: Third\n    gate\nnotes: >-\n  name: none\n',
     [`${RECORDS}/cross-cutting.yaml`]: "gates: [{name: flow, cmd: c}]\n",
   });
   assert.deepEqual(
@@ -107,7 +116,11 @@ test("tells an empty flow collection from a filled one when it spans lines", () 
   for (const gates of ["gates: [\n]", "gates: [ # none\n  # yet ]\n\n  ] # end", "gates: {\n}"]) {
     assert.deepEqual(verdict(gates), { status: 0, count: 0 }, gates);
   }
-  for (const gates of ["gates: [\n  {name: a, cmd: b}\n]", "gates: [ # one\n  {name: a, cmd: b}]", "gates: [\n  []\n]"]) {
+  for (const gates of [
+    "gates: [\n  {name: a, cmd: b}\n]",
+    "gates: [ # one\n  {name: a, cmd: b}]",
+    "gates: [\n  []\n]",
+  ]) {
     assert.deepEqual(verdict(gates), { status: 1, count: 1 }, gates);
   }
 });
@@ -119,11 +132,17 @@ test("suggests a name that no record has when the gate's name is taken", () => {
     [`${RECORDS}/yaml.local.yaml`]: gateNamed("bash"),
     [`${RECORDS}/bash.yaml`]: OWN_RECORD,
   });
-  assert.deepEqual(findings.map(suggestedRecord), [`${RECORDS}/<name>.yaml`, `${RECORDS}/<name>.local.yaml`]);
+  assert.deepEqual(findings.map(suggestedRecord), [
+    `${RECORDS}/<name>.yaml`,
+    `${RECORDS}/<name>.local.yaml`,
+  ]);
 });
 
 test("refuses gates written as a mapping instead of a list", () => {
-  for (const gates of ["gates:\n  runner-policy:\n    cmd: b\n", "gates: {runner-policy: {cmd: b}}\n"]) {
+  for (const gates of [
+    "gates:\n  runner-policy:\n    cmd: b\n",
+    "gates: {runner-policy: {cmd: b}}\n",
+  ]) {
     const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: gates });
     assert.deepEqual({ status, count: findings.length }, { status: 1, count: 1 }, gates);
   }
@@ -140,11 +159,19 @@ test("accepts a record with no key left once its only gates have moved", () => {
 });
 
 test("refuses a lint-only record that it cannot read, valid YAML or not", () => {
-  const unreadable = ["gates: [\n", "{gates: [{name: a, cmd: b}]}\n", "x: &g\n  - name: a\ngates: *g\n", "? gates\n: []\n"];
+  const unreadable = [
+    "gates: [\n",
+    "{gates: [{name: a, cmd: b}]}\n",
+    "x: &g\n  - name: a\ngates: *g\n",
+    "? gates\n: []\n",
+  ];
   for (const text of unreadable) {
     const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: text });
     assert.equal(status, 1, text);
-    assert.match(findings[0], /^docs\/conventions\/ecosystems\/yaml\.yaml: cannot be read .*Fix: .*block style.*Not a fix: /);
+    assert.match(
+      findings[0],
+      /^docs\/conventions\/ecosystems\/yaml\.yaml: cannot be read .*Fix: .*block style.*Not a fix: /,
+    );
   }
 });
 
@@ -160,7 +187,12 @@ test("flags gates declared under automation.json#conventions.ecosystems and resp
     "automation.json": JSON.stringify({
       conventions: {
         ecosystems: {
-          yaml: { gates: [{ name: "actionlint", cmd: "actionlint" }, { name: "bash", cmd: "shellcheck" }] },
+          yaml: {
+            gates: [
+              { name: "actionlint", cmd: "actionlint" },
+              { name: "bash", cmd: "shellcheck" },
+            ],
+          },
           bash: { "check-cmd": "shellcheck" },
         },
       },
@@ -168,7 +200,10 @@ test("flags gates declared under automation.json#conventions.ecosystems and resp
   });
   assert.equal(status, 1);
   assert.equal(findings.length, 2);
-  assert.match(findings[0], /^automation\.json#conventions\.ecosystems\.yaml: gate actionlint never runs\./);
+  assert.match(
+    findings[0],
+    /^automation\.json#conventions\.ecosystems\.yaml: gate actionlint never runs\./,
+  );
   assert.deepEqual(
     findings.map((finding) => finding.match(/ add (\S+) in automation\.json/)[1]),
     ["conventions.ecosystems.actionlint", "conventions.ecosystems.<name>"],

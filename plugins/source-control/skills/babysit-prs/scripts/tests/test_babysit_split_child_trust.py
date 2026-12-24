@@ -250,7 +250,7 @@ class TheSharedVectorsHold(unittest.TestCase):
                 fake = FakeGitHub(
                     data["humans"], app_id, graphql_issue(case, data["parents"])
                 )
-                identity = LANES_LOGIN if app_id is not None else None
+                identity = None if app_id is None else LANES_LOGIN
                 trusted = judge(fake, linked(case["child"]), identity)
                 self.assertIs(
                     trusted, case["expect"]["trusted"], case["expect"]["reason"]

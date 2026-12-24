@@ -107,7 +107,12 @@ describe("run-watch ASR cues reach watching (CLI-level)", () => {
       success: true,
       data: createAcquisitionEnvelope({
         entries: [
-          { mediaPath, captionPaths: [], metadataPath: path.join(fixtureDir, "info.json"), caption: null },
+          {
+            mediaPath,
+            captionPaths: [],
+            metadataPath: path.join(fixtureDir, "info.json"),
+            caption: null,
+          },
         ],
         metadata: {
           id: MEDIA_ID,

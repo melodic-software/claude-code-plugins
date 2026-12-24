@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/*/hooks/hooks.json plugins/*/.claude-plugin/plugin.json plugins/*/prerequisites.json
+# test-scope: plugins/*/hooks/hooks.json plugins/*/.claude-plugin/plugin.json plugins/*/prerequisites.json scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -136,10 +136,10 @@ node_absent_cases() {
   else
     bad "bash: want one notice per session" "rc=$rc1/$rc2 first=$out1 second=$out2"
   fi
-  if [[ ! -e "$WORK/powershell-ran" ]]; then
-    ok "bash: the row leaves before the PowerShell half"
-  else
+  if [[ -e "$WORK/powershell-ran" ]]; then
     bad "bash: the PowerShell half ran"
+  else
+    ok "bash: the row leaves before the PowerShell half"
   fi
 
   if DASH="$(command -v dash)"; then

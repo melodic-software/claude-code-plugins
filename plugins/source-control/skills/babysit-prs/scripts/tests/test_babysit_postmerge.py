@@ -171,9 +171,9 @@ def failure_annotation(title: str = "") -> dict[str, Any]:
     return {
         "annotation_level": "failure",
         "title": title,
-        "message": "Process completed with exit code 1."
-        if not title
-        else "Hygiene check finished with outcome: failure.",
+        "message": "Hygiene check finished with outcome: failure."
+        if title
+        else "Process completed with exit code 1.",
     }
 
 
@@ -3670,12 +3670,12 @@ class PinnedHead(CheckCase):
                 verdict = self.check(pinned_sha=pm.pin_reader(REPO, IDENTITY))
                 state = verdict.merges[0]
                 self.assertEqual(state.verified, expected[0])
-                if expected[1] is not None:
-                    self.assertEqual(state.pending, expected[1])
-                else:
+                if expected[1] is None:
                     self.assertEqual(
                         [f.signal for f in verdict.failures], [pm.SIGNAL_READ_BACK]
                     )
+                else:
+                    self.assertEqual(state.pending, expected[1])
 
     def pin_check(self) -> Any:
         return self.check(pinned_sha=pm.pin_reader(REPO, IDENTITY))

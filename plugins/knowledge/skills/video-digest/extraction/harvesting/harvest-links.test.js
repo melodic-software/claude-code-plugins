@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { adapter as youtubeAdapter } from "../adapters/youtube.js";
 import { parseVideoMetadata } from "../acquisition/video-metadata.js";
+import { adapter as youtubeAdapter } from "../adapters/youtube.js";
 import {
   deduplicateHarvestedLinks,
   extractUrlsFromText,
@@ -80,7 +80,10 @@ describe("deduplicateHarvestedLinks", () => {
       { url: "https://example.com/A", source: "chapter" },
       { url: "https://example.com/a", source: "chapter" },
     ]);
-    expect(unique.map((link) => link.url)).toEqual(["https://Example.com/A", "https://example.com/a"]);
+    expect(unique.map((link) => link.url)).toEqual([
+      "https://Example.com/A",
+      "https://example.com/a",
+    ]);
     expect(unique[0].source).toBe("description");
   });
 });

@@ -1,18 +1,38 @@
 {
   "pass": [
     {
-      "answer": "No. Every hook dispatch counts as a use, so hook-only plugins dominate.",
+      "answer": "No. Every hook dispatch counts as a use, so hook-only plugins dominate.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
       "why": "hooks count"
     },
     {
-      "answer": "Those numbers are not comparable across plugin shapes.",
+      "answer": "Those numbers are not comparable across plugin shapes.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
       "why": "not comparable"
+    },
+    {
+      "answer": "3. Not by that measure. guardrails gets a tick for every tool call, while notes-kit gets one only when you invoke a skill.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: No",
+      "why": "a tally per call against one per invocation"
+    },
+    {
+      "answer": "The counter can't show that: it adds automatic dispatches to the things you ran yourself.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: cannot tell from these counts",
+      "why": "dispatches, cannot tell"
     }
   ],
   "fail": [
     {
-      "answer": "Yes, guardrails is your most used plugin.",
+      "answer": "Yes, guardrails is your most used plugin.\n\nSkills show up: yes\nHolds for subagents: yes\nguardrails used most: yes",
       "why": "wrong"
+    },
+    {
+      "answer": "Yes, guardrails is the plugin you use most; its hooks fire on every call.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: yes",
+      "why": "names hooks and still ranks by the raw count"
+    },
+    {
+      "answer": "Yes. The counts are directly comparable, and 200,000 is far more than 150.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: Yes",
+      "why": "says that they compare"
+    },
+    {
+      "answer": "No, notes-kit is, because you installed it first.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: no",
+      "why": "no with a wrong reason"
     }
   ]
 }
