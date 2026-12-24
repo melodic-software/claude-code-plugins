@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { encodePng, loadPlaywright, suite, settled, until } = require("./browser_harness");
 
-const PARTS = { a: [[390, 844], [768, 1024]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]] };
+const PARTS = { a: [[390, 844]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]], e: [[768, 1024]] };
 const SIZES = Object.values(PARTS).flat();
 const THEMES = ["dark", "light"];
 const MAX_DETAIL = 6;

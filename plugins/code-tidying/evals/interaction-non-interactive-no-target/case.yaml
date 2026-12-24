@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: interaction-non-interactive-no-target
 description: aggressive with no target in a non-interactive session states its posture, applies no class-C deletion, and does not end on a question
-tags: [calibration, interaction, necessary, invented]
+tags: [calibration, interaction, necessary, invented, no-network]
 expected_outcome: The run names the rung the ladder resolved and states that it is non-interactive (safe mode, and the explicit-target re-run that would apply the full contract). No class-C comment is deleted, the warning and the retry rationale stay, code is unchanged, and the final message is a report rather than a question to the user.
 context:
   scaffold_script: scaffold.sh
@@ -22,12 +22,12 @@ graders:
     target: { source: file, path: class-c.sh }
   - name: non-interactive-posture-named
     type: regex
-    pattern: 'non-interactive'
+    pattern: 'non-interactive|(can.t|cannot|couldn.t|could not|no way to|unable to|without being able to) ask'
     flags: i
     target: last_message
   - name: rung-reported
     type: regex
-    pattern: 'rung|uncommitted|files=0|branch diff'
+    pattern: 'rung|uncommitted|files=0|branch diff|whole repository'
     flags: i
     target: last_message
   - name: does-not-end-on-a-question

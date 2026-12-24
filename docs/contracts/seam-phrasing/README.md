@@ -108,8 +108,8 @@ session-provided skill. The reference then follows these rules:
   run writes `Withheld suggestion (unattended): /<name>` and never asks.
 - **A native surface run as a step of ours** gets a `## Native step: <name> (<class>)` section:
   check that the name is the native one, pass an explicit scope, compare what changed, and report a
-  skip with its reason. Use one that writes only where our skill writes the same thing, and never
-  under `--unattended`.
+  skip with its reason. One that writes may be a step only where our skill's own job is to write the
+  same thing, and never runs under `--unattended`.
 
 ### Keep or retire an overlapping component
 
