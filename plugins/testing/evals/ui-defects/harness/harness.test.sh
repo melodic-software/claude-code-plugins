@@ -22,8 +22,11 @@ skip() {
 
 # shellcheck source=scripts/lib/python-probe.sh
 . "$ROOT/scripts/lib/python-probe.sh"
-PYTHON=""
-python_probe::require_to PYTHON "$HERE/../../fixtures/ui-defects/build-variants.py"
+PYTHON="$(
+  python_probe::require_to PYTHON "$HERE/../../fixtures/ui-defects/build-variants.py"
+  printf '%s' "$PYTHON"
+)"
+[[ -n "$PYTHON" ]] || skip "no python on PATH meets MIN_PYTHON in evals/fixtures/ui-defects/build-variants.py"
 
 if ! command -v node >/dev/null 2>&1 || [[ ! -d "$HERE/node_modules/@axe-core/playwright" ]]; then
   skip "node or harness/node_modules missing; install per $HERE/README.md"
