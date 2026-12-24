@@ -251,7 +251,7 @@ in name only.
 - Extended thinking reference (the models that still expect a leading thinking block):
   <https://platform.claude.com/docs/en/build-with-claude/extended-thinking/reference#turn-structure>
 - Adaptive thinking (a response can have no thinking block):
-  <https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive#what-adaptive-thinking-does>
+  <https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive#how-adaptive-thinking-works>
 - Turn off thinking troubleshooting (the per-request 400s, the models the effort restriction covers, and the
   internal-tag leakage a don't-think directive worsens):
   <https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting>
@@ -1827,7 +1827,7 @@ Tier `mechanical` · Severity `warning`.
   audience test I8-b applies.
 - **Source:** Thinking blocks, "Send thinking blocks back" (the relaxation); Extended thinking
   reference, "Turn structure" (the legacy carve-out the fence above relies on); the presence half is
-  Adaptive thinking, "What adaptive thinking does".
+  Adaptive thinking, "How adaptive thinking works".
 
 **Row I18-b: history rewritten between requests** · Tier `mechanical` · Severity `warning` · Model
 scope: `fable-5-2, fable-5-1, opus-5-5, opus-5-6, sonnet-5-5, sonnet-5-6, haiku-5-5`.
