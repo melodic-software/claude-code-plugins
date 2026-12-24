@@ -49,12 +49,9 @@ HOOK_CWD="${HOOK_JQ_FIELDS[2]}"
 
 RESOLVER="$_HOOK_SELF/resolve-convention-pattern.sh"
 
-SUBJECT_ERE=""
-TITLE_ERE=""
-SUBJECT_DIAG=""
-TITLE_DIAG=""
-CONV_LOADED=0
-CONV_LOADED_DIR=""
+CONV_ERE=""
+CONV_DIAG=""
+CONV_LOADED=""
 SUBJECT_CHECKED=0
 HEREDOCS_SEEN=0
 SEG_HEREDOC=0
@@ -67,18 +64,16 @@ conv_git() {
   )
 }
 
-ensure_convention_patterns() {
-  local conv_dir="${1:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
-  ((CONV_LOADED)) && [[ "$CONV_LOADED_DIR" == "$conv_dir" ]] && return 0
-  CONV_LOADED=1
-  CONV_LOADED_DIR="$conv_dir"
-  SUBJECT_ERE=""
-  TITLE_ERE=""
-  SUBJECT_DIAG=""
-  TITLE_DIAG=""
+ensure_convention_pattern() {
+  local conv_key="$1" conv_dir="${2:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
+  [[ "$CONV_LOADED" == "$conv_key $conv_dir" ]] && return 0
+  CONV_LOADED="$conv_key $conv_dir"
+  CONV_ERE=""
+  CONV_DIAG=""
   hook::repo_root_to REPO_ROOT "$conv_dir"
   local conv_personal="docs/conventions/source-control.local.yaml"
   CONV_DEPS=(
+    "$REPO_ROOT/automation.json"
     "$REPO_ROOT/docs/conventions/source-control.yaml"
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
     "$REPO_ROOT/$conv_personal"
@@ -101,13 +96,10 @@ ensure_convention_patterns() {
     fi
   fi
   local conv_std conv_shipped="components/commit-convention/commit-convention.yml"
-  if [[ -n "${STANDARDS_DIR:-}" ]]; then
-    CONV_DEPS+=("$STANDARDS_DIR/$conv_shipped")
-  else
-    for conv_std in "${conv_common:-$REPO_ROOT/.git}"/info/lefthook-remotes/*-main; do
-      CONV_DEPS+=("$conv_std/$conv_shipped")
-    done
-  fi
+  [[ -z "${STANDARDS_DIR:-}" ]] || CONV_DEPS+=("$STANDARDS_DIR/$conv_shipped")
+  for conv_std in "${conv_common:-$REPO_ROOT/.git}"/info/lefthook-remotes/*-main; do
+    CONV_DEPS+=("$conv_std/$conv_shipped" "$conv_std/.git/config")
+  done
   local conv_proot="" conv_pindex="" conv_pexclude="" conv_ppaths="" conv_excl=""
   if [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]]; then
     conv_proot="$REPO_ROOT"
@@ -148,21 +140,19 @@ ensure_convention_patterns() {
 
   CONV_CACHE=""
   [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] &&
-    CONV_CACHE="$CLAUDE_PLUGIN_DATA/convention-pattern/${REPO_ROOT//[^A-Za-z0-9]/_}"
+    CONV_CACHE="$CLAUDE_PLUGIN_DATA/convention-pattern/${REPO_ROOT//[^A-Za-z0-9]/_}.$conv_key"
 
   CONV_HIT=0
   # shellcheck disable=SC2094 # false-positive: this branch only reads the entry
   if [[ -n "$CONV_CACHE" && -f "$CONV_CACHE" ]]; then
     conv_root=""
-    conv_subj=""
-    conv_title=""
+    conv_val=""
     conv_end=""
     conv_i=0
     conv_fresh=1
     {
       IFS= read -r conv_root
-      IFS= read -r conv_subj
-      IFS= read -r conv_title
+      IFS= read -r conv_val
       while IFS= read -r conv_line; do
         if [[ "$conv_line" == "END" ]]; then
           conv_end="END"
@@ -184,8 +174,7 @@ ensure_convention_patterns() {
     } <"$CONV_CACHE"
     if ((conv_fresh && conv_i == ${#CONV_DEPS[@]})) &&
       [[ "$conv_end" == "END" && "$conv_root" == "$REPO_ROOT" ]]; then
-      SUBJECT_ERE="$conv_subj"
-      TITLE_ERE="$conv_title"
+      CONV_ERE="$conv_val"
       CONV_HIT=1
     fi
   fi
@@ -198,39 +187,26 @@ ensure_convention_patterns() {
       conv_dep_lines+="DEP $conv_exists $conv_dep"$'\n'
     done
     { conv_errf=$(mktemp); } 2>/dev/null || conv_errf=/dev/null
-    for conv_key in subject_pattern pr_title_pattern; do
-      {
-        conv_val=$(bash "$RESOLVER" "$REPO_ROOT" "$conv_key")
-        conv_rc=$?
-      } 2>"$conv_errf"
-      conv_diag=""
-      if ((conv_rc != 0)); then
-        conv_val=""
-        conv_err=""
-        IFS= read -r -d '' conv_err <"$conv_errf" || true
-        conv_err="${conv_err//[$'\r\n\t']/ }"
-        conv_err="${conv_err#"${conv_err%%[![:space:]]*}"}"
-        conv_err="${conv_err%"${conv_err##*[![:space:]]}"}"
-        if [[ -n "$conv_err" || $conv_rc -ne 1 ]]; then
-          conv_diag="${conv_err:0:300}"
-          [[ -n "$conv_diag" ]] || conv_diag="exit status $conv_rc, no message"
-        fi
+    {
+      CONV_ERE=$(bash "$RESOLVER" "$REPO_ROOT" "$conv_key")
+      conv_rc=$?
+    } 2>"$conv_errf"
+    if ((conv_rc != 0)); then
+      CONV_ERE=""
+      conv_err=""
+      IFS= read -r -d '' conv_err <"$conv_errf" || true
+      conv_err="${conv_err//[$'\r\n\t']/ }"
+      conv_err="${conv_err#"${conv_err%%[![:space:]]*}"}"
+      conv_err="${conv_err%"${conv_err##*[![:space:]]}"}"
+      if [[ -n "$conv_err" || $conv_rc -ne 1 ]]; then
+        CONV_DIAG="${conv_err:0:300}"
+        [[ -n "$CONV_DIAG" ]] || CONV_DIAG="exit status $conv_rc, no message"
       fi
-      case "$conv_key" in
-        subject_pattern)
-          SUBJECT_ERE="$conv_val"
-          SUBJECT_DIAG="$conv_diag"
-          ;;
-        *)
-          TITLE_ERE="$conv_val"
-          TITLE_DIAG="$conv_diag"
-          ;;
-      esac
-    done
+    fi
     [[ "$conv_errf" == /dev/null ]] || rm -f "$conv_errf" 2>/dev/null
-    [[ -z "$SUBJECT_DIAG" && -z "$TITLE_DIAG" ]] || return 0
+    [[ -z "$CONV_DIAG" ]] || return 0
     if [[ -n "$CONV_CACHE" ]] && mkdir -p "${CONV_CACHE%/*}" 2>/dev/null; then
-      if printf '%s\n%s\n%s\n%sEND\n' "$REPO_ROOT" "$SUBJECT_ERE" "$TITLE_ERE" "$conv_dep_lines" \
+      if printf '%s\n%s\n%sEND\n' "$REPO_ROOT" "$CONV_ERE" "$conv_dep_lines" \
         >"$CONV_CACHE.$$" 2>/dev/null; then
         mv -f "$CONV_CACHE.$$" "$CONV_CACHE" 2>/dev/null || rm -f "$CONV_CACHE.$$" 2>/dev/null
       else
@@ -330,7 +306,7 @@ first_herestring_subject() {
 block_subject() {
   echo "BLOCKED: commit subject does not match the commit convention." >&2
   echo "  subject: $1" >&2
-  echo "  pattern: $SUBJECT_ERE" >&2
+  echo "  pattern: $CONV_ERE" >&2
   echo "Rewrite it to match the pattern above; /source-control:commit drafts against the team convention." >&2
   emit_tel "blocked" "subject-pattern"
   exit 2
@@ -339,7 +315,7 @@ block_subject() {
 block_title() {
   echo "BLOCKED: PR title does not match the team convention." >&2
   echo "  title:   $1" >&2
-  echo "  pattern: $TITLE_ERE" >&2
+  echo "  pattern: $CONV_ERE" >&2
   echo "Rewrite it to match; /source-control:pull-request drafts against the convention." >&2
   emit_tel "blocked" "pr-title-pattern"
   exit 2
@@ -419,8 +395,8 @@ check_segment() {
     esac
   done
   if [[ "${gw[gs]:-}" == "gh" && "${gw[gs + 1]:-}" == "pr" && "${gw[gs + 2]:-}" == "create" ]]; then
-    ensure_convention_patterns
-    if [[ -n "$TITLE_ERE" || -n "$TITLE_DIAG" ]]; then
+    ensure_convention_pattern pr_title_pattern
+    if [[ -n "$CONV_ERE" || -n "$CONV_DIAG" ]]; then
       local t="" ti
       for ((ti = gs + 3; ti < gn; ti++)); do
         case "${gw[ti]}" in
@@ -433,9 +409,9 @@ check_segment() {
           *) ;;
         esac
       done
-      if [[ -n "$t" && -n "$TITLE_DIAG" ]]; then
-        conv_failure_notice "PR-title" "PR title" "$TITLE_DIAG"
-      elif [[ -n "$t" ]] && ! [[ "$t" =~ $TITLE_ERE ]]; then
+      if [[ -n "$t" && -n "$CONV_DIAG" ]]; then
+        conv_failure_notice "PR-title" "PR title" "$CONV_DIAG"
+      elif [[ -n "$t" ]] && ! [[ "$t" =~ $CONV_ERE ]]; then
         block_title "$t"
       fi
     fi
@@ -504,12 +480,12 @@ check_segment() {
   fi
 
   ensure_seg_dir
-  ensure_convention_patterns "$seg_dir"
-  if [[ -n "$SUBJECT_DIAG" ]]; then
-    conv_failure_notice "commit-subject" "commit subject" "$SUBJECT_DIAG"
+  ensure_convention_pattern subject_pattern "$seg_dir"
+  if [[ -n "$CONV_DIAG" ]]; then
+    conv_failure_notice "commit-subject" "commit subject" "$CONV_DIAG"
     return 0
   fi
-  [[ -n "$SUBJECT_ERE" ]] || return 0
+  [[ -n "$CONV_ERE" ]] || return 0
 
   ((claims_heredoc)) || return 0
   ((exempt)) && return 0
@@ -531,7 +507,7 @@ check_segment() {
     esac
   fi
 
-  [[ "$subj" =~ $SUBJECT_ERE ]] || block_subject "$subj"
+  [[ "$subj" =~ $CONV_ERE ]] || block_subject "$subj"
   return 0
 }
 

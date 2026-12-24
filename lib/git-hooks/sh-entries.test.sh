@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/*/lib/check-lib.sh plugins/*/lib/git-hooks/standards-check-lib.sh plugins/*/lib/git-hooks/missing-tool.sh plugins/code-tidying/lib/automation-conventions.sh plugins/code-tidying/lib/standards-checkout.sh plugins/*/reference/ecosystem-org-record.sh
 # test-scope: plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh
 # test-scope: plugins/*/git-hooks/* plugins/*/lib/git-hooks/check-lib.sh lib/git-hooks/install.mjs lib/git-hooks/common.mjs lib/git-hooks/manifest.mjs lib/git-hooks/retirement.mjs lib/git-hooks/detection.mjs lib/git-hooks/dispatcher.mjs lib/git-hooks/remote.mjs lib/git-hooks/machine.mjs lib/git-hooks/refresh.mjs lib/git-hooks/check-lib.sh lib/resolve-convention-pattern.sh plugins/guardrails/hooks/resolve-convention-pattern.sh .lefthook/* plugins/guardrails/hooks/*.sh plugins/guardrails/lib/*/*.sh plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/lib/parse-concern-value.sh plugins/code-tidying/lib/resolve-convention-home.sh
 set -uo pipefail
@@ -141,11 +142,12 @@ expect "the dispatcher runs each entry with sh" yes "$(grep -qF 'feed sh "$base/
 mkdir -p "$WORK/outside" "$WORK/probe" "$WORK/Windows/System32" "$WORK/c/WINDOWS/system32" \
   "$WORK/good" "$WORK/tools" "$WORK/as-sh"
 export GIT_CEILING_DIRECTORIES="$WORK"
-cp "$HERE/check-lib.sh" "$WORK/probe/check-lib.sh"
+cp "$HERE"/{check-lib,standards-check-lib,missing-tool}.sh "$WORK/probe/"
 cat >"$WORK/probe/probe.sh" <<'EOF'
 #!/bin/sh
 case "$0" in */*) here="${0%/*}" ;; *) here=. ;; esac
-. "$here/check-lib.sh" || exit 1
+lib="$here/check-lib.sh"
+. "$lib" || exit 1
 case ":$SHELLOPTS:" in *:posix:*) mode=posix ;; *) mode=bash ;; esac
 printf '%s|%s|%s|%s\n' "$BASH" "$*" "$mode" "$CHECKS_CHILD_BASH"
 EOF
@@ -160,6 +162,7 @@ done
 ln -s "$BASH" "$WORK/good/bash"
 ln -s "$BASH" "$WORK/as-sh/sh"
 ln -s "$(command -v git)" "$WORK/tools/git"
+ln -s "$(command -v tr)" "$WORK/tools/tr"
 SYS32="$WORK/c/WINDOWS/system32:$WORK/Windows/System32"
 AS_SH="$WORK/as-sh/sh"
 
@@ -173,7 +176,7 @@ expect "bash started as sh, no bash outside System32: it goes on with POSIX mode
   "0:$AS_SH|a b|bash|" "$?:$out"
 
 run_child() {
-  (cd "$WORK/outside" && PATH="$1" "$AS_SH" -c '. "$1" && checks_bash_run "$2" c d' x \
+  (cd "$WORK/outside" && PATH="$1" "$AS_SH" -c 'lib="$1" && . "$lib" && checks_bash_run "$2" c d' x \
     "$WORK/probe/check-lib.sh" "$WORK/child.sh" 2>&1)
 }
 expect "checks_bash_run starts the child under the bash on PATH outside System32" \

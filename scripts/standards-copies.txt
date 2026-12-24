@@ -1,0 +1,46 @@
+commit 2200ca232dc5a5bb3a619fd3915cbd5891e28488
+100755 cc5e98222b7aa0a113bd7aecec30769a581519da components/lefthook/lib/check-lib.sh lib/git-hooks/standards-check-lib.sh ignoring-lint-directives
+100644 9140dc5b40d47b30160910438d3001fc8fc997e9 components/lefthook/lib/missing-tool.sh lib/git-hooks/missing-tool.sh
+100644 1c5699e02e87b41deb9336a0df0152444e56448a components/lefthook/lib/standards-checkout.sh lib/standards-checkout.sh
+100644 40ba8e005417fa985df014c7c6864e7a17823580 components/lefthook/lib/automation-conventions.sh lib/automation-conventions.sh
+100644 9f296ad05555a31eb51b1b8267b2dfef34279046 components/lefthook/lib/automation-conventions-query.jq lib/automation-conventions-query.jq
+100755 b318dc40143ce699cccfa7a8d5cc8308a6e57c30 components/lefthook/lib/automation-conventions-query.mjs lib/automation-conventions-query.mjs
+100644 68ba049f0f2e9fd3bfaae975643710c711803493 components/lefthook/guardrails/hook-git.sh lib/hook-git.sh ignoring-lint-directives
+100644 8d2434148235fe1edae07f913fbc0acf7a9f209c components/lefthook/guardrails/hook-json.sh lib/hook-json.sh ignoring-lint-directives
+100644 74fae84deac14836c22e518d3f023c6f36664637 components/lefthook/guardrails/hook-path.sh lib/hook-path.sh ignoring-lint-directives
+100644 33ba1e986aa9d04442910773e62ecba8b20459f9 components/lefthook/guardrails/hook-stdin.sh lib/hook-stdin.sh ignoring-lint-directives
+100755 780abb51c9486d8f2403f0921238f220ff19ddf1 components/lefthook/guardrails/resolve-convention-pattern.sh lib/resolve-convention-pattern.sh
+100755 99fa99c0126415c3e5eab50f39a3724d16a6abbf components/lefthook/comment-lint/resolve-convention-home.sh lib/resolve-convention-home.sh ignoring-lint-directives
+100644 75406218cb70609f5650da066a4a0e2dba241c3a components/worktree-reap/worktree-root-legacy.sh lib/worktree-root-legacy.sh
+100755 8724e928665c25c2a8beead586ac57035d3ddcb1 components/worktree-reap/worktree-root-resolve.sh lib/worktree-root-resolve.sh
+100755 9193d98d5543df77357cb1df4fd7d5ca0ee5b938 components/lefthook/guardrails/commit-msg-convention.sh plugins/guardrails/git-hooks/commit-msg-convention.sh
+100644 ddfe2fde2c6b0bfbb2d7e68778fe4a41e35de566 components/lefthook/guardrails/gitleaks-content.toml plugins/guardrails/git-hooks/gitleaks-content.toml
+100644 b259cb415648dc847f010bb99bcf315dcdb05359 components/lefthook/guardrails/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh
+100755 2a261b95e13c9d6436fe4ea3b4e13f277e586cb6 components/lefthook/guardrails/content-scan.sh plugins/guardrails/git-hooks/content-scan.sh ignoring-lint-directives
+100755 450c7e86922cab95b0163dbe37d7a062cc52963b components/lefthook/guardrails/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh ignoring-lint-directives
+100755 7d587c4b4331bfdc562d8e453d726fd93913129e components/lefthook/guardrails/pre-commit-content.sh plugins/guardrails/git-hooks/pre-commit-content.sh
+100755 3795e48b600b60775f2330882065bdeb06a46973 components/lefthook/guardrails/pre-push-content.sh plugins/guardrails/git-hooks/pre-push-content.sh
+100755 2bfb26459da83f2d245affe2e3f34d6583b05e83 components/lefthook/guardrails/secret-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
+100755 7536f9a04c604cb178195d44192e46a4fd684d27 components/worktree-reap/worktree-reap.sh plugins/source-control/scripts/worktree-reap-engine.sh
+100755 74c8e4394498264fa85435edd97d9099fb9acbe6 components/worktree-reap/landed-work.sh plugins/source-control/scripts/landed-work.sh
+100755 3913f7a9a4b40edd7fe6c25854a47c2b4df73a2e components/worktree-reap/worktree-claim.sh plugins/source-control/scripts/worktree-claim.sh
+100755 c187ac5cc6da23cc6d22468c7ff5fe9606acbbbb components/worktree-reap/worktree-held-files.sh plugins/source-control/scripts/worktree-held-files.sh
+100755 ac925b72e81221935db9d880bc18dc468d16fc3a components/worktree-reap/worktree-include.sh plugins/source-control/scripts/worktree-include.sh
+100755 919153f8dbc6462705a075fad0734b63206bd3b1 components/worktree-reap/lib/landed-work-parallel.sh plugins/source-control/scripts/lib/landed-work-parallel.sh ignoring-lint-directives
+100755 b27bd454e786bbbf6c247794180dfb0ffd657940 components/worktree-reap/lib/worktree-age.sh plugins/source-control/scripts/lib/worktree-age.sh ignoring-lint-directives
+100755 91a465bb64e56f8d5192fcd1b704e9c236edc060 components/worktree-reap/lib/worktree-claim-stale.sh plugins/source-control/scripts/lib/worktree-claim-stale.sh ignoring-lint-directives
+100755 8c2406ca9fe512ce4bbcdebf4a7a1d6f540f6cb0 components/worktree-reap/lib/worktree-facts.sh plugins/source-control/scripts/lib/worktree-facts.sh
+100755 804fc64f3fd586052baf3c4587c08c00d8936e3a components/worktree-reap/lib/worktree-holders.sh plugins/source-control/scripts/lib/worktree-holders.sh
+100755 49c3831416d9ed56f7172cfa97f953b81f2bd1a3 components/worktree-reap/lib/worktree-in-use.sh plugins/source-control/scripts/lib/worktree-in-use.sh
+100644 7f971538bc79fdd424cdd8180714a9a83900757d components/worktree-reap/lib/worktree-live-targets.pl plugins/source-control/scripts/lib/worktree-live-targets.pl
+100755 b6a7b3d5dd45533f3444009d7b18c319cb474170 components/worktree-reap/lib/worktree-path-lib.sh plugins/source-control/scripts/lib/worktree-path-lib.sh ignoring-lint-directives
+100755 cc36f2b0ad403ec9e218e6c5181a3db1d1b3449c components/worktree-reap/lib/worktree-reap-cache.sh plugins/source-control/scripts/lib/worktree-reap-cache.sh
+100755 d19f2d127c01420e21bb5f6ac0fd08a56260dfb0 components/worktree-reap/lib/worktree-reap-decide.sh plugins/source-control/scripts/lib/worktree-reap-decide.sh ignoring-lint-directives
+100755 740618db356b2306e35252181c83288b51a4cb80 components/worktree-reap/lib/worktree-reap-extension.sh plugins/source-control/scripts/lib/worktree-reap-extension.sh
+100755 ee0f2a5d96834eb87d782684c381dbed62443c17 components/worktree-reap/lib/worktree-reap-log.sh plugins/source-control/scripts/lib/worktree-reap-log.sh
+100755 224221cf322c782a3f8301f5386d79bc944456cb components/worktree-reap/lib/worktree-reap-remove.sh plugins/source-control/scripts/lib/worktree-reap-remove.sh ignoring-lint-directives
+100755 e2c59e32ae7eea5a7b849e0bee23676c9d53a8fd components/worktree-reap/lib/worktree-reap-report.sh plugins/source-control/scripts/lib/worktree-reap-report.sh
+100755 8b258fb0d098785ae8a72223b7b63ff5c7fb2792 components/worktree-reap/lib/worktree-recovery.sh plugins/source-control/scripts/lib/worktree-recovery.sh
+100755 ea77ebddb2962027e756581a960a4001d59ede43 components/worktree-reap/lib/worktree-verdicts.sh plugins/source-control/scripts/lib/worktree-verdicts.sh
+100644 e41d8b52ae8e68f324f07b515bdb7e4a677ed173 components/worktree-reap/lib/worktree_in_use.py plugins/source-control/scripts/lib/worktree_in_use.py
+100644 0c7f65699d12af2baee5d209d7c9517f18852d37 components/worktree-reap/lib/worktree_in_use_proc.py plugins/source-control/scripts/lib/worktree_in_use_proc.py
