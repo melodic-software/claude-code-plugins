@@ -21,7 +21,6 @@ skip_queued() {
   exit 0
 }
 
-# shellcheck disable=SC2016 # GraphQL variable names, not shell expansions
 merge_queue_query='query($owner: String!, $repo: String!, $headRefName: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequests(headRefName: $headRefName, states: [OPEN], first: 10) {

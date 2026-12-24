@@ -59,8 +59,6 @@ fi
 source "$LIB"
 
 js_verdicts() {
-  # The single-quoted payload is a Node program; nothing in it should expand.
-  # shellcheck disable=SC2016
   node --input-type=module -e '
     import { readFileSync } from "node:fs";
     import { pathToFileURL } from "node:url";

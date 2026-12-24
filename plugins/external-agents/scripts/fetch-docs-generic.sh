@@ -135,7 +135,6 @@ render_fallback() {
     with_timeout 120 firecrawl scrape "$url" --format markdown --json -o out.json </dev/null >/dev/null 2>&1
   ) || rc=$?
   [[ $rc -eq 0 && -s "$rdir/out.json" ]] || return 1
-  # shellcheck disable=SC2016 # jq expression, not shell
   meta="$(jq -r '
     if type != "object" or (has("success") and .success == false) then empty
     else (if (.data | type) == "object" then .data else . end)

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/ci-gh-read.sh scripts/lib/ci-gh-read.sh
-# shellcheck disable=SC2016 # the step snippets are literal
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

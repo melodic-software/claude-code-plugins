@@ -132,7 +132,6 @@ data_has() { [[ $'\n'"$DATA_TABLE" == *$'\n'"$1$TAB"* ]]; }
 
 is_data_read() {
   local t="$1" key rest name
-  # shellcheck disable=SC2016 # `${{ }}` is a literal workflow delimiter here.
   [[ "$t" == *': ${{ '"$REFERENCE_PREFIX"*' }}' ]] || return 1
   key="${t%%: *}"
   [[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || return 1
@@ -325,9 +324,7 @@ while IFS="$TAB" read -r refjob reford kind text; do
   fi
 
   bare="$text"
-  # shellcheck disable=SC2016
   if [[ "$bare" == '${{ '*' }}' ]]; then
-    # shellcheck disable=SC2016
     bare="${bare#'${{ '}"
     bare="${bare%' }}'}"
   fi

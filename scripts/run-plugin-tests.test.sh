@@ -123,7 +123,6 @@ assert_output_has "suites after the failure still run" "PASS: plugins/c/c.test.s
 assert_output_has "the failure summary line" "One or more plugin tests failed."
 
 r="$(make_root excerpt)"
-# shellcheck disable=SC2016
 write_suite "$r" plugins/a/a.test.sh 'echo "FAIL: case one broke"; for i in $(seq 1 100); do echo "filler $i"; done; echo "::error::from the suite"; echo "last line"; exit 1'
 PLUGIN_TEST_SERIAL_LIST="$empty_list" run_runner 1 "a long failing suite exits 1" --root "$r"
 excerpt="${RUN_OUTPUT#*::error title=plugins/a/a.test.sh::plugins/a/a.test.sh failed (exit 1)}"
@@ -192,8 +191,6 @@ PLUGIN_TEST_SERIAL_LIST="$empty_list" run_runner 0 "without --timings the run is
 assert_output_has "the TIME line still prints" "TIME: plugins/c/c.test.sh "
 
 r="$(make_root plugin-data)"
-# The suite body is written literally: the $ must survive into the spawned script.
-# shellcheck disable=SC2016
 write_suite "$r" plugins/a/sees-unset.test.sh \
   'if [[ -n "${CLAUDE_PLUGIN_DATA+x}" ]]; then printf "FAIL: CLAUDE_PLUGIN_DATA=%s\n" "$CLAUDE_PLUGIN_DATA" >&2; exit 1; fi; echo "ok: CLAUDE_PLUGIN_DATA unset"'
 plugin_data_was_set=0
@@ -214,11 +211,8 @@ fi
 r="$(make_root git-config)"
 hostile="$scratch/hostile.gitconfig"
 printf '[user]\n\tname = host\n\temail = host@example.invalid\n[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /bin/false\n' >"$hostile"
-# The suite bodies are written literally: the $ must survive into the spawned scripts.
-# shellcheck disable=SC2016
 write_suite "$r" plugins/a/commits.test.sh \
   'd="$(dirname "$0")/repo" && git init -q "$d" && git -C "$d" commit -q --allow-empty -m x && echo "ok: committed as $(git -C "$d" log -1 --format=%ae)" && git config --global fixture.leak a'
-# shellcheck disable=SC2016
 write_suite "$r" plugins/b/reads.test.sh \
   'if v=$(git config --global fixture.leak); then echo "FAIL: fixture.leak=$v" >&2; exit 1; fi; echo "ok: no leaked global setting"'
 GIT_CONFIG_GLOBAL="$hostile" PLUGIN_TEST_SERIAL_LIST="$empty_list" run_runner 0 "a suite commits under a host config that signs every commit" --root "$r"
@@ -227,7 +221,6 @@ assert_output_lacks "the host signing program never ran" "failed to sign"
 assert_output_has "a global setting one suite writes does not reach the next" "ok: no leaked global setting"
 
 r="$(make_root multicorejit)"
-# shellcheck disable=SC2016
 write_suite "$r" plugins/a/env.test.sh 'echo "jit=${DOTNET_MultiCoreJitMinNumCpus-unset} xdg=${XDG_CACHE_HOME-unset}"'
 DOTNET_MultiCoreJitMinNumCpus=1 XDG_CACHE_HOME=/host/cache PLUGIN_TEST_SERIAL_LIST="$empty_list" run_runner 0 "a suite reports its .NET and cache environment" --root "$r"
 assert_output_has "a suite runs with MultiCoreJit off over the host's value, and the host's XDG_CACHE_HOME" "jit=65535 xdg=/host/cache"
@@ -451,7 +444,6 @@ assert_output_lacks "the empty selection runs nothing" "=== plugins/"
 
 r="$(make_root advisory)"
 write_suite "$r" plugins/planning/shared/tests/ui-a.test.sh 'echo "FAIL: ui timing" >&2; exit 1'
-# shellcheck disable=SC2016 # the suite expands it, not this script
 write_suite "$r" plugins/b/b.test.sh 'echo "ok: b"; echo "suite sees nonce: [${advisory_nonce:-}]"'
 advisory_list="$scratch/advisory.txt"
 printf '# fixture\nplugins/planning/shared/tests/ui-a.test.sh\n' >"$advisory_list"
@@ -653,7 +645,6 @@ assert_output_has "the failed suite is named" "plugins/a/a.test.sh failed (exit 
 assert_output_has "the suite left is named beside it" "LEFT TO CI: plugins/b/b.test.sh"
 
 deadline_inherit="$(make_root deadline-inherit)"
-# shellcheck disable=SC2016 # the fixture suite expands these, not this file.
 write_suite "$deadline_inherit" plugins/a/a.test.sh 'echo "saw deadline=${PLUGIN_TEST_DEADLINE-unset} left=${PLUGIN_TEST_LEFT_FILE-unset}"'
 printf -v now '%(%s)T' -1
 PLUGIN_TEST_DEADLINE=$((now + 600)) PLUGIN_TEST_LEFT_FILE="$left_file" PLUGIN_TEST_SECONDS_LIST="$no_seconds" \
@@ -663,7 +654,6 @@ assert_output_has "a suite does not inherit the deadline" "saw deadline=unset le
 assert_output_has "a run inside its deadline reads as a full pass" "All plugin tests passed."
 
 deadline_forge="$(make_root deadline-forge)"
-# shellcheck disable=SC2016 # the fixture suite expands this, not this file.
 write_suite "$deadline_forge" plugins/a/a.test.sh ': >"$PLUGIN_TEST_LOG_DIR/000000.left"; exit 1'
 PLUGIN_TEST_SERIAL_LIST="$empty_list" run_runner 1 "a suite's own left marker does not hide its failure" --root "$deadline_forge"
 assert_output_has "the failure is still named" "plugins/a/a.test.sh failed (exit 1)"
@@ -672,7 +662,6 @@ printf -v now '%(%s)T' -1
 PLUGIN_TEST_DEADLINE=$((now + 600)) PLUGIN_TEST_SERIAL_LIST="$empty_list" \
   run_runner 1 "a recorded result wins over a left marker inside a deadline" --root "$deadline_forge"
 deadline_killed="$(make_root deadline-killed)"
-# shellcheck disable=SC2016 # the fixture suite expands these, not this file.
 write_suite "$deadline_killed" plugins/a/a.test.sh ': >"$PLUGIN_TEST_LOG_DIR/000000.left"; kill -9 "$PPID"'
 killed_serial="$scratch/killed-serial.txt"
 printf '%s\n' plugins/a/a.test.sh >"$killed_serial"

@@ -74,7 +74,6 @@ for filer in "${filers[@]}"; do
     fi
     seen[$n]=1
     sha="${BASH_REMATCH[2]}"
-    # shellcheck disable=SC2016 # GraphQL variables, not shell ones
     edited="$(gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){lastEditedAt}}}' \
       -f o="${GITHUB_REPOSITORY%%/*}" -f r="${GITHUB_REPOSITORY#*/}" -F n="$n" \
       --jq '.data.repository.issue | if . == null then "unread" else (.lastEditedAt // "never") end')" || edited=unread

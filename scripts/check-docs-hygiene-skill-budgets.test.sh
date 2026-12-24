@@ -18,7 +18,6 @@ check_contains "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" 'status: clos
 check_contains "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" '/docs-hygiene:audit-encapsulation detect' "audit-encapsulation handoff"
 check_contains "plugins/docs-hygiene/skills/extract-ssot/SKILL.md" 'WARN-borderline' "WARN-borderline verification scope"
 
-# shellcheck disable=SC2016
 # portability-ok: literal fixed-string needle passed to grep -Fq (not a GNU grep regex)
 check_contains "plugins/docs-hygiene/skills/rename-references/SKILL.md" '\B/<old>([^\w-]|$)' "slash-token regex"
 check_contains "plugins/docs-hygiene/skills/rename-references/SKILL.md" 'context/patterns.md' "pattern library pointer"

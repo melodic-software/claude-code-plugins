@@ -31,7 +31,6 @@ check() {
     shift
   done
   shift
-  # shellcheck disable=SC2016
   err="$(env -u "$option" HOME="$work/home" CLAUDE_PROJECT_DIR="$project" ${env[@]+"${env[@]}"} bash -c '
     . "$1" && shift || exit 2
     [[ -z "${TEST_CWD-}" ]] || cd "$TEST_CWD" || exit 2
@@ -53,7 +52,6 @@ check() {
 
 guard() {
   local name="$1" want="$2" home="$3" root="$4" code
-  # shellcheck disable=SC2016
   HOME="$home" bash -c '. "$1" && hook_enabled::_no_repository_layer "$2"' _ "$HERE/hook-enabled.sh" "$root"
   code=$?
   if [[ "$code" == "$want" ]]; then
@@ -255,7 +253,6 @@ budget() {
   done
   shift
   rm -f "$trace"
-  # shellcheck disable=SC2016
   env -u "$option" HOME="$work/home" CLAUDE_PROJECT_DIR="$project" ${env[@]+"${env[@]}"} \
     strace -f -qq -o "$trace" -e trace=clone,clone3,fork,vfork,execve bash -c '
     . "$1" && shift || exit 2
@@ -336,7 +333,6 @@ NODE
   install_count=0
   while IFS= read -r -d '' fx_name && IFS= read -r -d '' fx_path && IFS= read -r -d '' want_id && IFS= read -r -d '' want_settings; do
     install_count=$((install_count + 1))
-    # shellcheck disable=SC2016
     got="$(bash -c '
       . "$1" || exit 2
       id="" file=""

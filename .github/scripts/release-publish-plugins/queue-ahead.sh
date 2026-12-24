@@ -3,7 +3,6 @@ set -euo pipefail
 : "${GITHUB_REPOSITORY:?}"
 main_sha=$1 head_sha=$2
 released="$(git diff --name-only "$main_sha...$head_sha" | jq -Rsc 'split("\n") | map(select(length > 0))')"
-# shellcheck disable=SC2016  # the $ names are GraphQL variables, not shell
 gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
   -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { mergeQueue(branch: "main") { id entries(first: 100) { totalCount nodes { pullRequest { number files(first: 100) { totalCount nodes { path } } } } } } } }' |
   jq -r --argjson released "$released" '

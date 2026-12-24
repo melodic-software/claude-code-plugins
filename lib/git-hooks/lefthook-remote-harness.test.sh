@@ -119,9 +119,7 @@ lr_done
 EOF
 printf '#!/bin/sh\necho "a finding"\nexit 1\n' >"$WORK/entry.sh"
 mkdir "$WORK/fakes"
-# shellcheck disable=SC2016 # the fakes' own text
 printf '#!/bin/sh\necho "$FAKE_VERSION"\n' >"$WORK/fakes/lefthook"
-# shellcheck disable=SC2016 # the fakes' own text
 printf '#!/bin/sh\nprintf "%%s\\n" "$FAKE_OUTPUT" >&2\nexit 1\n' >"$WORK/fakes/git"
 chmod +x "$WORK/fakes/lefthook" "$WORK/fakes/git"
 

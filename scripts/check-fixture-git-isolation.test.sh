@@ -146,7 +146,6 @@ fi
 new_repo
 r="$REPO"
 mkdir -p "$r/lib"
-# shellcheck disable=SC2016  # literal fixture text, not an expansion
 printf '# shellcheck shell=bash\n: "${PASS:=0}"\n' >"$r/lib/harness.sh"
 cat >"$r/sourced.test.sh" <<'SH'
 #!/usr/bin/env bash
@@ -1089,9 +1088,7 @@ global_case "a harness that exports nothing grants nothing" fail lib/g-src-none.
 . "$(dirname "$0")/h.sh"
 git -C "$repo" status
 SH
-# shellcheck disable=SC2016  # literal fixture text, not an expansion
 gc_harness_late() { printf '# shellcheck shell=bash\nTOP="$(git rev-parse --show-toplevel)"\nexport GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n' >"$1/lib/h.sh"; }
-# shellcheck disable=SC2016  # literal fixture text, not an expansion
 gc_harness_late_scoped() { printf '# shellcheck shell=bash\n# fixture-isolation-scope: reads the host config once on purpose\nTOP="$(git rev-parse --show-toplevel)"\nexport GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n' >"$1/lib/h.sh"; }
 GC_EXTRA=gc_harness_late
 global_case "a harness that runs git before its own export grants nothing" fail lib/g-src-hlate.test.sh <<'SH'

@@ -85,7 +85,6 @@ new_fixture() {
   git clone -q "$origin" "$R" 2>/dev/null
   tg checkout -q -b main
   mkdir -p "$R/scripts"
-  # shellcheck disable=SC2016  # the stub expands GATE_RC when it runs
   printf '#!/usr/bin/env bash\nexit "${GATE_RC:-0}"\n' >"$R/scripts/check-changelog-fragments.sh"
   chmod +x "$R/scripts/check-changelog-fragments.sh"
   tg add -A

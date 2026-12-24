@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Exit 0 clean, 1 findings, 2 environment or usage; findings on stderr
-# shellcheck disable=SC2016  # jq programs and messages are literal text, never shell-expanded
 set -euo pipefail
 shopt -s inherit_errexit
 

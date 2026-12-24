@@ -2,7 +2,6 @@
 # test-scope: .claude-plugin/marketplace.json
 # test-scope: plugins/*/retirements.yaml plugins/*/skills/*/evals/evals.json plugins/*/evals/*/case.yaml plugins/*/evals/*/prompt.md plugins/*/evals/*/graders/*.md plugins/*/reference/artifact-protocol.md
 # test-scope: scripts/docs-anchor-baselines/* scripts/lib/sharded-baseline.mjs scripts/plugin-contracts/* scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/package.json
-# shellcheck disable=SC2016  # fixture rows are literal markdown; the backticks they carry are content, never expansion
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

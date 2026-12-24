@@ -85,7 +85,6 @@ write_shim() {
 failing_git_shim() {
   local sub="$1" real_git
   real_git="$(command -v git)"
-  # shellcheck disable=SC2016  # the shim's ${1:-} and $@ are the SHIM's own expansions, deliberately unexpanded here
   write_shim git "$(printf 'if [ "${1:-}" = %s ]; then echo "fatal: simulated git %s failure" >&2; exit 128; fi\nexec %s "$@"' \
     "$sub" "$sub" "$real_git")"
 }
@@ -192,7 +191,6 @@ printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
 commit_all "$f" "fragment mode"
 dependabot_base="$(git -C "$f" rev-parse HEAD)"
 mkdir -p "$f/stub"
-# shellcheck disable=SC2016  # the stub expands this when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\n' >"$f/stub/gh"
 chmod +x "$f/stub/gh"
 edit_vendor alpha

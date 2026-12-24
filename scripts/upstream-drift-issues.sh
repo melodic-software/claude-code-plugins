@@ -44,7 +44,6 @@ command -v jq >/dev/null 2>&1 || die "jq is required"
 
 span() {
   local s="$1"
-  # shellcheck disable=SC2016  # the backticks are the literal span delimiters
   printf '`%s`' "${s//\`/\'}"
 }
 

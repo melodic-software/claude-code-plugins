@@ -40,7 +40,6 @@ fi
 : >"$TMP_ROOT/summary.md"
 out="$(HYGIENE_OUTPUT_DIR="$out_dir" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" \
   LINT_REPO_HYGIENE_ONLY="nonexistent-gate" bash "$SCRIPT" 2>&1)" && rc=0 || rc=$?
-# shellcheck disable=SC2016 # literal Markdown backticks
 if [[ "$rc" -ne 0 && "$out" == *"::error title=nonexistent-gate failed::"* ]] && grep -q '### `nonexistent-gate` failed' "$TMP_ROOT/summary.md"; then
   ok "a failing gate exits non-zero and emits per-gate annotation and job summary"
 else
@@ -58,7 +57,6 @@ out="$(TMPDIR="$par_tmp" HYGIENE_JOBS=2 HYGIENE_OUTPUT_DIR="$par_out_dir" \
 pos1="${out%%::group::reference-verify*}"
 pos2="${out%%::group::nonexistent-gate*}"
 pos3="${out%%::group::stale-base-overlap*}"
-# shellcheck disable=SC2016 # literal Markdown backticks
 if [[ "$rc" -ne 0 ]] &&
   [[ -f "$par_out_dir/reference-verify.log" && -f "$par_out_dir/nonexistent-gate.log" && -f "$par_out_dir/stale-base-overlap.log" ]] &&
   [[ "${#pos1}" -lt "${#pos2}" && "${#pos2}" -lt "${#pos3}" ]] &&
@@ -87,7 +85,6 @@ fi
 errexit_ok=1
 for jobs_val in 1 2; do
   errexit_dir="$TMP_ROOT/errexit-$jobs_val"
-  # shellcheck disable=SC2016 # single-quoted script body intentionally expands inside subshell
   out="$(
     HYGIENE_JOBS="$jobs_val" HYGIENE_OUTPUT_DIR="$errexit_dir" GITHUB_STEP_SUMMARY="" \
       bash -c '

@@ -1,6 +1,5 @@
 # shellcheck shell=bash
 
-# shellcheck disable=SC2016
 TRUSTED_REVIEW_RUN_FILTER='
   .path == ".github/workflows/on-pull-request-review.yml"
   and .head_sha == $sha
@@ -55,7 +54,6 @@ first_attempt_ci_class() {
     printf 'ineligible\n'
     return 0
   fi
-  # shellcheck disable=SC2016
   jq -r '
     (.total_count // 999) as $total
     | (.jobs // []) as $jobs
@@ -72,7 +70,6 @@ first_attempt_ci_class() {
 verdict_jobs_is_skipped_noop() {
   local jobs_json="$1"
   local matched
-  # shellcheck disable=SC2016
   matched="$(jq -rs '
     [ .[] | .jobs // [] | .[] ] as $jobs
     | ($jobs | length > 0)
@@ -223,7 +220,6 @@ latest_verdict_from_candidates() {
 dispatch_extract_unique_review_pr() {
   local run_id="$1" run_attempt="$2" artifacts_json="$3" pr=""
   [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ && -n "$artifacts_json" ]] || return 1
-  # shellcheck disable=SC2016
   pr="$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --argjson run_id_num "$run_id" '
     if length == 0 or any(.[]; type != "object" or (.artifacts | type) != "array") then
       empty
@@ -268,7 +264,6 @@ dispatch_verify_context_head() {
   [[ "$ctx_id" =~ ^[1-9][0-9]*$ ]] || return 1
   # shellcheck disable=SC2310,SC2311 # an unreadable artifact fails the check
   summary_json="$(read_artifact_member "$repo" "$ctx_id" partition-summary.json)" || return 1
-  # shellcheck disable=SC2016
   matched="$(jq -r --argjson pr "$pr_number" --arg sha "$expected_sha" '
     (type == "object" and (.pr_number // null) == $pr and (.head_sha // "") == $sha) | tostring' <<<"$summary_json" 2>/dev/null || printf 'false\n')"
   [[ "$matched" == "true" ]]
@@ -276,7 +271,6 @@ dispatch_verify_context_head() {
 
 dispatch_filter_trusted_run() {
   local raw_run="$1" wr_sha="$2" repo="$3"
-  # shellcheck disable=SC2016
   jq -c --arg wr_sha "$wr_sha" --arg repo "$repo" '
     select(
       .path == ".github/workflows/on-pull-request-review.yml"
@@ -306,7 +300,6 @@ dispatch_verify_actor() {
     [[ -r "$actors_file" ]] || return 1
     humans_json="$(jq -ec '[.actors[] | select(.kind == "human" and (.id | type) == "number" and .id >= 1 and (.id == (.id | floor))) | .id] | select(length > 0)' "$actors_file" 2>/dev/null)" || return 1
   fi
-  # shellcheck disable=SC2016
   actor_ok="$(jq -r --argjson humans "$humans_json" '
     (.actor.type // "") == "User"
     and ((.actor.id | type) == "number") and .actor.id > 0

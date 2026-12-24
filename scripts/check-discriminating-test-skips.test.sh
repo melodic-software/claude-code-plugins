@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies are literal test code in single quotes
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)" || exit 2

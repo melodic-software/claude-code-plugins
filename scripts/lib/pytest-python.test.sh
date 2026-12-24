@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The stubs and the checks hold shell source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1

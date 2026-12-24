@@ -127,7 +127,6 @@ rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick fence and \n are literal changelog bytes
 printf '# Changelog\n\nHeadings look like this:\n\n```\n## [9.9.9]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
 rc=$?
@@ -144,7 +143,6 @@ rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick fence and \n are literal changelog bytes
 printf '# Changelog\n\n## [2.0.0]\n\n```\n## [0.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-order >/dev/null 2>&1); then ok "a fenced example heading is invisible to --check-order too"; else fail "fenced example wrongly red-lined --check-order"; fi
 rm -rf "$repo"
@@ -281,7 +279,6 @@ printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
 base="$(git -C "$repo" rev-parse HEAD)"
 printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick fence and \n are literal changelog bytes, not shell expansions
 printf '# Changelog\n\nExample of a heading:\n\n```\n## [1.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
 out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
@@ -296,7 +293,6 @@ printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
 base="$(git -C "$repo" rev-parse HEAD)"
 printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick/tilde fences and \n are literal changelog bytes
 printf '# Changelog\n\n```\n~~~\n## [1.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
 out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
@@ -311,7 +307,6 @@ printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
 base="$(git -C "$repo" rev-parse HEAD)"
 printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-# shellcheck disable=SC2016  # single quotes are deliberate: fence lines are literal changelog bytes
 printf '# Changelog\n\n```\n```not-a-close\n    ```\n## [1.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
 out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
@@ -1234,14 +1229,12 @@ if [[ $rc -eq 0 ]]; then ok "removing a plugin passes --check-preserved after ma
 
 vsk_def="$(sed -n '/^version_sort_key() {/,/^}/p' "$SCRIPT")"
 vsk() {
-  # shellcheck disable=SC2016  # the program is expanded by the child bash
   out="$(cd "$repo" && bash -c "$vsk_def"$'\n''version_sort_key key "$1" && printf "%s\n" "$key"' vsk "$1" 2>&1)"
   rc=$?
 }
 if [[ "$vsk_def" == "version_sort_key() {"*"}" ]]; then ok "version_sort_key's definition lifts out of the script"; else fail "version_sort_key's definition did not lift out: '$vsk_def'"; fi
 
 mk_repo repo
-# shellcheck disable=SC2016  # the $(...) is the payload, never expanded here
 vsk '1 * a[$(touch MARKER)]'
 if [[ $rc -eq 2 && "$out" == *"not a number"* && ! -e "$repo/MARKER" ]]; then ok "a field holding \$(...) is refused with exit 2 and runs nothing"; else fail "command-substitution field: rc=$rc marker=$([[ -e "$repo/MARKER" ]] && echo created || echo absent) out='$out'"; fi
 for bad_version in 1x.0.0 1.2x.3 '1.*.3' '1. 2.3'; do

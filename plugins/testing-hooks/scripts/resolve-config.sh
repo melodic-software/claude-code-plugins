@@ -272,7 +272,6 @@ mode_keys() {
   local tool_re='^[A-Za-z0-9._-]+$'
   for u in ${users[@]+"${users[@]}"}; do
     val="${u#*=}"
-    # shellcheck disable=SC2016 # the literal an unrendered option leaves
     [[ "$val" != '${user_config.'* ]] || val=""
     user_val[${u%%=*}]="$val"
   done

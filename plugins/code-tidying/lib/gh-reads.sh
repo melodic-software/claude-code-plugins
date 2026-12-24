@@ -122,7 +122,6 @@ hdrs() {
   done
 }
 
-# shellcheck disable=SC2016 # a jq program, expanded by jq
 jqprog='def t: if type == "string" then . elif . == null then "" else tostring end;
 def lim(r): any(.[]; t | test(r; "i"));
 (if type == "object" then . else {} end) as $b
@@ -632,7 +631,6 @@ if ((! paged)); then
   exit "$rc"
 fi
 
-# shellcheck disable=SC2016 # a jq program, expanded by jq
 curprog='first(.. | objects | select(has("pageInfo")) | .pageInfo) | select(.hasNextPage == true) | .endCursor | strings'
 cap=${cv[page_cap]}
 if [[ $kind == rest && " ${pa[*]}" != *per_page=* ]]; then

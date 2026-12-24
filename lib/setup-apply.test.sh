@@ -86,7 +86,6 @@ cat >"$FIX/fixture.schema.json" <<'JSON'
   }
 }
 JSON
-# shellcheck disable=SC2016 # a JavaScript program; its ${} are template literals
 node -e '
   const fs = require("node:fs");
   const { pathToFileURL } = require("node:url");
@@ -637,7 +636,6 @@ assert_eq "an unbound repository: --check writes nothing" "0:0" "$(exists "$R/do
 
 PROV="$TEST_TMPDIR/prov"
 mkdir -p "$PROV/.claude-plugin" "$PROV/schemas"
-# shellcheck disable=SC2016 # JSON text; its $schema and $id are literal
 prov_plugin() {
   printf '{ "name": "fixture", "version": "%s" }\n' "$1" >"$PROV/.claude-plugin/plugin.json"
   printf '%s\n' '{' \
@@ -660,7 +658,6 @@ import { run } from "file://$SCRIPT_DIR/setup-apply.mjs";
 run({ plugin: "fixture", schema: "$PROV/schemas/fixture.schema.json", reader: "$SCRIPT_DIR/parse-concern-value.sh", provenance: true });
 JS
 prun() { HOME="$FAKE_HOME" node "$PROV/apply.mjs" "$@" 2>&1; }
-# shellcheck disable=SC2016 # the header line's $schema is literal
 HEADER='# yaml-language-server: $schema=https://example.test/fixture.schema.json'
 
 R="$(new_root prov-create)"
@@ -879,7 +876,6 @@ assert_eq "both locations: the new value wins and the other is carried" \
   "$(cat "$(yaml_of "$R")")"
 assert_eq "both locations: the retired file is left in place" $'mode: slow\nworkers: 3' "$(cat "$R/.claude/fixture.yaml")"
 
-# shellcheck disable=SC2016 # JavaScript template literals, never expanded here
 out="$(timeout 10 node --input-type=module -e '
   const { topLevelLines } = await import(process.argv[1]);
   const sp = " ".repeat(200000);

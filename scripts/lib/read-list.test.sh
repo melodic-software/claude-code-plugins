@@ -84,7 +84,6 @@ else
 fi
 
 missing_value_rc=0
-# shellcheck disable=SC2016  # $1/$2 are the inner `bash -c` positionals, deliberately unexpanded here
 bash -c '
   . "$1"
   declare -a probe=()

@@ -91,13 +91,11 @@ if ((HARVEST)); then
   mkdir -p "$WORK/harvest/plugins" || exit 2
   cp -R "$BRANCH_ROOT" "$WORK/harvest/plugins/" || exit 2
   hu="$WORK/harvest/plugins/guardrails/hooks/hook-stdin.sh"
-  # shellcheck disable=SC2016  # the anchor is source text, matched literally
   anchor='  printf -v "$__hu_dest" '"'%s'"' "$__hu_input"'
   if [[ "$(grep -cxF -- "$anchor" "$hu")" != 1 ]]; then
     echo "$PROG: --harvest: the payload anchor in hook-stdin.sh moved; update it here" >&2
     exit 2
   fi
-  # shellcheck disable=SC2016  # written into the copy verbatim
   record='  [[ -n "${PS_DIFF_HARVEST_LOG:-}" ]] && printf '"'\\036%s\\n'"' "$__hu_input" >>"$PS_DIFF_HARVEST_LOG"'
   PS_DIFF_ANCHOR=$anchor PS_DIFF_RECORD=$record \
     awk '$0 == ENVIRON["PS_DIFF_ANCHOR"] { print ENVIRON["PS_DIFF_RECORD"] } { print }' "$hu" >"$hu.new" &&

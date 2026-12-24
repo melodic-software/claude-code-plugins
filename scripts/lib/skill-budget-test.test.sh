@@ -76,7 +76,6 @@ run_case 1 "check_contains reports missing file distinctly without grep error" \
   'check_contains "nope.md" "anything" "some rule"' \
   'FAIL: nope.md missing some rule: missing ' '!expected substring:' '!No such file' 'PASS=0 FAIL=1'
 
-# shellcheck disable=SC2016
 run_case 0 "sourcing skill-budget-test.sh twice is idempotent" \
   '. "$1" && check_budget "ten-bytes.md" 10' \
   'ok: ten-bytes.md (10 B <= 10 B)' 'PASS=1 FAIL=0'

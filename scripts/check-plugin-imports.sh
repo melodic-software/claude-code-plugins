@@ -57,7 +57,6 @@ up() {
 path_chars='[^][:space:]"'"'"'`;)|&<>,}$]*'
 re_anchor='(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$\{[A-Za-z_][A-Za-z0-9_]*%/\*\}|\$\(dirname[^)]*\)|__dirname|import\.meta\.dirname)(/'"$path_chars"')'
 re_spec='(from|require\(|import\(|import)[[:space:]]*["'"'"'`](\.\.?/[^"'"'"'`]*)["'"'"'`]'
-# shellcheck disable=SC2016  # regex text: the `$` is matched, never expanded
 re_join='(join|resolve|Join-Path)[[:space:]]*\(?[[:space:]]*(-Path[[:space:]]+)?[$A-Za-z_][$A-Za-z0-9_.]*(([[:space:]]*,?[[:space:]]*(-ChildPath[[:space:]]+)?["'"'"'][^"'"'"']*["'"'"'])+)'
 re_lit='["'"'"']([^"'"'"']*)["'"'"']'
 re_pathlib='(Path\(__file__\)(\.resolve\(\))?|[A-Za-z_][A-Za-z0-9_]*)(\.parents\[([0-9]+)\]|(\.parent)+)(([[:space:]]*/[[:space:]]*["'"'"'][^"'"'"']+["'"'"'])+)'

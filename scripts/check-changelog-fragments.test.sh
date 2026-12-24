@@ -483,7 +483,6 @@ run_dependabot() {
 }
 base_fixture f alpha
 mkdir -p "$f/.git/stub"
-# shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"
 chmod +x "$f/.git/stub/gh"
 git_test_config "$f" checkout -qb dependabot/npm
@@ -529,7 +528,6 @@ rm -rf "$f"
 
 base_fixture f alpha
 mkdir -p "$f/.git/stub"
-# shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"
 chmod +x "$f/.git/stub/gh"
 git_test_config "$f" checkout -qb chore/standards-sync
@@ -546,7 +544,6 @@ rm -rf "$f"
 
 base_fixture f alpha
 mkdir -p "$f/.git/stub"
-# shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"
 chmod +x "$f/.git/stub/gh"
 git_test_config "$f" checkout -qb dependabot/npm
@@ -560,7 +557,6 @@ rm -rf "$f"
 
 base_fixture f alpha
 mkdir -p "$f/.git/stub" "$f/lib/cdn-pins"
-# shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"
 chmod +x "$f/.git/stub/gh"
 git_test_config "$f" checkout -qb dependabot/npm
@@ -741,7 +737,6 @@ rm -rf "$f"
 
 base_fixture f alpha
 mkdir -p "$f/.git/stub"
-# shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"
 chmod +x "$f/.git/stub/gh"
 git_test_config "$f" checkout -qb dependabot/npm

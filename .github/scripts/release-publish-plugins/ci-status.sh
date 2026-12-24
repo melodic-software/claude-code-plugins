@@ -20,7 +20,6 @@ gate_runs() { gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?check_name=
 runs=$(gate_runs "$1" 'CI%20Status')
 [[ $(jq length <<<"$runs") -gt 0 ]] || runs=$(gate_runs "$1" ci-status)
 
-# shellcheck disable=SC2016  # the $ names are jq variables, not shell
 jq -r '
   . as $runs
   | [$runs[] | try (.started_at | fromdateiso8601) catch null] as $t
