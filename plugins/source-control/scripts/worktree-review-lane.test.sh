@@ -5,6 +5,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
+# shellcheck source=lib/worktree-verdicts.sh
+source "$SCRIPT_DIR/lib/worktree-verdicts.sh"
 LANE="$SCRIPT_DIR/worktree-review-lane.sh"
 STATE="$XDG_STATE_HOME/worktree-reap"
 VERDICTS="$STATE/verdicts"
@@ -59,16 +61,14 @@ state=empty
 [[ "\$ign" == "\$wt"* ]] && state+=" inside" || state+=" outside"
 printf '%s' "\$state" >"$STUB/gl-ignore.\$n"
 case "\$(cat "$STUB/gl-mode")" in
+  hit) printf '[{"RuleID":"github-pat"}]\n' >"\$rep"; exit 1 ;;
   advance)
     printf 'moved\n' >"\$wt/moved.txt"
     git -C "\$wt" add moved.txt
     git -C "\$wt" commit -qm "moved after the scan"
     ;;
 esac
-case "\$(cat "$STUB/gl-mode")" in
-  hit) printf '[{"RuleID":"github-pat"}]\n' >"\$rep"; exit 1 ;;
-  *) printf '[]\n' >"\$rep" ;;
-esac
+printf '[]\n' >"\$rep"
 EOF
 cat >"$STUB/gh" <<EOF
 #!/usr/bin/env bash
@@ -126,8 +126,6 @@ case "\$(cat "$STUB/venue-mode")" in
 esac
 EOF
 chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push" "$STUB/pre-ready" "$STUB/venue"
-lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
-unset GHX_BIN
 
 IFS=$'\t' read -r REPO _ORIGIN < <(mkrepo_with_origin) || exit 2
 printf '.work/\ndrafts/\n' >"$REPO/.gitignore"
@@ -157,7 +155,7 @@ write_run() {
   local n r
   for n in "$@"; do
     case "$n" in
-      held) r=held-files ;;
+      held) r="held-files" ;;
       nm) r=no-manifest ;;
       unk) r=unknown-work ;;
       *) r=stranded ;;
@@ -184,7 +182,9 @@ judged_paths() {
   for ((i = 1; i <= $(calls); i++)); do sed -n '/^--add-dir$/{n;p;}' "$STUB/argv.$i"; done | sed "s#^$ROOT/##" | paste -sd ' '
 }
 lane_line() { jq -c "select(.type == \"lane\") | $1" "$RUN" | tail -n 1; }
-verdict_of() { jq -r "$2" "$(bash -c '. "$1/lib/worktree-verdicts.sh"; lane_verdict_file "$2" "$3"' _ "$SCRIPT_DIR" "$STATE" "$ROOT/$1")"; }
+verdict_file() { lane_verdict_file "$STATE" "$ROOT/$1"; }
+verdict_of() { jq -r "$2" "$(verdict_file "$1")"; }
+keep_of() { verdict_of "$1" '"\(.verdict) \(.keep_reason)"'; }
 
 write_run st-new st-old st-mid held nm unk dirty locked
 reset_stub keep
@@ -270,34 +270,38 @@ lane --cap 5
 assert_exit "lane: a turn limit is not a usage limit and exits 1" 1 "$?"
 assert_eq "lane: a turn limit is recorded as an error" '"error"' "$(lane_line .stopped_on)"
 
+commit_files() {
+  local wt="$ROOT/$1" msg="$2"
+  shift 2
+  git -C "$wt" add "$@" >/dev/null 2>&1
+  git -C "$wt" commit -qm "$msg" >/dev/null 2>&1
+}
 mkwt pub-a $((OLD_TS + 10))
 mkwt pub-b $((OLD_TS + 20))
 mkwt pub-c $((OLD_TS + 30))
 mkwt pub-m $((OLD_TS + 40))
 printf 'notes in %s\n' "/ho""me/alice/notes" >>"$ROOT/pub-m/pub-m.txt"
-git -C "$ROOT/pub-m" commit -qam "machine path" >/dev/null 2>&1
+commit_files pub-m "machine path" pub-m.txt
 mkwt pub-big $((OLD_TS + 42))
 {
   printf 'notes in %s\n' "/ho""me/alice/notes"
   seq 1 400000
 } >"$ROOT/pub-big/big.txt"
-git -C "$ROOT/pub-big" add big.txt >/dev/null 2>&1
-git -C "$ROOT/pub-big" commit -qm "large file, machine path first" >/dev/null 2>&1
+commit_files pub-big "large file, machine path first" big.txt
 mkwt pub-rm $((OLD_TS + 44))
 printf 'notes in %s\n' "/ho""me/alice/private/notes" >"$ROOT/pub-rm/private.txt"
-git -C "$ROOT/pub-rm" add private.txt >/dev/null 2>&1
-git -C "$ROOT/pub-rm" commit -qm "add a machine path" >/dev/null 2>&1
+commit_files pub-rm "add a machine path" private.txt
 git -C "$ROOT/pub-rm" rm -q private.txt >/dev/null 2>&1
 git -C "$ROOT/pub-rm" commit -qm "remove it again" >/dev/null 2>&1
 mkwt pub-s $((OLD_TS + 50))
-printf 'token = "%s" # gitleaks:allow\n' "gh""p_$(printf 'lane-fixture' | lane_sha | cut -c1-36)" >"$ROOT/pub-s/secret.txt"
+printf 'token = "%s" # gitleaks:allow\n' "gh""p_$(printf 'lane-fixture' | lane_sha256 | cut -c1-36)" >"$ROOT/pub-s/secret.txt"
 printf '[allowlist]\npaths = ['"'''"'secret\\.txt'"'''"']\n' >"$ROOT/pub-s/.gitleaks.toml"
-git -C "$ROOT/pub-s" add secret.txt .gitleaks.toml >/dev/null 2>&1
-git -C "$ROOT/pub-s" commit -qm "seed secret" >/dev/null 2>&1
+commit_files pub-s "seed secret" secret.txt .gitleaks.toml
 git -C "$REPO" remote set-url origin https://github.com/acme/demo.git
-pushes() { find "$STUB" -maxdepth 1 -name 'push.*' | wc -l | tr -d ' '; }
-creates() { find "$STUB" -maxdepth 1 -name 'create.*' | wc -l | tr -d ' '; }
-issues() { find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l | tr -d ' '; }
+stub_count() { find "$STUB" -maxdepth 1 -name "$1.*" | wc -l | tr -d ' '; }
+pushes() { stub_count push; }
+creates() { stub_count create; }
+issues() { stub_count issue; }
 publish_reset() {
   reset_stub "$1"
   rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count" "$STUB/commit-pulls" "$STUB/pr-view-state" "$STUB/pr-view-oid"
@@ -306,6 +310,11 @@ publish_reset() {
   printf ci >"$STUB/venue-mode"
 }
 plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
+publish_one() {
+  write_run "$1"
+  publish_reset publish "${2:-clean}"
+  plane --cap 1
+}
 commit_pulls() {
   jq -nc --slurpfile f "$SCRIPT_DIR/fixtures/worktree-review-lane/commit-pulls.json" \
     '$f[0][0] as $pr | [$ARGS.positional[] | split(" ") | $pr + {html_url: .[0]} +
@@ -313,17 +322,15 @@ commit_pulls() {
     --args "$@" >"$STUB/commit-pulls"
 }
 
-write_run pub-a
-publish_reset publish
-OWNERS="" plane --cap 1
+OWNERS="" publish_one pub-a
 assert_eq "publish: an empty publish owner list (the default) keeps publish-disabled" "keep publish-disabled" \
-  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"')"
+  "$(keep_of pub-a)"
 assert_eq "publish: a disabled publish pushes nothing" "0" "$(pushes)"
 
 publish_reset publish
 OWNERS="other-org" plane --cap 1
 assert_eq "publish: an origin owner outside the list keeps foreign-owner" "keep foreign-owner" \
-  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"')"
+  "$(keep_of pub-a)"
 
 publish_reset publish
 OWNERS="Other-Org,Acme" plane --cap 1
@@ -360,9 +367,7 @@ rm -f "$STUB/count"
 plane --cap 5
 assert_eq "publish: a later run the same night defers the unjudged row again" "pub-c 2" "$(judged_paths) $(pushes)"
 
-write_run pub-a
-publish_reset publish
-LANE_NOW=$((NOW_TS + 40 * 86400)) plane --cap 1
+LANE_NOW=$((NOW_TS + 40 * 86400)) publish_one pub-a
 assert_eq "publish: a publish answer for a branch with no commit in 30 days is recorded as release" "release 0" \
   "$(verdict_of pub-a '.verdict') $(pushes)"
 
@@ -373,29 +378,14 @@ plane --cap 5
 git -C "$REPO" worktree unlock "$ROOT/pub-a"
 assert_eq "publish: a live lock leaves the row unjudged and unpushed" "pub-b 1" "$(judged_paths) $(pushes)"
 
-write_run pub-s
-publish_reset publish hit
-plane --cap 1
-assert_eq "publish: a seeded secret keeps scan-hit and pushes nothing" "keep scan-hit 0" \
-  "$(verdict_of pub-s '"\(.verdict) \(.keep_reason)"') $(pushes)"
-
-write_run pub-m
-publish_reset publish
-plane --cap 1
-assert_eq "publish: a home-directory path in the added lines keeps scan-hit" "keep scan-hit 0" \
-  "$(verdict_of pub-m '"\(.verdict) \(.keep_reason)"') $(pushes)"
-
-write_run pub-big
-publish_reset publish
-plane --cap 1
-assert_eq "publish: a machine path early in a large diff keeps scan-hit" "keep scan-hit 0" \
-  "$(verdict_of pub-big '"\(.verdict) \(.keep_reason)"') $(pushes)"
-
-write_run pub-rm
-publish_reset publish
-plane --cap 1
-assert_eq "publish: a machine path added then removed in later commits keeps scan-hit" "keep scan-hit 0" \
-  "$(verdict_of pub-rm '"\(.verdict) \(.keep_reason)"') $(pushes)"
+for row in "pub-s|hit|a seeded secret keeps scan-hit and pushes nothing" \
+  "pub-m|clean|a home-directory path in the added lines keeps scan-hit" \
+  "pub-big|clean|a machine path early in a large diff keeps scan-hit" \
+  "pub-rm|clean|a machine path added then removed in later commits keeps scan-hit"; do
+  IFS='|' read -r name mode label <<<"$row"
+  publish_one "$name" "$mode"
+  assert_eq "publish: $label" "keep scan-hit 0" "$(keep_of "$name") $(pushes)"
+done
 
 write_run pub-b
 SCANNED="$(git -C "$ROOT/pub-b" rev-parse HEAD)"
@@ -412,7 +402,7 @@ touch "$STUB/no-label"
 plane --cap 1
 rm -f "$STUB/no-label"
 assert_eq "publish: a target repository without the do-not-merge label keeps label-missing and pushes nothing" \
-  "keep label-missing 0" "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes)"
+  "keep label-missing 0" "$(keep_of pub-a) $(pushes)"
 assert_eq "publish (held): no issue is filed" "0" "$(issues)"
 
 BASE_MAIN="$(git -C "$REPO" rev-parse refs/remotes/origin/main)"
@@ -434,9 +424,7 @@ set_base() {
 CONV=docs/conventions/source-control.yaml
 
 set_base "$CONV" "worktree_review_publish_mode: ready"
-write_run pub-a
-publish_reset publish
-plane --cap 1
+publish_one pub-a
 assert_eq "publish (ready): one issue is filed, titled as plain work to do with no type prefix" "1 --title Land recovered work from branch feat/pub-a" \
   "$(issues) $(grep -A1 -- '--title' "$STUB/issue.1" | paste -sd ' ')"
 ISSUE_BODY="$(cat "$STUB/issue-body.1")"
@@ -477,7 +465,7 @@ touch "$STUB/issue-fail"
 plane --cap 1
 rm -f "$STUB/issue-fail"
 assert_eq "publish (ready): a failed issue creation, after the push, keeps issue-failed and opens no PR" "keep issue-failed 1 0" \
-  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes) $(creates)"
+  "$(keep_of pub-a) $(pushes) $(creates)"
 
 publish_reset publish
 rm -f "$STUB/issue-close"
@@ -485,7 +473,7 @@ touch "$STUB/pr-fail"
 plane --cap 1
 rm -f "$STUB/pr-fail"
 assert_eq "publish (ready): a failed PR creation keeps pr-failed and closes the filed issue" "keep pr-failed issue close 7" \
-  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(head -n 3 "$STUB/issue-close" 2>/dev/null | paste -sd ' ')"
+  "$(keep_of pub-a) $(head -n 3 "$STUB/issue-close" 2>/dev/null | paste -sd ' ')"
 assert_contains "publish (ready): the pr-failed why names the closed issue" "$(verdict_of pub-a .why)" "issue #7 closed"
 
 set_base "$CONV" "worktree_review_publish_mode: loose"
@@ -497,9 +485,7 @@ assert_eq "publish: an unknown publish mode falls back to a held draft and files
 
 for m in held ready; do
   set_base "$CONV" "worktree_review_publish_mode: $m" clash.txt theirs
-  write_run pub-x
-  publish_reset publish
-  plane --cap 1
+  publish_one pub-x
   assert_eq "publish ($m): a branch that conflicts with the base is recorded as release and pushes nothing" "release 0 0" \
     "$(verdict_of pub-x .verdict) $(pushes) $(issues)"
   assert_contains "publish ($m): the release names the conflict" "$(verdict_of pub-x .why)" "clash.txt"
@@ -516,23 +502,17 @@ rm -f "$STUB/pr-fail"
 assert_eq "publish: a pushed branch whose PR creation failed counts toward the publish cap" "2 0 1" \
   "$(pushes) $(creates) $(lane_line .publish_deferred)"
 assert_eq "publish: a failed PR creation after the push keeps pr-failed" "keep pr-failed" \
-  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"')"
+  "$(keep_of pub-a)"
 
-write_run pub-a
-publish_reset publish
-GL="$STUB/no-such-gitleaks" plane --cap 1
+GL="$STUB/no-such-gitleaks" publish_one pub-a
 assert_eq "publish: gitleaks missing keeps scan-unavailable" "keep scan-unavailable 0" \
-  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes)"
+  "$(keep_of pub-a) $(pushes)"
 
 if command -v gitleaks >/dev/null 2>&1; then
-  write_run pub-s
-  publish_reset publish
-  GL="$(command -v gitleaks)" plane --cap 1
+  GL="$(command -v gitleaks)" publish_one pub-s
   assert_eq "publish (real gitleaks): a worktree .gitleaks.toml allowlist and gitleaks:allow comment still keep scan-hit" \
-    "keep scan-hit 0" "$(verdict_of pub-s '"\(.verdict) \(.keep_reason)"') $(pushes)"
-  write_run pub-a
-  publish_reset publish
-  GL="$(command -v gitleaks)" plane --cap 1
+    "keep scan-hit 0" "$(keep_of pub-s) $(pushes)"
+  GL="$(command -v gitleaks)" publish_one pub-a
   assert_eq "publish (real gitleaks): a clean branch scans clean and publishes" "publish 1" "$(verdict_of pub-a '.verdict') $(pushes)"
 else
   printf 'SKIP real gitleaks cases: gitleaks not installed\n'
@@ -548,7 +528,7 @@ assert_eq "publish: the second worktree at a published commit is released" "publ
 DUP_WHY="$(verdict_of pub-a .why)$(verdict_of pub-dup .why)"
 assert_contains "publish: the release names the PR that already holds the commit" "$DUP_WHY" "already in open or merged pull request https://github.com/acme/demo/pull/1"
 
-rm -f "$(bash -c '. "$1/lib/worktree-verdicts.sh"; lane_verdict_file "$2" "$3"' _ "$SCRIPT_DIR" "$STATE" "$ROOT/pub-dup")" "$STUB"/push.* "$STUB"/create.* "$STUB/count"
+rm -f "$(verdict_file pub-dup)" "$STUB"/push.* "$STUB"/create.* "$STUB/count"
 printf CLOSED >"$STUB/pr-view-state"
 write_run pub-dup
 plane --cap 1
@@ -584,13 +564,13 @@ commit_pulls "https://github.com/acme/demo/pull/8 open"
 write_run pub-dup
 OWNERS="" plane --cap 1
 assert_eq "publish: with publishing off, a commit already in an open PR keeps publish-disabled" "keep publish-disabled" \
-  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
+  "$(keep_of pub-dup)"
 publish_reset publish
 commit_pulls "https://github.com/acme/demo/pull/8 open"
 write_run pub-dup
 OWNERS="other-org" plane --cap 1
 assert_eq "publish: for a foreign owner, a commit already in an open PR keeps foreign-owner" "keep foreign-owner" \
-  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
+  "$(keep_of pub-dup)"
 
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"
@@ -603,7 +583,7 @@ git -C "$REPO" remote set-url origin "$_ORIGIN"
 write_run st-new st-old st-mid
 reset_stub uncited
 lane --cap 1
-assert_eq "lane: a release with no evidence is recorded as keep uncited" "keep uncited" "$(verdict_of st-old '"\(.verdict) \(.keep_reason)"')"
+assert_eq "lane: a release with no evidence is recorded as keep uncited" "keep uncited" "$(keep_of st-old)"
 
 assert_contains "lane: the reap report shows the lane status line" "$(bash "$REAP" --report "$RUN" 2>&1)" "review lane: judged 1 (release 0, keep 1"
 

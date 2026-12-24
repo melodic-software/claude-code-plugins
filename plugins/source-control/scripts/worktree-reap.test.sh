@@ -9,14 +9,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 # shellcheck source=worktree-reap-test-roots.sh
 source "$SCRIPT_DIR/worktree-reap-test-roots.sh"
 
-OUT="$(
+reap_wrapped() {
   GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
-    WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --dry-run --no-log --no-pr-proof 2>&1
-)"
+    WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    reap_env bash "$REAP" "$@" --no-log --no-pr-proof 2>&1
+}
+
+OUT="$(reap_wrapped --dry-run)"
 assert_exit "dry-run exits 0" 0 "$?"
 RUN_DRY="$(latest_run)"
 assert_contains "dry-run proposes --no-track FF worktree 1" "$OUT" "would remove $WT1_PHYS"
@@ -25,14 +24,7 @@ assert_contains "dry-run keeps a landed worktree holding a local-scope plugin re
 assert_eq "record: a local-scope plugin record keeps the worktree" "keep local-plugin-records kept" \
   "$(row "$RUN_DRY" /root1/wt-local)"
 
-OUT_LIVE="$(
-  GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
-    WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --no-log --no-pr-proof 2>&1
-)"
+OUT_LIVE="$(reap_wrapped)"
 assert_exit "live reap exits 0" 0 "$?"
 assert_dir_absent "live reap removed wt-notrack-1" "$ROOT1/wt-notrack-1"
 assert_dir_exists "live reap kept untracked-dirty worktree" "$ROOT1/wt-dirty"
@@ -111,8 +103,7 @@ CLAUDE_CONFIG_DIR="$CFG" bash "$RECORDS" check "$ROOT1/wt-dirty" >/dev/null 2>&1
 assert_exit "an unreadable record file does not pass the check" 3 "$?"
 UNREAD_ROOT="$TEST_TMPDIR/root-unread"
 landed_root root-unread >/dev/null
-reap_env env WORKTREE_REAP_PROC_ROOT="$PROC_OK" bash "$REAP" --root "$UNREAD_ROOT" --no-log --no-pr-proof >/dev/null 2>&1
-assert_eq "an unreadable record file keeps the landed worktree" "keep extension-failed kept" "$(row "$(latest_run)" /root-unread/wt)"
+assert_eq "an unreadable record file keeps the landed worktree" "keep extension-failed kept" "$(row "$(run_reap --root "$UNREAD_ROOT")" /root-unread/wt)"
 assert_dir_exists "that worktree stays on disk" "$UNREAD_ROOT/wt"
 
 assert_eq "the reaper's gh calls go through the budget library" "$(cd "$SCRIPT_DIR/../lib" && pwd)/gh-reads.sh" \
