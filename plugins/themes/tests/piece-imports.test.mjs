@@ -1,4 +1,4 @@
-// test-scope: plugins/themes/hooks/bedroom/pieces/*.ts plugins/themes/hooks/bedroom/core/*.ts plugins/themes/hooks/bedroom/scene/*.ts
+// test-scope: plugins/themes/hooks/bedroom/*.ts plugins/themes/hooks/context-zone-reader.ts
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const BEDROOM = fileURLToPath(new URL('../hooks/bedroom/', import.meta.url))
 const INDEX = join(BEDROOM, 'pieces/index.ts')
-const RUNTIME_IMPORT = /^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(\.[^']+)\.js'/gm
+const RUNTIME_IMPORT = /^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(\.[^']+?)(?:\.js)?'/gm
 
 function importsOf(file) {
   return [...readFileSync(file, 'utf8').matchAll(RUNTIME_IMPORT)]
