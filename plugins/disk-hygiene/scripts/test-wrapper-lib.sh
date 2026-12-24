@@ -33,3 +33,27 @@ test_wrapper::python_file_to() {
   fi
   return 0
 }
+
+test_wrapper::run_unittests() {
+  local engine="$1" floor="" interpreter="" floor_check="" test_file python_file
+  shift
+  test_wrapper::floor_to floor "$engine"
+  if [[ -z "$floor" ]]; then
+    echo "FAIL: could not parse MIN_PYTHON from $engine" >&2
+    exit 1
+  fi
+  test_wrapper::interpreter_to interpreter
+  if [[ -z "$interpreter" ]]; then
+    echo "SKIP: Python ${floor}+ not found" >&2
+    exit 0
+  fi
+  test_wrapper::floor_check_to floor_check "$floor"
+  "$interpreter" -c "$floor_check" || {
+    echo "SKIP: Python ${floor}+ required" >&2
+    exit 0
+  }
+  for test_file in "$@"; do
+    test_wrapper::python_file_to python_file "$test_file"
+    "$interpreter" -m unittest -v "$python_file"
+  done
+}
