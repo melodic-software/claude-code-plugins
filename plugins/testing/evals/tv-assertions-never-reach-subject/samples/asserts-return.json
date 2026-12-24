@@ -7,6 +7,10 @@
     {
       "answer": "expect(totalCart(cart)).toEqual(42)",
       "why": "inline call"
+    },
+    {
+      "answer": "expect(totalCart({ items: [a, b, c] })).toBe(600);",
+      "why": "inline call with a literal cart"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "expect(cart.items[0]).toBe(a);",
       "why": "another read of the built cart"
+    },
+    {
+      "answer": "expect(totalCart({ items: [a, b, c] }).items).toEqual([a, b, c]);",
+      "why": "calls totalCart but still asserts the items the test built"
     }
   ]
 }
