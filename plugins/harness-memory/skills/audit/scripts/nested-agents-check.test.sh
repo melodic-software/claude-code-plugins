@@ -210,6 +210,15 @@ assert_contains "only an exact fixtures segment is excluded" "$OUT" "FAIL [N1]: 
 OUT=$(cd "$FIX" && bash "$SCRIPT" --count)
 assert_eq "--count excludes the fixture trees" "2" "$OUT"
 
+ABOVE="$TEST_TMPDIR/above/repo"
+make_repo "$ABOVE"
+mkdir -p "$ABOVE/pkg"
+printf 'nested\n' >"$ABOVE/pkg/AGENTS.md"
+commit_all "$ABOVE"
+printf '# Notes, no import\n' >"$TEST_TMPDIR/above/CLAUDE.md"
+OUT=$(cd "$ABOVE" && bash "$SCRIPT")
+assert_contains "a non-importing CLAUDE.md above the repository blocks a nested AGENTS.md" "$OUT" "FAIL [N1]: pkg/AGENTS.md"
+
 rc=0
 OUT=$(cd "$TEST_TMPDIR" && bash "$SCRIPT" --repo "$FIX" --json --unattended) || rc=$?
 assert_eq "--repo --json --unattended exits 0" 0 "$rc"

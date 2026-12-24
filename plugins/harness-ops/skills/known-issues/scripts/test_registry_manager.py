@@ -181,14 +181,15 @@ class TestMalformedRegistry(unittest.TestCase):
 
 
 class TestStaleness(unittest.TestCase):
-    def test_an_issue_checked_exactly_seven_days_ago_is_not_over_seven(self) -> None:
+    def test_stats_counts_the_issues_that_list_stale_14_returns(self) -> None:
         issues = [
-            {"number": n, "last_checked": f"2026-09-{day}"}
-            for n, day in ((1, 23), (2, 22))
+            {"number": 1, "last_checked": "2026-09-17"},
+            {"number": 2, "last_checked": "2026-09-16"},
+            {"number": 3},
         ]
         with mock.patch.object(rm, "_today", return_value=date(2026, 9, 30)):
             stats = rm.action_stats(issues)
-        self.assertIn("1 stale (>7d)", stats["message"])
+        self.assertIn("2 stale (14d+)", stats["message"])
 
 
 class TestDataDirResolution(unittest.TestCase):

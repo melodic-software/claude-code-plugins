@@ -54,7 +54,7 @@ Four facts about it that change how a finding should be read:
 
 The engine classifies these top-level names under `~/.claude/` as `product-managed-swept`:
 `projects`, `file-history`, `plans`, `debug`, `paste-cache`, `image-cache`, `uploads`, `dev-mods`,
-`session-env`, `tasks`, `shell-snapshots`, `backups`, `feedback-bundles`, `usage-data`, and the
+`session-env`, `tasks`, `shell-snapshots`, `backups`, `feedback-bundles`, `usage-data`, `child-logs`, and the
 legacy `todos`, `statsig`, `logs`. The engine keys on the top-level name only, so a swept path
 nested under another name takes its parent's classification, and a swept subpath whose parent has
 no row (such as `feedback/drafts/`) leaves that parent `unclassified`. Read which nested paths are
@@ -101,7 +101,7 @@ read from its row, so absence proves nothing about the sweep.
 ## Kept until you delete them
 
 The engine classifies `history.jsonl`, `stats-cache.json`, `remote-settings.json`,
-`policy-limits.json` and `cache/` as `product-managed-kept`: not removed by the age sweep. One of
+`remote-settings-consent.json`, `policy-limits.json` and `cache/` as `product-managed-kept`: not removed by the age sweep. One of
 them has a conditional exception (`history.jsonl` under one configuration), so never state as fact
 that a kept path grows forever; read its row first.
 

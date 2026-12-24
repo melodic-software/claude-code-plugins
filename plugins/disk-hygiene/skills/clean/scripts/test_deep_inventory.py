@@ -663,6 +663,8 @@ class SharedLibDeepeningTest(TempTree):
         import plugin_cache_versions as pcv
 
         self.assertIn("remote", pcv.SURFACE_TABLE)
+        self.assertEqual(pcv.SURFACE_TABLE["child-logs"][0], pcv.SWEPT)
+        self.assertEqual(pcv.SURFACE_TABLE["remote-settings-consent.json"][0], pcv.KEPT)
         self.assertEqual(
             pcv.classify_cache_relpath(
                 "plugins/cache/temp_git_99/.git/objects/pack/foo"
