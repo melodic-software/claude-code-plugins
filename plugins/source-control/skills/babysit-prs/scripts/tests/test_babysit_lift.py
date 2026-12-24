@@ -342,21 +342,18 @@ def merged_pull() -> dict[str, Any]:
 
 
 class CloseLifted(unittest.TestCase):
-    def run_close(
-        self,
-        gh: Callable[..., subprocess.CompletedProcess[str]],
-        status: object = None,
-    ) -> int:
+    def run_close(self, gh: Callable[..., subprocess.CompletedProcess[str]]) -> int:
         with (
             mock.patch.object(policy, "gh_capture", gh),
             mock.patch.object(policy_gh, "gh_capture", gh),
             mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
-            mock.patch.object(lift.postmerge, "_issue_status", lambda *_: status),
             mock.patch("sys.stdout"),
         ):
             return lift.close_lifted(REPO, IDENTITY)
 
-    def assert_closed(self, gh: Gh) -> None:
+    def test_a_lifted_record_is_commented_unlabeled_and_closed(self) -> None:
+        gh = Gh({9: REVERT}, [merged_pull()])
+        self.assertEqual(self.run_close(gh), 1)
         self.assertEqual(
             [(w[w.index("-X") + 1], w[w.index("-X") + 2]) for w in gh.writes],
             [
@@ -365,11 +362,6 @@ class CloseLifted(unittest.TestCase):
                 ("PATCH", f"repos/{REPO}/issues/9"),
             ],
         )
-
-    def test_a_lifted_record_is_commented_unlabeled_and_closed(self) -> None:
-        gh = Gh({9: REVERT}, [merged_pull()])
-        self.assertEqual(self.run_close(gh), 1)
-        self.assert_closed(gh)
         self.assertIn("state_reason=completed", gh.writes[2])
         self.assertIn(f"pull request #7 merged at {FIX_MERGE}", gh.writes[0][-1])
 
@@ -390,11 +382,6 @@ class CloseLifted(unittest.TestCase):
         ):
             gh = Gh({9: REVERT}, [merged_pull() | other])
             self.assertEqual((self.run_close(gh), gh.writes), (0, []), other)
-
-    def test_a_field_repository_close_removes_a_legacy_label(self) -> None:
-        gh = Gh({9: REVERT}, [merged_pull()])
-        self.assertEqual(self.run_close(gh, status=object()), 1)
-        self.assert_closed(gh)
 
     def test_a_content_lift_pins_the_commit_it_was_found_at(self) -> None:
         body = REVERT + "\n" + policy.lift_block([("f.py", b"gone")])

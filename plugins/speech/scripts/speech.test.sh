@@ -8,6 +8,10 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
 if ! command -v python3 >/dev/null 2>&1; then
+  if [[ "${SPEECH_REQUIRE_DEPS:-}" == 1 ]]; then
+    echo "FAIL: python3 missing and SPEECH_REQUIRE_DEPS=1" >&2
+    exit 1
+  fi
   echo "SKIP: python3 not found"
   exit 0
 fi

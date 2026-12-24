@@ -175,7 +175,7 @@ class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
                 self.assertIs(brief(**kwargs), False)
 
 
-class TheGateAndPrVerifyAgreeOnATriageVerdict(unittest.TestCase):
+class TheGateReadsATriageVerdict(unittest.TestCase):
     def test_triage_briefed_classifies_verdict_comments(self) -> None:
         held = "The triage verdict left this issue at `needs-owner-decision`:"
         comments = {

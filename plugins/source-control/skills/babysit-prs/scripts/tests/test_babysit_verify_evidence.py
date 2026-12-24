@@ -9443,7 +9443,3 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
         self.commit("2026-10-20T00:00:00Z", list_text=json.dumps(LIST_V1))
         stale = self.gate_stale(None, copy=False)
         self.assertEqual((fresh, stale), (False, True))
-
-
-if __name__ == "__main__":
-    unittest.main()

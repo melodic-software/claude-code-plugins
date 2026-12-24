@@ -1,6 +1,6 @@
 # Worktree `status`: data collection, classification, presentation
 
-`<scripts-dir>` is the scripts directory resolved in SKILL.md. This file is read as raw bytes, so substitute that resolved absolute path for `<scripts-dir>` before a command reaches Bash.
+`<scripts-dir>` is the scripts directory resolved in SKILL.md. This file is read as raw bytes, so substitute that resolved absolute path for `<scripts-dir>` before a command reaches Bash. The `${user_config.*}` tokens below stay literal here; their substituted values are in SKILL.md's `status` section.
 
 Full detail for `/source-control:worktree status`. SKILL.md carries the headline; this file carries the porcelain-parse fields, the staleness math, the stranded-work axis, the classification table, and the output schema.
 

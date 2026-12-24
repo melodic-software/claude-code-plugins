@@ -1367,10 +1367,6 @@ class Provenance(unittest.TestCase):
         self.assertEqual(gaps([]), ())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _pkg(deps: dict[str, Any], **extra: Any) -> str:
     return json.dumps(
         {"name": "p", "scripts": {"test": "node t.js"}, "dependencies": deps, **extra}
@@ -2237,3 +2233,7 @@ class BaseMergeShape(unittest.TestCase):
             lambda _ep: {},
         )
         self.assertEqual((hold, body), ("dependabot-branch-edited", None))
+
+
+if __name__ == "__main__":
+    unittest.main()

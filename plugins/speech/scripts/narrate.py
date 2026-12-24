@@ -295,6 +295,7 @@ def narrate(
         "backend": "kokoro",
         "voice": voice,
         "speed": speed,
+        "timing": "measured",
         "words": [
             {
                 "word": w["word"],

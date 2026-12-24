@@ -119,7 +119,9 @@ Not every bot-authored PR is a dependency-acceptance decision. Distinguish by wh
 actually is, not by hardcoding a bot's login:
 
 - **Dependency-manager PR** (Dependabot, Renovate, or an equivalent, detected structurally per
-  Bot Identity Detection above and extended by `extra_bot_logins`): the diff bumps a pinned external
+  Bot Identity Detection above and extended by
+  `babysit_extra_dependency_manager_logins` for the dependency hold and, for bot identity, by
+  `extra_bot_logins`): the diff bumps a pinned external
   dependency version (a lockfile, a manifest version field, a pinned Action SHA/tag for a
   third-party action). Accepting the new version is a human policy call. Dependency-manager PRs
   are never merged autonomously in any tier. `SKILL.md` states the invariant, and the merge

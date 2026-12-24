@@ -219,6 +219,34 @@ class MissingPrerequisites(unittest.TestCase):
         self.assertIn("unknown voice", r.stderr)
 
 
+class SingleBackendRecord(unittest.TestCase):
+    def test_kokoro_words_json_says_the_timing_is_measured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "tokenizer.json").write_text(
+                json.dumps({"model": {"vocab": VOCAB}}), encoding="utf-8"
+            )
+            stubs = {
+                "missing": lambda *_a: [],
+                "assets_dir": lambda *_a: root,
+                "mark_used": lambda *_a: None,
+            }
+            options = narrate.KokoroOptions(phonemize=fake_phonemize)
+            with (
+                mock.patch.multiple(narrate.assets, **stubs),
+                mock.patch.object(narrate.importlib, "import_module"),
+                mock.patch.object(
+                    narrate, "synthesize", lambda *_a: ([0.0] * 24, [(0, 24)])
+                ),
+                mock.patch.object(narrate, "write_wav"),
+            ):
+                narrate.narrate("Hello", root / "out", tmp, options)
+            on_disk = json.loads(
+                (root / "out" / "words.json").read_text(encoding="utf-8")
+            )
+        self.assertEqual(on_disk["timing"], "measured")
+
+
 @unittest.skipUnless(
     os.environ.get("SPEECH_E2E_DATA_DIR") and shutil.which("espeak-ng"),
     "set SPEECH_E2E_DATA_DIR to a data dir with the packages and model, with espeak-ng on PATH",

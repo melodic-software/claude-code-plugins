@@ -340,6 +340,13 @@ reads the file itself, through a script where the key names one below.
   name whose description sanitizes to nothing (`_`) keeps the name verbatim too. The derivation is
   many-to-one, though: `feat/login` and `feature/login` both give `feat/login`, so while one is
   checked out in a worktree the other exits 4, naming that worktree.
+- `worktree_regenerable_folders`: a list of folder names, matched at any depth, whose files never
+  hold a worktree in the daily reap ([`scripts/worktree-reap.sh`](../scripts/worktree-reap.sh)),
+  beyond the plugin's own regenerable and build-output names. The reap's recovery archive still
+  keeps their files. Each name uses only `[A-Za-z0-9._-]`; any other entry, and `.` or `..`, is
+  skipped. Resolution: the plugin's own names, plus the key in
+  `docs/conventions/source-control.yaml` at the repository's default branch as the clone last
+  fetched it. No `userConfig` option.
 - `worktree_review_publish_mode`: how
   [`scripts/worktree-review-lane.sh`](../scripts/worktree-review-lane.sh) publishes a worktree it
   judged `publish` in this repository. Two values:
