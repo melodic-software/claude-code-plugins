@@ -35,8 +35,9 @@ Tier 1 rows are class-A input here.
 **Carve-out for issue references.** A comment is class A on the ticket-back-reference shape only
 when the reference is its **whole content**. An issue reference that is a citation inside a
 rationale sentence stays with the sentence and takes that sentence's class. An ADR
-pointer ([keep-list.md](keep-list.md)) is not a ticket back-reference: it names a record a reader
-can open in the tree, and it is class A only when that record is missing.
+pointer ([safety.md](safety.md#adr-pointers)) is not a ticket back-reference: it names a record a
+reader can open in the tree, and it is class A only when that record is missing. With its record
+present it is class C, which `necessary` and `none` delete.
 
 ## Class B, real information the code could carry: refactor, then delete
 

@@ -1,2 +1,0 @@
-comment_posture: necessary
-comment_adr_dir: docs/decisions
