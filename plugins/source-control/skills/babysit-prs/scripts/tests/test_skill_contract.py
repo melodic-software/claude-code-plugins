@@ -55,21 +55,20 @@ class SkillContractTests(unittest.TestCase):
                 row = _table_row(self.skill_text, mode_label)
                 self.assertIn("merge", row.lower())
 
-    def test_zero_blocker_default_path_is_check_only(self) -> None:
-        paragraph = _paragraph_containing(
+    def _zero_blocker_paragraph(self) -> str:
+        return _paragraph_containing(
             self.skill_text, "A non-draft PR with zero blockers"
         )
 
+    def test_zero_blocker_default_path_is_check_only(self) -> None:
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn("default (safe) mode", paragraph)
         self.assertIn("without `--merge`", paragraph)
         self.assertIn("report readiness without merging", paragraph)
         self.assertNotIn("`babysit_merge.py` check/merge", paragraph)
 
     def test_zero_blocker_merge_path_names_every_opt_in(self) -> None:
-        paragraph = _paragraph_containing(
-            self.skill_text, "A non-draft PR with zero blockers"
-        )
-
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn(
             "`--merge --expected-head <snapshotted-head-sha>` only in `worker` or "
             "`autopilot` mode",
@@ -81,18 +80,13 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("never an unattended unpinned override", paragraph)
 
     def test_unchanged_zero_blocker_gate_uses_the_snapshot_head(self) -> None:
-        paragraph = _paragraph_containing(
-            self.skill_text, "A non-draft PR with zero blockers"
-        )
-
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn("--merge --expected-head <snapshotted-head-sha>", paragraph)
         self.assertIn("exact head SHA from the snapshot", paragraph)
         self.assertNotIn("<post-push-head-sha>", paragraph)
 
     def test_direct_gate_path_wires_the_tier_when_enabled(self) -> None:
-        paragraph = _paragraph_containing(
-            self.skill_text, "A non-draft PR with zero blockers"
-        )
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn("an enabled autopilot merge tier adds the tier flags", paragraph)
         self.assertIn("reference/safety.md", paragraph)
         self.assertIn("never the flagless base command", paragraph)

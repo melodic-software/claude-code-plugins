@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_checks as checks
 import babysit_gh as gh
@@ -18,6 +19,7 @@ import babysit_gh_pulls as gh_pulls
 import babysit_gh_seam as gh_seam
 import babysit_gh_transport as gh_transport
 import babysit_util as util
+from lane_runs_fake import answering, lane_listing
 
 
 class GhCaptureTests(unittest.TestCase):
@@ -136,6 +138,12 @@ class ResolveAuthorsTests(unittest.TestCase):
             )
 
 
+def _owner_search_fails(args: list[str]) -> Any:
+    if args[0] == "search":
+        raise RuntimeError("transient search failure")
+    return []
+
+
 class DiscoverPrsTests(unittest.TestCase):
     def test_exactly_one_axis_is_required(self) -> None:
         with self.assertRaises(ValueError):
@@ -171,13 +179,8 @@ class DiscoverPrsTests(unittest.TestCase):
         self.assertTrue(any("result limit" in error for error in errors))
 
     def test_owner_with_zero_repositories_is_tolerated(self) -> None:
-        def fake_gh_json(args: list[str]) -> Any:
-            if args and args[0] == "search":
-                raise RuntimeError("owner qualifier rejected: no repositories")
-            return []
-
         with (
-            mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json),
+            mock.patch.object(gh_transport, "gh_json", side_effect=_owner_search_fails),
             mock.patch.object(gh_pulls, "list_repos_for_owner", return_value=[]),
         ):
             found, errors = gh.discover_prs(owners=["empty-owner"], limit=100)
@@ -185,13 +188,8 @@ class DiscoverPrsTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_owner_search_failure_with_repos_is_reported(self) -> None:
-        def fake_gh_json(args: list[str]) -> Any:
-            if args and args[0] == "search":
-                raise RuntimeError("transient search failure")
-            return []
-
         with (
-            mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json),
+            mock.patch.object(gh_transport, "gh_json", side_effect=_owner_search_fails),
             mock.patch.object(
                 gh_pulls, "list_repos_for_owner", return_value=["owner/r"]
             ),
@@ -227,13 +225,8 @@ class DiscoverPrsTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_owner_errors_are_deduped_across_authors(self) -> None:
-        def fake_gh_json(args: list[str]) -> Any:
-            if args and args[0] == "search":
-                raise RuntimeError("transient search failure")
-            return []
-
         with (
-            mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json),
+            mock.patch.object(gh_transport, "gh_json", side_effect=_owner_search_fails),
             mock.patch.object(
                 gh_pulls, "list_repos_for_owner", return_value=["owner/r"]
             ),
@@ -297,27 +290,27 @@ def _thread(
 
 
 class FetchReviewThreadsTests(unittest.TestCase):
+    def _fetch(self, response: dict[str, Any], **options: Any) -> list[Any]:
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
+            return gh.fetch_review_threads("owner/repo", 1, **options)
+
     def test_oversized_thread_is_returned_truncated_without_raising(self) -> None:
         response = _graphql([_thread([_comment()], total=150, comments_has_next=True)])
-        with mock.patch.object(gh_transport, "gh_json", return_value=response):
-            threads = gh.fetch_review_threads("owner/repo", 1)
+        threads = self._fetch(response)
         self.assertEqual(len(threads), 1)
         self.assertTrue(threads[0]["comments_truncated"])
         self.assertEqual(threads[0]["comments_total_count"], 150)
 
     def test_zero_comment_thread_does_not_raise(self) -> None:
         response = _graphql([_thread([], total=0)])
-        with mock.patch.object(gh_transport, "gh_json", return_value=response):
-            threads = gh.fetch_review_threads("owner/repo", 1)
+        threads = self._fetch(response)
         self.assertEqual(threads[0]["comments"], [])
         self.assertFalse(threads[0]["comments_truncated"])
 
     def test_resolved_threads_are_dropped_unless_requested(self) -> None:
         response = _graphql([_thread([_comment()], total=1, isResolved=True)])
-        with mock.patch.object(gh_transport, "gh_json", return_value=response):
-            self.assertEqual(gh.fetch_review_threads("owner/repo", 1), [])
-        with mock.patch.object(gh_transport, "gh_json", return_value=response):
-            included = gh.fetch_review_threads("owner/repo", 1, include_resolved=True)
+        self.assertEqual(self._fetch(response), [])
+        included = self._fetch(response, include_resolved=True)
         self.assertEqual(len(included), 1)
 
     def test_projection_maps_each_record(self) -> None:
@@ -329,7 +322,7 @@ class FetchReviewThreadsTests(unittest.TestCase):
         self.assertEqual(ids, ["t1"])
 
     def test_malformed_page_info_fails_closed(self) -> None:
-        response = {
+        response: dict[str, Any] = {
             "data": {
                 "repository": {
                     "pullRequest": {
@@ -341,20 +334,12 @@ class FetchReviewThreadsTests(unittest.TestCase):
                 }
             }
         }
-        with (
-            mock.patch.object(gh_transport, "gh_json", return_value=response),
-            self.assertRaises(RuntimeError),
-        ):
-            gh.fetch_review_threads("owner/repo", 1)
+        with self.assertRaises(RuntimeError):
+            self._fetch(response)
 
     def test_graphql_errors_field_fails_closed(self) -> None:
-        with (
-            mock.patch.object(
-                gh_transport, "gh_json", return_value={"errors": [{"message": "boom"}]}
-            ),
-            self.assertRaises(RuntimeError),
-        ):
-            gh.fetch_review_threads("owner/repo", 1)
+        with self.assertRaises(RuntimeError):
+            self._fetch({"errors": [{"message": "boom"}]})
 
     def test_paginates_across_thread_pages(self) -> None:
         pages = [
@@ -369,11 +354,8 @@ class FetchReviewThreadsTests(unittest.TestCase):
 
     def test_missing_cursor_on_next_page_fails_closed(self) -> None:
         response = _graphql([_thread([_comment()], total=1)], has_next=True, cursor="")
-        with (
-            mock.patch.object(gh_transport, "gh_json", return_value=response),
-            self.assertRaises(RuntimeError),
-        ):
-            gh.fetch_review_threads("owner/repo", 1)
+        with self.assertRaises(RuntimeError):
+            self._fetch(response)
 
     def test_invalid_comments_first_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
@@ -393,25 +375,20 @@ class FetchReviewThreadsTests(unittest.TestCase):
         response = _graphql(
             [_thread([_comment()], total=1, isResolved=True, resolvedBy=resolver)]
         )
-        with mock.patch.object(gh_transport, "gh_json", return_value=response):
-            threads = gh.fetch_review_threads("owner/repo", 1, include_resolved=True)
+        threads = self._fetch(response, include_resolved=True)
         self.assertEqual(threads[0]["resolvedBy"], resolver)
 
     def test_open_thread_has_no_resolver(self) -> None:
         response = _graphql([_thread([_comment()], total=1, resolvedBy=None)])
-        with mock.patch.object(gh_transport, "gh_json", return_value=response):
-            threads = gh.fetch_review_threads("owner/repo", 1)
+        threads = self._fetch(response)
         self.assertIsNone(threads[0]["resolvedBy"])
 
     def test_malformed_resolver_fails_closed(self) -> None:
         response = _graphql(
             [_thread([_comment()], total=1, isResolved=True, resolvedBy="someone")]
         )
-        with (
-            mock.patch.object(gh_transport, "gh_json", return_value=response),
-            self.assertRaises(RuntimeError),
-        ):
-            gh.fetch_review_threads("owner/repo", 1, include_resolved=True)
+        with self.assertRaises(RuntimeError):
+            self._fetch(response, include_resolved=True)
 
 
 class FetchPullRequestCommitsTests(unittest.TestCase):
@@ -889,6 +866,14 @@ class PaginatedShapeTests(unittest.TestCase):
             )
 
 
+def _rest_row(number: int, login: str, repo: str = "owner/repo") -> dict[str, Any]:
+    return {
+        "number": number,
+        "user": {"login": login},
+        "base": {"repo": {"full_name": repo}},
+    }
+
+
 class DiscoveryRestFallbackTests(unittest.TestCase):
     def test_repo_listing_falls_back_to_the_org_endpoint(self) -> None:
         def rest(args: list[str]) -> Any:
@@ -938,16 +923,8 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
             if args[1].startswith("repos/owner/repo/pulls?"):
                 return [
                     [
-                        {
-                            "number": 11,
-                            "user": {"login": "alice"},
-                            "base": {"repo": {"full_name": "Owner/Repo"}},
-                        },
-                        {
-                            "number": 12,
-                            "user": {"login": "bob"},
-                            "base": {"repo": {"full_name": "Owner/Repo"}},
-                        },
+                        _rest_row(11, "alice", "Owner/Repo"),
+                        _rest_row(12, "bob", "Owner/Repo"),
                     ]
                 ]
             raise AssertionError(f"unexpected REST call: {args}")
@@ -963,16 +940,8 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
                 raise GRAPHQL_403
             return [
                 [
-                    {
-                        "number": 11,
-                        "user": {"login": "Alice"},
-                        "base": {"repo": {"full_name": "owner/repo"}},
-                    },
-                    {
-                        "number": 12,
-                        "user": {"login": "bob"},
-                        "base": {"repo": {"full_name": "owner/repo"}},
-                    },
+                    _rest_row(11, "Alice"),
+                    _rest_row(12, "bob"),
                 ]
             ]
 
@@ -987,16 +956,7 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
         def rest(args: list[str]) -> Any:
             if args[0] == "pr":
                 raise GRAPHQL_403
-            return [
-                [
-                    {
-                        "number": n,
-                        "user": {"login": "alice"},
-                        "base": {"repo": {"full_name": "owner/repo"}},
-                    }
-                    for n in range(5)
-                ]
-            ]
+            return [[_rest_row(n, "alice") for n in range(5)]]
 
         with mock.patch.object(gh_transport, "gh_json", side_effect=rest):
             _, errors = gh.discover_prs(repos=["owner/repo"], limit=2)
@@ -1021,15 +981,7 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
             if args[1].startswith("orgs/owner/repos"):
                 return [[{"full_name": "owner/repo"}]]
             if args[1].startswith("repos/owner/repo/pulls?"):
-                return [
-                    [
-                        {
-                            "number": 9,
-                            "user": {"login": "alice"},
-                            "base": {"repo": {"full_name": "owner/repo"}},
-                        }
-                    ]
-                ]
+                return [[_rest_row(9, "alice")]]
             raise AssertionError(f"unexpected REST call: {args}")
 
         with (
@@ -1117,6 +1069,7 @@ class ThreadResolutionFailsClosedTests(unittest.TestCase):
 
 class CollectLaneRunsTests(unittest.TestCase):
     REPO = "owner/repo"
+    LISTING = lane_listing(REPO, "feat/x")
     LANES: ClassVar[list[Any]] = [
         (
             ".github/workflows/pr-review-hosted.yml",
@@ -1126,13 +1079,10 @@ class CollectLaneRunsTests(unittest.TestCase):
 
     def answers(self, *, fresh_attempts: int = 2) -> dict[str, Any]:
         base = f"repos/{self.REPO}/actions/runs/7"
-        listing = f"repos/{self.REPO}/actions/workflows/pr-review-hosted.yml/runs"
         mine = {"id": 7, "run_attempt": 1, "pull_requests": [{"number": 5}]}
         other = {"id": 8, "run_attempt": 1, "pull_requests": [{"number": 6}]}
         answers: dict[str, Any] = {
-            f"{listing}?branch=feat%2Fx&event=pull_request&per_page=100": [
-                {"workflow_runs": [mine, other]}
-            ],
+            self.LISTING: [{"workflow_runs": [mine, other]}],
             base: {"id": 7, "run_attempt": fresh_attempts},
         }
         for n in range(1, fresh_attempts + 1):
@@ -1154,12 +1104,7 @@ class CollectLaneRunsTests(unittest.TestCase):
     def collect(
         self, answers: dict[str, Any], *options: gh.LaneRunOptions
     ) -> list[dict[str, Any]]:
-        def fake(args: list[str]) -> Any:
-            if args[1] not in answers:
-                raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
-            return answers[args[1]]
-
-        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=answering(answers)):
             return gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES, *options)
 
     def test_keeps_the_pull_requests_runs_with_fresh_attempts(self) -> None:
@@ -1200,11 +1145,10 @@ class CollectLaneRunsTests(unittest.TestCase):
 
     def test_the_listing_is_bounded_to_runs_since_the_pull_request_opened(self) -> None:
         answers = self.answers(fresh_attempts=1)
-        unbounded = f"repos/{self.REPO}/actions/workflows/pr-review-hosted.yml/runs?branch=feat%2Fx&event=pull_request&per_page=100"
-        bounded = unbounded.replace(
+        bounded = self.LISTING.replace(
             "&per_page", "&created=%3E%3D2026-10-22T01%3A02%3A03Z&per_page"
         )
-        answers[bounded] = answers.pop(unbounded)
+        answers[bounded] = answers.pop(self.LISTING)
         runs = self.collect(
             answers, gh.LaneRunOptions(created_at="2026-10-22T01:02:03Z")
         )
@@ -1219,13 +1163,12 @@ class CollectLaneRunsTests(unittest.TestCase):
 
     def listing_of(self, size: int, total: int) -> dict[str, Any]:
         answers = self.answers(fresh_attempts=1)
-        key = f"repos/{self.REPO}/actions/workflows/pr-review-hosted.yml/runs?branch=feat%2Fx&event=pull_request&per_page=100"
-        mine = answers[key][0]["workflow_runs"][0]
+        mine = answers[self.LISTING][0]["workflow_runs"][0]
         others = [
             {"id": 1000 + i, "run_attempt": 1, "pull_requests": [{"number": 6}]}
             for i in range(size - 1)
         ]
-        answers[key] = [
+        answers[self.LISTING] = [
             {"total_count": total, "workflow_runs": [mine, *others[:99]]}
         ] + [
             {"total_count": total, "workflow_runs": others[i : i + 100]}
