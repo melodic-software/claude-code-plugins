@@ -2,6 +2,7 @@
 # test-scope: plugins/planning/reference/html-chrome.html
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -83,8 +84,11 @@ class TestSharedPageChrome(unittest.TestCase):
         self.assertIn(
             f'g.setAttribute("aria-label", {literal(toggle.group(1))})', self.js
         )
-        modes = ", ".join(f"[{literal(c)}, {literal(label)}]" for c, label in choices)
-        self.assertIn(f"const MODES = [{modes}];", self.js)
+        modes = self.js.split("const MODES = ", 1)[1].split(";", 1)[0]
+        self.assertEqual(
+            json.loads(re.sub(r",(\s*\])", r"\1", modes)),
+            [[choice, label] for choice, label in choices],
+        )
         self.assertIn("b.dataset.rvTheme = k", self.js)
 
     def test_toggle_opens_on_system(self):

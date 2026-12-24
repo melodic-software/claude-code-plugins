@@ -1,4 +1,4 @@
-// test-scope: tsconfig.json .github/standards/tsconfig/tsconfig.json .github/package.json lib/package.json scripts/package.json .github/actions/*/package.json .github/scripts/*/package.json lib/cdn-pins/package.json scripts/ci-deps/package.json scripts/lane-transcripts/package.json .github/scripts/lib/github-repo-root.mjs .github/scripts/lib/github-test-helpers.mjs lib/test-tmp.mjs
+// test-scope: tsconfig.json .github/standards/tsconfig/tsconfig.json .github/package.json lib/package.json scripts/package.json .github/actions/*/package.json .github/scripts/*/package.json lib/cdn-pins/package.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json scripts/lane-transcripts/package.json .github/scripts/lib/github-repo-root.mjs .github/scripts/lib/github-test-helpers.mjs lib/test-tmp.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
