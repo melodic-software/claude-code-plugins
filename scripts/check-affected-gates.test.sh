@@ -70,11 +70,11 @@ listed_gates() {
 }
 
 unlisted() {
-  LC_ALL=C comm -23 <(workflow_gates "$1") <(listed_gates "$2")
+  LC_ALL=C comm -23 <(printf '%s\n' "$1") <(listed_gates "$2")
 }
 
 stale() {
-  LC_ALL=C comm -13 <(workflow_gates "$1") <(listed_gates "$2")
+  LC_ALL=C comm -13 <(printf '%s\n' "$1") <(listed_gates "$2")
 }
 
 tmp="$(mktemp -d)" || exit 2
@@ -87,14 +87,14 @@ else
   bad "the hygiene jobs' gates are found in the workflow" "no <gate>=\${{ ... }} rows parsed from $WORKFLOW"
 fi
 
-missing="$(unlisted "$WORKFLOW" "$GATES")"
+missing="$(unlisted "$gates_in_workflow" "$GATES")"
 if [[ -z "$missing" ]]; then
   ok "every hygiene gate is run by the runner or listed CI only"
 else
   bad "every hygiene gate is run by the runner or listed CI only" "scripts/check-affected-gates.txt has no row for: ${missing//$'\n'/ }. Fix: add one for each, 'run' if check-affected.sh runs it, else 'ci-only' and where it comes from. Not a fix: turning the check off in automation.json."
 fi
 
-gone="$(stale "$WORKFLOW" "$GATES")"
+gone="$(stale "$gates_in_workflow" "$GATES")"
 if [[ -z "$gone" ]]; then
   ok "no row names a gate the workflow stopped feeding"
 else
@@ -127,10 +127,10 @@ done < <(grep -v '^[[:space:]]*\(#\|$\)' "$GATES")
 
 default_gate="${run_checks_gates%%$'\n'*}"
 grep -v "^$default_gate " "$GATES" >"$tmp/deleted-row.txt"
-if unlisted "$WORKFLOW" "$tmp/deleted-row.txt" | grep -xF "$default_gate" >/dev/null; then
+if unlisted "$gates_in_workflow" "$tmp/deleted-row.txt" | grep -xF "$default_gate" >/dev/null; then
   ok "a deleted row for a check that run-checks runs is reported"
 else
-  bad "a deleted row for a check that run-checks runs is reported" "$default_gate is not in: $(unlisted "$WORKFLOW" "$tmp/deleted-row.txt")"
+  bad "a deleted row for a check that run-checks runs is reported" "$default_gate is not in: $(unlisted "$gates_in_workflow" "$tmp/deleted-row.txt")"
 fi
 
 cat >"$tmp/workflow.yml" <<'YAML'
@@ -155,15 +155,16 @@ jobs:
         run: true
 YAML
 printf '# gate kind detail\nknown-gate run markdown\nremoved-gate ci-only was removed\n' >"$tmp/gates.txt"
-if [[ "$(unlisted "$tmp/workflow.yml" "$tmp/gates.txt")" == new-gate ]]; then
+fixture_gates="$(workflow_gates "$tmp/workflow.yml")"
+if [[ "$(unlisted "$fixture_gates" "$tmp/gates.txt")" == new-gate ]]; then
   ok "a gate added to a hygiene job without a row is reported"
 else
-  bad "a gate added to a hygiene job without a row is reported" "got: $(unlisted "$tmp/workflow.yml" "$tmp/gates.txt")"
+  bad "a gate added to a hygiene job without a row is reported" "got: $(unlisted "$fixture_gates" "$tmp/gates.txt")"
 fi
-if [[ "$(stale "$tmp/workflow.yml" "$tmp/gates.txt")" == removed-gate ]]; then
+if [[ "$(stale "$fixture_gates" "$tmp/gates.txt")" == removed-gate ]]; then
   ok "a row for a gate the workflow dropped is reported"
 else
-  bad "a row for a gate the workflow dropped is reported" "got: $(stale "$tmp/workflow.yml" "$tmp/gates.txt")"
+  bad "a row for a gate the workflow dropped is reported" "got: $(stale "$fixture_gates" "$tmp/gates.txt")"
 fi
 
 test_harness::report

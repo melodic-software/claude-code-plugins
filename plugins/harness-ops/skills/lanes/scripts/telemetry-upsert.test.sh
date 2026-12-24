@@ -228,8 +228,7 @@ cat >"$TMP/instance-superstring.json" <<'JSON'
 ]
 JSON
 : >"$LOG"
-out="$(STUB_ME="octocat" STUB_SENTINEL="$INST_SENT" STUB_COMMENTS_FILE="$TMP/instance-superstring.json" \
-  bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage@a" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(STUB_ME="octocat" STUB_SENTINEL="$INST_SENT" run "$TMP/instance-superstring.json" --marker "lane:triage@a" 2>&1)"
 log="$(cat "$LOG")"
 assert_contains "instance marker does not adopt a longer instance marker — creates" "$out" "created comment 999"
 assert_not_contains "never PATCHes the longer instance's comment" "$log" "method=PATCH url=repos/$REPO/issues/comments/888"
@@ -417,7 +416,7 @@ fi
 assert_eq "trailing value-option with no value rejected exit 3 (no hang)" 3 "$rc"
 assert_contains "missing option-value message" "$out" "--issue requires a value"
 
-out="$(bash "$SCRIPT" --repo 'foo/bar/../../org2/target' --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --repo 'foo/bar/../../org2/target' 2>&1)"
 rc=$?
 assert_eq "traversal --repo rejected exit 3" 3 "$rc"
 assert_contains "traversal --repo message" "$out" "--repo must be owner/repo"
@@ -425,19 +424,19 @@ assert_contains "traversal --repo message" "$out" "--repo must be owner/repo"
 mkdir -p "$TMP/outside"
 SECRET="$TMP/outside/secret.txt"
 printf 'PRIVATE-KEY-MATERIAL\n' >"$SECRET"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SECRET" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$SECRET" 2>&1)"
 rc=$?
 assert_eq "body-file outside the safe dir rejected exit 3" 3 "$rc"
 assert_contains "containment message names the safe dir" "$out" "must resolve under the safe body dir"
 assert_not_contains "the secret's content is never read or echoed" "$out" "PRIVATE-KEY-MATERIAL"
 
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SAFE_DIR/../outside/secret.txt" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$SAFE_DIR/../outside/secret.txt" 2>&1)"
 rc=$?
 assert_eq "traversal body-file escaping the safe dir rejected exit 3" 3 "$rc"
 
 LINK="$SAFE_DIR/link-to-secret.txt"
 if ln -s "$SECRET" "$LINK" 2>/dev/null && [[ -L "$LINK" ]]; then
-  out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$LINK" --body-dir "$SAFE_DIR" 2>&1)"
+  out="$(run /dev/null --body-file "$LINK" 2>&1)"
   rc=$?
   assert_eq "symlinked body-file leaf rejected exit 3" 3 "$rc"
   assert_contains "symlink rejection message" "$out" "must not be a symlink"
@@ -463,7 +462,7 @@ FAKE_TOKEN="ghp""_$(printf 'Z%.0s' {1..36})"
 LEAKY="$SAFE_DIR/leaky.txt"
 printf 'lane: triage\nnote: %s\n' "$FAKE_TOKEN" >"$LEAKY"
 : >"$LOG"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$LEAKY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$LEAKY" 2>&1)"
 rc=$?
 assert_eq "a credential-shaped body file is withheld (exit 3)" 3 "$rc"
 assert_contains "the leak refusal names the rule and asks for rotation" "$out" "leak-scan rule 'GitHub token'; a real credential must be rotated"
@@ -479,9 +478,9 @@ rm -f "$LEAKY"
 mkdir -p "$TMP/elsewhere"
 cp "$BODY" "$TMP/elsewhere/body.txt"
 : >"$LOG"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$TMP/elsewhere/body.txt" --body-dir "$TMP/elsewhere" 2>&1)"
+out="$(run /dev/null --body-file "$TMP/elsewhere/body.txt" --body-dir "$TMP/elsewhere" 2>&1)"
 assert_eq "a --body-dir not naming harness-ops is refused (exit 4)" 4 "$?"
-out="$(STUB_PASSWD_HOME="$SAFE_DIR/user" HOME=/nonexistent-other bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(STUB_PASSWD_HOME="$SAFE_DIR/user" HOME=/nonexistent-other run /dev/null 2>&1)"
 assert_eq "a --body-dir that is an ancestor of the home dir is refused (exit 4)" 4 "$?"
 assert_contains "the home-ancestor refusal names the rule" "$out" "home dir"
 assert_eq "the body-dir refusals make no API call" "" "$(cat "$LOG")"
@@ -489,13 +488,13 @@ assert_eq "the body-dir refusals make no API call" "" "$(cat "$LOG")"
 mkdir -p "$TMP/cwd/sub" "$SAFE_DIR/sub"
 cp "$BODY" "$TMP/cwd/sub/body.txt"
 cp "$BODY" "$SAFE_DIR/sub/body.txt"
-out="$(cd "$TMP/cwd" && CDPATH="$SAFE_DIR" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file sub/body.txt --body-dir "$SAFE_DIR" 2>&1)"
+out="$(cd "$TMP/cwd" && CDPATH="$SAFE_DIR" run /dev/null --body-file sub/body.txt 2>&1)"
 assert_eq "CDPATH cannot make an outside relative body path pass (exit 3)" 3 "$?"
 rm -rf "$SAFE_DIR/sub"
 
 FAKE_HOME="/ho""me/alice"
 printf 'lane: triage\nworktree: %s/worktrees/app\n' "$FAKE_HOME" >"$SAFE_DIR/homepath.txt"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SAFE_DIR/homepath.txt" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$SAFE_DIR/homepath.txt" 2>&1)"
 assert_eq "a body naming a home path is withheld (exit 3)" 3 "$?"
 assert_contains "the home-path refusal names the rule" "$out" "names a machine path or hostname (home path); remove it"
 assert_not_contains "the home-path refusal gives no rotation advice" "$out" "rotate"
@@ -503,7 +502,7 @@ assert_not_contains "the home-path refusal never prints the path" "$out" "$FAKE_
 rm -f "$SAFE_DIR/homepath.txt"
 
 FLEET_MARKER="lane:triage@melo-""lap-001"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "$FLEET_MARKER" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --marker "$FLEET_MARKER" 2>&1)"
 assert_eq "a hostname-shaped marker instance is refused (exit 3)" 3 "$?"
 assert_contains "the hostname-marker refusal names the instance" "$out" "withheld from the public marker"
 assert_not_contains "the hostname-marker refusal does not blame the body" "$out" "body withheld"
@@ -511,19 +510,19 @@ assert_not_contains "the hostname-marker refusal never prints the hostname" "$ou
 
 printf 'lane: triage\nlog: /ho''me/runner/work/app/app/run.log\n' >"$SAFE_DIR/runner.txt"
 printf '[]\n' >"$TMP/no-comments.json"
-out="$(STUB_COMMENTS_FILE="$TMP/no-comments.json" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SAFE_DIR/runner.txt" --body-dir "$SAFE_DIR" --dry-run 2>&1)"
+out="$(run "$TMP/no-comments.json" --body-file "$SAFE_DIR/runner.txt" --dry-run 2>&1)"
 assert_eq "a hosted-runner home path is not withheld (dry run exits 0)" 0 "$?"
 rm -f "$SAFE_DIR/runner.txt"
 
 mkdir -p "$TMP/config"
 cp "$BODY" "$TMP/config/body.txt"
 ln -s "$TMP/config" "$TMP/harness-ops-x"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$TMP/harness-ops-x/body.txt" --body-dir "$TMP/harness-ops-x" 2>&1)"
+out="$(run /dev/null --body-file "$TMP/harness-ops-x/body.txt" --body-dir "$TMP/harness-ops-x" 2>&1)"
 assert_eq "a --body-dir symlink named for the plugin but resolving elsewhere is refused (exit 4)" 4 "$?"
 
 BIG="$SAFE_DIR/big.txt"
 head -c 70000 /dev/zero | tr '\0' 'x' >"$BIG"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BIG" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$BIG" 2>&1)"
 rc=$?
 assert_eq "oversized body rejected exit 3" 3 "$rc"
 assert_contains "oversized body message" "$out" "over the"
@@ -547,8 +546,7 @@ assert_eq "--help answers with no gh or jq binary" 0 "$rc"
 ATPATH="$SAFE_DIR/atpath.txt"
 printf '@/tmp/telemetry_combined.txt\n' >"$ATPATH"
 : >"$LOG"
-out="$(STUB_COMMENTS_FILE="$TMP/empty.json" bash "$SCRIPT" --repo "$REPO" --issue 502 \
-  --marker "lane:triage" --body-file "$ATPATH" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run "$TMP/empty.json" --body-file "$ATPATH" 2>&1)"
 rc=$?
 log="$(cat "$LOG")"
 assert_eq "@path body rejected pre-write exit 3" 3 "$rc"
@@ -568,8 +566,7 @@ assert_eq "@path stdin body reaches no API call at all" "" "$log"
 TINY="$SAFE_DIR/tiny.txt"
 printf 'ok\n' >"$TINY"
 : >"$LOG"
-out="$(STUB_COMMENTS_FILE="$TMP/empty.json" bash "$SCRIPT" --repo "$REPO" --issue 502 \
-  --marker "lane:triage" --body-file "$TINY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run "$TMP/empty.json" --body-file "$TINY" 2>&1)"
 rc=$?
 log="$(cat "$LOG")"
 assert_eq "under-floor body rejected pre-write exit 3" 3 "$rc"
@@ -677,7 +674,7 @@ log="$(cat "$LOG")"
 assert_eq "dry-run exits 0" 0 "$rc"
 assert_not_contains "dry-run performs no read-back" "$log" "url=repos/$REPO/issues/comments/"
 
-out="$(run_under_gh_cool_down "$TMP/cool" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run_under_gh_cool_down "$TMP/cool" run /dev/null 2>&1)"
 rc=$?
 assert_eq "a live GitHub cool-down fails the identity read (exit 4)" 4 "$rc"
 assert_contains "a live GitHub cool-down names the unresolved write identity" "$out" "cannot resolve the lanes' write identity"

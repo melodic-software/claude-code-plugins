@@ -15,25 +15,24 @@ assert_eq "the fixture remote leaves allowReachableSHA1InWant unset" "" \
 t=$(target subs 'pr_open_state: ready\n')
 
 rm -f "$USER_INDEX"
-assert_eq "no user index: no subscribed layers, exit 0" "0|" "$(code subscriptions --root "$t")|$(run subscriptions --root "$t")"
+capture subscriptions --root "$t"
+assert_eq "no user index: no subscribed layers, exit 0" "0|" "$RC|$OUT"
 user_index ''
 assert_eq "a user index with no list: no subscribed layers" "" "$(run subscriptions --root "$t")"
 
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 assert_eq "live trusted: main is read, keyed by its commit" \
   "$(expect_layer acme/handbook "$HANDBOOK")" "$(run subscriptions --root "$t" | shown)"
 
-user_index "standards_repositories:
-  - repo: stranger/guide
-    ref: $GUIDE
-"
+pin stranger/guide "$GUIDE"
 assert_eq "pinned untrusted: the pinned commit is read" \
   "$(expect_layer stranger/guide "$GUIDE")" "$(run subscriptions --root "$t" | shown)"
 
 user_index $'standards_repositories:\n  - repo: stranger/other\n'
-assert_eq "unpinned untrusted: refused, nothing read" "" "$(run subscriptions --root "$t")"
+capture subscriptions --root "$t"
+assert_eq "unpinned untrusted: refused, nothing read" "" "$OUT"
 assert_eq "unpinned untrusted: the refusal names the file and line" "1" \
-  "$(errs subscriptions --root "$t" | grep -c "^org-standards: $USER_INDEX:4: stranger/other is not pinned")"
+  "$(grep -c "^org-standards: $USER_INDEX:4: stranger/other is not pinned" <<<"$ERR")"
 
 user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n    surfaces:\n      - naming\n'
 filtered=$(run subscriptions --root "$t" | cut -f3)
@@ -58,7 +57,7 @@ user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/
 assert_eq "except_in: a matching glob skips the subscription" "" "$(run subscriptions --root "$scoped")"
 assert_eq "except_in: a repository it does not match reads it" "acme/handbook@$HANDBOOK" "$(run subscriptions --root "$t" | cut -f1)"
 
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 assert_eq "session switch: STANDARDS_SUBSCRIPTIONS_DISABLED=true reads no subscription" "" \
   "$(STANDARDS_SUBSCRIPTIONS_DISABLED=true run subscriptions --root "$t")"
 assert_eq "session switch: any other value leaves subscriptions on" "acme/handbook@$HANDBOOK" \
@@ -71,20 +70,22 @@ user_index "standards_repositories:
   - repo: stranger/guide
     ref: $GUIDE
 "
+capture subscriptions --root "$both"
 assert_eq "both scopes: a repository that is also the org layer is not read again as a subscription" \
-  "acme/handbook@$HANDBOOK" "$(run subscriptions --root "$both" | cut -f1)"
+  "acme/handbook@$HANDBOOK" "$(cut -f1 <<<"$OUT")"
 assert_eq "both scopes: the skipped pin is reported" "1" \
-  "$(errs subscriptions --root "$both" | grep -c "^org-standards: $USER_INDEX:6: stranger/guide is also this repository's org layer.*pin ${GUIDE:0:12} skipped")"
+  "$(grep -c "^org-standards: $USER_INDEX:6: stranger/guide is also this repository's org layer.*pin ${GUIDE:0:12} skipped" <<<"$ERR")"
 
 layered=$(target layered $'trusted_owners:\n  - stranger\n')
 mkdir -p "$layered/docs/standards"
 printf -- '---\nstandards-contract: 1.3.0\ntrusted_owners:\n  - stranger\n---\n' >"$layered/docs/standards/README.md"
 user_index $'standards_repositories:\n  - repo: stranger/other\n'
+capture subscriptions --root "$layered"
 assert_eq "a repository-layer trusted_owners is ignored: the unpinned subscription stays refused" "" \
-  "$(run subscriptions --root "$layered")"
+  "$OUT"
 assert_eq "a repository-layer trusted_owners is reported as ignored, naming each file and line" \
   "org-standards: $layered/docs/conventions/source-control.yaml:1: trusted_owners is read from the user-global index only; ignored here|org-standards: $layered/docs/standards/README.md:3: trusted_owners is read from the user-global index only; ignored here" \
-  "$(errs subscriptions --root "$layered" | grep 'ignored here' | paste -sd'|' -)"
+  "$(grep 'ignored here' <<<"$ERR" | paste -sd'|' -)"
 for spelling in '"trusted_owners": [stranger]' 'trusted_owners : [stranger]' "'trusted_owners':"$'\n  - stranger'; do
   printf 'pr_open_state: ready\n%s\n' "$spelling" >"$layered/docs/conventions/source-control.yaml"
   printf -- '---\nstandards-contract: 1.3.0\n%s\n---\n' "$spelling" >"$layered/docs/standards/README.md"
@@ -107,18 +108,19 @@ standards_repositories:
   - repo: stranger/guide
     ref: $GUIDE
 "
-assert_eq "malformed entries are skipped and the well-formed one is still read" "stranger/guide@$GUIDE" "$(run subscriptions --root "$t" | cut -f1)"
-malformed=$(errs subscriptions --root "$t")
+capture subscriptions --root "$t"
+assert_eq "malformed entries are skipped and the well-formed one is still read" "stranger/guide@$GUIDE" "$(cut -f1 <<<"$OUT")"
 assert_eq "a short ref is reported as malformed with its file and line" "1" \
-  "$(grep -c "^org-standards: $USER_INDEX:6: malformed subscription (ref is not a full commit SHA); entry skipped" <<<"$malformed")"
+  "$(grep -c "^org-standards: $USER_INDEX:6: malformed subscription (ref is not a full commit SHA); entry skipped" <<<"$ERR")"
 assert_eq "an unknown key is reported as malformed with its file and line" "1" \
-  "$(grep -c "^org-standards: $USER_INDEX:8: malformed subscription (unknown key refs)" <<<"$malformed")"
+  "$(grep -c "^org-standards: $USER_INDEX:8: malformed subscription (unknown key refs)" <<<"$ERR")"
 assert_eq "a flow-style entry is reported as malformed with its file and line" "1" \
-  "$(grep -c "^org-standards: $USER_INDEX:10: malformed subscription (flow mapping" <<<"$malformed")"
+  "$(grep -c "^org-standards: $USER_INDEX:10: malformed subscription (flow mapping" <<<"$ERR")"
 
 user_index $'standards_repositories: [acme/handbook]\n'
-assert_eq "a flow-style list reads no subscription" "" "$(run subscriptions --root "$t")"
-assert_eq "a flow-style list is reported" "1" "$(errs subscriptions --root "$t" | grep -c 'subscriptions not read: .*not a block list')"
+capture subscriptions --root "$t"
+assert_eq "a flow-style list reads no subscription" "" "$OUT"
+assert_eq "a flow-style list is reported" "1" "$(grep -c 'subscriptions not read: .*not a block list' <<<"$ERR")"
 
 user_index "trusted_owners:
   - acme
@@ -127,17 +129,19 @@ standards_repositories:
   - repo: stranger/guide
     ref: $GUIDE
 "
-assert_eq "a subscription whose repository name is only dots is skipped" "stranger/guide@$GUIDE" "$(run subscriptions --root "$t" | cut -f1)"
+capture subscriptions --root "$t"
+assert_eq "a subscription whose repository name is only dots is skipped" "stranger/guide@$GUIDE" "$(cut -f1 <<<"$OUT")"
 assert_eq "a subscription whose repository name is only dots is reported as malformed" "1" \
-  "$(errs subscriptions --root "$t" | grep -c "^org-standards: $USER_INDEX:6: malformed subscription (repo acme/.. is not <owner>/<repo>)")"
+  "$(grep -c "^org-standards: $USER_INDEX:6: malformed subscription (repo acme/.. is not <owner>/<repo>)" <<<"$ERR")"
 assert_eq "no checkout lands outside a repository's own cache entry" "" "$(find "$ORG_STANDARDS_CACHE" -maxdepth 1 -name '*@*')"
 
 printf -- '---\nstandards_repositories:\n  - repo: stranger/guide\n    ref: %s\n---\n' "$GUIDE" >"$USER_INDEX"
 assert_eq "a user README without the standards-contract key is no index: nothing read" "" "$(run subscriptions --root "$t")"
 printf -- '---\nstandards-contract: 1.2.0\nstandards_repositories:\n  - repo: stranger/guide\n    ref: %s\n---\n' "$GUIDE" >"$USER_INDEX"
-assert_eq "an index below the subscriptions version is still read" "stranger/guide@$GUIDE" "$(run subscriptions --root "$t" | cut -f1)"
+capture subscriptions --root "$t"
+assert_eq "an index below the subscriptions version is still read" "stranger/guide@$GUIDE" "$(cut -f1 <<<"$OUT")"
 assert_eq "an index below the subscriptions version is told to declare it" "1" \
-  "$(errs subscriptions --root "$t" | grep -c 'declares standards-contract 1.2.0; standards_repositories needs 1.3.0')"
+  "$(grep -c 'declares standards-contract 1.2.0; standards_repositories needs 1.3.0' <<<"$ERR")"
 printf -- '---\r\nstandards-contract: 1.3.0\r\nstandards_repositories:\r\n  - repo: stranger/guide\r\n    ref: %s\r\n---\r\n' "$GUIDE" >"$USER_INDEX"
 assert_eq "a user index with CRLF line endings is read like one with LF endings" "stranger/guide@$GUIDE|" \
   "$(run subscriptions --root "$t" | cut -f1)|$(errs subscriptions --root "$t")"
@@ -146,16 +150,18 @@ user_index "x:
     - repo: stranger/guide
       ref: $GUIDE
 "
+capture subscriptions --root "$t"
 assert_eq "a standards_repositories nested under another key reads nothing and is reported with its file and line" "|1" \
-  "$(run subscriptions --root "$t")|$(errs subscriptions --root "$t" | grep -cxF "org-standards: $USER_INDEX:4: x.standards_repositories is under another key, so it is not read; write standards_repositories at the top level of the frontmatter")"
+  "$OUT|$(grep -cxF "org-standards: $USER_INDEX:4: x.standards_repositories is under another key, so it is not read; write standards_repositories at the top level of the frontmatter" <<<"$ERR")"
 
 rm -f "$USER_INDEX"
 mkdir "$USER_INDEX"
-assert_eq "an unreadable user index: no subscription, exit 0" "0|" "$(code subscriptions --root "$t")|$(run subscriptions --root "$t")"
-assert_eq "an unreadable user index says so" "1" "$(errs subscriptions --root "$t" | grep -c '^org-standards: subscriptions not read: user index unreadable')"
+capture subscriptions --root "$t"
+assert_eq "an unreadable user index: no subscription, exit 0" "0|" "$RC|$OUT"
+assert_eq "an unreadable user index says so" "1" "$(grep -c '^org-standards: subscriptions not read: user index unreadable' <<<"$ERR")"
 rmdir "$USER_INDEX"
 
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 run subscriptions --root "$t" >/dev/null
 handbook_v2
 HANDBOOK2=$(head_of acme/handbook)
@@ -170,37 +176,23 @@ assert_eq "drift: a second read at the same commit reports nothing" "0" "$(errs 
 
 printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| testing | writing tests | testing.md |\n| auth | auth | auth.md |\n' \
   >"$TEST_TMPDIR/work/stranger/guide/docs/standards/README.md"
-g -C "$TEST_TMPDIR/work/stranger/guide" commit -q -am v2
-g -C "$TEST_TMPDIR/work/stranger/guide" push -q origin main
+push_main stranger/guide v2
 GUIDE2=$(head_of stranger/guide)
-user_index "standards_repositories:
-  - repo: stranger/guide
-    ref: $GUIDE2
-"
+pin stranger/guide "$GUIDE2"
 changed=$(bash "$SCRIPT" subscriptions --root "$t" 2>&1)
 assert_eq "a ref change reads the new pin" "1" "$(grep -c "^stranger/guide@$GUIDE2	" <<<"$changed")"
 assert_eq "a ref change says the pin moved" "1" "$(grep -c "ref of stranger/guide changed from ${GUIDE:0:12} to ${GUIDE2:0:12}" <<<"$changed")"
 assert_eq "a ref change prints the index diff for review" "1" "$(grep -cxF '+| auth | auth | auth.md |' <<<"$changed")"
 
 GUIDE_WORK="$TEST_TMPDIR/work/stranger/guide"
-g -C "$GUIDE_WORK" checkout -q -b fork
-printf '# Injected\n' >"$GUIDE_WORK/docs/standards/injected.md"
-g -C "$GUIDE_WORK" add -A
-g -C "$GUIDE_WORK" commit -q -m fork
-FORK=$(head_of stranger/guide)
-g -C "$GUIDE_WORK" push -q origin fork
-g -C "$TEST_TMPDIR/git/stranger/guide.git" update-ref -d refs/heads/fork
-g -C "$GUIDE_WORK" checkout -q main
+FORK=$(fork_only_commit stranger/guide)
 g init -q "$TEST_TMPDIR/fork-probe"
 assert_eq "the fixture remote still serves the fork-only commit by SHA" "0" \
   "$(
     g -C "$TEST_TMPDIR/fork-probe" fetch -q --depth=1 "file://$TEST_TMPDIR/git/stranger/guide.git" "$FORK" >/dev/null 2>&1
     echo $?
   )"
-user_index "standards_repositories:
-  - repo: stranger/guide
-    ref: $FORK
-"
+pin stranger/guide "$FORK"
 assert_eq "a commit on no branch or tag of the repository is refused" "" "$(run subscriptions --root "$t")"
 assert_eq "the fork-only refusal says why" "1" "$(errs subscriptions --root "$t" | grep -c "$FORK is not reachable from a branch or tag of stranger/guide")"
 g -C "$TEST_TMPDIR/git/stranger/guide.git" tag released "$FORK"
@@ -208,24 +200,16 @@ assert_eq "a commit a tag reaches is accepted" "stranger/guide@$FORK" "$(run sub
 
 g -C "$TEST_TMPDIR/git/stranger/guide.git" tag -a -m pinned pinned "$GUIDE"
 TAG_OBJECT=$(g -C "$TEST_TMPDIR/git/stranger/guide.git" rev-parse pinned)
-user_index "standards_repositories:
-  - repo: stranger/guide
-    ref: $TAG_OBJECT
-"
+pin stranger/guide "$TAG_OBJECT"
 assert_eq "a pin naming an annotated tag object reads, caches and names the commit it tags" \
   "$(expect_layer stranger/guide "$GUIDE")|" \
   "$(run subscriptions --root "$t" | shown)|$(find "$ORG_STANDARDS_CACHE" -name "*@$TAG_OBJECT")"
 
 printf 'private\n' >"$TEST_TMPDIR/private.txt"
 ln -s "$TEST_TMPDIR/private.txt" "$GUIDE_WORK/docs/standards/linked.md"
-g -C "$GUIDE_WORK" add -A
-g -C "$GUIDE_WORK" commit -q -m link
-g -C "$GUIDE_WORK" push -q origin main
+push_main stranger/guide link
 LINKED=$(head_of stranger/guide)
-user_index "standards_repositories:
-  - repo: stranger/guide
-    ref: $LINKED
-"
+pin stranger/guide "$LINKED"
 linked="$(run subscriptions --root "$t" | cut -f2)/docs/standards/linked.md"
 assert_eq "a subscribed symlink is checked out as a plain file holding its target path" \
   "file|$TEST_TMPDIR/private.txt" "$([[ -L "$linked" ]] && echo link || echo file)|$(cat "$linked")"
@@ -235,9 +219,7 @@ ESCAPE_WORK="$TEST_TMPDIR/work/stranger/escape"
 mkdir -p "$ESCAPE_WORK/docs/conventions"
 _up3="$(printf '%0.s../' {1..3})"
 printf 'standards_dir: %soutside\n' "$_up3" >"$ESCAPE_WORK/docs/conventions/standards.yaml"
-g -C "$ESCAPE_WORK" add -A
-g -C "$ESCAPE_WORK" commit -q -m escape
-g -C "$ESCAPE_WORK" push -q origin main
+push_main stranger/escape escape
 ESCAPE=$(head_of stranger/escape)
 user_index "standards_repositories:
   - repo: stranger/escape
@@ -245,18 +227,16 @@ user_index "standards_repositories:
   - repo: stranger/guide
     ref: $GUIDE
 "
+capture subscriptions --root "$t"
 assert_eq "a subscribed standards_dir that leaves its checkout skips that layer only" "stranger/guide@$GUIDE" \
-  "$(run subscriptions --root "$t" | cut -f1)"
+  "$(cut -f1 <<<"$OUT")"
 assert_eq "a subscribed standards_dir that leaves its checkout is refused naming the file" "1" \
-  "$(errs subscriptions --root "$t" | grep -c "^org-standards: $ORG_STANDARDS_CACHE/stranger/escape@$ESCAPE/docs/conventions/standards.yaml: standards_dir ${_up3}outside has a '..' segment")"
+  "$(grep -c "^org-standards: $ORG_STANDARDS_CACHE/stranger/escape@$ESCAPE/docs/conventions/standards.yaml: standards_dir ${_up3}outside has a '..' segment" <<<"$ERR")"
 
 publish stranger/rows "$(printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| testing | writing tests | testing.md |\n| up | x | %ssecret.txt |\n| abs | x | /etc/hostname |\n| home | x | ~/.ssh/id_rsa |\n| naming | naming things | naming.md |' "$_up3")"
 ROWS=$(head_of stranger/rows)
 ROWS_INDEX="$ORG_STANDARDS_CACHE/stranger/rows@$ROWS/docs/standards/README.md"
-user_index "standards_repositories:
-  - repo: stranger/rows
-    ref: $ROWS
-"
+pin stranger/rows "$ROWS"
 confined=$(run subscriptions --root "$t" | cut -f3)
 assert_eq "subscription: rows whose File is absolute, home-relative or climbs out are dropped" \
   "$(printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| testing | writing tests | %s/testing.md |\n| naming | naming things | %s/naming.md |' "$(dirname "$ROWS_INDEX")" "$(dirname "$ROWS_INDEX")")" \
@@ -277,7 +257,7 @@ assert_eq "subscription: a surfaces filter keeps only confined rows" \
   "$(printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| naming | naming things | %s/naming.md |' "$(dirname "$ROWS_INDEX")")" \
   "$(cat "$(run subscriptions --root "$t" | cut -f3)")"
 
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 printf '# Local\n' >"$t/REVIEW.md"
 assert_eq "a subscribed REVIEW.md is not loaded into the review criteria" "# Local" "$(run review --root "$t")"
 rm -f "$t/REVIEW.md"
@@ -328,7 +308,7 @@ assert_eq "a build that loses the rename leaves no build directory behind" "" "$
 assert_eq "a build that loses the rename is never moved inside the winner's checkout" "another reader won" "$(cat "$TEST_TMPDIR/race.log")"
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/live-cache"
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 ORG_STANDARDS_TTL=0 bash "$SCRIPT" subscriptions --root "$t" >"$TEST_TMPDIR/l1.out" 2>"$TEST_TMPDIR/l1.err" &
 ORG_STANDARDS_TTL=0 bash "$SCRIPT" subscriptions --root "$t" >"$TEST_TMPDIR/l2.out" 2>"$TEST_TMPDIR/l2.err" &
 wait
@@ -340,7 +320,7 @@ assert_eq "two concurrent refreshes of one live repository: no error and no left
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/collide-cache"
 publish acme/handbook.last "$HANDBOOK_INDEX"
 collide=$(target collide $'standards_repository: acme/handbook.last\n')
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 run subscriptions --root "$collide" >/dev/null
 collided=$(run dir --root "$collide")
 assert_eq "a subscription's read state never takes the cache path of a repository named <repo>.last" \
@@ -348,7 +328,7 @@ assert_eq "a subscription's read state never takes the cache path of a repositor
 
 inv=$(target inventory 'pr_open_state: ready\n')
 g init -q "$inv"
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 assert_eq "rule inventory: a subscribed layer is named as present, not counted" "1|0" \
   "$(bash "$INVENTORY" --root "$inv" 2>/dev/null | grep -cxF -e "- review: the personal standards subscription acme/handbook@$HANDBOOK2 is present, not counted: it is the user's, not this repository's")|$(bash "$INVENTORY" --root "$inv" --rows 2>/dev/null | grep -c 'acme/handbook')"
 
@@ -359,21 +339,25 @@ assert_eq "a tab-indented line skips only its own entry, reported with its file 
   "$(grep -c "^stranger/guide@$GUIDE	" <<<"$tabbed")|$(grep -c "^org-standards: $USER_INDEX:4: malformed subscription (tab indentation at line 5); entry skipped$" <<<"$tabbed")|$(grep -c 'subscriptions not read' <<<"$tabbed")"
 
 user_index $'trusted_owners: [acme]\nstandards_repositories:\n  - repo: acme/handbook\n'
+capture subscriptions --root "$tp"
 assert_eq "a flow-style trusted_owners trusts no owner and is reported with its file and line" "|1" \
-  "$(run subscriptions --root "$tp")|$(errs subscriptions --root "$tp" | grep -c "^org-standards: $USER_INDEX:3: trusted_owners is not a block list; no owner is trusted$")"
+  "$OUT|$(grep -c "^org-standards: $USER_INDEX:3: trusted_owners is not a block list; no owner is trusted$" <<<"$ERR")"
 
 for spelling in '"trusted_owners": [acme]' "'trusted_owners': [acme]" 'trusted_owners : [acme]' 'trusted_owners: acme' '"trusted_owners": acme' 'trusted_owners: []'; do
   user_index "$spelling"$'\nstandards_repositories:\n  - repo: acme/handbook\n'
+  capture subscriptions --root "$tp"
   assert_eq "trusted_owners written as $spelling trusts no owner and is reported with its file and line" "|1" \
-    "$(run subscriptions --root "$tp")|$(errs subscriptions --root "$tp" | grep -c "^org-standards: $USER_INDEX:3: trusted_owners is not a block list; no owner is trusted$")"
+    "$OUT|$(grep -c "^org-standards: $USER_INDEX:3: trusted_owners is not a block list; no owner is trusted$" <<<"$ERR")"
 done
 user_index $'"trusted_owners":\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+capture subscriptions --root "$tp"
 assert_eq "a quoted trusted_owners key over a block list trusts its owners and reports nothing" "acme/handbook@$HANDBOOK2|0" \
-  "$(run subscriptions --root "$tp" | cut -f1)|$(errs subscriptions --root "$tp" | grep -c 'trusted_owners')"
+  "$(cut -f1 <<<"$OUT")|$(grep -c 'trusted_owners' <<<"$ERR")"
 user_index $'trusted_owners:\n  - acme other\n  - stranger\nstandards_repositories:\n  - repo: acme/handbook\n  - repo: stranger/other\n'
+capture subscriptions --root "$tp"
 assert_eq "a trusted_owners item holding a space trusts no owner; the other items still count, and the item is reported with its file and line" \
   "stranger/other@$(head_of stranger/other)|1|1" \
-  "$(run subscriptions --root "$tp" | cut -f1)|$(errs subscriptions --root "$tp" | grep -c "^org-standards: $USER_INDEX:4: trusted_owners item \"acme other\" holds a space, and an owner name has none; it trusts no owner$")|$(errs subscriptions --root "$tp" | grep -c "^org-standards: $USER_INDEX:7: acme/handbook is not pinned")"
+  "$(cut -f1 <<<"$OUT")|$(grep -c "^org-standards: $USER_INDEX:4: trusted_owners item \"acme other\" holds a space, and an owner name has none; it trusts no owner$" <<<"$ERR")|$(grep -c "^org-standards: $USER_INDEX:7: acme/handbook is not pinned" <<<"$ERR")"
 for spelling in '"standards_repositories":' "'standards_repositories':" 'standards_repositories :'; do
   user_index "$spelling
   - repo: stranger/guide
@@ -382,7 +366,8 @@ for spelling in '"standards_repositories":' "'standards_repositories':" 'standar
   assert_eq "a block list under $spelling is read like the plain key" "stranger/guide@$GUIDE" "$(run subscriptions --root "$tp" | cut -f1)"
 done
 user_index $'"standards_repositories": [stranger/guide]\n'
+capture subscriptions --root "$tp"
 assert_eq "a flow list under a quoted standards_repositories key reads nothing and is reported with its file and line" "|1" \
-  "$(run subscriptions --root "$tp")|$(errs subscriptions --root "$tp" | grep -c "^org-standards: subscriptions not read: $USER_INDEX:3: standards_repositories is not a block list")"
+  "$OUT|$(grep -c "^org-standards: subscriptions not read: $USER_INDEX:3: standards_repositories is not a block list" <<<"$ERR")"
 
 finish

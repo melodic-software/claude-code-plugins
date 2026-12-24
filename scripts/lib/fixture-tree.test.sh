@@ -26,6 +26,27 @@ child_value() {
   printf '%s' "${v%%$'\n'*}"
 }
 
+expect_root_removed() {
+  local label="$1" body="$2" out rc=0 root needle problem=""
+  shift 2
+  out="$(run_child "$body")" || rc=$?
+  root="$(child_value "$out" ROOT)"
+  if [[ -z "$root" ]]; then
+    problem="the child printed no root"
+  elif [[ -e "$root" ]]; then
+    problem="$root survived the child's exit"
+    rm -rf "$root"
+  fi
+  for needle in "$@"; do
+    [[ "$out" == *"$needle"* ]] || problem+=" missing '$needle'"
+  done
+  if [[ -z "$problem" ]]; then
+    ok "$label"
+  else
+    fail "$label: $problem: out='$out' rc=$rc"
+  fi
+}
+
 root_outside="" root_plugins="" probe_home="" root_sut="" root_nolib="" root_closure="" root_alllib=""
 root_git="" poison_root=""
 
@@ -227,30 +248,13 @@ else
   fail "git variables survived the source: ${still_set[*]} (rc=$rc)"
 fi
 
-for path_case in normal explicit-exit set-e-failure; do
-  case "$path_case" in
-    normal) tail='exit 0' ;;
-    explicit-exit) tail='exit 3' ;;
-    set-e-failure) tail='set -e; false' ;;
-    *) tail='exit 0' ;;
-  esac
-  out="$(
-    run_child "
-      . \"$LIB\"
-      fixture_tree::build r
-      printf 'ROOT=%s\n' \"\$r\"
-      $tail
-    "
-  )" && rc=0 || rc=$?
-  child_root="$(child_value "$out" ROOT)"
-  if [[ -z "$child_root" ]]; then
-    fail "trap ($path_case): the child printed no root: '$out'"
-  elif [[ -e "$child_root" ]]; then
-    fail "trap ($path_case): $child_root survived the child's exit"
-    rm -rf "$child_root"
-  else
-    ok "the cleanup trap removes the tree on the $path_case exit path"
-  fi
+for exit_path in 'normal|exit 0' 'explicit-exit|exit 3' 'set-e-failure|set -e; false'; do
+  expect_root_removed "the cleanup trap removes the tree on the ${exit_path%%|*} exit path" "
+    . \"$LIB\"
+    fixture_tree::build r
+    printf 'ROOT=%s\n' \"\$r\"
+    ${exit_path#*|}
+  "
 done
 
 out="$(
@@ -272,53 +276,26 @@ else
   [[ -n "$rb" ]] && rm -rf "$rb"
 fi
 
-out="$(
-  run_child "
-    trap 'printf \"PRIOR_TRAP_RAN\n\"; if [[ -d \"\${r:-}\" ]]; then printf \"TREE_STILL_THERE\n\"; fi' EXIT
-    . \"$LIB\"
-    fixture_tree::build r
-    printf 'ROOT=%s\n' \"\$r\"
-  "
-)" && rc=0 || rc=$?
-child_root="$(child_value "$out" ROOT)"
-if [[ "$out" == *PRIOR_TRAP_RAN* && "$out" == *TREE_STILL_THERE* && -n "$child_root" && ! -e "$child_root" ]]; then
-  ok "a pre-existing EXIT trap runs before the tree is removed, and the tree is still removed"
-else
-  fail "trap composition failed: out='$out' root='$child_root' rc=$rc"
-  [[ -n "$child_root" ]] && rm -rf "$child_root"
-fi
+expect_root_removed "a pre-existing EXIT trap runs before the tree is removed, and the tree is still removed" "
+  trap 'printf \"PRIOR_TRAP_RAN\n\"; if [[ -d \"\${r:-}\" ]]; then printf \"TREE_STILL_THERE\n\"; fi' EXIT
+  . \"$LIB\"
+  fixture_tree::build r
+  printf 'ROOT=%s\n' \"\$r\"
+" PRIOR_TRAP_RAN TREE_STILL_THERE
 
-out="$(
-  run_child "
-    trap 'printf \"A B\n\"
+expect_root_removed "a multi-line quoted prior trap is composed verbatim" "
+  trap 'printf \"A B\n\"
 printf \"C\n\"' EXIT
-    . \"$LIB\"
-    fixture_tree::build r
-    printf 'ROOT=%s\n' \"\$r\"
-  "
-)" && rc=0 || rc=$?
-child_root="$(child_value "$out" ROOT)"
-if [[ "$out" == *"A B"* && "$out" == *$'\nC'* && -n "$child_root" && ! -e "$child_root" ]]; then
-  ok "a multi-line quoted prior trap is composed verbatim"
-else
-  fail "multi-line prior trap was mangled: out='$out' root='$child_root' rc=$rc"
-  [[ -n "$child_root" ]] && rm -rf "$child_root"
-fi
+  . \"$LIB\"
+  fixture_tree::build r
+  printf 'ROOT=%s\n' \"\$r\"
+" "A B" $'\nC'
 
-out="$(
-  run_child "
-    . \"$LIB\"
-    fixture_tree::build r
-    . \"$LIB\"
-    printf 'ROOT=%s\n' \"\$r\"
-  "
-)" && rc=0 || rc=$?
-child_root="$(child_value "$out" ROOT)"
-if [[ -n "$child_root" && ! -e "$child_root" ]]; then
-  ok "re-sourcing the builder keeps the already-registered root scheduled for cleanup"
-else
-  fail "re-source dropped a registered root: '$child_root' out='$out'"
-  [[ -n "$child_root" ]] && rm -rf "$child_root"
-fi
+expect_root_removed "re-sourcing the builder keeps the already-registered root scheduled for cleanup" "
+  . \"$LIB\"
+  fixture_tree::build r
+  . \"$LIB\"
+  printf 'ROOT=%s\n' \"\$r\"
+"
 
 test_harness::report

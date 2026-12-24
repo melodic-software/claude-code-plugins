@@ -7,6 +7,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=lib/check-affected-harness.sh
+. "$SELF_DIR/lib/check-affected-harness.sh" || exit 2
 
 unset CI STANDARDS_DIR
 tmp="$(mktemp -d)" || exit 2
@@ -19,16 +21,7 @@ cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scr
 cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
 cp "$SELF_DIR/../plugins/guardrails/lib/path-detection/machine-path-patterns.sh" "$repo/plugins/guardrails/lib/path-detection/"
 
-for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-cost-figures check-cross-plugin-source-drift \
-  check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity \
-  check-changed-skills check-comment-hygiene setup-env check-cant-fail-scan check-pipefail-grep-q \
-  check-dead-code-diff; do
-  var="STUB_$(printf '%s' "$s" | tr 'a-z-' 'A-Z_')"
-  # shellcheck disable=SC2016
-  printf '#!/usr/bin/env bash\necho "%s ran: $*" >&2\nexit "${%s:-0}"\n' "$s" "$var" >"$repo/scripts/$s.sh"
-  chmod +x "$repo/scripts/$s.sh"
-done
+write_check_stubs "$repo/scripts" setup-env check-cant-fail-scan check-pipefail-grep-q check-dead-code-diff
 printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/plugins/code-metrics/skills/audit/scripts/audit-size.sh"
 chmod +x "$repo/plugins/code-metrics/skills/audit/scripts/audit-size.sh"
 printf 'import sys\nsys.exit(0)\n' >"$repo/scripts/sync-plugin-options-docs.py"
@@ -69,28 +62,25 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/bin/typos"
 chmod +x "$tmp/bin/typos"
 export PATH="$tmp/bin:$PATH"
 
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m base
+commit_all "$repo" base
 git_test_config "$repo" branch -q base
 
 printf '// test-scope: scripts/check-affected.sh\nexport const x: number = 1;\n' >"$repo/scripts/sample.test.ts"
 git_test_config "$repo" add scripts/sample.test.ts
 git_test_config "$repo" commit -q -m "test: add scoped ts test"
 
-rc=0
-err="$(cd "$repo" && STANDARDS_DIR="$std" STUB_POLICY_RATCHETS_FAIL=1 bash scripts/check-affected.sh --base base 2>&1 >/dev/null)" || rc=$?
-if ((rc == 1)) && [[ "$err" == *"FAIL policy-ratchets"* && "$err" == *"[cant-fail-test] stub"* ]]; then
+run STANDARDS_DIR="$std" STUB_POLICY_RATCHETS_FAIL=1 -- --base base
+if ((RC == 1)) && [[ "$ERR" == *"FAIL policy-ratchets"* && "$ERR" == *"[cant-fail-test] stub"* ]]; then
   ok "policy-ratchets runs cached standards CLI and fails on blocking findings"
 else
-  fail "policy-ratchets failure unexpected (rc=$rc): $err"
+  fail "policy-ratchets failure unexpected (rc=$RC): $ERR"
 fi
 
-rc=0
-err="$(cd "$repo" && STANDARDS_DIR="$std" STUB_CHECK_CANT_FAIL_SCAN=1 bash scripts/check-affected.sh --base base 2>&1 >/dev/null)" || rc=$?
-if ((rc == 1)) && [[ "$err" == *"FAIL cant-fail-scan"* ]]; then
+run STANDARDS_DIR="$std" STUB_CHECK_CANT_FAIL_SCAN=1 -- --base base
+if ((RC == 1)) && [[ "$ERR" == *"FAIL cant-fail-scan"* ]]; then
   ok "cant-fail-scan runs on changed test files and fails when scanner exits 1"
 else
-  fail "cant-fail-scan failure unexpected (rc=$rc): $err"
+  fail "cant-fail-scan failure unexpected (rc=$RC): $ERR"
 fi
 
 cat >"$repo/scripts/affected-tests.sh" <<'EOF'
@@ -99,12 +89,11 @@ echo "error: scripts/sample.test.ts declares test-scope globs that match no file
 exit 2
 EOF
 chmod +x "$repo/scripts/affected-tests.sh"
-rc=0
-err="$(cd "$repo" && STANDARDS_DIR="$std" bash scripts/check-affected.sh --base base --tests 2>&1 >/dev/null)" || rc=$?
-if ((rc == 1)) && [[ "$err" == *"FAIL test-scope-globs"* ]]; then
+run STANDARDS_DIR="$std" -- --base base --tests
+if ((RC == 1)) && [[ "$ERR" == *"FAIL test-scope-globs"* ]]; then
   ok "test-scope-globs checks *.test.ts suites and still fails under --tests"
 else
-  fail "test-scope-globs for *.test.ts under --tests unexpected (rc=$rc): $err"
+  fail "test-scope-globs for *.test.ts under --tests unexpected (rc=$RC): $ERR"
 fi
 
 printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/affected-tests.sh"
@@ -113,35 +102,31 @@ awk 'BEGIN { for (i = 1; i <= 1005; i++) print "line " i }' >"$repo/big.txt"
 git_test_config "$repo" add big.txt scripts/affected-tests.sh
 git_test_config "$repo" commit -q -m "feat: add 1005-line file"
 
-rc=0
-err="$(cd "$repo" && STANDARDS_DIR="$std" STUB_MAX_LINES_FAIL=1 bash scripts/check-affected.sh --base base 2>&1 >/dev/null)" || rc=$?
-if ((rc == 1)) && [[ "$err" == *"FAIL max-file-lines"* && "$err" == *"1005 > 1000"* ]]; then
+run STANDARDS_DIR="$std" STUB_MAX_LINES_FAIL=1 -- --base base
+if ((RC == 1)) && [[ "$ERR" == *"FAIL max-file-lines"* && "$ERR" == *"1005 > 1000"* ]]; then
   ok "max-file-lines triggers when a changed file reaches 1000 physical lines and fails on violations"
 else
-  fail "max-file-lines failure unexpected (rc=$rc): $err"
+  fail "max-file-lines failure unexpected (rc=$RC): $ERR"
 fi
 
-rc=0
 mfl_args_file="$tmp/mfl-args.txt"
-out="$(cd "$repo" && STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" bash scripts/check-affected.sh --base base 2>"$tmp/clean.err")" || rc=$?
-err="$(cat "$tmp/clean.err")"
+run STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" -- --base base
 mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if ((rc == 0)) && [[ "$out" == *"passed"* && "$err" != *"CI only: policy-ratchets"* && "$err" != *"CI only: cant-fail-scan"* && "$err" != *"CI only: max-file-lines"* && "$mfl_args" == *"--mode advisory"* && "$mfl_args" != *"--config"* ]]; then
+if ((RC == 0)) && [[ "$OUT" == *"passed"* && "$ERR" != *"CI only: policy-ratchets"* && "$ERR" != *"CI only: cant-fail-scan"* && "$ERR" != *"CI only: max-file-lines"* && "$mfl_args" == *"--mode advisory"* && "$mfl_args" != *"--config"* ]]; then
   ok "clean parity run passes in advisory mode without --config when max-file-lines.json is absent"
 else
-  fail "clean parity run unexpected (rc=$rc) args=$mfl_args out=$out err=$err"
+  fail "clean parity run unexpected (rc=$RC) args=$mfl_args out=$OUT err=$ERR"
 fi
 
 printf '{"schemaVersion":1,"ratchets":{}}\n' >"$repo/.github/max-file-lines.json"
 git_test_config "$repo" add .github/max-file-lines.json
 git_test_config "$repo" commit -q -m "chore: add max-file-lines config"
-rc=0
-out="$(cd "$repo" && STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" bash scripts/check-affected.sh --base base 2>"$tmp/enforcing.err")" || rc=$?
+run STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" -- --base base
 mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if ((rc == 0)) && [[ "$mfl_args" == *"--mode enforcing"* && "$mfl_args" == *"--config $repo/.github/max-file-lines.json"* ]]; then
+if ((RC == 0)) && [[ "$mfl_args" == *"--mode enforcing"* && "$mfl_args" == *"--config $repo/.github/max-file-lines.json"* ]]; then
   ok "check-affected passes --mode enforcing and --config when .github/max-file-lines.json exists"
 else
-  fail "check-affected enforcing args unexpected (rc=$rc) args=$mfl_args out=$out err=$(cat "$tmp/enforcing.err")"
+  fail "check-affected enforcing args unexpected (rc=$RC) args=$mfl_args out=$OUT err=$ERR"
 fi
 
 foreign_repo="$tmp/foreign-repo"

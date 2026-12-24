@@ -8,6 +8,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=lib/check-affected-harness.sh
+. "$SELF_DIR/lib/check-affected-harness.sh" || exit 2
 
 unset CI STANDARDS_DIR
 tmp="$(mktemp -d)" || exit 2
@@ -19,12 +21,7 @@ cp "$SELF_DIR/check-affected.sh" "$repo/scripts/"
 patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 mkdir -p "$repo/${patterns_lib%/*}"
 cp "$SELF_DIR/../$patterns_lib" "$repo/$patterns_lib"
-for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-cost-figures check-cross-plugin-source-drift check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
-  check-comment-hygiene setup-env; do
-  var="STUB_$(printf '%s' "$s" | tr 'a-z-' 'A-Z_')"
-  printf '#!/usr/bin/env bash\necho "%s ran: $*" >&2\nexit "${%s:-0}"\n' "$s" "$var" >"$repo/scripts/$s.sh"
-done
+write_check_stubs "$repo/scripts" setup-env
 printf '#!/usr/bin/env bash\necho "check-changed-skills ran: $* skip-script-tests=${CHECK_SKILL_SKIP_SCRIPT_TESTS-unset} deadline=${PLUGIN_TEST_DEADLINE-unset}" >&2\n[[ -z "${STUB_SKILL_SKIP_LINE:-}" ]] || echo "$STUB_SKILL_SKIP_LINE"\nexit "${STUB_CHECK_CHANGED_SKILLS:-0}"\n' \
   >"$repo/scripts/check-changed-skills.sh"
 size_entry=plugins/code-metrics/skills/audit/scripts/audit-size.sh
@@ -72,14 +69,13 @@ printf '#!/usr/bin/env bash\necho "typos ran: $*" >&2\nexit "${STUB_TYPOS:-0}"\n
 chmod +x "$tmp/bin/typos"
 export PATH="$tmp/bin:$PATH"
 
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m base
+commit_all "$repo" base
 git_test_config "$repo" branch -q base
 printf 'data\n' >"$repo/notes.txt"
 git_test_config "$repo" add notes.txt
 git_test_config "$repo" commit -q -m change
 
-run() {
+run_copy() {
   local -a envs=()
   while [[ "$1" != -- ]]; do
     envs+=("$1")
@@ -87,13 +83,7 @@ run() {
   done
   shift
   RC=0
-  OUT="$(cd "$repo" && env ${envs[@]+"${envs[@]}"} bash scripts/check-affected.sh "$@" 2>"$tmp/err")" || RC=$?
-  ERR="$(cat "$tmp/err")"
-}
-
-check() {
-  local name="$1" cond="$2"
-  if eval "$cond"; then ok "$name"; else bad "$name" "rc=$RC out=$OUT err=$ERR"; fi
+  ERR="$(cd "$tmp" && env CHECK_DATA_ROOT="$repo" ${envs[@]+"${envs[@]}"} bash "$tools/scripts/check-affected.sh" "$@" 2>&1)" || RC=$?
 }
 
 run -- --base base
@@ -110,6 +100,11 @@ check "a diff with no file of a scanned type skips machine-specific-paths" \
   '[[ $ERR == *"SKIP machine-specific-paths (no changed file of a type it scans)"* ]]'
 check "a diff with no scoped test file skips test-scope-globs" \
   '[[ $ERR == *"SKIP test-scope-globs (no changed test file declares test-scope)"* ]]'
+check "a clean comment-hygiene passes" \
+  '[[ $RC == 0 && $ERR != *"FAIL comment-hygiene"* && $ERR != *"SKIP comment-hygiene"* ]]'
+check "comment-hygiene is not named CI only" '[[ $ERR != *"CI only: comment-hygiene "* ]]'
+check "a size check that passes passes size-check, which is not named CI only" \
+  '[[ $RC == 0 && $ERR != *"FAIL size-check"* && $ERR != *"SKIP size-check"* && $ERR != *"CI only: size-check "* ]]'
 pre_scope="$(git_test_config "$repo" rev-parse HEAD)"
 printf '#!/usr/bin/env bash\n# test-scope: notes.txt\necho ok\n' >"$repo/scripts/scoped.test.sh"
 chmod +x "$repo/scripts/scoped.test.sh"
@@ -168,12 +163,8 @@ RC=0
 OUT="$(cd "$other" && bash scripts/check-affected.sh --base base --no-fetch 2>/dev/null)" || RC=$?
 check "HEAD at its base passes with nothing to check" '[[ $RC == 0 && $OUT == *"over 0 changed files"* ]]'
 
-run -- --base base
 # shellcheck disable=SC2034 # read by the eval in check
 base_sha="$(git_test_config "$repo" rev-parse base)"
-check "a clean comment-hygiene passes" \
-  '[[ $RC == 0 && $ERR != *"FAIL comment-hygiene"* && $ERR != *"SKIP comment-hygiene"* ]]'
-check "comment-hygiene is not named CI only" '[[ $ERR != *"CI only: comment-hygiene "* ]]'
 run STUB_CHECK_COMMENT_HYGIENE=1 -- --base base
 check "comment-hygiene gets the merge-base and the changed files" \
   '[[ $ERR == *"check-comment-hygiene ran: $base_sha notes.txt"* ]]'
@@ -198,9 +189,6 @@ run STUB_CHECK_PLUGIN_IMPORTS=1 -- --base base
 check "plugin-imports runs on a diff with no plugin file, and its finding fails the check" \
   '[[ $RC == 1 && $ERR == *"check-plugin-imports ran"* && $ERR == *"FAIL plugin-imports"* ]]'
 
-run -- --base base
-check "a size check that passes passes size-check, which is not named CI only" \
-  '[[ $RC == 0 && $ERR != *"FAIL size-check"* && $ERR != *"SKIP size-check"* && $ERR != *"CI only: size-check "* ]]'
 run STUB_AUDIT_SIZE=1 CLAUDE_PLUGIN_ROOT=/installed/code-metrics -- --base base
 check "a file crossing the size reference fails size-check, naming how to reproduce it" \
   '[[ $RC == 1 && $ERR == *"FAIL size-check"* && $ERR == *"Reproduce: bash $size_entry --check --base $base_sha"* ]]'
@@ -216,15 +204,13 @@ check "a diff with no plugin file or registry skips cross-plugin-source-drift" \
 pre_drift="$(git_test_config "$repo" rev-parse HEAD)"
 mkdir -p "$repo/plugins/alpha/reference"
 printf 'shared\n' >"$repo/plugins/alpha/reference/shared.txt"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m plugin-file
+commit_all "$repo" plugin-file
 run STUB_CHECK_CROSS_PLUGIN_SOURCE_DRIFT=1 -- --base base
 check "a changed plugin file runs cross-plugin-source-drift, and its finding fails the check" \
   '[[ $RC == 1 && $ERR == *"check-cross-plugin-source-drift ran: --check"* && $ERR == *"FAIL cross-plugin-source-drift"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
 printf '# fixture\n' >"$repo/scripts/cross-plugin-source-registry.txt"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m registry
+commit_all "$repo" registry
 run STUB_CHECK_CROSS_PLUGIN_SOURCE_DRIFT=1 -- --base base
 check "a changed registry runs cross-plugin-source-drift" \
   '[[ $RC == 1 && $ERR == *"FAIL cross-plugin-source-drift"* ]]'
@@ -236,16 +222,14 @@ check "a diff with no plugin file or org-repo-tokens input skips org-repo-tokens
 check "org-repo-tokens is not named CI only" '[[ $ERR != *"CI only: org-repo-tokens "* ]]'
 mkdir -p "$repo/plugins/alpha/reference"
 printf 'shared\n' >"$repo/plugins/alpha/reference/shared.txt"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m plugin-file
+commit_all "$repo" plugin-file
 run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
 check "a changed plugin file runs org-repo-tokens, and its finding fails the check" \
   '[[ $RC == 1 && $ERR == *"check-org-repo-tokens ran: --check"* && $ERR == *"FAIL org-repo-tokens"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
 mkdir -p "$repo/scripts/org-repo-tokens-allow"
 printf '# fixture\n' >"$repo/scripts/org-repo-tokens-allow/alpha.tsv"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m allow-file
+commit_all "$repo" allow-file
 run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
 check "a changed per-plugin allow file runs org-repo-tokens" \
   '[[ $RC == 1 && $ERR == *"FAIL org-repo-tokens"* ]]'
@@ -263,16 +247,14 @@ excluded=plugins/autonomy/skills/setup/evals/fixtures/security-binding
 mkdir -p "$repo/$excluded"
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/$excluded/case.json"
 printf '{"root": "/%s/.../project",\n"note": "/%s/alice/x machine-path:allow"}\n' home home >"$repo/placeholder.json"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m excluded-paths
+commit_all "$repo" excluded-paths
 run -- --base base
 check "a home path in a file automation.json excludes, a placeholder, or an allow-marked line passes" \
   '[[ $RC == 0 && $ERR != *"FAIL machine-specific-paths"* && $ERR != *"SKIP machine-specific-paths"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
 printf '%s\n' "${settings/:(exclude)vendor/:(exclude)settings.json :(exclude)vendor}" >"$repo/automation.json"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m paths-exclude
+commit_all "$repo" paths-exclude
 run -- --base base
 check "an exclusion that only the branch adds does not hide a home path, as in CI" \
   '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
@@ -509,7 +491,7 @@ rm -rf "$repo/node_modules"
 run "${npm_env[@]}" STUB_NPM=1 -- --base base --tests
 check "a failed npm ci fails the run and runs no suites" \
   '[[ $RC == 1 && $ERR == *"FAIL npm-deps"* && $ERR == *"SKIP tests (npm dependencies did not install)"* ]]'
-rm -rf "$repo/.github/standards" "$repo/package-lock.json" "$repo/node_modules" "$tmp/npmbin"
+rm -rf "$repo/package-lock.json" "$repo/node_modules" "$tmp/npmbin"
 cp "$tmp/setup-env.stub" "$repo/scripts/setup-env.sh"
 
 printf 'edit\n' >>"$repo/notes.txt"
@@ -519,15 +501,14 @@ check "uncommitted edits to a changed file skip every check, not just the file l
 git_test_config "$repo" checkout -q -- notes.txt
 
 pre_plugin="$(git_test_config "$repo" rev-parse HEAD)"
-mkdir -p "$tmp/bin" "$repo/plugins/demo"
+mkdir -p "$repo/plugins/demo"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/bin/claude"
 printf '#!/usr/bin/env bash\necho "validate-plugins ran: $*" >&2\necho "validator jobs: ${CHECK_AFFECTED_JOBS-unset}" >&2\nexit "${STUB_VALIDATE_PLUGINS:-0}"\n' \
   >"$repo/scripts/validate-plugins.sh"
 chmod +x "$tmp/bin/claude" "$repo/scripts/validate-plugins.sh"
 printf 'x\n' >"$repo/plugins/demo/keep.md"
 printf 'x\n' >"$repo/plugins/demo/required.json"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m plugin
+commit_all "$repo" plugin
 git_test_config "$repo" branch -q plugin-base
 git_test_config "$repo" rm -q plugins/demo/required.json
 git_test_config "$repo" commit -q -m delete
@@ -538,8 +519,7 @@ check "a branch that only deletes a plugin file still validates that plugin" \
   '[[ $RC == 1 && $ERR == *"FAIL validate-plugins"* && $ERR == *"validate-plugins ran: --only demo"* ]]'
 mkdir -p "$repo/plugins/demo/skills/s"
 printf 'x\n' >"$repo/plugins/demo/skills/s/notes.txt"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m skill
+commit_all "$repo" skill
 run STUB_CHECK_CHANGED_SKILLS=1 -- --base plugin-base
 # shellcheck disable=SC2034 # read by the eval in check
 plugin_base_sha="$(git_test_config "$repo" rev-parse plugin-base)"
@@ -569,9 +549,7 @@ tools="$tmp/tools"
 mkdir -p "$tools/scripts/lib"
 cp "$SELF_DIR/check-affected.sh" "$tools/scripts/"
 cp "$SELF_DIR/lib/markdownlint-config-data.mjs" "$SELF_DIR/lib/run-checks-excludes.sh" "$tools/scripts/lib/"
-for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-cost-figures check-cross-plugin-source-drift check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
-  check-comment-hygiene; do
+for s in "${check_stubs[@]}"; do
   printf '#!/usr/bin/env bash\necho "copy of %s read $CHECK_DATA_ROOT" >&2\nexit "${COPY_STUB_RC:-1}"\n' "$s" >"$tools/scripts/$s.sh"
 done
 printf 'import os, sys\nsys.stderr.write("copy of sync-plugin-options-docs read " + os.environ["CHECK_DATA_ROOT"] + "\\n")\nsys.exit(int(os.environ.get("COPY_STUB_RC", "1")))\n' \
@@ -580,8 +558,7 @@ cp "$SELF_DIR/check-affected-gates.txt" "$tools/scripts/"
 mkdir -p "$tools/${size_entry%/*}"
 printf '#!/usr/bin/env bash\necho "copy of audit-size read $PWD" >&2\nexit "${COPY_STUB_RC:-1}"\n' >"$tools/$size_entry"
 chmod +x "$tools"/scripts/*.sh
-RC=0
-ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base --tests 2>&1)" || RC=$?
+run_copy -- --base base --tests
 check "a copy run elsewhere runs its own check scripts against the checked tree" \
   '[[ $RC == 1 && $ERR == *"copy of check-shell-portability read $repo"* ]]'
 check "a copy run elsewhere points the spoke, options-docs and changelog-parity checks at the checked tree" \
@@ -599,14 +576,11 @@ check "a copy run elsewhere skips the checked tree's tests" \
 
 mkdir -p "$repo/plugins/demo/skills/s"
 printf 'x\n' >"$repo/plugins/demo/skills/s/notes.txt"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m skill
-RC=0
-ERR="$(cd "$tmp" && COPY_STUB_RC=0 CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+commit_all "$repo" skill
+run_copy COPY_STUB_RC=0 -- --base base
 check "a copy run elsewhere skips changed-skills, which runs the checked tree's skill-quality code" \
   '[[ $ERR == *"SKIP changed-skills (runs the checked tree"* && $ERR != *"copy of check-changed-skills"* ]]'
-RC=0
-ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+run_copy -- --base base
 check "a copy run elsewhere points cross-plugin-source-drift at the checked tree" \
   '[[ $RC == 1 && $ERR == *"copy of check-cross-plugin-source-drift read $repo"* && $ERR != *"check-cross-plugin-source-drift ran"* ]]'
 check "a copy run elsewhere points org-repo-tokens at the checked tree" \
@@ -616,16 +590,13 @@ git_test_config "$repo" reset -q --hard HEAD~1
 pre_docs="$(git_test_config "$repo" rev-parse HEAD)"
 mkdir -p "$repo/plugins/demo"
 printf '# Demo\n' >"$repo/plugins/demo/README.md"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m readme
-RC=0
-ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+commit_all "$repo" readme
+run_copy -- --base base
 check "a copy run elsewhere checks a README-only change with its own options-docs generator" \
   '[[ $RC == 1 && $ERR == *"copy of sync-plugin-options-docs read $repo"* && $ERR == *"FAIL plugin-options-docs"* ]]'
 printf '# changed generator\n' >>"$repo/scripts/sync-plugin-options-docs.py"
 git_test_config "$repo" commit -q -am generator
-RC=0
-ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+run_copy -- --base base
 check "a copy run elsewhere skips options-docs when the branch changes the generator" \
   '[[ $ERR == *"SKIP plugin-options-docs (the branch changes the generator"* && $ERR != *"copy of sync-plugin-options-docs"* && $ERR != *"FAIL plugin-options-docs"* ]]'
 run STUB_SYNC_PLUGIN_OPTIONS_DOCS=1 -- --base base
@@ -646,26 +617,20 @@ chmod +x "$tools/scripts/validate-plugins.sh"
 pre_contracts="$(git_test_config "$repo" rev-parse HEAD)"
 mkdir -p "$repo/plugins/demo/.claude-plugin"
 printf '{"name": "demo", "dependencies": ["new-member"]}\n' >"$repo/plugins/demo/.claude-plugin/plugin.json"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m data
-RC=0
-ERR="$(cd "$tmp" && COPY_STUB_RC=0 CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+commit_all "$repo" data
+run_copy COPY_STUB_RC=0 -- --base base
 check "a copy run elsewhere runs its own contract validator on a branch that changes only data" \
   '[[ $RC == 1 && $ERR == *"copy of validate-plugins ran the contract validator on $repo"* && $ERR == *"FAIL validate-plugins"* && $ERR != *"SKIP validate-plugins: contract-validator"* ]]'
 printf '// new rule: dependencies may name new-member\n' >"$repo/scripts/validate-plugin-contracts.mjs"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m rule
-RC=0
-ERR="$(cd "$tmp" && COPY_STUB_RC=0 CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+commit_all "$repo" rule
+run_copy COPY_STUB_RC=0 -- --base base
 check "a copy run elsewhere skips the contract step, naming why, when the branch changes a rule and its data" \
   '[[ $RC == 0 && $ERR == *"SKIP validate-plugins: contract-validator (the branch changes the validator; CI runs the branch'"'"'s copy)"* && $ERR != *"copy of validate-plugins ran the contract validator"* && $ERR != *"FAIL validate-plugins"* ]]'
 git_test_config "$repo" reset -q --hard HEAD~1
 printf '#!/usr/bin/env bash\necho "contract suite"\n' >"$repo/scripts/validate-plugin-contracts.test.sh"
 chmod +x "$repo/scripts/validate-plugin-contracts.test.sh"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m suite
-RC=0
-ERR="$(cd "$tmp" && COPY_STUB_RC=0 CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+commit_all "$repo" suite
+run_copy COPY_STUB_RC=0 -- --base base
 check "a copy run elsewhere skips the contract step when the branch changes the validator's suite" \
   '[[ $RC == 0 && $ERR == *"SKIP validate-plugins: contract-validator (the branch changes the validator"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_contracts"
@@ -683,10 +648,8 @@ check "every local module the contract validator imports is in check-affected's 
 
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
 printf "HPP_LINUX_USER_BODY='never-matches'\n" >>"$repo/$patterns_lib"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m home-path
-RC=0
-ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+commit_all "$repo" home-path
+run_copy -- --base base
 check "a copy run elsewhere scans with the merge-base's patterns file, not the checked tree's" \
   '[[ $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
 run -- --base base
@@ -694,8 +657,7 @@ check "an in-place run scans with the merge-base's patterns file, not the branch
   '[[ $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
 git_test_config "$repo" reset -q --hard HEAD~1
 
-RC=0
-ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" STUB_TYPOS=1 bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+run_copy STUB_TYPOS=1 -- --base base
 check "a copy run elsewhere takes the typos exclusions from the checked tree's automation.json" \
   '[[ $ERR == *"--exclude plugins/*/tools/*/vendor/** "* ]]'
 
@@ -710,32 +672,27 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
   printf 'require("fs").writeFileSync(%s, "x");\nmodule.exports = {};\n' "'$tmp/md-payload'" \
     >"$repo/docs/.markdownlint-cli2.cjs"
   printf '# Title\n\nText.\n' >"$repo/docs/a.md"
-  git_test_config "$repo" add -A
-  git_test_config "$repo" commit -q -m docs
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  commit_all "$repo" docs
+  run_copy -- --base base
   check "a copy run elsewhere never loads the checked tree's markdownlint config" \
     '[[ ! -e $tmp/md-payload && $ERR != *"SKIP markdown ("* ]]'
   check "the standards config stays the base when this tree has its own root config" '[[ $ERR != *"MD047"* ]]'
   printf '# Title\nText.\n' >"$repo/docs/a.md"
   git_test_config "$repo" commit -q -am bad-md
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  run_copy -- --base base
   check "a copy run elsewhere still lints the checked tree's markdown" \
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"MD022"* ]]'
   check "a copy run elsewhere says why it refused a JavaScript markdownlint config" \
     '[[ $ERR == *"SKIP markdown: config docs/.markdownlint-cli2.cjs (refused:"* ]]'
   md_tmp="$tmp/md-tmp"
   mkdir -p "$md_tmp" "$tmp/md-term"
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" TMPDIR="$md_tmp" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  run_copy TMPDIR="$md_tmp" -- --base base
   check "a copy run's markdown stage leaves nothing in TMPDIR" '[[ $ERR == *"FAIL markdown"* && -z $(ls -A "$md_tmp") ]]'
   printf '%s\n' '#!/usr/bin/env bash' 'p=$PPID' \
     'while ((p > 1)) && [[ "$(ps -o args= -p "$p")" != *check-affected.sh* ]]; do p=$(ps -o ppid= -p "$p"); p=${p// /}; done' \
     '((p > 1)) && kill -TERM "$p"' 'exit 1' >"$tmp/md-term/markdownlint-cli2"
   chmod +x "$tmp/md-term/markdownlint-cli2"
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" TMPDIR="$md_tmp" PATH="$tmp/md-term:$PATH" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  run_copy TMPDIR="$md_tmp" PATH="$tmp/md-term:$PATH" -- --base base
   check "a copy run terminated during markdownlint leaves nothing in TMPDIR" '[[ $RC == 143 && -z $(ls -A "$md_tmp") ]]'
   pre_md="$(git_test_config "$repo" rev-parse HEAD)"
 
@@ -743,32 +700,25 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
   printf '# Title\nText.\n' >"$repo/legacy/a.md"
   printf '{\n  // vendored, never restyled\n  "config": { "default": false, },\n}\n' >"$repo/legacy/.markdownlint-cli2.jsonc"
   git_test_config "$repo" rm -q docs/a.md
-  git_test_config "$repo" add -A
-  git_test_config "$repo" commit -q -m legacy
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  commit_all "$repo" legacy
+  run_copy -- --base base
   check "a copy run elsewhere honors a branch-only nested markdownlint config that is data" \
     '[[ $ERR != *"FAIL markdown"* && $ERR != *"SKIP markdown ("* && $ERR != *"config legacy/"* ]]'
 
   printf '{ "customRules": ["./rule.cjs"], "config": { "default": false } }\n' >"$repo/legacy/.markdownlint-cli2.jsonc"
-  git_test_config "$repo" add -A
-  git_test_config "$repo" commit -q -m custom-rule
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  commit_all "$repo" custom-rule
+  run_copy -- --base base
   check "a copy run elsewhere refuses a markdownlint config with customRules and lints with the merge-base's" \
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint-cli2.jsonc (refused:"*"customRules"* ]]'
   printf '{ "\\u005f_proto__": { "customRules": ["./rule.cjs"] }, "config": { "default": false } }\n' >"$repo/legacy/.markdownlint-cli2.jsonc"
   git_test_config "$repo" commit -q -am proto
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  run_copy -- --base base
   check "a copy run elsewhere refuses a markdownlint config that sets __proto__" \
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint-cli2.jsonc (refused:"*"__proto__"* ]]'
   git_test_config "$repo" rm -q legacy/.markdownlint-cli2.jsonc
   printf '{ "extends": "./rule.cjs", "default": false }\n' >"$repo/legacy/.markdownlint.json"
-  git_test_config "$repo" add -A
-  git_test_config "$repo" commit -q -m extends
-  RC=0
-  ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
+  commit_all "$repo" extends
+  run_copy -- --base base
   check "a copy run elsewhere refuses a markdownlint config with extends" \
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint.json (refused:"*"extends"* ]]'
   git_test_config "$repo" reset -q --hard "$pre_md"
@@ -798,8 +748,7 @@ check "--uncommitted under the lane's CHECK_DATA_ROOT still checks the work tree
 run STUB_STATUS_LOG="$tmp/status.log" -- --uncommitted --tests
 check "--uncommitted --tests runs the suites over the uncommitted change" \
   '[[ $RC == 0 && $ERR != *"SKIP tests"* && $(cat "$tmp/status.log" 2>/dev/null) == *"?? new-tool"* ]]'
-RC=0
-ERR="$(cd "$tmp" && COPY_STUB_RC=0 CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --uncommitted --tests 2>&1)" || RC=$?
+run_copy COPY_STUB_RC=0 -- --uncommitted --tests
 check "a copy's --uncommitted --tests run still skips the checked tree's tests" \
   '[[ $ERR == *"SKIP tests (runs the checked tree"* && $ERR != *"copy of affected-tests"* ]]'
 mkdir -p "$repo/plugins/demo"
@@ -868,15 +817,13 @@ printf '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n' >"$frag/plugins/demo/.c
 printf '# Changelog\n\n## [1.0.0] - 2026-10-01\n\n### Added\n\n- First.\n' >"$frag/plugins/demo/CHANGELOG.md"
 printf 'v1\n' >"$frag/plugins/demo/skills/a.md"
 printf '# fragment mode\ndemo\n' >"$frag/scripts/fragment-plugins.txt"
-git_test_config "$frag" add -A
-git_test_config "$frag" commit -q -m 'fragment base'
+commit_all "$frag" 'fragment base'
 git_test_config "$frag" update-ref refs/remotes/origin/main HEAD
 git_test_config "$frag" switch -q -c with-fragment
 printf 'v2\n' >"$frag/plugins/demo/skills/a.md"
 mkdir -p "$frag/.changes/demo"
 printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- A fix.\n' >"$frag/.changes/demo/fix-a-1a2b3c4d.md"
-git_test_config "$frag" add -A
-git_test_config "$frag" commit -q -m 'change with its fragment'
+commit_all "$frag" 'change with its fragment'
 printf 'v3\n' >"$frag/plugins/demo/skills/a.md"
 fragrun() {
   RC=0

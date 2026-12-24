@@ -51,6 +51,18 @@ expect() {
   fi
 }
 
+expect_stable_sorted() {
+  local label="$1" fixture="$2" prefix="$3" count="$4" first second sorted
+  first="$(run_check "$fixture" | grep "^$prefix")"
+  second="$(run_check "$fixture" | grep "^$prefix")"
+  sorted="$(printf '%s\n' "$first" | LC_ALL=C sort)"
+  if [[ "$(grep -c . <<<"$first")" == "$count" && "$first" == "$second" && "$first" == "$sorted" ]]; then
+    ok "$label"
+  else
+    fail "$label: $first"
+  fi
+}
+
 ENV_SCRIPT='#!/usr/bin/env bash
 exit 0'
 ROOTED='"${CLAUDE_PLUGIN_ROOT}"/hooks/x.sh'
@@ -189,27 +201,13 @@ for s in zz mm aa kk; do
   plugin_file "$f" demo "hooks/$s.sh" "$(transcript_hook 'cat "$TRANSCRIPT"')"
 done
 hooks_json "$f" demo 'bash "${CLAUDE_PLUGIN_ROOT}"/hooks/zz.sh; bash "${CLAUDE_PLUGIN_ROOT}"/hooks/mm.sh; bash "${CLAUDE_PLUGIN_ROOT}"/hooks/aa.sh; bash "${CLAUDE_PLUGIN_ROOT}"/hooks/kk.sh'
-first="$(run_check "$f" | grep '^TRANSCRIPT READ: plugins/')"
-second="$(run_check "$f" | grep '^TRANSCRIPT READ: plugins/')"
-sorted="$(printf '%s\n' "$first" | LC_ALL=C sort)"
-if [[ "$(grep -c . <<<"$first")" == 4 && "$first" == "$second" && "$first" == "$sorted" ]]; then
-  ok "findings are sorted by path and identical across runs"
-else
-  fail "findings are sorted by path and identical across runs: $first"
-fi
+expect_stable_sorted "findings are sorted by path and identical across runs" "$f" 'TRANSCRIPT READ: plugins/' 4
 
 new_fixture f
 plugin_file "$f" demo hooks/x.sh "$ENV_SCRIPT"
 printf '%s' "$ROOTED" | jq -Rs '{hooks:{Stop:[{hooks:[{type:"command",command:.}]}],
   Notification:[{hooks:[{type:"command",command:.}]}]}}' >"$f/plugins/demo/hooks/hooks.json"
-first="$(run_check "$f" | grep '^ENV SHEBANG: plugins/')"
-second="$(run_check "$f" | grep '^ENV SHEBANG: plugins/')"
-sorted="$(printf '%s\n' "$first" | LC_ALL=C sort)"
-if [[ "$(grep -c . <<<"$first")" == 2 && "$first" == "$second" && "$first" == "$sorted" ]]; then
-  ok "ENV SHEBANG findings are sorted and identical across runs"
-else
-  fail "ENV SHEBANG findings are sorted and identical across runs: $first"
-fi
+expect_stable_sorted "ENV SHEBANG findings are sorted and identical across runs" "$f" 'ENV SHEBANG: plugins/' 2
 
 new_fixture f
 mkdir -p "$f/plugins/demo/hooks"

@@ -62,6 +62,11 @@ code() {
   echo $?
 }
 errs() { { bash "$SCRIPT" "$@" >/dev/null; } 2>&1; }
+capture() {
+  OUT=$(bash "$SCRIPT" "$@" 2>"$TEST_TMPDIR/capture.err")
+  RC=$?
+  ERR=$(<"$TEST_TMPDIR/capture.err")
+}
 
 OPTED=$'standards_repository: acme/standards # org layer\n'
 
@@ -98,11 +103,9 @@ shown() {
   while IFS=$'\t' read -r l c i g; do printf '%s\t%s\t%s\t%s\n%s\n' "$l" "$c" "$(dirname "$i")" "$g" "$(cat "$i")"; done
 }
 
-publish() {
+share_tree() {
   local work="$TEST_TMPDIR/work/$1" bare="$TEST_TMPDIR/git/$1.git"
-  mkdir -p "$work/docs/standards" "$(dirname "$bare")"
-  printf '%s\n' "$2" >"$work/docs/standards/README.md"
-  printf '# %s review\n' "$1" >"$work/REVIEW.md"
+  mkdir -p "$(dirname "$bare")"
   g init -q -b main "$work"
   g -C "$work" add -A
   g -C "$work" commit -q -m init
@@ -110,8 +113,44 @@ publish() {
   g -C "$bare" config uploadpack.allowAnySHA1InWant true
   g -C "$work" remote add origin "$bare"
 }
+publish() {
+  local work="$TEST_TMPDIR/work/$1"
+  mkdir -p "$work/docs/standards"
+  printf '%s\n' "$2" >"$work/docs/standards/README.md"
+  printf '# %s review\n' "$1" >"$work/REVIEW.md"
+  share_tree "$1"
+}
+publish_tree() {
+  local work="$TEST_TMPDIR/work/$1"
+  mkdir -p "$work/docs/standards"
+  "$2" "$work"
+  share_tree "$1"
+  g -C "$TEST_TMPDIR/git/$1.git" config uploadpack.allowFilter true
+}
+handbook_tree() { printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"; }
+push_main() {
+  g -C "$TEST_TMPDIR/work/$1" add -A
+  g -C "$TEST_TMPDIR/work/$1" commit -q -m "$2"
+  g -C "$TEST_TMPDIR/work/$1" push -q origin main
+}
+fork_only_commit() {
+  local work="$TEST_TMPDIR/work/$1"
+  g -C "$work" checkout -q -b fork
+  printf '# Injected\n' >"$work/docs/standards/injected.md"
+  g -C "$work" add -A
+  g -C "$work" commit -q -m fork
+  head_of "$1"
+  g -C "$work" push -q origin fork
+  g -C "$TEST_TMPDIR/git/$1.git" update-ref -d refs/heads/fork
+  g -C "$work" checkout -q main
+}
 head_of() { g -C "$TEST_TMPDIR/work/$1" rev-parse HEAD; }
 user_index() { printf -- '---\nstandards-contract: 1.3.0\n%s---\n\n# My standards\n' "$1" >"$USER_INDEX"; }
+pin() { user_index "standards_repositories:
+  - repo: $1
+    ref: $2
+"; }
+follow_live() { user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: '"$1"$'\n'; }
 
 publish acme/handbook "$HANDBOOK_INDEX"
 publish stranger/guide "$HANDBOOK_INDEX"
@@ -122,8 +161,7 @@ GUIDE=$(head_of stranger/guide)
 handbook_v2() {
   printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| names | naming things | naming.md |\n| security | auth | security.md |\n' \
     >"$TEST_TMPDIR/work/acme/handbook/docs/standards/README.md"
-  g -C "$TEST_TMPDIR/work/acme/handbook" commit -q -am v2
-  g -C "$TEST_TMPDIR/work/acme/handbook" push -q origin main
+  push_main acme/handbook v2
 }
 
 INVENTORY="$SCRIPT_DIR/../plugins/harness-config/skills/audit-automation-gaps/scripts/rule-inventory.sh"
@@ -134,28 +172,6 @@ printf 'SECRET-KEY\n' >"$KEY_FILE"
 CLIMB="$(printf '%0.s../' {1..12})..$KEY_FILE"
 ESC=$'\033'
 BEL=$'\007'
-
-publish_tree() {
-  local work="$TEST_TMPDIR/work/$1" bare="$TEST_TMPDIR/git/$1.git"
-  mkdir -p "$work/docs/standards" "$(dirname "$bare")"
-  "$2" "$work"
-  g init -q -b main "$work"
-  g -C "$work" add -A
-  g -C "$work" commit -q -m init
-  g clone -q --bare "$work" "$bare"
-  g -C "$bare" config uploadpack.allowAnySHA1InWant true
-  g -C "$bare" config uploadpack.allowFilter true
-  g -C "$work" remote add origin "$bare"
-}
-push_main() {
-  g -C "$TEST_TMPDIR/work/$1" add -A
-  g -C "$TEST_TMPDIR/work/$1" commit -q -m "$2"
-  g -C "$TEST_TMPDIR/work/$1" push -q origin main
-}
-pin() { user_index "standards_repositories:
-  - repo: $1
-    ref: $2
-"; }
 
 tc=$(target confine "$OPTED")
 tp=$(target confine-plain 'pr_open_state: ready\n')

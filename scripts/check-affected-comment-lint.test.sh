@@ -9,6 +9,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=lib/check-affected-harness.sh
+. "$SELF_DIR/lib/check-affected-harness.sh" || exit 2
 
 if ! python3 -c 'import pygments' 2>/dev/null; then
   echo "FAIL - python3 cannot import pygments, which the comment lint needs" >&2
@@ -24,27 +26,13 @@ git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
 cp "$SELF_DIR/lib/run-checks-excludes.sh" "$repo/scripts/lib/"
 printf '#!/bin/sh\necho "$1"\n' >"$repo/tool.sh"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m base
+commit_all "$repo" base
 git_test_config "$repo" branch -q bare
 printf 'x\n' >"$repo/notes.txt"
 git_test_config "$repo" add notes.txt
 git_test_config "$repo" commit -q -m notes
 
-run() {
-  local -a envs=()
-  while [[ "$1" != -- ]]; do
-    envs+=("$1")
-    shift
-  done
-  shift
-  RC=0
-  OUT="$(cd "$repo" && env ${envs[@]+"${envs[@]}"} bash scripts/check-affected.sh --no-fetch "$@" 2>"$tmp/err")" || RC=$?
-  ERR="$(cat "$tmp/err")"
-}
-check() {
-  if eval "$2"; then ok "$1"; else bad "$1" "rc=$RC out=$OUT err=$ERR"; fi
-}
+check_affected_args=(--no-fetch)
 
 run -- --base bare
 check "a tree without the comment-lint hook skips comment-lint" \
@@ -56,8 +44,7 @@ for part in git-hooks lib scripts; do
   cp -R "$SELF_DIR/../plugins/code-tidying/$part" "$repo/plugins/code-tidying/"
 done
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$repo/docs/conventions/comment-policy.yaml"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m lint-base
+commit_all "$repo" lint-base
 git_test_config "$repo" branch -q lint-base
 printf '#!/bin/sh\necho "$1" "$2"\n' >"$repo/tool.sh"
 git_test_config "$repo" commit -q -am clean-tool
@@ -124,8 +111,7 @@ cat >"$repo/lib/org-standards.sh" <<'SH'
   printf '%s\n' "$FAKE_STANDARDS"
 SH
 printf 'standards_repository: acme/rules\n' >"$repo/docs/conventions/source-control.yaml"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m std-base
+commit_all "$repo" std-base
 git_test_config "$repo" branch -q std-base
 cp "$planted" "$repo/tool.sh"
 printf 'x: 1\n' >"$repo/docs/conventions/source-control.yaml"

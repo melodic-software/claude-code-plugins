@@ -21,6 +21,7 @@ from test_away_gate import (
     HOOKS,
     OTHER_SESSION,
     payload_for,
+    recorder_argv,
     run_gate,
     run_node,
 )
@@ -57,10 +58,7 @@ def age_dir(directory: Path, seconds: float) -> None:
 def gate_started_hook(ctx: Away, event: str) -> bool:
     recorded = ctx.root / "recorded.bin"
     recorded.unlink(missing_ok=True)
-    recorder = [
-        "-e",
-        f"process.stdin.pipe(require('fs').createWriteStream({json.dumps(str(recorded))}))",
-    ]
+    recorder = recorder_argv(recorded)
     result = run_gate(
         ctx, [*recorder, event], payload_for(ctx, HOOK_EVENTS[event], SESSION)
     )

@@ -33,14 +33,35 @@ function checkStop(stop, legName, present, outcomes, label) {
   return states;
 }
 
+function legOutcomes(kind, fallbackReady) {
+  return [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, kind, fallbackReady)];
+}
+
+function checkTokenStops({ call, stop, outcomes }) {
+  let states = 0;
+  for (const tokenSet of [true, false]) {
+    const { outputs } = S.leg({ leg: "subscription", role: "evals", credentialSet: value(call.inputs["credential-set"], { "secrets.credential": tokenSet ? "token" : "" }) });
+    assert.equal(outputs.present, String(tokenSet));
+    assert.equal(outputs["secret-name"], "EVALS_CLAUDE_CODE_OAUTH_TOKEN");
+    states += checkStop(stop, "subscription", tokenSet, outcomes, `token set=${tokenSet}`);
+  }
+  assert.ok(states > 4, `${states} states`);
+}
+
+const stopResults = new Map();
+
 function stopScript(stop) {
   const match = /\n {8}run: node \.base\/\.github\/(capabilities\/plugin-eval-leg\/report-credential-stop\.ts) (key|subscription)\n/.exec(stop.text);
   assert.ok(match, `expected TS credential stop command in step ${stop.name}`);
   const scriptPath = fileURLToPath(new URL(`../../${match[1]}`, import.meta.url));
   const subcommand = match[2];
   return (env) => {
-    const r = spawnSync(process.execPath, [scriptPath, subcommand], { env: { PATH: process.env.PATH, REASON: "credit-stop", ...env }, encoding: "utf8" });
-    return { ok: r.status === 0, out: r.stdout };
+    const key = JSON.stringify([scriptPath, subcommand, env]);
+    if (!stopResults.has(key)) {
+      const r = spawnSync(process.execPath, [scriptPath, subcommand], { env: { PATH: process.env.PATH, REASON: "credit-stop", ...env }, encoding: "utf8" });
+      stopResults.set(key, { ok: r.status === 0, out: r.stdout });
+    }
+    return stopResults.get(key);
   };
 }
 
@@ -67,7 +88,7 @@ function keyStates(legWf) {
   const call = legWf.step("run-eval", "credential-key");
   const next = legWf.step("run-eval", "next");
   assert.equal(next.if, "${{ always() && inputs.leg == 'key' }}", "the next leg is named even after a timed-out key leg");
-  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "api-key", false)];
+  const outcomes = legOutcomes("api-key", false);
   assert.ok(outcomes.some((o) => o.reason === "credit-stop"), "a credit stop is among the outcomes");
   const combos = [true, false].flatMap((keySet) => [true, false].flatMap((keyOff) => [{ skipKey: false }, { skipKey: true }].map((gate) => ({ keySet, keyOff, gate }))));
   return combos.flatMap(({ keySet, keyOff, gate }) => keyStatesForGate({ call, next, outcomes, keySet, keyOff, gate }));
@@ -77,7 +98,7 @@ const legWf = workflowText(LEG);
 
 test("pr-run-plugin-evals-leg.yml: the key leg runs only on a present key, and every stopped key reaches the stop step", () => {
   const stop = legWf.step("run-eval", "stop-key");
-  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "api-key", false)];
+  const outcomes = legOutcomes("api-key", false);
   let states = 0;
   for (const present of [true, false]) states += checkStop(stop, "key", present, outcomes, "pr-run-plugin-evals-leg.yml");
   assert.ok(states > 4, `${states} states`);
@@ -132,20 +153,13 @@ test("_measure-skill-edit-pass.yml: the subscription leg runs only on a present 
   assert.equal(judge.env.LEG, "${{ inputs.leg }}");
   const fallbackReady = value(judge.env.FALLBACK_READY, { "inputs.leg": "subscription" });
   assert.equal(fallbackReady, "true", "the token's stops are judged as stops, so they end the pass");
-  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "subscription", fallbackReady === "true")];
+  const outcomes = legOutcomes("subscription", fallbackReady === "true");
   for (const reason of ["limit-stop", "credit-stop", "auth"]) assert.ok(outcomes.some((o) => o.reason === reason), `a ${reason} is among the outcomes`);
   assert.deepEqual(wf.ids, ["check-key-credit", "run-eval", "run-eval-subscription"], "no fallback job follows the token");
   assert.doesNotMatch(HILL + LEG, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, "no fallback token");
   assert.equal(wf.jobInputs("run-eval-subscription")["prev-reason"], "${{ needs.run-eval.outputs.next-reason }}");
   assert.match(wf.job("run-eval-subscription"), /\n {6}credential: \$\{\{ secrets\.EVALS_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/);
-  let states = 0;
-  for (const tokenSet of [true, false]) {
-    const { outputs } = S.leg({ leg: "subscription", role: "evals", credentialSet: value(call.inputs["credential-set"], { "secrets.credential": tokenSet ? "token" : "" }) });
-    assert.equal(outputs.present, String(tokenSet));
-    assert.equal(outputs["secret-name"], "EVALS_CLAUDE_CODE_OAUTH_TOKEN");
-    states += checkStop(stop, "subscription", tokenSet, outcomes, `token set=${tokenSet}`);
-  }
-  assert.ok(states > 4, `${states} states`);
+  checkTokenStops({ call, stop, outcomes });
   const { ok, out } = stopScript(stop)({ MODE: "pass", KEY_REASON: "credit-stop", REASON: "limit-stop" });
   assert.equal(ok, false);
   assert.match(out, ROLE_ERROR);
@@ -259,15 +273,9 @@ test("pr-run-plugin-evals.yml: the subscription leg keeps the cost ceiling, --no
   assert.equal(judge.env.LEG, "${{ inputs.leg }}");
   assert.equal(value(judge.env.FALLBACK_READY, { "inputs.leg": "subscription" }), "true", "the token's stops are judged as stops, so they end the run");
   const stop = legWf.step("run-eval", "stop-subscription");
-  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "subscription", true)];
+  const outcomes = legOutcomes("subscription", true);
   assert.ok(outcomes.some((o) => o.reason === "limit-stop"), "a limit stop is among the outcomes");
-  let states = 0;
-  for (const tokenSet of [true, false]) {
-    const { outputs } = S.leg({ leg: "subscription", role: "evals", credentialSet: value(call.inputs["credential-set"], { "secrets.credential": tokenSet ? "token" : "" }) });
-    assert.equal(outputs.present, String(tokenSet));
-    states += checkStop(stop, "subscription", tokenSet, outcomes, `token set=${tokenSet}`);
-  }
-  assert.ok(states > 4, `${states} states`);
+  checkTokenStops({ call, stop, outcomes });
   const { ok, out } = stopScript(stop)({ MODE: "suite", KEY_REASON: "no-key", REASON: "no-token" });
   assert.equal(ok, false);
   assert.match(out, ROLE_ERROR);

@@ -29,15 +29,12 @@ def have_chromium():
 HAVE = have_chromium()
 REQUIRED = os.environ.get("ANIMATION_REQUIRE_DEPS") == "1"
 
-LATE = """const c = document.getElementById('c'); c.width = 8; c.height = 8;
-window.DURATION = 1;
-window.renderFrame = async () => { c.getContext('2d').fillRect(0, 0, 8, 8); };
-await new Promise(r => setTimeout(r, 300));
-window.DURATION = 2;
-"""
 SHORT = """const c = document.getElementById('c'); c.width = 8; c.height = 8;
 window.DURATION = 1;
 window.renderFrame = async () => { c.getContext('2d').fillRect(0, 0, 8, 8); };
+"""
+LATE = f"""{SHORT}await new Promise(r => setTimeout(r, 300));
+window.DURATION = 2;
 """
 
 
