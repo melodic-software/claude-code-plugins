@@ -9,6 +9,7 @@ from pathlib import Path
 
 import handoff_fit
 import plugin_paths
+from claude_projects import resolve_projects_dir
 from handoff_chain import (
     ARCHIVE_DIR,
     HANDOFF_NAME_RE,
@@ -426,7 +427,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     projects_root = (
         Path(args.projects_root).expanduser()
         if args.projects_root
-        else Path.home() / ".claude" / "projects"
+        else resolve_projects_dir()
     )
     transcript = _resolve_transcript(inputs.session_id, projects_root)
     pred_state = _load_new_predecessor(args, handoffs, projects_root)

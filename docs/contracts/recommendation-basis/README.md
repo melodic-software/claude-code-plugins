@@ -33,8 +33,8 @@ re-statement. It does not own:
   three dimensions`, which in turn defers to the contract `/discovery:research` states. This doc uses those terms and
   does not redefine them.
 - **Durable records of upstream-derived facts.** A recommendation written into a committed file as
-  a standing decision carries the record the
-  [upstream-drift convention](../upstream-drift/README.md#required-parts) requires for its kind.
+  a standing decision points at its source and stores only what
+  [standards, "Upstream bodies are read-on-demand"](https://github.com/melodic-software/standards/blob/main/standards/engineering/documentation-and-citations.md#upstream-bodies-are-read-on-demand) allows.
   The `Basis:` label covers what is said to the user in session; the record covers what is stored.
 
 ## What counts as a recommendation

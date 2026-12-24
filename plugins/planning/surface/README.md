@@ -19,7 +19,7 @@ A local page for interview rounds. The user answers one question at a time on 12
 | `round_render.py`, `round_citations.py`, `round_fmt.py` | Claude | Saved round-file rendering, citation linking, and markdown formatting |
 | `round_inspect.py`, `round_validate.py` | Claude | Read-only `status`, latency, `doctor`, and schema/event-rebuild `validate` commands |
 | `server_lifecycle.py` | Claude | Interview server, watcher lease, and browser lifecycle (`ensure-running`, `stop`, `lease`) |
-| `round.sh` | Claude | Launcher: runs `round.py` with the first `python3` or `python` that runs (a stub that fails is skipped) |
+| `round.sh` | Claude | Launcher: runs `round.py` with the first `python3` or `python` on PATH that is 3.10 or later |
 | `watch.sh` | generated | The watcher, run as a background Bash task. A copy of `lib/session-bridge/` |
 | `wake.sh` | generated | One wake: `round.sh apply` on `ops.json`, then `round.sh ledger-check`, then `watch.sh`; the command `watch.sh` prints as `next`. A copy of `lib/session-bridge/` |
 | `session-bridge.conf` | config | `NAME=interview`, `CONTROL=round.sh` and `AFTER_APPLY=ledger-check` for `watch.sh` and `wake.sh` |
@@ -53,7 +53,7 @@ Each wake is one background Bash call: `bash wake.sh '<data_dir>'`, which runs `
 
 ## round.py
 
-Every command needs `--dir '<data_dir>'`; there is no default. Every command exits 0 when done, 1 when refused (a usage error included), 2 when a prerequisite is missing (Python 3, or curl for `ensure-running`, the code `watch.sh` takes for missing curl), 5 when `ensure-running` started the server but it did not answer within 3 s, and 6 when the page and a ledger disagree (`export-ledger --diff`, `ledger-check`, or a merge that kept a conflicting row); `round.sh --help` lists them. Every write validates `questions.json` against `schema/questions.schema.json` and holds `questions.json.lock` (`ROUND_LOCK_TIMEOUT` seconds, default 10). Run `round.sh --dir '<data_dir>' <command> --help` for every flag. User and dictated text (a reply, a note reply, a terminal answer, an archive reason) goes into an op in `ops.json`, written with the Write tool and run through `apply`, never on a command line; the op shapes are in `schema/ops.schema.json`.
+Every command needs `--dir '<data_dir>'`; there is no default. Every command exits 0 when done, 1 when refused (a usage error included), 2 when a prerequisite is missing (Python 3.10 or later, or curl for `ensure-running`, the code `watch.sh` takes for missing curl), 5 when `ensure-running` started the server but it did not answer within 3 s, and 6 when the page and a ledger disagree (`export-ledger --diff`, `ledger-check`, or a merge that kept a conflicting row); `round.sh --help` lists them. Every write validates `questions.json` against `schema/questions.schema.json` and holds `questions.json.lock` (`ROUND_LOCK_TIMEOUT` seconds, default 10). Run `round.sh --dir '<data_dir>' <command> --help` for every flag. User and dictated text (a reply, a note reply, a terminal answer, an archive reason) goes into an op in `ops.json`, written with the Write tool and run through `apply`, never on a command line; the op shapes are in `schema/ops.schema.json`.
 
 | Command | Does |
 |---|---|

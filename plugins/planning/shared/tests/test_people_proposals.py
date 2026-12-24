@@ -408,7 +408,7 @@ class TestAdmit(ProposalCase):
         self.assertEqual(self.s.state["people"][self.jib]["status"]["kind"], "removed")
 
 
-class TestOldStates(ts.SessionCase):
+class TestOldStates(ProposalCase):
     def test_a_state_without_claude_proposals_loads_and_takes_one(self):
         st = self.disk()
         self.assertNotIn("claudeProposals", st)
@@ -417,6 +417,10 @@ class TestOldStates(ts.SessionCase):
         )
         self.assertIsNone(session.document_error(loaded.state))
         self.assertEqual(loaded.snapshot(HOST)["claudeProposals"], [])
+        self.s = loaded
+        self.join_twin()
+        kid = self.propose(self.merge_op(self.twin, self.ann))
+        self.assertEqual(self.owner_items(), [kid])
 
     def proposal_state(self, **rec):
         st = self.disk()

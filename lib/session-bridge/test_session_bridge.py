@@ -24,11 +24,10 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import session_bridge as sb  # noqa: E402
+import session_bridge as sb
 
 TIMEOUT = 10
 
@@ -555,7 +554,7 @@ class TestClient(BridgeCase):
         procs = []
         for t in topics:
             t.mkdir(parents=True)
-            p = subprocess.Popen(  # noqa: S603  # resolved bash spawning dummy watcher process for test
+            p = subprocess.Popen(
                 [bash, "-c", "sleep 30; :", str(t.parent / "watch.sh"), str(t)]
             )
             self.addCleanup(p.kill)
@@ -594,7 +593,7 @@ class TestWatcherScripts(BridgeCase):
     def run_script(self, name, *args, env=None, timeout=TIMEOUT):
         bash = shutil.which("bash")
         assert bash is not None
-        return subprocess.run(  # noqa: S603  # resolved bash executing test fixture watcher script
+        return subprocess.run(
             [bash, str(self.bin / name), *args],
             capture_output=True,
             text=True,
@@ -1119,7 +1118,7 @@ class TestChannelServer(BridgeCase):
         (self.bin / "session-bridge.conf").write_text(
             "NAME=toy\nCONTROL=toy.sh\n", encoding="utf-8"
         )
-        self.proc = subprocess.Popen(  # noqa: S603  # invokes session_bridge.py relay under test with sys.executable
+        self.proc = subprocess.Popen(
             [sys.executable, str(self.bin / "session_bridge.py"), "relay"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

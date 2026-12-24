@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from validity_case import plugin_name, skill_graders
+from validity_case import grader_input_match, is_control, plugin_name, skill_graders
 from validity_denials import (
     DenialOptions,
     absent_plugin_search,
@@ -567,6 +567,43 @@ class CountedBashDenialTest(unittest.TestCase):
         self.assertTrue(
             reads_call("tool_order", {"before": "Read", "after": "Grep"}, None)
         )
+
+
+class CaseFileScalarTest(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = scratch.name
+        self.case_dir = Path(self.root, "case")
+        (self.case_dir / "graders").mkdir(parents=True)
+
+    def test_an_input_match_reads_as_its_yaml_scalar(self) -> None:
+        grader = {"name": "g", "type": "tool_used"}
+        for scalar, want in (
+            ("'\"say ''hi''\"'", "\"say 'hi'\""),
+            ("'x'  # why", "x"),
+            (r'"\"skill\"\\s*x#y"  # why', r'"skill"\s*x#y'),
+            ("(?:p:)?foo#bar  # why", "(?:p:)?foo#bar"),
+            ("|-\n  a|b", "a|b"),
+            (">-  # why\n  a\n  b\n\n  c", "a b\nc"),
+        ):
+            with self.subTest(scalar):
+                text = f"---\ntype: tool_used\ninput_match: {scalar}\nmin: 0\n---\n"
+                (self.case_dir / "graders" / "g.md").write_text(text, encoding="utf-8")
+                read = grader_input_match({"dir": "case"}, grader, self.root)
+                self.assertEqual(want, read)
+
+    def test_a_comment_after_a_description_marks_no_control(self) -> None:
+        text = '---\ndescription: "Fires."  # must not fire twice\n---\n\nQ\n'
+        (self.case_dir / "prompt.md").write_text(text, encoding="utf-8")
+        self.assertFalse(is_control({"dir": "case"}, self.root))
+
+    def test_a_block_description_marks_a_control(self) -> None:
+        for style in (">-", "|"):
+            with self.subTest(style):
+                text = f"---\ndescription: {style}\n  Near miss;\n  must not fire.\nruns: 1\n---\n\nQ\n"
+                (self.case_dir / "prompt.md").write_text(text, encoding="utf-8")
+                self.assertTrue(is_control({"dir": "case"}, self.root))
 
 
 class RenamedCopyTest(unittest.TestCase):

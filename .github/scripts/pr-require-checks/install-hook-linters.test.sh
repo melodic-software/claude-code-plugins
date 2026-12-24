@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# test-scope: .github/scripts/pr-require-checks/install-hook-linters.sh
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
+SCRIPT="$SELF_DIR/install-hook-linters.sh"
+
+# shellcheck source=scripts/lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+actions="$TMP/ci workflows/.github/actions"
+mkdir -p "$TMP/bin" "$TMP/rt" "$actions/setup-api-budget" "$actions/zizmor" "$actions/check-static-analysis/tools"
+cat >"$actions/zizmor/action.yml" <<'EOF_ACTION'
+inputs:
+  token:
+    default: ${{ github.token }}
+  version:
+    description: Exact zizmor version to install.
+    default: 1.2.3
+  sha256:
+    default: abc
+EOF_ACTION
+echo 'const PINNED_YAMLLINT_VERSION = "2.3.4";' >"$actions/check-static-analysis/tools/yamllint.mjs"
+echo 'const PINNED_AST_GREP_VERSION = "3.4.5";' >"$actions/check-static-analysis/tools/ast-grep.mjs"
+cat >"$actions/check-static-analysis/install-hadolint.sh" <<EOF_HADOLINT
+#!/usr/bin/env bash
+version="4.5.6"
+echo 'shared hadolint installer' >>"$TMP/calls.log"
+EOF_HADOLINT
+
+cat >"$TMP/bin/python" <<EOF_PYTHON
+#!/usr/bin/env bash
+echo "python \$*" >>"$TMP/calls.log"
+exit "\${FAIL_PIP:-0}"
+EOF_PYTHON
+cat >"$TMP/bin/curl" <<'EOF_CURL'
+#!/usr/bin/env bash
+while (($#)); do
+  case "$1" in
+    -o) out="$2" && shift ;;
+    https://*) url="$1" ;;
+    *) ;;
+  esac
+  shift
+done
+echo "curl $url" >>"$CALLS"
+exe='#!/usr/bin/env bash
+echo "Haskell Dockerfile Linter 4.5.6"'
+case "$url" in
+  */checksums.sha256)
+    sum="$(printf '%s\n' "$exe" | sha256sum | cut -d ' ' -f 1)"
+    printf '%s  other-file\n%s *hadolint-windows-x86_64.exe\n' "$sum" "${BAD_SUM:-$sum}" >"$out"
+    ;;
+  *) printf '%s\n' "$exe" >"$out" ;;
+esac
+EOF_CURL
+for tool in 'zizmor 1.2.3' 'yamllint 2.3.4' 'ast-grep 3.4.5'; do
+  printf '%s\n' '#!/usr/bin/env bash' "echo '$tool'" >"$TMP/bin/${tool% *}"
+done
+chmod +x "$TMP/bin/"*
+
+install_linters() {
+  local os=$1
+  shift
+  : >"$TMP/calls.log"
+  : >"$TMP/path"
+  out="$(PATH="$TMP/bin:$PATH" CALLS="$TMP/calls.log" RUNNER_OS="$os" RUNNER_TEMP="$TMP/rt" GITHUB_PATH="$TMP/path" \
+    API_BUDGET_SCRIPT="$actions/setup-api-budget/api-budget.bash" bash "$SCRIPT" "$@" 2>&1)"
+  rc=$?
+  calls="$(cat "$TMP/calls.log")"
+}
+
+install_linters Linux yamllint ast-grep hadolint
+want='python -m pip install --disable-pip-version-check --only-binary=:all: yamllint==2.3.4
+python -m pip install --disable-pip-version-check --only-binary=:all: ast-grep-cli==3.4.5
+shared hadolint installer'
+if [[ "$rc" -eq 0 && "$calls" == "$want" ]]; then
+  ok "Linux installs each linter at the version ci-workflows pins, hadolint with the shared installer"
+else
+  bad "Linux installs each linter at the version ci-workflows pins" "rc=$rc out=$out calls=$calls"
+fi
+
+install_linters Windows zizmor hadolint
+if [[ "$rc" -eq 0 && "$calls" == *"zizmor==1.2.3"*"/v4.5.6/hadolint-windows-x86_64.exe"* && "$calls" != *"shared hadolint"* ]] &&
+  [[ -x "$TMP/rt/hadolint-bin/hadolint.exe" ]] && grep -q 'hadolint-bin$' "$TMP/path"; then
+  ok "Windows installs zizmor and the hadolint release binary at the pinned versions"
+else
+  bad "Windows installs zizmor and the hadolint release binary" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
+fi
+
+rm -r "$TMP/rt/hadolint-bin"
+BAD_SUM="$(printf '%064d' 0)" install_linters Windows hadolint
+if [[ "$rc" -ne 0 && ! -s "$TMP/path" ]]; then
+  ok "a hadolint binary that does not match the release checksum is not used"
+else
+  bad "a hadolint checksum mismatch should fail" "rc=$rc out=$out"
+fi
+
+FAIL_PIP=1 install_linters Linux yamllint
+if [[ "$rc" -ne 0 ]]; then
+  ok "a failed pip install fails the step"
+else
+  bad "a failed pip install should fail the step" "out=$out"
+fi
+
+printf '%s\n' '#!/usr/bin/env bash' 'echo "ast-grep 9.9.9"' >"$TMP/bin/ast-grep"
+install_linters Linux ast-grep
+if [[ "$rc" -ne 0 && "$out" == *"ast-grep 9.9.9"*"3.4.5"* ]]; then
+  ok "a linter on PATH at another version fails, naming both versions"
+else
+  bad "a linter at another version should fail" "rc=$rc out=$out"
+fi
+
+echo 'const RENAMED = "2.3.4";' >"$actions/check-static-analysis/tools/yamllint.mjs"
+install_linters Linux yamllint
+if [[ "$rc" -ne 0 && "$out" == *"yamllint"*"Fix: "* && -z "$calls" ]]; then
+  ok "a pin that cannot be read fails before any install"
+else
+  bad "an unreadable pin should fail before any install" "rc=$rc out=$out calls=$calls"
+fi
+
+rm "$actions/check-static-analysis/tools/yamllint.mjs"
+install_linters Linux yamllint
+if [[ "$rc" -eq 1 && "$out" == *"yamllint"*"Fix: "* && -z "$calls" ]]; then
+  ok "a missing pin file fails with the same message"
+else
+  bad "a missing pin file should fail with the same message" "rc=$rc out=$out calls=$calls"
+fi
+
+install_linters Linux no-such-linter
+if [[ "$rc" -eq 2 ]]; then
+  ok "an unknown linter exits 2"
+else
+  bad "an unknown linter should exit 2" "rc=$rc out=$out"
+fi
+
+test_harness::report

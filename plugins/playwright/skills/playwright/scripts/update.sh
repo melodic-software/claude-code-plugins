@@ -124,7 +124,7 @@ run_apply() {
   [[ -f "$lint_override" ]] && cp "$lint_override" "$lint_backup"
   rm -rf "$VENDOR_DIR"
   mkdir -p "$VENDOR_DIR"
-  cp -r "$upstream_dir"/. "$VENDOR_DIR"/
+  cp -R "$upstream_dir"/. "$VENDOR_DIR"/
   if [[ -f "${TMPDIR_RUN}/package/LICENSE" ]]; then
     cp "${TMPDIR_RUN}/package/LICENSE" "${VENDOR_DIR}/LICENSE"
   else

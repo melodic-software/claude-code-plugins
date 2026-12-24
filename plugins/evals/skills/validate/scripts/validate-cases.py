@@ -174,7 +174,7 @@ cases it found, where an unchained transcript resumed only its last record. AS
 OF: 2026-11-06. Recheck when the page documents the history file's record
 shape, or a release resumes an unchained file whole.
 
-Python 3.8+, standard library only: these scripts run from a consumer checkout
+Python 3.10+, standard library only: these scripts run from a consumer checkout
 where no third-party package is provisioned.
 """
 
@@ -193,7 +193,7 @@ from glob import escape as glob_escape
 from pathlib import Path, PurePath
 from typing import Any, NamedTuple, cast
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 CASE_SKILLS_PY = str(Path(__file__).resolve().parents[3] / "scripts" / "case_skills.py")
 
@@ -214,6 +214,7 @@ case_covers = _load_shared(
 )
 REFERENCE_KINDS = case_skills.REFERENCE_KINDS
 
+EXECUTION_KEYS = ("max_turns", "timeout_seconds", "allowed_tools", "env")
 PROMPT_KEYS = frozenset(
     [
         "schema_version",
@@ -224,17 +225,13 @@ PROMPT_KEYS = frozenset(
         "runs",
         "expected_outcome",
         "model",
-        "max_turns",
-        "timeout_seconds",
-        "allowed_tools",
+        "disallowed_tools",
         "append_system_prompt",
-        "env",
+        *EXECUTION_KEYS,
     ]
 )
 
 UNDOCUMENTED_PROMPT_KEYS = frozenset(["artifact_publish", "growthbook_overrides"])
-
-EXECUTION_KEYS = ("max_turns", "timeout_seconds", "allowed_tools", "env")
 
 GRADER_TYPES = ("regex", "tool_order", "tool_used", "file_exists", "llm", "baseline")
 TYPE_MESSAGE = 'frontmatter must include "type:" ({})'.format(" | ".join(GRADER_TYPES))
@@ -248,7 +245,7 @@ GRADER_FIELDS = {
     "llm": frozenset(["criteria", "focus"]),
     "baseline": frozenset(["baseline_file", "criteria"]),
 }
-JUDGE_TYPES = frozenset(["llm", "baseline"])
+JUDGE_TYPES = ("llm", "baseline")
 ARMS = ("with-only", "both")
 
 LOOK_AT_FIELD = {"regex": "target", "llm": "focus"}
@@ -866,19 +863,22 @@ def discover_cases(eval_dir):
     return sorted(cases)
 
 
-def read_text(path):
+def read_text(path: str | Path) -> str:
     try:
         return Path(path).read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise OSError(str(error)) from error
 
 
-def read_case_yaml(path):
+def parse_case_yaml(text: str) -> dict[str, object]:
     """case.yaml's keys, read past a leading `---` document marker."""
-    text = read_text(path)
     if text.lstrip().startswith("---"):
         text = text.lstrip()[3:]
     return parse_yaml(text)
+
+
+def read_case_yaml(path: str | Path) -> dict[str, object]:
+    return parse_case_yaml(read_text(path))
 
 
 def check_bounds(fields, case, findings):
@@ -1798,8 +1798,7 @@ def run_node_probe(jobs, engine="node"):
     if not isinstance(results, list) or len(results) != len(jobs):
         return None, "unexpected output"
     if not all(
-        _probe_result_ok(job, result)
-        for job, result in zip(jobs, results)  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
+        _probe_result_ok(job, result) for job, result in zip(jobs, results, strict=True)
     ):
         return None, "unexpected output"
     return results, None

@@ -1,5 +1,5 @@
 """Which eval-suite files a case file names, copies or runs, for select-cases' mapping and its
-agent-visibility check. Python 3.8+, standard library only.
+agent-visibility check. Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -90,13 +90,7 @@ def _load_module(name, path):
 
 validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 no_run_text = _load_module("evals_no_run_text", str(HERE / "no_run_text.py"))
-
-
-def _parse_case_yaml_text(text):
-    stripped = text.lstrip()
-    if stripped.startswith("---"):
-        stripped = stripped[3:]
-    return validate_cases.parse_yaml(stripped)
+_parse_case_yaml_text = validate_cases.parse_case_yaml
 
 
 def _read_text_safe(path):

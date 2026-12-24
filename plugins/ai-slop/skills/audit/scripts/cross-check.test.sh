@@ -17,7 +17,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=28
+EXPECTED_CASES=30
 
 em_dash_rows() {
   local file="$1" line
@@ -138,6 +138,12 @@ assert_contains "disagree: a file marker resets the line set" "$out" \
 cross_check_with_config allowcfg 'rule_allowed_paths:' '  rule-em-dash: ["plain.*"]'
 assert_contains "allowed: a rule_allowed_paths file is skipped" "$out" "CrossCheck: file=plain.md skipped=rule-allowed"
 assert_not_contains "allowed: and never compared" "$out" "Disagree: file=plain.md"
+
+cross_check_with_config globcfg 'rule_allowed_paths:' '  rule-em-dash: ["**/docs/**", "**/plain.md"]'
+assert_contains "allowed: a relative glob is not tried on the absolute path" "$out" "CrossCheck: file=listfence.md em_dash_lines="
+printf 'plain.md\n' >"$TEST_TMPDIR/keyonly.tsv"
+out="$(cd "$F" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/globcfg" bash "$CROSS" --targets "$TEST_TMPDIR/keyonly.tsv" 2>&1)"
+assert_contains "allowed: a **/ glob covers a root-level file" "$out" "CrossCheck: file=plain.md skipped=rule-allowed"
 
 cross_check_with_config disabledcfg 'disabled_rules: ["rule-em-dash"]'
 assert_contains "disabled: the comparison is skipped" "$out" "CrossCheck: comparison skipped: rule-em-dash disabled"

@@ -36,6 +36,7 @@ check that samples, its window plus a margin when that is longer.
 
 $script:CheckTimeoutBaseSec = 90
 $script:SampleTimeoutMarginSec = 30
+$script:CheckRunBudgetSec = 900
 
 function Get-CheckArgument {
     [CmdletBinding()]
@@ -71,9 +72,14 @@ function Get-CheckTimeoutSec {
     [CmdletBinding()]
     [OutputType([int])]
     param(
-        [Parameter(Mandatory = $true)] [AllowEmptyCollection()] [hashtable] $Arguments
+        [Parameter(Mandatory = $true)] [AllowEmptyCollection()] [hashtable] $Arguments,
+        [double] $ElapsedSec = 0
     )
 
-    if (-not $Arguments.ContainsKey('SampleSeconds')) { return $script:CheckTimeoutBaseSec }
-    return [int][math]::Max($script:CheckTimeoutBaseSec, $Arguments['SampleSeconds'] + $script:SampleTimeoutMarginSec)
+    $timeout = $script:CheckTimeoutBaseSec
+    if ($Arguments.ContainsKey('SampleSeconds')) {
+        $timeout = [math]::Max($timeout, $Arguments['SampleSeconds'] + $script:SampleTimeoutMarginSec)
+    }
+    $left = [math]::Max(0, [math]::Floor($script:CheckRunBudgetSec - $ElapsedSec))
+    return [int][math]::Min($timeout, $left)
 }

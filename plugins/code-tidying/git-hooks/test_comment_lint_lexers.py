@@ -386,7 +386,7 @@ class GeneratedMarker(unittest.TestCase):
     def matches(self, line):
         grep_bin = shutil.which("grep") or "grep"
         return (
-            subprocess.run(  # noqa: S603  # test invokes grep against fixed marker regex file
+            subprocess.run(
                 [grep_bin, "-qiE", "-f", str(self.MARKER)],
                 input=line + "\n",
                 text=True,
@@ -421,7 +421,7 @@ class GeneratedMarker(unittest.TestCase):
             with self.subTest(text=text):
                 head = "".join(text.splitlines(keepends=True)[:10])
                 grep_bin = shutil.which("grep") or "grep"
-                rc = subprocess.run(  # noqa: S603  # test invokes grep against fixed marker regex file
+                rc = subprocess.run(
                     [grep_bin, "-qiE", "-f", str(marker)],
                     input=head,
                     text=True,

@@ -206,7 +206,7 @@ END {
   # https://code.claude.com/docs/en/permissions#read-and-edit
   # As of: 2026-10-13
   # Recheck trigger: that section stops naming MultiEdit, or moves.
-  split("Write NotebookEdit Glob MultiEdit", uncovered_list, " ")
+  split("Write NotebookEdit Glob Grep MultiEdit", uncovered_list, " ")
   for (i in uncovered_list) uncovered[uncovered_list[i]] = 1
 
   for (r = 1; r <= n_rules; r++) {
@@ -342,7 +342,7 @@ END {
     # A path-shaped rule on a tool whose path rules are never consulted. Only
     # allow/deny path shapes are relevant, and only when the body actually looks
     # like a path rather than a parameter form.
-    if (tool in uncovered && colon == 0)
+    if (tool in uncovered && colon == 0 && body != "*")
       finding("warning", "C6-uncoveredPath", scope, text " — file permissions are checked against Edit(path) and Read(path) rules only, so a path rule for " tool " is accepted but never consulted (warns at startup, v2.1.210+; a Glob rule passed in --allowedTools is the documented exception)")
 
     # An unclosed '[' is not a usable gitignore pattern. A deny or ask rule

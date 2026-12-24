@@ -124,27 +124,27 @@ run_split "$REPO_SHA256" "$REPO_SHA256" "control: both directories are the SHA-2
 run_split "$REPO_SHA1" "$REPO_SHA256" "payload cwd is the SHA-1 repo while the hook process stands in the SHA-256 one (40-hex is a real object id where the push runs, allowed)" "git push --force-with-lease=main:$SHA1_OID origin main" 0
 run_split "$REPO_SHA1" "$REPO_SHA256" "payload cwd is the SHA-1 repo, 64-hex expectation (a name there, blocked)" "git push --force-with-lease=main:$SHA256_OID origin main" 2
 
-run_split "$REPO_SHA1" "$REPO_SHA1" "git -C <sha256-repo> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (the body runs in the SHA-256 repo, blocked)" "git -C $REPO_SHA256 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 2
-run_split "$REPO_SHA256" "$REPO_SHA256" "git -C <sha1-repo> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (the body runs in the SHA-1 repo, allowed)" "git -C $REPO_SHA1 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 0
-run_split "$REPO_SHA1" "$REPO_SHA1" "git --git-dir=<sha256>/.git --work-tree=<sha256> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (inherited GIT_DIR, blocked)" "git --git-dir=$REPO_SHA256/.git --work-tree=$REPO_SHA256 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 2
+run "git -C <sha256-repo> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (the body runs in the SHA-256 repo, blocked)" "git -C $REPO_SHA256 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 2
+run_in "$REPO_SHA256" "git -C <sha1-repo> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (the body runs in the SHA-1 repo, allowed)" "git -C $REPO_SHA1 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 0
+run "git --git-dir=<sha256>/.git --work-tree=<sha256> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (inherited GIT_DIR, blocked)" "git --git-dir=$REPO_SHA256/.git --work-tree=$REPO_SHA256 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 2
 run_split "$REPO_SHA256" "$REPO_SHA1" "git --git-dir=<sha1>/.git --work-tree=<sha1> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (40-hex is object id in inherited repo, allowed)" "git --git-dir=$REPO_SHA1/.git --work-tree=$REPO_SHA1 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 0
 memo_alias="-c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y"
-run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "control: the alias under a SHA-1 -C alone (40-hex is an object id there, allowed)" "git -C $REPO_SHA1 $memo_alias" 0
-run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "control: the same alias under a SHA-256 -C alone (40-hex is a ref name there, blocked)" "git -C $REPO_SHA256 $memo_alias" 2
-run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "the same alias text under a SHA-1 then a SHA-256 -C: the memo must not reuse the first base's verdict (blocked)" "git -C $REPO_SHA1 $memo_alias; git -C $REPO_SHA256 $memo_alias" 2
-run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "the same alias text across && rather than ; (blocked)" "git -C $REPO_SHA1 $memo_alias && git -C $REPO_SHA256 $memo_alias" 2
+run_in "$TEST_TMPDIR" "control: the alias under a SHA-1 -C alone (40-hex is an object id there, allowed)" "git -C $REPO_SHA1 $memo_alias" 0
+run_in "$TEST_TMPDIR" "control: the same alias under a SHA-256 -C alone (40-hex is a ref name there, blocked)" "git -C $REPO_SHA256 $memo_alias" 2
+run_in "$TEST_TMPDIR" "the same alias text under a SHA-1 then a SHA-256 -C: the memo must not reuse the first base's verdict (blocked)" "git -C $REPO_SHA1 $memo_alias; git -C $REPO_SHA256 $memo_alias" 2
+run_in "$TEST_TMPDIR" "the same alias text across && rather than ; (blocked)" "git -C $REPO_SHA1 $memo_alias && git -C $REPO_SHA256 $memo_alias" 2
 memo_alias_sp="-c alias.y='!git  push --force-with-lease=main:$SHA1_OID origin main' y"
-run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "control: identical bases but one space added to the alias body (a different key, blocked)" "git -C $REPO_SHA1 $memo_alias; git -C $REPO_SHA256 $memo_alias_sp" 2
+run_in "$TEST_TMPDIR" "control: identical bases but one space added to the alias body (a different key, blocked)" "git -C $REPO_SHA1 $memo_alias; git -C $REPO_SHA256 $memo_alias_sp" 2
 
 memo_many=""
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
   mkdir -p "$REPO_SHA1/d$i"
   memo_many="$memo_many${memo_many:+; }git -C $REPO_SHA1/d$i $memo_alias"
 done
-run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "16 distinct bases in one command, all naming the SHA-1 repo (every hop re-analyzed, still allowed and bounded)" "$memo_many" 0
-run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "16 SHA-1 bases then a SHA-256 one (the dangerous tail is still analyzed, blocked)" "$memo_many; git -C $REPO_SHA256 $memo_alias" 2
+run_in "$TEST_TMPDIR" "16 distinct bases in one command, all naming the SHA-1 repo (every hop re-analyzed, still allowed and bounded)" "$memo_many" 0
+run_in "$TEST_TMPDIR" "16 SHA-1 bases then a SHA-256 one (the dangerous tail is still analyzed, blocked)" "$memo_many; git -C $REPO_SHA256 $memo_alias" 2
 
-run_split "$REPO_SHA256" "$REPO_SHA256" "a segment after a relocating '!' alias is measured from the payload cwd again (40-hex is a name there, blocked)" "git -C $REPO_SHA1 -c alias.y='!git status' y; git push --force-with-lease=main:$SHA1_OID origin main" 2
+run_in "$REPO_SHA256" "a segment after a relocating '!' alias is measured from the payload cwd again (40-hex is a name there, blocked)" "git -C $REPO_SHA1 -c alias.y='!git status' y; git push --force-with-lease=main:$SHA1_OID origin main" 2
 
 run_split "$TEST_TMPDIR" "$TEST_TMPDIR" "relative git -C <basename> with both directories agreeing (unchanged, blocked)" "git -C repo-sha256 push --force-with-lease=main:$SHA1_OID origin main" 2
 run_split "$TEST_TMPDIR" "$REPO_SHA1" "relative git -C <basename> resolves against the payload cwd, not the hook process's (object id there, allowed)" "git -C repo-sha1 push --force-with-lease=main:$SHA1_OID origin main" 0
@@ -411,7 +411,6 @@ run "git restore ':(top)src/a' (top magic with subpath, allowed)" "git restore '
 run "git restore ':(top,glob)**' (glob-all top, blocked)" "git restore ':(top,glob)**'" 2
 run "git restore '*' (bare wildcard-all, blocked)" "git restore '*'" 2
 run "git restore --staged --w . (abbrev worktree, blocked)" "git restore --staged --w ." 2
-run "git checkout -- . (dot after end-of-options, blocked)" "git checkout -- ." 2
 run "git checkout -- -f (pathspec named -f, allowed)" "git checkout -- -f" 0
 run "git reset -- --hard (pathspec named --hard, allowed)" "git reset -- --hard" 0
 run "git checkout --pathspec-from-file=paths (unverifiable pathspec file, blocked)" "git checkout --pathspec-from-file=paths" 2
@@ -649,34 +648,30 @@ hd_lines() {
   for ((i = 0; i < $2; i++)); do s+=$'\n'"$1"; done
   printf '%s' "$s"
 }
-hd_nest() {
-  local s='git reset --hard' i
-  for ((i = 1; i <= $1; i++)); do s=$'cat <<E'"$i"$'\n$('"$s"$'\n)\nE'"$i"; done
-  printf '%s' "$s"
-}
-run "here-docs nested ten deep in substitutions, innermost \$(git reset --hard) (blocked)" "$(hd_nest 10)" 2
-# shellcheck disable=SC2016  # literal shell text under test
-run "unquoted heredoc body of 20 \$(<<X lines, then git reset --hard (blocked)" "cat <<EOF$(hd_lines '$(<<X' 20)"$'\nEOF\ngit reset --hard' 2
-bdg_t0=${EPOCHREALTIME/./}
-# shellcheck disable=SC2016  # literal shell text under test
-run "git reset --hard, then an unquoted heredoc body of 20 \$(: <<X lines (blocked)" "git reset --hard; cat <<EOF$(hd_lines '$(: <<X' 20)"$'\nEOF' 2
-bdg_ms=$(((${EPOCHREALTIME/./} - bdg_t0) / 1000))
-if ((bdg_ms < 10000)); then ok "20 nested \$(: <<X lines finish in ${bdg_ms} ms (under 10000)"; else bad "20 nested \$(: <<X lines took ${bdg_ms} ms (limit 10000)"; fi
 hd_nest_amb() {
   local s=$2 i
   for ((i = 1; i <= $1; i++)); do s=$'cat <<E'"$i${3-; !(x)#}"$'\n$('"$s"$'\n)\nE'"$i"; done
   printf '%s' "$s"
 }
+run_timed() {
+  local what="$1" t0=${EPOCHREALTIME/./} ms
+  shift
+  run "$@"
+  ms=$(((${EPOCHREALTIME/./} - t0) / 1000))
+  if ((ms < 10000)); then ok "$what finish in $ms ms (under 10000)"; else bad "$what took $ms ms (limit 10000)"; fi
+}
+run "here-docs nested ten deep in substitutions, innermost \$(git reset --hard) (blocked)" "$(hd_nest_amb 10 'git reset --hard' '')" 2
+# shellcheck disable=SC2016  # literal shell text under test
+run "unquoted heredoc body of 20 \$(<<X lines, then git reset --hard (blocked)" "cat <<EOF$(hd_lines '$(<<X' 20)"$'\nEOF\ngit reset --hard' 2
+# shellcheck disable=SC2016  # literal shell text under test
+run_timed "20 nested \$(: <<X lines" \
+  "git reset --hard, then an unquoted heredoc body of 20 \$(: <<X lines (blocked)" "git reset --hard; cat <<EOF$(hd_lines '$(: <<X' 20)"$'\nEOF' 2
 run "here-docs nested four deep, a \`!(x)#\` at each opener, innermost git reset --hard (blocked)" "$(hd_nest_amb 4 'git reset --hard')" 2
 bdg_pad=$(hd_lines ': padding padding padding padding padding padding' 60)
-bdg_t0=${EPOCHREALTIME/./}
-run "here-docs nested nine deep, a \`!(x)#\` at each opener, padding innermost (refused: extglob)" "$(hd_nest_amb 9 "${bdg_pad#?}")" 2
-bdg_ms=$(((${EPOCHREALTIME/./} - bdg_t0) / 1000))
-if ((bdg_ms < 10000)); then ok "nine nested !(x)# here-docs finish in ${bdg_ms} ms (under 10000)"; else bad "nine nested !(x)# here-docs took ${bdg_ms} ms (limit 10000)"; fi
-bdg_t0=${EPOCHREALTIME/./}
-run "here-docs nested nine deep, a \`!(x)#<<F\` at each opener, the innermost unclosed (refused)" "$(hd_nest_amb 9 "${bdg_pad#?}" '; !(x)#<<F')" 2
-bdg_ms=$(((${EPOCHREALTIME/./} - bdg_t0) / 1000))
-if ((bdg_ms < 10000)); then ok "nine nested !(x)#<<F here-docs finish in ${bdg_ms} ms (under 10000)"; else bad "nine nested !(x)#<<F here-docs took ${bdg_ms} ms (limit 10000)"; fi
+run_timed "nine nested !(x)# here-docs" \
+  "here-docs nested nine deep, a \`!(x)#\` at each opener, padding innermost (refused: extglob)" "$(hd_nest_amb 9 "${bdg_pad#?}")" 2
+run_timed "nine nested !(x)#<<F here-docs" \
+  "here-docs nested nine deep, a \`!(x)#<<F\` at each opener, the innermost unclosed (refused)" "$(hd_nest_amb 9 "${bdg_pad#?}" '; !(x)#<<F')" 2
 run "unquoted heredoc body \$((1 + 2)) (allowed)" $'cat <<EOF\n$((1 + 2))\nEOF' 0
 run "second heredoc on the line, unquoted, \$(git reset --hard) (blocked)" $'cat <<\'A\' - <<B\nx\nA\n$(git reset --hard)\nB' 2
 run "quoted-delimiter heredoc body \$(git reset --hard) (data, allowed)" $'cat <<\'EOF\'\n$(git reset --hard)\nEOF' 0
@@ -695,7 +690,6 @@ run "env-defined alias, case-folded key (blocked)" "git --config-env=alias.RH=AV
 run "env-defined alias, non-identifier env name (blocked)" "git --config-env=alias.rh=bad-rh rh" 2
 run "env-defined alias, leading-dash env name (blocked)" "env -- '-AV=x' git --config-env=alias.rh=-AV rh" 2
 run "env value last-wins over an inline decoy for the same key (blocked)" "git -c alias.rh=status --config-env=alias.rh=AV rh" 2
-run "inline dangerous alias (blocked)" "git -c alias.rh='reset --hard' rh" 2
 run "inline alias, case-folded subcommand (blocked)" "git -c alias.rh='reset --hard' RH" 2
 run "inline alias, case-folded key (blocked)" "git -c alias.RH='reset --hard' rh" 2
 run "inline dangerous .command-subkey alias (blocked)" "git -c alias.rh.command='reset --hard' rh" 2
@@ -778,14 +772,14 @@ run_bounded "traversal: 20-hop dual-spelling chain to a safe op (allowed, bounde
   "$(alias_chain 20 status)" 0 30
 run_bounded "traversal: 20-hop dual-spelling chain to reset --hard (blocked, bounded)" \
   "$(alias_chain 20 'reset --hard')" 2 30
+bdg_hops() {
+  local i
+  for ((i = 1; i <= $1; i++)); do printf ' -c alias.a%d=a%d' "$i" "$((i + 1))"; done
+}
 BDG_LONG_HOPS=60
 [[ -r /proc/self/limits ]] || BDG_LONG_HOPS=24
 run_bounded "traversal: $BDG_LONG_HOPS-hop single-spelling chain to a safe op (allowed)" \
-  "$(
-    cmd="git"
-    for ((i = 1; i < BDG_LONG_HOPS; i++)); do cmd+=" -c alias.a$i=a$((i + 1))"; done
-    printf '%s' "$cmd -c alias.a$BDG_LONG_HOPS=status a1"
-  )" 0 30
+  "git$(bdg_hops $((BDG_LONG_HOPS - 1))) -c alias.a$BDG_LONG_HOPS=status a1" 0 30
 run_bounded "traversal: divergent-spelling chain exhausts the budget (blocked, bounded)" \
   "$(alias_chain 12 status diverge)" 2 30
 budgetout=$(cd "$REPO_SHA1" && timeout 30 bash "$HOOK" <<<"$(command_json "$(alias_chain 12 status diverge)")" 2>&1)
@@ -1736,14 +1730,15 @@ run_pwsh "PS hs: a git command on the commented opener line itself is blocked" \
 run_pwsh "PS hs: a visible destructive sibling beside a commented opener is blocked" \
   "$(printf '%s\n%s\n%s' "git reset --hard; Write-Output x # @'" "body" "'@")" 2
 PS_HS_COMMENT_PLUS_CONSTRUCT="$(printf '%s\n%s\n%s' "Write-Output (x) # @\"" "git push --force" "\"@ fine\"")"
+ps_hs_comment_err="$(pwsh_stderr "$PS_HS_COMMENT_PLUS_CONSTRUCT")"
 assert_contains "PS hs: the hook names the comment-char trigger when the flag holds the command" \
-  "$(pwsh_stderr "$PS_HS_COMMENT_PLUS_CONSTRUCT" || true)" \
+  "$ps_hs_comment_err" \
   "on a line that also contains a '#'"
 assert_contains "PS hs: and it says the shape has no allow token rather than naming one" \
-  "$(pwsh_stderr "$PS_HS_COMMENT_PLUS_CONSTRUCT" || true)" \
+  "$ps_hs_comment_err" \
   "No allow token exists for this shape"
 assert_absent "PS hs: the shared allow-token line is suppressed for this trigger" \
-  "$(pwsh_stderr "$PS_HS_COMMENT_PLUS_CONSTRUCT" || true)" \
+  "$ps_hs_comment_err" \
   "False positive: the user adds"
 assert_contains "PS hs: the shared allow-token line still prints for a tokened trigger" \
   "$(pwsh_stderr "$ps_hs_body" || true)" \
@@ -1756,14 +1751,22 @@ ps_hs_shape9="$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "hello" "\"@")"
 ps_hs_bare_cr=$'Write-Output hi\rgit push --force'
 run_pwsh "PS hs: a quote on a confirmed opener prefix is refused (blocked)" \
   "$ps_hs_quote_prefix" 2
+assert_contains "PS hs: the hook names opener-untrusted when a quote holds the command" \
+  "$GUARD_ERR" "quote, backslash, or backtick"
 run_pwsh "PS hs: a backslash on a confirmed opener prefix is refused (blocked)" \
   "$ps_hs_backslash_prefix" 2
+assert_contains "PS hs: opener-untrusted says the shape has no allow token" \
+  "$GUARD_ERR" "No allow token exists for this shape"
 run_pwsh "PS hs: a <# earlier than a confirmed opener is refused (blocked)" \
   "$ps_hs_comment_span" 2
+assert_contains "PS hs: the hook names comment-span when a <# holds the command" \
+  "$GUARD_ERR" "'<#' block-comment opener"
 run_pwsh "PS hs: shape 9 — a commented opener behind {} with no git is refused (blocked)" \
   "$ps_hs_shape9" 2
 run_pwsh "PS hs: a bare CR hiding git push --force is refused (blocked)" \
   "$ps_hs_bare_cr" 2
+assert_contains "PS hs: the hook names bare-cr when a CR holds the command" \
+  "$GUARD_ERR" "carriage return that is not part of a CRLF pair"
 run_pwsh "PS hs: CRLF canonical verbatim commit here-string (allowed)" \
   "$(printf '%s\r\n%s\r\n%s' "@'" "fix: subject" "'@ | git commit -F -")" 0
 run_pwsh "PS hs: the removed opener-untrusted token string does not open the shape" \
@@ -1801,18 +1804,6 @@ pin_predicate "ps::payload_has_bare_cr: no CR and no \\r escape is not bare" \
   ps::payload_has_bare_cr '{"tool_input":{"command":"hi\nlo"}}' 1
 pin_predicate "ps::payload_has_bare_cr: an escaped backslash before r is not a CR" \
   ps::payload_has_bare_cr '{"tool_input":{"command":"hi\\rlo"}}' 1
-assert_contains "PS hs: the hook names opener-untrusted when a quote holds the command" \
-  "$(pwsh_stderr "$ps_hs_quote_prefix" || true)" \
-  "quote, backslash, or backtick"
-assert_contains "PS hs: the hook names comment-span when a <# holds the command" \
-  "$(pwsh_stderr "$ps_hs_comment_span" || true)" \
-  "'<#' block-comment opener"
-assert_contains "PS hs: the hook names bare-cr when a CR holds the command" \
-  "$(pwsh_stderr "$ps_hs_bare_cr" || true)" \
-  "carriage return that is not part of a CRLF pair"
-assert_contains "PS hs: opener-untrusted says the shape has no allow token" \
-  "$(pwsh_stderr "$ps_hs_backslash_prefix" || true)" \
-  "No allow token exists for this shape"
 
 ps_4683_shape9="$(printf '%s\n%s\n%s' "Write-Host {x} # @'" "git push --force" "'@")"
 ps_4683_shape2="$(printf '%s\n%s\n%s' 'Write-Output "\"a" @"' "git push --force" '"@')"
@@ -1832,6 +1823,10 @@ run_pwsh "PS #4683 N1: quote-then-opener on one line (blocked)" "$ps_4683_n1" 2
 run_pwsh "PS #4683 B1: backtick before opener (blocked)" "$ps_4683_b1" 2
 run_pwsh "PS #4683 S5: block comment opened before a verbatim opener (blocked)" "$ps_4683_s5" 2
 run_pwsh "PS #4683 N2: unconfirmed opener plus orphan closer (blocked)" "$ps_4683_n2" 2
+assert_contains "PS #4683 N2 names the orphan closer in the refusal" \
+  "$GUARD_ERR" "closer ('@ or \"@) at column zero"
+assert_contains "PS #4683 N2 says the shape has no allow token" \
+  "$GUARD_ERR" "No allow token exists for this shape"
 run_pwsh "PS #4683 shape 1/4 literal git call-op (blocked)" "& 'git' push --force" 2
 run_pwsh "PS #4683 shape 1/4 literal git.exe (blocked)" "git.exe push --force" 2
 run_pwsh "PS #4683 shape 3/5 parse-clean force push (blocked)" "git push --force" 2
@@ -1847,12 +1842,6 @@ pin_sink_trigger "classify: #4683 N2 names herestring-orphan-closer" \
   "$ps_4683_n2" "herestring-orphan-closer"
 pin_sink_trigger "classify: #4683 table bare CR names bare-cr" \
   "$ps_4683_bare_cr" "bare-cr"
-assert_contains "PS #4683 N2 names the orphan closer in the refusal" \
-  "$(pwsh_stderr "$ps_4683_n2" || true)" \
-  "closer ('@ or \"@) at column zero"
-assert_contains "PS #4683 N2 says the shape has no allow token" \
-  "$(pwsh_stderr "$ps_4683_n2" || true)" \
-  "No allow token exists for this shape"
 
 run_pwsh "PS cmp: ForEach-Object -MemberName Kill stays where it is (allowed)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | ForEach-Object -MemberName Kill" 0
@@ -1870,16 +1859,13 @@ run_nul() {
 run_nul "NUL after --hard (blocked)" "git reset --hard" "" 2
 run_nul "NUL splitting the flag itself (blocked)" "git reset --ha" "rd" 2
 run_nul "NUL then junk (blocked)" "git reset --hard" "x" 2
+assert_contains "NUL msg: names the byte" "$GUARD_ERR" "NUL byte"
+assert_contains "NUL msg: gives the fix" "$GUARD_ERR" "Reissue the call without it"
 run_nul "leading NUL, text preserved (blocked)" "" "git reset --hard" 2
 run_nul "all-NUL command strips to empty (blocked)" "" "" 2
+assert_contains "NUL msg: all-NUL command refused by the flag, not skipped" "$GUARD_ERR" "NUL byte"
 run_nul "NUL in an otherwise harmless command (blocked)" "git status" "; echo bye" 2
 
-assert_contains "NUL msg: names the byte" "$(nul_stderr 'git reset --hard' 'x')" "NUL byte"
-assert_contains "NUL msg: gives the fix" "$(nul_stderr 'git reset --hard' 'x')" \
-  "Reissue the call without it"
-
-assert_contains "NUL msg: all-NUL command refused by the flag, not skipped" \
-  "$(nul_stderr '' '')" "NUL byte"
 run "empty command, no NUL (allowed)" "" 0
 
 # shellcheck disable=SC2016
@@ -2017,8 +2003,7 @@ expect_both "dispatched parity: PowerShell git push --force blocks" 2 \
   --tool PowerShell --lib lib/powershell/ps-command.sh \
   --command "git push --force" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
 
-BDG_HOPS=""
-for ((bdg_i = 1; bdg_i <= 141; bdg_i++)); do BDG_HOPS+=" -c alias.a$bdg_i=a$((bdg_i + 1))"; done
+BDG_HOPS=$(bdg_hops 141)
 expect_both "attended: reset --hard, then an alias chain past the budget, denies" 2 \
   --command "git reset --hard; git$BDG_HOPS a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
 if (ulimit -s 512) 2>/dev/null; then
@@ -2039,54 +2024,39 @@ if (ulimit -s 512) 2>/dev/null; then
   assert_exit "512 KB stack: the 141-hop alias chain denies (dispatched)" 2 "$BDG_RC"
   assert_contains "512 KB stack: the alias-budget deny is on stderr (dispatched)" "$BDG_ERR" "re-expansions"
 fi
-expect "depth cap: a chain nested past the cap denies" 2 \
-  --command "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_ALIAS_DEPTH_MAX=2
+run "depth cap: a chain nested past the cap denies" "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" 2 \
+  GUARDRAILS_ALIAS_DEPTH_MAX=2
 assert_contains "depth cap: the deny names the alias chain" "$GUARD_ERR" "alias chain"
-expect "depth cap: the same chain inside the cap is allowed" 0 \
-  --command "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_ALIAS_DEPTH_MAX=8
-expect "depth cap: a dangerous form inside the cap still denies" 2 \
-  --command "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='reset --hard' a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_ALIAS_DEPTH_MAX=8
-BDG_HOPS30=""
-for ((bdg_i = 1; bdg_i < 30; bdg_i++)); do BDG_HOPS30+=" -c alias.a$bdg_i=a$((bdg_i + 1))"; done
-BDG_HOPS30+=" -c alias.a30=status"
+run "depth cap: the same chain inside the cap is allowed" "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" 0 \
+  GUARDRAILS_ALIAS_DEPTH_MAX=8
+run "depth cap: a dangerous form inside the cap still denies" "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='reset --hard' a1" 2 \
+  GUARDRAILS_ALIAS_DEPTH_MAX=8
+BDG_HOPS30="$(bdg_hops 29) -c alias.a30=status"
 BDG_LIMITS="$TEST_TMPDIR/limits-unlimited"
 printf 'Max stack size            unlimited            unlimited            bytes\n' >"$BDG_LIMITS"
 BDG_HUGE="$TEST_TMPDIR/limits-huge"
 printf 'Max stack size            999999999999         999999999999         bytes\n' >"$BDG_HUGE"
 if [[ -r /proc/self/limits ]]; then
-  expect "depth cap: a 30-hop chain is allowed under the real stack" 0 \
-    --command "git$BDG_HOPS30 a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
+  run "depth cap: a 30-hop chain is allowed under the real stack" "git$BDG_HOPS30 a1" 0
 else
-  expect "depth cap: a host with no /proc/self/limits caps at 25, so the 30-hop chain denies" 2 \
-    --command "git$BDG_HOPS30 a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
+  run "depth cap: a host with no /proc/self/limits caps at 25, so the 30-hop chain denies" "git$BDG_HOPS30 a1" 2
 fi
-expect "depth cap: no limits file falls back to 25, so the 30-hop chain denies" 2 \
-  --command "git$BDG_HOPS30 a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits"
+run "depth cap: no limits file falls back to 25, so the 30-hop chain denies" "git$BDG_HOPS30 a1" 2 \
+  GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits"
 assert_contains "depth cap: the no-/proc deny names the alias chain" "$GUARD_ERR" "alias chain"
-expect "depth cap: no limits file, the 141-hop chain denies" 2 \
-  --command "git$BDG_HOPS a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits"
+run "depth cap: no limits file, the 141-hop chain denies" "git$BDG_HOPS a1" 2 \
+  GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits"
 assert_contains "depth cap: the 141-hop deny names the alias chain" "$GUARD_ERR" "alias chain"
-expect "depth cap: an unlimited stack falls back to 25, so the 30-hop chain denies" 2 \
-  --command "git$BDG_HOPS30 a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_PROC_LIMITS="$BDG_LIMITS"
-expect "depth cap: an unlimited stack, the 141-hop chain denies" 2 \
-  --command "git$BDG_HOPS a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_PROC_LIMITS="$BDG_LIMITS"
+run "depth cap: an unlimited stack falls back to 25, so the 30-hop chain denies" "git$BDG_HOPS30 a1" 2 \
+  GUARDRAILS_PROC_LIMITS="$BDG_LIMITS"
+run "depth cap: an unlimited stack, the 141-hop chain denies" "git$BDG_HOPS a1" 2 GUARDRAILS_PROC_LIMITS="$BDG_LIMITS"
 assert_contains "depth cap: the unlimited-stack deny names the alias chain" "$GUARD_ERR" "alias chain"
-expect "depth cap: an override above the computed cap is ignored" 2 \
-  --command "git$BDG_HOPS30 a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits" GUARDRAILS_ALIAS_DEPTH_MAX=100000
-expect "depth cap: an override above the computed cap still denies the 141-hop chain" 2 \
-  --command "git$BDG_HOPS a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits" GUARDRAILS_ALIAS_DEPTH_MAX=100000
-expect "depth cap: a non-numeric override is ignored" 2 \
-  --command "git$BDG_HOPS30 a1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" \
-  -- GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits" GUARDRAILS_ALIAS_DEPTH_MAX=abc
+run "depth cap: an override above the computed cap is ignored" "git$BDG_HOPS30 a1" 2 \
+  GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits" GUARDRAILS_ALIAS_DEPTH_MAX=100000
+run "depth cap: an override above the computed cap still denies the 141-hop chain" "git$BDG_HOPS a1" 2 \
+  GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits" GUARDRAILS_ALIAS_DEPTH_MAX=100000
+run "depth cap: a non-numeric override is ignored" "git$BDG_HOPS30 a1" 2 \
+  GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits" GUARDRAILS_ALIAS_DEPTH_MAX=abc
 if (ulimit -s 512) 2>/dev/null; then
   BDG_RC=0
   BDG_ERR=$(
@@ -2096,38 +2066,33 @@ if (ulimit -s 512) 2>/dev/null; then
   assert_exit "512 KB stack: a huge-stack limits file still denies the 141-hop chain" 2 "$BDG_RC"
   assert_contains "512 KB stack: the huge-stack-file deny names the alias chain" "$BDG_ERR" "alias chain"
 fi
-expect "attended: two dangerous forms deny once, naming both" 2 \
-  --command "git reset --hard; git clean -fd" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
+run "attended: two dangerous forms deny once, naming both" "git reset --hard; git clean -fd" 2 \
+  CLAUDE_CODE_SESSION_ATTENDED=1
 assert_contains "attended: the reason names reset --hard" "$GUARD_ERR" "git reset --hard discards"
 assert_contains "attended: the reason names clean -f" "$GUARD_ERR" "git clean with a force flag"
-expect "attended: a dangerous form beside an unreadable PowerShell sink denies" 2 \
-  --tool PowerShell --command 'git reset --hard; iex "x"' --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
+run_pwsh "attended: a dangerous form beside an unreadable PowerShell sink denies" 'git reset --hard; iex "x"' 2 \
+  CLAUDE_CODE_SESSION_ATTENDED=1
 for _att in 1 0 "" true; do
-  expect "attended=[$_att]: git reset --hard denies" 2 \
-    --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- "CLAUDE_CODE_SESSION_ATTENDED=$_att"
+  run "attended=[$_att]: git reset --hard denies" "git reset --hard" 2 "CLAUDE_CODE_SESSION_ATTENDED=$_att"
   assert_eq "attended=[$_att]: no ask document" "" "$GUARD_OUT"
   assert_contains "attended=[$_att]: the reason names the form and the lever" "$GUARD_ERR" \
     "git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."
   assert_contains "attended=[$_att]: the reason ends with the owner-run command" "$GUARD_ERR" \
     $'run it themselves with the ! prefix:\n! git reset --hard'
 done
-expect "attended unset: git reset --hard denies" 2 \
-  --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
-expect "attended: a push --force denies" 2 \
-  --command "git push --force origin main" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
+run "attended unset: git reset --hard denies" "git reset --hard" 2
+run "attended: a push --force denies" "git push --force origin main" 2 CLAUDE_CODE_SESSION_ATTENDED=1
 expect "PowerShell: git reset --hard hands over a PowerShell command" 2 --tool PowerShell \
   --lib lib/powershell/ps-command.sh --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
 assert_contains "PowerShell: the reason names PowerShell, not the ! prefix" "$GUARD_ERR" \
   $'run it themselves in PowerShell:\ngit reset --hard'
-expect "attended: an allow-listed form passes" 0 \
-  --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
+run "attended: an allow-listed form passes" "git reset --hard" 0 \
   CLAUDE_CODE_SESSION_ATTENDED=1 CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-hard
 assert_eq "attended: allow-listed form emits no document" "" "$GUARD_OUT"
-expect "attended: a benign command emits no document" 0 \
-  --command "git status" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
+run "attended: a benign command emits no document" "git status" 0 CLAUDE_CODE_SESSION_ATTENDED=1
 assert_eq "attended: benign command stays silent" "" "$GUARD_OUT"
-expect "attended: a command over the length cap still denies" 2 \
-  --command "git status $(printf 'x%.0s' {1..16400})" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
+run "attended: a command over the length cap still denies" "git status $(printf 'x%.0s' {1..16400})" 2 \
+  CLAUDE_CODE_SESSION_ATTENDED=1
 assert_absent "over the length cap: no owner-run hand-off" "$GUARD_ERR" "! prefix"
 expect "attended, dispatched: git reset --hard denies" 2 --via dispatched \
   --command "git reset --hard" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- CLAUDE_CODE_SESSION_ATTENDED=1
@@ -2235,10 +2200,11 @@ lps_repo() {
   fi
 }
 lps_shallow() { git -C "$1" rev-parse HEAD >"$1/.git/shallow" || bad "fixture: could not mark $1 shallow"; }
+FORGE=https://github.com/melodic-software/claude-code-plugins.git
 lps_blobless() {
   if ! { git -C "$1" config core.repositoryformatversion 1 &&
     git -C "$1" config extensions.partialClone origin &&
-    git -C "$1" config remote.origin.url https://github.com/melodic-software/claude-code-plugins.git &&
+    git -C "$1" config remote.origin.url "$FORGE" &&
     git -C "$1" config remote.origin.promisor true &&
     git -C "$1" config remote.origin.partialclonefilter blob:none; }; then
     bad "fixture: could not mark $1 a blobless partial clone"
@@ -2265,7 +2231,7 @@ git -C "$LPS/promisor-only" config remote.upstream.promisor true ||
   bad "fixture: the full repository reads as shallow"
 if ! { git -C "$LPS/consumer" remote add origin "$LPS/full" &&
   git -C "$LPS/consumer" remote add local "$LPS/shallow-blobless" &&
-  git -C "$LPS/consumer" remote add forge https://github.com/melodic-software/claude-code-plugins.git &&
+  git -C "$LPS/consumer" remote add forge "$FORGE" &&
   git -C "$LPS/consumer" remote add rel ../shallow-blobless &&
   git -C "$LPS/consumer" remote add rel-full ../full &&
   git -C "$LPS/consumer" config remotes.grp "forge local" &&
@@ -2274,20 +2240,19 @@ if ! { git -C "$LPS/consumer" remote add origin "$LPS/full" &&
   git -C "$LPS/consumer-default" remote add origin "$LPS/shallow-blobless" &&
   git -C "$LPS/consumer-fetchall" remote add origin "$LPS/full" &&
   git -C "$LPS/consumer-fetchall" remote add local "$LPS/shallow-blobless" &&
-  git -C "$LPS/consumer-fetchall" remote add forge https://github.com/melodic-software/claude-code-plugins.git &&
+  git -C "$LPS/consumer-fetchall" remote add forge "$FORGE" &&
   git -C "$LPS/consumer-fetchall" config fetch.all true; }; then
   bad "fixture: could not add the consumers' remotes"
 fi
-for ((lps_i = 1; lps_i <= 35; lps_i++)); do
-  git -C "$LPS/consumer-many" remote add "r$lps_i" https://github.com/melodic-software/claude-code-plugins.git ||
-    bad "fixture: could not add consumer-many remote r$lps_i"
-done
-for ((lps_i = 1; lps_i <= 32; lps_i++)); do
-  git -C "$LPS/consumer-32" remote add "r$lps_i" https://github.com/melodic-software/claude-code-plugins.git ||
-    bad "fixture: could not add consumer-32 remote r$lps_i"
-done
+lps_remotes() {
+  local i
+  for ((i = 1; i <= $2; i++)); do
+    printf '[remote "r%d"]\n\turl = %s\n\tfetch = +refs/heads/*:refs/remotes/r%d/*\n' "$i" "$FORGE" "$i"
+  done >>"$LPS/$1/.git/config" || bad "fixture: could not add the $1 remotes"
+}
+lps_remotes consumer-many 35
+lps_remotes consumer-32 32
 SB="$LPS/shallow-blobless"
-FORGE=https://github.com/melodic-software/claude-code-plugins.git
 
 run "clone from a local shallow blobless path (refused)" "git clone $SB $LPS/dst" 2
 run "clone from a local shallow blobless file:// URL (refused)" "git clone file://$SB $LPS/dst" 2

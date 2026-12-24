@@ -111,7 +111,7 @@ class BatchPageCase(unittest.TestCase):
         return (self.slice / rel).read_text(encoding="utf-8")
 
     def pin(self) -> None:
-        subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        subprocess.run(
             [sys.executable, str(SCRIPTS / "pin-manifest.py"), str(self.slice)],
             check=True,
             capture_output=True,
@@ -144,7 +144,7 @@ class BatchPageCase(unittest.TestCase):
         self.verdict("b")
 
     def run_check(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(CHECK), *args],
             capture_output=True,
             text=True,

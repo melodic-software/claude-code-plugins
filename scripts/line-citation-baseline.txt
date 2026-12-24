@@ -2,7 +2,7 @@
 # backticked `:N` hint continuing such a path) into a tracked file of this
 # repository when the ratchet of scripts/check-line-citations.py landed.
 #
-# The rule: docs/contracts/upstream-drift/README.md. A docs/upstream/ record
+# The rule: a docs/upstream/ record
 # cites this repository by a permalink pinned to a commit; other docs cite a
 # skill by its /plugin:skill invocation, Markdown by a heading-anchor link and
 # code by a pinned permalink.

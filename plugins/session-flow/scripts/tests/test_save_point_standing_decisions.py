@@ -25,6 +25,8 @@ from test_save_point import (
     out,
     run,
 )
+from test_save_point_shape4 import fails
+from test_save_point_shape4_moved import amend
 from test_save_point_shape4_writer import body, standing_file, validate
 
 D1 = "- [D1] The thing over the other thing."
@@ -86,6 +88,20 @@ def role_hop(
     return path
 
 
+def retire_d1_hop(
+    repo: Path, tmp_path: Path, first: Path, reason: str = "superseded"
+) -> Path:
+    return role_hop(
+        repo,
+        tmp_path,
+        first,
+        k=2,
+        flag=False,
+        values={"decisions-new": D2},
+        retire=[{"ref": "[D1]", "reason": reason}],
+    )
+
+
 def in_process(*argv: str) -> int:
     return _save_point_module().main(list(argv))
 
@@ -108,10 +124,6 @@ def index_file(path: Path, root: Path | None = None) -> Path:
 
 def pointer_lines(text: str) -> list[str]:
     return [line for line in text.split("\n") if line.startswith("- Retired entries: ")]
-
-
-def fails(result) -> list[str]:
-    return [line for line in out(result).splitlines() if line.startswith("FAIL: ")]
 
 
 def test_decisions_leave_the_hot_file_for_the_standing_file(tmp_path):
@@ -166,15 +178,7 @@ def test_a_dropped_decision_without_a_retire_listing_fails_validation(tmp_path):
 def test_a_retired_decision_lands_in_the_hop_file(tmp_path):
     repo = make_repo(tmp_path)
     first = role_hop(repo, tmp_path)
-    second = role_hop(
-        repo,
-        tmp_path,
-        first,
-        k=2,
-        flag=False,
-        values={"decisions-new": D2},
-        retire=[{"ref": "[D1]", "reason": "superseded by D2"}],
-    )
+    second = retire_d1_hop(repo, tmp_path, first, "superseded by D2")
     assert "[D1]" not in body(standing_file(second, first), "Decisions in force")
     own = hop_file(second.parent, first.name, 2, SIDS[1]).read_text(encoding="utf-8")
     retired = own.split("\n## Retired decisions\n", 1)[1]
@@ -185,13 +189,8 @@ def test_a_retired_decision_lands_in_the_hop_file(tmp_path):
 
 def test_amend_retires_a_decision_from_the_standing_file(tmp_path):
     path = role_hop(make_repo(tmp_path), tmp_path)
-    payload = tmp_path / "amend.json"
-    payload.write_text(
-        json.dumps({"retire": [{"ref": "[D1]", "reason": "no longer bears"}]}),
-        encoding="utf-8",
-    )
-    result = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    result = amend(
+        path, tmp_path, {"retire": [{"ref": "[D1]", "reason": "no longer bears"}]}
     )
     assert result.returncode == 0, err(result)
     assert "[D1]" not in body(standing_file(path), "Decisions in force")
@@ -229,15 +228,7 @@ def test_a_role_chain_written_before_decisions_moved_still_validates(tmp_path):
 def three_hops(tmp_path: Path) -> list[Path]:
     repo = make_repo(tmp_path)
     first = role_hop(repo, tmp_path)
-    second = role_hop(
-        repo,
-        tmp_path,
-        first,
-        k=2,
-        flag=False,
-        values={"decisions-new": D2},
-        retire=[{"ref": "[D1]", "reason": "superseded by D2"}],
-    )
+    second = retire_d1_hop(repo, tmp_path, first, "superseded by D2")
     third = role_hop(
         repo,
         tmp_path,
@@ -307,15 +298,7 @@ def test_a_missing_index_fails_validation(tmp_path):
 def test_legacy_pointers_in_the_hot_file_move_into_the_index_once(tmp_path):
     repo = make_repo(tmp_path)
     first = role_hop(repo, tmp_path)
-    second = role_hop(
-        repo,
-        tmp_path,
-        first,
-        k=2,
-        flag=False,
-        values={"decisions-new": D2},
-        retire=[{"ref": "[D1]", "reason": "superseded"}],
-    )
+    second = retire_d1_hop(repo, tmp_path, first)
     index = index_file(second, first)
     (line,) = pointer_lines(index.read_text(encoding="utf-8"))
     text = second.read_text(encoding="utf-8")
@@ -337,15 +320,7 @@ def test_legacy_pointers_in_the_hot_file_move_into_the_index_once(tmp_path):
 def test_a_chain_without_standing_rules_is_unchanged(tmp_path):
     repo = make_repo(tmp_path)
     first = role_hop(repo, tmp_path, flag=False)
-    second = role_hop(
-        repo,
-        tmp_path,
-        first,
-        k=2,
-        flag=False,
-        values={"decisions-new": D2},
-        retire=[{"ref": "[D1]", "reason": "superseded"}],
-    )
+    second = retire_d1_hop(repo, tmp_path, first)
     for path in (first, second):
         assert "standing_rules:" not in path.read_text(encoding="utf-8")
     assert body(first, "Decisions in force") == D1
@@ -447,15 +422,7 @@ def test_fill_leaves_no_index_when_the_hot_file_write_fails(tmp_path, monkeypatc
 def test_new_refuses_a_predecessor_naming_another_chains_index(tmp_path):
     repo = make_repo(tmp_path)
     first = role_hop(repo, tmp_path)
-    second = role_hop(
-        repo,
-        tmp_path,
-        first,
-        k=2,
-        flag=False,
-        values={"decisions-new": D2},
-        retire=[{"ref": "[D1]", "reason": "superseded"}],
-    )
+    second = retire_d1_hop(repo, tmp_path, first)
     text = second.read_text(encoding="utf-8")
     rel = f"archive/{first.stem}/retired-index.md"
     second.write_text(

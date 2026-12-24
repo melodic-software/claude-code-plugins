@@ -11,11 +11,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import deep_inventory as di  # noqa: E402  (path set above)
-from test_deep_inventory import TempTree  # noqa: E402  (shared fixture)
+import deep_inventory as di
+from test_deep_inventory import TempTree
 
 
 class BoundedStoreTest(TempTree):

@@ -34,6 +34,7 @@ import tempfile
 import zipfile
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 _VENDOR_ZIP = Path(__file__).resolve().parent / "vendor" / "tzdata-zoneinfo.zip"
 
@@ -122,8 +123,6 @@ _ensure_bundled_tzdata()
 
 with contextlib.suppress(ImportError):
     import tzdata  # noqa: F401 — IANA DB fallback for zoneinfo
-
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError  # noqa: E402 -- grouped with the bootstrap
 
 
 class TimezoneUnavailableError(RuntimeError):

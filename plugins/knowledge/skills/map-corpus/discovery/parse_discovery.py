@@ -16,7 +16,7 @@ Exit codes:
   2  input error (missing/empty/unreadable snapshot, bad base URL, bad XML)
   3  internal invariant violation
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations
@@ -192,7 +192,7 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
         for p in paths
         if any(r.match(p) for r in includes) and not any(r.match(p) for r in excludes)
     ]
-    for glob, regex in zip(args.include, includes):  # noqa: B905  # Python 3.9+ required by knowledge prerequisites
+    for glob, regex in zip(args.include, includes, strict=True):
         if not any(regex.match(p) for p in kept):
             fail(
                 2,

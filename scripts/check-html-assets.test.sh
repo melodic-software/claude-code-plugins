@@ -30,6 +30,7 @@ check_fixture() {
 }
 
 set -e
+shopt -s inherit_errexit
 
 fixture_tree::build fixture --git --plugins
 mkdir -p "$fixture/plugins/demo/reference" "$fixture/node_modules/.bin"

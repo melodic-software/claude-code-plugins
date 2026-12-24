@@ -24,15 +24,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-HERE = Path(__file__).resolve().parent
-BRIDGE = HERE.parent / "session-bridge"
-for p in (HERE, BRIDGE):
-    if str(p) not in sys.path:
-        sys.path.insert(0, str(p))
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(HERE))
+if str(BRIDGE := HERE.parent / "session-bridge") not in sys.path:
+    sys.path.insert(0, str(BRIDGE))
 
-import notes_bridge as nb  # noqa: E402
-import session_bridge as sb  # noqa: E402
-from node_gate import needs_node  # noqa: E402
+import notes_bridge as nb
+import session_bridge as sb
+from node_gate import needs_node
 
 TIMEOUT = 15
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
@@ -279,7 +278,7 @@ class TestRealStack(NotesCase):
 class TestOneHostSpelling(NotesCase):
     def fence_source(self, bridge_origin):
         node_bin = shutil.which("node") or "node"
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(
             [node_bin, str(HERE / "harness-fence.mjs"), bridge_origin],
             capture_output=True,
             text=True,
@@ -804,7 +803,7 @@ class TestLoop(unittest.TestCase):
 
     def control(self, *args):
         bash_bin = shutil.which("bash") or "bash"
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             [
                 bash_bin,
                 str(self.bin / "notes-bridge.sh"),
@@ -855,7 +854,7 @@ class TestLoop(unittest.TestCase):
         text = INJECTION.format(canary=canary)
         self.assertEqual(self.post(self.session(), {**NOTE, "text": text}), 200)
         bash_bin = shutil.which("bash") or "bash"
-        watch = subprocess.run(  # noqa: S603
+        watch = subprocess.run(
             [bash_bin, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
@@ -901,7 +900,7 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(started["origin"], f"http://localhost:{port}")
         self.assertEqual(started["url"], started["origin"] + "/")
         node_bin = shutil.which("node") or "node"
-        fence = subprocess.run(  # noqa: S603
+        fence = subprocess.run(
             [node_bin, str(HERE / "harness-fence.mjs"), started["origin"]],
             capture_output=True,
             text=True,
@@ -968,7 +967,7 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(code, 200)
 
         bash_bin = shutil.which("bash") or "bash"
-        watch = subprocess.run(  # noqa: S603
+        watch = subprocess.run(
             [bash_bin, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,

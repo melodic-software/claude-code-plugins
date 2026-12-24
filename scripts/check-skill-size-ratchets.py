@@ -39,11 +39,10 @@ import sys
 from pathlib import Path
 from typing import Literal, NoReturn
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
+if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.lib.sharded_baseline import (  # noqa: E402
+from scripts.lib.sharded_baseline import (
     ShardedBaselineError,
     ShardFormat,
     guard_legacy_flat_baseline,

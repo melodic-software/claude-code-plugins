@@ -39,7 +39,7 @@ def sha(data: bytes) -> str:
 
 def invoke_gate(manifest: str, inventory: str, snapshot: str):
     paths = ["--manifest", manifest, "--inventory", inventory, "--snapshot", snapshot]
-    return subprocess.run([sys.executable, GATE, *paths], capture_output=True)  # noqa: S603  # trusted local gate script via sys.executable
+    return subprocess.run([sys.executable, GATE, *paths], capture_output=True)
 
 
 class GateHarness(unittest.TestCase):
@@ -53,7 +53,7 @@ class GateHarness(unittest.TestCase):
         with Path(cls.snapshot).open("wb") as fh:
             fh.write(SNAPSHOT)
         cls.manifest_path = str(Path(cls.dir) / "manifest.json")
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.run(
             [sys.executable, EXTRACTOR, cls.snapshot, "--out", cls.manifest_path],
             capture_output=True,
         )
@@ -267,7 +267,7 @@ class TestEvidenceToken(GateHarness):
         with Path(snap).open("wb") as fh:
             fh.write(data)
         mpath = str(Path(self.dir) / "utf8-manifest.json")
-        subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        subprocess.run(
             [sys.executable, EXTRACTOR, snap, "--out", mpath],
             capture_output=True,
             check=True,

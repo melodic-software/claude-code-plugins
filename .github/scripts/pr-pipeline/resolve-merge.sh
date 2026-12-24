@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
@@ -7,6 +8,7 @@ set -euo pipefail
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
 resolve_merge_verdict() {
+  set +e
   resolve_verdict_from_run --allow-noop-skipped "$1" "$2" "$3" "$4" "$5" "$6" "$base_ref"
 }
 
@@ -84,7 +86,6 @@ load_hold_labels_json() {
 verdict_telemetry_present() {
   local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" telemetry_jsonl=""
   [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || return 1
-  # shellcheck disable=SC2311 # empty telemetry means artifact is unavailable
   telemetry_jsonl="$(verdict_telemetry "$repo" "$run_id" "$run_attempt" "$pr_number")"
   [[ -n "$telemetry_jsonl" ]]
 }
@@ -99,9 +100,9 @@ skip() {
 classify_dependabot_pr() {
   local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
   local commits_pages commits_json files_pages files_json
-  commits_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/commits?per_page=100")"
+  commits_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/commits?per_page=100")" || commits_pages=""
   commits_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$commits_pages")"
-  files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
+  files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")" || files_pages=""
   files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
   local auto_cfg="${AUTOMATION_CONFIG_FILE:-.base/automation.json}"
   jq -cn \
@@ -306,7 +307,9 @@ resolve_latest_pipeline_verdict() {
   local repo="$1" head_sha="$2" pr_number="$3"
   local candidates
   candidates="$(find_trusted_pipeline_runs "$repo" "$head_sha" "$pr_number")"
+  set +e
   latest_verdict_from_candidates "$candidates" "$repo" "$pr_number" "$base_ref"
+  set -e
 }
 
 trusted_checks_run() {

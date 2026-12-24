@@ -47,10 +47,10 @@
             "--version"
           ],
           "pattern": "Python ([0-9.]+)",
-          "min": "3.9"
+          "min": "3.10"
         }
       },
-      "degrade": "Without Python 3.9 or newer, the bundled gate scripts of /knowledge:map-corpus and /knowledge:docpage-digest cannot run, and both stop.",
+      "degrade": "Without Python 3.10 or newer, the bundled gate scripts of /knowledge:map-corpus and /knowledge:docpage-digest cannot run, and both stop.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",
@@ -252,15 +252,14 @@
       "kind": "cli",
       "need": "optional",
       "for": [
-        "skill:course-digest",
-        "skill:absorb-upstream"
+        "skill:course-digest"
       ],
       "detect": {
         "any": [
           "gh"
         ]
       },
-      "degrade": "Without gh, /knowledge:course-digest cannot analyze a course's code repository; the rest of the digest is unchanged. /knowledge:absorb-upstream cannot read a repository URL and stops with the local-checkout instruction.",
+      "degrade": "Without gh, /knowledge:course-digest cannot analyze a course's code repository; the rest of the digest is unchanged.",
       "install": {
         "docs": "https://cli.github.com/",
         "brew": "gh",

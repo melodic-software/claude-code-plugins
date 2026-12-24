@@ -4243,10 +4243,10 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "repo"
             root.mkdir()
-            subprocess.run([GIT, "init", "-q", str(root)], check=True)  # noqa: S603  # trusted test subprocess
+            subprocess.run([GIT, "init", "-q", str(root)], check=True)
             tracked = root / "tracked.tmp"
             tracked.write_text("tracked", encoding="utf-8")
-            subprocess.run([GIT, "-C", str(root), "add", "tracked.tmp"], check=True)  # noqa: S603  # trusted test subprocess
+            subprocess.run([GIT, "-C", str(root), "add", "tracked.tmp"], check=True)
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = {
                 "version": 1,
@@ -4267,11 +4267,11 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "repo"
             root.mkdir()
-            subprocess.run([GIT, "init", "-q", str(root)], check=True)  # noqa: S603  # trusted test subprocess
+            subprocess.run([GIT, "init", "-q", str(root)], check=True)
             tracked = root / "tracked.tmp"
             tracked.write_text("tracked", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            subprocess.run([GIT, "-C", str(root), "add", "tracked.tmp"], check=True)  # noqa: S603  # trusted test subprocess
+            subprocess.run([GIT, "-C", str(root), "add", "tracked.tmp"], check=True)
             snapshot["repositories"] = []
             snapshot["repository_errors"] = []
             for entry in snapshot["entries"]:
@@ -7617,21 +7617,21 @@ class HandoffVerifyTests(unittest.TestCase):
     @staticmethod
     def create_checkout(root: Path) -> Path:
         checkout = root / "checkout"
-        subprocess.run([GIT, "init", "-q", str(checkout)], check=True)  # noqa: S603  # trusted test subprocess
-        subprocess.run(  # noqa: S603  # trusted test subprocess
+        subprocess.run([GIT, "init", "-q", str(checkout)], check=True)
+        subprocess.run(
             [GIT, "-C", str(checkout), "config", "user.email", "test@example.com"],
             check=True,
         )
-        subprocess.run(  # noqa: S603  # trusted test subprocess
+        subprocess.run(
             [GIT, "-C", str(checkout), "config", "user.name", "Test"],
             check=True,
         )
         (checkout / "tracked.txt").write_text("tracked\n", encoding="utf-8")
-        subprocess.run([GIT, "-C", str(checkout), "add", "tracked.txt"], check=True)  # noqa: S603  # trusted test subprocess
-        subprocess.run(  # noqa: S603  # trusted test subprocess
+        subprocess.run([GIT, "-C", str(checkout), "add", "tracked.txt"], check=True)
+        subprocess.run(
             [GIT, "-C", str(checkout), "commit", "-qm", "fixture"], check=True
         )
-        subprocess.run(  # noqa: S603  # trusted test subprocess
+        subprocess.run(
             [
                 GIT,
                 "-C",
@@ -7758,10 +7758,8 @@ class HandoffVerifyTests(unittest.TestCase):
             target.mkdir()
             checkout = self.create_checkout(target)
             (checkout / ".gitignore").write_text(".env\n", encoding="utf-8")
-            subprocess.run(  # noqa: S603  # trusted test subprocess
-                [GIT, "-C", str(checkout), "add", ".gitignore"], check=True
-            )
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run([GIT, "-C", str(checkout), "add", ".gitignore"], check=True)
+            subprocess.run(
                 [GIT, "-C", str(checkout), "commit", "-qm", "ignore env"],
                 check=True,
             )
@@ -7816,21 +7814,21 @@ class HandoffVerifyTests(unittest.TestCase):
             target = Path(temporary) / "target"
             target.mkdir()
             checkout = self.create_checkout(target)
-            original = subprocess.run(  # noqa: S603  # trusted test subprocess
+            original = subprocess.run(
                 [GIT, "-C", str(checkout), "branch", "--show-current"],
                 capture_output=True,
                 text=True,
                 check=True,
             ).stdout.strip()
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run(
                 [GIT, "-C", str(checkout), "checkout", "-qb", "side"], check=True
             )
             (checkout / "side.txt").write_text("side\n", encoding="utf-8")
-            subprocess.run([GIT, "-C", str(checkout), "add", "side.txt"], check=True)  # noqa: S603  # trusted test subprocess
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run([GIT, "-C", str(checkout), "add", "side.txt"], check=True)
+            subprocess.run(
                 [GIT, "-C", str(checkout), "commit", "-qm", "side"], check=True
             )
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run(
                 [GIT, "-C", str(checkout), "checkout", "-q", original], check=True
             )
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
@@ -7865,7 +7863,7 @@ class HandoffVerifyTests(unittest.TestCase):
             target.mkdir()
             checkout = self.create_checkout(target)
             (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run(
                 [GIT, "-C", str(checkout), "stash", "push", "-qm", "fixture"],
                 check=True,
             )
@@ -7898,12 +7896,12 @@ class HandoffVerifyTests(unittest.TestCase):
             target.mkdir()
             checkout = self.create_checkout(target)
             (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run(
                 [GIT, "-C", str(checkout), "stash", "push", "-qm", "fixture"],
                 check=True,
             )
             linked = Path(temporary) / "linked-wt"
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run(
                 [
                     GIT,
                     "-C",
@@ -7930,15 +7928,15 @@ class HandoffVerifyTests(unittest.TestCase):
     def create_throwaway(root: Path, *, commit: bool, name: str = "checkout") -> Path:
         """A local repository with no remote and an untracked file (#4227)."""
         checkout = root / name
-        subprocess.run([GIT, "init", "-q", str(checkout)], check=True)  # noqa: S603  # trusted test subprocess
+        subprocess.run([GIT, "init", "-q", str(checkout)], check=True)
         if commit:
             for key, value in (("user.email", "test@example.com"), ("user.name", "T")):
-                subprocess.run(  # noqa: S603  # trusted test subprocess
+                subprocess.run(
                     [GIT, "-C", str(checkout), "config", key, value], check=True
                 )
             (checkout / "tracked.txt").write_text("tracked\n", encoding="utf-8")
-            subprocess.run([GIT, "-C", str(checkout), "add", "."], check=True)  # noqa: S603  # trusted test subprocess
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run([GIT, "-C", str(checkout), "add", "."], check=True)
+            subprocess.run(
                 [GIT, "-C", str(checkout), "commit", "-qm", "local"], check=True
             )
         (checkout / "untracked.txt").write_text("scratch\n", encoding="utf-8")
@@ -8033,7 +8031,7 @@ class HandoffVerifyTests(unittest.TestCase):
     def test_accept_unpublished_leaves_every_other_check_categorical(self) -> None:
         def stash(checkout: Path):
             (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-            subprocess.run(  # noqa: S603  # trusted test subprocess
+            subprocess.run(
                 [GIT, "-C", str(checkout), "stash", "push", "-qm", "wip"], check=True
             )
 
@@ -9419,7 +9417,7 @@ class HandoffApplyTests(unittest.TestCase):
     def test_an_unduplicated_stash_still_blocks_an_acknowledged_checkout(self) -> None:
         checkout = self.checkout()
         (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-        subprocess.run(  # noqa: S603  # trusted test subprocess
+        subprocess.run(
             [GIT, "-C", str(checkout), "stash", "push", "-qm", "wip"], check=True
         )
         report = self.apply(self.snapshot(), self.evidence())
@@ -10524,7 +10522,7 @@ class GuardTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "exported Bash functions are POSIX-only")
     def test_absolute_python_bypasses_exported_same_name_function(self) -> None:
-        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
+        completed = subprocess.run(
             [
                 BASH,
                 "-c",
@@ -13609,13 +13607,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual("deny", malformed["hookSpecificOutput"]["permissionDecision"])
 
     def test_engine_gate_fails_closed_on_engine_when_disabled(self) -> None:
-        """Engine-referencing Bash under audit-only mode must deny, never defer.
-
-        The argv kill-switch decision logic itself is proven by
-        ``test_kill_switch_blocks_every_lane_via_argv``; this asserts the
-        engine-gate mode routes an engine-referencing command into that logic
-        instead of deferring past it.
-        """
         script = SCRIPT_DIR / "hygiene.py"
         result = self.run_guard_engine_gate(
             f'python3 "{script}" scan --target t --output {self.output_arg}',
@@ -14442,13 +14433,6 @@ class GuardTests(unittest.TestCase):
     def test_skill_hook_launcher_resolves_a_supported_interpreter(self) -> None:
         """Prove the belt's interpreter still resolves, through its real ladder.
 
-        The belt launches through `hooks/run-python-hook.sh` (the launch
-        SHAPE is asserted by
-        `test_skill_hook_registers_in_portable_shell_form`), so the interpreter
-        that matters is whatever that launcher resolves — `python3`, then
-        `python`, then `py -3`, skipping any alias stub. That ladder is exercised
-        here rather than restated, so the two cannot drift.
-
         Skips where the launcher resolves nothing runnable: that is the
         documented residual host gap (the launcher exits 0 silently in guard
         mode, leaving the belt fails-open there), not a regression this suite can
@@ -14464,7 +14448,7 @@ class GuardTests(unittest.TestCase):
             probe_script.write_text(
                 "import sys; print('%d.%d' % sys.version_info[:2])\n", encoding="utf-8"
             )
-            probe = subprocess.run(  # noqa: S603  # trusted test subprocess
+            probe = subprocess.run(
                 [bash, os.fspath(launcher), os.fspath(probe_script)],
                 capture_output=True,
                 text=True,
@@ -15428,7 +15412,7 @@ class GuardTests(unittest.TestCase):
         read_fd, write_fd = os.pipe()
         os.close(read_fd)
         try:
-            proc = subprocess.Popen(  # noqa: S603  # trusted test subprocess
+            proc = subprocess.Popen(
                 [self.python_command(), str(SCRIPT_DIR / "destructive_guard.py")],
                 stdin=subprocess.PIPE,
                 stdout=write_fd,
@@ -15535,7 +15519,7 @@ class GuardTests(unittest.TestCase):
                 "runpy.run_path(sys.argv[0], run_name='__main__')",
             ]
         )
-        proc = subprocess.Popen(  # noqa: S603  # trusted test subprocess
+        proc = subprocess.Popen(
             [self.python_command(), "-c", child],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -15631,7 +15615,7 @@ class GuardTests(unittest.TestCase):
         """
         env = dict(os.environ)
         env[guard._WATCHDOG_ENV_VAR] = "1"
-        with subprocess.Popen(  # noqa: S603  # trusted test subprocess
+        with subprocess.Popen(
             [self.python_command(), str(SCRIPT_DIR / "destructive_guard.py")],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -15765,7 +15749,7 @@ class GuardTests(unittest.TestCase):
         ]
         if mode is not None:
             argv += ["--mode", mode]
-        return subprocess.run(  # noqa: S603  # trusted test subprocess
+        return subprocess.run(
             argv,
             capture_output=True,
             text=True,
@@ -15859,7 +15843,7 @@ class GuardTests(unittest.TestCase):
         )
         env = dict(os.environ)
         env[guard._WATCHDOG_ENV_VAR] = "1"
-        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
+        completed = subprocess.run(
             [
                 self.python_command(),
                 "-c",
@@ -15894,7 +15878,7 @@ class GuardTests(unittest.TestCase):
         )
         env = dict(os.environ)
         env[guard._WATCHDOG_ENV_VAR] = "1"
-        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
+        completed = subprocess.run(
             [self.python_command(), "-c", program, str(SCRIPT_DIR)],
             input=payload,
             capture_output=True,
@@ -16062,7 +16046,7 @@ class GuardTests(unittest.TestCase):
             "t.guard_invocation_token = token; "
             "t.start(); t.join()"
         )
-        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
+        completed = subprocess.run(
             [
                 self.python_command(),
                 "-c",
@@ -16119,7 +16103,7 @@ class GuardTests(unittest.TestCase):
                     "t.guard_invocation_token = token; "
                     "t.start(); t.join()"
                 )
-                completed = subprocess.run(  # noqa: S603  # trusted test subprocess
+                completed = subprocess.run(
                     [self.python_command(), "-c", program, str(SCRIPT_DIR)],
                     capture_output=True,
                     text=True,
@@ -16143,7 +16127,7 @@ class GuardTests(unittest.TestCase):
             "t.guard_invocation_token = token; "
             "t.start(); t.join()"
         )
-        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
+        completed = subprocess.run(
             [self.python_command(), "-c", program, str(SCRIPT_DIR)],
             capture_output=True,
             text=True,
@@ -16170,7 +16154,7 @@ class GuardTests(unittest.TestCase):
             "t.guard_invocation_token = token; "
             "t.start(); t.join()"
         )
-        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
+        completed = subprocess.run(
             [self.python_command(), "-c", program, str(SCRIPT_DIR)],
             capture_output=True,
             text=True,
@@ -18928,7 +18912,7 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
 
         def preview_then_hold(*args: Any) -> dict[str, Any]:
             checked = real_preview(*args)
-            holder = subprocess.Popen(  # noqa: S603  # trusted test subprocess
+            holder = subprocess.Popen(
                 [
                     sys.executable,
                     "-c",
@@ -19037,7 +19021,7 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
                 encoding="utf-8",
             )
             snapshot_path = data_root / "snapshot.json"
-            scan_run = subprocess.run(  # noqa: S603  # trusted test subprocess
+            scan_run = subprocess.run(
                 [
                     sys.executable,
                     str(SCRIPT_DIR / "hygiene.py"),
@@ -19074,7 +19058,7 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            apply_run = subprocess.run(  # noqa: S603  # trusted test subprocess
+            apply_run = subprocess.run(
                 [
                     sys.executable,
                     str(SCRIPT_DIR / "hygiene.py"),

@@ -470,7 +470,7 @@ chmod +x "$TMP/no-python"/*
 no_python="$(PATH="$TMP/no-python:$PATH" bash "$SCRIPT" --repo "$HREPO" --all 2>&1 >/dev/null)"
 assert_eq "no Python exits 2" "2" "$?"
 assert_contains "no Python says what to install" "$no_python" \
-  "Python 3.9+ (3.12+ on Windows) not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again"
+  "Python 3.10+ (3.12+ on Windows) not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again"
 
 compat_json="$(cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json)"
 assert_eq "--json --include-configs keeps code-metrics/suppressions/v1 schema" "code-metrics/suppressions/v1" \

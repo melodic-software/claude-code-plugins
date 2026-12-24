@@ -1476,8 +1476,8 @@ out="$(
 $GH_PRELUDE
 _drain_tty() { :; }
 export GH_STUB_READBACK=lost
-set_secret DEPLOY_TOKEN 'top-secret-value'
-set_var REGION 'us-east-1'
+set_secret DEPLOY_TOKEN 'top-secret-value' &&
+  set_var REGION 'us-east-1'
 printf 'rc=%s\n' "\$?"
 printf 'skipped=[%s]\n' "\${SKIPPED[*]-}"
 BODY

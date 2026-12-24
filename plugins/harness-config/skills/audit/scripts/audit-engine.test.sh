@@ -327,27 +327,25 @@ assert_eq "case 2: rows carry the audit-pass lane and tier" "harness-config/audi
 anchor="$(bash "$SCRIPT" anchor --excerpt "/permissions/deny")"
 recomputed="$(bash "$SCRIPT" finding-id --check "harness-config/audit/B/baseline-sensitive-file-deny" --claim "missing-pattern:Read(./.env)" --site ".claude/settings.json" "$anchor")"
 assert_eq "case 2: subcommands reproduce the id" "$fid" "$recomputed"
-if command -v python3 >/dev/null 2>&1; then
-  py_id="$(
-    python3 - "$anchor" <<'PY'
+py_id="$(
+  python3 - "$anchor" <<'PY'
 import hashlib, sys
 US = '\x1f'
 anchor = sys.argv[1]
 parts = ["harness-config/audit/B/baseline-sensitive-file-deny", "missing-pattern:Read(./.env)", ".claude/settings.json", anchor]
 print(hashlib.sha256(US.join(parts).encode()).hexdigest()[:16])
 PY
-  )"
-  assert_eq "case 2: id matches the convention's reference derivation" "$py_id" "$fid"
-  py_anchor="$(
-    python3 - <<'PY'
+)"
+assert_eq "case 2: id matches the convention's reference derivation" "$py_id" "$fid"
+py_anchor="$(
+  python3 - <<'PY'
 import hashlib
 e = hashlib.sha256(b"/permissions/deny").hexdigest()[:12]
 n = hashlib.sha256(b"\x00").hexdigest()[:8]
 print(f"e:{e}:{n}")
 PY
-  )"
-  assert_eq "case 2: anchor matches the reference derivation" "$py_anchor" "$anchor"
-fi
+)"
+assert_eq "case 2: anchor matches the reference derivation" "$py_anchor" "$anchor"
 
 m="$(guard_machine manifest '.' 'Bash|PowerShell' \
   '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash|PowerShell","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)","Read(./.env)"],"levers":[{"kind":"userConfig","name":"git_enabled","effect":"off switch"}]}]}')"
@@ -1409,7 +1407,7 @@ assert_eq "case 41: a non-array dependencies is not inspectable" "not-inspectabl
 assert_eq "case 41: a readable plugin.json is not reported unread" "0" "$(jq '[.rows[] | select(.claim=="dependencies-unread:app@mkt")] | length' <<<"$out")"
 assert_eq "case 41: the rows sit under E/dependency-disabled" "3" "$(jq '[.rows[] | select(.check=="harness-config/audit/E/dependency-disabled" and .status=="not-inspectable")] | length' <<<"$out")"
 
-m="$(make_machine coverage)"
+m="$(make_machine drift-coverage)"
 mkdir -p "$m/user/plugins"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {extraKnownMarketplaces:{mkt:{source:{source:"github",repo:"o/r"}}},enabledPlugins:{"a@reg":true,"b@mkt":true,"c@nowhere":true}}' >"$m/project/.claude/settings.json"
 jq -n '{enabledPlugins:{"d@usr":false,"e@reg":true,"f\tg@reg":true}}' >"$m/project/.claude/settings.local.json"
@@ -1586,7 +1584,7 @@ assert_eq "case 48: every scope read is a fixture file" "0" "$(jq --arg m "$m" '
 r="$(so_row "skill-override-plugin:tools:lint" "$out")"
 assert_eq "case 48: a registry plugin key is a warning finding on its file" "finding warning .claude/settings.json" "$(jq -r '.[0] | "\(.status) \(.severity) \(.surface)"' <<<"$r")"
 assert_eq "case 48: its anchor is the escaped JSON pointer" "$(bash "$SCRIPT" anchor --excerpt "/skillOverrides/tools:lint")" "$(jq -r '.[0].anchor' <<<"$r")"
-assert_contains "case 48: the detail quotes the docs" "$(jq -r '.[0].detail' <<<"$r")" "Plugin skills are not affected by"
+assert_contains "case 48: the detail quotes the docs" "$(jq -r '.[0].detail' <<<"$r")" "Skills from plugins installed from a marketplace aren't affected by"
 assert_contains "case 48: the detail names the reachable lever" "$(jq -r '.[0].detail' <<<"$r")" "enabledPlugins"
 assert_eq "case 48: slash and tilde are pointer-escaped" "$(bash "$SCRIPT" anchor --excerpt "/skillOverrides/tools:a~1b~0c")" "$(jq -r '.[0].anchor' <<<"$(so_row "skill-override-plugin:tools:a/b~c" "$out")")"
 assert_eq "case 48: a disabled enabledPlugins key still names a plugin" "finding warning user:settings.json" "$(jq -r '.[0] | "\(.status) \(.severity) \(.surface)"' <<<"$(so_row "skill-override-plugin:other:x" "$out")")"

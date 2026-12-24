@@ -19,6 +19,7 @@ import babysit_gh as gh
 import babysit_gh_reviews as gh_reviews
 import pr_queue_snapshot as snapshot
 from repo_config_fake import RepoConfigFake
+from test_babysit_delta import make_pr
 
 
 def _advisory_error(key="owner/repo#1"):
@@ -188,33 +189,18 @@ REQUEST_CHANGES_BODY = (
 
 
 def _pr_with_claude_review(body: str) -> dict[str, object]:
-    return {
-        "repo": "melodic-software/claude-code-plugins",
-        "number": 492,
-        "url": "u",
-        "title": "docs patch",
-        "state": "OPEN",
-        "author": {"login": "kyle-sexton", "__typename": "User"},
-        "headRefName": "feature",
-        "headRefOid": HEAD,
-        "baseRefName": "main",
-        "headRepository": {"nameWithOwner": "melodic-software/claude-code-plugins"},
-        "headRepositoryOwner": {"login": "melodic-software"},
-        "isCrossRepository": False,
-        "isDraft": False,
-        "maintainerCanModify": True,
-        "baseRepositoryArchived": False,
-        "mergeStateStatus": "CLEAN",
-        "mergeable": "MERGEABLE",
-        "reviewDecision": "",
-        "reviews": [],
-        "latestReviews": [],
-        "comments": [
+    return make_pr(
+        repo="melodic-software/claude-code-plugins",
+        number=492,
+        title="docs patch",
+        author={"login": "kyle-sexton", "__typename": "User"},
+        headRepository={"nameWithOwner": "melodic-software/claude-code-plugins"},
+        headRepositoryOwner={"login": "melodic-software"},
+        comments=[
             {"id": 1, "author": {"login": "claude", "__typename": "Bot"}, "body": body}
         ],
-        "statusCheckRollup": [],
-        "updatedAt": "2026-07-19T16:00:00Z",
-    }
+        updatedAt="2026-07-19T16:00:00Z",
+    )
 
 
 class ApproveWithNitsClassification(unittest.TestCase):
@@ -398,31 +384,7 @@ class SinglePrScopeClassifierConsumptionTests(unittest.TestCase):
         comments: list[dict[str, object]],
         trigger_phrase: str = "",
     ) -> dict[str, object]:
-        pr = {
-            "repo": "owner/repo",
-            "number": 1,
-            "url": "u",
-            "title": "t",
-            "state": "OPEN",
-            "author": {"login": self.SELF, "__typename": "User"},
-            "headRefName": "feature",
-            "headRefOid": "a" * 40,
-            "baseRefName": "main",
-            "headRepository": {"nameWithOwner": "owner/repo"},
-            "headRepositoryOwner": {"login": "owner"},
-            "isCrossRepository": False,
-            "isDraft": False,
-            "maintainerCanModify": True,
-            "baseRepositoryArchived": False,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-            "reviewDecision": "",
-            "reviews": [],
-            "latestReviews": [],
-            "comments": [],
-            "statusCheckRollup": [],
-            "updatedAt": "2026-07-09T00:00:00Z",
-        }
+        pr = make_pr(author={"login": self.SELF, "__typename": "User"})
         with tempfile.TemporaryDirectory() as state_dir:
             args = argparse.Namespace(
                 pr="owner/repo#1",
@@ -505,31 +467,13 @@ class PerRepoPolicyTests(unittest.TestCase):
 
     @staticmethod
     def _pr(repo: str, number: int) -> dict[str, object]:
-        return {
-            "repo": repo,
-            "number": number,
-            "url": "u",
-            "title": "t",
-            "state": "OPEN",
-            "author": {"login": "someone", "__typename": "User"},
-            "headRefName": f"feature-{number}",
-            "headRefOid": "a" * 40,
-            "baseRefName": "main",
-            "headRepository": {"nameWithOwner": repo},
-            "headRepositoryOwner": {"login": repo.split("/")[0]},
-            "isCrossRepository": False,
-            "isDraft": False,
-            "maintainerCanModify": True,
-            "baseRepositoryArchived": False,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-            "reviewDecision": "",
-            "reviews": [],
-            "latestReviews": [],
-            "comments": [],
-            "statusCheckRollup": [],
-            "updatedAt": "2026-07-09T00:00:00Z",
-        }
+        return make_pr(
+            repo=repo,
+            number=number,
+            headRefName=f"feature-{number}",
+            headRepository={"nameWithOwner": repo},
+            headRepositoryOwner={"login": repo.split("/")[0]},
+        )
 
     def _snapshot(
         self, files: dict[str, str | int], targets: list[tuple[str, int]], **flags: str

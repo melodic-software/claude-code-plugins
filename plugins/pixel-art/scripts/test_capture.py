@@ -109,7 +109,7 @@ def capture_fake(scene, out, times=(0,), record=0):
 
 def ffprobe_values(ffprobe, webm, entries, stream=None):
     selector = ["-select_streams", stream] if stream else []
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [
             ffprobe,
             "-v",
@@ -428,15 +428,44 @@ class CaptureTest(unittest.TestCase):
             self.assertEqual(code, 3)
 
     @unittest.skipUnless(capture.find_browser(), "no local browser")
+    def test_a_lone_canvas_records_without_an_id_and_two_need_one(self):
+        script = """<script>
+            const c = document.querySelector("canvas"), g = c.getContext("2d");
+            window.__pixelScene = { duration: 1, play() {}, frameDataURL: () => c.toDataURL(),
+              seek(t) { g.fillStyle = t < 0.5 ? "red" : "blue"; g.fillRect(0, 0, 9, 9); } };
+        </script>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = pathlib.Path(tmp) / "scene.html"
+            for canvases, want in ((1, 0), (2, 1)):
+                with self.subTest(canvases=canvases):
+                    scene.write_text(
+                        "<!doctype html>" + "<canvas></canvas>" * canvases + script
+                    )
+                    out = pathlib.Path(tmp) / f"out-{canvases}"
+                    err = io.StringIO()
+                    with redirect_stderr(err):
+                        code = capture.main(
+                            [
+                                str(scene),
+                                "--at",
+                                "0",
+                                "--record",
+                                "1",
+                                "--out",
+                                str(out),
+                            ]
+                        )
+                    self.assertEqual(code, want, err.getvalue())
+                    self.assertEqual((out / "scene.webm").is_file(), not want)
+
+    @unittest.skipUnless(capture.find_browser(), "no local browser")
     def test_campfire_shots_and_video_timing(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = pathlib.Path(tmp)
             shutil.copy(CAMPFIRE / "hero_mz.py", work / "hero_mz.py")
             shutil.copy(CAMPFIRE / "scene.html", work / "scene.html")
             shutil.copy(CAMPFIRE / "campfire.wav", work / "campfire.wav")
-            subprocess.check_call(  # noqa: S603  # runs example generator under test with sys.executable
-                [sys.executable, str(work / "hero_mz.py")], cwd=work
-            )
+            subprocess.check_call([sys.executable, str(work / "hero_mz.py")], cwd=work)
             embed.embed(work / "scene.html", work / "campfire.html")
             out = work / "capture"
             err = io.StringIO()
@@ -493,7 +522,7 @@ class CaptureTest(unittest.TestCase):
                 (0, "frame-first.png"),
                 (len(stamps) - 1, "frame-last.png"),
             ):
-                subprocess.check_call(  # noqa: S603  # resolved ffmpeg extracting test webm frames
+                subprocess.check_call(
                     [
                         ffmpeg,
                         "-y",

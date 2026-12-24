@@ -22,13 +22,13 @@ from unittest import mock
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT := Path(__file__).resolve().parents[1]))
 
-import compare  # noqa: E402
-import run_arm  # noqa: E402
-import stream_metrics  # noqa: E402
+import compare
+import run_arm
+import stream_metrics
+
+HERE = Path(__file__).resolve().parent
 
 TASK_IDS = (
     "ci-fix-three-failures",
@@ -47,8 +47,7 @@ def one_task(task_id: str) -> Json:
 
 
 def run_check(task: Json, workspace: Path) -> tuple[int, Json]:
-    # argv list, no shell: the task's own check script
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(
         [sys.executable, str(task["_dir"] / "check.py"), str(workspace)],
         capture_output=True,
         text=True,
@@ -625,7 +624,7 @@ def _sandbox_usable() -> bool:
     bwrap = shutil.which("bwrap")
     if bwrap is None:
         return False
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(
         [bwrap, "--unshare-all", "--ro-bind", "/", "/", "true"],
         capture_output=True,
         check=False,
@@ -711,8 +710,7 @@ class RunArmTest(unittest.TestCase):
         marker = self.out / "git-payload-ran"
         control = run_arm.prepare_workspace(task, self.out / "control" / "ws")
         self.plant_git_payloads(control, marker)
-        # argv list, no shell: an unhardened host git, the behavior this replaces
-        subprocess.run(  # noqa: S603
+        subprocess.run(
             ["git", "-C", str(control), "add", "-A"],  # noqa: S607
             capture_output=True,
             stdin=subprocess.DEVNULL,
@@ -762,8 +760,7 @@ class RunArmTest(unittest.TestCase):
     def test_hook_record_keeps_non_object_payloads(self) -> None:
         log = self.out / "instructions.jsonl"
         for payload in ("null", "[1, 2]", "not json", '{"file_path": "/w/AGENTS.md"}'):
-            # argv list, no shell: the harness's own hook script
-            subprocess.run(  # noqa: S603
+            subprocess.run(
                 [sys.executable, str(ROOT / "hook_record.py"), str(log)],
                 input=payload,
                 text=True,

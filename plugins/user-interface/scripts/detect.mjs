@@ -6,7 +6,7 @@ import { dirname, extname, join, resolve as resolvePath } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { escapes, readLayers, resolve } from "./lib/config-cascade.mjs";
-import { installed } from "./lib/installed.mjs";
+import { claudeLists, DETECT_NAME, installed, nameOf, presence } from "./lib/installed.mjs";
 import { routeChoices } from "./lib/route-choices.mjs";
 import { validate } from "./lib/routing-validate.mjs";
 import { walkFiles } from "./lib/walk.mjs";
@@ -373,20 +373,6 @@ function config(bundled) {
   }
 }
 
-/** stdout of `claude <args>`, or an Error naming why it could not run.
- * The project is the cwd (scope resolution needs it), so on Windows the lookup skips the cwd:
- * a `claude.cmd` planted in a cloned project must not run. */
-function claude(args) {
-  const win = process.platform === "win32";
-  const env = win ? { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" } : process.env;
-  const r = spawnSync("claude", args, { cwd: opts.project, encoding: "utf8", shell: win, env, timeout: 60_000 });
-  if (r.error || r.status !== 0) return new Error(`claude ${args.join(" ")} failed: ${r.error?.code || r.stderr?.trim() || `exit ${r.status}`}`);
-  return r.stdout;
-}
-const fromFileOr = (file, args) => (file ? readFileSync(file, "utf8") : claude(args));
-
-const DETECT_NAME = /^(?!\.\.?(?:@|$))[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?$/;
-const nameOf = (detect) => (detect.includes("@") ? detect.slice(0, detect.lastIndexOf("@")) : detect);
 /** The plugin or skill name a row's id names: `name@market` for a plugin, `/plugin:skill` or `/skill`. */
 const idName = (row) => (row.kind === "plugin" ? nameOf(row.id) : row.id.match(/^\/([^:]+)/)?.[1]);
 
@@ -407,7 +393,7 @@ function teamRowRejections(row, bundled, present) {
   return reasons;
 }
 
-function applyRouting(bundled, cfg, routingProblems, presence) {
+function applyRouting(bundled, cfg, routingProblems, options) {
   const team = layerOf(cfg, "team");
   const notes = [];
   if (cfg.home_error) notes.push(`${cfg.home_error}; built-in routes used, with no team overrides or deny floor`);
@@ -433,7 +419,7 @@ function applyRouting(bundled, cfg, routingProblems, presence) {
     else candidates.push(merged);
   });
   if (candidates.length) {
-    const present = presence([...bundled, ...candidates]).slice(bundled.length);
+    const present = presence([...bundled, ...candidates], options).slice(bundled.length);
     candidates.forEach((merged, i) => {
       const failed = teamRowRejections(merged, bundled, present[i]);
       if (failed.length) refuse(merged, failed);
@@ -464,28 +450,17 @@ const { resolved, routingProblems } = opts.config ? config(bundled) : {};
 
 /** What the session can route to: installed ids and the rows left after the team and personal files. */
 function routingOutput() {
-  const once = (read) => {
-    let text;
-    return () => (text ??= read());
-  };
-  const lists = {
-    pluginList: once(() => fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
-    mcpList: once(() => fromFileOr(opts["mcp-list"], ["mcp", "list"])),
-  };
-  const detectRows = (rows, more) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists, ...more });
-  const presence = (rows) => {
-    const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
-    return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));
-  };
-  const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, presence) : { rows: bundled };
-  const found = detectRows(routes);
+  const lists = claudeLists({ projectDir: opts.project, pluginListFile: opts["plugin-list-json"], mcpListFile: opts["mcp-list"] });
+  const options = { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists };
+  const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, options) : { rows: bundled };
+  const found = installed(routes, options);
   const { reachable, ...present } = found;
   /** Ids whose plugin is installed for this project but turned off: present once every such record counts as on. */
   const off = () => {
     if (!found.installed) return [];
     const applies = (r) => !["project", "local"].includes(r.scope) || (r.projectPath != null && resolvePath(r.projectPath) === resolvePath(opts.project));
     const on = JSON.parse(lists.pluginList()).filter(applies).map((r) => ({ ...r, enabled: true, projectEnabled: true }));
-    return detectRows(routes, { pluginList: () => JSON.stringify(on) }).installed.filter((id) => !found.installed.includes(id));
+    return installed(routes, { ...options, pluginList: () => JSON.stringify(on) }).installed.filter((id) => !found.installed.includes(id));
   };
   const rows = opts.choices
     ? { ...present, choices: routeChoices(routes, { ...found, off: off(), bundled, stack: project.stack, accountTools: opts["account-tools"] !== "false", platform: process.platform }) }

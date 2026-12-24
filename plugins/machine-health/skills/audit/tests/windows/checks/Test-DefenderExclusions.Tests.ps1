@@ -7,6 +7,11 @@ BeforeAll {
         -LibScript 'Test-IsElevated.ps1', 'New-FindingItem.ps1', 'New-DefenderExclusionItem.ps1', 'Get-DefenderExclusionState.ps1',
         'Get-DefenderEventHistory.ps1', 'ConvertTo-DetailMarkdown.ps1' -MockHelpers
 
+    function New-ExclusionState {
+        param([string] $ReadState = 'ok', [string[]] $Paths = @(), [string[]] $Extensions = @(), [string[]] $Processes = @())
+        [pscustomobject]@{ ReadState = $ReadState; Paths = $Paths; Extensions = $Extensions; Processes = $Processes }
+    }
+
     function Invoke-DefenderExclusionWithMuteList {
         param([string[]] $MutedKeys)
         ConvertFrom-CheckOutput (& $script:ScriptPath -MutedKeys $MutedKeys)
@@ -16,9 +21,7 @@ BeforeAll {
 Describe 'Test-DefenderExclusions -- masked lists' -Tag 'check' {
     It 'reports UNKNOWN + needs_admin with list_state masked and no items, never OK' {
         Mock Test-IsElevated { $false }
-        Mock Get-DefenderExclusionState {
-            [pscustomobject]@{ ReadState = 'masked'; Paths = @(); Extensions = @(); Processes = @() }
-        }
+        Mock Get-DefenderExclusionState { New-ExclusionState -ReadState 'masked' }
         $result = Invoke-DefenderExclusionsAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
         $result.severity | Should -Be 'UNKNOWN'
@@ -36,9 +39,7 @@ Describe 'Test-DefenderExclusions -- masked lists' -Tag 'check' {
 
 Describe 'Test-DefenderExclusions -- baseline' -Tag 'check' {
     It 'emits a schema-valid CheckResult with zero exclusions' {
-        Mock Get-DefenderExclusionState {
-            [pscustomobject]@{ ReadState = 'ok'; Paths = @(); Extensions = @(); Processes = @() }
-        }
+        Mock Get-DefenderExclusionState { New-ExclusionState }
         $result = Invoke-DefenderExclusionsAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
         $result.id | Should -Be 'defender-exclusions'
@@ -51,9 +52,7 @@ Describe 'Test-DefenderExclusions -- baseline' -Tag 'check' {
     }
 
     It 'reports UNKNOWN with the read state when the preference read fails' {
-        Mock Get-DefenderExclusionState {
-            [pscustomobject]@{ ReadState = 'error'; Paths = @(); Extensions = @(); Processes = @() }
-        }
+        Mock Get-DefenderExclusionState { New-ExclusionState -ReadState 'error' }
         $result = Invoke-DefenderExclusionsAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
         $result.severity | Should -Be 'UNKNOWN'
@@ -66,12 +65,7 @@ Describe 'Test-DefenderExclusions -- baseline' -Tag 'check' {
 Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
     It 'reports INFO when only well-known dev paths are excluded' {
         Mock Get-DefenderExclusionState {
-            [pscustomobject]@{
-                ReadState  = 'ok'
-                Paths      = @('<drive>:\Profile\.dotnet', '<drive>:\Profile\project\node_modules')
-                Extensions = @()
-                Processes  = @()
-            }
+            New-ExclusionState -Paths '<drive>:\Profile\.dotnet', '<drive>:\Profile\project\node_modules'
         }
         $result = Invoke-DefenderExclusionsAsObject
         $result.severity | Should -Be 'INFO' -Because $result.error
@@ -80,9 +74,7 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
     }
 
     It 'reports WARN when an unexpected path is excluded' {
-        Mock Get-DefenderExclusionState {
-            [pscustomobject]@{ ReadState = 'ok'; Paths = @('<drive>:\sketchy\folder'); Extensions = @(); Processes = @() }
-        }
+        Mock Get-DefenderExclusionState { New-ExclusionState -Paths '<drive>:\sketchy\folder' }
         $result = Invoke-DefenderExclusionsAsObject
         $result.severity | Should -Be 'WARN' -Because $result.error
         $result.detail.unexpected_path_count | Should -Be 1
@@ -93,12 +85,7 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
 
     It 'keeps every current exclusion value out of the markdown detail and the summary, showing counts' {
         Mock Get-DefenderExclusionState {
-            [pscustomobject]@{
-                ReadState  = 'ok'
-                Paths      = @('X:\SentinelUnexpected', 'X:\Profile\.dotnet')
-                Extensions = @('.sentinelext')
-                Processes  = @('sentinelproc.exe')
-            }
+            New-ExclusionState -Paths 'X:\SentinelUnexpected', 'X:\Profile\.dotnet' -Extensions '.sentinelext' -Processes 'sentinelproc.exe'
         }
         $result = Invoke-DefenderExclusionsAsObject
         $md = ConvertTo-DetailMarkdown -Detail $result.detail -MaxRows 50
@@ -112,9 +99,7 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
     }
 
     It 'lists extension and process exclusions as INFO items' {
-        Mock Get-DefenderExclusionState {
-            [pscustomobject]@{ ReadState = 'ok'; Paths = @(); Extensions = @('.tmp'); Processes = @('tool.exe') }
-        }
+        Mock Get-DefenderExclusionState { New-ExclusionState -Extensions '.tmp' -Processes 'tool.exe' }
         $result = Invoke-DefenderExclusionsAsObject
         $result.severity | Should -Be 'INFO'
         $result.detail.exclusion_extension_count | Should -Be 1
@@ -124,9 +109,7 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
     }
 
     It 'counts a muted unexpected path as expected and does not raise severity' {
-        Mock Get-DefenderExclusionState {
-            [pscustomobject]@{ ReadState = 'ok'; Paths = @('<drive>:\sketchy\folder'); Extensions = @(); Processes = @() }
-        }
+        Mock Get-DefenderExclusionState { New-ExclusionState -Paths '<drive>:\sketchy\folder' }
         $result = Invoke-DefenderExclusionWithMuteList -MutedKeys @(Get-FindingKey -Kind 'exclusion' -Identity 'path', '<drive>:\sketchy\folder')
         $result.severity | Should -Be 'OK'
         $result.detail.unexpected_path_count | Should -Be 0
@@ -135,9 +118,7 @@ Describe 'Test-DefenderExclusions -- severity rubric' -Tag 'check' {
     }
 
     It 'keys an exclusion exactly as defender keys its 5007 history, so one mute covers both checks' {
-        Mock Get-DefenderExclusionState {
-            [pscustomobject]@{ ReadState = 'ok'; Paths = @('X:\Build'); Extensions = @(); Processes = @() }
-        }
+        Mock Get-DefenderExclusionState { New-ExclusionState -Paths 'X:\Build' }
         Mock Get-MpComputerStatus { New-MockDefenderComputerStatus }
         Mock Get-DefenderEventHistory {
             [pscustomobject]@{

@@ -126,7 +126,7 @@ test("#17038: a repository always_on false is reported as ignored, not failed", 
 
 test("a shipped list out of alphabetical order fails, naming the first name out of place; a user one passes", () => {
   const { failures } = run({ "shipped/build.yaml": `description: Build.\nplugins: [impl@${M}]\nhide_skills: [zeta, alpha]\n`, "user/build.yaml": `plugins: [toy@${M}, impl@${M}]\n` });
-  assert.deepEqual(failures.map((line) => line.replace(/^.*\/shipped\//, "")), ["build.yaml: hide_skills is not in alphabetical order: alpha goes before zeta"]);
+  assert.deepEqual(failures.map((line) => line.replace(/^.*[\\/]shipped[\\/]/, "")), ["build.yaml: hide_skills is not in alphabetical order: alpha goes before zeta"]);
 });
 
 test("a shipped profile with no description line fails", () => {

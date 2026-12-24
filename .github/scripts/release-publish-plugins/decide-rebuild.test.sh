@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/release-publish-plugins/release-breaker.bash docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/package.json .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs .github/scripts/lib/step-runtime.mjs
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DECIDE="$SCRIPT_DIR/decide-rebuild.sh"
@@ -214,10 +215,7 @@ mkdir -p "$TMP/percent"
 printf '#!/usr/bin/env bash\necho "held by 100%%0Adone"\n' >"$TMP/percent/node"
 chmod +x "$TMP/percent/node"
 for ci in failure success; do
-  FAKE_PRS="$(
-    set -e
-    pr_json MERGEABLE do-not-merge
-  )" run_decide GATE_RC=0 FAKE_CI=$ci PATH="$TMP/percent:$TMP/bin:$PATH"
+  FAKE_PRS="$(pr_json MERGEABLE do-not-merge)" run_decide GATE_RC=0 FAKE_CI=$ci PATH="$TMP/percent:$TMP/bin:$PATH"
   check "ci-status $ci: a percent sign in a hold reason is escaped" 1 "$(grep -c '^::notice::.*100%250Adone' <<<"$OUT" || true)"
 done
 
@@ -319,6 +317,7 @@ check 'verify: the newest status decides' failure "$(pr_verify "[$(status pr-ver
 check 'verify: another creator is ignored' failure "$(pr_verify "[$(status pr-verify success 12345),$(status pr-verify failure)]")"
 check 'verify: only another creator is empty' '' "$(pr_verify "[$(status pr-verify success 583231)]")"
 RC=$(
+  set +e
   pr_verify fail >/dev/null 2>&1
   echo $?
 )

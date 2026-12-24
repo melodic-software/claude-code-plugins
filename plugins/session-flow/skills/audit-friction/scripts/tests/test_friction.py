@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -62,8 +63,7 @@ STUB_MACHINE = (
 )
 
 
-def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """friction.py with this machine named host-q and user-q, and one source, host-a, whose config dir is tmp_path."""
+def write_sources(tmp_path: Path, config_dir: str) -> Path:
     sources = tmp_path / "sources.json"
     sources.write_text(
         json.dumps(
@@ -74,7 +74,7 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
                         "name": "host-a-wsl",
                         "host": "host-a",
                         "platform": "wsl",
-                        "config_dir": str(tmp_path),
+                        "config_dir": config_dir,
                     },
                     {
                         "name": "host-b-wsl",
@@ -88,6 +88,12 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
         ),
         encoding="utf-8",
     )
+    return sources
+
+
+def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """friction.py with this machine named host-q and user-q, and one source, host-a, whose config dir is tmp_path."""
+    sources = write_sources(tmp_path, str(tmp_path))
     return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [
             sys.executable,
@@ -226,13 +232,7 @@ def test_mine_tallies_the_next_tool_after_a_hook_block(store):
 
 
 def test_aggregate_groups_next_tools_per_key_and_side():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "friction_under_test", SCRIPTS / "friction.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_friction_module()
 
     def event(side: str, next_tool: str | None, next_ok: bool | None) -> dict:
         return {
@@ -269,11 +269,10 @@ def test_aggregate_groups_next_tools_per_key_and_side():
 
 
 def load_friction_module() -> Any:
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location(
         "friction_under_test", SCRIPTS / "friction.py"
     )
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -445,7 +444,7 @@ def test_source_without_a_projects_directory_is_an_error(store, tmp_path):
     assert (result.returncode, json.loads(result.stdout)["status"]) == (2, "error")
 
 
-def test_header_gaps_and_stale(store, tmp_path):
+def test_header_gaps_and_stale(store: Path, tmp_path: Path):
     """An older collection left host-b-wsl a gap and read host-a-wsl 20 days ago: both reach the header, which names the latest record."""
     finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
@@ -491,30 +490,7 @@ def test_header_gaps_and_stale(store, tmp_path):
         ),
         encoding="utf-8",
     )
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-a/.claude",
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-b/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    sources = write_sources(tmp_path, "/srv/user-a/.claude")
     collected = next(
         path for path in diagnostics.parent.glob("*.json") if path != diagnostics
     )
@@ -752,6 +728,20 @@ def test_diff_reports_fewer_gone_new_and_same(tmp_path):
     assert data["worse"] == 1
 
 
+def test_a_mine_file_without_data_is_an_error_envelope(tmp_path: Path) -> None:
+    mined = tmp_path / "friction.json"
+    schema = '"schema": "audit-friction.mine/v1"'
+    for text in (f"{{{schema}}}", f'{{{schema}, "data": null}}'):
+        mined.write_text(text, encoding="utf-8")
+        for args in (
+            ("cause", "--friction", str(mined)),
+            ("diff", "--current", str(mined), "--baseline", str(mined)),
+        ):
+            result = friction(*args)
+            assert result.returncode == 2, result.stderr
+            assert json.loads(result.stdout)["status"] == "error"
+
+
 def test_diff_finds_the_newest_saved_baseline(store, tmp_path):
     assert (
         friction(
@@ -857,7 +847,7 @@ def test_source_retention_prunes_only_that_source(store, tmp_path):
 HOME_B = "/" + "home/user-b"
 
 
-def test_cause_md_publishes_no_host_home_path_or_email(store, tmp_path):
+def test_cause_md_publishes_no_host_home_path_or_email(store: Path, tmp_path: Path):
     out = tmp_path / "friction.json"
     assert friction(
         "mine", "--data-dir", str(store), *WINDOW, "--out", str(out)
@@ -866,30 +856,7 @@ def test_cause_md_publishes_no_host_home_path_or_email(store, tmp_path):
     event = next(e for e in payload["data"]["events"] if e.get("cause") == "classifier")
     event["reason"] = f"ssh host-b read {HOME_B}/notes for ops-b" + "@" + "example.org"
     out.write_text(json.dumps(payload), encoding="utf-8")
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": str(tmp_path / "cfg-a"),
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-b/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    sources = write_sources(tmp_path, str(tmp_path / "cfg-a"))
     md = friction(
         "cause",
         "--friction",

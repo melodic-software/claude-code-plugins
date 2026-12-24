@@ -37,7 +37,8 @@ def _add_new_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--session-id", help="session UUID (default: $CLAUDE_CODE_SESSION_ID)"
     )
     p_new.add_argument(
-        "--projects-root", help="transcript root (default ~/.claude/projects)"
+        "--projects-root",
+        help="transcript root (default $CLAUDE_CONFIG_DIR/projects, else ~/.claude/projects)",
     )
     p_new.add_argument(
         "--repo-root", help="repository root (default: git top level of the memory dir)"

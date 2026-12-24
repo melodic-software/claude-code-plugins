@@ -26,12 +26,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
-sys.path.insert(0, str(SCRIPT_DIR.parents[2] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 
-import hint_conditions  # noqa: E402  (lib path set above)
-import hygiene  # noqa: E402  (path set above)
+import hint_conditions
+import hygiene
 
 ZERO = ""
 PLACEHOLDERS = {

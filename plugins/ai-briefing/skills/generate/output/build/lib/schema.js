@@ -128,6 +128,7 @@ const Meta = z.object({
   window: z.string(),
   logoColor: z.string(),
   logoWhite: z.string(),
+  footerTemplate: z.string().optional(),
 });
 
 export const THEME_COLOR_KEYS = [

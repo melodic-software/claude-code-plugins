@@ -58,7 +58,7 @@ class DockerLinksTest(unittest.TestCase):
         self.legacy_lock = self.home / ".docker-link-swap.lock"
 
     def cli(self, *args):
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             env=self.env,
             capture_output=True,
@@ -71,7 +71,7 @@ class DockerLinksTest(unittest.TestCase):
 
     def find_links(self):
         find_exe = shutil.which("find") or "find"
-        out = subprocess.run(  # noqa: S603  # trusted find executable resolved via shutil.which
+        out = subprocess.run(
             [find_exe, str(self.store), "-mindepth", "1", "-type", "l"],
             capture_output=True,
             text=True,
@@ -143,7 +143,7 @@ class DockerLinksTest(unittest.TestCase):
             f' && echo $$ > "$HOME/started-{name}"'
             f' && while [ ! -e "$HOME/release-{name}" ]; do sleep 0.05; done'
         )
-        proc = subprocess.Popen(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.Popen(
             [sys.executable, str(SCRIPT), "run", "--", "sh", "-c", child],
             env=self.env,
             stdout=subprocess.PIPE,

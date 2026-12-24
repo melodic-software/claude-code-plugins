@@ -12,16 +12,21 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+sys.path.insert(
+    0,
+    str(
+        (ROOT := Path(__file__).resolve().parents[1])
+        / "plugins/source-control/skills/babysit-prs/scripts"
+    ),
+)
+import babysit_merge_policy as policy
+
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
 SPEC = importlib.util.spec_from_file_location(
     "compute_max_in_flight", HERE / "compute-max-in-flight.py"
 )
 compute = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(compute)
-
-sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
-import babysit_merge_policy as policy  # noqa: E402
 
 INPUTS = {
     "peak-merges-per-hour": 11,

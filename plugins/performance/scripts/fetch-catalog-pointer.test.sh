@@ -29,7 +29,7 @@ run_in() {
     shift
   done
   shift
-  rm -f "$T/curl.calls"
+  rm -rf "$T/curl.calls" "$dir/out"
   (cd "$dir" && env -u FETCH_DOCS_FIXTURE_DIR -u DOCS_CACHE_DIR \
     -u EVAL_FETCH_DOCS_FIXTURE_DIR -u EVAL_DOCS_CACHE_DIR PATH="$STUB_PATH" "${vars[@]}" \
     bash "$FETCH" "$@" >/dev/null 2>&1)

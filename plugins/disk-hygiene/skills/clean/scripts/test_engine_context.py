@@ -21,11 +21,10 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(SCRIPT_DIR := Path(__file__).resolve().parent))
 
-import destructive_guard as guard  # noqa: E402  (path set above)
-import engine_context  # noqa: E402  (path set above)
+import destructive_guard as guard
+import engine_context
 
 HOOKS_JSON = SCRIPT_DIR.parents[2] / "hooks" / "hooks.json"
 

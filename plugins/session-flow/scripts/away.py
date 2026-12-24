@@ -41,15 +41,14 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, NamedTuple, TypeVar
 
-SCRIPT = Path(__file__).resolve()
-sys.path.insert(0, str(SCRIPT.parent))
-import plugin_paths  # noqa: E402
-from away_files import scan_files as scan_files  # noqa: E402
-from away_launch import launch_warnings  # noqa: E402
-from away_schedule import AwayError as AwayError  # noqa: E402
-from away_schedule import local_report_by as local_report_by  # noqa: E402
-from away_schedule import next_report_by as next_report_by  # noqa: E402
-from away_schedule import parse_instant as parse_instant  # noqa: E402
+sys.path.insert(0, str((SCRIPT := Path(__file__).resolve()).parent))
+import plugin_paths
+from away_files import scan_files as scan_files
+from away_launch import launch_warnings
+from away_schedule import AwayError as AwayError
+from away_schedule import local_report_by as local_report_by
+from away_schedule import next_report_by as next_report_by
+from away_schedule import parse_instant as parse_instant
 
 DEFAULT_PLUGIN_ROOT = SCRIPT.parent.parent
 RULES = Path("skills") / "step-away" / "reference" / "rules.md"

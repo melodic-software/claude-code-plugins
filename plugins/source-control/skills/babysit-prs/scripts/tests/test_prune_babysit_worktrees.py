@@ -57,7 +57,7 @@ def scratch_dir() -> Iterator[pathlib.Path]:
 
 
 def git(*args: str) -> str:
-    proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    proc = subprocess.run(
         [shutil.which("git") or "git", *args],
         check=True,
         capture_output=True,

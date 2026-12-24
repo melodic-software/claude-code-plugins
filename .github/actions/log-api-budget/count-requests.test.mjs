@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGitHub } from "../../scripts/lib/github-client.mjs";
 import { createGitHubApi } from "../../scripts/lib/github-git-api.mjs";
+import { withEnv } from "./api-budget.fixtures.mjs";
 import { countRequests, createRateLimitLatch } from "./rate-guard.mjs";
 import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
@@ -24,10 +25,7 @@ const fake = (body = {}) => {
 
 async function withBudget(vars, fn) {
   const dir = tempDir("count-requests-");
-  const keys = ["RUNNER_TEMP", "API_BUDGET_TOKEN", "API_BUDGET_OVERRIDE_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", ...Object.keys(vars)];
-  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-  for (const key of keys) delete process.env[key];
-  Object.assign(process.env, { RUNNER_TEMP: dir }, Object.fromEntries(Object.entries(vars).filter(([, value]) => value !== undefined)));
+  const cleared = { API_BUDGET_TOKEN: undefined, API_BUDGET_OVERRIDE_TOKEN: undefined, GH_TOKEN: undefined, GITHUB_TOKEN: undefined };
   const raw = (name) => {
     const file = join(dir, "api-budget", name);
     return existsSync(file) ? readFileSync(file, "utf8") : "";
@@ -36,12 +34,8 @@ async function withBudget(vars, fn) {
     routes: (name) => raw(name).split("\n").filter(Boolean).map((line) => line.split(" ")[6]),
   });
   try {
-    return await fn(lines);
+    return await withEnv({ ...cleared, RUNNER_TEMP: dir, ...vars }, () => fn(lines));
   } finally {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
     rmSync(dir, { recursive: true, force: true });
   }
 }

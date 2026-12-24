@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 playwright=${SETUP_ENV_PLAYWRIGHT:-0}
 node_only=0

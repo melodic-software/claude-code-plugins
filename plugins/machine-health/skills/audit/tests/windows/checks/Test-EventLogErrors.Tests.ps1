@@ -31,12 +31,13 @@ BeforeAll {
         -AsObject 'Invoke-EventLogAsObject' -MockHelpers
 
     function New-NoiseEvent {
-        param(
-            [string] $ProviderName = 'Microsoft-Windows-DistributedCOM',
-            [int] $Id = 10016,
-            [datetime] $When = (Get-Date).AddHours(-6)
-        )
-        New-MockEventLogRecord -ProviderName $ProviderName -Id $Id -TimeCreated $When -LevelDisplayName 'Error'
+        param([datetime] $When = (Get-Date).AddHours(-6))
+        New-MockEventLogRecord -ProviderName 'Microsoft-Windows-DistributedCOM' -Id 10016 -TimeCreated $When -LevelDisplayName 'Error'
+    }
+
+    function New-BugcheckEvent {
+        New-MockEventLogRecord -ProviderName 'Microsoft-Windows-Kernel-Power' -Id 41 `
+            -TimeCreated (Get-Date).AddHours(-12) -LevelDisplayName 'Critical'
     }
 }
 
@@ -71,11 +72,7 @@ Describe 'Test-EventLogErrors -- benign noise allowlist' -Tag 'check' {
     }
 
     It 'still CRITs on bugcheck even when DCOM 10016 is also present' {
-        $bugcheck = New-MockEventLogRecord `
-            -ProviderName 'Microsoft-Windows-Kernel-Power' `
-            -Id 41 `
-            -TimeCreated (Get-Date).AddHours(-12) `
-            -LevelDisplayName 'Critical'
+        $bugcheck = New-BugcheckEvent
         $noise = 1..5 | ForEach-Object { New-NoiseEvent }
         $events = @($bugcheck) + @($noise)
         Mock Get-WinEvent { $events }.GetNewClosure()
@@ -88,11 +85,7 @@ Describe 'Test-EventLogErrors -- benign noise allowlist' -Tag 'check' {
 
 Describe 'Test-EventLogErrors -- real findings' -Tag 'check' {
     It 'CRITs on Kernel-Power 41 (unexpected shutdown)' {
-        $bugcheck = New-MockEventLogRecord `
-            -ProviderName 'Microsoft-Windows-Kernel-Power' `
-            -Id 41 `
-            -TimeCreated (Get-Date).AddHours(-12) `
-            -LevelDisplayName 'Critical'
+        $bugcheck = New-BugcheckEvent
         Mock Get-WinEvent { @($bugcheck) }.GetNewClosure()
 
         $result = Invoke-EventLogAsObject

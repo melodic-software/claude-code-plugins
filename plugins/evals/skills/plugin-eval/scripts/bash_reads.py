@@ -1,6 +1,6 @@
 """Read-only Bash command/sequence path readers and root/glob predicates.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

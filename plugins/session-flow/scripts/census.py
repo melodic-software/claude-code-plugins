@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,16 @@ def _positive(value: str) -> int:
     if number < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
     return number
+
+
+def in_window(start: object, since: date | None, until: date | None) -> bool:
+    if since is None and until is None:
+        return True
+    try:
+        day = date.fromisoformat(start[:10] if isinstance(start, str) else "")
+    except ValueError:
+        return False
+    return (since is None or day >= since) and (until is None or day <= until)
 
 
 def write_atomic(path: Path, payload: dict | str) -> bool:

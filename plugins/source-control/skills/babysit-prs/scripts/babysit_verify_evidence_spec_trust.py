@@ -143,21 +143,18 @@ class _ReaderSpecTrustMixin:
     def _drift(self, issue: dict[str, Any], pr: Any, head: Any) -> bool:
         """Whether recorded linked issue `issue`, which github-actions[bot]
         wrote, is the upstream-drift workflow's (`drift_issue`) and the pull
-        request `pr` at `head` stays inside its kind's scope."""
+        request `pr` at `head` stays inside the vendored copy's scope."""
         ve = _ve()
         node = self._actions_issue(issue)
-        drift = ve.drift_issue(node) if node is not None else None
-        if drift is None:
+        upstream = ve.drift_issue(node) if node is not None else None
+        if upstream is None:
             return False
-        upstream, kind = drift
-        plugin = None
-        if kind == "vendored":
-            plugin = ve.vendored_plugin(
-                self._default_text(VENDORED_REPORT_PATH, self._default_branch_name()),
-                upstream,
-            )
-            if plugin is None:
-                return False
+        plugin = ve.vendored_plugin(
+            self._default_text(VENDORED_REPORT_PATH, self._default_branch_name()),
+            upstream,
+        )
+        if plugin is None:
+            return False
         base = json_object(json_object(pr).get("base")).get("sha")
         if not isinstance(base, str) or not isinstance(head, str):
             raise _UnreadableError(
@@ -167,9 +164,7 @@ class _ReaderSpecTrustMixin:
             ["api", f"repos/{self.repo}/compare/{base}...{head}"], "changed files"
         )
         files = json_object(compared).get("files")
-        if plugin is not None:
-            return ve.vendored_scope(files, plugin, self._skill_texts(compared, head))
-        return ve.drift_scope(files, upstream, self._page_pin)
+        return ve.vendored_scope(files, plugin, self._skill_texts(compared, head))
 
     def _skill_texts(self, compared: Any, head: str) -> dict[str, tuple[str, str]]:
         """resolve-pr.mjs compareFiles's reads: each modified skill_file of
@@ -207,32 +202,14 @@ class _ReaderSpecTrustMixin:
         )
         return _contents_text(answer, path, f"no content at {ref}")
 
-    def _page_pin(self, path: str) -> str | None:
-        """The upstream id docs/upstream page `path` pins at the default
-        branch's tip (`page_pin`), shared by the run's gate processes for
-        `run_cache.MAX_AGE`."""
-        ve = _ve()
-        rc = ve.run_cache
-        default = self._default_branch_name()
-        key = f"{self.repo}@{default}:{path}"
-        shared = rc.get_dated("upstream-page", key, rc.MAX_AGE)
-        if shared is None:
-            at = rc.now()
-            value = ve.page_pin(self._default_text(path, default))
-            rc.put("upstream-page", key, value, at)
-        else:
-            value, at = shared
-        rc.note(at)
-        return value
-
     def _default_text(self, path: str, default: str) -> str:
         """File `path` as text at the tip of the default branch `default`. A
         failed read raises `_Unreadable`."""
         answer = _ve()._read(
             ["api", f"repos/{self.repo}/contents/{path}?ref={self._tip(default)}"],
-            "upstream page",
+            "vendored rows",
         )
-        return _contents_text(answer, path, "no page content")
+        return _contents_text(answer, path, "no content")
 
     def _trusted_actor(self, kind: Any, actor_id: Any) -> bool:
         """The one spec-author filter (resolve-pr.mjs `trusted` is its

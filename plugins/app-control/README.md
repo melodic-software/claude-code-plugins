@@ -87,5 +87,4 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 ## Attribution
 
 `/app-control:map create` reauthors the create-and-prove flow of pstack's
-`create-verification-skill` from [cursor/plugins](https://github.com/cursor/plugins) (MIT); the
-record is [`docs/upstream/cursor-pstack.md`](../../docs/upstream/cursor-pstack.md).
+`create-verification-skill` from [cursor/plugins](https://github.com/cursor/plugins) (MIT).

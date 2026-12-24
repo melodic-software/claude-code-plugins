@@ -7,6 +7,7 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -20,24 +21,30 @@ for _path in (str(SCRIPTS), str(PLUGIN_SCRIPTS)):
         sys.path.insert(0, _path)
 
 
-def run_cli(
-    script: str, *args: str, env: dict | None = None
+def run_script(
+    path: Path, *args: str, env: dict[str, str] | None = None, timeout: int = 60
 ) -> subprocess.CompletedProcess[str]:
-    """Run an audit-sessions script, or a plugin-level one it uses, by subprocess, as a consumer would."""
-    path = SCRIPTS / script if (SCRIPTS / script).is_file() else PLUGIN_SCRIPTS / script
-    if script == "collect.py" and args[:1] in (("collect",), ("migrate",)):
-        args = (args[0], *LOCK, *args[1:])
     return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(path), *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=60,
+        timeout=timeout,
         env=env,
     )
 
 
-def config_env(projects: Path, base: dict | None = None) -> dict:
+def run_cli(
+    script: str, *args: str, env: dict[str, str] | None = None, timeout: int = 60
+) -> subprocess.CompletedProcess[str]:
+    """Run an audit-sessions script, or a plugin-level one it uses, by subprocess, as a consumer would."""
+    path = SCRIPTS / script if (SCRIPTS / script).is_file() else PLUGIN_SCRIPTS / script
+    if script == "collect.py" and args[:1] in (("collect",), ("migrate",)):
+        args = (args[0], *LOCK, *args[1:])
+    return run_script(path, *args, env=env, timeout=timeout)
+
+
+def config_env(projects: Path, base: dict[str, str] | None = None) -> dict[str, str]:
     """An environment whose local transcript source is the configuration directory holding `projects`."""
     return {
         **(os.environ if base is None else base),
@@ -135,11 +142,31 @@ def plugin_copy(tmp_path):
     return dest
 
 
+def wsl_source(host: str, config_dir: Path, **fields: Any) -> dict[str, Any]:
+    return {
+        "name": f"{host}-wsl",
+        "host": host,
+        "platform": "wsl",
+        "config_dir": str(config_dir),
+        **fields,
+    }
+
+
+def write_sources(path: Path, sources: list[dict[str, Any]], **fields: Any) -> Path:
+    path.write_text(
+        json.dumps({"schema": "transcript-sources/v1", **fields, "sources": sources}),
+        encoding="utf-8",
+    )
+    return path
+
+
 FAKE_CC_VERSION = "9.9.9"
 
 
 @pytest.fixture
-def fleet(tmp_path, multi):
+def fleet(
+    tmp_path: Path, multi: tuple[Path, Path]
+) -> tuple[Path, dict[str, str], Path, Path]:
     """Two invented hosts' configuration directories, the second read through an `sh -c` via, and a fake claude on PATH."""
     root, _ = multi
     other = tmp_path / "host-b" / "config"
@@ -151,28 +178,11 @@ def fleet(tmp_path, multi):
     )
     (bin_dir / "claude").chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": str(root.parent),
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": str(other),
-                        "via": ["sh", "-c"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
+    sources = write_sources(
+        tmp_path / "sources.json",
+        [
+            wsl_source("host-a", root.parent),
+            wsl_source("host-b", other, via=["sh", "-c"]),
+        ],
     )
     return sources, env, root, other

@@ -252,11 +252,6 @@ MAIN_RED_TITLE = "Restore the failing required checks on main"
 MAIN_RED_MARKER_RE = re.compile(
     r"<!-- automation-console key=incident:main-red fp=[0-9a-f]{16} -->"
 )
-PIN_PREFIX = "**Last audited upstream state:**"
-PIN_MARKER_RE = re.compile(
-    r"\*\*Last audited upstream state:\*\* `([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@[0-9a-f]{40}`"
-)
-UPSTREAM_PAGE_RE = re.compile(r"docs/upstream/(?:[^/]+/)*[^/]+\.md")
 COMPARE_FILES_CAP = 300
 REFINE_MARKER = "<!-- intake-triage refinement -->"
 SPLIT_CHILD_MARKER = "<!-- intake-triage size-split child -->"
@@ -410,8 +405,6 @@ __all__ = [
     "PASSES",
     "PASS_RECORD_WAITS",
     "PATCH_CAP_STOP_LINE",
-    "PIN_MARKER_RE",
-    "PIN_PREFIX",
     "PULL_ENV",
     "QUEUE_READS",
     "RECURRING_SCHEDULE_PATH",
@@ -439,7 +432,6 @@ __all__ = [
     "UNREADABLE",
     "UNTRUSTED_PROVENANCE_LABEL",
     "UNTRUSTED_SPEC",
-    "UPSTREAM_PAGE_RE",
     "VENDORED_REPORT_PATH",
     "VENDORED_ROW_ID_RE",
     "VENDORED_ROW_RE",

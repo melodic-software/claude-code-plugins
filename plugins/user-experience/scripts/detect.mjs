@@ -5,9 +5,9 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { resolve as resolveConfig } from "./lib/config-cascade.mjs";
-import { installed } from "./lib/installed.mjs";
-import { nameOf, rejections } from "./lib/team-policy.mjs";
+import { escapes, fileState, resolve as resolveConfig } from "./lib/config-cascade.mjs";
+import { claudeLists, DETECT_NAME, installed, nameOf, presence } from "./lib/installed.mjs";
+import { rejections } from "./lib/team-policy.mjs";
 import { parse as parseYaml } from "./lib/yaml-subset.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -74,22 +74,6 @@ function projectSignals() {
     last_commit_days: lastCommitDays(),
   };
 }
-
-/** stdout of `claude <args>`, or an Error naming why it could not run.
- * The project is the cwd (scope resolution needs it), so on Windows the lookup skips the cwd:
- * a `claude.cmd` planted in a cloned project must not run. */
-function claude(args) {
-  const win = process.platform === "win32";
-  const env = win ? { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" } : process.env;
-  const r = spawnSync("claude", args, { cwd: opts.project, encoding: "utf8", shell: win, env, timeout: 60_000 });
-  if (r.error || r.status !== 0) return new Error(`claude ${args.join(" ")} failed: ${r.error?.code || r.stderr?.trim() || `exit ${r.status}`}`);
-  return r.stdout;
-}
-const fromFileOr = (file, args) => () => (file ? readFileSync(file, "utf8") : claude(args));
-const once = (read) => {
-  let text;
-  return () => (text ??= read());
-};
 
 const quote = (value) => {
   const cut = (text) => (text.length > 80 ? `${text.slice(0, 80)}...` : text);
@@ -167,15 +151,16 @@ function readTeam({ path, file, home, seam, cause }) {
 function checkTeam(path, home, seam) {
   const out = resolveConfig({ plugin: PLUGIN, projectRoot: opts.project, home, schema: TEAM_LAYOUT, teamOnly: ["routing", "version"], userHome: seam ? home : opts.home });
   const layer = out.layers.find((l) => l.name === "team");
-  const prefix = `team (${layer.path}): `;
   const shown = (m) => m.replaceAll(layer.path, path);
-  const own = layer.errors.filter((e) => e.startsWith(prefix)).map((e) => e.slice(prefix.length));
-  const fileError = own.find((m) => !m.startsWith('"'));
-  const outside = layer.errors.find((e) => e.includes("resolves outside the project"));
-  if (outside) return { path, cause: "resolves outside the project" };
-  if (fileError) return { path, cause: /^(is a symlink|is not a regular file)/.test(fileError) ? `unreadable (${fileError})` : `malformed: ${fileError === "the top level must be a mapping" ? "the top level is not a mapping" : fileError}` };
-  if (!existsSync(layer.path)) return { path, cause: "not found" };
-  if (parseYaml(readFileSync(layer.path, "utf8")) == null) return { path, cause: "malformed: the top level is not a mapping" };
+  if (!seam && escapes(resolve(opts.project, home), opts.project)) return { path, cause: "resolves outside the project" };
+  const { ok, refused } = fileState(layer.path);
+  if (refused) return { path, cause: `unreadable (${refused})` };
+  if (!ok) return { path, cause: "not found" };
+  try {
+    if (!isMapping(parseYaml(readFileSync(layer.path, "utf8")))) return { path, cause: "malformed: the top level is not a mapping" };
+  } catch (e) {
+    return { path, cause: `malformed: ${e.message}` };
+  }
   const notes = out.layers.filter((l) => ["team", "local", "user"].includes(l.name)).flatMap((l) => l.errors).map((e) => shown(e));
   const doc = out.values;
   const local = out.layers.find((l) => l.name === "local");
@@ -232,9 +217,7 @@ function knownKeys(entry, allowed, label, warn) {
   return kept;
 }
 
-const DETECT_NAME = /^(?!\.\.?(?:@|$))[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?$/;
-
-function mergeRoutes(bundled, teamRouting, path, warn, presence) {
+function mergeRoutes(bundled, teamRouting, path, warn, options) {
   const key = (r) => `${r.job}\u0000${r.id}`;
   const routingProps = TEAM_SCHEMA.properties.routing.properties;
   const routing = knownKeys(teamRouting, Object.keys(routingProps), "routing", warn);
@@ -255,7 +238,7 @@ function mergeRoutes(bundled, teamRouting, path, warn, presence) {
   const byKey = new Map(bundled.map((r) => [key(r), r]));
   const touched = new Set();
   if (candidates.length) {
-    const present = presence([...bundled, ...candidates.map((c) => c.merged)]).slice(bundled.length);
+    const present = presence([...bundled, ...candidates.map((c) => c.merged)], options).slice(bundled.length);
     for (const [i, { label, merged }] of candidates.entries()) {
       const ctx = { bundled, installed: present[i] === null ? null : present[i] ? [merged.id] : [] };
       const failed = rejections(merged, ctx);
@@ -336,17 +319,8 @@ function teamSettings(doc, warn, from) {
 
 const project = projectSignals();
 const { rows: bundled } = JSON.parse(readFileSync(ROUTING, "utf8"));
-const lists = {
-  pluginList: once(fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
-  mcpList: once(fromFileOr(opts["mcp-list"], ["mcp", "list"])),
-};
-const detectRows = (rows) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, ...lists });
-/** Each row's presence (true, false, or null when unknown) from its own kind and detect: installed()
- * answers by id, so each row gets an id no other row shares, keeping its prefix for the skill shape. */
-const presence = (rows) => {
-  const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
-  return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));
-};
+const lists = claudeLists({ projectDir: opts.project, pluginListFile: opts["plugin-list-json"], mcpListFile: opts["mcp-list"] });
+const options = { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, ...lists };
 
 const source = readTeam(teamSurface());
 let rows = bundled;
@@ -355,7 +329,7 @@ let team;
 if (source.doc) {
   const warnings = [...source.notes];
   const warn = (w) => warnings.push(w);
-  ({ rows, touched } = mergeRoutes(bundled, source.doc.routing ?? {}, source.path, warn, presence));
+  ({ rows, touched } = mergeRoutes(bundled, source.doc.routing ?? {}, source.path, warn, options));
   team = { path: source.path, loaded: true, warnings, ...teamSettings(source.doc, warn, source.from) };
 } else {
   const named = source.path ?? `the ${TEAM_FILE} team file`;
@@ -363,8 +337,8 @@ if (source.doc) {
   team = { path: source.path, loaded: false, warnings: [], skipped_reason, ...DEFAULTS };
 }
 
-const found = detectRows(rows);
-const own = new Map(presence(rows).map((p, i) => [rows[i], p]));
+const found = installed(rows, options);
+const own = new Map(presence(rows, options).map((p, i) => [rows[i], p]));
 const jobs = [...new Set(bundled.map((r) => r.job))];
 const jobOrder = (r) => (jobs.includes(r.job) ? jobs.indexOf(r.job) : jobs.length);
 const routes = [...rows]

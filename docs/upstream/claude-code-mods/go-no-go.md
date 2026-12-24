@@ -9,8 +9,7 @@ Beside this file: [experiments.md](experiments.md) holds E1 to E6 as rerunnable 
 their 2026-09-19 baselines, E7 and E8 from the 2026-10-02 run, the Desktop probe the maintainer ran
 by hand (a user-authored mod loads in Desktop's Code tab, 2026-09-19, `OBSERVED`; the flag-unset,
 cloud-session, Cowork and UI-drawing arms stay untested), and the manual probes that are still
-open; [sources.md](sources.md) indexes every external link both files rely on;
-the [2026-09-19 research report](https://github.com/melodic-software/claude-code-plugins/tree/cfd5c1ea0dd58f30eeb0c0300b8c85e190348954/docs/upstream/claude-code-mods/research-2026-09-19)
+open; the [2026-09-19 research report](https://github.com/melodic-software/claude-code-plugins/tree/cfd5c1ea0dd58f30eeb0c0300b8c85e190348954/docs/upstream/claude-code-mods/research-2026-09-19)
 is the frozen evidence, dated and never current state.
 
 ## The verdict rule
@@ -520,8 +519,6 @@ Record the run whatever the outcome. A run that is not written down gets re-deri
 - **[ADR 0052](../../adr/0052-adopt-claude-code-mods.md)**: leave it alone while its decisions and
   verdict hold. If a re-derivation changes either, rewrite the record, or replace it with a new one
   and delete it.
-- **[sources.md](sources.md)** gains a row for any external URL a rerun newly relies on, and a
-  refreshed `Fetched` column for rows it re-fetched.
 
 **Guard conversion is a parity question, not a criterion.** ADR 0052 sets one rule on
 converting a guard hook to a mod: a guard moves into a mod

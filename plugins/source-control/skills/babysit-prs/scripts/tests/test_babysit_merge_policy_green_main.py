@@ -16,22 +16,18 @@ from typing import Any, ClassVar
 from unittest import mock
 from urllib.parse import quote, unquote
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_util  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_demotion as policy_demotion
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
+import babysit_util
+from babysit_merge_policy_fixtures import (
     DEMOTION_BODY,
     GREEN_RUNS_PATH,
     IDENTITY,
@@ -41,6 +37,7 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     REPO,
     bot,
     green_run,
+    green_runs,
     ok,
     read_demotion,
     user,
@@ -356,6 +353,14 @@ def minutes_from(start: str, count: int, **fields: Any) -> list[dict[str, Any]]:
     ]
 
 
+def past_the_page_bound() -> list[dict[str, Any]]:
+    return [
+        grid_run("2026-10-14T03:30:00Z"),
+        *minutes_from("2026-10-14T04:00:00Z", 300),
+        *minutes_from("2026-10-19T10:00:00Z", 199),
+    ]
+
+
 class SharedGreenGrid(unittest.TestCase):
     """Records read main's green runs from shared `GREEN_GRID` cells, each
     page once per `read_demotion`, and each record's recovery is the one its
@@ -426,11 +431,7 @@ class SharedGreenGrid(unittest.TestCase):
                 self.assertEqual(self.recovered(policy._GreenMain, runs), expected)
 
     def test_a_span_past_the_page_bound_raises_though_no_cell_is(self) -> None:
-        runs = [
-            grid_run("2026-10-14T03:30:00Z"),
-            *minutes_from("2026-10-14T04:00:00Z", 300),
-            *minutes_from("2026-10-19T10:00:00Z", 199),
-        ]
+        runs = past_the_page_bound()
         for green_class in (PerRecordGreenMain, policy._GreenMain):
             with self.subTest(green_class.__name__):
                 got = self.recovered(green_class, runs)
@@ -503,6 +504,20 @@ class SharedGreenGrid(unittest.TestCase):
         with mock.patch.object(policy_gh, "gh_capture", gh):
             return read_demotion(), api.listings
 
+    def assert_two_cells(self, listings: list[str]) -> None:
+        cells = (
+            (GRID_RECORD, "2026-10-19T10:00:00Z"),
+            ("2026-10-19T10:00:00Z", "2026-10-26T10:00:00Z"),
+        )
+        self.assertEqual(
+            sorted(listings),
+            sorted(
+                green_runs(event, since=since, until=until)
+                for since, until in cells
+                for event in ("schedule", "workflow_dispatch")
+            ),
+        )
+
     def test_records_filed_close_together_read_each_page_once(self) -> None:
         records = {
             1: GRID_RECORD,
@@ -514,19 +529,7 @@ class SharedGreenGrid(unittest.TestCase):
         self.assertEqual(
             result.cleared_at, datetime.fromisoformat("2026-10-20T00:00:00Z")
         )
-        cells = (
-            f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
-            "created=2026-10-19T10:00:00Z..2026-10-26T10:00:00Z",
-        )
-        self.assertEqual(
-            sorted(listings),
-            sorted(
-                f"{GREEN_RUNS_PATH}?branch=main&event={event}&status=success"
-                f"&{cell}&per_page=100&page=1"
-                for cell in cells
-                for event in ("schedule", "workflow_dispatch")
-            ),
-        )
+        self.assert_two_cells(listings)
 
     def test_one_record_reads_its_first_cell_from_its_own_time(self) -> None:
         """The record's span straddles two cells: the first is listed from
@@ -538,19 +541,7 @@ class SharedGreenGrid(unittest.TestCase):
         self.assertEqual(
             result.cleared_at, datetime.fromisoformat("2026-10-14T05:00:00Z")
         )
-        cells = (
-            f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
-            "created=2026-10-19T10:00:00Z..2026-10-26T10:00:00Z",
-        )
-        self.assertEqual(
-            sorted(listings),
-            sorted(
-                f"{GREEN_RUNS_PATH}?branch=main&event={event}&status=success"
-                f"&{cell}&per_page=100&page=1"
-                for cell in cells
-                for event in ("schedule", "workflow_dispatch")
-            ),
-        )
+        self.assert_two_cells(listings)
 
     def test_a_cell_read_from_a_later_time_is_read_again_for_an_earlier_one(
         self,
@@ -570,11 +561,7 @@ class SharedGreenGrid(unittest.TestCase):
         )
 
     def test_a_span_past_the_page_bound_holds_the_record(self) -> None:
-        runs = [
-            grid_run("2026-10-14T03:30:00Z"),
-            *minutes_from("2026-10-14T04:00:00Z", 300),
-            *minutes_from("2026-10-19T10:00:00Z", 199),
-        ]
+        runs = past_the_page_bound()
         with contextlib.redirect_stderr(io.StringIO()) as err:
             result, _ = self.read({1: GRID_RECORD}, runs)
         self.assertEqual((result.active, result.reason), (True, "#1 open"))

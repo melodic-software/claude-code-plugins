@@ -50,8 +50,7 @@ this folder: row schemas differ per plugin, and no CI reader spans them.
   Every other row carries a required `https://` `pointer`, a citation for a reader. The
   schema recognizes an own row only by its `/plugin:skill` id, so a `kind: plugin` row, even for a
   sibling plugin in this marketplace, keeps its pointer.
-- **Recheck.** Rows carry no recheck trigger yet, which leaves them short of the
-  [upstream-drift](../upstream-drift/README.md) record shape. The field, when added, is named
+- **Recheck.** Rows carry no recheck trigger yet. The field, when added, is named
   `recheck`; an adopter adding one early uses that name.
 - **Plugin-own fields.** A plugin may add row fields (`user-interface` adds `platforms`,
   `style` and `stack`); it declares them in its own schema, and this doc sets none of their values.

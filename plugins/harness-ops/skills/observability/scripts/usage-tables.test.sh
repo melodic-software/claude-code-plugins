@@ -74,7 +74,7 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_contains "cold rows are counted" "$out" "| m-c | low | 3.0K | 0 | \$0.00 |"
 
   mkdir -p "$TMP/aged"
-  cp -r "$TMP/cold" "$TMP/aged/"
+  cp -R "$TMP/cold" "$TMP/aged/"
   run "$TMP/aged" --since "$early"
   assert_contains "a store with no hot file reads the cold tier" "$rc $out" "| m-c | low | 3.0K | 0 | \$0.00 |"
   : >"$TMP/aged/cc-metrics.json"

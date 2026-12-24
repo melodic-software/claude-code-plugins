@@ -659,10 +659,17 @@ class SharedLibDeepeningTest(TempTree):
         ]
         self.assertEqual(rel_paths, ["plugins/cache/mkt/alpha/1.0.0"])
 
+    def assert_surface_classes(self, table: dict[str, tuple[str, str]]) -> None:
+        self.assertIn("remote", table)
+        self.assertEqual(table["child-logs"][0], "product-managed-swept")
+        self.assertEqual(
+            table["remote-settings-consent.json"][0], "product-managed-kept"
+        )
+
     def test_plugin_cache_versions_surface_table_and_guarded_readers(self) -> None:
         import plugin_cache_versions as pcv
 
-        self.assertIn("remote", pcv.SURFACE_TABLE)
+        self.assert_surface_classes(pcv.SURFACE_TABLE)
         self.assertEqual(
             pcv.classify_cache_relpath(
                 "plugins/cache/temp_git_99/.git/objects/pack/foo"
@@ -929,7 +936,7 @@ class DeepInventoryArchitectureTest(TempTree):
         self.write("scan-me/a/hello.txt", "hello")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
         before = sorted(str(p) for p in self.root.rglob("*"))
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT_DIR / "deep_inventory.py"),

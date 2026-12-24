@@ -101,7 +101,7 @@ class TestJudgeEffortAndVersion(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env = os.environ.copy()
             env["DX_JUDGE_SCRATCH"] = str(Path(tmp) / "scratch")
-            proc = subprocess.run(  # noqa: S603 - invokes repo-local judge.py with sys.executable
+            proc = subprocess.run(
                 [sys.executable, "-I", str(JUDGE_PATH), "--help"],
                 env=env,
                 capture_output=True,

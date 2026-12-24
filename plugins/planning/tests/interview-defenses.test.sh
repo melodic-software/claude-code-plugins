@@ -40,7 +40,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-for f in "$SKILL" "$LOOP" "$LOOP_DECISION_TREE" "$LOOP_CLOSEOUT" "$SURFACE" "$SURFACE_EVENTS" "$SURFACE_VERIFICATION" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$AUTO_DETECT" "$STOP_LIST" "$SURVEY" "$AUDIT" "$EVALS"; do
+for f in "$SKILL" "$LOOP" "$LOOP_DECISION_TREE" "$LOOP_CLOSEOUT" "$SURFACE" "$SURFACE_EVENTS" "$SURFACE_VERIFICATION" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$LANE_PAGE" "$AUTO_DETECT" "$STOP_LIST" "$SURVEY" "$AUDIT" "$EVALS"; do
   if [[ ! -f "$f" ]]; then
     echo "FAIL: missing required file: $f" >&2
     exit 1

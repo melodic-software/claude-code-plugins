@@ -17,6 +17,8 @@ Report-only audit of locally-owned Claude Code instruction surfaces against **cu
 
 Relative `context/`, `reference/`, and `scripts/` paths live under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by exact `${CLAUDE_PLUGIN_ROOT}` path with one Read each (never `cat`/`sed`/`head`, never Glob/Grep on the plugin dir: sandboxes deny plugin-dir Globs and recursive greps pin Windows CPUs).
 
+In those files `<skill-dir>` is `${CLAUDE_SKILL_DIR}`, `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`, and the plugin data directory is `${CLAUDE_PLUGIN_DATA}`.
+
 ## Read-only contract
 
 Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `disallowed-tools: Edit, NotebookEdit` narrows the accident surface but is **instruction-held, not mechanical**: `Write` stays for lane/Phase D reports under `runs/<state-key>/<run-id>/`, and `Bash` stays for pre-scans, `lane-runs.sh`, `run-state.sh`, and `persist-report.sh`; either can mutate read files, so never describe this as a guarantee. Treat the restriction as clearing on the operator's next message ([skills frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)). `audit-prompting-postures` states the same contract.
@@ -31,7 +33,7 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 
 ## Bundled `claude-api` and `doctor` boundaries
 
-- **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs; never assume availability.
+- **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs.
 
 ## Boundary, the bundled `doctor` skill
 
@@ -64,11 +66,11 @@ If /doctor is available in your session (gate basis: the settings that can hide 
 - **`--persist-findings`:** writes body-scoped `I28`, `I29`, `I30–I33` proposals as `type: review-findings` for `review:fanout` `fix` ([persist-findings.md](context/persist-findings.md)); off by default; report path + emitted/declined counts and state nothing was applied.
 - **`--unattended`:** caller-declared only (never inferred); turns Phase B's ~20-dispatch confirmation into a Phase D cost-line disclosure.
 - **`--resume`:** continues latest run under project state key, re-running only incomplete or input-changed lanes.
-- **`--repo <repo>`** (`--repos-from`, `--owner`, `--fleet`, `--skip`): one pass per repo; read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/multi-repository.md` first.
+- **`--repo <repo>`** (`--repos-from`, `--owner`, `--fleet`, `--skip`): one pass per repo; read `context/multi-repository.md` first.
 
 ## Phase A: Inventory
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/phase-a-inventory.md` before starting: it owns surface discovery order, per-surface record fields, and exclusions.
+Read `context/phase-a-inventory.md` before starting: it owns surface discovery order, per-surface record fields, and exclusions.
 
 ## Phase B: Per-surface lanes
 
@@ -121,7 +123,7 @@ Under `standard`/`strict`, dispatch **fresh-context, non-fork** subagents ([How 
 
 ## Phase D: Report
 
-Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` via Read tool (`<state-key>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh"`; missing = no-prior; reasons in `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/report-keying.md`). Run the verify-staleness gate, per-lane JSONL extraction/reconciliation (`reconcile-report.py`), and subagent-safe persistence (`persist-report.sh --report -` from main) per [context/deterministic-gates.md](context/deterministic-gates.md).
+Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` via Read tool (`<state-key>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh"`; missing = no-prior; reasons in `context/report-keying.md`). Run the verify-staleness gate, per-lane JSONL extraction/reconciliation (`reconcile-report.py`), and subagent-safe persistence (`persist-report.sh --report -` from main) per [context/deterministic-gates.md](context/deterministic-gates.md).
 
 **Never run `ls`, `touch`, `mkdir`, or Glob against `${CLAUDE_PLUGIN_DATA}`:** `lease acquire` and `persist-report.sh` own those paths.
 

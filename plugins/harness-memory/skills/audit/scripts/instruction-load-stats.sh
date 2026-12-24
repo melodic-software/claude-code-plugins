@@ -125,6 +125,8 @@ if [[ "$mode" == "--lines" || "$mode" == "--bytes" ]]; then
     echo 0
     exit 0
   fi
+  user_root="$(il_realpath "$USER_DIR")"
+  [[ "$target" == "$PROJECT_ROOT"/* || "$target" != "$user_root"/* ]] || IL_ROOT="$user_root"
   total=0
   while IFS=$'\t' read -r status path; do
     [[ "$status" == root || "$status" == import ]] || continue

@@ -43,15 +43,15 @@ L2="'$SPECS/Shop.Specs.csproj' --filter 'FullyQualifiedName~Shop.Specs.DiscountS
 run "$TESTS/CalculatorTests.cs" "$SPECS/DiscountSpecs.cs"
 expect "one file from each project prints one line per project" 0 "$L1"$'\n'"$L2"
 shape=0
-lines=0
+line_count=0
 while IFS= read -r l; do
-  lines=$((lines + 1))
+  line_count=$((line_count + 1))
   [[ "$l" == "'"*".csproj' --filter 'FullyQualifiedName~"* ]] && shape=$((shape + 1))
 done <<<"$out"
-if ((lines == 2 && shape == 2)); then
+if ((line_count == 2 && shape == 2)); then
   pass "exactly two lines, each a quoted .csproj path and a FullyQualifiedName filter"
 else
-  fail "want two lines of the project-and-filter shape, got $lines lines, $shape of that shape: $out"
+  fail "want two lines of the project-and-filter shape, got $line_count lines, $shape of that shape: $out"
 fi
 
 run "$TESTS/CalculatorTestsExtra.cs" "$TESTS/CalculatorTests.cs" "$TESTS/CalculatorTestsExtra.cs"

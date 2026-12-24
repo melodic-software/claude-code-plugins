@@ -34,7 +34,7 @@ from save_point_doc import (
     line_term,
     own_hop_path,
 )
-from save_point_emit import emit_written
+from save_point_emit import EmitOptions, emit_written
 from save_point_retire import _apply_retire, _resolved
 from save_point_schema import AMENDED_HEADING
 from save_point_standing import (
@@ -260,5 +260,5 @@ def cmd_amend(args: argparse.Namespace) -> int:
     _stage_and_commit_amend(target, outcome, args.json)
     _print_verdict(built, findings, code)
     sys.stdout.flush()
-    emit_written(target.path, getattr(args, "format", "rails"))
+    emit_written(target.path, EmitOptions(args.format))
     return 0

@@ -80,7 +80,7 @@ HAVE_PIP = have_pip()
 
 
 def run_snippet(code, **env):
-    return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
+    return subprocess.run(
         [sys.executable, "-c", code],
         cwd=HERE,
         capture_output=True,
@@ -112,7 +112,7 @@ class OnDemandInstall(unittest.TestCase):
         }
 
     def pydeps(self, action, *args, env=None):
-        return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed harness
+        return subprocess.run(
             [
                 sys.executable,
                 "-c",

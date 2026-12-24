@@ -11,14 +11,15 @@ const LIB = new URL("./api-budget.bash", import.meta.url);
 const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
 const CI = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
 
+const jobBlock = (text, job) => new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
+const stepsOf = (block) => block.split(/\n {6}- name: /);
+const lastStep = (steps) => steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
+
 function ciStatusLogStep() {
   const start = CI.indexOf("\n  ci-status:\n");
   const next = CI.slice(start + 1).search(/\n {2}[a-z][a-z0-9-]*:/);
   const job = CI.slice(start, next < 0 ? undefined : start + 1 + next);
-  const last = job
-    .split(/\n {6}- name: /)
-    .at(-1)
-    .replace(/(\n *(#[^\n]*)?)+$/, "");
+  const last = lastStep(stepsOf(job));
   assert.match(last, /^Log the API budget at the end\n {8}if: always\(\)\n/, "ci-status ends with the log step");
   return { job, last };
 }
@@ -63,10 +64,9 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
     for (const [job, names] of Object.entries(tokens)) {
       const [token, logged = token] = [names].flat();
-      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
+      const block = jobBlock(text, job);
       assert.match(block, new RegExp(`\\n {6,10}API_BUDGET_TOKEN: ${token}\\n`), `${file} ${job} names ${token}`);
-      const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
-      const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
+      const last = lastStep(stepsOf(block).filter((s) => !s.startsWith("Fail without a verdict\n")));
       assert.match(last, /^Log the API budget[^\n]*\n {8}if: always\(\)\n/, `${file} ${job} ends with the log step`);
       assert.match(last, /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main\n/);
       assert.match(
@@ -80,9 +80,9 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
 
 test("each shell step in the file-demotion-issue job that calls gh wraps it first", () => {
   const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
-  const block = /\n {2}file-demotion-issue:\n([\s\S]*?)(?=\n {2}[a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
+  const block = jobBlock(text, "file-demotion-issue");
   const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
-  const calling = block.split(/\n {6}- name: /).filter((step) => /^ {10}[^#\n]*\bgh api\b/m.test(step));
+  const calling = stepsOf(block).filter((step) => /^ {10}[^#\n]*\bgh api\b/m.test(step));
   for (const step of calling) {
     const run = step.indexOf("        run: |\n");
     assert.ok(run > 0, `${step.split("\n")[0]} is a run step`);
@@ -112,11 +112,7 @@ test("each job that holds the job token and calls no guarded client ends with th
     const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
     const isPrChecks = file === "pr-require-checks.yml" || file.startsWith("_pr-");
     for (const job of jobNames) {
-      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-      const last = block
-        .split(/\n {6}- name: /)
-        .at(-1)
-        .replace(/(\n *(#[^\n]*)?)+$/, "");
+      const last = lastStep(stepsOf(jobBlock(text, job)));
       assert.match(
         last,
         new RegExp(

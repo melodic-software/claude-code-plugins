@@ -22,15 +22,13 @@ from typing import TYPE_CHECKING, Literal, cast
 if TYPE_CHECKING:
     import argparse
 
-_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-_LIB_DIR = _PLUGIN_ROOT / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import data_root_state  # noqa: E402
-import engine_grammar  # noqa: E402
-import guard_shell_rules  # noqa: E402
-import install_authority  # noqa: E402
+import data_root_state
+import engine_grammar
+import guard_shell_rules
+import install_authority
 
 DecisionValue = Literal["allow", "deny"]
 

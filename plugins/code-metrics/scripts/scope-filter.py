@@ -26,7 +26,7 @@ import sys
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 USAGE = "usage: scope-filter.py --paths-from <file> [--git-tracked <file>]"
 SNIFF_BYTES = 8000
 PARALLEL_THRESHOLD = 256
@@ -144,7 +144,7 @@ def filter_paths(lines: list[str], tracked: set[str] | None = None) -> list[str]
 
     def _collect(results: Iterable[tuple[bool, str | None]]) -> list[str]:
         kept: list[str] = []
-        for path, (ok, err) in zip(unique, results):  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
+        for path, (ok, err) in zip(unique, results, strict=True):
             if err:
                 print(err, file=sys.stderr)
             elif ok:

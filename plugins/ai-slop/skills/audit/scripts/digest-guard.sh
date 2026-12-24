@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit: 0 recorded, created or matching; 1 mismatch; 2 usage error or refusal.
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_DIR_LOGICAL="$(cd -L "$(dirname "${BASH_SOURCE[0]}")" && pwd -L)"

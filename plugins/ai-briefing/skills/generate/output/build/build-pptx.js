@@ -2,6 +2,7 @@ import PptxGenJS from "pptxgenjs";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { brand as DEFAULT_BRAND } from "./brand.js";
 import { LEVEL_COLORS } from "./lib/level-colors.js";
 import { logoDataUri } from "./lib/logo-data.js";
 import { deckPath, loadSlidesData, meetingsDir } from "./lib/paths.js";
@@ -61,6 +62,17 @@ function addOrb(slide, { x, y, size, color, transparency }) {
   });
 }
 
+function footerRuns() {
+  const values = { org: meta.org, meeting_n: meta.meetingNumber, date: meta.date };
+  return (meta.footerTemplate ?? DEFAULT_BRAND.footerTemplate).split(/\s*·\s*/).flatMap((part, i) => [
+    ...(i > 0 ? [{ text: "  ·  ", options: { color: theme.divider, fontSize: 9 } }] : []),
+    {
+      text: part.replace(/\{(org|meeting_n|date)\}/g, (_, key) => values[key]),
+      options: { color: theme.textMuted, fontSize: 9 },
+    },
+  ]);
+}
+
 function decorate(slide, { eyebrow = null } = {}) {
   slide.background = { color: theme.bg };
 
@@ -84,13 +96,7 @@ function decorate(slide, { eyebrow = null } = {}) {
 
   addLogo(slide, W - 1.65, 0.2, 1.3, 0.36);
 
-  slide.addText([
-    { text: meta.org, options: { color: theme.textMuted, fontSize: 9 } },
-    { text: "  ·  ", options: { color: theme.divider, fontSize: 9 } },
-    { text: `AI Meeting #${meta.meetingNumber}`, options: { color: theme.textMuted, fontSize: 9 } },
-    { text: "  ·  ", options: { color: theme.divider, fontSize: 9 } },
-    { text: meta.date, options: { color: theme.textMuted, fontSize: 9 } },
-  ], {
+  slide.addText(footerRuns(), {
     x: 0.5, y: H - 0.4, w: W - 1, h: 0.3,
     fontFace: FONT_BODY, align: "left",
   });

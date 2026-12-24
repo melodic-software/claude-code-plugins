@@ -72,7 +72,6 @@ function drawer({ bounds: [x0, y0, x1, y1], row, col, glint, light }: DrawerSpec
   )
 }
 
-/** Each drawer row: its top, its bottom, and how bright the glint on its knobs shows under the television. */
 type Row = readonly [y0: number, y1: number, glint: number]
 const ROWS: readonly [Row, Row, Row] = [[618, 694.5, 0.95], [697.5, 778, 0.6], [781, 864, 0.32]]
 const COLS: readonly [Pt, Pt] = [[1114, 1253.5], [1256.5, 1396]]
@@ -183,7 +182,6 @@ function pulloutArt(): string {
   )
 }
 
-/** A poster corner, clockwise from the top left. */
 type Corner = 0 | 1 | 2 | 3
 const BEFORE: Record<Corner, Corner> = { 0: 3, 1: 0, 2: 1, 3: 2 }
 const AFTER: Record<Corner, Corner> = { 0: 1, 1: 2, 2: 3, 3: 0 }

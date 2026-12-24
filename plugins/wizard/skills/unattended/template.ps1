@@ -114,7 +114,8 @@ function Get-UnattendedStoreSecret {
             return $value
         }
         if ($null -ne $value) {
-            $script:Warnings.Add("store secret $Name is a $($value.GetType().Name), not a string; the store rung skipped it") | Out-Null
+            $type = $value.GetType().Name
+            $script:Warnings.Add("store secret $Name is a $type, not a string; the store rung skipped it") | Out-Null
         }
     }
     return Get-UnattendedNativeSecret -Name $Name
@@ -152,7 +153,8 @@ function Read-UnattendedSecretPrompt {
 
 function Add-UnattendedSecretPromptStep {
     param([Parameter(Mandatory = $true)][string] $Name)
-    Add-UnattendedStep "secret $Name" 'would-run' 'would prompt: not in the environment, the file or the credential store'
+    $detail = 'would prompt: not in the environment, the file or the credential store'
+    Add-UnattendedStep "secret $Name" 'would-run' -Detail $detail
 }
 
 function Resolve-UnattendedSecret {
@@ -175,7 +177,7 @@ function Resolve-UnattendedSecret {
     return $value
 }
 
-function Initialize-UnattendedSecrets {
+function Initialize-UnattendedSecret {
     param([hashtable[]] $Secrets = @())
     $script:DeclaredSecrets = @()
     $script:SecretCache = @{}
@@ -225,10 +227,10 @@ function Add-Preflight {
         [Parameter(Mandatory = $true)][string] $Fix
     )
     if (-not (& $Test)) {
-        Add-UnattendedStep $Name 'failed' "fix: $Fix"
+        Add-UnattendedStep $Name 'failed' -Detail "fix: $Fix"
         throw "preflight failed: $Name. Fix: $Fix"
     }
-    Add-UnattendedStep $Name 'ok' 'preflight'
+    Add-UnattendedStep $Name 'ok' -Detail 'preflight'
 }
 
 function Invoke-Checked {
@@ -250,11 +252,11 @@ function Invoke-IdempotentStep {
         [Parameter(Mandatory = $true)][scriptblock] $Action
     )
     if (& $Done) {
-        Add-UnattendedStep $Name 'skipped' 'already done'
+        Add-UnattendedStep $Name 'skipped' -Detail 'already done'
         return
     }
     if ($script:Mode -ne 'run') {
-        Add-UnattendedStep $Name 'would-run' 'would run the action'
+        Add-UnattendedStep $Name 'would-run' -Detail 'would run the action'
         return
     }
     Invoke-Checked "step $Name" $Action
@@ -271,7 +273,7 @@ function Assert-ParsedState {
         throw "could not read ${Name}: parsed listing is empty. Unknown state is a stop, not 'already absent'"
     }
     if ($script:Mode -ne 'test') {
-        Write-Host "read ${Name}: $($items.Count) item(s)"
+        Write-Information "read ${Name}: $($items.Count) item(s)" -InformationAction Continue
     }
 }
 
@@ -280,12 +282,20 @@ function Invoke-NativeUtf8 {
     $priorVariable = $env:WSL_UTF8
     $priorEncoding = [Console]::OutputEncoding
     $env:WSL_UTF8 = '1'
-    try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+    try {
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    } catch {
+        Write-Verbose "console output encoding left as it is: $_"
+    }
     try {
         & $Block
     } finally {
         $env:WSL_UTF8 = $priorVariable
-        try { [Console]::OutputEncoding = $priorEncoding } catch { }
+        try {
+            [Console]::OutputEncoding = $priorEncoding
+        } catch {
+            Write-Verbose "console output encoding not restored: $_"
+        }
     }
 }
 
@@ -297,7 +307,7 @@ function Wait-ForState {
         [double] $IntervalSeconds = 5
     )
     if ($script:Mode -ne 'run') {
-        Add-UnattendedStep "wait $Name" 'would-run' "would poll for up to ${TimeoutSeconds}s"
+        Add-UnattendedStep "wait $Name" 'would-run' -Detail "would poll for up to ${TimeoutSeconds}s"
         return $true
     }
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -314,13 +324,14 @@ function Wait-ForState {
             $last = "error $($_.Exception.Message)"
         }
         $elapsed = $clock.Elapsed.TotalSeconds
-        Write-Host ('waiting for {0}: attempt {1}, {2:N0}s elapsed' -f $Name, $attempt, $elapsed)
+        $progress = 'waiting for {0}: attempt {1}, {2:N0}s elapsed' -f $Name, $attempt, $elapsed
+        Write-Information $progress -InformationAction Continue
         if ($elapsed -ge $TimeoutSeconds) {
             throw "timed out waiting for $Name after ${TimeoutSeconds}s; last: $last"
         }
         Start-Sleep -Seconds ([Math]::Min($IntervalSeconds, $TimeoutSeconds - $elapsed))
     }
-    Add-UnattendedStep "wait $Name" 'ok' ('reached after {0:N1}s' -f $clock.Elapsed.TotalSeconds)
+    Add-UnattendedStep "wait $Name" 'ok' -Detail ('reached after {0:N1}s' -f $clock.Elapsed.TotalSeconds)
     $true
 }
 
@@ -334,7 +345,8 @@ function Use-GuardedResource {
     )
     if ($script:Mode -ne 'run') {
         $script:PlannedResources.Add($Name) | Out-Null
-        Add-UnattendedStep "guard $Name" 'would-run' 'would take it out of service, prove the state, then release it'
+        $detail = 'would take it out of service, prove the state, then release it'
+        Add-UnattendedStep "guard $Name" 'would-run' -Detail $detail
         return
     }
     $script:Held.Add($Name) | Out-Null
@@ -368,14 +380,14 @@ function Confirm-Irreversible {
         throw "refusing irreversible step $Name while resources are held: $($script:Held -join ', ')"
     }
     if ($script:Mode -ne 'run') {
-        Add-UnattendedStep "irreversible $Name" 'would-run' 'would ask the human to type the name'
+        Add-UnattendedStep "irreversible $Name" 'would-run' -Detail 'would ask the human to type the name'
         return
     }
     $answer = Read-Host -Prompt "Type $Name to confirm this irreversible step"
     if ($answer -ne $Name) {
         throw "confirmation declined for $Name"
     }
-    Add-UnattendedStep "irreversible $Name" 'ok' 'confirmed'
+    Add-UnattendedStep "irreversible $Name" 'ok' -Detail 'confirmed'
 }
 
 function Complete-UnattendedResult {
@@ -395,16 +407,24 @@ function Complete-UnattendedResult {
         irreversible = $script:Irreversible.Count
         secrets      = $script:DeclaredSecrets.Count
     }
-    $counts = '{0} step(s) would run, {1} resource(s) would be taken out of service, {2} declared irreversible action(s)' -f $planned.steps, $planned.resources, $planned.irreversible
+    $counts = @(
+        "$($planned.steps) step(s) would run"
+        "$($planned.resources) resource(s) would be taken out of service"
+        "$($planned.irreversible) declared irreversible action(s)"
+    ) -join ', '
     if ($script:Mode -eq 'whatif') {
         foreach ($step in $script:Steps) {
-            Write-Host "What if: $($step.name) [$($step.status)] $($step.detail)"
+            Write-Information "What if: $($step.name) [$($step.status)] $($step.detail)" -InformationAction Continue
         }
-        Write-Host "What if: blast radius: $counts"
+        Write-Information "What if: blast radius: $counts" -InformationAction Continue
     } elseif ($script:Mode -eq 'test') {
-        Write-Host "Test: $counts. Delta: $latest"
+        Write-Information "Test: $counts. Delta: $latest" -InformationAction Continue
     }
-    try { Stop-Transcript -WhatIf:$false | Out-Null } catch { }
+    try {
+        Stop-Transcript -WhatIf:$false | Out-Null
+    } catch {
+        Write-Verbose "no transcript to stop: $_"
+    }
     if ($script:TranscriptPath -and (Test-Path -LiteralPath $script:TranscriptPath)) {
         $text = [System.IO.File]::ReadAllText($script:TranscriptPath)
         foreach ($secret in $script:Secrets) {
@@ -428,7 +448,9 @@ function Complete-UnattendedResult {
     }
     if ($dry) {
         $payload['planned'] = $planned
-        $payload['delta'] = @($script:Steps | Where-Object { $_.status -eq 'would-run' -or ($_.status -eq 'failed' -and $_.name -ne 'run') })
+        $payload['delta'] = @($script:Steps | Where-Object {
+                $_.status -eq 'would-run' -or ($_.status -eq 'failed' -and $_.name -ne 'run')
+            })
     }
     $json = $payload | ConvertTo-Json -Depth 6
     foreach ($secret in $script:Secrets) {
@@ -451,16 +473,18 @@ function Invoke-UnattendedRun {
     Initialize-UnattendedResult -ResultDirectory $ResultDirectory
     $script:Irreversible = @($Irreversible)
     if ($script:Mode -ne 'test') {
-        Write-Host ('irreversible actions: ' + $(if ($Irreversible.Count) { $Irreversible -join '; ' } else { 'none' }))
+        $actions = if ($Irreversible.Count) { $Irreversible -join '; ' } else { 'none' }
+        Write-Information "irreversible actions: $actions" -InformationAction Continue
         $names = @($Secrets | ForEach-Object { $_['Name'] })
-        Write-Host ('secrets: ' + $(if ($names.Count) { $names -join '; ' } else { 'none' }))
+        $listed = if ($names.Count) { $names -join '; ' } else { 'none' }
+        Write-Information "secrets: $listed" -InformationAction Continue
     }
     try {
-        Initialize-UnattendedSecrets -Secrets $Secrets
+        Initialize-UnattendedSecret -Secrets $Secrets
         & $Stages
         Complete-UnattendedResult -Status ok
     } catch {
-        Add-UnattendedStep 'run' 'failed' $_.Exception.Message
+        Add-UnattendedStep 'run' 'failed' -Detail $_.Exception.Message
         Complete-UnattendedResult -Status failed
         throw
     }

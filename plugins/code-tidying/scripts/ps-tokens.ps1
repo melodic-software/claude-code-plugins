@@ -65,7 +65,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Bodies') {
     exit 0
 }
 
-function Add-NestedTokens {
+function Add-NestedToken {
     param([System.Collections.Generic.List[string]]$Out, [int]$Index, $Token)
     foreach ($n in $Token.NestedTokens) {
         if ($null -eq $n) { continue }
@@ -73,13 +73,12 @@ function Add-NestedTokens {
         if ($n -is [System.Management.Automation.Language.VariableToken]) {
             $Out.Add('InterpolatedVariable')
             $Out.Add('$' + $n.VariablePath.UserPath)
-        }
-        else {
+        } else {
             $Out.Add($n.Kind.ToString())
             $Out.Add($n.Text)
         }
         if ($n -is [System.Management.Automation.Language.StringExpandableToken]) {
-            Add-NestedTokens $Out $Index $n
+            Add-NestedToken $Out $Index -Token $n
         }
     }
 }
@@ -103,9 +102,8 @@ foreach ($p in $Path) {
                     $t.Extent.StartLineNumber, $t.Extent.EndLineNumber,
                     $t.Extent.StartColumnNumber, $t.Text))
             $sp.Add([int[]]@($t.Extent.StartOffset, $t.Extent.EndOffset))
-        }
-        elseif ($t -is [System.Management.Automation.Language.StringExpandableToken]) {
-            Add-NestedTokens $nested (($i - 2) / 2) $t
+        } elseif ($t -is [System.Management.Automation.Language.StringExpandableToken]) {
+            Add-NestedToken $nested (($i - 2) / 2) -Token $t
         }
     }
     Write-Json @{

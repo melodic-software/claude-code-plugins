@@ -116,13 +116,19 @@ test('untrusted page text is fenced and escaped before reaching registry-judge',
 })
 
 test('tampered fetcher output (byte count or hash mismatch) leaves row unread and skips judge', async () => {
-  const { result, calls } = await run({ rows: [ROWS[0]], asOf: '2026-11-23' }, {
-    reply: (p, o, d) => (o.label.startsWith('fetch:') ? { output: rawPage(data(p, 'url'), 'abc') + 'extra' } : d(p, o)),
-  })
-  assert.equal(by(calls, 'judge:').length, 0)
-  assert.equal(result.rows[0].reachable, false)
-  assert.equal(result.rows[0].partial, true)
-  assert.deepEqual(result.proposedChanges, [])
+  for (const [tamper, reason] of [
+    [page => page + 'extra', 'the body does not match the header byte count'],
+    [page => page.replace(/abc$/, 'xyz'), 'the body does not match the header body_sha256'],
+  ]) {
+    const { result, calls } = await run({ rows: [ROWS[0]], asOf: '2026-11-23' }, {
+      reply: (p, o, d) => (o.label.startsWith('fetch:') ? { output: tamper(rawPage(data(p, 'url'), 'abc')) } : d(p, o)),
+    })
+    assert.equal(result.fetched[0].reason, reason)
+    assert.equal(by(calls, 'judge:').length, 0)
+    assert.equal(result.rows[0].reachable, false)
+    assert.equal(result.rows[0].partial, true)
+    assert.deepEqual(result.proposedChanges, [])
+  }
 })
 
 test('fetch output with no docs-raw header leaves the row partial and proposes no change', async () => {
