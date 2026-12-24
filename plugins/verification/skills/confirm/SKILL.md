@@ -39,7 +39,7 @@ Consume `--unattended` anywhere in `$ARGUMENTS` first (governs `/verify` offer a
 | `outcome` (or default: post-impl, plan exists, general) | Read [context/outcome.md](context/outcome.md): matches plan/intent + works + (UI) E2E/visual |
 | `fix` (bug-fix context) | Read [context/fix.md](context/fix.md): original symptom resolved + no regression |
 | `refactor` (behavior preservation) | Read [context/refactor.md](context/refactor.md): behavior preserved, same tests pass |
-| `performance` / `metrics` ("faster", "simpler", "before/after") | Redirect to `/verification:measure` via Skill tool (never assert speedup/delta here) |
+| `performance` / `metrics` ("faster", "simpler", "before/after") | Redirect to `/verification:measure` via Skill tool (never assert speedup/delta here) and name it in the reply as the skill that captures the baseline at planning time and compares against it |
 
 ## Runtime-affecting paths
 

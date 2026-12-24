@@ -124,7 +124,7 @@ For each affected ecosystem run the resolved `build-cmd`, `test-cmd` and `check-
 
 **Tool presence.** Before each ecosystem runs, check that the tool its commands are invoked through is on `PATH` (the runner or wrapper the command starts with, not the tools it runs behind it). Missing: report `skip (tool missing: <tool>)` with the ecosystem's `install-hint`, never `FAIL`. Do not probe the sub-tools inside a compound `check-cmd`: one that is absent fails at run time, and that real non-zero exit is reported as `FAIL`, unless the record declares it under `requires`.
 
-**Declared prerequisites.** The resolved `requires` lists, per command key, what that command needs beyond its tool on `PATH`: a runtime package, or a tool at the build the repo pins for CI. After the tool-presence check passes, and after a single-condition `opt-in` is met (an unmet one skips `check-cmd` without probing), run each of the command's entries' `probe` before the command: one Bash call per probe with the Bash tool's `timeout` set to 30000, from `$REPO_ROOT`, or from each location the command runs from when the entry sets `run-from: ecosystem`, with `$REPO_ROOT` substituted. Exit 0 means present. Any other exit, a probe that cannot start, and one that times out mean absent, never `FAIL`.
+**Declared prerequisites.** The resolved `requires` lists, per command key, what that command needs beyond its tool on `PATH`: a runtime package, or a tool at the build the repo pins for CI. After the tool-presence check passes, and after a single-condition `opt-in` is met (an unmet one skips `check-cmd` without probing), run each of the command's entries' `probe` before the command: one Bash call per probe with the Bash tool's `timeout` set to 30000, from `$REPO_ROOT`, or from each location the command runs from when the entry sets `run-from: ecosystem`, with `$REPO_ROOT` substituted. Append `; echo $?` and judge by that code. Exit 0 means present. Any other exit, a probe that cannot start, and one that times out mean absent, never `FAIL`.
 
 - With any entry absent, do not run the command. Its cell reads `skip (prerequisite missing: <name>)`, naming each absent entry (`<name>, <name>`), with each entry's `hint` below the table. For an entry that carries an `install` object, the line below the table also names the provisioning step that installs it, `provision-prerequisites.sh` in the source-control plugin (the worktree helper runs it at creation), and its lockfile; the check itself never runs that step.
 - Under `run-from: ecosystem` the command still runs at the locations where every probe passed. The cell reads `FAIL` when any of those runs failed, else the skip, with the skipped locations listed below the table, and `pass` only when it ran and passed everywhere.
@@ -216,8 +216,8 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/check/scripts/lane-record.mjs" verify --recor
 
 ## Related
 
-- Lint and format checks only: /toolchain:lint.
-- Persist ecosystem commands: /toolchain:setup.
+- Lint, format: /toolchain:lint.
+- Record commands: /toolchain:setup.
 
 ## Gotchas (cross-ecosystem)
 
