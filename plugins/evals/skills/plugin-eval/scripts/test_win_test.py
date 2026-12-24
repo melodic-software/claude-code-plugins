@@ -68,7 +68,7 @@ class WinTest(unittest.TestCase):
         return str(path)
 
     def run_script(self, *args: str):
-        return subprocess.run(  # noqa: S603 - invoking local script under test
+        return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             capture_output=True,
             text=True,

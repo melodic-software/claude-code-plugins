@@ -33,7 +33,7 @@ class TestServerLifecycleIsolation(unittest.TestCase):
             "assert 'round' not in sys.modules, list(sys.modules)\n"
             "print('isolated')\n"
         )
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,

@@ -19,7 +19,7 @@ def have_chromium():
     if not node_bin:
         return False
     return (
-        subprocess.run(  # noqa: S603  # invokes resolved node on local capture.mjs
+        subprocess.run(
             [node_bin, str(HERE / "capture.mjs"), "--probe"], capture_output=True
         ).returncode
         == 0
@@ -58,7 +58,7 @@ class Render(unittest.TestCase):
         scene = self.dir / "scene.js"
         scene.write_text(source, encoding="utf-8")
         out = self.dir / "frames"
-        r = subprocess.run(  # noqa: S603  # test invokes local render.py via sys.executable
+        r = subprocess.run(
             [
                 sys.executable,
                 str(HERE / "render.py"),

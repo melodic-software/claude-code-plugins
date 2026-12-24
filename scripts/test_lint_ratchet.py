@@ -136,7 +136,7 @@ class LintRatchetTest(unittest.TestCase):
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 "TMPDIR": str(temp_dir),
             }
-            process = subprocess.Popen(  # noqa: S603  # runs the script under test
+            process = subprocess.Popen(
                 [sys.executable, str(MODULE_PATH), "pyright", "--root", tmp], env=env
             )
             try:
@@ -239,7 +239,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
     def run_in_repo(
         self, *command: str, **env: str
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # runs git and the script under test
+        return subprocess.run(
             command,
             cwd=self.root,
             env={**os.environ, "PATH": self.path, **env},

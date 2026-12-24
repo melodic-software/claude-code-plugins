@@ -26,7 +26,7 @@ LOWER_RULE = {
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603  # test invokes local climb_log.py via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,

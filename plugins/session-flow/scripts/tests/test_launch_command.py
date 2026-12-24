@@ -76,7 +76,7 @@ def test_launch_command_posix(tmp_path, monkeypatch):
         )
         stub.chmod(0o755)
         env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
-        launched = subprocess.run(  # noqa: S603 -- test runs resolved bash on emitted command
+        launched = subprocess.run(
             [bash, "-c", command], cwd=tmp_path, env=env, capture_output=True
         )
         assert launched.returncode == 0, launched.stderr
@@ -126,9 +126,7 @@ Read the second line at the café."""
         "-Command",
         "$PSNativeCommandArgumentPassing = 'Legacy'; " + command,
     ]
-    launched = subprocess.run(  # noqa: S603 -- test runs resolved pwsh on emitted command
-        argv, cwd=tmp_path, capture_output=True
-    )
+    launched = subprocess.run(argv, cwd=tmp_path, capture_output=True)
     assert launched.returncode == 0, launched.stderr
     prompt = "/goal " + goal + "\n" + directive_line(path.read_text(encoding="utf-8"))
     assert json.loads(launched.stdout) == [
@@ -138,9 +136,7 @@ Read the second line at the café."""
     ]
 
     path.with_suffix(".prompt.txt").unlink()
-    missing = subprocess.run(  # noqa: S603 -- test runs resolved pwsh on emitted command
-        argv, cwd=tmp_path, capture_output=True
-    )
+    missing = subprocess.run(argv, cwd=tmp_path, capture_output=True)
     assert missing.returncode != 0 and not missing.stdout
 
 
@@ -194,9 +190,7 @@ def test_posix_missing_prompt_stops_before_launch(tmp_path):
     command = command_line(out(emitted), "cd ")
     path.with_suffix(".prompt.txt").unlink()
     bash = shutil.which("bash") or "bash"
-    launched = subprocess.run(  # noqa: S603 -- test runs resolved bash on emitted command
-        [bash, "-c", command], cwd=tmp_path, capture_output=True
-    )
+    launched = subprocess.run([bash, "-c", command], cwd=tmp_path, capture_output=True)
     assert launched.returncode != 0
     assert not launched.stdout
 
@@ -225,7 +219,7 @@ Read the second line with its café name."""
         bash = shutil.which("bash")
         if bash:
             capture = "claude() { printf '%s\\0' \"$@\"; }\n"
-            launched = subprocess.run(  # noqa: S603 -- test runs resolved bash on emitted command
+            launched = subprocess.run(
                 [bash, "-c", capture + command], cwd=root, capture_output=True
             )
             assert launched.returncode == 0, launched.stderr

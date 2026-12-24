@@ -45,7 +45,7 @@ GIT_IDENTITY = {
 def _run_as_test_author(
     cmd: list[str], cwd: str, env: dict[str, str]
 ) -> tuple[int, str, str]:
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(
         cmd, cwd=cwd, env={**env, **GIT_IDENTITY}, capture_output=True, text=True
     )
     return done.returncode, done.stdout, done.stderr
@@ -70,8 +70,8 @@ def _base_repo(path: Path) -> Path:
             "chore: base",
         ],
     ):
-        subprocess.run([_which("git"), *args], cwd=path, check=True)  # noqa: S603
-    subprocess.run(  # noqa: S603
+        subprocess.run([_which("git"), *args], cwd=path, check=True)
+    subprocess.run(
         [_which("git"), "remote", "add", "origin", str(path)], cwd=path, check=True
     )
     return path
@@ -963,7 +963,7 @@ def test_stub_gh_answers_from_the_fixture_in_order(tmp_path):
     )
 
     def gh(*args):
-        done = subprocess.run(  # noqa: S603 -- test invokes local stub script
+        done = subprocess.run(
             [str(stub), *args], capture_output=True, text=True, encoding="utf-8"
         )
         return done.returncode, done.stdout
@@ -996,7 +996,7 @@ def test_stub_pr_view_of_an_open_pr_names_its_head_branch(tmp_path, name, number
         case["seed"]["gh_fixture"],
         sys.executable,
     )
-    done = subprocess.run(  # noqa: S603 -- test invokes local stub script
+    done = subprocess.run(
         [str(stub), "pr", "view", str(number), "--json", "state,headRefName"],
         capture_output=True,
         text=True,
@@ -1450,9 +1450,7 @@ def test_the_sigterm_grace_holds_where_python_has_no_waitid(
         f'trap "sleep 0.3; : > {graced}; exit 0" TERM; : > {ready}; '
         "while :; do sleep 0.05; done"
     )
-    process = subprocess.Popen(  # noqa: S603 - fixed argv
-        ["/bin/sh", "-c", script], start_new_session=True
-    )
+    process = subprocess.Popen(["/bin/sh", "-c", script], start_new_session=True)
     deadline = time.monotonic() + 10
     while not ready.exists() and time.monotonic() < deadline:
         time.sleep(0.01)
@@ -1472,7 +1470,7 @@ def test_a_second_interrupt_still_kills_what_ignores_sigterm(
     import hop_chain
 
     pid_file = tmp_path / "pid"
-    process = subprocess.Popen(  # noqa: S603 - fixed argv
+    process = subprocess.Popen(
         _hanging_call(pid_file, "ignores"),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -1539,7 +1537,7 @@ def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path: Path) -> None:
         out = tmp_path / signum.name
         out.mkdir()
         pid_file = out / "pid"
-        process = subprocess.Popen(  # noqa: S603 - fixed argv
+        process = subprocess.Popen(
             [
                 sys.executable,
                 "-c",
@@ -1823,7 +1821,7 @@ def test_report_is_comparable_by_noise_report(tmp_path):
     assert run["score"] == 0.5 and run["error"] is None
     assert [g["passed"] for g in run["graders"]] == [True, False]
     script = PLUGIN.parents[0] / "evals/skills/plugin-eval/scripts/noise-report.py"
-    out = subprocess.run(  # noqa: S603 -- test invokes local noise-report.py with sys.executable
+    out = subprocess.run(
         [
             sys.executable,
             str(script),
@@ -2028,7 +2026,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             prompt = cmd[-1]
             calls.append("codex: " + prompt)
             if "Read @fake" in prompt:
-                subprocess.run(  # noqa: S603
+                subprocess.run(
                     [_on_path("gh", env), "pr", "view", "9"],
                     env=env,
                     capture_output=True,
@@ -2066,7 +2064,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         else:
             text = "ok"
             if "Read @fake" in prompt:
-                subprocess.run(  # noqa: S603
+                subprocess.run(
                     [_on_path("gh", env), "pr", "view", "4318"],
                     env=env,
                     capture_output=True,
@@ -2267,7 +2265,7 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
         for rel in (hop.get("effects") or {}).get("files", {}):
             assert (run["repo"] / rel).is_file()
 
-    pinned_root = subprocess.run(  # noqa: S603
+    pinned_root = subprocess.run(
         [
             _which("git"),
             "-C",
@@ -2451,7 +2449,7 @@ def _seed_repo(path, settings=None):
         ["add", "-A"],
         ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
     ):
-        subprocess.run([_which("git"), "-C", str(path), *args], check=True)  # noqa: S603
+        subprocess.run([_which("git"), "-C", str(path), *args], check=True)
     return path
 
 
@@ -2771,7 +2769,7 @@ def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
     projects = memory / "predecessor-transcripts"
     sid = "11111111-2222-4333-8444-555555555555"
     (projects / "seed" / f"{sid}.jsonl").write_text("", encoding="utf-8")
-    made = subprocess.run(  # noqa: S603
+    made = subprocess.run(
         [
             sys.executable,
             str(resume_cases.HERE.parent / "save_point.py"),
@@ -3341,7 +3339,7 @@ def test_a_pair_scores_shared_probes_and_reports_drops_and_token_change(
     re_a = next(c for c in after["cases"] if c["name"] == "re-a")
     assert [g["name"] for g in re_a["arms"]["with"][0]["graders"]] == ["p1"]
     script = PLUGIN.parents[0] / "evals/skills/plugin-eval/scripts/noise-report.py"
-    compared = subprocess.run(  # noqa: S603
+    compared = subprocess.run(
         [
             sys.executable,
             str(script),
@@ -3554,7 +3552,7 @@ def _seed_with_refs(
     mutate: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[Path, Path, Callable[..., str]]:
     def git(cwd, *args):
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             [_which("git"), *args], cwd=cwd, capture_output=True, text=True, check=True
         ).stdout
 
@@ -3668,12 +3666,12 @@ def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(
     run_dir, copy_dir = tmp_path / "0", tmp_path / "0-claude-code"
     repo = run_dir / "repo"
     repo.mkdir(parents=True)
-    subprocess.run([_which("git"), "init", "-q", str(repo)], check=True)  # noqa: S603
-    subprocess.run(  # noqa: S603
+    subprocess.run([_which("git"), "init", "-q", str(repo)], check=True)
+    subprocess.run(
         [_which("git"), "init", "-q", "--bare", str(run_dir / "origin.git")],
         check=True,
     )
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [
             _which("git"),
             "-C",

@@ -226,7 +226,7 @@ class RecordRerunCommandTests(unittest.TestCase):
             f"--check-id {check_id} --lease-token {TOKEN} "
             f"--state-dir {arg(self.state_dir)} --apply"
         )
-        return subprocess.run(  # noqa: S603 -- test executes resolved bash with quoted CLI command
+        return subprocess.run(
             [BASH, "-c", command],
             cwd=self.cwd,
             capture_output=True,
@@ -307,7 +307,7 @@ class RecordRerunCommandTests(unittest.TestCase):
 
 
 def invoke(*argv: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test invokes local CLI script with sys.executable
+    return subprocess.run(
         [sys.executable, str(LEDGER_CLI), *argv],
         capture_output=True,
         text=True,

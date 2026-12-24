@@ -141,7 +141,7 @@ class CommandTest(unittest.TestCase):
         self.bin = Path(tmp.name)
 
     def run_command(self, *args: str) -> tuple[int, str, str]:
-        done = subprocess.run(  # noqa: S603 -- a script of this repository
+        done = subprocess.run(
             [sys.executable, str(SCRIPTS / "model_id.py"), *args],
             env={"PATH": str(self.bin)},
             capture_output=True,
@@ -207,7 +207,7 @@ class ScriptsTest(unittest.TestCase):
         return str(path)
 
     def run_script(self, name: str, *args: str) -> tuple[int, str]:
-        done = subprocess.run(  # noqa: S603 -- a script of this repository
+        done = subprocess.run(
             [sys.executable, str(SCRIPTS / name), *args],
             capture_output=True,
             text=True,
