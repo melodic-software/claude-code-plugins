@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/observability/scripts/redact.jq
+# test-scope: plugins/harness-ops/skills/observability/scripts/*.jq
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
 # test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
@@ -24,6 +24,7 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"$TMP/${module##*/}"; done
 printf 'Stop\tbash a.sh\n# a comment\nPreToolUse\tbash guard.sh\nPostToolUse\tbash fmt.sh\n\nSessionStart\tbash never.sh\n' >"$TMP/enabled.tsv"
 
 run() {
