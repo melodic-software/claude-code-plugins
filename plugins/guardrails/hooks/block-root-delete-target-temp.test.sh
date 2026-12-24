@@ -24,17 +24,33 @@ done <<'EOF'
 2|a group a failed redirect skips|{ D=$(mktemp -d); } > /some/dir/x; rm -rf "$D"
 2|a slash behind a name that may be empty|D=$(mktemp -d); rm -rf "$D/"
 2|a glob behind a name that may be empty|D=$(mktemp -d); rm -rf "$D"/*
-2|a path behind an unquoted name that may be empty|D=$(mktemp -d); rm -rf $D/x
+0|a path behind an unquoted name that may be empty|D=$(mktemp -d); rm -rf $D/x
 2|a slash behind an unquoted name in braces|D=$(mktemp -d); rm -rf ${D}/
-2|a slash behind a name in a chain|D=$(mktemp -d) && rm -rf "$D/"
+0|a slash behind a name in a chain|D=$(mktemp -d) && rm -rf "$D/"
 2|a glob behind a name beside a here-doc|D=$(mktemp -d); cat > $D/a <<'E'\nx\nE\nrm -rf "$D"/*
 2|a relative template, then a cd|D=$(mktemp -d build.XXXXXX); cd /some/dir; rm -r "$D"
 2|the name never set beside a here-doc|cat > x <<'E'\nx\nE\nrm -rf "$D"
 2|set again after the here-doc|D=$(mktemp -d); cat > $D/a <<'E'\nx\nE\nD=/\nrm -r $D
 2|set in a branch|x && D=$(mktemp -d); cat > a <<'E'\nx\nE\nrm -r $D
 2|set in a subshell|(D=$(mktemp -d)); cat > a <<'E'\nx\nE\nrm -r $D
-2|an unquoted here-doc with a substitution|D=$(mktemp -d); cat > $D/a <<E\n$(date)\nE\nrm -r $D
-2|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
+0|an unquoted here-doc with a substitution|D=$(mktemp -d); cat > $D/a <<E\n$(date)\nE\nrm -r $D
+0|a subshell between mktemp and the delete|T=$(mktemp -d); (cd $T && ls); rm -rf $T
+0|an if between mktemp and the delete|T=$(mktemp -d); if ls $T; then echo y; fi; rm -r $T
+0|a template with a folder part|T=$(mktemp -d /var/tmp/x.XXXX); ls $T; rm -rf $T
+0|an unrelated export before the delete|T=/var/tmp/x; export TMPDIR=/var/tmp; rm -rf $T
+0|a delete inside a function that reads an outer name|d=/var/tmp/v-1; v() { rm -rf $d; mkdir $d; }; v
+0|a path below a set name|T=/var/tmp/x; rm -rf "$T/a" "${T}/b"
+2|a name that is never set|(cd /var/tmp && ls); rm -rf $T
+2|a name set to the root|T=/; (cd /var/tmp && ls); rm -rf $T
+2|a name set to the home folder|T=$HOME; if ls $T; then echo y; fi; rm -rf $T
+2|a second value, the root|T=/var/tmp/x; T=/; rm -rf $T
+2|a root value from only one branch|T=/var/tmp/x; if ls; then T=/; fi; rm -rf $T
+2|a root value from a function|T=/var/tmp/x; f() { T=/; }; f; rm -rf $T
+2|a value read from input|T=/var/tmp/x; read -r T; rm -rf $T
+2|an outer name behind a local one|T=/; f() { local T=/var/tmp/x; }; f; rm -rf $T
+2|a function argument that is the root|f() { rm -rf "$1"; }; f /var/tmp/x; f /
+2|a path that climbs out of a set name|T=/var/tmp/x; rm -rf "$T/../../.."
+0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
 2|a here-doc run by eval|D=$(mktemp -d); eval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
 2|a here-doc run by source|D=$(mktemp -d); source /dev/stdin <<'E'\nD=/\nE\nrm -r $D
 2|a here-doc body with a backticked delete|D=$(mktemp -d); cat > $D/a <<'E'\n`rm -rf /`\nE\nrm -r $D

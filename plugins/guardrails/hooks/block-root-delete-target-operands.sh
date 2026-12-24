@@ -273,12 +273,14 @@ rdt_lit_case_bind() {
 rdt_check_operand() {
   local v
   # shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this
-  if [[ "$TOOL_NAME" != "PowerShell" && "$1" == '$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) &&
-    hook::bash_binding "$1" "$COMMAND"; then
-    for v in "${HOOK_BIND_VALUES[@]}"; do
-      rdt_check_reading "$v" "$2" "$v" "" ""
-    done
-    return 0
+  if [[ "$TOOL_NAME" != "PowerShell" && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)); then
+    if hook::bash_binding "$1" "$COMMAND"; then
+      for v in "${HOOK_BIND_VALUES[@]}"; do
+        rdt_check_reading "$v" "$2" "$v" "" ""
+      done
+      return 0
+    fi
+    [[ "$HOOK_BIND_KIND" == unset ]] && ((${2:-0} < 2)) && rdt_block "bare-variable" "$1"
   fi
   rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
   [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0

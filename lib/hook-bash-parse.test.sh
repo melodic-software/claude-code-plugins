@@ -246,12 +246,12 @@ check_bind() {
 check_bind "literal for-list" '$n' 'for n in 21813 21814; do gh pr view $n; done' "for 21813 21814"
 check_bind "quoted use of a for-list" '$n' 'for n in a b; do echo "$n"; done' "for a b"
 check_bind "a name that is also a gh subcommand word" '$pr' 'for pr in 1 2; do gh pr merge "$pr" -R o/r; done' "for 1 2"
-check_bind "the name as a later gh argument" '$pr' 'for pr in 1 2; do gh pr merge "$pr" -R o/r pr; done' none
-check_bind "the name as another command's word" '$pr' 'for pr in 1 2; do echo pr; gh pr view "$pr"; done' none
+check_bind "the name as a later gh argument" '$pr' 'for pr in 1 2; do gh pr merge "$pr" -R o/r pr; done' "for 1 2"
+check_bind "the name as another command's word" '$pr' 'for pr in 1 2; do echo pr; gh pr view "$pr"; done' "for 1 2"
 check_bind "MKT -d" '$D' 'D=$(MKT -d); rm -rf -- "$D"' "MKT ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
 check_bind "MKT -d -t TEMPLATE through :?" '${D:?}' 'D=$(MKT -d -t p.XXXXXX) && rm -rf -- "${D:?}"' "MKT ${TMPDIR:-/tmp}/p.XXXXXX"
 check_bind "a body that reads into the name" '$n' 'for n in 1 2; do read -r n; done' none
-check_bind "a second assignment" '$D' 'D=$(MKT -d); D=/; rm -rf "$D"' none
+check_bind "a second assignment" '$D' 'D=$(MKT -d); D=/; rm -rf "$D"' "literal /"
 check_bind "a use before the binding" '$D' 'rm -rf "$D"; D=$(MKT -d)' none
 check_bind "a binding only one branch runs" '$D' 'x && D=$(MKT -d); rm -rf "$D"' none
 check_bind "a binding in a subshell" '$D' '(D=$(MKT -d)); rm -rf "$D"' none
@@ -260,14 +260,14 @@ check_bind "a piped loop used after it" '$n' 'for n in 1; do :; done | cat; echo
 check_bind "a quoted or glob item" '$d' 'for d in "*"; do rm -rf $d; done' none
 check_bind "a brace item" '$d' 'for d in {a,b}; do rm -rf $d; done' none
 check_bind "MKT -u" '$D' 'D=$(MKT -d -u); rm -rf "$D"' none
-check_bind "MKT -p" '$D' 'D=$(MKT -d -p /); rm -rf "$D"' none # portability-ok: payload text fed to the guard, never run
-check_bind "a PATH change" '$D' 'PATH=/x:$PATH; D=$(MKT -d); rm -rf "$D"' none
+check_bind "MKT -p" '$D' 'D=$(MKT -d -p /); rm -rf "$D"' "MKT /tmp.XXXXXXXXXX" # portability-ok: payload text fed to the guard, never run
+check_bind "a PATH change" '$D' 'PATH=/x:$PATH; D=$(MKT -d); rm -rf "$D"' "MKT ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
 check_bind "a function" '$D' 'MKT() { echo /; }; D=$(MKT -d); rm -rf "$D"' none
-check_bind "eval" '$n' 'eval "$x"; for n in a; do echo $n; done' none
+check_bind "eval" '$n' 'eval "$x"; for n in a; do echo $n; done' "for a"
 check_bind "a trap" '$n' 'trap "n=/" DEBUG; for n in a; do echo $n; done' none
 check_bind "an IFS change" '$n' 'IFS=1; for n in 212; do echo $n; done' none
-check_bind "printf -v" '$n' 'printf -v n x; for n in a; do echo $n; done' none
-check_bind "a command word from a variable" '$n' '$c n=/; for n in a; do echo $n; done' none
+check_bind "printf -v" '$n' 'printf -v n x; for n in a; do echo $n; done' "for a"
+check_bind "a command word from a variable" '$n' '$c n=/; for n in a; do echo $n; done' "for a"
 check_bind "\${NAME:=...}" '$D' 'D=$(MKT -d); : ${D:=/}; rm -rf "$D"' none
 check_bind "RANDOM, which bash reseeds" '$RANDOM' 'for RANDOM in 42; do gh pr merge $RANDOM; done' none
 check_bind "PWD, which cd changes" '$PWD' 'PWD=$(MKT -d); cd ~; rm -rf -- "$PWD"' none
@@ -282,6 +282,7 @@ bind_tmp="MKT ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX"
 while IFS='~' read -r bind_want bind_name bind_cmd; do
   [[ -n "$bind_cmd" ]] || continue
   [[ "$bind_want" == tmp ]] && bind_want="$bind_tmp"
+  bind_want="${bind_want/TMP\//"${TMPDIR:-/tmp}/"}"
   printf -v bind_cmd '%b' "$bind_cmd"
   check_bind "$bind_name" '$D' "$bind_cmd" "$bind_want"
 done <<'EOF'
@@ -294,30 +295,30 @@ tmp~a quoted here-doc behind timeout~D=$(MKT -d)\ntimeout 60 python3 - <<'E'\npr
 tmp~a quoted here-doc for git commit~D=$(MKT -d)\ngit commit -F - <<'E'\nfix\nE\nrm -r $D
 tmp~a quoted here-doc piped into sort~D=$(MKT -d)\ncat <<'E' | sort > $D/a\nx\nE\nrm -r $D
 tmp~two quoted here-docs~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\ntee $D/b <<'F'\ny\nF\nrm -r $D
-none~an unquoted here-doc~D=$(MKT -d)\ncat > $D/a <<E\nx\nE\nrm -r $D
-none~an unquoted here-doc beside a quoted one~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\ncat > $D/b <<F\ny\nF\nrm -r $D
-none~a here-doc body with a backtick~D=$(MKT -d)\ncat > $D/a <<'E'\n`x`\nE\nrm -r $D
-none~a here-doc body with a substitution~D=$(MKT -d)\ncat > $D/a <<'E'\n$(x)\nE\nrm -r $D
-none~a here-doc for bash~D=$(MKT -d)\nbash <<'E'\ntrue\nE\nrm -r $D
-none~a here-doc for /bin/sh~D=$(MKT -d)\n/bin/sh <<'E'\ntrue\nE\nrm -r $D
-none~a here-doc for a quoted shell word~D=$(MKT -d)\n"bash" <<'E'\ntrue\nE\nrm -r $D
-none~a here-doc for zsh behind timeout~D=$(MKT -d)\ntimeout 60 zsh <<'E'\ntrue\nE\nrm -r $D
-none~a here-doc for env bash~D=$(MKT -d)\nenv bash <<'E'\ntrue\nE\nrm -r $D
+tmp~an unquoted here-doc~D=$(MKT -d)\ncat > $D/a <<E\nx\nE\nrm -r $D
+tmp~an unquoted here-doc beside a quoted one~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\ncat > $D/b <<F\ny\nF\nrm -r $D
+tmp~a here-doc body with a backtick~D=$(MKT -d)\ncat > $D/a <<'E'\n`x`\nE\nrm -r $D
+tmp~a here-doc body with a substitution~D=$(MKT -d)\ncat > $D/a <<'E'\n$(x)\nE\nrm -r $D
+tmp~a here-doc for bash~D=$(MKT -d)\nbash <<'E'\ntrue\nE\nrm -r $D
+tmp~a here-doc for /bin/sh~D=$(MKT -d)\n/bin/sh <<'E'\ntrue\nE\nrm -r $D
+tmp~a here-doc for a quoted shell word~D=$(MKT -d)\n"bash" <<'E'\ntrue\nE\nrm -r $D
+tmp~a here-doc for zsh behind timeout~D=$(MKT -d)\ntimeout 60 zsh <<'E'\ntrue\nE\nrm -r $D
+tmp~a here-doc for env bash~D=$(MKT -d)\nenv bash <<'E'\ntrue\nE\nrm -r $D
 none~a here-doc for eval~D=$(MKT -d)\neval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
 none~a here-doc for source~D=$(MKT -d)\nsource /dev/stdin <<'E'\nD=/\nE\nrm -r $D
 none~a here-doc for a dot~D=$(MKT -d)\n. /dev/stdin <<'E'\nD=/\nE\nrm -r $D
 none~a here-doc for read~D=$(MKT -d)\nread D <<'E'\n/\nE\nrm -r $D
 none~a here-doc for a while-read loop~D=$(MKT -d)\nwhile read D; do :; done <<'E'\n/\nE\nrm -r $D
-none~a here-doc for a group~D=$(MKT -d)\n{ sh; } <<'E'\ntrue\nE\nrm -r $D
-none~a here-doc with no command~D=$(MKT -d)\n> x <<'E'\ntrue\nE\nrm -r $D
-none~a here-doc piped into bash~D=$(MKT -d)\ncat <<'E' | bash\ntrue\nE\nrm -r $D
-none~a here-doc piped into sort, then sh~D=$(MKT -d)\ncat <<'E' | sort | sh\ntrue\nE\nrm -r $D
-none~a here-doc piped with its errors into sh~D=$(MKT -d)\ncat <<'E' |& sh\ntrue\nE\nrm -r $D
-none~a here-doc in a group piped into sh~D=$(MKT -d)\n{ cat <<'E'\ntrue\nE\n} | sh\nrm -r $D
-none~a here-doc piped into a group~D=$(MKT -d)\ncat <<'E' | { sh; }\ntrue\nE\nrm -r $D
-none~a here-doc for an unknown program~D=$(MKT -d)\nmy-tool <<'E'\nx\nE\nrm -r $D
-none~a here-doc for a git alias~D=$(MKT -d)\ngit -c alias.x=!sh x <<'E'\ntrue\nE\nrm -r $D
-none~D set again after a here-doc~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\nD=/\nrm -r $D
+tmp~a here-doc for a group~D=$(MKT -d)\n{ sh; } <<'E'\ntrue\nE\nrm -r $D
+tmp~a here-doc with no command~D=$(MKT -d)\n> x <<'E'\ntrue\nE\nrm -r $D
+tmp~a here-doc piped into bash~D=$(MKT -d)\ncat <<'E' | bash\ntrue\nE\nrm -r $D
+tmp~a here-doc piped into sort, then sh~D=$(MKT -d)\ncat <<'E' | sort | sh\ntrue\nE\nrm -r $D
+tmp~a here-doc piped with its errors into sh~D=$(MKT -d)\ncat <<'E' |& sh\ntrue\nE\nrm -r $D
+tmp~a here-doc in a group piped into sh~D=$(MKT -d)\n{ cat <<'E'\ntrue\nE\n} | sh\nrm -r $D
+tmp~a here-doc piped into a group~D=$(MKT -d)\ncat <<'E' | { sh; }\ntrue\nE\nrm -r $D
+tmp~a here-doc for an unknown program~D=$(MKT -d)\nmy-tool <<'E'\nx\nE\nrm -r $D
+tmp~a here-doc for a git alias~D=$(MKT -d)\ngit -c alias.x=!sh x <<'E'\ntrue\nE\nrm -r $D
+literal /~D set again after a here-doc~D=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\nD=/\nrm -r $D
 none~D set in a branch before a here-doc~x && D=$(MKT -d)\ncat > a <<'E'\nx\nE\nrm -r $D
 none~D set in a subshell before a here-doc~(D=$(MKT -d))\ncat > a <<'E'\nx\nE\nrm -r $D
 none~a cd that may skip MKT~cd /some/dir && D=$(MKT -d); rm -r $D
@@ -357,24 +358,33 @@ tmp~a cd after MKT~D=$(MKT -d); cd /some/dir; rm -r $D
 tmp~a cd into the MKT folder~D=$(MKT -d); cd "$D"; cd /; rm -r $D
 tmp~a cd and a quoted here-doc~cd /some/dir\nD=$(MKT -d)\ncat > $D/a <<'E'\nx\nE\nrm -r $D
 MKT build.XXXXXX~a relative template without a cd~D=$(MKT -d build.XXXXXX); rm -r $D
-none~a relative template, then a cd~D=$(MKT -d build.XXXXXX); cd /some/dir; rm -r $D
-none~a cd, then a relative template~cd /some/dir; D=$(MKT -d build.XXXXXX); rm -r $D
-none~a -t template and a cd~D=$(MKT -d -t p.XXXXXX); cd /some/dir; rm -r $D
-none~a pushd~D=$(MKT -d); pushd /some/dir; rm -r $D
+MKT build.XXXXXX~a relative template, then a cd~D=$(MKT -d build.XXXXXX); cd /some/dir; rm -r $D
+MKT build.XXXXXX~a cd, then a relative template~cd /some/dir; D=$(MKT -d build.XXXXXX); rm -r $D
+MKT TMP/p.XXXXXX~a -t template and a cd~D=$(MKT -d -t p.XXXXXX); cd /some/dir; rm -r $D
+tmp~a pushd~D=$(MKT -d); pushd /some/dir; rm -r $D
 none~a binding only a failed cd runs~cd /some/dir || D=$(MKT -d); rm -r $D
 none~a delete after a semicolon on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E'; rm -r $D\nb\nE
 none~a delete after an or on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E' || rm -r $D\nb\nE
 none~a delete after a piped here-doc~cd /some/dir && D=$(MKT -d) && cat <<'E' | tee x; rm -r $D\nb\nE
 tmp~a delete chained on the line that opens a here-doc~cd /some/dir && D=$(MKT -d) && cat > x <<'E' && rm -r $D\nb\nE
 none~a binding a cd in a longer list may skip~cd /some/dir && x && D=$(MKT -d); rm -r $D
-none~a cd through command~D=$(MKT -d); command cd /some/dir; rm -r $D
+tmp~a cd through command~D=$(MKT -d); command cd /some/dir; rm -r $D
 EOF
-check_bind "a here-doc beside a for-list" '$n' $'cat <<\'E\'\nx\nE\nfor n in 1 2; do echo "$n"; done' none
-check_bind "a cd beside a for-list" '$n' 'cd /x; for n in 1 2; do echo "$n"; done' none
+check_bind "a here-doc beside a for-list" '$n' $'cat <<\'E\'\nx\nE\nfor n in 1 2; do echo "$n"; done' "for 1 2"
+check_bind "a cd beside a for-list" '$n' 'cd /x; for n in 1 2; do echo "$n"; done' "for 1 2"
 bind_mk="mk""temp"
 got=$(TMPDIR=rel bind '$D' "cd /x; D=\$($bind_mk -d); rm -r \$D")
 if [[ "$got" == none ]]; then ok "binding: a cd with a relative TMPDIR"; else fail "binding: a cd with a relative TMPDIR: $got"; fi
-check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' none
+check_bind "a use before the name is set" '$S/x' 'ls $S/x; S=/a; ls $S/x' none
+if ! hook::bash_binding '$S/x' 'ls $S/x; S=/a; ls $S/x' && [[ "$HOOK_BIND_KIND" == unset ]]; then
+  ok "binding: a use before the name is set is reported as unset"
+else
+  fail "binding: a use before the name is set is reported as unset: $HOOK_BIND_KIND"
+fi
+check_bind "a local name keeps the outer value among the answers" '$S' 'S=/a; f() { local S=/b; }; f; ls $S' "literal /b /a"
+check_bind "a return outside a function" '$S' 'S=/a; return; ls $S' "literal /a"
+check_bind "both values of an if" '$S' 'S=/a; if x; then S=/b; fi; ls $S' "literal /b /a"
+check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' "literal ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX/x"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

@@ -20,19 +20,24 @@ These stay refused:
 
 An entry that appears between the check and the delete is not judged.
 
-## A `mktemp` name
+## A variable that the command sets
 
 `D=$(mktemp -d); rm -r "$D"` passes, because `$D` names a folder that the command itself creates.
+`T=/tmp/probe; rm -rf "$T/a"` passes, because the path is known. The guard follows the command in run
+order and keeps every value the name can have. It judges the delete once for each value, as if the
+path were written out, and refuses it when one value is dangerous.
 
-- **Heredoc:** one in the same command keeps that reading when its delimiter is quoted, its body
-  holds no backtick and no `$(`, and it feeds a program that is known not to be a shell, such as
-  `cat`, `tee`, `python3`, `node` or `git commit`. A pipe may lead only to such programs.
-- **`cd`:** it keeps that reading when `mktemp` has no template. A relative template
-  (`mktemp -d build.XXXXXX`) with a `cd` stays refused, because the name then depends on the folder.
-- **A `cd` that can skip `mktemp`:** in `cd dir && D=$(mktemp -d); rm -r "$D"` a failed `cd` skips the
-  assignment, and the delete runs with an older `D`. So this is refused. Join the delete with `&&`
-  too, or write `cd dir || exit` first.
+- **Kept:** a subshell, an `if`, a loop, a function call, a `cd`, a heredoc and an unrelated `export`
+  do not end the reading.
+- **Lost:** `read`, `unset`, `eval`, `source`, and a value that comes from another program, such as
+  `$(cat file)`. After these, the delete is refused.
+- **A `cd` that can skip the assignment:** in `cd dir && D=$(mktemp -d); rm -r "$D"` a failed `cd`
+  skips the assignment, and the delete runs with an older `D`. So this is refused. Join the delete
+  with `&&` too, or write `cd dir || exit` first.
 - **A redirect on a group:** `{ D=$(mktemp -d); } > file` can fail before `mktemp` runs, so the name
   keeps no reading after it.
+- **A `mktemp` that fails:** the name is then empty. `rm -rf "$D/"` after a `;` is refused, because it
+  would mean `/`.
+- **Not read:** a variable in a nested `bash -c` script, `$PWD`, and a loop over a file pattern.
 - **Python:** a name that Python code takes from `tempfile` is not read, so `os.unlink(f.name)` stays
   refused. Reading Python variables would add a second parser to this guard for a rare case.
