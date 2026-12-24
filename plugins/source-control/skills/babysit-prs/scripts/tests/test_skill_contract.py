@@ -276,6 +276,16 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("**A conflict worker is a worker.**", orchestration)
         self.assertIn("and it does not push", orchestration)
 
+    def test_the_worker_prompt_carries_the_draft_refusal(self) -> None:
+        template = _reference("orchestration-workers.md").split("```text\n")[1]
+        engine_fields, _, rest = template.partition("BEGIN QUOTED PR DATA")
+        rules = " ".join(rest.split("```")[0].split())
+
+        self.assertIn("Draft refusal: <checks.draft_refusal>", engine_fields)
+        self.assertIn("If Draft refusal is true, read the CI Status log first", rules)
+        self.assertIn("do not fix or re-run it", rules)
+        self.assertIn("If the log names another cause, fix that cause first", rules)
+
     def test_skill_table_states_the_conflict_push_boundary(self) -> None:
         row = _table_row(self.skill_text, "Dispatch a dedicated conflict worker")
 
