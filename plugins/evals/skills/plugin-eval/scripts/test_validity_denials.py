@@ -582,14 +582,21 @@ class CaseFileScalarTest(unittest.TestCase):
         for scalar, want in (
             ("'\"say ''hi''\"'", "\"say 'hi'\""),
             ("'x'  # why", "x"),
+            (r'"\"skill\"\\s*x#y"  # why', r'"skill"\s*x#y'),
+            ("(?:p:)?foo#bar  # why", "(?:p:)?foo#bar"),
             ("|-\n  a|b", "a|b"),
-            (">-  # why\n  a\n  b", "a b"),
+            (">-  # why\n  a\n  b\n\n  c", "a b\nc"),
         ):
             with self.subTest(scalar):
                 text = f"---\ntype: tool_used\ninput_match: {scalar}\nmin: 0\n---\n"
                 (self.case_dir / "graders" / "g.md").write_text(text, encoding="utf-8")
                 read = grader_input_match({"dir": "case"}, grader, self.root)
                 self.assertEqual(want, read)
+
+    def test_a_comment_after_a_description_marks_no_control(self) -> None:
+        text = '---\ndescription: "Fires."  # must not fire twice\n---\n\nQ\n'
+        (self.case_dir / "prompt.md").write_text(text, encoding="utf-8")
+        self.assertFalse(is_control({"dir": "case"}, self.root))
 
     def test_a_block_description_marks_a_control(self) -> None:
         for style in (">-", "|"):

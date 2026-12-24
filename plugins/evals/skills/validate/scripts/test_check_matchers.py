@@ -155,6 +155,18 @@ class HarnessTests(unittest.TestCase):
         result = self.run_check()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
+    def test_a_grader_whose_type_is_a_list_is_reported(self):
+        path = self.case_dir / "case.yaml"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            text.replace("type: tool_used", "type: [tool_used]"), encoding="utf-8"
+        )
+        result = self.run_check()
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn(
+            'no regex or tool_used grader "no-force" in case.yaml', result.stdout
+        )
+
     def test_drift_fails_and_write_rewrites_the_line(self):
         self.write_case(ANYWHERE + "-Force\\b")
         result = self.run_check()

@@ -35,16 +35,18 @@ if ! command -v jq >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
   exit 0
 fi
 
+manifest() { jq "$@" "$HOOKS_JSON" | tr -d '\r'; }
+
 # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
 EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","--skip-unless-eol-work","Write,Edit,MultiEdit","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
-expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
-expect "hooks.json: no Stop row (the entry reports nothing, so there is no end-of-turn mode)" "0" "$(jq '[.hooks.Stop // [] | .[]] | length' "$HOOKS_JSON")"
-expect "hooks.json: one hook command outside SessionStart" "1" "$(jq '[.hooks | del(.SessionStart)[][].hooks[]] | length' "$HOOKS_JSON")"
+expect "hooks.json: no PostToolBatch row" "0" "$(manifest '[.hooks.PostToolBatch // [] | .[]] | length')"
+expect "hooks.json: no Stop row (the entry reports nothing, so there is no end-of-turn mode)" "0" "$(manifest '[.hooks.Stop // [] | .[]] | length')"
+expect "hooks.json: one hook command outside SessionStart" "1" "$(manifest '[.hooks | del(.SessionStart)[][].hooks[]] | length')"
 expect "hooks.json: one PostToolUse group with one handler, matching exactly Write, Edit and MultiEdit, so Read, Grep, Glob, Bash and NotebookEdit start nothing" \
-  "1 1 Write|Edit|MultiEdit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].hooks | length) \(.[0].matcher)"' "$HOOKS_JSON")"
+  "1 1 Write|Edit|MultiEdit" "$(manifest -r '.hooks.PostToolUse | "\(length) \(.[0].hooks | length) \(.[0].matcher)"')"
 expect "hooks.json: the handler is exec form with no if, no async, no shell" \
   "node true true true $EXPECTED_ROW" \
-  "$(jq -r '.hooks.PostToolUse[0].hooks[0] | "\(.command) \(has("if") | not) \(has("async") | not) \(has("shell") | not) \(.args | tojson)"' "$HOOKS_JSON")"
+  "$(manifest -r '.hooks.PostToolUse[0].hooks[0] | "\(.command) \(has("if") | not) \(has("async") | not) \(has("shell") | not) \(.args | tojson)"')"
 
 ROW_JSON=$(jq -c '.hooks.PostToolUse[0].hooks[0]' "$HOOKS_JSON")
 
@@ -153,7 +155,7 @@ new_repo() {
   git -C "$r" config user.name t
 }
 
-mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | tr -d '\r' | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
+mapfile -t ROW_ARGS < <(manifest -r '.hooks.PostToolUse[0].hooks[0].args[]' | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
 
 payload() {
   local tool="$1"
