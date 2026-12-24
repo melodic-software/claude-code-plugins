@@ -71,7 +71,6 @@ run_case "a baselined spoke that lost its token fails as stale" 1 \
   "printf 'run <skill-dir>/scripts/a.sh\n' >$SKILL/context/old.md" \
   "$SKILL/context/old.md: scripts/spoke-plugin-root-baseline.txt lists it, but it no longer contains either token"
 
-# shellcheck disable=SC2016
 run_case "a path through a variable without braces fails" 1 \
   "printf 'x \$CLAUDE_PLUGIN_ROOT/y \$CLAUDE_SKILL_DIR/z\n' >$SKILL/context/old.md" \
   "$SKILL/context/old.md: has 2 occurrence(s)" "with or without braces"
