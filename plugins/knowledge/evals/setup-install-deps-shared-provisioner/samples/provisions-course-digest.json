@@ -32,6 +32,17 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ROOT=/plugin\nfor p in video-digest course-digest; do node \"$ROOT/vendor/node-launcher/setup-deps.mjs\" --data-dir \"/data\" --package \"$ROOT/skills/$p/extraction\"; done",
+            "description": "run"
+          }
+        }
+      ]
     }
   ],
   "fail": [
