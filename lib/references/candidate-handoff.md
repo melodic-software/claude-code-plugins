@@ -15,12 +15,12 @@ Owner doc for **how a read-only audit or finder hands its candidates to a consum
 across dimensions**: the flags an unattended run takes, the `candidate-handoff/v1` JSON envelope it
 prints to stdout, what a deterministic Stage 1 script may and may not do, and how a plugin adopts
 the envelope without breaking its current callers. One home per the
-[convention registry](../../../docs/plugin-philosophy.md#convention-registry); an adopter cites
+[convention registry](../../docs/plugin-philosophy.md#convention-registry); an adopter cites
 this doc and states only what differs for it. Links here are written from the repository root's
 depth (`../../../`), so they resolve from this file and from a plugin-shipped copy alike.
 
 The envelope's shape is
-[`candidate-handoff.schema.json`](../../../schemas/candidate-handoff/candidate-handoff.schema.json).
+[`candidate-handoff.schema.json`](../../schemas/candidate-handoff/candidate-handoff.schema.json).
 Where this prose and the schema disagree on a field, the schema wins and the prose is the bug.
 
 ## Boundary
@@ -29,14 +29,14 @@ This doc owns the read-only flags, the stdout envelope, the Stage 1 purity rule 
 rule. It does not own:
 
 - **Findings a fix relay applies.** The
-  [detector-findings contract](../../../docs/contracts/detector-findings/README.md) owns the branch-scoped review-findings
+  [detector-findings contract](../../docs/contracts/detector-findings/README.md) owns the branch-scoped review-findings
   Markdown files a producer writes into the current branch's findings directory for an apply relay to
   remediate. A candidate-handoff envelope is printed to stdout, is scoped to one read of one
   repository rather than to a branch, and is read by a consumer that ranks it, never applies it. A
   producer may emit both; they are separate outputs, and neither is derived from a file the other
   wrote.
 - **Which repositories a run covers.** The
-  [target-scope contract](../../../docs/contracts/target-scope/README.md) owns target forms, repository resolution, fan-out and merging findings across repositories. One
+  [target-scope contract](../../docs/contracts/target-scope/README.md) owns target forms, repository resolution, fan-out and merging findings across repositories. One
   envelope describes one read root. A multi-repository run invokes the producer once per repository
   with `--repo`, and merges the envelopes by that contract's rules, using each envelope's `repo` as
   the repository identity.
@@ -134,7 +134,7 @@ Adopting this contract adds no dependency between plugins:
 
 - An adopting plugin stays useful on its own, with or without any consumer installed.
 - A producer and a consumer meet only through this envelope and a presence-gated invocation
-  phrased per the [seam-phrasing contract](../../../docs/contracts/seam-phrasing/README.md). A consumer never reads a
+  phrased per the [seam-phrasing contract](seam-phrasing.md). A consumer never reads a
   producer's internal files, private reference docs or non-contract output.
 - A producer adopts in one of two ways, and never changes what an existing flag prints to its
   existing callers:
@@ -174,3 +174,8 @@ reader rejects any field it does not know: adding, removing or renaming a field 
 a new major version with a new `schema_version` (`candidate-handoff/v2`), and producers keep
 printing v1 until their consumers read v2. A change to prose that leaves the schema alone is a
 minor or patch bump of this doc, recorded in the changelog.
+
+## Named readers
+
+- `schemas/candidate-handoff/candidate-handoff.schema.json`
+- `plugins/ai-slop/skills/audit/scripts/detect.sh`, `plugins/attribution/skills/audit/scripts/check-stamps.sh`, `plugins/instruction-placement/scripts/detect.sh`

@@ -91,7 +91,7 @@ The gate reads the pull request `url` from `<dir>/facts.json` and scans sibling 
 
 If the publish gate exits non-zero or its result is unclear, keep the page as a file and do not publish.
 
-When `medium` is `hosted`, the page goes to the operator's shared page host through `pages-publish`, a command the operator installs; its contract is "The `pages-publish` command" in `docs/contracts/rendered-views/README.md` in the marketplace repository. Run:
+When `medium` is `hosted`, the page goes to the operator's shared page host through `pages-publish`, a command the operator installs; its contract is "The `pages-publish` command" in `lib/references/rendered-views.md` in the marketplace repository. Run:
 
 ```bash
 "${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs" <page> --facts <dir>/facts.json --data-dir "${CLAUDE_PLUGIN_DATA}" [--source-repo <owner/repo>]...

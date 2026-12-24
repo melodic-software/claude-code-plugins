@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/schemas/fleet-manifest/schema.json",
   "title": "fleet.json",
-  "description": "Schema for ~/.config/fleet/fleet.json, version 1: the hosts and Claude Code lanes the fleet plugin's peer list queries. Contract: docs/contracts/fleet-manifest/README.md.",
+  "description": "Schema for ~/.config/fleet/fleet.json, version 1: the hosts and Claude Code lanes the fleet plugin's peer list queries. Contract: lib/references/fleet-manifest.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "self", "hosts"],

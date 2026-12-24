@@ -17,7 +17,7 @@ See [Zero config, including here](#zero-config-including-here).
 This doc owns the two keys, their allowed values, their defaults, and the resolution ladder.
 It does not own:
 
-- **Delivery surface.** [`rendered-views`](../../docs/contracts/rendered-views/README.md) owns where a person-facing
+- **Delivery surface.** [`rendered-views`](rendered-views.md) owns where a person-facing
   artifact is delivered; this doc owns the syntax an artifact is written in. Dialect is source
   syntax, medium is delivery surface.
 - **Layering and expression form.** [`config-cascade`](../../docs/contracts/config-cascade/README.md) owns which

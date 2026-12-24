@@ -66,9 +66,9 @@ docs/contracts/loop-lane/*.md
 lib/references/permission-rule-hygiene.md
 docs/contracts/plugin-reconfiguration/*.md
 docs/contracts/pre-pr-ordering/*.md
-docs/contracts/rendered-views/*.md
 lib/references/retired-conventions.md
-docs/contracts/seam-phrasing/*.md
+lib/references/rendered-views.md
+lib/references/seam-phrasing.md
 docs/contracts/standards/*.md
 docs/contracts/type-discipline/*.md
 docs/contracts/untrusted-content/*.md

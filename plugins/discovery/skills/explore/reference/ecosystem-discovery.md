@@ -33,7 +33,7 @@ skill.
 
 When the `toolchain` plugin is enabled, also compose `/toolchain:check`'s ecosystem detection and
 command-resolution seam for the signals it owns, rather than keeping a second inventory of them.
-Gate and fallback follow `docs/contracts/seam-phrasing/README.md`: when `toolchain` is not
+Gate and fallback follow `lib/references/seam-phrasing.md`: when `toolchain` is not
 enabled, the resolution above is the whole procedure. Read *resolved* state: an
 ecosystem present but `enabled: false` is not configured for exploration either.
 

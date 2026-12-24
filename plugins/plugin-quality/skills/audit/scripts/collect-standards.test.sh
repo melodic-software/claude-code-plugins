@@ -220,9 +220,12 @@ lacks "basis-missing" "no probe reads the stub"
 mkdir -p "$MOVED/lib/references"
 printf '%s\n' 'The key is written explicitly on every skill.' \
   >"$MOVED/lib/references/invocation-mode.md"
+printf '%s\n' 'The gate is an explicit availability condition on the invocation.' \
+  >"$MOVED/lib/references/seam-phrasing.md"
 run 0 "a reference doc moved to lib/references takes precedence over docs/contracts" \
   --component "$MOVED/skills/clean/SKILL.md" --root "$MOVED"
 has "invocation-mode status=aligned convention=lib/references/invocation-mode.md:1" "invocation-mode cites lib/references"
+has "seam-phrasing status=aligned convention=lib/references/seam-phrasing.md:1" "seam-phrasing cites lib/references"
 
 run 2 "missing arguments are usage"
 has "ERROR: --component and --root are required" "usage names the required flags"

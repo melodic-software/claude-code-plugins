@@ -51,7 +51,7 @@ philosophy's setup contract owns that rule and this carve-out does not relax it.
 ### Route-row detect carve-out
 
 A route row's `detect` that names a third-party plugin and, for a third-party `kind: plugin` row,
-its `id` carry `name@marketplace`, as the [routing-as-data](../../../lib/references/routing-as-data.md) doc sets; our own
+its `id` carry `name@marketplace`, as the [routing-as-data](routing-as-data.md) doc sets; our own
 marketplace's detects and ids stay bare. A route row is data a detector matches, not prose, so
 this carve-out leaves the gate rule above unchanged.
 
@@ -136,8 +136,10 @@ The hand-off phrasing eval (#11959) compared three hand-off sentences:
 - B: the same token "via the Skill tool".
 - C: `Call the Skill tool with "plugin:skill"`.
 
+<!-- literal-ban: allow model-version false-positive: historical A/B experiment records exact measured model versions -->
 It ran on Claude Code 2.1.316 with Opus 5.5, on one fixture plugin per arm that differed only in
 the hand-off sentence: 9 model-invocable cases, 3 runs each. Every arm handed off in 27 of 27 runs,
+<!-- literal-ban: allow model-version false-positive: historical A/B experiment records exact measured model versions -->
 and Sonnet 5.5 gave the same 27 of 27 for A and C. For a user-only target, A and "tell the user to
 run `/plugin:skill`" each named the command in 9 of 9 runs with no Skill call.
 
@@ -158,3 +160,9 @@ stated, no marketplace qualification outside an install-recipe site or the field
 carve-out names. A site conforms when it carries all three elements at each instructed
 invocation. A gate still written as an installed-ness condition does not conform: it moves to
 the availability wording above.
+
+## Named readers
+
+- `.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs`, `docs/conformance-dimensions.md`
+- `docs/contracts/pre-pr-ordering/README.md`, `docs/contracts/loop-lane/consumers-table.md`, `lib/references/candidate-handoff.md`
+- `plugins/plugin-quality/skills/audit/scripts/collect-standards.sh`, `plugins/discovery/skills/explore/reference/ecosystem-discovery.md`

@@ -698,7 +698,7 @@ test("a replace row is filed in the batch held by a Hold: line with no agent-rea
   assert.ok(w.body.body.split("\n").includes(NOMINATION_HOLD));
   assert.match(NOMINATION_HOLD, /^Hold: /);
   assert.match(NOMINATION_HOLD, /upstream-apply-changelog lane/);
-  assert.match(NOMINATION_HOLD, /docs\/contracts\/seam-phrasing\/README\.md/);
+  assert.match(NOMINATION_HOLD, /lib\/references\/seam-phrasing\.md/);
   assert.match(NOMINATION_HOLD, /a person, or a session acting on the owner's recorded direction/);
   assert.deepEqual(f.fieldWrites()[0].body, {
     issue_field_values: [{ field_id: 48484079, value: "needs-owner-decision" }],

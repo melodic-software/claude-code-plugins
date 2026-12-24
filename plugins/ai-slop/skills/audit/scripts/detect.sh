@@ -66,7 +66,7 @@ Usage:
   detect.sh --list-targets [...]   # print <key><TAB><path> per file a scan would read, then exit
   detect.sh --show-config          # print effective config per layer, then exit
   detect.sh --help
-  Read-only flags (docs/contracts/candidate-handoff/README.md), combinable with a scan:
+  Read-only flags (lib/references/candidate-handoff.md), combinable with a scan:
   --repo <dir>   read root: scan its tracked markdown; relative targets resolve against it
   --json         print one candidate-handoff/v1 envelope instead of the text rows
   --unattended   strictly read-only, never prompts (git optional locks and prompts off)

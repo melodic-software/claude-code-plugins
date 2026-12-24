@@ -45,7 +45,7 @@ Usage:
   --as-of DATE    the reference date (default: today), so a run is reproducible
   --show-config   print the effective config per layer, then exit
 
-  Read-only flags (docs/contracts/candidate-handoff/README.md):
+  Read-only flags (lib/references/candidate-handoff.md):
   --repo DIR      read root: its tracked markdown is the default corpus, its
                   config applies, and relative files resolve against it
   --json          print one candidate-handoff/v1 envelope instead: one

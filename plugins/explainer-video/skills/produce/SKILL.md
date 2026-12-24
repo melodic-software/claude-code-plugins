@@ -35,7 +35,7 @@ One work directory per video (`<dir>`): the directory the user names, else
 `stills.py --out`: `stills.py` refuses a non-empty folder without its `.stills-output` marker and
 clears `<out>` on every rerun. A video and its audio are views, so they never go inside a record
 bundle or beside the markdown record they explain
-([record-bundle](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/record-bundle/README.md)).
+([record-bundle](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/record-bundle.md)).
 
 | Path | Who writes it | What it holds |
 |---|---|---|

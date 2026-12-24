@@ -6,7 +6,7 @@ artifacts (explainers, brainstorms, interviews, mockups, plans) whose job is to 
 what you don't yet know while it is still cheap to find out. This doc owns the house
 posture for the opt-in deviation-log convention. The reply-affordance and export-button
 rules the methodology produced live in the
-[rendered-views contract](contracts/rendered-views/README.md#loop-closure-and-the-export-obligation). It also owns the
+[rendered-views contract](../lib/references/rendered-views.md#loop-closure-and-the-export-obligation). It also owns the
 pattern catalog and the boundaries (when HTML, when not; what deliberately stays
 un-codified). Sibling docs: `plugin-philosophy.md` (governance),
 `glossary.md` (vocabulary), `migration-playbook.md` (delivery).

@@ -602,7 +602,7 @@ ships `defaultEnabled: false`, so its server does not auto-start for consumers w
    command needs a `cmd /c` wrapper on Windows (#58510 below), so prefer invoking a bundled
    `node <server>`, which sidesteps #58510 entirely. The plugin ships the server's own source with
    its `package.json` and `package-lock.json`, and the server installs its third-party packages on
-   first launch, as [on-demand dependencies](contracts/on-demand-dependencies/README.md) requires.
+   first launch, as [on-demand dependencies](../lib/references/on-demand-dependencies.md) requires.
    Commit no `node_modules` and no bundle of third-party code: start it via a bundled `node` launcher
    that runs `npm ci --omit=dev --ignore-scripts` into a lockfile-keyed directory under
    `${CLAUDE_PLUGIN_DATA}` and then starts the server, exiting with cause and repair command on

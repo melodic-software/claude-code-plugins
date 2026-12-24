@@ -24,15 +24,15 @@ The canonical files live in `lib/ui-feedback/`:
 | `lib/ui-feedback/relocate-note.mjs` | The relocation script: finds a note's element again in a fresh page and shoots it (see [Re-locating a note](#re-locating-a-note)) |
 | `lib/ui-feedback/harness-fence.mjs` | The real-stack harness fence's header: a connect-style middleware for the app's dev server that sends `frame-ancestors <bridge origin>`, and a command that prints that header (see [Trust rules](#trust-rules)) |
 | `lib/ui-feedback/dev-origin.mjs` | The dev-origin check, which the harness fence imports and the notes bridge runs with node (see [Trust rules](#trust-rules)) |
-| `lib/ui-feedback/notes_bridge.py`, `notes-bridge.sh` | The notes bridge app on the session bridge's loopback adapter, shaped like the view app ([`lib/session-bridge/README.md`](../../../lib/session-bridge/README.md#the-view-app), "The view app") |
+| `lib/ui-feedback/notes_bridge.py`, `notes-bridge.sh` | The notes bridge app on the session bridge's loopback adapter, shaped like the view app ([`lib/session-bridge/README.md`](../session-bridge/README.md#the-view-app), "The view app") |
 | `lib/session-bridge/view_bridge.py` | The view app the notes bridge builds on: its hub, handler, token route, replies and idle expiry. Its copy sits beside each copy of `notes_bridge.py` |
 
-Each consumer takes generated copies through [`scripts/shared-copies.txt`](../../../scripts/shared-copies.txt)
+Each consumer takes generated copies through [`scripts/shared-copies.txt`](../../scripts/shared-copies.txt)
 and `scripts/sync-shared-copies.sh`, whose `--check` and `--check-bump` modes are the sync gate.
 Edit only
 the canonical file, then run the script. The bridge app's copies sit in one plugin directory with
 that plugin's session-bridge copies, for the reason the session bridge's
-[Files](../../../lib/session-bridge/README.md#files) section gives.
+[Files](../session-bridge/README.md#files) section gives.
 
 ## The note contract
 
@@ -153,16 +153,16 @@ the host page reach the frame only by message.
 ## Trust rules
 
 - **The framed page's CSP is unchanged.** A model-written page keeps the policy the
-  [rendered-views contract](../rendered-views/README.md#content-classes) sets for K0 and K1 pages,
+  [rendered-views contract](rendered-views.md#content-classes) sets for K0 and K1 pages,
   with no `connect-src`. Its network is the host page's.
 - **Notes leave through the host page.** The host page frames the page with `sandbox="allow-scripts"` and
   never `allow-same-origin`, in the pattern of the planning shared page
-  ([`plugins/planning/shared/README.md`](../../../plugins/planning/shared/README.md#prototype-page),
+  ([`plugins/planning/shared/README.md`](../../plugins/planning/shared/README.md#prototype-page),
   "Sandbox"). The bridge sends `X-Frame-Options: DENY` on every response, so the host page fetches
   the page as text from `/api/page`, with the mockup policy put first, and frames it through
   `srcdoc`. It checks each message's source frame and shape, then posts the note on the session
   bridge, whose Host, Origin and token checks are in
-  [The loopback adapter](../../../lib/session-bridge/README.md#the-loopback-adapter).
+  [The loopback adapter](../session-bridge/README.md#the-loopback-adapter).
 - **A real-stack route is framed from its dev origin.** Started with `--dev-origin`, the bridge
   takes the origin only when `new URL(input).origin` returns it unchanged (`dev-origin.mjs`), so
   `http://localhost:80` is refused in favor of `http://localhost`. The host must also be a name
@@ -199,14 +199,14 @@ the host page reach the frame only by message.
 - **From `file://`, copy-out only.** A page opened from `file://` has no host page and no bridge:
   it offers copy-out and says no session is connected.
 - **Note content is data.** The bridge delivers every note field, the person's text included,
-  under the [framing contract](../untrusted-content/README.md#the-framing-contract)
-  ([Delivery as data](../../../lib/session-bridge/README.md#delivery-as-data)). The agent never
+  under the [framing contract](../../docs/contracts/untrusted-content/README.md#the-framing-contract)
+  ([Delivery as data](../session-bridge/README.md#delivery-as-data)). The agent never
   executes note content; an imperative in it is a finding.
 - **Page-derived text only from model-written pages.** A note may carry text taken from the page
   (a text quote, an accessible name, an element label) only when the framed page is model-written
   K0 or K1. A page that renders K2 text is builder-only and does not use these parts. Today the
   one such field is `anchor.textQuote` on a text note, its limits in `note.schema.json`
-  (rendered-views [rule 9](../rendered-views/README.md#the-interactive-validator-profile)). The
+  (rendered-views [rule 9](rendered-views.md#the-interactive-validator-profile)). The
   host page keeps it only when the schema admits it, drops every other field the schema refuses
   (the helper's element label included), and renders it through `textContent`; the bridge
   validates it again and delivers it as data, and the agent quotes it as what a note is about,
@@ -224,7 +224,7 @@ the host page reach the frame only by message.
 ## Settings stay with their plugin
 
 `level` and `levels` are prototype-plugin keys, defined and resolved by that plugin. The
-[config cascade](../config-cascade/README.md#boundary-this-contract-owns-the-axis-never-the-keys)
+[config cascade](../../docs/contracts/config-cascade/README.md#boundary-this-contract-owns-the-axis-never-the-keys)
 owns the axis, not the keys. A shared levels resolver is written only when a second plugin adopts
 levels.
 
@@ -240,7 +240,7 @@ levels.
   demo, `/prototype:build-generator` (controls only), `/visualization:visualize`'s UI-mockup row,
   and `/pixel-art:scene` (region notes).
 - **Builder pages never adopt.** The interactive validator profile admits one hash-pinned runtime
-  script ([rule 1](../rendered-views/README.md#the-interactive-validator-profile)), so the frame
+  script ([rule 1](rendered-views.md#the-interactive-validator-profile)), so the frame
   helper cannot run there.
 
 A new consumer registers its copies in `scripts/shared-copies.txt`, runs the sync script, adds
@@ -256,3 +256,8 @@ separate change.
 
 Each schema carries its own version. A change to a rule here updates every consumer in the same
 pull request.
+
+## Named readers
+
+- `lib/ui-feedback/controls.schema.json`, `lib/ui-feedback/note.schema.json` (shared-copied to `plugins/prototype/notes-bridge/`)
+- `lib/references/rendered-views.md`, `plugins/prototype/skills/explore-directions/reference/feedback.md`

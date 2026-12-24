@@ -20,7 +20,7 @@ Three needs have a native mechanism instead, so the file never declares them:
 | --- | --- | --- |
 | Another plugin that must be enabled | `dependencies` in `plugin.json` | The native field owns it. An optional collaborator stays presence-gated in prose. |
 | A secret a hook or MCP server reads | a `userConfig` option with `sensitive: true` | The native option owns it; a secret never goes in this file. |
-| Node packages at the plugin root | `package.json` and a lockfile | The native install owns them. Packages it cannot install follow the [on-demand dependencies convention](../../docs/contracts/on-demand-dependencies/README.md); declare those as `node-pkg`. |
+| Node packages at the plugin root | `package.json` and a lockfile | The native install owns them. Packages it cannot install follow the [on-demand dependencies convention](on-demand-dependencies.md); declare those as `node-pkg`. |
 
 - **Pointer**: when checking what Claude Code does with a declared plugin dependency or a
   sensitive option, fetch
@@ -86,7 +86,7 @@ at its entry point. `optional` means the scope continues with a reduced result a
 | --- | --- | --- |
 | `cli`, `runtime` | `any` (names, first match wins), optional `local_bin` (paths tried upward from the working directory, up to eight levels), optional `version` (`args`, a `pattern` whose first group is the version, `min`, optional exclusive ceiling `below`, optional `latest` release source), optional `reject_store_alias` (`true` skips Windows `WindowsApps` directories, so a Microsoft Store App Execution Alias never counts) | A name is on `PATH` or a `local_bin` path is executable, and the version is at least `min` and, when `below` is set, under it. A runtime lists its ladder in `any`, such as `["python3", "python", "py"]`. On Windows a Store App Execution Alias counts as found, except the Python install stub, unless the entry sets `reject_store_alias`. |
 | `system-lib` | `probe`: `args` (the first item is the binary; `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, and `${user_config.<key>}` expand at probe time), optional `any` (candidate binary names tried on `PATH` in order), and `pattern` | The probe output matches the pattern, for example `ffmpeg -encoders` listing `libx264`. |
-| `python-pkg` | `any` (interpreters) and `import` (a module name) | The first interpreter found imports the module on its own, or, when the plugin commits `requirements.txt`, any listed interpreter on PATH imports it from the set its install hook put in the plugin data directory for that interpreter ([on-demand dependencies, Rule P3](../../docs/contracts/on-demand-dependencies/README.md#rule-p3-install-into-the-plugin-data-directory-keyed-by-lock-and-interpreter-spec)), imported the way the plugin's launcher runs it. When only that set could hold the module and the data directory is unknown (no `--data-dir`, no `CLAUDE_PLUGIN_DATA`), the entry reports `unverified`. |
+| `python-pkg` | `any` (interpreters) and `import` (a module name) | The first interpreter found imports the module on its own, or, when the plugin commits `requirements.txt`, any listed interpreter on PATH imports it from the set its install hook put in the plugin data directory for that interpreter ([on-demand dependencies, Rule P3](on-demand-dependencies.md#rule-p3-install-into-the-plugin-data-directory-keyed-by-lock-and-interpreter-spec)), imported the way the plugin's launcher runs it. When only that set could hold the module and the data directory is unknown (no `--data-dir`, no `CLAUDE_PLUGIN_DATA`), the entry reports `unverified`. |
 | `node-pkg` | `module` and `paths` (relative to the plugin root, or starting with `${CLAUDE_PLUGIN_ROOT}` or `${CLAUDE_PLUGIN_DATA}`) | `<path>/<module>/package.json` exists under one of the paths. |
 | `env` | `name`, optional `launcher_supplied` (boolean) | The variable is set and not empty. The value is never printed. When `launcher_supplied` is `true` and the variable is unset, an optional entry reports `unverified` noting a launcher may supply it; a `required` entry still reports `missing`. |
 | `mcp` | `server` | Only the agent can tell, from its tool list. The checker reports `agent-check` and never fails on it. |
@@ -185,7 +185,7 @@ name it, and it runs after the checker. Neither notice names `/<plugin>:setup`,
 because `setup` is manual-only (the
 [philosophy](../../docs/plugin-philosophy.md#setup-is-explicit-and-repeatable) explains the split). No hook installs anything except the
 `SessionStart` install hook of
-[on-demand dependencies Rule P2](../../docs/contracts/on-demand-dependencies/README.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec).
+[on-demand dependencies Rule P2](on-demand-dependencies.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec).
 
 | Notice | Fires | How |
 | --- | --- | --- |
@@ -277,7 +277,7 @@ How the agent offers and runs the fix depends on how the fix is delivered and wh
 
 | Fix | Offer and run |
 | --- | --- |
-| Plugin-owned, hash-pinned install into the plugin data directory: the same command the plugin's `SessionStart` install hook runs ([Rule P2](../../docs/contracts/on-demand-dependencies/README.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec)), or the repair line of Rule 3 or P4 | Name the command, then run it directly on a yes. |
+| Plugin-owned, hash-pinned install into the plugin data directory: the same command the plugin's `SessionStart` install hook runs ([Rule P2](on-demand-dependencies.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec)), or the repair line of Rule 3 or P4 | Name the command, then run it directly on a yes. |
 | `sudo`, a system-wide package, or a global install | Write the commands to a script file, show its contents, and run it on a yes, reading the result back from a log file. When it needs a password the agent cannot supply, the user runs the script and the agent reads the log. |
 | A `setup` skill's `apply install-*` subaction | Ask the user to type `/<plugin>:setup apply install-<name>`. A `setup` skill sets `disable-model-invocation`, so the agent cannot invoke its `apply` ([setup is explicit](../../docs/plugin-philosophy.md#setup-is-explicit-and-repeatable)). |
 | A large download, such as a model | State its size and source before asking, then offer it through the row above that matches how it is delivered; a download behind a `setup` subaction is still the user's to type. |
