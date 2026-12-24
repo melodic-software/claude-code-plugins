@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/code-tidying/scripts/comment_census_report.py plugins/code-tidying/scripts/shell_comments.py
 from __future__ import annotations
 
 import contextlib

@@ -46,7 +46,7 @@ def run_adapter(
     slug: str,
     *args: str,
     env_opts: RunEnv | None = None,
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     opts = env_opts or RunEnv()
     env = dict(os.environ)
     if opts.path_prefix is not None:

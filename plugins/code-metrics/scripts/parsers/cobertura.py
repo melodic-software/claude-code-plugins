@@ -114,7 +114,7 @@ def main(argv: list[str]) -> int:
         print("usage: cobertura.py <artifact>", file=sys.stderr)
         return 2
     try:
-        document = parse(argv[0])
+        print(json.dumps(parse(argv[0]), indent=2, sort_keys=True))
     except DeclaredEntityError as exc:
         print(
             f"cobertura.py: refused {argv[0]}: {exc}. A Cobertura report needs none: "
@@ -123,7 +123,6 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
-    print(json.dumps(document, indent=2, sort_keys=True))
     return 0
 
 

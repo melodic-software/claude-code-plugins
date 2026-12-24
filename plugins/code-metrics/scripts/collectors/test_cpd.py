@@ -34,7 +34,7 @@ def make_stub(
 
 def run(
     *args: str, path_prefix: Path | None = None, env_extra: dict | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT,
         "cpd",

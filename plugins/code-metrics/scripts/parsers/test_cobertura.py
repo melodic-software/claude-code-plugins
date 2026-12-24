@@ -29,7 +29,7 @@ def _env(scan_root: str | None) -> dict[str, str]:
     return env
 
 
-def run(*args: str, scan_root: str | None = None) -> subprocess.CompletedProcess:
+def run(*args: str, scan_root: str | None = None) -> subprocess.CompletedProcess[str]:
     return run_parser(SCRIPT, *args, env=_env(scan_root))
 
 
