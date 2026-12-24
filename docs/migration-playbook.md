@@ -511,9 +511,9 @@ For a copied install:
   `${CLAUDE_PLUGIN_DATA}` only; uninstall still drops the stored `pluginConfigs`
   entry, so options return to manifest defaults on reinstall. Omitting the flag
   would also destroy the data directory.
-- **Local iteration:** assemble the plugin, then load the result with
-  `claude --plugin-dir ./.dist/plugins/<name>`. It takes session precedence over the installed copy,
-  so no reinstall is needed (see "Local development loop" below).
+- **Local iteration:** `claude --plugin-dir ./plugins/<name>` loads the working tree and takes
+  session precedence over the installed copy (see "Local development loop" below), so no reinstall
+  is needed for same-session edits after `/reload-plugins`.
 
 ## Retiring a published plugin
 
@@ -906,24 +906,20 @@ authority.
 For a plugin that already ships here, iterate against your local clone without re-publishing and
 without changing any consumer's marketplace registration. `--plugin-dir` loads a plugin straight from
 a directory; when its `name` matches an installed marketplace plugin, **the local copy takes
-precedence for that session**, so you exercise your edits against the installed copy without
+precedence for that session**, so you exercise working-tree edits against the installed copy without
 uninstalling it (verified 2026-06-24; recheck when the plugins reference changes how
 `--plugin-dir` resolves a name that matches an installed plugin).
 
-Shared files listed in `scripts/plugin-bundles.txt` are not under `plugins/` in the working tree, so
-assemble the plugin first and load the assembled copy:
-
 ```shell
 # from this repo root: point at the plugin directory, not the marketplace root
-scripts/assemble-plugins.sh --plugin <name>
-claude --plugin-dir ./.dist/plugins/<name>
+claude --plugin-dir ./plugins/<name>
 ```
 
-- **Edit, assemble again, then `/reload-plugins`** to pick up changes without restarting. It reloads skills, agents,
+- **Edit, then `/reload-plugins`** to pick up changes without restarting. It reloads skills, agents,
   hooks, and plugin MCP/LSP servers, reading the files on disk, so no commit or reinstall is needed.
-- **Multiple plugins at once.** Assemble with `--all` and pass the plugins folder,
-  `claude --plugin-dir ./.dist/plugins`, when you want every plugin in the session; repeat the flag for only the plugins you are changing,
-  `claude --plugin-dir ./.dist/plugins/<a> --plugin-dir ./.dist/plugins/<b>`, when the rest should stay on the
+- **Multiple plugins at once.** Pass the plugins folder, `claude --plugin-dir ./plugins`, when you
+  want the whole working tree in the session; repeat the flag for only the plugins you are changing,
+  `claude --plugin-dir ./plugins/<a> --plugin-dir ./plugins/<b>`, when the rest should stay on the
   installed copies.
   `--plugin-dir` also accepts a `.zip` archive (Claude Code v2.1.128+). See
   [Create plugins](https://code.claude.com/docs/en/plugins/create#from-a-directory-or-zip) "From a directory or `.zip`".
@@ -962,6 +958,10 @@ Reintegration (below) covers a repo that already ran an in-repo copy and now swi
    [Configuration ownership and scope](plugin-philosophy.md#configuration-ownership-and-scope).
    To change a value later, follow the
    [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#the-routes).
+   On an install rerun, a rejected value still exits 0, so read the stored value back rather than
+   assuming the write landed. For a non-sensitive option, read it from where that storage rule puts
+   it, not from the project settings this command names; a `sensitive` value is absent from settings
+   entirely (smoke-test A) and cannot be verified this way.
    An explicit setup skill owns any separate tracked project configuration declared by the plugin.
 4. **Headless prompting caveat.** Install never prompts non-interactively, and a required `userConfig`
    option left unset does **not** block the install; it stays advisory until set (smoke-test C). Seed
@@ -1009,8 +1009,8 @@ options to a published plugin for a single consumer's low-value nicety.
    marketplace add <repo> --scope project` then `claude plugin install <plugin>@<marketplace> --scope
    project --config KEY=VALUE …`, seeding every
    non-default `userConfig` toggle on that install command. To change a value
-   later, follow the
-   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#the-routes).
+   later, and to read it back before reporting it as applied, follow step 3 of
+   [Fresh-consumer onboarding](#fresh-consumer-onboarding).
    **Exception:** a `directory`/`file` relative-path entry in checked-in project settings resolves
    against the repo checkout (cloud sessions included). See
    [`docs/cloud-sessions.md`](cloud-sessions.md). Otherwise the marketplace is known but the plugin is absent, and step 3's
