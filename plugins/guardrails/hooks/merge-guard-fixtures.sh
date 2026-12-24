@@ -223,6 +223,26 @@ J
   esac
 }
 
+fix_edit() {
+  local f="$FIX/$1"
+  shift
+  jq "$@" "$f" >"$f.next" && mv "$f.next" "$f"
+}
+
+link_merge_guard() {
+  local dir="$1" f omit
+  shift
+  local -a links=("$HOOK_DIR"/hook-*.sh)
+  for f in abort-boundary.sh merge-hold-labels.json yaml-subset.awk pr-verify-run.jq check-rollup.jq \
+    merge-readiness-checks.jq merge-readiness.sh merge-readiness-target.sh merge-readiness-threads.sh \
+    merge-readiness-binding.sh merge-guard-holds.sh gh.sh gh-reads.sh resolve-convention-home.sh merge-guard.sh; do
+    for omit in "$@"; do [[ "$f" == "$omit" ]] && continue 2; done
+    links+=("$HOOK_DIR/$f")
+  done
+  mkdir -p "$dir"
+  ln -sf "${links[@]}" "$dir/"
+}
+
 OUT=""
 ERR=""
 RC=0

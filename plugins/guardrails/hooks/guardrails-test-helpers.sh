@@ -154,6 +154,7 @@ alias_chain() {
 GUARDRAILS_HOOK_DIR="${BASH_SOURCE[0]%/*}"
 : "${GUARD_DISPATCH:=$GUARDRAILS_HOOK_DIR/run-guards.sh}"
 : "${GUARD_VIA:=direct}"
+TOOL_PAYLOAD_FILTER="{tool_name:\$t,tool_input:{command:\$c}} + (if \$d == \"\" then {} else {cwd:\$d} end)"
 GUARD_OUT=""
 GUARD_ERR=""
 GUARD_RC=0
@@ -222,7 +223,7 @@ guard_invoke() {
   if ((_gi_have_payload == 0)); then
     _gi_payload=$(MSYS_NO_PATHCONV=1 jq -n \
       --arg t "$_gi_tool" --arg c "$_gi_command" --arg d "$_gi_cwd" \
-      '{tool_name:$t,tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)')
+      "$TOOL_PAYLOAD_FILTER")
   fi
   local -a _gi_argv=()
   if ((${#_gi_envs[@]})); then _gi_argv=(env "${_gi_envs[@]}"); fi
@@ -285,10 +286,6 @@ expect_both() {
         _eb_args+=("$1" "$2")
         shift 2
         ;;
-      --merge-stderr)
-        _eb_args+=("$1")
-        shift
-        ;;
       --)
         _eb_args+=("$@")
         break
@@ -302,7 +299,7 @@ expect_both() {
   if ((_eb_have_payload == 0)); then
     _eb_payload=$(MSYS_NO_PATHCONV=1 jq -n \
       --arg t "$_eb_tool" --arg c "$_eb_command" --arg d "$_eb_cwd" \
-      '{tool_name:$t,tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)')
+      "$TOOL_PAYLOAD_FILTER")
     _eb_args=(--payload "$_eb_payload" ${_eb_args[@]+"${_eb_args[@]}"})
   fi
   expect "$label (direct)" "$expected" --via direct ${_eb_args[@]+"${_eb_args[@]}"}
