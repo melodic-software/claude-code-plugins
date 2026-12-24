@@ -49,6 +49,14 @@ done <<'EOF'
 2|a value read from input|T=/var/tmp/x; read -r T; rm -rf $T
 2|an outer name behind a local one|T=/; f() { local T=/var/tmp/x; }; f; rm -rf $T
 2|a function argument that is the root|f() { rm -rf "$1"; }; f /var/tmp/x; f /
+2|a copy that is a system folder when mktemp fails|T=$(mktemp -d); R=$T/etc; rm -rf "$R"
+2|a copy that is the root when mktemp fails|T=$(mktemp -d); D="$T/"; rm -rf "$D"
+2|an argument that is a system folder when mktemp fails|f() { rm -rf "$1"; }; T=$(mktemp -d); f "$T/etc"
+2|a copy whose success hides a failed mktemp|B=$(mktemp -d); A=$B && rm -rf "$A/"
+2|a mktemp before another substitution|A=$(mktemp -d) C=$(date) && rm -rf "$A/"
+2|a value given only to one function call|T=/var/tmp/x; f() { rm -rf "$T"; }; T=/ f
+2|a function defined again in a subshell|T=/var/tmp/x; f() { T=/; }; (f() { :; }); f; rm -rf $T
+2|a function with a body per branch|T=/var/tmp/x; if c; then f() { T=/; }; else f() { T=/var/tmp/y; }; fi; f; rm -rf $T
 2|a path that climbs out of a set name|T=/var/tmp/x; rm -rf "$T/../../.."
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
 2|a here-doc run by eval|D=$(mktemp -d); eval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D

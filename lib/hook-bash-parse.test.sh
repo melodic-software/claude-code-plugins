@@ -392,6 +392,19 @@ check_bind "a function that unset -f removes" '$S' 'S=/a; f() { S=/b; }; unset -
 check_bind "a function that command skips" '$S' 'S=/a; f() { S=/b; }; command f; ls $S' none
 check_bind "a loop over a readonly name" '$S' 'readonly S=/a; for S in /b; do :; done; ls $S' none
 check_bind "local outside a function" '$S' 'S=/a; local S=/b; ls $S' "literal /a /b"
+check_bind "a copy of a MKT name that may be empty" '$E' 'D=$(MKT -d); E=$D/etc; ls $E' none
+check_bind "a copy of such a name with a slash" '$E' 'D=$(MKT -d); E="$D/"; ls $E' none
+check_bind "a copy below a folder no system has" '$E' 'D=$(MKT -d); E=$D/abc; ls $E' "literal ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX/abc"
+check_bind "an argument from a name that may be empty" '$1' 'f() { ls $1; }; D=$(MKT -d); f $D/etc' none
+check_bind "a loop item from a name that may be empty" '$x' 'D=$(MKT -d); for x in $D/etc; do ls $x; done' none
+check_bind "a MKT that is not the last substitution" '$D/etc' 'D=$(MKT -d) E=$(date) && ls $D/etc' none
+check_bind "a copy that succeeds after a failed MKT" '$E/etc' 'D=$(MKT -d); E=$D && ls $E/etc' none
+check_bind "a MKT whose success is checked" '$D/etc' 'D=$(MKT -d) && ls $D/etc' "literal ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX/etc"
+check_bind "\${NAME:?} on a copy" '${E:?}' 'D=$(MKT -d); E=$D/; ls ${E:?}' none
+check_bind "\${NAME?} on an empty name" '${D?}/etc' 'D=$(MKT -d); ls ${D?}/etc' none
+check_bind "a function that eval runs again" '$S' 'f() { ls $S; }; S=/a; f; S=/; eval f' none
+check_bind "a function that a trap runs" '$S' 'f() { ls $S; }; S=/a; f; trap f EXIT; S=/' none
+check_bind "a function with a body per branch" '$S' 'S=/a; if x; then f() { S=/; }; else f() { S=/b; }; fi; f; ls $S' none
 check_bind "both values of an if" '$S' 'S=/a; if x; then S=/b; fi; ls $S' "literal /b /a"
 check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' "literal ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX/x"
 

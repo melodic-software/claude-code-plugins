@@ -18,14 +18,15 @@ def join_env($a; $b):
   if $a == null then $b elif $b == null then $a
   else reduce ($a | keys_unsorted[]) as $k ({}; if $b[$k] == null then . else .[$k] = (if $a[$k] == $b[$k] then $a[$k] else
       {v: ($a[$k].v + ($b[$k].v - $a[$k].v)), k: (if $a[$k].k == $b[$k].k then $a[$k].k else "literal" end),
-       e: ($a[$k].e or $b[$k].e), start: ($a[$k].start and $b[$k].start)} end) end) end;
+       e: ($a[$k].e or $b[$k].e), failed: (($a[$k].failed // []) + ($b[$k].failed // []) | unique), start: ($a[$k].start and $b[$k].start)} end) end) end;
 
 def param($env):
   .Param.Value as $n | (.Exp.Op? // "") as $op
   | if .Excl or .Length or .Width or .Index != null or .Slice != null or .Repl != null or .Names != null then null
     elif $op == "" and $env[$n] == null and ($n | IN("$", "RANDOM", "SECONDS", "UID", "EUID", "PPID", "EPOCHSECONDS")) then {v: ["1"], number: true}
     elif $op == "" then $env[$n]
-    elif $op | IN(":?", "?") then ($env[$n] | if . == null then null else .e = false end)
+    elif $op == "?" then $env[$n]
+    elif $op == ":?" then ($env[$n] | if . == null then null else .failed = ((.failed // []) - [""]) | .e = (.failed != []) end)
     elif ($op | IN(":-", "-")) and $env[$n] != null and ($env[$n].e | not) and ($op == "-" or all($env[$n].v[]; . != "")) then $env[$n]
     else null end;
 def modifies($next): .Type == "ParamExp" and .Short and $next.Type? == "Lit" and ($next.Value | test("^(\\[|:[A-Za-z&])"));
@@ -45,13 +46,13 @@ def value($env):
   | if any($ps[]; . == null) or (any($ps[]; .number) and all($ps[]; .number or .v == [""])) then null
     elif ($ps | length) == 0 then {v: [""], k: "literal", e: false, own: true}
     else (reduce $ps[] as $q ([""]; if length > 256 then . else [.[] as $h | $q.v[] | $h + .] end)) as $v
-      | (if any($ps[]; .e) then reduce $ps[] as $q ([""]; if length > 256 then . else [.[] as $h | (if $q.e then "" else $q.v[] end) | $h + .] end) else [] end) as $empty
-      | if ($v | length) > 256 then null
+      | (if any($ps[]; .e) then reduce $ps[] as $q ([{t: "", f: false}]; if length > 256 then . else [.[] as $h | ({t: $q.v[], f: false}, (if $q.e then {t: $q.failed[], f: true} else empty end)) | {t: ($h.t + .t), f: ($h.f or .f)}] end) else [] end) as $all
+      | if ($v | length) > 256 or ($all | length) > 256 then null
         else {v: $v, k: (if ($ps | length) == 1 then ($ps[0].k // "literal") else "literal" end), e: any($ps[]; .e),
-              own: any($ps[]; .lit or .q or (.k != null and (.start | not))), empty: $empty} end end end;
+              own: any($ps[]; .lit or .q or (.k != null and (.start | not))), failed: ([$all[] | select(.f) | .t] | unique)} end end end;
 def home_first: if .Parts[0].Type? == "Lit" and (.Parts[0].Value | test("^~(/|$)")) then .Parts[0].Value |= "$HOME" + .[1:] else . end;
 def assigned($env):
-  home_first | value($env) | if . == null or (all(.v[]; safe) | not) then null else {v, k, e, start: false} end;
+  home_first | value($env) | if . == null or (all(.v[]; safe) | not) then null else {v, k, e, failed, start: false} end;
 
 def plain_mktemp_dir($env):
   .Args as $a | [$a[] | text] as $t
@@ -64,7 +65,7 @@ def plain_mktemp_dir($env):
     else (if ($names | length) == 0 then {v: ["tmp.XXXXXXXXXX"]} else ($names[0] | assigned($env)) end) as $v
       | (if ($dirs | length) == 1 then $dirs[0] elif $in_tmp or ($names | length) == 0 then $env.TMPDIR else {v: [""]} end) as $dir
       | if $v == null or $dir == null or (all($v.v[]; contains("XXX")) | not) or ($dir.v != [""] and any($v.v[]; contains("/"))) then null
-        else {v: [$dir.v[] as $d | $v.v[] | if $d == "" then . else "\($d | sub("/+$"; ""))/\(.)" end], k: "mktemp", e: true, start: false} end end;
+        else {v: [$dir.v[] as $d | $v.v[] | if $d == "" then . else "\($d | sub("/+$"; ""))/\(.)" end], k: "mktemp", e: true, failed: [""], start: false} end end;
 
 def topsubs: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then . elif type == "object" or type == "array" then .[] | topsubs else empty end;
 def forget($names): if .env == null then . else reduce $names[] as $n (.; .set[$n] = true | .env |= del(.[$n])) end;
@@ -95,6 +96,8 @@ def join_all($l): .env = (reduce $l[] as $e (.env; join_env(.; $e)));
 
 ([.. | objects | select(.Type? == "FuncDecl") | .Name.Value]) as $defined |
 ([.Stmts[]?.Cmd | select(.Type? == "FuncDecl") | .Name.Value]) as $defined_at_top |
+(any(.. | objects | select(.Type? == "FuncDecl") | .Body | .. | objects | select(.Type? == "CallExpr") | .Args[]?; text == $word)) as $used_in_function |
+(any(.. | objects | select(.Type? == "CallExpr") | .Args; (.[0] // {} | text) as $c | ($c | IN("eval", "source", ".", "trap", "alias")) or ($c | contains("$") or contains("\u0001")) or ($c == "export" and any(.[1:][]; text | startswith("-") and contains("f"))))) as $runs_text |
 def stmt($s):
 def stmts($l): reduce $l[]? as $x (.; stmt($x));
 def apart(f): .env as $e | .fn as $fn | .fixed as $fixed | f | .env = $e | .fn = $fn | .fixed = $fixed;
@@ -141,7 +144,7 @@ def call($c):
           if .depth > 3 or .env == null then wipe
           else .fn[$cmd] as $body | (reduce $c.Assigns[]? as $x (.; assign($x)) | .env) as $prefixed | (reduce range(1; 10) as $i ($prefixed; ($a[$i] // null) as $x
               | (if $x == null then null else ($x | value($env)) end) as $v
-              | if $v == null or (all($v.v[]; safe) | not) then del(.[$i | tostring]) else .[$i | tostring] = ($v | {v, k: "literal", e, start: false}) end)) as $in
+              | if $v == null or (all($v.v[]; safe) | not) then del(.[$i | tostring]) else .[$i | tostring] = ($v | {v, k: "literal", e, failed, start: false}) end)) as $in
             | .loops as $loops | .locals as $locals | .depth += 1 | .loops = 0 | .locals = (reduce $c.Assigns[]? as $x ({}; .[$x.Name.Value] = $env[$x.Name.Value])) | .env = $in | joined_with_returns(stmt($body))
             | .depth -= 1 | .loops = $loops
             | reduce (.locals | to_entries[]) as $l (.; if .env == null or .env[$l.key] == null then . elif $l.value == null then .env |= del(.[$l.key])
@@ -190,7 +193,7 @@ def cmd($c):
       inner($c.Loop.Items) | $c.Loop.Name.Value as $n | .env as $env
       | [$c.Loop.Items[]? | assigned($env)] as $i
       | (if ($i | length) == 0 or any($i[]; . == null) or $c.Select or .fixed[$n] then null
-         else {v: ($i | map(.v[])), k: "for", e: any($i[]; .e), start: false} end) as $v
+         else {v: ($i | map(.v[])), k: "for", e: any($i[]; .e), failed: ([$i[].failed[]?] | unique), start: false} end) as $v
       | put($n; $v) | repeat_body(put($n; $v) | stmts($c.Do))
     elif $t == "ForClause" then inner($c.Loop) | forget([$c.Loop | .. | objects | select(.Type? == "Lit") | .Value | names[]]) | repeat_body(stmts($c.Do))
     elif $t == "CaseClause" then inner($c.Word) | .env as $e
@@ -205,7 +208,8 @@ def cmd($c):
   | if $s.Background or $s.Coprocess then apart(cmd($s.Cmd)) | .ok = .env
     else cmd($s.Cmd) | ($s.Cmd // {}) as $c
       | if $c.Type? == "CallExpr" and (($c.Args // []) | length) == 0 and .env != null
-        then .ok = (reduce $c.Assigns[]? as $a (.env; if .[$a.Name.Value] == null then . else .[$a.Name.Value].e = false end))
+        then .ok = (([$c.Assigns[]? | select(any(.. | objects; .Type? == "CmdSubst"))] | last | .Name.Value) as $n
+          | .env | if $n != null and .[$n].k == "mktemp" and .[$n].failed == [""] then .[$n] |= (.e = false | .failed = []) else . end)
         elif $c.Type? == "BinaryCmd" and ($c.Op | IN("&&", "||")) or ($c.Type? == "Block" and .ok != null) then . else .ok = .env end
       | if $s.Negated then .ok = .env else . end
       | if all($s.Redirs[]?; (.Op | IN(">&", "<&", "<<", "<<-", "<<<")) or (.Word | text) == "/dev/null") then . else .env = join_env($before; .env) end
@@ -217,9 +221,9 @@ def cmd($c):
     fn: {}, fixed: {}, set: {}, set_any: false, seen: [], breaks: [], returns: [], depth: 0, loops: 0, locals: {}, lost: false}
 | reduce $file.Stmts[]? as $s (.; stmt($s))
 | .seen as $seen
-| if any($seen[].before | select(. != null); . as $n | any($file | .. | objects | (select(.Type? == "ForClause") | .Loop), (.Assigns?, (select(.Type? == "DeclClause") | .Args) | .[]?); .Name.Value? == $n)) then "unset" else
+| if $used_in_function and $runs_text then empty elif any($seen[].before | select(. != null); . as $n | any($file | .. | objects | (select(.Type? == "ForClause") | .Loop), (.Assigns?, (select(.Type? == "DeclClause") | .Args) | .[]?); .Name.Value? == $n)) then "unset" else
 [$file | .. | objects | select(.Type? == "CallExpr") | .Args[]? | select(text == $word) | .Pos.Offset] as $uses
 | if ($uses | length) == 0 or any($uses[]; . as $u | any($seen[]; .at == $u) | not)
-    or any($seen[].r; . == null or (.own | not) or (all(.empty[]?; harmless_if_empty) | not) or any(.v[]; . == "" or test("[\n\u0001]")))
+    or any($seen[].r; . == null or (.own | not) or (all(.failed[]?; harmless_if_empty) | not) or any(.v[]; . == "" or test("[\n\u0001]")))
   then empty
   else ([$seen[].r.k] | unique | if length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]) end end
