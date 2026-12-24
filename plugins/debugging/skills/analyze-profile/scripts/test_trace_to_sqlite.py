@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import base64
 import contextlib
 import gzip
@@ -72,13 +74,13 @@ class TempDirCase(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 
-    def load(self, src, *options, cwd=None):
+    def load(self, src: Path, *options: str, cwd: Path | None = None) -> Path:
         out = self.tmp / f"{src.name}.db"
         result = run("--in", src, "--out", out, *options, cwd=cwd)
         self.assertEqual(result.returncode, 0, result.stderr)
         return out
 
-    def refuse(self, src, *options):
+    def refuse(self, src: Path, *options: str):
         out = self.tmp / f"{src.name}.db"
         result = run("--in", src, "--out", out, *options)
         self.assertEqual(result.returncode, 2, result.stderr)

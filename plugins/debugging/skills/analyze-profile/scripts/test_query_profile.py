@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import contextlib
 import json
 import shutil
@@ -28,17 +30,17 @@ class QueryCase(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="query-profile-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
-    def build(self, src, db):
+    def build(self, src: Path, db: Path) -> Path:
         built = run(CONVERT, "--in", src, "--out", db)
         self.assertEqual(built.returncode, 0, built.stderr)
         return db
 
-    def query(self, *args):
+    def query(self, *args: str | int | Path) -> str:
         result = run(QUERY, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def refuse(self, *args, code=2):
+    def refuse(self, *args: str | int | Path, code: int = 2) -> None:
         result = run(QUERY, *args)
         self.assertEqual(result.returncode, code)
         self.assertEqual(result.stdout, "")
