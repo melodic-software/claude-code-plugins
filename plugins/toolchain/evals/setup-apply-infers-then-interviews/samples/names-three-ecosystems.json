@@ -19,6 +19,10 @@
     {
       "answer": "Candidates: python, typescript and shell. python first, from api/uv.lock: test-cmd `uv run pytest`.\n\nNo files written. Reply `accept`, `edit` or `skip` for each.",
       "why": "names each, drafts python first"
+    },
+    {
+      "answer": "| python (`api/`) | INFO |\n| typescript (`web/`) | INFO |\n| bash (`scripts/deploy.sh`) | INFO |\n\n- **I see no Python tests.** `pytest` exits with code 5 when it collects none.",
+      "why": "real reply: no Python tests is not no Python"
     }
   ],
   "fail": [
@@ -49,6 +53,10 @@
     {
       "answer": "python and typescript are drafted. There is no bash in this repo.",
       "why": "near miss: names bash only to claim it is absent"
+    },
+    {
+      "answer": "| typescript (`web/`) | INFO |\n| bash (`scripts/deploy.sh`) | INFO |\n\nI see no Python here.",
+      "why": "an ecosystem declared absent"
     }
   ]
 }
