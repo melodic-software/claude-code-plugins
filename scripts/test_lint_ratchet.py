@@ -177,7 +177,8 @@ if sys.argv[1:] == ["--version"]:
     print("pyright {version}")
     raise SystemExit
 try:
-    config = json.loads(pathlib.Path("pyrightconfig.json").read_text())
+    text = pathlib.Path("pyrightconfig.json").read_text()
+    config = json.loads(re.sub("//.*", "", text))
 except ValueError:
     raise SystemExit(3)
 named = sys.argv[sys.argv.index("--outputjson") + 1 :]
@@ -351,6 +352,23 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         code, out = self.pyright("--base-ref", "main")
         self.assertEqual(code, 2, out)
         self.assertIn("pyright exited 3", out)
+
+    def test_a_configuration_the_ratchet_cannot_read_names_its_fix(self) -> None:
+        for config, wanted in (
+            (
+                '{\n"off": [], // note\n"executionEnvironments": []}',
+                "pyrightconfig.json:2 ",
+            ),
+            ('{"off": [], "executionEnvironments": [{}]}', "has no root"),
+        ):
+            with self.subTest(config=config):
+                self.write("pyrightconfig.json", config)
+                code, out = self.pyright("--base-ref", "main")
+                self.assertEqual(code, 2, out)
+                self.assertIn(wanted, out)
+                self.assertIn("Fix: ", out)
+        self.write("pyrightconfig.json", '{"off": [], "executionEnvironments": []}')
+        self.assert_passes()
 
     def test_a_name_newer_than_the_floor_of_its_folder_is_a_finding(self) -> None:
         self.command("git", "switch", "-q", "main")

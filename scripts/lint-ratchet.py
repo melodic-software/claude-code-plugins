@@ -316,25 +316,43 @@ def parse_pyright_output(raw: str, tree: Path) -> PyrightRun:
 
 
 def configured_floors(tree: Path) -> list[tuple[str, str | None]]:
-    try:
-        config = json.loads((tree / PYRIGHT_CONFIG).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    config = tree / PYRIGHT_CONFIG
+    if not config.exists():
         return []
-    return [
-        (environment["root"], environment.get("pythonVersion"))
-        for environment in config.get("executionEnvironments", [])
-    ]
+    try:
+        environments = json.loads(config.read_text(encoding="utf-8")).get(
+            "executionEnvironments", []
+        )
+        return [
+            (environment["root"], environment.get("pythonVersion"))
+            for environment in environments
+        ]
+    except json.JSONDecodeError as error:
+        fail(
+            f"{PYRIGHT_CONFIG}:{error.lineno} is not plain JSON ({error.msg}). Fix: "
+            "remove the comment, trailing comma or other text there that JSON does "
+            "not allow. Removing an entry of executionEnvironments is not a fix."
+        )
+    except KeyError:
+        fail(
+            f"an entry of executionEnvironments in {PYRIGHT_CONFIG} has no root. Fix: "
+            'add the folder that the entry is for, such as "root": "lib". Removing '
+            "the entry is not a fix."
+        )
+
+
+def floor_of(file: str, floors: list[tuple[str, str | None]]) -> str | None:
+    path = PurePosixPath(file)
+    return next(
+        (version for root, version in floors if path.is_relative_to(root)), None
+    )
 
 
 def group_by_floor(tree: Path, files: list[str]) -> dict[str | None, list[str]]:
     floors = configured_floors(tree)
     grouped: dict[str | None, list[str]] = {}
     for file in files:
-        path = PurePosixPath(file)
-        floor = next(
-            (version for root, version in floors if path.is_relative_to(root)), None
-        )
-        grouped.setdefault(floor, []).append(file)
+        grouped.setdefault(floor_of(file, floors), []).append(file)
     return grouped
 
 
@@ -491,6 +509,7 @@ def use_base_config(pyright: Pyright, base_tree: Path, head_tree: Path) -> None:
         probe.touch()
         pyright.check(head_tree, probe.name)
         probe.unlink()
+        configured_floors(head_tree)
         shutil.copyfile(base_config, head_config)
         print(
             f"NOTE   {PYRIGHT_CONFIG} changed; this change is checked with the merge "
