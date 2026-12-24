@@ -142,7 +142,7 @@ logs, histories, accumulating caches): `yes — /performance:goal will require s
 When `yes`, name what grows and the smallest realistic span of sizes to measure (not a single point).
 Add it also for a check whose input grows with the repository: write the counter that grows, and the
 hand-off to `/toolchain:ratchet` (if enabled). Without the `toolchain` plugin,
-say once that `/toolchain:ratchet` would hold the counter in CI.
+still name that command once, as what would hold the counter in CI.
 
 Then one line naming the recommended target and the tier it rests on. If that tier is E3 or E4, the
 recommendation is to instrument, not to optimize.
