@@ -63,7 +63,7 @@ HTML_ASSET_CSP = (
     "connect-src 'none'; frame-ancestors 'self'"
 )
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
-PAST_WRITE = session.WRITE_INTERVAL + 0.05
+PAST_WRITE: float = session.WRITE_INTERVAL + 0.05
 
 
 def raw_exchange(port, data, *, wait=5.0):
@@ -166,7 +166,7 @@ class ServerCase(unittest.TestCase):
         self.app.serve()
         self.addCleanup(self.app.shutdown)
         self.port = self.app.guest_port
-        self.owner = {"X-Owner-Token": self.app.secrets["owner"]}
+        self.owner: dict[str, str] = {"X-Owner-Token": self.app.secrets["owner"]}
 
     def get(self, path, headers=None):
         return call(self.port, "GET", path, headers=headers)
@@ -238,6 +238,36 @@ class ServerCase(unittest.TestCase):
             "/api/person/role", {"pid": pid, "role": "leader"}, self.owner
         )
         self.assertEqual(code, 200, out)
+
+
+class SelfRequestCase(ServerCase):
+    def setUp(self):
+        super().setUp()
+        self.open_round("Q1")
+        self.ann_pid, self.ann = self.join("Ann")
+        _, self.bo = self.join("Bo")
+        code, _, out = self.post(
+            "/api/request",
+            {
+                "qid": "Q1",
+                "kind": "ask",
+                "text": "Which step drops most?",
+                "runner": "self",
+            },
+            self.ann,
+        )
+        self.assertEqual(code, 200, out)
+        self.rid = out["id"]
+
+    def assert_mine_routes_refuse(self, who: dict[str, str]) -> None:
+        for path, body in (
+            ("claim", {"id": self.rid}),
+            ("result", own_result(self.rid, "Bo's answer.")),
+            ("fail", {"id": self.rid, "reason": "Mine now."}),
+        ):
+            with self.subTest(path=path, who=sorted(who)):
+                code, _, out = self.post(f"/api/mine/requests/{path}", body, who)
+                self.assertEqual((code, out["error"]), (404, "no-such-request"))
 
 
 class TestAuthClasses(ServerCase):
@@ -1573,8 +1603,7 @@ class TestOwnerRotation(unittest.TestCase):
         state["credentials"]["owner"]["rotatedAt"] = at
         detached.write_private(d / "state.json", json.dumps(state) + "\n")
 
-    def rolled_back(self) -> tuple[Path, str]:
-        """A data folder dated ahead of the clock that holds a token that is not current: (folder, that token)."""
+    def folder_dated_ahead_and_its_stale_token(self) -> tuple[Path, str]:
         d = tmpdir(self)
         server.App(d, watch_tunnel=False).shutdown()
         now = time.time()
@@ -1641,7 +1670,7 @@ class TestOwnerRotation(unittest.TestCase):
     def test_after_a_clock_rollback_a_dated_token_that_is_not_current_gets_a_fresh_link(
         self,
     ):
-        d, old = self.rolled_back()
+        d, old = self.folder_dated_ahead_and_its_stale_token()
         app, owner, log = self.start(d)
         self.assertNotEqual(app.secrets["owner"], old)
         self.assertEqual(owner["tokenHash"], session.sha256(app.secrets["owner"]))
@@ -1655,7 +1684,7 @@ class TestOwnerRotation(unittest.TestCase):
     def test_a_start_that_dies_between_the_clamp_and_the_secrets_write_leaves_no_usable_stale_token(
         self,
     ):
-        d, old = self.rolled_back()
+        d, old = self.folder_dated_ahead_and_its_stale_token()
         write = detached.write_private
 
         def crash_at_the_secrets_file(path, text):
@@ -3249,7 +3278,9 @@ class TestFaultSpike(LogCase):
         with self.app.session._lock:
             return self.events("fault-spike")
 
-    def fault(self, headers, body=None):
+    def fault(
+        self, headers: dict[str, str], body: dict[str, Any] | None = None
+    ) -> None:
         self.logged(headers, body or self.PLANTED)
 
     def test_the_constants_are_the_decided_values(self):
@@ -4035,36 +4066,6 @@ class TestLiveRoutes(ServerCase):
     def test_approve_and_stop_are_json_owner_routes(self):
         self.assertEqual(server.ROUTES["/api/live/approve"], ("owner", "approve_live"))
         self.assertEqual(server.ROUTES["/api/live/stop"], ("owner", "stop_live"))
-
-
-class SelfRequestCase(ServerCase):
-    def setUp(self):
-        super().setUp()
-        self.open_round("Q1")
-        self.ann_pid, self.ann = self.join("Ann")
-        _, self.bo = self.join("Bo")
-        code, _, out = self.post(
-            "/api/request",
-            {
-                "qid": "Q1",
-                "kind": "ask",
-                "text": "Which step drops most?",
-                "runner": "self",
-            },
-            self.ann,
-        )
-        self.assertEqual(code, 200, out)
-        self.rid = out["id"]
-
-    def assert_mine_routes_refuse(self, who: dict[str, str]) -> None:
-        for path, body in (
-            ("claim", {"id": self.rid}),
-            ("result", own_result(self.rid, "Bo's answer.")),
-            ("fail", {"id": self.rid, "reason": "Mine now."}),
-        ):
-            with self.subTest(path=path, who=sorted(who)):
-                code, _, out = self.post(f"/api/mine/requests/{path}", body, who)
-                self.assertEqual((code, out["error"]), (404, "no-such-request"))
 
 
 class TestConnectYourClaude(SelfRequestCase):
