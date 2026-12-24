@@ -30,13 +30,20 @@ drift() {
   done <"$ROOT/$RECORD"
 }
 
+unrecorded_file_of() {
+  git -C "$1" ls-files -s |
+    awk -v blob="$2" -F '[ \t]' 'NR == FNR { recorded[$4]; next } $2 == blob && !($4 in recorded) && !found++ { print $4 }' "$3" -
+}
+
 dropped_rows() {
-  local mode source copy
-  while read -r mode _ source copy; do
-    [[ "$mode" != commit && -f "$ROOT/$copy" ]] || continue
+  local mode blob source copy
+  while read -r mode blob source copy; do
+    [[ "$mode" != commit ]] || continue
     grep -qE "^[0-7]{6} [0-9a-f]{40} [^ ]+ $copy\$" "$1" && continue
     [[ ! -d "$UPSTREAM" ]] || git -C "$UPSTREAM" cat-file -e "origin/main:$source" 2>/dev/null || continue
-    printf '%s: it has no row for %s, which main records as a copy of %s in melodic-software/standards, so nobody would notice an edit. Fix: restore the row and the file from main. Not a fix: editing or renaming the copy\n' \
+    [[ -f "$3/$copy" ]] || copy="$(unrecorded_file_of "$3" "$blob" "$1")"
+    [[ -n "$copy" ]] || continue
+    printf '%s: it has no row for %s, whose content main records as a copy of %s in melodic-software/standards, so nobody would notice an edit. Fix: restore the row and the file from main. Not a fix: editing or renaming the copy\n' \
       "$RECORD" "$copy" "$source"
   done <"$2"
 }
@@ -71,7 +78,7 @@ false_record() {
   false_rows "$1"
   fetch_main "$own" claude-code-plugins --depth=1 --filter=tree:0 || return
   if git -C "$own" show "origin/main:$RECORD" >"$WORK/main-record"; then
-    dropped_rows "$1" "$WORK/main-record"
+    dropped_rows "$1" "$WORK/main-record" "$ROOT"
   fi
 }
 
@@ -105,8 +112,18 @@ check 'an edited, a missing and a non-executable copy are each named' \
 sed '/ lib\/hook-git\.sh$/d; s/ lib\/hook-json\.sh$/&.renamed/' "$ROOT/$RECORD" >"$WORK/short-record"
 check 'a dropped and a renamed row are each named' \
   $'lib/hook-git.sh,\nlib/hook-json.sh,' \
-  "$(dropped_rows "$WORK/short-record" "$ROOT/$RECORD" | cut -d ' ' -f 7)"
-check 'a complete record names no dropped row' '' "$(dropped_rows "$ROOT/$RECORD" "$ROOT/$RECORD")"
+  "$(dropped_rows "$WORK/short-record" "$ROOT/$RECORD" "$ROOT" | cut -d ' ' -f 7)"
+mkdir -p "$WORK/moved/lib"
+cp "$ROOT/lib/hook-git.sh" "$WORK/moved/lib/hook-git2.sh"
+git init -q "$WORK/moved"
+git -C "$WORK/moved" -c core.autocrlf=false add lib
+grep 'lib/hook-git\.sh$' "$ROOT/$RECORD" >"$WORK/hook-git-row"
+check 'a file that is renamed without a row is named' 'lib/hook-git2.sh,' \
+  "$(dropped_rows "$WORK/short-record" "$WORK/hook-git-row" "$WORK/moved" | cut -d ' ' -f 7)"
+sed 's/hook-git\.sh$/hook-git2.sh/' "$WORK/hook-git-row" >"$WORK/moved-row"
+check 'a file that is renamed with its row is not named' '' \
+  "$(dropped_rows "$WORK/moved-row" "$WORK/hook-git-row" "$WORK/moved")"
+check 'a complete record names no dropped row' '' "$(dropped_rows "$ROOT/$RECORD" "$ROOT/$RECORD" "$ROOT")"
 
 if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
   check 'the rows are those of main and state what standards holds at the recorded commit' '' "$(false_record "$ROOT/$RECORD" 2>&1)"
