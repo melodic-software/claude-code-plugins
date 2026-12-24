@@ -29,7 +29,7 @@ import {
   pluginName,
 } from "./prerequisites-manifest.mjs";
 
-export { compareVersions, KINDS, loadManifest, NEEDS, validateManifest } from "./prerequisites-manifest.mjs";
+export { compareVersions, loadManifest } from "./prerequisites-manifest.mjs";
 
 const PROBE_TIMEOUT_MS = 20000;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
