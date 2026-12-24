@@ -3,6 +3,28 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.4] - 2026-12-24
+
+### Changed
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+
+- The shared readers of the standards repository are restructured. The output of this plugin is the same.
+
+- Refresh synced copies and script references after moving 7 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
+
+### Fixed
+
+- The prerequisites check reports a Python older than 3.10 as too old, as the launchers already do.
+
 ## [1.5.3] - 2026-12-24
 
 ### Changed

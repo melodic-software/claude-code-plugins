@@ -71,7 +71,7 @@ checked against [`schemas/songwriting.schema.json`](schemas/songwriting.schema.j
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/songwriting:co-write` and `/songwriting:revise` dispatch the skeptic refutation pass. `standard` keeps it a row the writer may skip with a reason; `strict` runs it on every batch; `light` and `off` skip it and name the skip `verification: skipped (<level>)`. The rubric's counted passes run at every level. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/songwriting:co-write` and `/songwriting:revise` dispatch the skeptic refutation pass. `standard` keeps it a row the writer may skip with a reason; `strict` runs it on every batch; `light` and `off` skip it and name the skip `verification: skipped (<level>)`. The rubric's counted passes run at every level. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../lib/references/verification-level.md)). |
 
 - **Datamuse key.** Set `DATAMUSE_API_KEY` in your shell environment. The
   [Datamuse API](https://www.datamuse.com/api/) requires a key in every request from 2027-02-01 and

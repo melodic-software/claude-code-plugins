@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED:-true}" == "true" ]] || exit 0
+[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED:-false}" == "true" ]] || exit 0
 
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.

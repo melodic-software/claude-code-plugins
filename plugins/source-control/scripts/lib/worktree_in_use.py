@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Callable, Collection, Iterable
 
 _PROC_SPEC = importlib.util.spec_from_file_location(
     "worktree_in_use_proc", Path(__file__).resolve().parent / "worktree_in_use_proc.py"
@@ -26,16 +26,8 @@ _PROC_SPEC.loader.exec_module(_PROC_MOD)
 
 MSYS_DRIVE_RE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$")
 
-
-def _source_ok(paths: set[str], partial: list[str] | None = None) -> dict[str, object]:
-    out: dict[str, object] = {"checked": True, "error": "", "paths": sorted(paths)}
-    if partial:
-        out["partial"] = partial
-    return out
-
-
-def _source_err(error: str) -> dict[str, object]:
-    return {"checked": False, "error": error, "paths": []}
+_source_ok = cast("Callable[..., dict[str, object]]", _PROC_MOD._source_ok)
+_source_err = cast("Callable[[str], dict[str, object]]", _PROC_MOD._source_err)
 
 
 def _norm_slash(raw: str) -> str:
@@ -373,6 +365,13 @@ def scan_codex(codex_dir: str, cutoff: int) -> dict[str, object]:
     return _source_ok(paths)
 
 
+def _add_str_items(raw: object, paths: set[str]) -> None:
+    if isinstance(raw, list):
+        for item in cast("list[object]", raw):
+            if isinstance(item, str):
+                add_path(paths, item)
+
+
 def _add_workspace_uris(uris: object, paths: set[str]) -> None:
     if not isinstance(uris, str) or not uris:
         return
@@ -383,12 +382,10 @@ def _add_workspace_uris(uris: object, paths: set[str]) -> None:
             if tok:
                 add_path(paths, tok)
         return
-    if isinstance(parsed, list):
-        for u in cast("list[object]", parsed):
-            if isinstance(u, str):
-                add_path(paths, u)
-    elif isinstance(parsed, str):
+    if isinstance(parsed, str):
         add_path(paths, parsed)
+    else:
+        _add_str_items(parsed, paths)
 
 
 def _record_agy_summary_row(
@@ -497,10 +494,7 @@ def _scan_agy_brain_child(
         return None
     try:
         raw_meta: object = json.loads(meta_file.read_text(encoding="utf-8"))
-        if isinstance(raw_meta, list):
-            for item in cast("list[object]", raw_meta):
-                if isinstance(item, str):
-                    add_path(paths, item)
+        _add_str_items(raw_meta, paths)
     except ValueError:
         return None
     except OSError as exc:
@@ -558,10 +552,6 @@ def scan_antigravity(
     if err:
         return _source_err(err), []
     return _source_ok(paths | conv_roots), sorted(conv_roots)
-
-
-def is_user_manager(proc_base: str, pid: int, uid: int, allow_pam: bool = True) -> bool:
-    return bool(_PROC_MOD.is_user_manager(proc_base, pid, uid, allow_pam))
 
 
 def scan_processes(
@@ -751,6 +741,8 @@ def _match_one_target(
     extra_in_use, win_lines, agy_conv_roots, is_win = extra_ctx
     cands, dev_ino, real_path, dev_pair = _target_candidates(target, is_win)
     if dev_ino and dev_ino in inotify_set:
+        return "processes"
+    if _paths_match(dict(source_paths).get("processes", []), cands):
         return "processes"
     if (
         real_path is not None

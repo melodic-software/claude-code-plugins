@@ -1,5 +1,7 @@
+def synced_scopes: [.scopes[]? | select(.projectPathIsHome != true)];
+
 def actionable: select(.versionsMatch == false)
-  | select(([.scopes[]? | select(.projectPathIsHome != true) | .version] | unique | length) > 1);
+  | select((synced_scopes | map(.version) | unique | length) > 1);
 
 def post_record($p; $id; $sc; $path):
   first($p.installed[]? | select(.id == $id and .scope == $sc

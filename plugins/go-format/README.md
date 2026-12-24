@@ -24,7 +24,7 @@ command.
     starting a process for any other tool call, and start at most one for a matching edit. The
     `//**/` prefix matches the file at any path, inside or outside the working directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+    [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **No consumer-config opt-in gate.** Unlike the sibling formatter plugin `python-format`, this

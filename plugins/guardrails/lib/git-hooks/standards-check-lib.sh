@@ -56,6 +56,7 @@
 }
 
 CHECKS_EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
+unset CHECKS_PUSH_HEAD
 
 checks_init() {
   CHECKS_EVENT="$1"
@@ -141,6 +142,7 @@ checks_push_ranges() {
   [[ -n "$remote" ]] || remote=origin
   while read -r lref lsha _ rsha; do
     [[ -n "$lsha" ]] || continue
+    rsha="${rsha%$'\r'}"
     seen=1
     [[ "$lsha" =~ $zero ]] && continue
     if ! [[ "$rsha" =~ $zero ]]; then
@@ -150,7 +152,7 @@ checks_push_ranges() {
       fi
       printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
     fi
-    head="$(checks_remote_head "$remote")"
+    head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
     base=""
     [[ -z "$head" ]] || base="$(git merge-base "$lsha" "$head" 2>/dev/null || true)"
     printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha"

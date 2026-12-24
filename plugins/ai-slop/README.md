@@ -89,7 +89,7 @@ thresholds:
 runs: under `light` and `off` its fix flow dispatches no semantic-diff subagent. They are read by
 `lib/read-verification.sh` from the team file at the default branch only, never the personal layer
 or `--show-config`, so a branch cannot lower them
-([verification level](../../docs/contracts/verification-level/README.md)).
+([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 
 `excluded_paths` defaults to `["**/evals/**", "**/fixtures/**"]`, keeping eval suites and test
 fixtures out of prose scans unless a repository overrides the key. Setting `excluded_paths` in a

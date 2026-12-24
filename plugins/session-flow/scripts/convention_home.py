@@ -8,6 +8,9 @@ _CONVENTION_BEGIN = "<!-- BEGIN GENERATED: convention-home -->"
 _CONVENTION_END = "<!-- END GENERATED: convention-home -->"
 _CONVENTION_SEG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _BACKTICK_RE = re.compile(r"`([^`]+)`")
+_YAML_QUOTED = r"""'(?:[^']|'')*'|"(?:[^"\\]|\\.)*\""""
+_YAML_QUOTED_RE = re.compile(_YAML_QUOTED)
+_YAML_FLOW_ITEM_RE = re.compile(rf"\s*(?:{_YAML_QUOTED}|[^,]+)")
 _YAML_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(.*)$")
 
 
@@ -105,20 +108,16 @@ def resolve_convention_home(
 
 
 def _strip_yaml_comment(raw: str) -> str:
-    in_single = False
-    in_double = False
-    for idx, ch in enumerate(raw):
-        if ch == "'" and not in_double:
-            in_single = not in_single
-        elif ch == '"' and not in_single:
-            in_double = not in_double
-        elif (
-            ch == "#"
-            and not in_single
-            and not in_double
-            and (idx == 0 or raw[idx - 1].isspace())
-        ):
+    idx = 0
+    while idx < len(raw):
+        if raw[idx] in "'\"" and raw[:idx].rstrip()[-1:] in ("", ":", "-", "[", ","):
+            quoted = _YAML_QUOTED_RE.match(raw, idx)
+            if quoted:
+                idx = quoted.end()
+                continue
+        if raw[idx] == "#" and (idx == 0 or raw[idx - 1].isspace()):
             return raw[:idx].rstrip()
+        idx += 1
     return raw.rstrip()
 
 
@@ -131,10 +130,8 @@ def _unquote_yaml_scalar(value: str) -> str:
 
 def _parse_yaml_value(val: str) -> object:
     if val.startswith("[") and val.endswith("]"):
-        inner = val[1:-1].strip()
-        if not inner:
-            return []
-        return [_unquote_yaml_scalar(part) for part in inner.split(",") if part.strip()]
+        parts = _YAML_FLOW_ITEM_RE.findall(val[1:-1])
+        return [_unquote_yaml_scalar(part) for part in parts if part.strip()]
     return _unquote_yaml_scalar(val)
 
 
@@ -145,7 +142,7 @@ def _parse_session_flow_yaml_lines(lines: list[str]) -> dict[str, object]:
         stripped = _strip_yaml_comment(raw.rstrip("\r"))
         if not stripped.strip():
             continue
-        if stripped[0].isspace():
+        if stripped[0].isspace() or stripped.split()[0] == "-":
             item_text = stripped.lstrip()
             if current_list is not None and item_text.startswith("-"):
                 rest = item_text[1:].strip()

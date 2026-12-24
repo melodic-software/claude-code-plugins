@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.25.9] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The awk programs of `cross-check.sh` and `rubric-fanout.sh` are in their own files. Both scripts exit 2 and name the file when one cannot be read.
+
+- Shared `detector-findings.md` synced (removed dead link to retired contract CHANGELOG); no change to this plugin's rules.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script references after moving 7 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The verification level link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ## [0.25.8] - 2026-12-24
 
 ### Changed
@@ -172,7 +192,7 @@
 
 ### Changed
 
-- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets (verification level: `docs/contracts/verification-level/README.md`).
 
 ## [0.23.2] - 2026-12-14
 

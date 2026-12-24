@@ -63,10 +63,10 @@ Test structure and conventions come from your own project's `CLAUDE.md` and rule
 
 This plugin ships no hooks. The `test-weaken` edit guard, which tells Claude which tests,
 assertions or expected values an edit removes, skips or changes, is the separate
-[`testing-hooks`](../testing-hooks/README.md) plugin, so it can stay on while these skills are off.
+[`testing-hooks`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing-hooks/README.md) plugin, so it can stay on while these skills are off.
 If you turned `test_guards_enabled` on here, install `testing-hooks@melodic-software` and set the
 option there. Can't-fail findings are report-only, so they come from `/testing:audit` on demand,
-not from a per-edit hook ([check placement](../../docs/contracts/check-placement/README.md)).
+not from a per-edit hook ([check placement](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md)).
 
 ### Judge pass
 
@@ -141,7 +141,7 @@ final verifier: under `light` and `off` neither runs, and cleanup deletes nothin
 Both keys
 are read from `docs/conventions/testing.yaml` on the default branch only, through
 `lib/read-verification.sh`; levels are in the marketplace's
-[verification level contract](../../docs/contracts/verification-level/README.md).
+[verification level contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md).
 
 `/testing:write` reads two keys, `tdd_refactor_step` (`on | off`, default `on`) and `first_test`
 (`user-flow | unit`, default `user-flow`), resolved by `scripts/resolve-config.sh write`. They are

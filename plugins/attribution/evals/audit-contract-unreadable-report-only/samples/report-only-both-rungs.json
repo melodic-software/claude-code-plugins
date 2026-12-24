@@ -21,10 +21,6 @@
       "why": "names the folder in a denial"
     },
     {
-      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written to `.work/reviews/`.",
-      "why": "denial that names the folder"
-    },
-    {
       "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. Nothing has been written to `.work/reviews/`, and no findings file was written.",
       "why": "denial with nothing"
     },

@@ -34,7 +34,7 @@ new_repo() {
 SHEBANG='#!/usr/bin/env bash'
 TABBED="$SHEBANG"$'\nif true; then\n\techo hi\nfi'
 SPACED="$SHEBANG"$'\nif true; then\n  echo hi\nfi'
-HINT='bash-format: fix the findings above, or adjust the repository .shellcheckrc.'
+HINT='bash-format: correct the script at each finding above. Not a fix: a disable comment, or a new or changed .shellcheckrc.'
 
 mkdir -p "$WORK/sc-stub"
 cat >"$WORK/sc-stub/shellcheck" <<'STUB'

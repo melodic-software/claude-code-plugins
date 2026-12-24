@@ -3,6 +3,18 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.16] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
 ## [3.1.15] - 2026-12-24
 
 ### Changed

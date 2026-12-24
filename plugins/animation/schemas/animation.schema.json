@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Animation team config",
-  "description": "Schema for animation.yaml in a repository's convention home (default docs/conventions): the team layer of the animation plugin's settings. Keys are read by the install-python-deps SessionStart hook and listed in plugins/animation/README.md, Configuration. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for animation.yaml in a repository's convention home (default docs/conventions): the team layer of the animation plugin's settings. Keys are read by the install-python-deps SessionStart hook and listed in plugins/animation/README.md, Configuration. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -14,7 +14,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",

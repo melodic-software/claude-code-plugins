@@ -3,6 +3,24 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.15] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The awk and jq programs of `check-listing-budget.sh` and `check-evals-quality.sh` are in their own files. The checks exit 2 and name the file when one cannot be read.
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Update `INVOCATION_RUBRIC` and skill-check references from `docs/contracts/invocation-mode/README.md` to `lib/references/invocation-mode.md`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
 ## [1.5.14] - 2026-12-24
 
 ### Changed

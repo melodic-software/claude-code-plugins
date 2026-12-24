@@ -195,7 +195,7 @@ Keep it only while it stays fast (this marketplace's line is a 1 s median per fi
 > `PostToolBatch` fires and what it receives, see
 > [hooks: PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch); for this
 > marketplace's placement rules, see
-> [check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#formatters).
+> [check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md#formatters).
 
 ### Stop Hooks for Long-Running Tasks
 

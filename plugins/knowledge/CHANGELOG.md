@@ -4,6 +4,24 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [4.0.1] - 2026-12-24
+
+### Changed
+
+- Lint comments that suppressed nothing are gone from the extraction code and the vendored `video-digestion` library, and two conditions test the positive case first. Behavior is unchanged.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Update untrusted-content reference path in prompt strings from `docs/contracts/untrusted-content/README.md` to `lib/references/untrusted-content.md`.
+
+- Links from this plugin to files elsewhere in the marketplace repository are now full GitHub URLs, so they open from an installed copy.
+
+- Update untrusted-content reference path in `docpage-digest` skill, batch workflow, and test from `docs/contracts/untrusted-content/README.md` to `lib/references/untrusted-content.md`.
+
 ## [4.0.0] - 2026-12-24
 
 ### Changed

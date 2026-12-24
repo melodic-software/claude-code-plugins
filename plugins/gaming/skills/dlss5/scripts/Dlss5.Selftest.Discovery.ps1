@@ -189,6 +189,11 @@ function Test-Discovery {
         @($rc.runtimeCandidates | Where-Object { -not $_.passes -and $_.reason -like 'unreadable*' }).Count -eq 1 -and
         @($rc.runtimeCandidates | Where-Object passes).Count -eq 1
     )
+    try { $script:ScanRoots = @("$tmp\rc\c, $tmp\rc\b"); $rj = (Get-Discovery) | ConvertFrom-Json }
+    finally { $script:ScanRoots = $null }
+    Assert 'discover: scan roots joined into one string are each scanned' (
+        "$($rj.runtimeCandidates.path)" -eq "$tmp\rc\b\nvngx_dlssnr.dll"
+    )
     $dj = (Get-Discovery) | ConvertFrom-Json
     Assert 'discover verb prints every launcher' (@($dj.games.launcher | Sort-Object -Unique).Count -eq 8)
 }

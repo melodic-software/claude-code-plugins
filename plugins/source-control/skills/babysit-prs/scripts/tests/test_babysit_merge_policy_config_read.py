@@ -21,6 +21,7 @@ import babysit_merge_policy_config_read as config_read
 import babysit_merge_policy_fixtures as fixtures
 import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_models as policy_models
+import babysit_merge_policy_standards as policy_standards
 import babysit_merge_policy_types as policy_types
 import babysit_merge_policy_yaml as policy_yaml
 from babysit_merge_policy_fixtures import (
@@ -53,6 +54,14 @@ class ReadConfigAt(unittest.TestCase):
                 self.assertEqual(getattr(config, key.replace("-", "_")), expected)
                 self.assertEqual(config.rung, "C2")
                 self.assertEqual(any(key in n for n in config.notes), noted)
+
+    def assert_parse_error(self, config: Any, reason: str) -> None:
+        self.assertRegex(
+            config.error or "",
+            rf"^config-parse-error: {policy.CONFIG_PATH} .*\({reason}.*\)\. "
+            rf"To fix it, write .* in {policy.CONFIG_PATH} on the default branch, "
+            r"then update the pull request from that branch\. Not a fix: ",
+        )
 
     def test_reads_the_merge_block_at_the_base_sha(self) -> None:
         gh = config_fake(self, PIPELINE)
@@ -216,9 +225,8 @@ class ReadConfigAt(unittest.TestCase):
             with self.subTest(value=value):
                 config_fake(self, with_setting("max-verify-fails", value))
                 config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(
-                    (config.rung, config.error), ("off", "config-parse-error")
-                )
+                self.assertEqual(config.rung, "off")
+                self.assert_parse_error(config, r"line \d+: \S")
 
     def test_risk_escalation_minutes_defaults_to_sixty_and_reads_minutes(
         self,
@@ -253,8 +261,16 @@ class ReadConfigAt(unittest.TestCase):
         config_fake(self, "merge:\n  rung: [C2\n")
         config = policy.read_config_at(REPO, SHA)
         self.assertEqual(config.rung, "off")
-        self.assertEqual(config.error, "config-parse-error")
+        self.assert_parse_error(config, r"line 2: \S")
         self.assertIsNone(config.agent_identity)
+
+    def test_a_standards_repository_that_is_not_a_pair_names_the_fix(self) -> None:
+        with self.assertRaisesRegex(
+            policy_types.PolicyReadError,
+            "^standards_repository 'nope' is not an owner/repo pair\\. To fix it, "
+            f"write .* in {TEAM_YAML} on the default branch\\. Not a fix: ",
+        ):
+            policy_standards.names_standards("standards_repository: nope\n")
 
     def test_an_absent_file_is_rung_off_and_no_authority(self) -> None:
         config_fake(self, None)
@@ -287,9 +303,8 @@ class ReadConfigAt(unittest.TestCase):
                     self, f'merge:\n  rung: C2\n  authority: "pr-merge{char}x"\n'
                 )
                 config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(
-                    (config.rung, config.error), ("off", "config-parse-error")
-                )
+                self.assertEqual(config.rung, "off")
+                self.assert_parse_error(config, "merge.authority holds a control")
 
     def test_a_max_changed_lines_that_is_not_a_count_is_off(self) -> None:
         for value in ("lots", "²", "-5"):

@@ -30,7 +30,7 @@ The plugin ships no rules of its own.
     other tool call, and at most one for a matching edit. The `//**/` prefix matches the file at
     any path, inside or outside the working directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+    [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Opt-in on `biome.json`.** The adapter runs **only when a `biome.json` or `biome.jsonc` governs

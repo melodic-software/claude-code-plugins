@@ -22,7 +22,7 @@ import {
 } from "./common.mjs";
 
 export const LIB_PARTS = ["standards-check-lib.sh", "missing-tool.sh"];
-const SUBSET_ASSET_CAP = 8;
+const MAX_STAMP_TRIES = 1024;
 
 function assetErrors(assets, where) {
   if (assets === undefined) return [];
@@ -194,10 +194,14 @@ export function loadPlugin(root) {
   };
 }
 
-export function stampHash(scriptText, libText, assetTexts = []) {
-  const h = createHash("sha256").update(lf(scriptText)).update("\0").update(lf(libText));
-  for (const text of assetTexts) h.update("\0").update(lf(text));
+function hashParts(parts) {
+  const h = createHash("sha256");
+  for (const [i, part] of parts.entries()) h.update(i ? "\0" : "").update(part);
   return h.digest("hex");
+}
+
+export function stampHash(scriptText, libText, assetTexts = []) {
+  return hashParts([scriptText, libText, ...assetTexts].map(lf));
 }
 
 export function sourceScript(plugin, entry) {
@@ -270,13 +274,29 @@ function mtimeMs(file) {
   }
 }
 
+function* combinations(items, size, from = 0) {
+  if (size === 0) {
+    yield [];
+    return;
+  }
+  for (let i = from; i <= items.length - size; i++) {
+    for (const rest of combinations(items, size - 1, i + 1)) yield [items[i], ...rest];
+  }
+}
+
 function stampedOverFewerAssets(file, stamp, lib, assets) {
-  if (assets.length > SUBSET_ASSET_CAP) return false;
   const scriptTime = mtimeMs(file);
-  const kept = (mask) => assets.filter((_, i) => mask & (1 << i));
-  for (let mask = 0; mask < (1 << assets.length) - 1; mask++) {
-    if (stampHash(stamp.body, lib, kept(mask).map((a) => a.text)) !== stamp.hash) continue;
-    if (assets.every((a, i) => mask & (1 << i) || mtimeMs(a.file) <= scriptTime)) return true;
+  const omittable = assets.filter((a) => mtimeMs(a.file) <= scriptTime);
+  const bytes = (text) => Buffer.from(lf(text));
+  const required = [stamp.body, lib].map(bytes);
+  const assetBytes = new Map(assets.map((a) => [a, bytes(a.text)]));
+  let tries = 0;
+  for (let count = 1; count <= omittable.length; count++) {
+    for (const leftOut of combinations(omittable, count)) {
+      if (tries++ === MAX_STAMP_TRIES) return false;
+      const kept = assets.filter((a) => !leftOut.includes(a));
+      if (hashParts([...required, ...kept.map((a) => assetBytes.get(a))]) === stamp.hash) return true;
+    }
   }
   return false;
 }

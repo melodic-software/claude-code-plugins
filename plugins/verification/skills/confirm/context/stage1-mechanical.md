@@ -15,7 +15,9 @@ missing) in the report. Apply these rules before the Stage 1 gate order in [SKIL
   at locations where every probe passed); any failure/timeout -> skip command at that location with
   `skip (prerequisite missing: <names>)` + `hint`, never run hint, install the prerequisite, or run
   the gated command.
-  Read `opt-in` and `requires` from the layered record: `docs/conventions/ecosystems/<ecosystem>.yaml`
+  Append `; echo $?` to each probe and judge by that code: `test -f` fails silently.
+  Read `opt-in` and `requires` from the layered record:
+  `automation.json#conventions.ecosystems.<ecosystem>`, else `docs/conventions/ecosystems/<ecosystem>.yaml`,
   over the organization's record, key by key, where the org record alone is a record. Find it with
   `bash "<plugin-root>/reference/ecosystem-org-record.sh" <ecosystem>`, which prints its path as
   the second tab-separated column.

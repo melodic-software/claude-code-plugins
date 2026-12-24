@@ -8,14 +8,13 @@ CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-is_windows=false
-case "$(uname -s 2>/dev/null || true)" in
-  MINGW* | MSYS* | CYGWIN*)
-    is_windows=true
-    export MSYS="winsymlinks:nativestrict${MSYS:+ $MSYS}"
-    ;;
-  *) ;;
-esac
+is_windows() {
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW* | MSYS* | CYGWIN*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+if is_windows; then export MSYS="winsymlinks:nativestrict${MSYS:+ $MSYS}"; fi
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
@@ -179,7 +178,7 @@ win_shim() {
   printf '#!/usr/bin/env bash\necho %s\n' "$1" >"$dir/uname"
   printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == *Win32_Process* ]] || exit 0' >"$dir/powershell.exe"
   printf 'printf %%s %q\n' "$2" >>"$dir/powershell.exe"
-  $is_windows || printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$dir/cygpath"
+  is_windows || printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$dir/cygpath"
   chmod +x "$dir"/*
   printf '%s' "$dir"
 }

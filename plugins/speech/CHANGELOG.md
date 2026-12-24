@@ -3,6 +3,16 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.9] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- Refresh synced copies and script references after moving 7 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
 ## [2.1.8] - 2026-12-24
 
 ### Added

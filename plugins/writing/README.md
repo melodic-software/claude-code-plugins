@@ -64,7 +64,7 @@ to set these keys, checked against
 | Key | Values | Default | What it controls |
 |---|---|---|---|
 | `native_suggestions` | `off`, `on` | `off`, or `on` before Claude Code 2.1.334 | Whether `/writing:be-concise` ends a bare call with a line suggesting `/output-style`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `writing.local.yaml` beats it; an invalid value is named and that layer dropped. A run called with `--unattended` never suggests one and, with the value `on`, writes `Withheld suggestion (unattended): /output-style` instead; with `off` it writes neither. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/writing:be-concise` runs its fresh-context semantic diff: `strict` runs it on every rewrite, `light` and `off` skip it and say the meaning was not independently checked. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/writing:be-concise` runs its fresh-context semantic diff: `strict` runs it on every rewrite, `light` and `off` skip it and say the meaning was not independently checked. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../lib/references/verification-level.md)). |
 
 ## Sources
 

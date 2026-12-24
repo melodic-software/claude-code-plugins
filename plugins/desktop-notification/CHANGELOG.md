@@ -3,6 +3,18 @@
 All notable changes to the `desktop-notification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.20] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- Shared `hook-test-sink.sh` synced (dropped retired `legacy conventions-home envelope schema` fallback); no behavior change.
+
+- Shared `hook-test-sink.sh` synced after moving hook-telemetry envelope schema to `schemas/hook-telemetry/envelope.schema.json`; no runtime behavior change.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
 ## [2.0.19] - 2026-12-24
 
 ### Changed

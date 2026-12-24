@@ -374,6 +374,21 @@ function recordedLine(entry, ctx, stem) {
   return yamlScalar(m[2]) === entry.value ? null : `the cited record line holds a different ${entry.key}`;
 }
 
+function automationLine(entry, ctx) {
+  let recorded;
+  let cited;
+  try {
+    recorded = JSON.parse(ctx.content)?.conventions?.ecosystems?.[entry.ecosystem]?.[entry.key];
+    cited = JSON.parse(`{${ctx.text.trim().replace(/,$/, "")}}`)[entry.key];
+  } catch {
+    return `the cited automation.json line does not hold ${entry.key}`;
+  }
+  if (cited === undefined) return `the cited automation.json line does not hold ${entry.key}`;
+  return recorded === entry.value && cited === entry.value
+    ? null
+    : `automation.json#conventions.ecosystems.${entry.ecosystem} holds a different ${entry.key}`;
+}
+
 function runGit(cwd, args, options = {}) {
   const result = spawnSync("git", ["--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", cwd, ...args], {
     encoding: "utf8",
@@ -517,6 +532,7 @@ export function checkSource(entry, src) {
   const ctx = { src, rel, content, lines, text };
   const recorded = rel.match(RECORD_FILE);
   if (recorded) return { reason: recordedLine(entry, ctx, recorded[1]), kind: "recorded" };
+  if (rel === "automation.json") return { reason: automationLine(entry, ctx), kind: "recorded" };
   if (isStatedFile(rel)) return { reason: statedLine(entry, ctx), kind: "stated" };
   if (basename(rel) === "package.json") return { reason: manifestScript(entry, ctx), kind: "inferred" };
   if (/^(?:GNUmakefile|[Mm]akefile)$/.test(basename(rel))) return { reason: makeTarget(entry, ctx), kind: "inferred" };

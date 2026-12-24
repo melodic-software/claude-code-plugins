@@ -510,7 +510,7 @@ role_json() {
     translated=true
   fi
   if [[ "$translated" == true ]]; then
-    NOTES+=("$r: launch-only alias 'best' translated to 'opus' for Agent dispatch (docs/contracts/loop-lane/capability-aliases-tiers.md)")
+    NOTES+=("$r: launch-only alias 'best' translated to 'opus' for Agent dispatch (lib/references/loop-lane/capability-aliases-tiers.md)")
   fi
   printf -v ROLE_JSON '%s:{"role":%s,"single":%s,"fanout":%s,"source":{"model":%s,"effort":%s},"basis":{"model":%s,"fanout_model":%s,"effort":%s}}' \
     "$(json_str "$r")" "$(json_str "$r")" "$(variant "$model" "$effort" false)" \

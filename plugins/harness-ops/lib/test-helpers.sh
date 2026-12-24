@@ -11,6 +11,11 @@ pass() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'PASS: [%d] %s\n' "$CASE_NUM" "$1"
 }
+fail() {
+  CASE_NUM=$((CASE_NUM + 1))
+  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
+  FAILED=$((FAILED + 1))
+}
 skip_case() { printf 'SKIP: %s\n' "$1" >&2; }
 assert_eq() { if [[ "$3" == "$2" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 assert_ne() { if [[ "$3" != "$2" ]]; then pass "$1"; else fail "$1" "different from: $2" "$3"; fi; }

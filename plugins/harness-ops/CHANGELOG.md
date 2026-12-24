@@ -3,6 +3,39 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [15.0.1] - 2026-12-24
+
+### Changed
+
+- The larger awk and jq programs inside the shell scripts of the changelog, machine-profile, observability, plugins and audit-skill-visibility skills are now files of their own beside each script. Output and exit codes are unchanged.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- `audit_performance.py --help` prints a shorter description.
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script/doc references after moving 7 behavioral reference docs from `docs/contracts/` to `lib/references/`.
+
+- Simplified the scripts behind `inventory`, `observability` and `plugins`; the hook timing table and JSON now share one calculation, and output is the same.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The awk programs of `hook-latency.sh` are in their own files. When one cannot be read, the report exits 2 and names the file; with `--json --unattended` it reports a gap, not a clean result.
+
+### Fixed
+
+- `/harness-ops:observability` no longer says that machine provisioning supplies the daily prune task, `CC_OTEL_STORE`, the Collector configuration and the Claude Code dashboard. You supply them, and the daily `ClaudeCodeOtelPrune` task is optional.
+- On Windows, a missing prune task is no longer a finding or a `probe-observability-state.sh --unattended` candidate; an overdue prune still is.
+- `/harness-ops:audit-plugin-landscape` says that the user decides which plugins are installed.
+- `/harness-ops:behavior-probes` records 22 and 24 say that the user-level `autoMode` rules behind their real-setup runs have since been removed.
+
 ## [15.0.0] - 2026-12-24
 
 ### Added

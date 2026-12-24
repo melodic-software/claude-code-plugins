@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
-# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json plugins/harness-ops/skills/observability/scripts/*.jq
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json plugins/harness-ops/skills/observability/scripts/*.jq plugins/harness-ops/skills/observability/scripts/hook-latency-*.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -192,6 +192,21 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_eq "--repo discovers store without CC_OTEL_STORE" 0 "$rc"
   assert_contains "--repo discovered store status partial" "$out" '"status":"partial"'
   validate_schema "repo-discovered flat store envelope" "$out"
+fi
+
+if command -v duckdb >/dev/null 2>&1; then
+  partial="$TMP/partial/observability/scripts"
+  mkdir -p "$partial"
+  ln -s "$SCRIPT_DIR/../otel" "$TMP/partial/observability/"
+  cp "$SCRIPT" "$SCRIPT_DIR/hook-latency-flags.awk" "$partial/"
+  out="$(CC_OTEL_STORE="$slow" bash "$partial/hook-latency.sh" 2>&1)"
+  assert_eq "a copy without its report program exits 2" 2 "$?"
+  assert_contains "the refusal names the missing program" "$out" "/hook-latency-table.awk; reinstall the harness-ops plugin"
+  out="$(CC_OTEL_STORE="$slow" bash "$partial/hook-latency.sh" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+  assert_eq "an unattended copy without its row program exits 0" 0 "$?"
+  assert_contains "the envelope is a gap, not a clean result" "$out" '"status":"gap"'
+  assert_contains "the gap names the missing program" "$out" "/hook-latency-rows.awk"
+  validate_schema "missing program hook-latency envelope" "$out"
 fi
 
 printf '\n%d case(s), %d failed\n' "$CASE_NUM" "$FAILED"

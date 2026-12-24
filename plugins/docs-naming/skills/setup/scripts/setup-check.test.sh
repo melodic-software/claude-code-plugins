@@ -88,7 +88,23 @@ for bad in '"../x"' '{"path":"../x"}' '{"path":"/abs"}' '{"path":".","exempt_pat
 done
 root="$(new_repo)"
 assert_contains "a non-string root extension is refused" "$(check "$root" --user-config '{"roots":["docs",{"path":".","extensions":[5]}]}')" "FAIL  key shape"
+two_errors="$(new_repo)"
+set_key "$two_errors" generated '"x"'
+for bad in 5 '"x/**"'; do
+  set_key "$two_errors" roots "[\"docs\",{\"path\":\".\",\"exempt_paths\":$bad}]"
+  out="$(check "$two_errors")"
+  assert_contains "exempt_paths of a root that are not a list are named ($bad)" "$out" "FAIL  key shape                   roots must hold strings or {path, extensions, exempt_paths} objects"
+  assert_contains "and the keys after it are still checked ($bad)" "$out" "FAIL  key shape                   generated must be an array"
+done
 assert_contains "a root path with a newline is refused" "$(check "$root" --user-config '{"roots":["docs",{"path":"a\nb"}]}')" "must stay inside the repository"
+
+for bad in '"docs"' 5 true null '{"path":"docs"}'; do
+  set_key "$root" roots "$bad"
+  out="$(check "$root")"
+  assert_eq "roots that are not a list exit 1 ($bad)" "1" "$?"
+  assert_contains "roots that are not a list are named ($bad)" "$out" "FAIL  key shape                   roots must be a non-empty array"
+  assert_lacks "roots that are not a list never pass the shape check ($bad)" "$out" "PASS  key shape"
+done
 
 root="$(new_repo)"
 set_key "$root" tiers '[{"name":"a","paths":["x/**"],"forms":"sometimes"}]'
@@ -202,11 +218,17 @@ assert_exits "--help exits 0" 0 bash "$SUT" --help
 assert_exits "an unknown argument exits 2" 2 bash "$SUT" --frobnicate
 
 mkdir -p "$TEST_TMPDIR/partial/skills/setup/scripts"
-ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "${SCRIPT_DIR%/*/*/*}/scripts" "$TEST_TMPDIR/partial/"
 cp "$SUT" "$TEST_TMPDIR/partial/skills/setup/scripts/"
 out="$(SUT="$TEST_TMPDIR/partial/skills/setup/scripts/setup-check.sh" check "$root")"
 assert_eq "a copy without its jq program refuses to run" "2" "$?"
 assert_contains "the refusal names the missing program" "$out" "/setup/scripts/shape-errors.jq"
+printf 'error("stopped early")\n' >"$TEST_TMPDIR/partial/skills/setup/scripts/shape-errors.jq"
+out="$(SUT="$TEST_TMPDIR/partial/skills/setup/scripts/setup-check.sh" check "$root")"
+assert_eq "a shape check that jq stops exits 1" "1" "$?"
+assert_contains "a shape check that jq stops is a FAIL" "$out" "FAIL  key shape"
+assert_contains "the row carries the reason jq gives" "$out" "stopped early"
+assert_lacks "a shape check that jq stops never passes" "$out" "PASS  key shape"
 
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

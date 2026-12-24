@@ -136,7 +136,7 @@ run_guards::guard_enabled() {
     block-pr-poller.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED:-true}" == "true" ]] ;;
     block-remote-exec.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED:-false}" == "true" ]] ;;
     block-root-delete-target.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_ENABLED:-true}" == "true" ]] ;;
-    block-semicolon-chain.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED:-true}" == "true" ]] ;;
+    block-semicolon-chain.sh) [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED:-false}" == "true" ]] ;;
     block-windows-drive-tmp.sh)
       [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_WINDOWS_DRIVE_TMP_ENABLED:-true}" == "true" ]] &&
         [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]]

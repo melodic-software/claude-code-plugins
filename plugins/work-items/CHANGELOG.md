@@ -3,6 +3,30 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.12] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The jq programs of `morning-brief.sh` and of the GitHub and Linear tracker adapters are in their own files. `morning-brief.sh` exits 4 when one cannot be read, and `get-statuses.sh` names a missing one before its first request.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The skills and agents review rules link in `tools/work-item-tracker/CONTRACT.md` is now a full GitHub URL, so it opens from an installed copy.
+
+### Fixed
+
+- The prerequisites check reports a Python older than 3.10 as too old, as the launchers already do.
+
+- The issue house style is also found in a repository that names its standards repository in `automation.json` (`conventions.standardsRepository`), not only in `docs/conventions/source-control.yaml`.
+
+- The permission preflight reference no longer points at a retired permission floor.
+
 ## [22.4.11] - 2026-12-24
 
 ### Added

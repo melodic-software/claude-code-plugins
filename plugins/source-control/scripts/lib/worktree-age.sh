@@ -2,16 +2,12 @@
 # shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read WT_AGE_REFLOG, WT_AGE_COMMIT, WT_AGE_FILE, WT_AGE_EPOCH
 
 worktree_reflog_epoch() {
-  local log_file="$1" line ts=""
+  local log_file="$1" line
   [[ -f "$log_file" && -r "$log_file" && -s "$log_file" ]] || return 1
   line="$(awk 'NF { last = $0 } END { print last }' "$log_file" 2>/dev/null)" || return 1
   [[ -n "$line" ]] || return 1
-  local head_part="${line%%$'\t'*}"
-  if [[ "$head_part" =~ ([0-9]{9,})[[:space:]]+[+-][0-9]{4}$ ]]; then
-    ts="${BASH_REMATCH[1]}"
-  fi
-  [[ "$ts" =~ ^[0-9]+$ ]] || return 1
-  printf '%s' "$ts"
+  [[ "${line%%$'\t'*}" =~ ([0-9]{9,})[[:space:]]+[+-][0-9]{4}$ ]] || return 1
+  printf '%s' "${BASH_REMATCH[1]}"
 }
 
 worktree_reflog_head_epoch() {

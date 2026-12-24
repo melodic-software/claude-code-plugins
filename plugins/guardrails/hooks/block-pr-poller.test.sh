@@ -335,6 +335,16 @@ deny "foreground Bash nested while read inside while true poll" \
   --command 'while true; do gh pr checks 7 | while read -r l; do echo "$l"; done; sleep 60; done'
 deny "foreground Bash finite while read beside for seq poll" \
   --command 'while read -r l; do echo "$l"; done < f; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
+deny "foreground Bash poll after a loop over a fixed list" \
+  --command 'for i in 1 2 3; do echo "$i"; done; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
+deny_bg "poll after a loop over a fixed list" 'for i in a b; do echo "$i"; done; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
+FIXED_LIST='for i in 1 2 3; do sleep 180; done; gh pr checks 1 -R o/r'
+for payload in "$(jq -cn --arg c "$FIXED_LIST" '{tool_name:"Bash",tool_input:{command:$c}}')" "$(bg "$FIXED_LIST")"; do
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$payload"
+    assert_eq "loop over a fixed list gets a verdict ($via)" "0 " "$GUARD_RC $GUARD_ERR"
+  done
+done
 deny "foreground Bash nested while true after for do" \
   --command 'for pr in 7 8; do while true; do gh pr checks $pr; sleep 60; done; done'
 deny "foreground Bash until after if then" \

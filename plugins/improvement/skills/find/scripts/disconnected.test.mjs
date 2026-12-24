@@ -478,6 +478,16 @@ test("readRecordedEcosystems names each ecosystem once, whichever layers record 
       { ecosystem: "go", rel: "acme/standards:docs/conventions/ecosystems/go.org.yaml" },
       { ecosystem: "python", rel: "docs/conventions/ecosystems/python.yaml" },
     ]);
+    fx.write(
+      "automation.json",
+      JSON.stringify({ conventions: { ecosystems: { python: { "check-cmd": "ruff check" }, rust: { "check-cmd": "cargo clippy" } } } }),
+    );
+    assert.deepEqual(readRecordedEcosystems(fx.dir), [
+      { ecosystem: "bash", rel: "docs/conventions/ecosystems/bash.yaml" },
+      { ecosystem: "go", rel: "acme/standards:docs/conventions/ecosystems/go.org.yaml" },
+      { ecosystem: "python", rel: "automation.json#conventions.ecosystems.python" },
+      { ecosystem: "rust", rel: "automation.json#conventions.ecosystems.rust" },
+    ]);
   } finally {
     delete process.env.STANDARDS_DIR;
     fx.cleanup();

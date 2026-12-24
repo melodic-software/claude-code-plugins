@@ -225,7 +225,7 @@ bf_report() {
   checks_filter_findings <"$CHECKS_TMP/contract" >"$CHECKS_TMP/blocking"
   if [[ -s "$CHECKS_TMP/blocking" ]]; then
     cat "$CHECKS_TMP/blocking" >&2
-    printf 'bash-format: fix the findings above, or adjust the repository .shellcheckrc.\n' >&2
+    printf 'bash-format: correct the script at each finding above. Not a fix: a disable comment, or a new or changed .shellcheckrc.\n' >&2
     return 1
   fi
   if (($2 > 1)); then

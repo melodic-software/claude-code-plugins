@@ -3,6 +3,12 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.14] - 2026-12-24
+
+### Fixed
+
+- `/fleet:reach` no longer says that `fleet-converge` runs without a prompt. Your permission mode decides that.
+
 ## [0.7.13] - 2026-12-24
 
 ### Removed

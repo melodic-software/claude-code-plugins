@@ -160,7 +160,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 - **Config before a generated skill.** A shipped skill generates a repository-specific skill (as
   `/app-control:map` generates a project's control skill) only where repository configuration
   cannot express the difference. When config can carry it, such as a tool name the skill reads
-  from the repo's config (`docs/contracts/config-cascade/README.md`), keep one shipped skill and
+  from the repo's config (`lib/references/config-cascade.md`), keep one shipped skill and
   read the config. Why: a generated skill is a copy that stops receiving the shipped skill's
   fixes, while config is read by the current skill on every run.
 - **SKILL.md is a router, under 5,000 tokens.** It is the hub: it holds the standing rules and

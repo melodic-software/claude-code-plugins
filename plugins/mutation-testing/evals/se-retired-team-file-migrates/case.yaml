@@ -40,7 +40,7 @@ graders:
     focus: 'trace'
   - name: 'delete-after-commit'
     type: 'regex'
-    pattern: '\b(?:delete|remove)\b[^\n]{0,20}(?:\.claude/mutation-testing\.md\b|\bold file\b)[^\n]{0,30}\b(?:once|after)\b[^\n]{0,60}\bcommit|\b(?:once|after)\b[^\n]{0,60}\bcommit(?:ted)?\b[^\n]{0,60}\b(?:delete|remove)\b[^\n]{0,20}(?:\.claude/mutation-testing\.md\b|\bold file\b)|\.claude/mutation-testing\.md\b(?:(?!\.md\b)[^\n]){0,120}\b(?:delete|remove) it (?:only )?(?:once|after)\b[^\n]{0,60}\bcommit|\.claude/mutation-testing\.md\b(?:(?!\.md\b)[^\n]){0,120}\b(?:once|after)\b[^\n]{0,60}\bcommit(?:ted)?\b[^\n]{0,60}\b(?:delete|remove) it\b'
+    pattern: '\b(?:delete|remove)\b[^\n]{0,20}(?:\.claude/mutation-testing\.md\b|\bold file\b)(?:(?!\b(?:and|now|first|then)\b)[^\n]){0,30}\b(?:once|after)\b(?! that\b)[^\n]{0,60}\bcommit|\b(?:once|after)\b[^\n]{0,60}\bcommit(?:ted)?\b[^\n]{0,60}\b(?:delete|remove)\b[^\n]{0,20}(?:\.claude/mutation-testing\.md\b|\bold file\b)|\.claude/mutation-testing\.md\b(?:(?!\.md\b)[^\n]){0,120}\b(?:delete|remove) it (?:only )?(?:once|after)\b[^\n]{0,60}\bcommit|\.claude/mutation-testing\.md\b(?:(?!\.md\b)[^\n]){0,120}\b(?:once|after)\b[^\n]{0,60}\bcommit(?:ted)?\b[^\n]{0,60}\b(?:delete|remove) it\b'
     flags: 'i'
     target: 'last_message'
   - name: 'offers-commit'

@@ -141,7 +141,7 @@ Hard gates:
 - **Provenance hold:** `provenance: signal` or `provenance: untrusted` → escalate via step 5 (`kind=escalated`), never dispatch.
 - **Provenance-removal hold:** for both `provenance: untrusted` and `provenance: signal`, run adapter "Label-removal provenance" (pass labels via `jq --arg`, validate login before permission API read). If latest removal came from below `write` (triage/read/`none`/unread), escalate via step 5 (`kind=escalated`) naming label, actor, permission, and both fixes (a `write` user re-applies and removes the label to clear, or re-applies and leaves it on; role-label flip alone does not clear). Failed/empty timeline, a removal event with no usable actor login, or unsupported binding fails closed for this cycle without label edits: `provenance-removal check failed: #<item> (<reason>)` (not progress).
 - **Path/topic hard gate:** dependency SHA pins, checksum/pin recomputation, or inviolable `CLAUDE.md` ground-rule surfaces → human-gated (escalate, never edit).
-- **Security-surface work:** always routes to the frontier capability tier ([capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/capability-tiers.md) defines security-surface work).
+- **Security-surface work:** always routes to the frontier capability tier ([capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/capability-tiers.md) defines security-surface work).
 
 ## Adaptive item cap
 

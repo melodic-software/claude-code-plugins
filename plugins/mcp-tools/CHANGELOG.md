@@ -3,6 +3,12 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.27] - 2026-12-24
+
+### Changed
+
+- The jq programs of the audit-posture `inventory.sh` are in their own files. The script exits 2 and names the file when one cannot be read.
+
 ## [0.9.26] - 2026-12-24
 
 ### Changed

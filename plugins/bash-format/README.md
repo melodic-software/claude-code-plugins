@@ -29,7 +29,7 @@ The plugin ships no rules of its own.
     matching edit. The `//**/` prefix matches the file at any path, inside or outside the working
     directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+    [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Format is opt-in.** shfmt runs **only when an `.editorconfig` section names shell files**: a

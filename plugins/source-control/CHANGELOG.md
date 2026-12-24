@@ -3,6 +3,71 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.7.1] - 2026-12-24
+
+### Changed
+
+- `babysit-prs`: the risk score now holds an unattended merge as `limit-unreadable` when it cannot read a size limit: a count above 1000000000, or no `merge.diff-check.max-changed-lines` in the local babysit lane, which requires one. The reason names the setting and the fix, and the risk comment says that a separate pull request has to correct it. Before, it was reported as `lines-over` or `files-over` and the pull request could merge. A limit that is not a number already switched unattended merges off.
+- `babysit-prs`: the reference files say when to raise `ATTEMPT_JOBS_VERSION`, that snapshot exit `1` can also mean missing pull requests, and three more GitHub behaviors the scripts work around.
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- `worktree-reap.sh` starts the exact copy of the standards reaper (`worktree-reap-engine.sh`). The plugin-record steps are in `worktree-reap-plugin-records.sh`, and `.work` stays regenerable and archived.
+- The reap keeps a worktree when it cannot read the installed plugin records.
+- The reap and the cleanup read `workspaceEnvironmentDown`, the regenerable folders and the convention settings from `automation.json` on the default branch before the older files.
+- `landed-work.sh` picks its number of jobs from the memory limit of its cgroup and still checks the other commits when one object of the base window is missing.
+- The convention pattern resolver reads `STANDARDS_DIR` for `melodic-software/standards` only.
+
+- `lib/merge-holds.mjs`: comments that only explained this repository's own code are gone. Nothing a user runs changed.
+
+- The programs of `branch-update-method.sh`, `fetch-failed-logs.sh`, `read-review-comments.sh` and the worktree cleanup summary are in their own files. `fetch-failed-logs.sh --timing` exits 5 and names the file when its program cannot be read. Worktree cleanup counts a summary that fails as a failure.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+
+- Repointed hold-path classes and review-evidence lane source prefixes from retired `docs/conventions/{instruction-exception-register,untrusted-content}` stubs to `docs/contracts/`.
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script references after moving 7 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- The shared Bash parser reads more `mktemp` bindings, from a program file of its own. Nothing in this plugin uses them, so its behavior does not change.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Worktree cleanup skips a repository when `automation.json` on its default branch may declare a Workspace environment down command but cannot be read, and names the reason and the fix.
+- A `pr-pipeline.yaml` outside the YAML subset, for the merge policy or the API limits, is reported with its line, the fix and what is not a fix. So is a `standards_repository` value that is not `owner/repo`.
+- The commit convention file of a named standards repository is read only when git tracks it there.
+
+- Read ecosystem records from `automation.json#conventions.ecosystems.*` ahead of legacy `docs/conventions/ecosystems/*.yaml`.
+- Provisioning replaces control characters in a prerequisite's name and refuses a lockfile path that holds one.
+
+### Fixed
+
+- A number setting in `docs/conventions/pr-pipeline.yaml` that the merge gate cannot read now leaves a note that names the file, the setting, the allowed range, the fix, and what is not a fix. Before, the note said only that the value "is not a count".
+- The babysit guard contract now says that `babysit_merge.py --unattended --merge` can convert a held pull request to a draft and mark it ready again. Before, it said that `toggle` ran only by hand.
+
+- A merge gate note about a setting in `docs/conventions/pr-pipeline.yaml` that is not a number (for example `merge.rung`, `merge.lane-prs`, `merge.diff-check.floor-paths` or `models.issue-status`) now names the file, the fix, and what is not a fix. Before, it said only what was wrong. The notes about the retired `merge.diff-check.c2-contradictions` and about `babysit_loop_merge` in `docs/conventions/source-control.yaml` do the same.
+- `merge.diff-check.max-changed-lines` and `merge.diff-check.max-changed-files` now leave a note when the value is 0 or above 1000000000. The value itself still counts as before.
+
+- `/source-control:babysit-prs` now names the line and the reason when `docs/conventions/source-control.yaml` is outside the YAML subset it reads. Before, it named only the file.
+- The errors about a setting there with the wrong shape or an unknown value (`babysit_*`, `trusted_actors_source`, `standards_repository`) now say how to fix it and what is not a fix.
+
+- The reference and the schema of `standards_repository` say what the babysit lane and the comment settings do: without the key, the lane merges a Dependabot update only after a review verdict of `merge`, and the comment settings read the standards repository's file in place of the repository's own. Neither behavior changed.
+
+- The schema of `docs/conventions/source-control.yaml` accepts `standards_repository: none`, which the readers already take as no standards repository.
+
+- The Bash command hooks judge a command that is valid zsh but not bash when they know every part of it. Such a command was always refused as unparsable. Other zsh syntax is still refused.
+
+- The worktree reaper reads operands after `--`, and sees an unfinished merge in a main checkout.
+
 ## [21.7.0] - 2026-12-24
 
 ### Added

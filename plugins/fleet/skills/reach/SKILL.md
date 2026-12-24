@@ -78,8 +78,8 @@ mechanisms not used here (Remote Control, cloud sessions, Channels) are in
 [reference/relay.md](reference/relay.md).
 
 Converging dotfiles on any fleet host is not a route in this matrix: run `fleet-converge <alias>`,
-by its bare name. It does not prompt because dotfiles renders an exact allow rule for that command
-on every host and platform; no `Bash(ssh …)` rule is added, and the posture below stands for every other verb.
+by its bare name. Your permission mode decides whether it prompts; no `Bash(ssh …)` rule is added, and
+the posture below stands for every other verb.
 
 - **Pointer**: for what `fleet-converge` checks and how it reaches each host, read the page the
   `converge_docs_url` option names, `${user_config.converge_docs_url}`; empty or still the literal

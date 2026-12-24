@@ -617,7 +617,7 @@ class FailClosed(GuardCase):
         config.write_text(text, encoding="utf-8")
         return config
 
-    def assert_fails_closed(self, **patches: Any) -> None:
+    def assert_fails_closed(self, **patches: Any) -> str:
         with (
             mock.patch.multiple(gh_rate_stops, **patches),
             self.assertRaises(gh.RateLimitExhausted) as raised,
@@ -625,6 +625,15 @@ class FailClosed(GuardCase):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertIn("fail closed", str(raised.exception))
         self.assertEqual(self.sent, [])
+        return str(raised.exception)
+
+    def test_a_config_outside_the_yaml_subset_names_the_line_and_the_fix(self) -> None:
+        config = self.present_config("limits:\n  api: {}\n")
+        self.assertRegex(
+            self.assert_fails_closed(LIMITS_CONFIG=config),
+            rf"{re.escape(str(config))} .*\(line 2: \S.*\)\. "
+            r"To fix it, write .* in that file\. Not a fix: ",
+        )
 
     def test_a_present_limits_block_that_is_not_a_share_sends_nothing(self) -> None:
         config = self.present_config(

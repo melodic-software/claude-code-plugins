@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.6] - 2026-12-24
+
+### Changed
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Links from this plugin to files elsewhere in the marketplace repository are now full GitHub URLs, so they open from an installed copy.
+
 ## [2.4.5] - 2026-12-24
 
 ### Changed

@@ -117,7 +117,7 @@ the reply are its check.
 Before deciding, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin writing --skill be-concise`
 and copy its line into the result
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` is the rule above; `strict` runs the semantic diff on every rewrite, whatever its size.
 Under `light`, and `off`, which acts as `light` here, dispatch no subagent and never run the diff
 yourself in its place: show the before and after, write `verification: skipped (<level>)`, and

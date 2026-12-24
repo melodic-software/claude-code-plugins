@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash source-path=SCRIPTDIR/../../path-detection
 
 hpp_patterns="${BASH_SOURCE[0]%/*}/machine-path-patterns.sh"
 [[ -f "$hpp_patterns" ]] || hpp_patterns="${BASH_SOURCE[0]%/*}/../../path-detection/machine-path-patterns.sh"
@@ -258,7 +258,7 @@ hpp::scan_files() {
     END { for (id in found) printf "%s", found[id] }'
 }
 
-# shellcheck disable=SC2034  # false-positive: SCAN_ROOT is the caller's result
+# shellcheck disable=SC2034 # false-positive: the caller reads SCAN_ROOT
 hpp::resolve_scan_root() {
   local root="$1" toplevel tl_norm="" home_norm=""
   SCAN_ROOT=""

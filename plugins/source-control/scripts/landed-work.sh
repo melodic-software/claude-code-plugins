@@ -130,8 +130,7 @@ DO_PEERS=true
 USE_PR_PROOF=false
 MERGED_PR_LIMIT=1000
 STATS_FILE=""
-JOBS=8
-JOBS_SET=false
+JOBS=""
 EXPLICIT_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
@@ -189,7 +188,6 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--jobs requires a value"
       [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive integer: $2"
       JOBS="$2"
-      JOBS_SET=true
       shift 2
       ;;
     *) die "unknown argument: $1" ;;
@@ -198,11 +196,7 @@ done
 
 command -v git >/dev/null 2>&1 || die "git not found on PATH" 4
 
-if [[ "$JOBS_SET" != "true" ]]; then
-  if cg_jobs="$(cgroup_default_jobs 2>/dev/null)" && [[ "$cg_jobs" =~ ^[1-9][0-9]*$ ]]; then
-    JOBS="$cg_jobs"
-  fi
-fi
+[[ -n "$JOBS" ]] || JOBS="$(cgroup_default_jobs 2>/dev/null)" || JOBS=8
 
 if [[ -n "$MERGED_REFS_FILE" && ! -f "$MERGED_REFS_FILE" ]]; then
   die "--merged-refs-file not found: $MERGED_REFS_FILE"
@@ -216,7 +210,7 @@ is_worktree_root() {
 
 inprogress_of() {
   local p="$1" name prefix pair
-  prefix=$(git -C "$p" rev-parse --git-path rebase-merge 2>/dev/null) || {
+  prefix=$(git -C "$p" rev-parse --path-format=absolute --git-path rebase-merge 2>/dev/null) || {
     printf 'none'
     return 0
   }
@@ -750,27 +744,14 @@ merged_ref() {
   grep -Fxq "$name" "$MERGED_REFS_FILE"
 }
 
-push_counts() {
-  R_STAGED+=("$1")
-  R_UNSTAGED+=("$2")
-  R_CONFLICTED+=("$3")
-  R_UNTRACKED+=("$4")
-}
-
-ALL_IDXS=()
-for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
-  ALL_IDXS+=("$idx")
-done
-run_bounded_pool "$JOBS" phase1_worker "${ALL_IDXS[@]}"
+run_bounded_pool "$JOBS" phase1_worker "${!T_PATH[@]}"
 
 P2_IDXS=()
 declare -A REPO_NEED_FILES=() REPO_SAMPLE_WT=() REPO_PAIRS_FILE=() P2_PAIRS=()
 for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   notgit="" bare="" unpushed="" landed="" method="" base="" inprog="" staged="" unstaged="" conflicted="" untracked=""
   head="" branch="" reason="" need_p2="" repo_common=""
-  if load_kv "$WORKDIR/w.$idx/p1.env"; then
-    :
-  else
+  if ! load_kv "$WORKDIR/w.$idx/p1.env"; then
     notgit="no"
     bare="no"
     unpushed="?"
@@ -794,7 +775,10 @@ for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   R_METHOD+=("$method")
   R_BASE+=("$base")
   R_INPROGRESS+=("$inprog")
-  push_counts "$staged" "$unstaged" "$conflicted" "$untracked"
+  R_STAGED+=("$staged")
+  R_UNSTAGED+=("$unstaged")
+  R_CONFLICTED+=("$conflicted")
+  R_UNTRACKED+=("$untracked")
   T_HEAD[idx]="$head"
   T_BRANCH[idx]="$branch"
   R_REASON+=("$reason")

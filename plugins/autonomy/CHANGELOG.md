@@ -3,6 +3,22 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.5] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- Shared `hook-test-sink.sh` synced (dropped retired `legacy conventions-home envelope schema` fallback); no behavior change.
+
+- Shared `hook-test-sink.sh` synced after moving hook-telemetry envelope schema to `schemas/hook-telemetry/envelope.schema.json`; no runtime behavior change.
+
+- The work-classes reference now cites the `source-control` reference that holds the C5 trust test widening, `reference/config-resolution-policy.md`.
+
+### Fixed
+
+- The isolation ladder counts four local paths in the owner's exemption from the `L2` floor. The fifth, a notification job, no longer exists.
+
 ## [7.0.4] - 2026-12-24
 
 ### Changed

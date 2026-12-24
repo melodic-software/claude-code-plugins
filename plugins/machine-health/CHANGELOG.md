@@ -3,6 +3,18 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.10] - 2026-12-24
+
+### Changed
+
+- The Windows check and remediation scripts no longer carry comment-based help; `reference/windows/check-catalog.md` describes each check. The catalog now says that a stopped trigger-start service is not a finding, how listener owners, browser extensions and firewall program states are read, and what a check must pass to `Invoke-HealthCheckEnvelope.ps1`. Its event log section now shows the query that the check runs. Results are the same.
+
+- The reference files state rules that only removed help blocks held: `Clear-TempFiles` skips junctions and symlinks, a changed finding key orphans its mutes, and pnputil's `SignerName`, not `IsSigned`, shows an unsigned driver. The driver section of `check-catalog.md` shows the queries that the check runs. Results are the same.
+
+- The disk space check reports `UNKNOWN` with the error, not `OK`, when Windows returns no volume and no physical disk because a storage query failed.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
 ## [0.32.9] - 2026-12-24
 
 ### Changed

@@ -1,12 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.json
-"""`collect_lane_runs` takes a completed lane run's attempts from the run cache.
-
-A read saved in one pr-merge run is carried to the next by
-.github/scripts/pr-merge/carry-run-cache.mjs; these tests carry it the same
-way, then check that the warm read asks GitHub only for the listing and that
-`babysit_review_evidence.bind()` decides exactly as on a cold read.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -47,8 +39,6 @@ TREE = "7ee1" * 10
 
 
 def carry(source: pathlib.Path, target: pathlib.Path) -> None:
-    """Carry `source`'s kept reads into `target` via `carry-run-cache.mjs`
-    (the carry path is currently unused by workflows)."""
     node = shutil.which("node")
     assert node is not None
     subprocess.run(
@@ -170,7 +160,6 @@ class LaneRunCase(unittest.TestCase):
         )
 
     def warm(self) -> pathlib.Path:
-        """The run cache a next run starts from, after a cold read."""
         first = self.dir / "first.json"
         self.collect(first)
         carried = self.dir / "carried.json"
@@ -291,9 +280,6 @@ class LaneRunCarryTests(LaneRunCase):
 
 
 class HeldLegAnnotationTests(LaneRunCase):
-    """`collect_lane_runs` reads a held leg's annotations, which
-    `babysit_review_evidence._rate_held` binds a re-run on."""
-
     def setUp(self) -> None:
         import test_babysit_review_evidence as suite
 
@@ -314,8 +300,6 @@ class HeldLegAnnotationTests(LaneRunCase):
         ]
 
     def with_leg(self, review: str) -> str:
-        """Adds the Review Subscription leg, its `Claude review` step ended
-        `review`, and answers its annotations read; returns that read's path."""
         run = self.run
         self.jobs.append(
             {
@@ -376,8 +360,6 @@ class HeldLegAnnotationTests(LaneRunCase):
 
 @functools.cache
 def bind_corpus() -> list[review_evidence.BindRequest]:
-    """Every `bind()` call the review-evidence suite makes, with its runs as
-    they were passed."""
     import test_babysit_review_evidence as suite
 
     calls: list[review_evidence.BindRequest] = []
@@ -397,10 +379,6 @@ def bind_corpus() -> list[review_evidence.BindRequest]:
 
 
 class EveryRecordedBindDecidesAlikeWarm(unittest.TestCase):
-    """For each run of every bind() call in the review-evidence suite, read as
-    GitHub would answer (the listing record is the run record), a saved read
-    carried through JSON decides as the cold one."""
-
     def test_the_corpus(self) -> None:
         calls = bind_corpus()
         self.assertGreater(len(calls), 200)
@@ -449,8 +427,6 @@ class EveryRecordedBindDecidesAlikeWarm(unittest.TestCase):
 
 
 class Recorded(Mapping[str, Any]):
-    """A record that notes each key read from it into `read`."""
-
     def __init__(self, data: dict[str, Any], read: set[str]) -> None:
         self.data = data
         self.read = read
@@ -472,10 +448,6 @@ class Recorded(Mapping[str, Any]):
 
 
 class BindReadsOnlyTheSavedFields(unittest.TestCase):
-    """A saved attempt keeps only the fields bind() reads: over the
-    review-evidence suite's bind() calls, it reads no other key of an
-    attempt, a job or an annotation."""
-
     def test_the_corpus(self) -> None:
         read: dict[str, set[str]] = {
             "attempt": set(),

@@ -3,6 +3,46 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.11.8] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The awk programs of `check-open-questions.sh`, `check-plan-ready.sh`, `check-plan-outcome.sh` and `check-sweep.sh` are in their own files and share one set of fence functions. The checks exit 2 and name the file when one cannot be read.
+
+- `org-standards.sh` takes the organization's standards repository from `conventions.standardsRepository` in `automation.json` first, then from `standards_repository`. Reading it needs `jq` or `node`. A name that is not `<owner>/<repo>` now gives exit 4 with the file and the fix, not exit 3.
+
+- `org-standards.sh` reads the name of the organization's standards repository with the reader of the ecosystem records, so both follow the same rules.
+
+- Shared `README.md` synced (standards contract 2.0.7: relocated `standards.schema.json` to `schemas/standards/standards.schema.json`); no change to this plugin's reference.
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Simplified how sessions load and how question states are replayed; behavior is the same.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Update untrusted-content reference path in prompt strings from `docs/contracts/untrusted-content/README.md` to `lib/references/untrusted-content.md`.
+
+### Fixed
+
+- The interview README says that `round.sh supersede` takes an answered row with several named fields and keeps it whole as `was named::`. It said that such a row is refused.
+
+- The launcher of the shared interview session now needs Python 3.10 or later, as its code does. With an older Python it names the version found and where to get a newer one, instead of a Python error.
+- The prerequisites check reports a Python older than 3.10 as too old.
+
+- A refused citation no longer cuts a rule of the organization's review criteria in half. A file pattern such as `**/REVIEW-POLICY.md` in a code span is no citation, so its line stays. A citation that leaves the standards repository now leaves out its whole list item with the items under it, its paragraph with the block that a final colon introduces, or its heading with the section. The report gives the lines and the fix.
+- In the standards repository itself, the review criteria are its merged `REVIEW.md`, read once, not that file and the work tree's copy one after the other.
+
+- A file pattern in a code span that starts with two or more backticks is no citation, so its line of the organization's review criteria stays.
+
 ## [8.11.7] - 2026-12-24
 
 ### Changed

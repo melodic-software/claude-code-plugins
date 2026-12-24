@@ -173,7 +173,7 @@ hook file git runs: say the manager's install step has not run in this clone. Th
 this plugin's installed entries that change no files and still match what the plugin ships; it never runs a repository's own hook,
 another plugin's entry, a lefthook job or a Husky.Net task. To place a new check, compare the
 numbers with the duration budgets in the check-placement contract
-(`docs/contracts/check-placement/README.md#duration-budgets` in the marketplace repository).
+(`lib/references/check-placement.md#duration-budgets` in the marketplace repository).
 Modify nothing. Outside a git repository, report INFO and stop.
 
 ## `apply install-git-hooks [scope=local|shared|user]` (explicit argument only)
@@ -244,7 +244,7 @@ session-start drift line then stays silent until `verify` runs by hand, and `--u
 it. Add `--global` (with or without `--undo`) to decline the entry in every clone;
 `git config --global checks.git-hooks.declined true` declines every entry of every plugin, and an
 entry's own key set to `false` in a clone opts that entry back in. The [adoption
-path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md) explains each install scope to the user. Declining records the choice and
+path](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement-adopting-git-hooks.md) explains each install scope to the user. Declining records the choice and
 does not stop an installed copy: when `list` shows the entry installed, also remove its
 registration with your edit tools (the
 `<event>.d/guardrails.<name>` marker for plain hooks, the `guardrails-<name>` job in the lefthook

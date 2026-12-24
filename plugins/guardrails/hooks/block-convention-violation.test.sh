@@ -504,12 +504,13 @@ std_ship() {
   mkdir -p "$1/components/commit-convention"
   printf "subject_pattern: '%s'\npr_title_pattern: Same as \`subject_pattern\`.\n" "$2" \
     >"$1/components/commit-convention/commit-convention.yml"
+  git init -q "$1"
+  git -C "$1" add components
 }
 std="$(newrepo "standards_repository: acme/rules")" || exit 2
 std_co="$std/.git/info/lefthook-remotes/rules-main"
 std_origin() {
-  mkdir -p "$std_co/.git"
-  printf '[remote "origin"]\n\turl = https://github.com/%s\n' "$1" >"$std_co/.git/config"
+  git -C "$std_co" config remote.origin.url "https://github.com/$1"
 }
 std_pd="$TEST_TMPDIR/pdata-standards"
 cache_run "$std" "$std_pd" "$VIOLATING"

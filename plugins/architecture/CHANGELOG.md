@@ -3,6 +3,26 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.6] - 2026-12-24
+
+### Changed
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The renderers check the layout of a record with one shared reader instead of a copy each. The error messages stay the same.
+
+- Shared `enforcement-ladder` reference copy synced (repointed `pr-pipeline` link to `lib/references/pr-pipeline.md`).
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script/doc references after moving 7 behavioral reference docs from `docs/contracts/` to `lib/references/`.
+
+- The Python and Rust manifest readers now share one quoted-string scan, table-header reader and key/value split; their output is unchanged.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- `/architecture:map-flow` now names `lib/github-remote.sh` as the file that holds its repository name helper.
+
 ## [8.0.5] - 2026-12-24
 
 ### Changed

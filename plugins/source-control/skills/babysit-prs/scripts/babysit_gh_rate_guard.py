@@ -170,16 +170,22 @@ def _read_pool_limits(pool: str) -> dict[str, float] | str:
     importlib.import_module("babysit_merge_policy")
     import babysit_merge_policy_types as policy_types
     import babysit_merge_policy_yaml as policy_yaml
+    import babysit_repo_config as repo_config
 
     try:
         defaults = json.loads(_stops.LIMITS_DEFAULTS.read_text(encoding="utf-8"))
         text = _stops.LIMITS_CONFIG.read_text(encoding="utf-8")
         keys = [(f"limits.api.{pool}.{name}", False) for name in LIMITS_FIELDS]
         values = policy_yaml._concern_values(text, keys, _stops._reader_run)
+        if values is None:
+            refused = policy_yaml.yaml_refusal(text, keys, _stops._reader_run)
+            return (
+                f"{_stops.LIMITS_CONFIG} is not in the YAML subset that is read here "
+                f"({refused}). To fix it, {repo_config.SUBSET_FIX} in that file. "
+                "Not a fix: removing a setting."
+            )
     except (OSError, ValueError, policy_types.PolicyReadError) as exc:
         return f"limits.api unreadable: {exc}"
-    if values is None:
-        return f"{_stops.LIMITS_CONFIG.name} does not parse"
     shares: dict[str, float] = {}
     for name, (key, _) in zip(LIMITS_FIELDS, keys, strict=True):
         raw = values[key][0] if values[key] else dig(defaults, pool, name)

@@ -291,10 +291,9 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-permission-state/scripts/automode-block
   you to run the critique yourself, never as rules that are clean. The measured runs behind this are
   `reference/criteria.md` §"The measured defensive contract".
 
-**This lane is optional.** It needs `python3`: the `claude auto-mode config` output needs a
-non-strict parser, which neither `jq` nor a line-oriented POSIX filter provides
-(`reference/criteria.md` §"The measured defensive contract" records why). Absent `python3` or
-`claude`, the lane prints a visible skip notice and exits 0; every other stage still runs.
+**This lane is optional.** It needs `python3`, because the lint is written in Python. Absent
+`python3` or `claude`, the lane prints a visible skip notice and exits 0; every other stage still
+runs.
 
 **Exit status is never trusted here.** A run that exits 0 having produced nothing is reported
 `status=unavailable` with an explicit "this is NOT a clean bill". The distinction between "your block

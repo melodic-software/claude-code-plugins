@@ -322,7 +322,7 @@ or personal override layer. `setup` does not call it: its `check` and `apply` st
 inline (`skills/setup/reference/apply-convention.md`).
 
 Layers, in resolution order, where a later layer refines an earlier one (the
-[config-cascade layers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md#the-layers)):
+[config-cascade layers](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#the-layers)):
 
 1. **`${REPO_ROOT}/docs/conventions/source-control.yaml`**: team, tracked. The shared convention
    for the seven convention keys, the layer `/source-control:setup apply` writes by default, and for

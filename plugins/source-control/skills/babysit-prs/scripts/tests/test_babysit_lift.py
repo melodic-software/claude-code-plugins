@@ -151,6 +151,9 @@ class DeletedLines(unittest.TestCase):
             "scripts/check-silent-revert.sh",
             "scripts/lib/changed-files.sh",
             "scripts/lib/changelog-fragments.sh",
+            "scripts/lib/silent-revert-attributed-lines.awk",
+            "scripts/lib/silent-revert-block-units.awk",
+            "scripts/lib/silent-revert-moved-lines.awk",
         ):
             target = pathlib.Path(repo.dir, part)
             target.parent.mkdir(parents=True, exist_ok=True)

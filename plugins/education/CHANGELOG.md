@@ -3,6 +3,20 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.11] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- `/education:illustrate` links to the storyboard contract at its new place, `reference/storyboard.md` in the explainer-video plugin.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Links from this plugin to files elsewhere in the marketplace repository are now full GitHub URLs, so they open from an installed copy.
+
 ## [3.4.10] - 2026-12-24
 
 ### Added

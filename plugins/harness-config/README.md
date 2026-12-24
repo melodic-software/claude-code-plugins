@@ -216,8 +216,8 @@ enforcement hierarchy. Nothing project-specific is baked into the plugin.
 `suppressions` mapping of `docs/conventions/harness-config.yaml` (the convention home the repository
 binds, when it binds another; schema [`schemas/harness-config.schema.json`](schemas/harness-config.schema.json)),
 layered per the marketplace's
-[config-cascade](../../docs/contracts/config-cascade/README.md) contract, with its keys owned by
-[finding-suppression](../../docs/contracts/finding-suppression/README.md). All layers absent is a
+[config-cascade](../../lib/references/config-cascade.md) contract, with its keys owned by
+[finding-suppression](../../lib/references/finding-suppression.md). All layers absent is a
 valid state. That record is also how a consumer declares session posture to `audit`: a baseline
 finding the team has judged (for example a `git push` ask-gate in a repository whose cloud sessions
 must push) is suppressed by its `finding_id` with a reason, and `audit` prints a paste-ready stanza
@@ -257,7 +257,7 @@ the `verification` level (`off | light | standard | strict`, default `light`, wi
 `verification_skills`), read from the default branch only by `lib/read-verification.sh`, which
 decides whether `audit-automation-gaps`, `audit-instructions`, `audit-pass` and
 `audit-prompting-postures` dispatch their fresh-context verifiers
-([levels](../../docs/contracts/verification-level/README.md)). Its `rule_inventory.declared`
+([levels](../../lib/references/verification-level.md)). Its `rule_inventory.declared`
 list adds rows to the rule-to-enforcer inventory `audit-automation-gaps` prints, for rules no
 file shows, such as a type that makes the mistake impossible.
 Persistent plugin state: `audit-pass` writes its run reports and manifests under

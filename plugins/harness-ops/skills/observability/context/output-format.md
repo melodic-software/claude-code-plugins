@@ -104,8 +104,8 @@ hot: <bytes> (cc-logs.json, cc-metrics.json, cc-traces.json) · cold: <bytes> (<
 last-prune: <UTC time> (<age>) · prune-task: <state>
 ```
 
-The last section is the OTEL store lines from the skill body. A `prune-task:` state other than
-`provisioned` or `n/a (not Windows)` is a MEDIUM finding, and so, on Windows only, is
+The last section is the OTEL store lines from the skill body. On Windows, when the store has files,
+a `prune-task:` state other than `provisioned` or `missing` is a MEDIUM finding, and so is
 `last-prune:never` or an age of 2 days or more; elsewhere the age only says when `clean` last ran.
 
 ## Per-session skeleton (`session` and `session:<id>` scopes)

@@ -10,14 +10,16 @@ function close_lane() {
   if (cur_members != "") { print "L\t" cur_bytes "\t" cur_members; nl++ }
   cur_members = ""; cur_bytes = 0
 }
+function add_member(name, bytes) {
+  if (cur_members != "" && cur_bytes + bytes > budget) close_lane()
+  cur_members = (cur_members == "" ? name : cur_members "," name)
+  cur_bytes += bytes
+}
 END {
-  cur_members = ""; cur_bytes = 0
   for (i = 1; i <= ng; i++) {
     g = gorder[i]
     if (gbytes[g] <= budget) {
-      if (cur_members != "" && cur_bytes + gbytes[g] > budget) close_lane()
-      cur_members = (cur_members == "" ? g : cur_members "," g)
-      cur_bytes += gbytes[g]
+      add_member(g, gbytes[g])
       continue
     }
     close_lane()
@@ -25,9 +27,7 @@ END {
     for (j = 1; j <= nu[g]; j++) {
       u = uorder[g, j]; b = ubytes[g SUBSEP u]
       if (b > budget) print "O\t" g "/" u
-      if (cur_members != "" && cur_bytes + b > budget) close_lane()
-      cur_members = (cur_members == "" ? g "/" u : cur_members "," g "/" u)
-      cur_bytes += b
+      add_member(g "/" u, b)
     }
     close_lane()
     print "S\t" g "\t" (nl - before)

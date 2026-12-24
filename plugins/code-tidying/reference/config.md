@@ -8,7 +8,7 @@ declined one. `/code-tidying:tidy` works with zero config: every key it reads ha
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `tidy_max_open` | integer, 1 or more | `3` | At most this many `chore/tidy-*` pull requests open at once: `/code-tidying:tidy` stops at it, and an automated tidy batch opens only the difference. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much independent checking `/code-tidying:batch-simplify` runs (Phase 6: the repo-mode refutation verifier, and under `strict` a verifier in the diff-scoped modes too) and `/code-tidying:tidy` runs (Phase G: the fresh-context reviewer at `standard` and `strict`, with `strict` adding a behavior-change check), read by `lib/read-verification.sh` from the default branch's committed copy only, never `tidy-setting.sh`; a skill entry beats the plugin value; unlike the invalid-value rule below, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much independent checking `/code-tidying:batch-simplify` runs (Phase 6: the repo-mode refutation verifier, and under `strict` a verifier in the diff-scoped modes too) and `/code-tidying:tidy` runs (Phase G: the fresh-context reviewer at `standard` and `strict`, with `strict` adding a behavior-change check), read by `lib/read-verification.sh` from the default branch's committed copy only, never `tidy-setting.sh`; a skill entry beats the plugin value; unlike the invalid-value rule below, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../lib/references/verification-level.md#resolution)). |
 
 `skills/tidy/scripts/tidy-setting.sh <key>` is the one reader. It prints the value and the layer
 that supplied it. A value outside the table, or a file that does not parse, is reported with its file
@@ -56,7 +56,8 @@ resolves from its own files. Against the baseline:
 - Each lint list is the org entries, then the team entries, each entry once.
 - A key under `conventions.commentPolicy` in the root `automation.json` replaces the same key of the
   team file and follows the team file's rules, and `conventions.standardsRepository` there goes
-  before `standards_repository`; `none` there names no repository. Reading it needs `jq` or `node`. When
+  before `standards_repository`; `none` or `false` there is final and names no repository,
+  whatever `standards_repository` says. Reading it needs `jq` or `node`. When
   the file is not one readable JSON object, or a value there has the wrong form, no setting is read:
   the reader exits 4 and names the fix. `auto_policy_path` in
   `scripts/comment-settings.sh` holds the names there, for example `lint` for `comment_lint`.

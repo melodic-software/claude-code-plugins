@@ -24,12 +24,13 @@ Sources, one adapter each:
   settings    .claude/settings.json: each permissions.deny entry is a
               harness-setting; each PreToolUse or PermissionRequest handler is
               an action-guard
-  ecosystems  docs/conventions/ecosystems/*.yaml, and a legacy
-              .claude/ecosystems/*.yaml of a name not there: each command line
+  ecosystems  conventions.ecosystems in the root automation.json, then
+              docs/conventions/ecosystems/*.yaml of a name not there, and a
+              legacy .claude/ecosystems/*.yaml of a name in neither: each command line
               of check-cmd is an analyzer-pack-rule, of test-cmd a
               behavior-test, of build-cmd a compiler-setting, of fix-cmd a
               formatter. A command of the organization's record counts only
-              while the team's <ecosystem>.yaml does not set its key
+              while the team's record does not set its key
   test files  tracked files named *.test.*, *.spec.*, *_test.*, test_*.* or
               *Tests.*, outside fixtures and testdata directories, one
               behavior-test row per file (a unit of files, not of test cases)
@@ -289,14 +290,46 @@ esac
 
 eco_n=0
 eco_files=()
+auto_eco_names=""
+if [[ -r automation.json ]] && command -v jq >/dev/null 2>&1; then
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    auto_eco_names+="$name"$'\n'
+    eco_n=$((eco_n + 1))
+    while IFS=$'\t' read -r key cmd; do
+      case "$key" in
+        check-cmd) rung=analyzer-pack-rule ;;
+        test-cmd) rung=behavior-test ;;
+        build-cmd) rung=compiler-setting ;;
+        fix-cmd) rung=formatter ;;
+        *) continue ;;
+      esac
+      emit "$name $key: $cmd" "automation.json#conventions.ecosystems.$name" "$rung" "$cmd"
+    done < <(jq -r --arg name "$name" '
+      (.conventions.ecosystems[$name] // {}) | to_entries[]
+      | select(.key == "check-cmd" or .key == "test-cmd" or .key == "build-cmd" or .key == "fix-cmd")
+      | select(.value != null and (.value | type) == "string" and .value != "")
+      | .key as $key | .value | split("\n")[]
+      | gsub("[\t\r]"; " ") | gsub("^ +| +$"; "")
+      | select(. != "" and (startswith("#") | not))
+      | $key + "\t" + .
+    ' automation.json 2>/dev/null || true)
+  done < <(jq -r '
+    (.conventions.ecosystems // empty) | select(type == "object") | keys[]
+  ' automation.json 2>/dev/null || true)
+fi
 for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
   [[ -e "$f" && "$f" != *.org.yaml ]] || continue
+  name="${f##*/}"
+  name="${name%.yaml}"
+  if grep -qxF "$name" <<<"$auto_eco_names"; then
+    continue
+  fi
   if [[ "$f" == .claude/* && -e "docs/conventions/ecosystems/${f##*/}" ]]; then
     note "ecosystems: $f is not read: docs/conventions/ecosystems/${f##*/} takes its place; delete it"
     continue
   fi
-  name="${f##*/}"
-  eco_files+=("${name%.yaml}"$'\t'"$f"$'\t'"$f")
+  eco_files+=("$name"$'\t'"$f"$'\t'"$f")
 done
 org_rc=0
 org_rows="$(bash "$plugin_root/reference/ecosystem-org-record.sh" --root "$root" 2>/dev/null)" || org_rc=$?
@@ -314,12 +347,21 @@ for row in ${eco_files[@]+"${eco_files[@]}"}; do
   fi
   eco_n=$((eco_n + 1))
   team=""
+  auto_override=0
   if [[ "$f" == *.org.yaml ]]; then
-    for team in "docs/conventions/ecosystems/$name.yaml" ".claude/ecosystems/$name.yaml" ""; do
-      [[ -r "$team" ]] && break
-    done
+    if grep -qxF "$name" <<<"$auto_eco_names"; then
+      auto_override=1
+    else
+      for team in "docs/conventions/ecosystems/$name.yaml" ".claude/ecosystems/$name.yaml" ""; do
+        [[ -r "$team" ]] && break
+      done
+    fi
   fi
   while IFS=$'\t' read -r key cmd; do
+    if [[ "$auto_override" -eq 1 ]] &&
+      jq -e --arg name "$name" --arg key "$key" '(.conventions.ecosystems[$name] // {}) | has($key)' automation.json >/dev/null 2>&1; then
+      continue
+    fi
     [[ -n "$team" ]] && grep -qE "^[\"']?${key}[\"']?[[:space:]]*:" "$team" && continue
     case "$key" in
       check-cmd) rung=analyzer-pack-rule ;;

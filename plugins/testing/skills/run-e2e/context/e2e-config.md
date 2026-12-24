@@ -28,7 +28,7 @@ route. They sit on the YAML surface, in the layer order of
 
 This file owns the keys: meaning, allowed values, defaults, and precedence. Layer mechanics belong
 to the
-[config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/config-cascade/README.md).
+[config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/config-cascade.md).
 
 ## Keys
 

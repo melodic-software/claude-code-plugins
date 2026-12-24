@@ -3,6 +3,14 @@
 All notable changes to the `gaming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.54] - 2026-12-24
+
+### Changed
+
+- DLSS 5 `status` and `remove` no longer read each changed game file twice when a launcher update is found, so they finish sooner on large games. Their output is unchanged.
+
+- Scan every folder when several scan roots reach the script as one string, and mark a parent game folder as unchecked when the on-disk anti-cheat scan cannot list it.
+
 ## [0.10.53] - 2026-12-24
 
 ### Changed

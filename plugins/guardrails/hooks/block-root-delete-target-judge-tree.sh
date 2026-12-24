@@ -133,7 +133,6 @@ rdt_tree_to() {
   fi
   rdt_is_unc "$o" || rdt_nearest_to d -d "$o"
   if [[ -n "$d" ]]; then
-    # shellcheck disable=SC2034 # false-positive: RDT_BOUND_UNSET is read by rdt_bounded_to in resolve.sh
     local left RDT_BOUND_UNSET=(GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM)
     rdt_remaining_to left
     rdt_bounded_to out "$left" git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null \

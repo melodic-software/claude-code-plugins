@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/mutation-testing/schemas/mutation-testing.schema.json",
   "title": "mutation-testing team config",
-  "description": "Schema for a repository's docs/conventions/mutation-testing.yaml, the team layer of the mutation-testing plugin's config, written by /mutation-testing:setup apply and read by /mutation-testing:audit. Every key is optional; a key no layer sets takes the audit's fallback. Keys and their meaning: the plugin's skills/setup/templates/config-template.md; layers and merge: skills/setup/SKILL.md \"The config merge model\". Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for a repository's docs/conventions/mutation-testing.yaml, the team layer of the mutation-testing plugin's config, written by /mutation-testing:setup apply and read by /mutation-testing:audit. Every key is optional; a key no layer sets takes the audit's fallback. Keys and their meaning: the plugin's skills/setup/templates/config-template.md; layers and merge: skills/setup/SKILL.md \"The config merge model\". Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -54,7 +54,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch and mark the audit's survivor labels unverified), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch and mark the audit's survivor labels unverified), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",

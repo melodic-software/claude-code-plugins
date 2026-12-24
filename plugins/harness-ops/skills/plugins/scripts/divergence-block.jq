@@ -24,21 +24,18 @@ def pin_class:
   if .class == "blocked-absent" then "blocked"
   elif .class == "worktree" and (.projectPath as $pp | $curp | index($pp)) == null then "worktree"
   else "actionable" end;
+def off_highest:
+  (.highest | version_triple) as $top
+  | synced_scopes | map(select($top == null or (.version | version_triple) != $top));
 def row_class:
-  [.scopes[]? | select(.projectPathIsHome != true)] as $s
-  | (.highest | version_triple) as $top
-  | [$s[] | select((.projectPath // "") != "")
-     | select($top == null or (.version | version_triple) != $top)
-     | pin_class] as $c
+  [off_highest[] | select((.projectPath // "") != "") | pin_class] as $c
   | if ($c | length) == 0 or ($c | index("actionable")) != null then "actionable"
     elif ($c | index("worktree")) != null then "worktree"
     else "blocked" end;
 def diverging_records:
   .id as $id
-  | [.scopes[]? | select(.projectPathIsHome != true)] as $s
-  | (.highest | version_triple) as $top
-  | [$s[] | select($top == null or (.version | version_triple) != $top)] as $d
-  | (if ($d | length) > 0 then $d else $s end)
+  | off_highest as $d
+  | (if ($d | length) > 0 then $d else synced_scopes end)
   | map({id: $id, scope, version, projectPath: (.projectPath // null),
          class: (if (.projectPath // "") != "" then pin_class else null end)});
 ($moved | map(.id)) as $conc

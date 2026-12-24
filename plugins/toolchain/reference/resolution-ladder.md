@@ -8,8 +8,9 @@ Implements the ecosystem-commands contract "Resolution ladder (plugin behavior)"
 
 ## The command surface
 
-Each ecosystem is one YAML file whose stem is the ecosystem identifier (lowercase kebab-case),
-conforming to the contract's `ecosystem.schema.json`. Command keys are **opaque shell strings**:
+Each ecosystem is one record, named by the ecosystem identifier (lowercase kebab-case): an entry
+`conventions.ecosystems.<ecosystem>` in the root `automation.json`, or one YAML file whose stem is
+the identifier. Both hold the same keys, conforming to the contract's `ecosystem.schema.json`. Command keys are **opaque shell strings**:
 
 - `build-cmd`: build/compile verification; `null` when the ecosystem has no build step
 - `test-cmd`: test command; `null` when no test framework is wired
@@ -27,7 +28,7 @@ conforming to the contract's `ecosystem.schema.json`. Command keys are **opaque 
   this key behind that skill's confirmation / `--yes` gate, never bare `--fix`.
 
 Plus `globs` (required, classifies changed files), and optional `enabled` (default `true`; a consumer
-sets `false` to disable an ecosystem without deleting its file), `anchor`, `project-discovery`,
+sets `false` to disable an ecosystem without deleting its record), `anchor`, `project-discovery`,
 `opt-in`, `install-hint`, `tool-pin` (pinned tool versions keyed by tool name, with the running skill
 warning on installed-vs-pinned drift; inert when absent), `requires` (per command key, what the command
 needs beyond its tool on `PATH`, each entry a `name`, a read-only `probe`, an optional `hint` and an optional `run-from`;
@@ -42,7 +43,7 @@ The organization's record is a rung-1 layer between user-global and team. This p
 `reference/ecosystem-org-record.sh` finds it. Run it with `bash`, before the first resolution, as
 `reference/ecosystem-org-record.sh --root "$REPO_ROOT"`: it prints one row for each record that applies to
 the repository, `<ecosystem>`, the file to read, and the name to cite, separated by tabs. A key the
-team file or the personal override sets wins over the org record, a list is replaced whole, and every
+team record or the personal override sets wins over the org record, a list is replaced whole, and every
 key they leave out comes from the org record. `notes` is the exception, because it is prose that a
 later layer would hide: read the `notes` of every layer, and where two contradict, follow the later one.
 
@@ -53,7 +54,7 @@ later layer would hide: read the `notes` of every layer, and where two contradic
 - **An `assumed:` line cites the row's third column** and the line number in that file.
 
 - A layer that does not parse is reported and read as absent; the layers that parse still resolve.
-- Nothing here writes the org record. A difference goes in `<ecosystem>.yaml`, which then holds only
+- Nothing here writes the org record. A difference goes in the team record, which then holds only
   the keys that differ.
 - For `/toolchain:check --propose-records`, an org record alone does not stop a draft. The draft holds
   only the keys the org record leaves out, and the script refuses any other: pass `write` no
@@ -65,7 +66,8 @@ later layer would hide: read the `notes` of every layer, and where two contradic
 No closed list decides which ecosystem ids a run accepts. An id is **covered** when any of these
 holds:
 
-- **Recorded.** A `<id>.yaml` or `<id>.local.yaml` exists at a rung-1 layer (user-global, team or
+- **Recorded.** `conventions.ecosystems` in the root `automation.json` has the key `<id>`, a
+  `<id>.yaml` or `<id>.local.yaml` exists at a rung-1 layer (user-global, team or
   personal override), or the "Org layer" script printed a row for the id, whatever the id.
 - **Stated.** The repository's own instructions (the files "Unattended runs" lists under
   Stated) name a command for the id. Its globs are the file types that command checks.
@@ -100,14 +102,18 @@ A filter naming an id that is still not covered after that pass goes to rung 3: 
 Resolve each ecosystem independently, and within it each command key the run will execute, in
 order; stop at the first rung that yields it:
 
-1. **Consumer file present → authoritative.** Read `docs/conventions/ecosystems/<ecosystem>.yaml`
-   in the consuming repo. Layer additively, **per key**, in this order. A later layer overrides
+1. **Consumer record present → authoritative.** Read `automation.json#conventions.ecosystems.<ecosystem>`
+   at the consuming repo's root, else `docs/conventions/ecosystems/<ecosystem>.yaml`. Layer additively, **per key**, in this order. A later layer overrides
    earlier layers key-by-key and never replaces the base wholesale:
    `~/.claude/ecosystems/<ecosystem>.yaml` (user-global) →
    the org record (when "Org layer" finds one) →
+   `automation.json#conventions.ecosystems.<ecosystem>`, else
    `docs/conventions/ecosystems/<ecosystem>.yaml` (team) →
    `docs/conventions/ecosystems/<ecosystem>.local.yaml` (personal override). Use the resolved
-   values. A team or personal file absent there is read from the legacy `.claude/ecosystems/`;
+   values, an explicit `null` included. The `automation.json` entry is the whole team layer for its
+   ecosystem: a team YAML file of the same name, at either location, is not read, and the report
+   names it as shadowed. A personal override still applies over the entry.
+   A team or personal file absent at `docs/conventions/ecosystems/` is read from the legacy `.claude/ecosystems/`;
    with both present the `docs/conventions/` file wins and the report names both paths
    (the contract's "Legacy location").
 2. **Absent → infer, then offer to persist.** Infer the command surface from the repo's build files
@@ -129,8 +135,9 @@ ships no default command to fall back to.
 `false` is not run. Detection skips it and it is excluded even from `all`. This is the consumer's
 opt-out. (A later layer can also flip `enabled` back to `true` per-key.)
 
-**Malformed consumer file → warn and degrade to rung 2**, never a hard stop: surface the parse/schema
-error, then infer as if the file were absent. (Consuming repos should validate their own files against
+**Malformed consumer record → warn and degrade to rung 2**, never a hard stop: surface the parse/schema
+error, then infer as if the record were absent. An `automation.json` that does not parse holds no
+record, so the team YAML files are read. (Consuming repos should validate their own files against
 the schema in a gate; plugins fail soft.) Unknown keys are inert. A command key the run will
 execute that the record leaves out goes on to rungs 2 and 3 for that key in an attended run, and to
 the stated and inferred sources in an unattended run (see "Unattended runs" below). A key the run
@@ -179,7 +186,8 @@ in this order, stopping at the first that yields it:
    counts.
 
 Nothing else supplies a command. An unattended run never asks (rung 3) and copies no command text
-out of a CI workflow file. A malformed record degrades to the stated and inferred sources.
+out of a CI workflow file. The commands under `conventions.ecosystems` in `automation.json` are
+records, not CI text; no other key of that file supplies one. A malformed record degrades to the stated and inferred sources.
 
 - **Log each command as assumed.** Before a resolved command runs, print one line for it:
   `assumed: <ecosystem>.<key>=<command> (<file>:<line>)`, naming the record line, the stating line
@@ -190,7 +198,7 @@ out of a CI workflow file. A malformed record degrades to the stated and inferre
 - **A tie is unresolved.** Two or more candidates for one key with nothing in the repository to
   choose between them: run none, report the key's cell as unresolved, and name every candidate with
   its file below the table.
-- **Install nothing, write nothing.** Install no dependency or tool, write no
+- **Install nothing, write nothing.** Install no dependency or tool, change no `automation.json`, write no
   `docs/conventions/ecosystems/` or legacy `.claude/ecosystems/` file, and offer no `/toolchain:setup` persist. To make the next
   unattended run resolve a key, a person records it with `/toolchain:setup apply <ecosystem>`, or merges a
   lane's record pull request (`/toolchain:check --propose-records` drafts one).
@@ -198,5 +206,7 @@ out of a CI workflow file. A malformed record degrades to the stated and inferre
 ## Setup writer
 
 `/toolchain:setup` is the re-runnable writer for rungs 2 and 3. It interviews, infers, and writes
-`docs/conventions/ecosystems/*.yaml` into the consuming repo. Recommend the consumer add
+`docs/conventions/ecosystems/*.yaml` into the consuming repo. For an ecosystem that
+`automation.json` records, it writes no team file, which no reader would use, and gives the person the
+changed entry to put in `automation.json`. Recommend the consumer add
 the recursive `docs/conventions/**/*.local.*` line to `.gitignore`.

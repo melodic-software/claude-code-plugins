@@ -158,5 +158,14 @@ gc merge -q other >/dev/null 2>&1
 assert_eq "a conflicted file is listed once" "AGENTS.md" \
   "$(python3 "$SCRIPT" --repo "$CRED_REPO" --raw-inventory | python3 -c 'import json,sys; print(*[f["path"] for f in json.load(sys.stdin)["instruction_files"]])')"
 
+AUTO_REPO="$TMP/auto-eco"
+mkdir -p "$AUTO_REPO"
+printf 'print(1)\n' >"$AUTO_REPO/app.py"
+printf '{"conventions":{"ecosystems":{"python":{"check-cmd":"ruff check"}}}}\n' >"$AUTO_REPO/automation.json"
+assert_eq "automation.json#conventions.ecosystems satisfies ecosystem discovery" "automation.json#conventions.ecosystems.python" \
+  "$(python3 "$SCRIPT" --repo "$AUTO_REPO" --raw-inventory | python3 -c 'import json,sys; print(*json.load(sys.stdin)["existing_checks"]["ecosystem_records"])')"
+assert_eq "automation.json#conventions.ecosystems avoids ecosystem-unresolved gap" "" \
+  "$(python3 "$SCRIPT" --repo "$AUTO_REPO" --raw-inventory | python3 -c 'import json,sys; print(*[g["code"] for g in json.load(sys.stdin)["gaps"] if g["code"] == "ecosystem-unresolved"])')"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

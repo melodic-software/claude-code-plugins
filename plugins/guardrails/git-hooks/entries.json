@@ -31,6 +31,8 @@
       "assets": [
         "git-hooks/content-scan.sh",
         "git-hooks/gitleaks-scan.sh",
+        "git-hooks/commit-ranges.awk",
+        "git-hooks/non-reindent-ranges.awk",
         "git-hooks/gitleaks-content.toml",
         "hooks/hook-json.sh",
         "hooks/hook-stdin.sh",
@@ -54,6 +56,9 @@
       "assets": [
         "git-hooks/content-scan.sh",
         "git-hooks/gitleaks-scan.sh",
+        "git-hooks/commit-ranges.awk",
+        "git-hooks/non-reindent-ranges.awk",
+        "git-hooks/push-destination.sh",
         "git-hooks/gitleaks-content.toml",
         "hooks/hook-json.sh",
         "hooks/hook-stdin.sh",

@@ -32,14 +32,14 @@ Prove a change achieved its intended outcome in two ordered stages: (1) **Mechan
 
 ## Mode dispatch
 
-Consume `--unattended` anywhere in `$ARGUMENTS` first (governs `/verify` offer and passes `--unattended` to `affected`, `/testing:run-e2e` (if enabled), and touched-feature refresh), then parse mode, then ecosystem filter (passed to `/toolchain:check` (if enabled): `docs/conventions/ecosystems/`, inferred build files, bundled defaults `dotnet`/`python`/`typescript`/`bash`/`powershell`/`markdown`/`go`, or `all`; omit to auto-detect). A link below that starts with `context/` or `reference/` is in this skill's folder, `${CLAUDE_SKILL_DIR}`; a bare name such as `outcome.md` is in its `context/`. <!-- portability-ok: R2/R6 vetted lockfile install allowlist and toolchain ecosystem filter -->
+Consume `--unattended` anywhere in `$ARGUMENTS` first (governs `/verify` offer and passes `--unattended` to `affected`, `/testing:run-e2e` (if enabled), and touched-feature refresh), then parse mode, then ecosystem filter (passed to `/toolchain:check` (if enabled): `automation.json#conventions.ecosystems`, `docs/conventions/ecosystems/`, inferred build files, bundled defaults `dotnet`/`python`/`typescript`/`bash`/`powershell`/`markdown`/`go`, or `all`; omit to auto-detect). A link below that starts with `context/` or `reference/` is in this skill's folder, `${CLAUDE_SKILL_DIR}`; a bare name such as `outcome.md` is in its `context/`. <!-- portability-ok: R2/R6 vetted lockfile install allowlist and toolchain ecosystem filter -->
 
 | Signal / Mode | Action / Context file |
 |---|---|
 | `outcome` (or default: post-impl, plan exists, general) | Read [context/outcome.md](context/outcome.md): matches plan/intent + works + (UI) E2E/visual |
 | `fix` (bug-fix context) | Read [context/fix.md](context/fix.md): original symptom resolved + no regression |
 | `refactor` (behavior preservation) | Read [context/refactor.md](context/refactor.md): behavior preserved, same tests pass |
-| `performance` / `metrics` ("faster", "simpler", "before/after") | Redirect to `/verification:measure` via Skill tool (never assert speedup/delta here) |
+| `performance` / `metrics` ("faster", "simpler", "before/after") | Redirect to `/verification:measure` via Skill tool (never assert speedup/delta here) and name it in the reply as the skill that captures the baseline at planning time and compares against it |
 
 ## Runtime-affecting paths
 
@@ -51,7 +51,7 @@ Resolve once before Stage 2 (never ask the user; skip unreadable layers with rea
 
 - **`proof_level`** (`path` < `live` < `strict`, default `path`, user `${user_config.proof_level}` where a literal, unexpanded placeholder means unset): stricter valid layer wins; repo copy read from origin's default branch via `setup-apply.mjs --check --ref origin/<default>` (if working-tree copy differs, name both and state default-branch copy applied). Invalid value names file/option, key, value and drops that layer (counts as absent; neither valid -> `path`). Report one line before Stage 2 (e.g., `proof_level: strict (docs/conventions/verification.yaml at origin/<default>, commit <sha>)` or `proof_level: path (default)`).
 - **`live_workers`** (integer `>= 1`, default `1`, user `${user_config.live_workers}` where a literal, unexpanded placeholder means unset): later valid layer wins (repo default-branch copy from same `setup-apply.mjs --check --ref` > user > `1`); invalid drops layer (valid higher wins, else `1`, never lower). Report one line before Stage 2 (e.g., `live_workers: 2 (...)` or `live_workers: 1 (default)` verbatim with the closing parenthesis right after `default`, putting any layer notes afterward).
-- **`verification` level:** run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin verification --skill confirm --file docs/conventions/verification.yaml` and copy its line(s) beside `proof_level` ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)): `strict` drops mechanical carve-out; `light` and `off` skip the fresh-context verifier for any change that would get one (step 6), with the exceptions in that step, which names the requests `light` still verifies, write `verification: skipped (<level>)`, and record `NOT VERIFIED` (never self-confirm; never drops Stage 1 or `proof_level` evidence).
+- **`verification` level:** run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin verification --skill confirm --file docs/conventions/verification.yaml` and copy its line(s) beside `proof_level` ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)): `strict` drops mechanical carve-out; `light` and `off` skip the fresh-context verifier for any change that would get one (step 6), with the exceptions in that step, which names the requests `light` still verifies, write `verification: skipped (<level>)`, and record `NOT VERIFIED` (never self-confirm; never drops Stage 1 or `proof_level` evidence).
 
 ## Stage 1. Mechanical prerequisite (delegate, don't reimplement)
 

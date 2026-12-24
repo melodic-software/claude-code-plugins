@@ -10,15 +10,12 @@ SCRIPT="$SCRIPT_DIR/fleet-state.sh"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-pass() { printf 'PASS: %s\n' "$1"; }
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
+  CASE_NUM=$((CASE_NUM + 1))
   FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
+  printf 'FAIL: [%d] %s\n  detail: expected: %s, actual: %s\n' "$CASE_NUM" "$1" "$2" "$3" >&2
 }
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -101,7 +98,6 @@ run_fleet() {
     bash "$SCRIPT" "$@" 2>&1
 }
 
-CASE_NUM=$((CASE_NUM + 1))
 out="$(run_fleet --marketplace market1)"
 rc=$?
 assert_eq "git-subdir report exits 0" "0" "$rc"
@@ -114,7 +110,6 @@ assert_eq "git-subdir yields null when neither local manifest nor entry version 
 assert_eq "foreign-repo git-subdir ignores colliding local path and unproven entry version" "null" \
   "$(jq -r '.catalog_versions["foreign-colliding@market1"] // "null"' <<<"$out")"
 
-CASE_NUM=$((CASE_NUM + 1))
 ids="$(run_fleet --marketplace market1 --ids update-candidates-user)"
 rc=$?
 assert_eq "update-candidates-user exits 0" "0" "$rc"

@@ -11,7 +11,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 
 class ConfigTypeError(ValueError):
@@ -203,6 +203,52 @@ def org_record_paths(rows: str) -> dict[str, str]:
     return {language: path for language, path, _ in fields}
 
 
+AUTOMATION_ECO_MARKER = "/automation.json#conventions.ecosystems."
+
+
+def _as_str_dict(value: object) -> dict[str, Any] | None:
+    if not isinstance(value, dict):
+        return None
+    mapping = cast(dict[object, object], value)
+    return {key: item for key, item in mapping.items() if isinstance(key, str)}
+
+
+def _read_automation_ecosystems(
+    root: str, warnings: list[str] | None = None
+) -> dict[str, Any]:
+    auto_path = Path(root) / "automation.json"
+    if not auto_path.is_file():
+        return {}
+    try:
+        parsed: object = json.loads(auto_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        message = f"{root}/automation.json: not read ({error}); its conventions.ecosystems records are ignored"
+        if warnings is not None and message not in warnings:
+            warnings.append(message)
+        return {}
+    top = _as_str_dict(parsed)
+    if top is None:
+        return {}
+    conventions = _as_str_dict(top.get("conventions"))
+    if conventions is None:
+        return {}
+    ecosystems = _as_str_dict(conventions.get("ecosystems"))
+    return ecosystems if ecosystems is not None else {}
+
+
+def _load_automation_ecosystem(path: str, warnings: list[str]) -> dict[str, Any] | None:
+    root, _, language = path.partition(AUTOMATION_ECO_MARKER)
+    ecosystems = _read_automation_ecosystems(root)
+    record: object = ecosystems.get(language)
+    if record is None:
+        return None
+    parsed = _as_str_dict(record)
+    if parsed is None:
+        warnings.append(f"{path}: expected a mapping; layer ignored")
+        return None
+    return parsed
+
+
 def ecosystem_layer_paths(
     home: str,
     root: str,
@@ -218,6 +264,17 @@ def ecosystem_layer_paths(
     ]
     if language in org_records:
         paths.append(("org", org_records[language]))
+    auto_ecos = _read_automation_ecosystems(root, warnings)
+    if language in auto_ecos:
+        paths.append(("team", f"{root}{AUTOMATION_ECO_MARKER}{language}"))
+        local_new = f"{root}/docs/conventions/ecosystems/{language}.local.yaml"
+        local_old = f"{root}/.claude/ecosystems/{language}.local.yaml"
+        if Path(local_new).is_file() and Path(local_old).is_file():
+            warnings.append(
+                f"{local_new} and {local_old} both exist; using {local_new}"
+            )
+        paths.append(("local", local_new if Path(local_new).is_file() else local_old))
+        return paths
     for layer, name in (
         ("team", f"{language}.yaml"),
         ("local", f"{language}.local.yaml"),
@@ -346,9 +403,12 @@ def _resolve_ecosystems(
         eco: dict[str, Any] = {}
         eco_layers: dict[str, str] = {}
         for layer, path in ecosystem_paths(language):
-            if not Path(path).is_file():
-                continue
-            override = _load_layer(path, warnings)
+            if AUTOMATION_ECO_MARKER in path:
+                override = _load_automation_ecosystem(path, warnings)
+            else:
+                if not Path(path).is_file():
+                    continue
+                override = _load_layer(path, warnings)
             if override is None:
                 continue
             eco = merge(eco, override, layer, "", eco_layers)

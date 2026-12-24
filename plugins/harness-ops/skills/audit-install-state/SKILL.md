@@ -251,7 +251,7 @@ and the upstream-claim rule (raw markdown only; absence from a summary is not ev
 Before that cross-review, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-ops --skill audit-install-state`
 and copy its line into the report
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` follows evidence-discipline.md section 5. `strict` dispatches the fresh-context reviewer
 even for a single-agent run. Under `light`, and `off`, which acts as `light` here, dispatch none and
 never review the findings yourself in its place: write `verification: skipped (<level>)` and say

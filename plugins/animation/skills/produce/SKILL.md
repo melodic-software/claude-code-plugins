@@ -83,7 +83,7 @@ overwrites one. Paths in these files are relative to the production directory an
 9. Before delivery, run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin animation --skill produce`
    and copy its line into the delivery report
-   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
    - At standard or strict, hand the film to a fresh-context reviewer (a subagent that is not a
      fork) with the brief in [reference/independent-review.md](reference/independent-review.md).
      The builder never decides the film ships: fix what the review finds, render, check and review

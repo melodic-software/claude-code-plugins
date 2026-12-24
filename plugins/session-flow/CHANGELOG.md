@@ -1,5 +1,34 @@
 # Changelog: session-flow plugin
 
+## [11.16.1] - 2026-12-24
+
+### Changed
+
+- `--help` of `parse_transcript.py`, `lane_legs.py`, `lane_leg_messages.py`, `observer_extract.py` and `observer_labels.py` prints the whole description of the inputs, outputs and exit codes.
+- Scripts and tests hold fewer comments and lint suppressions. `/session-flow:audit-sessions` reads each stored transcript once more after the update, because the code of its collector changed.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- `resumed_context.py --help` says what counts as a resumed session, a message's context and a session's version.
+
+- Shared `enforcement-ladder` reference copy synced (repointed `pr-pipeline` link to `lib/references/pr-pipeline.md`).
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script/doc references after moving 7 behavioral reference docs from `docs/contracts/` to `lib/references/`.
+
+- The `find-handoff` transcript scan searches a tool result for a session id only when it answers a background launch; its report is unchanged.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Read apostrophes, quoted commas and unindented lists in `session-flow.yaml` correctly, and word the find-handoff note clearly when `claude agents` cannot be read.
+
+- The verification level and hook-telemetry links in `reference/config.md` are now full GitHub URLs, so they open from an installed copy.
+
 ## [11.16.0] - 2026-12-24
 
 ### Added

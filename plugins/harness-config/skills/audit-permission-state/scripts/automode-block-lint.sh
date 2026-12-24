@@ -50,7 +50,7 @@ for candidate in python3 python; do
     break
   fi
 done
-[[ -n "$PY" ]] || end_lane skipped "autoMode block lane SKIPPED: python3 is not on PATH. This lane needs a non-strict JSON parser because 'claude auto-mode config' emits raw control characters inside string values, which no line-oriented POSIX filter can repair. Every other stage of this skill is unaffected."
+[[ -n "$PY" ]] || end_lane skipped "autoMode block lane SKIPPED: python3 is not on PATH. The lint of this lane is written in Python. Every other stage of this skill is unaffected."
 
 CONFIG_FIXTURE="${AUTOMODE_CONFIG_FIXTURE:-}"
 DEFAULTS_FIXTURE="${AUTOMODE_DEFAULTS_FIXTURE:-}"

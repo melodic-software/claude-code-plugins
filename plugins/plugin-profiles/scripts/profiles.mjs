@@ -2,7 +2,6 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, realpathSync, readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { constants as osConstants, homedir } from "node:os";
-import { createHash } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
@@ -11,19 +10,20 @@ import { AddError, resolveAdded } from "../lib/added.mjs";
 import { CheckError, checkProfiles, readMarketplace } from "../lib/check.mjs";
 import { readSkillLinks, readTreePlugins } from "../lib/skill-links.mjs";
 import { claudeCommand } from "../lib/claude-command.mjs";
-import { InventoryError, installPlugin, inventory, knownMarketplaces, marketplaceLocation, recordsFromCli, recordsFromDisk } from "../lib/inventory.mjs";
+import { InventoryError, installPlugin, inventory, knownMarketplaces, marketplaceLocation, recordsFromCli, recordsFromDisk, recordsInScope } from "../lib/inventory.mjs";
 import { PlanError, TARGET_LEVEL, effective, excludedAlwaysOn, plan } from "../lib/plan.mjs";
 import { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
 import { missingRequired } from "../lib/prerequisite-gate.mjs";
-import { readText, replaceFile } from "../lib/atomic-file.mjs";
+import { readJson, readText, replaceFile } from "../lib/atomic-file.mjs";
 import { appendExceptions, exceptionCounts, exceptionsToReview, PROFILE_NAME, readExceptions, SESSION_DAYS } from "../lib/exceptions.mjs";
-import { ALWAYS_ON, PLUGIN_ID, ProfileError, everyProfile, ignoredLine, parseProfile, profileLevels, profileNamed, profileText, readCatalog, readProfileFiles, resolveCatalog, sourcesOf } from "../lib/profile-files.mjs";
+import { ALWAYS_ON, PLUGIN_ID, ProfileError, everyProfile, ignoredLine, marketplaceOf, parseProfile, profileLevels, profileNamed, profileText, readCatalog, readProfileFiles, resolveCatalog, sourcesOf } from "../lib/profile-files.mjs";
 import { folderLevel } from "../lib/folder-file.mjs";
 import { isHookEnabled } from "../lib/hook-enabled.mjs";
 import { listRecords, machineSettingsFiles, readPointers, repositoryHome, sessionFolders, writePointer } from "../lib/machine-records.mjs";
 import {
   ABSENT,
   baseline,
+  changedSince,
   deleteRecord,
   findRecord,
   forgetRestored,
@@ -113,8 +113,7 @@ class NotApplied extends Error {}
 class StartRefused extends Error {}
 
 const dataDirName = (id) => id.replace(/[^A-Za-z0-9_-]/g, "-");
-const marketplaceOf = (id) => id.slice(id.lastIndexOf("@") + 1);
-const SAVE_LISTS = { plugins: "plugins", optional: "optional", remove: "remove", exclude: "exclude", hideSkills: "hideSkills" };
+const SAVE_LISTS = ["plugins", "optional", "remove", "exclude", "hideSkills"];
 const NAMED = ["apply", "install", "save"];
 const OWN_DATA_NAME = /^plugin-profiles(-|$)/;
 
@@ -125,14 +124,7 @@ const byIdDir = (dataDir) => join(dataDir, "sessions", "by-id");
 const byFolderDir = (dataDir) => join(dataDir, "sessions", "by-folder");
 const byFolderFile = (dataDir, folder) => {
   const key = process.platform === "win32" ? realPath(folder).replace(/^[A-Z]:/, (drive) => drive.toLowerCase()) : realPath(folder);
-  return join(byFolderDir(dataDir), `${createHash("sha256").update(key).digest("hex")}.json`);
-};
-const readJson = (path) => {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
+  return join(byFolderDir(dataDir), `${hashOf(key)}.json`);
 };
 
 function remembersFolder(install) {
@@ -141,16 +133,16 @@ function remembersFolder(install) {
 
 function locate(env, cwd, folder = null) {
   const install = resolveInstall(OWN_ROOT);
+  const home = env.HOME || env.USERPROFILE || homedir();
   const configDir = install.userSettings
     ? dirname(install.userSettings)
-    : env.CLAUDE_CONFIG_DIR || join(env.HOME || env.USERPROFILE || homedir(), ".claude");
+    : env.CLAUDE_CONFIG_DIR || join(home, ".claude");
   const ownData = env.CLAUDE_PLUGIN_DATA && OWN_DATA_NAME.test(basename(env.CLAUDE_PLUGIN_DATA)) ? env.CLAUDE_PLUGIN_DATA : null;
   const dataDir = install.pluginId
     ? join(configDir, "plugins", "data", dataDirName(install.pluginId))
     : ownData || join(configDir, "plugins", "data", "plugin-profiles-inline");
   const projectDir = folder ? resolve(cwd, folder) : env.CLAUDE_PROJECT_DIR || cwd;
   const pluginVersion = JSON.parse(readFileSync(join(OWN_ROOT, ".claude-plugin", "plugin.json"), "utf8")).version;
-  const home = env.HOME || env.USERPROFILE || homedir();
   return {
     configDir,
     dataDir,
@@ -176,6 +168,8 @@ function otherDataDirs(where) {
   }
 }
 
+const dataDirsOf = (where) => [where.dataDir, ...otherDataDirs(where)];
+
 const stateHome = (where) => join(where.configDir, "plugin-profiles-state");
 
 const gitHome = (where, file) => (realPath(file) === realPath(where.paths.user) ? null : repositoryHome(dirname(dirname(file)), { home: where.home }));
@@ -191,7 +185,7 @@ function notePointer(where, file) {
   }
 }
 
-const homesOf = (where, file) => [primaryHome(where, file), where.dataDir, ...otherDataDirs(where)].filter(Boolean);
+const homesOf = (where, file) => [primaryHome(where, file), ...dataDirsOf(where)].filter(Boolean);
 const recordOf = (where, file) => {
   const own = findRecord(homesOf(where, file), file);
   return own.record ? own : { ...own, record: adoptedRecord(where, file) };
@@ -209,7 +203,7 @@ function adoptedRecord(where, file) {
 }
 
 function parseStart(rest) {
-  const opts = { command: "start", name: null, profile: null, add: [], passthrough: false, target: "session", folder: null, with: null, unattended: false, dryRun: false, json: false, claudeArgs: [] };
+  const opts = { command: "start", profile: null, add: [], passthrough: false, with: null, unattended: false, dryRun: false, claudeArgs: [] };
   let ended = false;
   const valueOf = (flag, i) => (rest[i] === flag ? rest[i + 1] : rest[i].slice(flag.length + 1));
   for (let i = 0; i < rest.length; i++) {
@@ -241,6 +235,20 @@ function parseStart(rest) {
   return opts;
 }
 
+const COMMANDS = {
+  apply: { flags: ["--dry-run", "--yes", "--defer-off", "--json", "--finish-pending"], values: ["--for"] },
+  launch: { flags: ["--unattended", "--json", "--dry-run"], values: ["--folder", "--with"] },
+  status: { flags: ["--json", "--session-start"], values: ["--for"] },
+  clear: { flags: ["--dry-run", "--yes", "--json"], values: ["--for"] },
+  reset: { flags: ["--dry-run", "--yes", "--json", "--keep-recorded"], values: [...ANSWER_FLAGS, "--preview-id"] },
+  list: { flags: ["--json"], values: [] },
+  inventory: { flags: ["--json"], values: [] },
+  usage: { flags: ["--json"], values: [] },
+  install: { flags: ["--dry-run", "--yes"], values: [] },
+  save: { flags: ["--dry-run", "--yes"], values: ["--level", "--description", "--plugins", "--optional", "--remove", "--exclude", "--hide-skills"] },
+  check: { flags: [], values: ["--catalog", "--shipped", "--skills", "--changed"] },
+};
+
 function parseArgs(argv) {
   const [command, ...rest] = argv;
   if (command === "start") return parseStart(rest);
@@ -252,10 +260,9 @@ function parseArgs(argv) {
     }
     throw new UsageError("exceptions takes [--json] or --reviewed <profile> --plugin <name@marketplace>");
   }
-  if (!["apply", "launch", "status", "clear", "reset", "list", "inventory", "usage", "install", "save", "check"].includes(command)) throw new UsageError(command ? `unknown command ${command}` : "no command given");
+  if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(command ? `unknown command ${command}` : "no command given");
   const opts = { command, name: null, target: command === "apply" ? null : command === "launch" ? "session" : "folder", dryRun: false, yes: false, deferOff: false, json: false, sessionStart: false, catalog: null, shipped: null, level: null, description: null, folder: null, with: null, unattended: false, answers: [], previewId: null };
-  const flags = { apply: ["--dry-run", "--yes", "--defer-off", "--json", "--finish-pending"], launch: ["--unattended", "--json", "--dry-run"], status: ["--json", "--session-start"], clear: ["--dry-run", "--yes", "--json"], reset: ["--dry-run", "--yes", "--json", "--keep-recorded"], list: ["--json"], inventory: ["--json"], usage: ["--json"], install: ["--dry-run", "--yes"], save: ["--dry-run", "--yes"], check: [] }[command];
-  const values = { check: ["--catalog", "--shipped", "--skills", "--changed"], launch: ["--folder", "--with"], reset: [...ANSWER_FLAGS, "--preview-id"], list: [], inventory: [], usage: [], install: [], save: ["--level", "--description", "--plugins", "--optional", "--remove", "--exclude", "--hide-skills"] }[command] ?? ["--for"];
+  const { flags, values } = COMMANDS[command];
   const camel = (arg) => arg.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase());
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
@@ -286,7 +293,7 @@ function catalogFor(where, target) {
   return readCatalog(target === "initial" ? levels.filter((l) => l.level !== "repository") : levels);
 }
 
-const shortHash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+const shortHash = (text) => hashOf(text).slice(0, 16);
 const sessionsDir = (where) => join(where.dataDir, "sessions");
 const sessionFile = (where, name, content = null) =>
   join(sessionsDir(where), `${shortHash(realPath(where.projectDir))}-${name}${content ? `-${shortHash(content)}` : ""}.json`);
@@ -306,8 +313,9 @@ function diff(now, final) {
 
 const hideableSkills = (catalog) => new Set(everyProfile(catalog).flatMap((p) => [...p.hideSkills]));
 
-const governedMarketplaces = (catalog) =>
-  new Set(everyProfile(catalog).flatMap((p) => [...p.plugins, ...p.optional, ...p.exclude]).map(marketplaceOf));
+const namedIds = (catalog) => everyProfile(catalog).flatMap((p) => [...p.plugins, ...p.optional, ...p.exclude]);
+
+const governedMarketplaces = (catalog) => new Set(namedIds(catalog).map(marketplaceOf));
 
 function prepare(opts, where, catalog, records) {
   const file = targetFile(where, opts.target, opts.name);
@@ -372,6 +380,14 @@ export function dependencyFix(d, target) {
   return `turn it on with: claude plugin enable ${d.id}${scope}${target === "session" ? ", then run this apply again" : ""}`;
 }
 
+const notInstalledLines = (r) => r.missing.map((m) => `Not installed${m.optional ? " (optional)" : ""}: ${m.id}. Install it with: ${m.install}`);
+
+const prerequisiteLines = (gate) =>
+  gate.map((g) => {
+    const tool = g.tool ? `${g.tool}: ${g.detail}.` : `${g.detail}.`;
+    return `Missing required prerequisite of ${g.plugin}: ${tool}${g.degrade ? ` ${g.degrade}` : ""}${g.install.length ? ` Install (${g.install.join("; ")}).` : ""}`;
+  });
+
 function previewLines(p, gate, { nameUntouched = true } = {}) {
   const r = p.plan;
   const on = r.enabled.map((id) => (r.repositoryOn.includes(id) ? `${id} (from a repository profile)` : id));
@@ -399,7 +415,7 @@ function previewLines(p, gate, { nameUntouched = true } = {}) {
   if (r.hookPluginsOff.length) lines.push(`Switches off plugins that ship hooks or a mod: ${list(r.hookPluginsOff)}`);
   if (r.mcpOrLspOn.length) lines.push(`Switches on plugins with an MCP or language server: ${list(r.mcpOrLspOn)}`);
   for (const pin of r.pinned) lines.push(`Pinned by ${pin.by} settings (${pin.value}), left alone: ${pin.id}`);
-  for (const m of r.missing) lines.push(`Not installed${m.optional ? " (optional)" : ""}: ${m.id}. Install it with: ${m.install}`);
+  lines.push(...notInstalledLines(r));
   const leftAlone = `Left alone, from marketplaces this profile does not name (${r.untouched.length})`;
   lines.push(nameUntouched || !r.untouched.length
     ? `${leftAlone}: ${list(r.untouched)}`
@@ -407,12 +423,15 @@ function previewLines(p, gate, { nameUntouched = true } = {}) {
   for (const d of r.dependenciesOff) {
     lines.push(`Off and left alone, though ${list(d.neededBy)} ${d.neededBy.length === 1 ? "needs" : "need"} it: ${d.id}. Apply does not switch it on, since this profile does not name its marketplace; ${dependencyFix(d, r.target)}`);
   }
-  for (const g of gate) {
-    const tool = g.tool ? `${g.tool}: ${g.detail}.` : `${g.detail}.`;
-    lines.push(`Missing required prerequisite of ${g.plugin}: ${tool}${g.degrade ? ` ${g.degrade}` : ""}${g.install.length ? ` Install (${g.install.join("; ")}).` : ""}`);
-  }
+  lines.push(...prerequisiteLines(gate));
   return lines;
 }
+
+const gateOf = (p, where, env) =>
+  missingRequired(
+    p.plan.enabled.map((id) => p.inv.get(id)),
+    { env, platform: process.platform, cwd: where.projectDir, dataDirOf: (id) => join(where.configDir, "plugins", "data", dataDirName(id)) },
+  );
 
 const previewJson = (p, gate, upToDate, others) => ({
   profile: p.plan.profile,
@@ -446,14 +465,14 @@ async function ask(question) {
 
 const interactive = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
-async function consent(opts, gate, interactive, question = "Apply these changes? [y/N] ") {
+async function consent(opts, gate, question = "Apply these changes? [y/N] ") {
   if (gate.length) {
-    if (!interactive) throw new NotApplied("not applied: a plugin it switches on is missing a required prerequisite, and --yes does not accept that; run it in a terminal to decide, or install the tools first");
+    if (!interactive()) throw new NotApplied("not applied: a plugin it switches on is missing a required prerequisite, and --yes does not accept that; run it in a terminal to decide, or install the tools first");
     if ((await ask("Apply anyway, with the consequences above? Type yes to apply: ")) !== "yes") throw new NotApplied("not applied");
     return;
   }
   if (opts.yes) return;
-  if (!interactive) throw new NotApplied("not applied: nobody to confirm; pass --yes to apply without a prompt");
+  if (!interactive()) throw new NotApplied("not applied: nobody to confirm; pass --yes to apply without a prompt");
   if (!["y", "yes"].includes(await ask(question))) throw new NotApplied("not applied");
 }
 
@@ -522,10 +541,7 @@ async function apply(opts, where, env, io) {
   const catalog = catalogFor(where, opts.target);
   const records = () => recordsFromCli();
   let p = prepare(opts, where, catalog, records);
-  const gate = missingRequired(
-    p.plan.enabled.map((id) => p.inv.get(id)),
-    { env, platform: process.platform, cwd: where.projectDir, dataDirOf: (id) => join(where.configDir, "plugins", "data", dataDirName(id)) },
-  );
+  const gate = gateOf(p, where, env);
   const recorded = p.previous?.profile === opts.name && p.previous.phase === "applied";
   const upToDate = !changeCount(p) && !Object.keys(p.pending).length && opts.target !== "session" && recorded;
   if (opts.json) {
@@ -541,7 +557,7 @@ async function apply(opts, where, env, io) {
     return 0;
   }
   if (opts.dryRun) return 0;
-  await consent(opts, gate, interactive());
+  await consent(opts, gate);
   let claimed;
   try {
     claimed = commit(p, opts, where, finishing);
@@ -604,14 +620,8 @@ const quoted = (word) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `"${wor
 
 function profileGate(name, opts, where, env, verb) {
   const p = prepare({ ...opts, name, target: "session" }, where, catalogFor(where, "session"), () => opts.records ?? recordsFromCli());
-  const gate = missingRequired(
-    p.plan.enabled.map((id) => p.inv.get(id)),
-    { env, platform: process.platform, cwd: where.projectDir, dataDirOf: (id) => join(where.configDir, "plugins", "data", dataDirName(id)) },
-  );
-  const lines = [
-    ...alwaysOnLines(p.plan),
-    ...previewLines(p, gate).filter((line) => line.startsWith("Missing required prerequisite") || line.startsWith("Not installed")),
-  ];
+  const gate = gateOf(p, where, env);
+  const lines = [...alwaysOnLines(p.plan), ...notInstalledLines(p.plan), ...prerequisiteLines(gate)];
   if (gate.length && opts.unattended) throw new NotApplied(`not ${verb}: profile ${name} switches on a plugin missing a required prerequisite, and nobody is there to decide.\n${lines.join("\n")}`);
   return { p, gate, lines };
 }
@@ -680,7 +690,7 @@ function launch(opts, where, env, io) {
 
 function sessionRecord(where, id) {
   const latest = (rec) => [rec.at, rec.plainSince].filter((t) => typeof t === "string").sort().at(-1) ?? "";
-  const found = [where.dataDir, ...otherDataDirs(where)].map((dir) => readJson(join(byIdDir(dir), `${id}.json`))).filter((rec) => rec?.profile);
+  const found = dataDirsOf(where).map((dir) => readJson(join(byIdDir(dir), `${id}.json`))).filter((rec) => rec?.profile);
   return found.sort((a, b) => latest(b).localeCompare(latest(a)))[0] ?? null;
 }
 
@@ -690,7 +700,7 @@ function oneSessionProfileOf(where, id) {
 }
 
 function folderSessionProfile(where) {
-  const rec = [where.dataDir, ...otherDataDirs(where)]
+  const rec = dataDirsOf(where)
     .map((dir) => readJson(byFolderFile(dir, where.projectDir)))
     .filter((r) => typeof r?.at === "string")
     .sort((a, b) => b.at.localeCompare(a.at))[0];
@@ -837,7 +847,7 @@ function addedFor(tokens, plan, where, catalog) {
   if (!plan.name) throw new StartRefused(`start: no profile is recorded for session ${plan.res.id}; name the profile to reopen it in with --profile`);
   const records = recordsFromCli();
   const inv = inventory({ projectDir: where.projectDir, records });
-  const known = () => [...everyProfile(catalog).flatMap((p) => [...p.plugins, ...p.optional, ...p.exclude]), ...marketplaceIds(where, inv)];
+  const known = () => [...namedIds(catalog), ...marketplaceIds(where, inv)];
   try {
     const requested = resolveAdded(tokens, inv, known);
     return { ids: [...new Set([...plan.added, ...requested])], requested, records };
@@ -917,14 +927,8 @@ function recordedStatus(target, where) {
   const rec = recordOf(where, file).record;
   if (!rec) return { profile: null, target, settingsFile: file };
   const doc = readSettings(file).doc;
-  const differs = [];
-  for (const [key, section] of [["enabledPlugins", "entries"], ["skillOverrides", "skillOverrides"]]) {
-    for (const [name, { after }] of Object.entries(rec[section])) {
-      const current = doc[key]?.[name] ?? ABSENT;
-      if (current !== after && rec.pending?.[name] === undefined) differs.push({ name, recorded: after, current });
-    }
-  }
-  const installedSince = [...inventory({ projectDir: where.projectDir, records: recordsFromDisk(where.configDir) }).keys()].filter((id) => !rec.installed.includes(id));
+  const differs = changedSince(rec, doc).map(({ name, after, current }) => ({ name, recorded: after, current }));
+  const installedSince = [...recordsInScope({ projectDir: where.projectDir, records: recordsFromDisk(where.configDir) }).keys()].filter((id) => !rec.installed.includes(id));
   return {
     profile: rec.profile,
     target: rec.target,
@@ -975,20 +979,27 @@ function earlierProfile(where) {
 const launchCommandOf = (name, where) =>
   ["node", join(OWN_ROOT, "scripts", "profiles.mjs"), "launch", name, "--folder", where.projectDir].map(quoted).join(" ");
 
+const rememberLines = (s) =>
+  s.rememberFolder ? [] : [
+    `Folder remembering is off: sessions start from the initial profile${s.profile ? ` ${s.profile}` : ""}.`,
+    ...(s.leftover ? [`This folder still holds the entries of profile ${s.leftover}; run clear to remove them.`] : []),
+  ];
+
+const driftLines = (s) => [
+  ...(s.pending.length ? [`A switch is unfinished; these stay on until apply ${s.profile} --for ${s.target} runs again: ${list(s.pending)}`] : []),
+  ...s.differs.map((d) => `Differs from the profile: ${d.name} is ${d.current}, the profile wrote ${d.recorded}`),
+  ...(s.installedSince.length ? [`Installed since the profile was applied: ${list(s.installedSince)}`] : []),
+];
+
 function statusLines(s) {
   if (doesNotApply(s.surface)) return [surfaceLine(s.surface)];
   const lines = [];
   if (s.session) lines.push(`This session runs in profile ${s.session.profile} from a one-session settings file. ${RESUME_LINE}`);
   if (s.session?.added.length) lines.push(addedLine(s.session.added));
-  if (!s.rememberFolder) {
-    lines.push(`Folder remembering is off: sessions start from the initial profile${s.profile ? ` ${s.profile}` : ""}.`);
-    if (s.leftover) lines.push(`This folder still holds the entries of profile ${s.leftover}; run clear to remove them.`);
-  }
+  lines.push(...rememberLines(s));
   if (s.profile) {
     lines.push(`Profile ${s.profile} (${s.target}) applied ${s.appliedAt} to ${s.settingsFile}${s.repositoryWide ? ", which every worktree of this repository reads" : ""}.`);
-    if (s.pending.length) lines.push(`A switch is unfinished; these stay on until apply ${s.profile} --for ${s.target} runs again: ${list(s.pending)}`);
-    for (const d of s.differs) lines.push(`Differs from the profile: ${d.name} is ${d.current}, the profile wrote ${d.recorded}`);
-    if (s.installedSince.length) lines.push(`Installed since the profile was applied: ${list(s.installedSince)}`);
+    lines.push(...driftLines(s));
   } else if (s.rememberFolder) lines.push(`No profile is recorded for ${s.settingsFile}.`);
   if (s.earlier) lines.push(s.earlier.line);
   if (s.launchCommand) lines.push(`Start another session here in this profile with: ${s.startCommand} (or ${s.launchCommand})`);
@@ -1008,15 +1019,8 @@ function noticeLines(s, sessionId) {
   } else if (s.profile) {
     lines.push(`Profile ${s.profile} applies here (${s.settingsFile}${s.repositoryWide ? ", which every worktree of this repository reads" : ""}).`);
   }
-  if (!s.rememberFolder) {
-    lines.push(`Folder remembering is off: sessions start from the initial profile${s.profile ? ` ${s.profile}` : ""}.`);
-    if (s.leftover) lines.push(`This folder still holds the entries of profile ${s.leftover}; run clear to remove them.`);
-  }
-  if (s.profile && !s.session) {
-    if (s.pending.length) lines.push(`A switch is unfinished; these stay on until apply ${s.profile} --for ${s.target} runs again: ${list(s.pending)}`);
-    for (const d of s.differs) lines.push(`Differs from the profile: ${d.name} is ${d.current}, the profile wrote ${d.recorded}`);
-    if (s.installedSince.length) lines.push(`Installed since the profile was applied: ${list(s.installedSince)}`);
-  }
+  lines.push(...rememberLines(s));
+  if (s.profile && !s.session) lines.push(...driftLines(s));
   if (s.earlier) lines.push(s.earlier.line);
   if (s.surface.id !== "cli") lines.push(surfaceLine(s.surface));
   return lines;
@@ -1050,14 +1054,16 @@ function holdsReopenLine(where, env, sessionId) {
 
 const worthNotice = (s) => Boolean(s.session || s.leftover || s.earlier || (s.rememberFolder && s.profile));
 
+const orNull = (run) => {
+  try {
+    return run();
+  } catch {
+    return null;
+  }
+};
+
 function hookInput(io) {
-  const doc = (() => {
-    try {
-      return JSON.parse(io.stdin());
-    } catch {
-      return null;
-    }
-  })();
+  const doc = orNull(() => JSON.parse(io.stdin()));
   return doc && typeof doc === "object" ? doc : {};
 }
 
@@ -1090,7 +1096,7 @@ function sessionStartRecord(where, env, input) {
 function writeRootPointer(where) {
   const { pluginId } = resolveInstall(OWN_ROOT);
   if (doesNotApply(where.surface) || !pluginId) return;
-  const file = join(where.configDir, "plugin-profiles-state", "root");
+  const file = join(stateHome(where), "root");
   const text = `${OWN_ROOT}\n`;
   try {
     const installPath = recordsFromDisk(where.configDir).find((r) => r.id === pluginId && r.scope === "user")?.installPath;
@@ -1105,13 +1111,8 @@ function status(opts, where, env, io) {
   if (opts.sessionStart) {
     if (!isHookEnabled("plugin-profiles", "session_start_profile_enabled", true, { env })) return 0;
     const input = hookInput(io);
-    const context = (() => {
-      try {
-        return input.source === "resume" && holdsReopenLine(where, env, input.session_id) ? null : reopenContext(where, env, input.session_id);
-      } catch {
-        return null;
-      }
-    })();
+    const context = orNull(() =>
+      input.source === "resume" && holdsReopenLine(where, env, input.session_id) ? null : reopenContext(where, env, input.session_id));
     const reply = context ? { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } } : {};
     if (input.source === "compact") {
       if (context) io.out(JSON.stringify(reply));
@@ -1119,13 +1120,7 @@ function status(opts, where, env, io) {
     }
     writeRootPointer(where);
     if (!doesNotApply(where.surface)) for (const file of [where.paths.local, where.paths.earlier].filter(Boolean)) notePointer(where, file);
-    const resumed = (() => {
-      try {
-        return sessionStartRecord(where, env, input);
-      } catch {
-        return null;
-      }
-    })();
+    const resumed = orNull(() => sessionStartRecord(where, env, input));
     const lines = resumed ? [resumed] : [];
     try {
       const s = statusOf(opts, where, env);
@@ -1152,17 +1147,6 @@ const keepsSessionProfile = (env) =>
     ? `This session runs in profile ${sessionProfile(env)} from a one-session settings file and keeps it after the clear; new sessions in this folder start without a folder profile.`
     : null;
 
-function overwrittenEdits(rec, doc) {
-  const out = [];
-  for (const [key, section] of [["enabledPlugins", "entries"], ["skillOverrides", "skillOverrides"]]) {
-    for (const [name, { before, after }] of Object.entries(rec[section])) {
-      const current = doc[key]?.[name] ?? ABSENT;
-      if (current !== after && current !== before && rec.pending?.[name] === undefined) out.push({ name, current, after, before });
-    }
-  }
-  return out;
-}
-
 function removeEmptyFolder(dir) {
   try {
     rmdirSync(dir);
@@ -1175,7 +1159,7 @@ function clearPlan(file, found) {
   if (!rec) {
     const [plugins, skills] = ["enabledPlugins", "skillOverrides"].map((key) => Object.keys(settings.doc[key] ?? {}).length);
     return {
-      file, settings, rec: null, recPath, plugins, skills,
+      file, settings, rec: null, recPath,
       lines: [plugins + skills
         ? `No record of a profile apply was found for ${file}, so clear cannot tell which of its ${plugins} plugin entries and ${skills} skill entries a profile wrote; it changes nothing. To drop them all, remove the enabledPlugins and skillOverrides keys from ${file}.`
         : `No profile is recorded for ${file}; nothing to clear.`],
@@ -1184,7 +1168,7 @@ function clearPlan(file, found) {
   const { edits, dropEmpty } = restoreEdits(rec);
   const text = editText(settings, edits, { dropEmpty });
   const removes = rec.createdFile && Object.keys(JSON.parse(text)).length === 0;
-  const overwrites = overwrittenEdits(rec, settings.doc);
+  const overwrites = changedSince(rec, settings.doc).filter((e) => e.current !== e.before);
   return {
     file, settings, rec, recPath, edits, text, removes, overwrites,
     lines: [
@@ -1214,7 +1198,7 @@ async function clear(opts, where, env, io) {
   if (opts.json) io.out(JSON.stringify({ recorded: Boolean(plan.rec), sessionProfile: sessionProfile(env), lines }, null, 2));
   else for (const line of lines) io.out(line);
   if (!plan.rec || opts.dryRun) return 0;
-  await consent(opts, [], interactive(), "Clear this profile? [y/N] ");
+  await consent(opts, [], "Clear this profile? [y/N] ");
   try {
     clearWrite(plan);
   } catch (error) {
@@ -1248,7 +1232,7 @@ function movedRecordsOf(where, file) {
 }
 
 function machineFiles(where, env) {
-  const dataDirs = [where.dataDir, ...otherDataDirs(where)];
+  const dataDirs = dataDirsOf(where);
   const pointerHomes = readPointers(where.configDir);
   const named = { projects: knownFolders(usageFile({ env, home: where.home })), sessions: sessionFolders(dataDirs), live: liveFolders(env) };
   const roots = pointerHomes.map((home) => dirname(home)).filter((dir) => basename(dir) === ".git").map((dir) => dirname(dir));
@@ -1256,7 +1240,8 @@ function machineFiles(where, env) {
   const homes = [stateHome(where), ...dataDirs, ...pointerHomes, ...folders.map((dir) => repositoryHome(dir, { home: where.home })).filter(Boolean)];
   const knownFiles = folders.flatMap((dir) => {
     try {
-      const at = locate(env, dir, dir);
+      const projectDir = resolve(dir, dir);
+      const at = { ...where, projectDir, paths: settingsPaths({ configDir: where.configDir, projectDir, home: where.home }) };
       return [at.paths.local, at.paths.earlier].filter(Boolean).map((file) => ({ file, found: recordOf(at, file) }));
     } catch {
       return [];
@@ -1631,8 +1616,8 @@ function listInventory(opts, where, io) {
   return 0;
 }
 
-function usage(opts, env, io) {
-  const u = readUsage(usageFile({ env, home: env.HOME || env.USERPROFILE || homedir() }));
+function usage(opts, where, env, io) {
+  const u = readUsage(usageFile({ env, home: where.home }));
   if (opts.json) io.out(JSON.stringify(u, null, 2));
   else if (!u.source) io.out("No usage history was found on this machine.");
   else {
@@ -1685,7 +1670,7 @@ async function install(opts, where, io) {
   io.out(`Installs ${id} from the ${marketplace} marketplace at user scope: claude plugin install ${id} --scope user`);
   io.out(keepOn ? `Leaves it on in ${file}: the initial profile includes it.` : `Then switches it off in ${file}, since the initial profile does not include it; applying a profile that names it switches it on there.`);
   if (opts.dryRun) return 0;
-  await consent(opts, [], interactive(), "Install it? [y/N] ");
+  await consent(opts, [], "Install it? [y/N] ");
   installPlugin(id);
   if (!keepOn) switchOffAtUser(id, file);
   io.out(`Installed ${id}${keepOn ? "" : `; it is off in ${file}`}.`);
@@ -1703,9 +1688,9 @@ async function save(opts, where, io) {
   const current = files.find((f) => f.path === path);
   const merged = { description: opts.description ?? current?.def.description ?? null, alwaysOn: current?.def.alwaysOn ?? null };
   const adding = new Set([...idsOf(opts.plugins), ...idsOf(opts.optional)]);
-  for (const [flag, field] of Object.entries(SAVE_LISTS)) {
+  for (const field of SAVE_LISTS) {
     const kept = (current?.def[field] ?? []).filter((id) => !["remove", "exclude"].includes(field) || !adding.has(id));
-    merged[field] = [...new Set([...kept, ...idsOf(opts[flag])])];
+    merged[field] = [...new Set([...kept, ...idsOf(opts[field])])];
   }
   const text = profileText(merged);
   const def = parseProfile(text, path);
@@ -1730,7 +1715,7 @@ async function save(opts, where, io) {
   for (const line of text.trimEnd().split("\n")) io.out(`  ${line}`);
   if (/(^|\s)#/m.test(before ?? "")) io.out("The file is written in the form above, so its comments are not kept.");
   if (opts.dryRun) return 0;
-  await consent(opts, [], interactive(), "Write this file? [y/N] ");
+  await consent(opts, [], "Write this file? [y/N] ");
   replaceFile(path, text);
   io.out(`Saved profile ${opts.name} to ${path}.`);
   return 0;
@@ -1804,7 +1789,7 @@ export async function main(argv, env = process.env, cwd = process.cwd(), io = de
     if (opts.command === "reset") return await reset(opts, where, env, io);
     if (opts.command === "check") return check(opts, where, env, io);
     if (opts.command === "list") return listProfiles(opts, where, io);
-    if (opts.command === "usage") return usage(opts, env, io);
+    if (opts.command === "usage") return usage(opts, where, env, io);
     if (opts.command === "install") return await install(opts, where, io);
     if (opts.command === "save") return await save(opts, where, io);
     return listInventory(opts, where, io);

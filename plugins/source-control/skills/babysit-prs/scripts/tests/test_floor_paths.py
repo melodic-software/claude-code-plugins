@@ -123,9 +123,6 @@ def _score(path: str, rows, reviewed: bool):
 
 
 class TheEffectiveFloorDidNotMove(unittest.TestCase):
-    """Computed from the floor on main before the rows moved. A floor
-    change updates these pins in the pull request that makes it."""
-
     def test_each_glob_keeps_its_class(self):
         self.assertEqual(len(FLOOR.classes), 269)
         self.assertEqual(
@@ -235,8 +232,6 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
 
 
 class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
-    """Owner decision Q11 (A): a person clears these whatever the author did."""
-
     def test_they_stay_gate_rows_marked_no_lift(self):
         for glob in LIFT_EXEMPT_ROWS:
             with self.subTest(glob):

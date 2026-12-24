@@ -89,7 +89,7 @@ builder. With Node missing, write the markdown fallback and say the page was not
   surface, re-derive the key from the artifact alone before embedding it. The verification level
   governs that pass: resolve it once with
   `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin education --skill quiz-me --file docs/conventions/education.yaml` and
-  report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+  report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
   Under `light`, and `off`, which acts as `light` here, run no fresh-context pass and no
   re-derivation in its place: the key keeps the authored answers and carries
   `verification: skipped (<level>)`.

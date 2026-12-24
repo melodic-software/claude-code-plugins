@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import bisect
 import heapq
+from dataclasses import dataclass, field
 from typing import Any
 
-from interview_responses import DECISIONS, is_handled, proposal_answer
+from interview_responses import DECISIONS, handled_check, proposal_answer
 from interview_store import objects
 
 
@@ -178,74 +179,74 @@ def _build_replay(
     return sorted(replay, key=lambda x: x[:4])
 
 
+@dataclass
+class _Replay:
+    value: dict[str, tuple[Any, ...] | None] = field(
+        default_factory=dict[str, tuple[Any, ...] | None]
+    )
+    stale: set[str] = field(default_factory=set[str])
+    changed: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
+    ahead: dict[str, set[str]] = field(default_factory=dict[str, set[str]])
+    pending: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
+    recs: dict[str, int] = field(default_factory=dict[str, int])
+
+    def live(self, qid: str) -> bool:
+        return self.value.get(qid) is not None
+
+
 def _apply_decision_replay(
-    e: dict[str, Any], state: dict[str, Any], children: dict[str, list[str]]
+    e: dict[str, Any], state: _Replay, children: dict[str, list[str]]
 ) -> None:
     qid = e["id"]
-    live, stale, changed, ahead, value, pending, recs = (
-        state["live"],
-        state["stale"],
-        state["changed"],
-        state["ahead"],
-        state["value"],
-        state["pending"],
-        state["recs"],
-    )
-    stale.discard(qid)
-    changed.pop(qid, None)
-    before = value.get(qid)
-    live[qid] = e["kind"] != "reopen"
-    value[qid] = decision_value(e, recs.get(qid, 0)) if live[qid] else None
-    ahead[qid] = set(e.get("outOfOrder") or []) if live[qid] else set()
-    if live[qid]:
-        pending.pop(qid, None)
-    if before is not None and value[qid] != before:
+    state.stale.discard(qid)
+    state.changed.pop(qid, None)
+    before = state.value.get(qid)
+    if e["kind"] == "reopen":
+        now, state.ahead[qid] = None, set()
+    else:
+        now = decision_value(e, state.recs.get(qid, 0))
+        state.ahead[qid] = set(e.get("outOfOrder") or [])
+        state.pending.pop(qid, None)
+    state.value[qid] = now
+    if before is not None and now != before:
         for c in children.get(qid, []):
             if c == qid:
                 continue
-            if live.get(c):
-                stale.add(c)
-            elif qid not in pending.setdefault(c, []):
-                pending[c].append(qid)
-    elif live[qid] and before is None:
-        stale.update(c for c in children.get(qid, []) if live.get(c))
-    if live[qid]:
-        for c, waited in ahead.items():
+            if state.live(c):
+                state.stale.add(c)
+            elif qid not in state.pending.setdefault(c, []):
+                state.pending[c].append(qid)
+    elif now is not None and before is None:
+        state.stale.update(c for c in children.get(qid, []) if state.live(c))
+    if now is not None:
+        for c, waited in state.ahead.items():
             if qid in waited and c != qid:
                 waited.discard(qid)
-                if live.get(c):
-                    stale.add(c)
+                if state.live(c):
+                    state.stale.add(c)
 
 
 def _replay_derived(
     replay: list[tuple[Any, ...]], children: dict[str, list[str]]
 ) -> tuple[set[str], dict[str, list[str]], dict[str, list[str]]]:
-    state: dict[str, Any] = {
-        "live": {},
-        "stale": set(),
-        "changed": {},
-        "ahead": {},
-        "value": {},
-        "pending": {},
-        "recs": {},
-    }
+    state = _Replay()
     for *_, e in replay:
         qid = e["id"]
         if e["kind"] in ("rec", "review"):
-            state["pending"].pop(qid, None)
+            state.pending.pop(qid, None)
         if e["kind"] == "review":
             continue
         if e["kind"] == "rec":
-            state["recs"][qid] = state["recs"].get(qid, 0) + 1
-            hit = {c for c in e["hit"] if c != qid and state["live"].get(c)}
-            state["stale"].update(hit)
+            state.recs[qid] = state.recs.get(qid, 0) + 1
+            hit = {c for c in e["hit"] if c != qid and state.live(c)}
+            state.stale.update(hit)
             for c in hit:
-                state["changed"].setdefault(c, [])
-                if qid not in state["changed"][c]:
-                    state["changed"][c].append(qid)
+                sources = state.changed.setdefault(c, [])
+                if qid not in sources:
+                    sources.append(qid)
             continue
         _apply_decision_replay(e, state, children)
-    return state["stale"], state["changed"], state["pending"]
+    return state.stale, state.changed, state.pending
 
 
 def _upstream_stale(qid: str, deps: dict[str, list[str]], stale: set[str]) -> list[str]:
@@ -298,12 +299,13 @@ def derive_states(
             continue
         pending[qid] = [*pending.get(qid, []), *missing]
         stale.discard(qid)
+    handled = handled_check(doc)
     revising = {
         e["id"]
         for e in events
         if e.get("deliveredAt")
         and not e.get("autoHandled")
-        and not is_handled(doc, e.get("seq", 0))
+        and not handled(e.get("seq", 0))
     }
     out: dict[str, tuple[str, bool]] = {}
     up: dict[str, list[str]] = {}

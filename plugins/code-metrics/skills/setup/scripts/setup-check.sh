@@ -165,14 +165,41 @@ fi
 
 ecos=()
 languages=()
+auto_ecos=()
+if [[ -f "$REPO_ROOT/automation.json" ]]; then
+  if ! auto_rows="$("${PY[@]}" -I -c '
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError) as error:
+    print(error)
+    sys.exit(1)
+ecos = (data.get("conventions") or {}) if isinstance(data, dict) else None
+ecos = ecos.get("ecosystems") if isinstance(ecos, dict) else None
+if isinstance(ecos, dict):
+    for k in sorted(ecos):
+        print(k)
+' "$REPO_ROOT/automation.json")"; then
+    row FAIL "ecosystem automation.json" "does not parse, so none of its conventions.ecosystems records is read: $auto_rows"
+    auto_rows=""
+  fi
+  while IFS= read -r language; do
+    [[ -n "$language" ]] || continue
+    auto_ecos+=("$language")
+  done <<<"$auto_rows"
+fi
 for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/ecosystems/*.yaml; do
   [[ -f "$eco" && "$eco" != *.org.yaml ]] || continue
+  language="${eco##*/}"
+  language="${language%.yaml}"
+  if [[ ${#auto_ecos[@]} -gt 0 ]] && grep -qxF -- "$language" <<<"$auto_rows"; then
+    row WARN "ecosystem ${eco#"$REPO_ROOT"/}" "is not read: automation.json#conventions.ecosystems.$language takes its place; delete it"
+    continue
+  fi
   if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"* && -f "$REPO_ROOT/docs/conventions/ecosystems/${eco##*/}" ]]; then
     row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: docs/conventions/ecosystems/${eco##*/} takes its place; delete it"
     continue
   fi
-  language="${eco##*/}"
-  language="${language%.yaml}"
   language="${language%.local}"
   ecos+=("$eco")
   languages+=("$language")
@@ -183,6 +210,41 @@ while IFS=$'\t' read -r language eco _; do
   languages+=("$language")
 done <<<"$org_rows"
 statuses=()
+if [[ ${#auto_ecos[@]} -gt 0 ]]; then
+  resolved_doc=""
+  [[ $resolved_ok -eq 1 ]] && resolved_doc="$RESOLVED"
+  mapfile -t auto_statuses < <("${PY[@]}" -I -c '
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("cm_resolve_config", sys.argv[1])
+resolver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(resolver)
+languages = (json.load(open(sys.argv[2])).get("languages") or {}) if sys.argv[2] else None
+for language in sys.argv[3:]:
+    if not resolver.LANGUAGE_ID.fullmatch(language):
+        print("invalid")
+    elif languages is None:
+        print("unknown")
+    else:
+        print("listed" if language in languages else "unlisted")
+' "$SCRIPTS/resolve-config.py" "$resolved_doc" "${auto_ecos[@]}")
+  for i in "${!auto_ecos[@]}"; do
+    language="${auto_ecos[$i]}"
+    case "${auto_statuses[$i]:-unknown}" in
+      invalid)
+        row WARN "ecosystem automation.json#$language" "parses, but its key gives language id $language, which is not lowercase kebab-case, so no language can read it"
+        ;;
+      listed)
+        row PASS "ecosystem automation.json#$language" "parses; its globs and enabled key are honored for language detection"
+        ;;
+      unlisted)
+        row WARN "ecosystem automation.json#$language" "parses, but no layer lists language $language under languages, so it is not used for language detection; add a languages.$language entry to a layer to use it"
+        ;;
+      *)
+        row WARN "ecosystem automation.json#$language" "parses; whether language $language reads it is unknown because the configuration did not resolve (see the config row)"
+        ;;
+    esac
+  done
+fi
 if [[ ${#ecos[@]} -gt 0 ]]; then
   resolved_doc=""
   [[ $resolved_ok -eq 1 ]] && resolved_doc="$RESOLVED"

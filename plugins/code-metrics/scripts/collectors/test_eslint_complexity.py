@@ -11,6 +11,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -23,7 +24,6 @@ CAPTURE = TOOL_OUTPUT / "eslint.json"
 
 def make_stub(
     directory: Path,
-    version_line: str = "v10.1.0",
     capture: Path | None = CAPTURE,
     exit_code: int = 1,
     stderr_line: str | None = None,
@@ -33,7 +33,7 @@ def make_stub(
         body += "printf '%s\\n' " + json.dumps(stderr_line) + " >&2\n"
     write_stub(
         directory / "eslint",
-        version_gate(version_line) + body + f"exit {exit_code}\n",
+        version_gate("v10.1.0") + body + f"exit {exit_code}\n",
     )
 
 
@@ -42,9 +42,19 @@ NO_CONFIG_LINE = "ESLint couldn't find an eslint.config.(js|mjs|cjs) file."
 
 def run(
     *args: str, path_prefix: Path | None = None, cwd: Path | str | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT, "eslint", *args, env_opts=RunEnv(path_prefix=path_prefix, cwd=cwd)
+    )
+
+
+def collect(tmp: str) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "typescript",
+        "cyclomatic",
+        f"{SOURCES}/cm-sample.ts",
+        path_prefix=Path(tmp),
     )
 
 
@@ -65,13 +75,7 @@ class EslintComplexityAdapterTests(unittest.TestCase):
     def test_collect_exits_4_when_eslint_finds_no_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), capture=None, exit_code=2, stderr_line=NO_CONFIG_LINE)
-            result = run(
-                "collect",
-                "typescript",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 4, result.stderr)
             self.assertEqual(result.stdout, "")
             self.assertIn("no configuration", result.stderr)
@@ -85,13 +89,7 @@ class EslintComplexityAdapterTests(unittest.TestCase):
                 exit_code=2,
                 stderr_line="Oops! Something went wrong!",
             )
-            result = run(
-                "collect",
-                "typescript",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3, result.stderr)
             self.assertIn("Oops", result.stderr)
 
@@ -104,15 +102,9 @@ class EslintComplexityAdapterTests(unittest.TestCase):
     def test_collect_treats_the_reporting_exit_code_as_success(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), exit_code=1)
-            result = run(
-                "collect",
-                "typescript",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             row = rows[0]
             self.assertEqual(row["file"], f"{SOURCES}/cm-sample.ts")
@@ -129,26 +121,14 @@ class EslintComplexityAdapterTests(unittest.TestCase):
             broken = Path(tmp) / "broken.json"
             broken.write_text("not json", encoding="utf-8")
             make_stub(Path(tmp), capture=broken)
-            result = run(
-                "collect",
-                "typescript",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
             self.assertIn("no parseable", result.stderr)
 
     def test_collect_reports_empty_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), capture=None)
-            result = run(
-                "collect",
-                "typescript",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
 
     def test_usage_errors_exit_2(self) -> None:

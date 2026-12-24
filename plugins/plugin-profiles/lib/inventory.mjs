@@ -105,7 +105,7 @@ function describe(id, record) {
   };
 }
 
-export function inventory({ projectDir, records }) {
+export function recordsInScope({ projectDir, records }) {
   const here = resolve(projectDir);
   const best = new Map();
   for (const r of records) {
@@ -114,5 +114,7 @@ export function inventory({ projectDir, records }) {
     if (rank > 1 && (typeof r.projectPath !== "string" || resolve(r.projectPath) !== here)) continue;
     if ((best.get(r.id)?.rank ?? 0) < rank) best.set(r.id, { rank, record: r });
   }
-  return new Map([...best].map(([id, { record }]) => [id, describe(id, record)]));
+  return new Map([...best].map(([id, { record }]) => [id, record]));
 }
+
+export const inventory = (options) => new Map([...recordsInScope(options)].map(([id, record]) => [id, describe(id, record)]));

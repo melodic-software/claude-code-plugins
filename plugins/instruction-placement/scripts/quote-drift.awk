@@ -24,11 +24,9 @@ function rendered(s,   p, o, k, c, n, seg, i) {
   sub(/ $/, "", s)
   return s
 }
-function words(s, set,   n, i, w, t) {
+function words(s, set,   n, i, w) {
   n = split(tolower(s), w, /[^a-z0-9]+/)
-  t = 0
-  for (i = 1; i <= n; i++) if (w[i] != "" && !(w[i] in set)) { set[w[i]] = 1; t++ }
-  return t
+  for (i = 1; i <= n; i++) if (w[i] != "") set[w[i]] = 1
 }
 {
   line = rendered($0)

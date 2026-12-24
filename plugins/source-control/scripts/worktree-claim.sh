@@ -287,6 +287,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --)
       shift
+      if [[ $# -gt 1 || ($# -eq 1 && -n "$path") ]]; then
+        printf '%s: unexpected argument: %s\n' "$PROG" "${!#}" >&2
+        usage
+      fi
+      path="${1:-$path}"
       break
       ;;
     -*)

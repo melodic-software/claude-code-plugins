@@ -127,8 +127,7 @@ script the recommended commands run:
 bash "<skill-dir>/scripts/restart-consumer.sh" print-schedule --write-script --data-dir "<plugin-data>"
 ```
 
-It emits, for Windows first (matching the `ClaudeCodeOtelPrune` precedent in the
-observability skill, which owns the same `schtasks` posture):
+It emits, for Windows first:
 
 - a `schtasks /Create ... /SC MINUTE /MO <interval>` poll task and a
   `/SC ONLOGON` companion for cold start after reboot, both `/RU "%USERNAME%"
@@ -190,9 +189,8 @@ Two scheduled forms, different trade-offs:
   exists), exits 4; the consumer's telemetry comment
   then goes stale in the morning brief, which is the designed detection.
 
-Windows-first posture, inherited from the precedent: the Windows commands are
-concrete and tested for shape; the macOS/Linux lines are equivalents, not a
-parity claim.
+Windows-first posture: the Windows commands are concrete and tested for shape;
+the macOS/Linux lines are equivalents, not a parity claim.
 
 ### Unverified (labeled, not assumed)
 

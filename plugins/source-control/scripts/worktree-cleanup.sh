@@ -518,7 +518,6 @@ for repo in "${repo_list[@]}"; do
     git_repo_cmd+=(--git-dir="$repo")
   fi
   has_origin=false
-  origin_url=""
   if origin_url="$("${git_repo_cmd[@]}" remote get-url origin 2>/dev/null)"; then
     has_origin=true
   fi
@@ -540,6 +539,7 @@ for repo in "${repo_list[@]}"; do
 
   base="$(lane_repo_base "$repo")" || base=""
   if [[ -n "$base" ]] && lane_workspace_environment_down "$repo" "$base"; then
+    printf '  skip repo: %s\n' "$LANE_DOWN_WHY"
     keep_repo_worktrees workspace-down
     continue
   fi

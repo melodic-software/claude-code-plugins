@@ -66,18 +66,11 @@ template_mutated() {
   stage "$m" >/dev/null
 }
 
-new_staged() {
-  template_staged
-  d="$TEST_TMPDIR/fx-$CASES-$RANDOM"
-  cp -R "$TEMPLATE/staged" "$d"
-  printf '%s' "$d"
-}
-
-new_mutated() {
-  template_mutated
-  d="$TEST_TMPDIR/fx-$CASES-$RANDOM"
-  cp -R "$TEMPLATE/mutated" "$d"
-  printf '%s' "$d"
+open_case() {
+  "template_$1"
+  root="$TEST_TMPDIR/fx-$CASES-$RANDOM"
+  cp -R "$TEMPLATE/$1" "$root"
+  plan="$root/.audit/plan.md"
 }
 
 id_for() {
@@ -95,15 +88,22 @@ status_of() {
   ' "$1"
 }
 
+open_accepted() {
+  open_case "$1"
+  id="$(id_for "$plan" "$2")"
+  accept "$plan" "$id"
+}
+
+tracked() {
+  git -C "$1" ls-files -- "$2" | wc -l | tr -d ' '
+}
+
 run() {
   bash "$SUT" "$@" 2>&1
 }
 
 case_single_accepted_rename() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Alpha-One.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Alpha-One.md
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
   rc=$?
 
@@ -111,9 +111,9 @@ case_single_accepted_rename() {
   assert_contains "the run names the pair it applied" "$out" "APPLIED	$id	docs/Alpha-One.md	docs/alpha-one.md"
   assert_eq "the record closes applied" "applied" "$(status_of "$plan" "$id")"
   assert_eq "the old path leaves the index" "0" \
-    "$(git -C "$root" ls-files -- docs/Alpha-One.md | wc -l | tr -d ' ')"
+    "$(tracked "$root" docs/Alpha-One.md)"
   assert_eq "the new path enters the index" "1" \
-    "$(git -C "$root" ls-files -- docs/alpha-one.md | wc -l | tr -d ' ')"
+    "$(tracked "$root" docs/alpha-one.md)"
 
   readme="$(cat "$root/README.md")"
   assert_contains "a markdown link is repointed" "$readme" "[Alpha One](docs/alpha-one.md)"
@@ -134,7 +134,7 @@ case_single_accepted_rename() {
   assert_eq "a pending sibling stays pending" "pending" \
     "$(status_of "$plan" "$(id_for "$plan" docs/Gamma_Three.md)")"
   assert_eq "an unaccepted offender keeps its path" "1" \
-    "$(git -C "$root" ls-files -- docs/Gamma_Three.md | wc -l | tr -d ' ')"
+    "$(tracked "$root" docs/Gamma_Three.md)"
 
   assert_contains "the run names the generated path it rebuilt" "$out" "REGENERATED	build/out.json"
   gen="$(cat "$root/build/out.json")"
@@ -144,24 +144,18 @@ case_single_accepted_rename() {
 }
 
 case_historical_backtick_path() {
-  root2="$(new_staged)"
-  plan2="$root2/.audit/plan.md"
-  idb="$(id_for "$plan2" docs/BETA.md)"
-  accept "$plan2" "$idb"
-  run --artifact "$plan2" --id "$idb" --root "$root2" >/dev/null
-  adr2="$(cat "$root2/docs/adr/0001-historical.md")"
-  assert_contains "a historical backtick path is repointed" "$adr2" '`docs/beta.md`'
-  assert_contains "and the narrative bare stem beside it is not" "$adr2" \
+  open_accepted staged docs/BETA.md
+  run --artifact "$plan" --id "$id" --root "$root" >/dev/null
+  adr="$(cat "$root/docs/adr/0001-historical.md")"
+  assert_contains "a historical backtick path is repointed" "$adr" '`docs/beta.md`'
+  assert_contains "and the narrative bare stem beside it is not" "$adr" \
     "the team argued about BETA for two weeks"
 }
 
 case_two_forms_on_one_line() {
-  root3="$(new_mutated)"
-  plan3="$root3/.audit/plan.md"
-  id3="$(id_for "$plan3" docs/Alpha-One.md)"
-  accept "$plan3" "$id3"
-  run --artifact "$plan3" --id "$id3" --root "$root3" >/dev/null
-  two="$(sed -n '5p' "$root3/docs/adr/0002-two-forms.md")"
+  open_accepted mutated docs/Alpha-One.md
+  run --artifact "$plan" --id "$id" --root "$root" >/dev/null
+  two="$(sed -n '5p' "$root/docs/adr/0002-two-forms.md")"
 
   assert_contains "the recorded markdown link is repointed" "$two" "[Alpha](../alpha-one.md)"
   assert_contains "the unrecorded prose occurrence beside it is left as written" "$two" \
@@ -169,7 +163,7 @@ case_two_forms_on_one_line() {
 }
 
 case_mode_bits_survive() {
-  root="$(new_mutated)"
+  open_case mutated
 
   probe="$TEST_TMPDIR/exec-probe-$RANDOM.py"
   cp "$root/docs/tool.py" "$probe"
@@ -195,8 +189,7 @@ case_mode_bits_survive() {
 }
 
 case_mutually_citing_pair() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
+  open_case staged
   a="$(id_for "$plan" docs/Alpha-One.md)"
   b="$(id_for "$plan" docs/BETA.md)"
   accept "$plan" "$a"
@@ -217,10 +210,7 @@ case_mutually_citing_pair() {
 }
 
 case_drifted_site() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Gamma_Three.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Gamma_Three.md
   inplace "$root/README.md" '6s|.*|- backtick path: `docs/somewhere-else.md`|'
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
 
@@ -233,10 +223,7 @@ case_drifted_site() {
 }
 
 case_anchored_bare_stem() {
-  root="$(new_mutated)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Alpha-One.md)"
-  accept "$plan" "$id"
+  open_accepted mutated docs/Alpha-One.md
   run --artifact "$plan" --id "$id" --root "$root" >/dev/null
   line="$(sed -n '14p' "$root/README.md")"
 
@@ -245,8 +232,7 @@ case_anchored_bare_stem() {
 }
 
 case_id_is_not_a_pattern() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
+  open_case staged
   before="$(git -C "$root" status --porcelain)"
   out="$(run --artifact "$plan" --id 'FN-.*' --root "$root")"
   rc=$?
@@ -257,10 +243,7 @@ case_id_is_not_a_pattern() {
 }
 
 case_site_line_is_not_a_program() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Alpha-One.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Alpha-One.md
   marker="$TEST_TMPDIR/marker-$RANDOM"
   inplace "$plan" "/^### $id /,/^### FN-/s@^\\(| .README.md. | \\)[0-9]* | md-link @\\11e touch $marker # | md-link @"
   assert_contains "the record now carries a sed command for a line number" "$(cat "$plan")" "| 1e touch $marker # |"
@@ -288,10 +271,7 @@ case_missing_program() {
 }
 
 case_self_citing_offender() {
-  root="$(new_mutated)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Gamma_Three.md)"
-  accept "$plan" "$id"
+  open_accepted mutated docs/Gamma_Three.md
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
   rc=$?
 
@@ -302,10 +282,7 @@ case_self_citing_offender() {
 }
 
 case_generated_never_text_edited() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Alpha-One.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Alpha-One.md
   inplace "$plan" 's#^\(| `build/out.json` .*\) regenerate |#\1 edit |#'
   assert_contains "the record now marks the generated site as an edit" \
     "$(grep 'build/out.json' "$plan")" "| edit |"
@@ -317,10 +294,7 @@ case_generated_never_text_edited() {
 }
 
 case_missing_old_path() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Gamma_Three.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Gamma_Three.md
   git -C "$root" rm -q docs/Gamma_Three.md
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
   rc=$?
@@ -334,8 +308,7 @@ case_missing_old_path() {
 }
 
 case_missing_old_path_pending() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
+  open_case staged
   id="$(id_for "$plan" docs/Gamma_Three.md)"
   git -C "$root" rm -q docs/Gamma_Three.md
   run --artifact "$plan" --id "$id" --root "$root" >/dev/null
@@ -343,10 +316,7 @@ case_missing_old_path_pending() {
 }
 
 case_unresolvable_regenerator() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Alpha-One.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Alpha-One.md
   inplace "$root/docs/conventions/docs-naming.yaml" 's|bash tools/gen.sh .|bash tools/does-not-exist.sh .|'
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
   rc=$?
@@ -354,15 +324,12 @@ case_unresolvable_regenerator() {
   assert_eq "an unresolvable regenerator blocks the run" "1" "$rc"
   assert_contains "the refusal names the command it could not resolve" "$out" "does-not-exist.sh"
   assert_eq "nothing moved" "1" \
-    "$(git -C "$root" ls-files -- docs/Alpha-One.md | wc -l | tr -d ' ')"
+    "$(tracked "$root" docs/Alpha-One.md)"
   assert_eq "the record is untouched" "accepted" "$(status_of "$plan" "$id")"
 }
 
 case_interrupted_apply_resumes() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Gamma_Three.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Gamma_Three.md
   inplace "$plan" "/^### $id /,/^### FN-/{s/^- \*\*Status:\*\* accepted\$/- **Status:** applying/}"
   git -C "$root" mv docs/Gamma_Three.md docs/gamma-three.md
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
@@ -387,10 +354,7 @@ case_interrupted_apply_resumes() {
 }
 
 case_dry_run() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Alpha-One.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Alpha-One.md
   before="$(git -C "$root" status --porcelain)"
   out="$(run --artifact "$plan" --id "$id" --root "$root" --dry-run)"
   rc=$?
@@ -407,7 +371,7 @@ case_dry_run() {
 }
 
 case_detached_head() {
-  root="$(new_staged)"
+  open_case staged
   git -C "$root" checkout -q --detach
   rm -f "$root/.audit/plan.md"
   stage "$root" >/dev/null
@@ -421,8 +385,7 @@ case_detached_head() {
 }
 
 case_regenerate_only() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
+  open_case staged
   for p in docs/Alpha-One.md docs/BETA.md docs/Gamma_Three.md; do
     i="$(id_for "$plan" "$p")"
     accept "$plan" "$i"
@@ -441,10 +404,7 @@ case_regenerate_only() {
 }
 
 case_plan_from_another_branch() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/BETA.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/BETA.md
   git -C "$root" checkout -q -b some-other-branch
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
   rc=$?
@@ -460,18 +420,14 @@ case_plan_from_another_branch() {
 }
 
 case_pending_record_applies() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
+  open_case staged
   id="$(id_for "$plan" docs/Gamma_Three.md)"
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
   assert_eq "a pending record applies when the caller asks" "applied" "$(status_of "$plan" "$id")"
 }
 
 case_root_outside_cwd() {
-  root="$(new_staged)"
-  plan="$root/.audit/plan.md"
-  id="$(id_for "$plan" docs/Gamma_Three.md)"
-  accept "$plan" "$id"
+  open_accepted staged docs/Gamma_Three.md
   other="$TEST_TMPDIR/elsewhere-$RANDOM"
   mkdir -p "$other"
   out="$(cd "$other" && bash "$SUT" --artifact "$plan" --id "$id" --root "$root" 2>&1)"
@@ -479,7 +435,7 @@ case_root_outside_cwd() {
 
   assert_eq "--root applies against a checkout the cwd is outside of" "0" "$rc"
   assert_eq "the rename landed in the named root" "1" \
-    "$(git -C "$root" ls-files -- docs/gamma-three.md | wc -l | tr -d ' ')"
+    "$(tracked "$root" docs/gamma-three.md)"
 }
 
 case_linked_worktree() {
@@ -496,9 +452,9 @@ case_linked_worktree() {
     "$([[ -f "$wt/.git" ]] && echo yes || echo no)"
   assert_eq "a linked worktree applies" "0" "$rc"
   assert_eq "the rename landed in the worktree" "1" \
-    "$(git -C "$wt" ls-files -- docs/gamma-three.md | wc -l | tr -d ' ')"
+    "$(tracked "$wt" docs/gamma-three.md)"
   assert_eq "and the main checkout is untouched" "1" \
-    "$(git -C "$root" ls-files -- docs/Gamma_Three.md | wc -l | tr -d ' ')"
+    "$(tracked "$root" docs/Gamma_Three.md)"
   git -C "$root" worktree remove --force "$wt" >/dev/null 2>&1
 }
 

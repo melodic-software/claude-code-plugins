@@ -3,6 +3,22 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.16] - 2026-12-24
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- The shared Bash parser reads more `mktemp` bindings, from a program file of its own. Nothing in this plugin uses them, so its behavior does not change.
+
+### Fixed
+
+- The Bash command hooks judge a command that is valid zsh but not bash when they know every part of it. Such a command was always refused as unparsable. Other zsh syntax is still refused.
+
 ## [2.0.15] - 2026-12-24
 
 ### Changed

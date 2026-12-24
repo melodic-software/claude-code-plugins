@@ -27,11 +27,11 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 Detects the ecosystems the changed files touch and runs each one's build → test → lint. Run it as `/toolchain:check` or `/toolchain:check <ecosystem>`. `/toolchain:lint`, `/verification:confirm` (if enabled) and verification agents compose it for detection and command resolution instead of keeping their own tables.
 
-Commands are resolved, not hardcoded: the three-rung ladder in [`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md) reads the consuming repo's tracked `docs/conventions/ecosystems/` records first, then infers from its build files, then asks. The plugin ships no default command: a key nothing resolves is reported unresolved and runs nothing.
+Commands are resolved, not hardcoded: the three-rung ladder in [`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md) reads repo records (`automation.json`, else `docs/conventions/ecosystems/`) first, then infers from its build files, then asks. The plugin ships no default command: a key nothing resolves is reported unresolved and runs nothing.
 
 ## Arguments
 
-`$ARGUMENTS` is an optional ecosystem filter: any covered ecosystem id, meaning one recorded, stated or inferred this run ([resolution ladder](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md) "Covered ecosystems"), except the lint-only `yaml` and `cross-cutting`. A consumer record such as `docs/conventions/ecosystems/rust.yaml` makes `rust` a filter. Aliases: `py` → `python`, `ts`/`node` → `typescript`, `shell` → `bash`, `ps`/`pwsh` → `powershell`, `md` → `markdown`, `golang` → `go`. Literal `all` runs every covered ecosystem. The lint-only `yaml` and `cross-cutting` surfaces belong to `/toolchain:lint`; this skill never runs them (and never matches `cross-cutting`'s `**` glob).
+`$ARGUMENTS` is an optional ecosystem filter: any covered ecosystem id, meaning one recorded, stated or inferred this run ([resolution ladder](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md) "Covered ecosystems"), except the lint-only `yaml` and `cross-cutting`. Aliases: `py` → `python`, `ts`/`node` → `typescript`, `shell` → `bash`, `ps`/`pwsh` → `powershell`, `md` → `markdown`, `golang` → `go`. Literal `all` runs every covered ecosystem. The lint-only `yaml` and `cross-cutting` surfaces belong to `/toolchain:lint`; this skill never runs them (and never matches `cross-cutting`'s `**` glob).
 
 `--unattended` marks the run unattended; strip it before reading the ecosystem filter. A run without it is still unattended when the ladder's "Run kind" says so, including a run that cannot tell whether a person is present. An unattended run resolves commands by the ladder's "Unattended runs": it runs only a recorded, stated or inferred command, logs each as `assumed:` with its source, asks nothing, installs nothing, writes no `docs/conventions/ecosystems/` or legacy `.claude/ecosystems/` record, and reports a key nothing resolved, or a tie, as `skip (unresolved: <ecosystem>.<key>)`.
 
@@ -124,7 +124,7 @@ For each affected ecosystem run the resolved `build-cmd`, `test-cmd` and `check-
 
 **Tool presence.** Before each ecosystem runs, check that the tool its commands are invoked through is on `PATH` (the runner or wrapper the command starts with, not the tools it runs behind it). Missing: report `skip (tool missing: <tool>)` with the ecosystem's `install-hint`, never `FAIL`. Do not probe the sub-tools inside a compound `check-cmd`: one that is absent fails at run time, and that real non-zero exit is reported as `FAIL`, unless the record declares it under `requires`.
 
-**Declared prerequisites.** The resolved `requires` lists, per command key, what that command needs beyond its tool on `PATH`: a runtime package, or a tool at the build the repo pins for CI. After the tool-presence check passes, and after a single-condition `opt-in` is met (an unmet one skips `check-cmd` without probing), run each of the command's entries' `probe` before the command: one Bash call per probe with the Bash tool's `timeout` set to 30000, from `$REPO_ROOT`, or from each location the command runs from when the entry sets `run-from: ecosystem`, with `$REPO_ROOT` substituted. Exit 0 means present. Any other exit, a probe that cannot start, and one that times out mean absent, never `FAIL`.
+**Declared prerequisites.** The resolved `requires` lists, per command key, what that command needs beyond its tool on `PATH`: a runtime package, or a tool at the build the repo pins for CI. After the tool-presence check passes, and after a single-condition `opt-in` is met (an unmet one skips `check-cmd` without probing), run each of the command's entries' `probe` before the command: one Bash call per probe with the Bash tool's `timeout` set to 30000, from `$REPO_ROOT`, or from each location the command runs from when the entry sets `run-from: ecosystem`, with `$REPO_ROOT` substituted. Append `; echo $?` and judge by that code. Exit 0 means present. Any other exit, a probe that cannot start, and one that times out mean absent, never `FAIL`.
 
 - With any entry absent, do not run the command. Its cell reads `skip (prerequisite missing: <name>)`, naming each absent entry (`<name>, <name>`), with each entry's `hint` below the table. For an entry that carries an `install` object, the line below the table also names the provisioning step that installs it, `provision-prerequisites.sh` in the source-control plugin (the worktree helper runs it at creation), and its lockfile; the check itself never runs that step.
 - Under `run-from: ecosystem` the command still runs at the locations where every probe passed. The cell reads `FAIL` when any of those runs failed, else the skip, with the skipped locations listed below the table, and `pass` only when it ran and passed everywhere.
@@ -185,7 +185,7 @@ The plugin's Stop hook reads it when the turn ends and warns when the line is no
 
 ### 5. Propose records (only under `--propose-records`)
 
-Run this after section 4 and before writing the report, only in an unattended run given `--propose-records <dir>`. Put `<dir>` outside the working tree, or in a gitignored folder, so a draft neither changes the tree section 4 recorded nor gets committed with the run's change. The script refuses an output inside `docs/conventions/ecosystems/`, the legacy `.claude/ecosystems/` or `~/.claude/ecosystems/`, so no run reads a draft as a record, and refuses to overwrite a file.
+Run this after section 4 and before writing the report, only in an unattended run given `--propose-records <dir>`. Put `<dir>` outside the working tree, or in a gitignored folder, so a draft neither changes the tree section 4 recorded nor gets committed with the run's change. The script refuses an output inside `docs/conventions/ecosystems/`, the legacy `.claude/ecosystems/` or `~/.claude/ecosystems/`, so no run reads a draft as a record, and refuses to overwrite a file. Skip ecosystems recorded in `automation.json`; note missing keys below the table.
 
 For each ecosystem with at least one `assumed:` line and no team record (no `<ecosystem>.yaml` in either folder), write that run's `assumed:` lines, exactly as printed, to `<dir>/<ecosystem>.assumed.txt`, then run, as its own Bash call, with one `--glob` per glob the ecosystem resolved (its `Inferred <id>: globs` line, or the file types a stated command checks), or none when its org record sets `globs`:
 
@@ -216,8 +216,8 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/check/scripts/lane-record.mjs" verify --recor
 
 ## Related
 
-- Lint and format checks only: /toolchain:lint.
-- Persist ecosystem commands: /toolchain:setup.
+- Lint, format: /toolchain:lint.
+- Record commands: /toolchain:setup.
 
 ## Gotchas (cross-ecosystem)
 

@@ -419,6 +419,10 @@ out="$(run --root "$multi" -- "$multi/c.md")"
 assert_has "an absolute named path keeps its path in TSV mode" "$out" "$(printf 'FILE\t%s\tother\t6' "$multi/c.md")"
 assert_has "an absolute named path gets its sections" "$out" "$(printf 'SECTION\t%s\t4\t6\t1\tSecond' "$multi/c.md")"
 
+printf 'You must run `*.py` checks.\n\n# One\n\ntext\n' >"$multi/pre.md"
+assert_not_contains "text above the first heading is not credited to that section" \
+  "$(run --root "$multi" -- pre.md | grep -E '^(SIGNAL|HINT)' || true)" "pre.md"
+
 chmod 000 "$multi/b.md"
 if [[ ! -r "$multi/b.md" ]]; then
   printf '# Again\n' >"$multi/e.md"

@@ -1,5 +1,15 @@
 # Changelog: evals
 
+## [1.0.1] - 2026-12-24
+
+### Added
+
+- Two grader fragments for a shell write to a file whose name the `file` parameter gives: `named_file_redirect` for a redirect, `named_file_write_command` for `tee`, `touch`, `sed -i`, `cp` and `mv`.
+
+### Changed
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
 ## [1.0.0] - 2026-12-24
 
 ### Changed

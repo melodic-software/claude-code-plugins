@@ -20,7 +20,7 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 source "$HERE/bash-format-test-helpers.sh"
 
 SHEBANG='#!/usr/bin/env bash'
-HINT='bash-format: fix the findings above, or adjust the repository .shellcheckrc.'
+HINT='bash-format: correct the script at each finding above. Not a fix: a disable comment, or a new or changed .shellcheckrc.'
 new_repo() {
   init_repo
   printf '# ShellCheck settings of the repository\n' >"$REPO/.shellcheckrc"

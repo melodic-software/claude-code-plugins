@@ -3,6 +3,12 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.8] - 2026-12-24
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/lookup/SKILL.md`, `skills/lookup/context/cli.md`, `skills/lookup/scripts/update.test.sh`.
+
 ## [1.2.7] - 2026-12-24
 
 ### Changed

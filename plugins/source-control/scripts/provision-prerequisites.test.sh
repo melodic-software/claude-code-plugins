@@ -363,4 +363,46 @@ for flag in --cap --seed-root; do
   assert_contains "step: $flag with no value is named" "$(cat "$TEST_TMPDIR/err-flag-last.txt")" "$flag needs a value"
 done
 
+t_auto=$(tree auto-ecosystems)
+mkdir -p "$t_auto/tools/sub"
+printf '{}\n' >"$t_auto/tools/sub/package-lock.json"
+cat >"$t_auto/automation.json" <<'JSON'
+{
+  "conventions": {
+    "ecosystems": {
+      "typescript": {
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "biome",
+              "install": { "manager": "npm", "lockfile": "tools/sub/package-lock.json" }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+JSON
+out="$(node "$LISTER" list "$t_auto" 2>"$TEST_TMPDIR/err-auto.txt")"
+assert_exit "list: automation.json#conventions.ecosystems exits 0" 0 "$?"
+assert_eq "list: automation.json#conventions.ecosystems install entry is listed" "$(printf 'tools/sub\tbiome\ttools/sub/package-lock.json')" "$out"
+
+org_record
+auto_org=$(tree auto-over-org)
+rm -r "$auto_org/docs/conventions/ecosystems"
+printf '{}\n' >"$auto_org/tools/package-lock.json"
+list_auto() {
+  printf '{"conventions":{"ecosystems":{"typescript":%s}}}\n' "$1" >"$auto_org/automation.json"
+  node "$LISTER" list "$auto_org" "$org_row" 2>&1
+}
+assert_eq "list: an automation.json record that sets another key keeps every org entry" "$ORG_CHECK"$'\n'"$ORG_GATE" "$(list_auto '{"test-cmd":"node --test"}')"
+assert_eq "list: an automation.json null prerequisite drops only that org entry" "$ORG_GATE" "$(list_auto '{"requires":{"check-cmd":null}}')"
+assert_eq "list: an automation.json gates list replaces the org one" "$ORG_CHECK" "$(list_auto '{"gates":[]}')"
+
+forged='{"requires":{"check-cmd":[{"name":"a\n../../outside\tb\tpackage-lock.json","install":{"manager":"npm","lockfile":"package-lock.json"}}]},"gates":[]}'
+assert_eq "list: a control character in a name forges no plan row" ".	a ../../outside b package-lock.json	package-lock.json" "$(list_auto "$forged")"
+assert_contains "list: a control character in a lockfile path is refused" \
+  "$(list_auto '{"requires":{"check-cmd":[{"name":"a","install":{"manager":"npm","lockfile":"x\n/package-lock.json"}}]}}')" "install.lockfile holds a control character; skipped"
+
 [[ $FAILED -eq 0 ]] || exit 1

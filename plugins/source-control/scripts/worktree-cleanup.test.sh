@@ -998,7 +998,7 @@ assert_not_contains "working-tree root: dry-run never proposes deleting files in
 clean_env "$NOW_BASE" --root "$WT_AS_ROOT" --no-log --no-pr-proof >/dev/null 2>&1
 assert_file_exists "working-tree root: live cleanup preserves files inside a linked worktree passed as --root" "$WT_AS_ROOT/important.txt"
 
-if [[ "$(id -u)" -ne 0 ]] && ! $is_windows; then
+if [[ "$(id -u)" -ne 0 ]] && ! is_windows; then
   CC_UNREAD="$TEST_TMPDIR/cc-unread-jsonl"
   mkdir -p "$CC_UNREAD/projects/-p" "$CC_UNREAD/sessions"
   printf '{"cwd":"/tmp/x"}\n' >"$CC_UNREAD/projects/-p/locked.jsonl"
@@ -1013,7 +1013,6 @@ fi
 
 IFS=$'\t' read -r REPO_CG _ORG_CG < <(mkrepo_with_origin) || exit 2
 ROOT_CG="$TEST_TMPDIR/root-claim-guard"
-mkdir -p "$ROOT_CG"
 WT_CG="$ROOT_CG/wt-claim-guard"
 git -C "$REPO_CG" worktree add -q -b feat/claim-guard "$WT_CG" origin/main >/dev/null 2>&1
 age_all_files "$WT_CG" "$AGE_OLD"
@@ -1024,13 +1023,14 @@ set_reflog_ts "$WT_CG" "$AGE_OLD"
   clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof >/dev/null 2>&1 8>&-
 )
 assert_dir_exists "claim-guard serialization: held worktree-claim.guard keeps worktree as claim-busy" "$WT_CG"
-FP_BEFORE="$(bash -c 'source "$1"; source "$2"; worktree_content_fingerprint "$3"' _ "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$WT_CG")"
-printf 'post-archive edit\n' >>"$WT_CG/README.md"
-FP_AFTER="$(bash -c 'source "$1"; source "$2"; worktree_content_fingerprint "$3"' _ "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$WT_CG")"
-assert_not_contains "post-archive fingerprint: tracked edit changes fingerprint" "$FP_AFTER" "$FP_BEFORE"
-BAD_MAN_RC=0
-clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof --manifest "$TEST_TMPDIR/no-such-dir/m.jsonl" >/dev/null 2>&1 || BAD_MAN_RC=$?
-assert_eq "unwritable manifest: fails closed with exit 2" "2" "$BAD_MAN_RC"
+for edit in one two; do
+  printf 'edit %s\n' "$edit" >"$WT_CG/README.md"
+  touch -d "@$AGE_OLD" "$WT_CG/README.md"
+  FINGERPRINTS+=("$(bash -c 'source "$1/worktree-age.sh"; source "$1/worktree-recovery.sh"; source "$1/worktree-reap-decide.sh"; worktree_content_fingerprint "$2"' _ "$SCRIPT_DIR/lib" "$WT_CG")")
+done
+assert_not_contains "post-archive fingerprint: a second edit of a modified file changes it" "${FINGERPRINTS[1]}" "${FINGERPRINTS[0]}"
+clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof --manifest "$TEST_TMPDIR/no-such-dir/m.jsonl" >/dev/null 2>&1
+assert_eq "unwritable manifest: fails closed with exit 2" "2" "$?"
 assert_dir_exists "unwritable manifest: preserves worktree when manifest cannot be created" "$WT_CG"
 
 ROOT_UNREG_LIVE="$TEST_TMPDIR/root-unreg-live"

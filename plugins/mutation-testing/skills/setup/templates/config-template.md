@@ -80,7 +80,7 @@ test-command: <command containing {tests}>
 # subagent and report every survivor that shows a gap as productive, marked
 # unverified, and the rest unclassified. Read from the default branch
 # only, so a branch cannot lower it; verification_skills.audit beats it. Levels:
-# docs/contracts/verification-level/README.md in the marketplace repository.
+# lib/references/verification-level.md in the marketplace repository.
 verification: light
 ```
 

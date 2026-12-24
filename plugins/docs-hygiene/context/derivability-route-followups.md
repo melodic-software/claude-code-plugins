@@ -29,7 +29,7 @@ scanner; remaining real cite relocated.
 | Path | Status |
 |---|---|
 | `CLAUDE.md` | clean |
-| `docs/contracts/config-cascade/README.md` | clean |
+| `lib/references/config-cascade.md` | clean |
 | `lib/references/ecosystem-commands.md` | clean |
 | `lib/references/hook-observability.md` | clean |
 | `lib/references/hook-telemetry.md` | clean |

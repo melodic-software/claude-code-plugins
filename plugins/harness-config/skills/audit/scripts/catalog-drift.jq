@@ -6,26 +6,22 @@ def similar($a; $b):
   or (($b | length) >= 5 and ($a | contains($b)));
 
 def follow($map; $start):
-  (($map | keys) | length) as $limit
-  | reduce range(0; $limit + 1) as $step (
-      {cur: $start, seen: [], kind: "walk"};
-      . as $state
-      | if $state.kind != "walk" then $state
-        elif ($state.seen | index($state.cur)) != null then $state | .kind = "cycle"
-        elif ($map | has($state.cur) | not) then
-          if ($state.seen | length) == 0 then $state | .kind = "absent"
-          else $state | .kind = "rename" | .to = $state.cur
+  {cur: $start, seen: [], kind: "walk"}
+  | until(.kind != "walk";
+      .cur as $c
+      | if (.seen | index($c)) != null then .kind = "cycle"
+        elif ($map | has($c) | not) then
+          if (.seen | length) == 0 then .kind = "absent"
+          else .kind = "rename" | .to = $c
           end
         else
-          ($map[$state.cur]) as $v
-          | $state
-          | .seen += [$state.cur]
+          $map[$c] as $v
+          | .seen += [$c]
           | if $v == null then .kind = "removed"
             elif ($v | type) == "string" then .cur = $v
             else .kind = "bad"
             end
-        end)
-  | if .kind == "walk" then .kind = "cycle" else . end;
+        end);
 
 ($s[0] | mk($i).key) as $k
 | ("@" + $k) as $suf
@@ -47,7 +43,7 @@ def follow($map; $start):
           else {} end)],
    new_upstream: [$new[] | {name: ., marketplace: $k}],
    renames: (
-     [$class[] | select(.follow.kind == "rename" and (.follow.to | type) == "string")
+     [$class[] | select(.follow.kind == "rename")
        | {from: .name, to: .follow.to, marketplace: $k, source: "renames"}]
      + [$class[] | select(.follow.kind == "absent") | .name as $o
        | $new[] as $n | select(similar($o; $n))

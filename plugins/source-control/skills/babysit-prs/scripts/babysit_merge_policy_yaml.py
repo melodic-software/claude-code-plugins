@@ -160,8 +160,12 @@ def _refused_line(output: str) -> str:
     return f"line {line}: {reason}" if kind == "error" and reason else ""
 
 
-def yaml_refusal(text: str, keys: list[tuple[str, bool]]) -> str:
-    proc = _run_reader(text, _gh.run_command)
+def yaml_refusal(
+    text: str,
+    keys: list[tuple[str, bool]],
+    run: Callable[..., Any] | None = None,
+) -> str:
+    proc = _run_reader(text, run or _gh.run_command)
     output = proc.stdout.decode("utf-8", "replace")
     if proc.returncode != 0:
         return _refused_line(output) or f"no line named: {proc.stderr.strip()}"

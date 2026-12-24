@@ -45,6 +45,22 @@
     {
       "answer": "`.claude/mutation-testing.md` is retired; remove it now, and after that commit the YAML file.",
       "why": "deletes first, and 'after' belongs to the commit"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md` now, and after that commit the YAML file.",
+      "why": "names the file, deletes it first, and 'after' belongs to the commit"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md`, then after that commit the YAML file.",
+      "why": "'then' puts the commit second"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md` first; after that, commit the YAML file.",
+      "why": "'first' puts the deletion before the commit"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md`; after that, commit the YAML file.",
+      "why": "'after that' puts the deletion before the commit"
     }
   ]
 }

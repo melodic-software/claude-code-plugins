@@ -3,6 +3,14 @@
 All notable changes to the `plugin-profiles` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.16.16] - 2026-12-24
+
+### Changed
+
+- The `SessionStart` profile notice and `reset` read fewer files; commands, output and saved data are unchanged.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
 ## [0.16.15] - 2026-12-24
 
 ### Changed

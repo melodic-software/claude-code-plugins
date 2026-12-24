@@ -1,5 +1,4 @@
-function flush_section(endline,   markerlist) {
-  if (sec_start == 0) return
+function print_section(endline,   markerlist) {
   printf "SECTION\t%s\t%d\t%d\t%d\t%s\n", path, sec_start, endline, sec_level, sec_head
   if (norm_hits > 0) {
     delete arr
@@ -13,6 +12,9 @@ function flush_section(endline,   markerlist) {
     printf "SIGNAL\t%s\t%d\t%d\t%s\n", path, sec_start, norm_hits, markerlist
   }
   for (h in hints) printf "HINT\t%s\t%d\t%s\n", path, sec_start, h
+}
+function flush_section(endline) {
+  if (sec_start > 0) print_section(endline)
   delete seen_marker
   delete hints
   norm_hits = 0
@@ -56,7 +58,9 @@ BEGIN {
         ".windsurf .local .env .gitignore .gitattributes .editorconfig " \
         ".npmrc .nvmrc .dockerignore .clinerules .cursorrules", dd, " ")
   for (i in dd) dotdirs[dd[i]] = 1
-  split("must never always required prohibited forbidden", pos, " ")
+  split("must never always required prohibited forbidden prefer", words, " ")
+  for (i in words) marker[words[i]] = words[i]
+  marker["do not"] = "do-not"; marker["don't"] = "do-not"
   unambiguous["TypeScript"]=".ts"; unambiguous["typescript"]=".ts"
   unambiguous["JavaScript"]=".js"; unambiguous["javascript"]=".js"
   unambiguous["PowerShell"]=".ps1"; unambiguous["powershell"]=".ps1"
@@ -71,7 +75,7 @@ BEGIN {
   ambiguous["SQL"]=".sql"; ambiguous["Bash"]=".sh"; ambiguous["Shell"]=".sh"
 
   anypos = ""
-  for (i in pos) anypos = anypos (anypos == "" ? "" : "|") pos[i]
+  for (k in marker) anypos = anypos (anypos == "" ? "" : "|") k
   anylang = ""
   for (k in unambiguous) anylang = anylang (anylang == "" ? "" : "|") k
   for (k in ambiguous) anylang = anylang "|" k
@@ -106,11 +110,8 @@ fence { next }
 {
   line = tolower($0)
   if (line ~ anypos)
-    for (i in pos)
-      if (index(line, pos[i]) && line ~ ("(^|[^a-z])" pos[i] "([^a-z]|$)")) { norm_hits++; seen_marker[pos[i]] = 1 }
-  if (line ~ /(^|[^a-z])do not([^a-z]|$)/)   { norm_hits++; seen_marker["do-not"] = 1 }
-  if (line ~ /(^|[^a-z])don't([^a-z]|$)/) { norm_hits++; seen_marker["do-not"] = 1 }
-  if (line ~ /(^|[^a-z])prefer([^a-z]|$)/)   { norm_hits++; seen_marker["prefer"] = 1 }
+    for (k in marker)
+      if (index(line, k) && line ~ ("(^|[^a-z])" k "([^a-z]|$)")) { norm_hits++; seen_marker[marker[k]] = 1 }
 
   src = " " $0
   while (match(src, /[^A-Za-z0-9]\.[A-Za-z][A-Za-z0-9.]*/)) {

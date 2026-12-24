@@ -429,8 +429,8 @@ confident wrong answer.
 
 | Defect | What the reader does |
 | --- | --- |
-| `claude auto-mode config` emits **raw control characters inside JSON string values**. `jq` and strict `json.loads` both reject it, exit status still 0 | parses non-strictly. The offending byte is a raw line feed inside a string, so no line-oriented POSIX filter can distinguish it from the pretty-printer's structural newlines, which is why this lane needs a real parser and why pure POSIX was tested and rejected |
-| `defaults --label <x>` **omits** a non-matching key entirely rather than returning an empty list | tolerates a missing key as "no entries", never as an error |
+| An older CLI can emit **raw control characters inside JSON string values** of `claude auto-mode config`, which `jq` and strict `json.loads` both reject, exit status still 0. Not seen on 2.1.355 or 2.1.358 (2026-12-24) | parses non-strictly, so the output of either CLI is read |
+| A section key can be missing from the output. `defaults --label <x>` left out a non-matching key; 2.1.355 and 2.1.358 print an empty list (2026-12-24) | reads a missing key as "no entries", never as an error |
 | Entry labels carry a bracketed annotation **before** the colon, as in `Git Destructive [named+specifics …]: …` | splits at the first `[` when one precedes the colon, so the label is not truncated mid-annotation |
 | **Exit status is never trustworthy.** `critique` returned 0 on a run producing no output at all | judges every capture by whether it yielded usable content. A run that produced nothing is `status=unavailable` with an explicit "NOT a clean bill", never success |
 | A **section** can be present but not a list, as in `{"allow": "not-an-array"}` | reported `status=partial` with a note naming the section, never `read`. Returning an empty list for it would give a clean bill on a section no check could examine |
