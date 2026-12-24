@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Verify that skill spoke citations to SKILL.md headings and anchors resolve.
-
-Usage:
-    python3 -I scripts/check-spoke-heading-cites.py [--check [--strict-stale] | --write-baseline | --tighten-baseline]
-
-Scans plugins/<plugin>/skills/<skill>/{context,actions,reference,references}/*.md
-for `../SKILL.md#<anchor>` and `(?:../)?SKILL.md "<heading>"` citations and
-enforces a per-plugin shrink-only baseline under
-scripts/spoke-heading-cites-baselines/<plugin>.txt.
-
-New broken cites or count increases fail strictly (exit 1). Stale baseline rows
-(where a spoke now has fewer or zero broken cites, e.g. fixed by a sibling PR)
-emit non-blocking warnings during default `--check` so parallel PRs do not break
-each other; pass `--strict-stale` to fail on stale rows or `--tighten-baseline`
-to shrink/prune them.
-"""
-
 from __future__ import annotations
 
 import argparse

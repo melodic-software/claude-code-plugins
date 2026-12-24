@@ -258,7 +258,7 @@ read_suite_list() {
       echo "error: $file names '$line', which matches no discovered suite; remove the stale entry" >&2
       exit 2
     fi
-    # shellcheck disable=SC2034 # a nameref; the caller's array is what it writes.
+    # shellcheck disable=SC2034 # false-positive: a nameref; the caller's array is what it writes.
     into["$line"]=1
   done
 }

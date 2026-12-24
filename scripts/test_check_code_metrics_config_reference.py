@@ -36,8 +36,6 @@ def run(defaults: Path, doc: Path) -> subprocess.CompletedProcess:
 
 
 class GateHarness(unittest.TestCase):
-    """A scratch copy of the shipped pair that each case mutates."""
-
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -137,13 +135,6 @@ class DriftFailsTests(GateHarness):
 
 
 class MarkdownSignificantValueTests(GateHarness):
-    """A default carrying `|`, a backtick, or a newline.
-
-    A pipe ends a table cell even inside a code span, so a gate that compared
-    a naively written cell would either misread the row or clear a document
-    that renders broken. Each case is pinned here.
-    """
-
     def test_a_pipe_in_a_value_must_be_escaped_and_then_passes(self) -> None:
         self.defaults["scope"]["base"] = "auto|HEAD"
         self.doc = self.doc.replace(
@@ -192,8 +183,6 @@ class MarkdownSignificantValueTests(GateHarness):
 
 
 class ToleratedTests(GateHarness):
-    """What the gate deliberately does NOT fail on."""
-
     def test_reordering_the_defaults_file_is_not_drift(self) -> None:
         self.defaults = dict(reversed(list(self.defaults.items())))
         self.defaults["size"] = dict(reversed(list(self.defaults["size"].items())))

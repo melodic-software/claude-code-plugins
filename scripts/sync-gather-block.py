@@ -1,20 +1,8 @@
 #!/usr/bin/env python3
 """Generate the gather-block rule text in every skill that carries its markers.
 
-    scripts/sync-gather-block.py [ROOT]           rewrite every generated block
-    scripts/sync-gather-block.py --check [ROOT]   fail when any block is stale
-
-SINGLE SOURCE OF TRUTH: `docs/conventions/gather-block/block.md`. Its text renders
-into each `plugins/*/skills/*/SKILL.md` between the markers below. A skill opts in by
-carrying the markers, so the markers are the consumer list and no second list is
-kept. Never hand-edit a block: change block.md and re-run this script. CI runs
-`--check` and rejects drift, the same contract `scripts/sync-config-cascade-semantics.py`
-uses. The commands a skill gathers stay outside the markers, since they differ per skill.
-
-Exit codes: 0 up to date or rewritten; 1 stale under `--check`, or a skill with a
-`## Repository context. Gather first` heading and no markers; 2 block.md is missing or
-empty, a skill's markers are malformed, no skill carries the markers, a file cannot
-be read, or the arguments are wrong.
+Exit codes: 0 up to date or rewritten; 1 stale under `--check`, or a skill without markers;
+2 no block.md, malformed or no markers, an unreadable file, or wrong arguments.
 """
 
 from __future__ import annotations

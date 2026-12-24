@@ -113,7 +113,7 @@ fi
 declare -A registered
 registry_entries=()
 if [[ -f "$registry" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case; the library reports it
   read_list::into registry_entries "$registry" --comments inline || exit 2
   path_entries=()
   for line in ${registry_entries[@]+"${registry_entries[@]}"}; do

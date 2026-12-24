@@ -22,7 +22,7 @@ fi
 BASELINE=scripts/gh-seam-coverage-baseline.txt
 baseline=()
 if [[ -e "$BASELINE" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   read_list::into baseline "$BASELINE" --comments inline || exit 2
 fi
 declare -A listed=()
@@ -70,7 +70,7 @@ for f in "${files[@]}"; do
 done
 
 stale=0
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 read_list::report_stale baseline "$BASELINE" "no longer calls gh outside lib/gh.sh, or is gone; delete its line" || stale=1
 
 if ((${#findings[@]} == 0 && ${#unread[@]} == 0 && stale == 0)); then

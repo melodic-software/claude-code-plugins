@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""Count the pull requests the per-pull-request capture would drive, under the control skill's
-`sources:` globs as written and as widened, before any widening is applied.
-
-    python3 -I scripts/count-capture-sources.py [--days 14] [--ref origin/main] [--hub <file>]
-        [--repo <dir>] [--json]
-
-A merged pull request is a first-parent commit on --ref, committed in the last --days days, whose
-subject ends in `(#<n>)` (a squash merge) or starts `Merge pull request #<n> `. Its files are that
-commit's `git diff --name-only --no-renames` against its first parent. Each file list goes through
-the capture's own matcher, plugins/app-control/scripts/affected_features.py, twice: against the
-hub's feature lines as written, and with each `plugins/<plugin>/skills/*/SKILL.md` glob replaced by
-`plugins/<plugin>/skills/**`, `plugins/<plugin>/scripts/**` and `plugins/<plugin>/agents/**`. The
-hub and its feature files are read from the working tree, the history from --ref. It reads git
-history and the control skill only, and starts no capture. Exit 0: report printed. Exit 1: git or
-the hub could not be read, reason on stderr. Exit 2: usage.
-"""
+"""Exit codes: 0 report printed, 1 git or the hub could not be read, 2 usage."""
 
 from __future__ import annotations
 
@@ -38,7 +23,6 @@ MERGED = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
 
 
 def widen(line: str) -> str:
-    """The index line with each plugin's SKILL.md glob replaced by the wider globs."""
     if not af.INDEX.match(line):
         return line
     fields = line[2:].split("|")
@@ -58,7 +42,6 @@ def widen(line: str) -> str:
 
 
 def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str]]:
-    """(pull request number, commit) for each merge on ref's first-parent line in the window."""
     out = af.git(
         top,
         "log",

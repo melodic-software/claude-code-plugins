@@ -23,11 +23,6 @@ export const slashSkill = (prompt) => (typeof prompt === "string" ? (/^\s*\/([A-
 
 export const LOAD_COMMAND_FAILED = /Shell command (?:permission check )?failed for pattern/;
 
-/**
- * Whether the run's trace shows a skill's load aborted by its pre-computed command, as
- * run-validity.py's load_failure reads it: a tool_result answering any call but a Skill call
- * only quotes the text, and so does the last message of a run that took a turn.
- */
 function hasUserLoadFailure(line, content, blocks) {
   if (line.type !== "user") return false;
   const texts = typeof content === "string" ? [content] : blocks.filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
@@ -137,11 +132,9 @@ const caseFileReader = (file) => (result, base) => (dir) => {
 export const caseYamlReader = caseFileReader("case.yaml");
 const promptReader = caseFileReader("prompt.md");
 
-/** The description line `measure-invocation.sh emit-plugin-eval` writes into each probe case. */
 const PROBE = /^description: invocation probe ([A-Za-z0-9:_-]+) \S+ \((train|validation), expect_trigger=(true|false)\)$/m;
 const RUN_CAP = /^(?:exit \d+: )?(?:Reached maximum number of turns \(\d+\)|timed out after \d+s)\.?$/;
 
-/** Whether the run fired the probed skill, or null when an error other than its turn or time cap, or a missing grader result, leaves that unknown. */
 function probeFired(run, expected) {
   const cut = run?.error !== null && run?.error !== undefined && !RUN_CAP.test(String(run.error).trim());
   const passed = list(run?.graders).find((g) => g?.name === (expected ? "skill-fired" : "skill-quiet"))?.passed;
@@ -153,7 +146,6 @@ const rate = (runs) => {
   return runs.length === 0 ? "–" : `${fired}/${runs.length} (${((100 * fired) / runs.length).toFixed(0)}%)`;
 };
 
-/** Markdown lines with how often each probed skill fired, per split, over the with-arm runs; [] when no case is a probe. */
 function probeRates(result, { base, redact }) {
   const promptOf = promptReader(result, base);
   const rows = new Map();

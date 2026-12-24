@@ -1,6 +1,4 @@
 # shellcheck shell=bash
-# Shared setup for the check-git-hook-time-budget test suites; sourced, never run.
-# shellcheck disable=SC2034 # x is read by the suites
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SELF_DIR/check-git-hook-time-budget.sh"
 

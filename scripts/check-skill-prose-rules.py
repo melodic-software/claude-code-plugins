@@ -1,11 +1,3 @@
-"""Check shipped SKILL.md files against enforceable prose rules.
-
-Exit codes:
-  0  Clean within scripts/skill-prose-rules-baseline.txt
-  1  Findings or stale/over-counted baseline entries (reported on stderr)
-  2  Environment or usage error (reported on stderr)
-"""
-
 from __future__ import annotations
 
 import json

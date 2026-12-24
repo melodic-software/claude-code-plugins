@@ -174,7 +174,7 @@ inert=() win_changed=() inert_changed=()
 read_list::into inert "$WINDOWS_INERT" --comments inline || exit 2
 for f in ${changed[@]+"${changed[@]}"}; do
   for pat in ${inert[@]+"${inert[@]}"}; do
-    # shellcheck disable=SC2053 # the right-hand side is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob on purpose.
     [[ "$f" == $pat ]] && {
       inert_changed+=("$f")
       continue 2
@@ -324,7 +324,7 @@ if [[ "$skip_covered_wrappers" == "1" && -s "$WORK/bash" && -s "$WORK/python" &&
       if [[ "$wp" == *[\*\?\[]* ]]; then
         pat_matched=0
         for pyf in "${PY_ALL[@]}"; do
-          # shellcheck disable=SC2053 # glob match on purpose
+          # shellcheck disable=SC2053 # false-positive: glob match on purpose
           if [[ "$pyf" == $wp ]]; then
             pat_matched=1
             if [[ -z "${PY_SELECTED[$pyf]+x}" ]]; then
@@ -437,7 +437,7 @@ for row in "${rows[@]}"; do
   if ((! on)); then
     for pat in "${patterns[@]}"; do
       while IFS= read -r s; do
-        # shellcheck disable=SC2053 # the right-hand side is a glob on purpose.
+        # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob on purpose.
         [[ -n "$s" && "$s" == $pat ]] && {
           on=1
           break 2

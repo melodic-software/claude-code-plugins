@@ -3,7 +3,6 @@
 MG_DIFF_ACTIVE=0
 MG_DIFF_EVENT=""
 MG_DIFF_FILES=()
-# shellcheck disable=SC2034 # read by scripts sourcing this library
 MG_DIFF_MATCHED=1
 MG_DIFF_GLOBAL_WORKFLOW_RE='^(\.github/workflows/pr-require-checks\.yml|\.github/actions/pr-require-checks/lint-repo/action\.yml|\.github/requirements-(ci|pyright)\.txt|\.(node|python)-version|(scripts/ci-deps/)?package-lock\.json|scripts/lib/(hygiene-runner|merge-group-diff)\.sh)'
 declare -A MG_DIFF_PULL_REQUEST_GATE_SECONDS=(
@@ -59,7 +58,6 @@ mg_diff::check_gate() {
     grep -zqxFf <(mg_diff::helper_files "$@") < <(printf '%s\0' "${MG_DIFF_FILES[@]}"); then
     MG_DIFF_MATCHED=1
   else
-    # shellcheck disable=SC2034 # read by scripts sourcing this library
     MG_DIFF_MATCHED=0
   fi
   return 0

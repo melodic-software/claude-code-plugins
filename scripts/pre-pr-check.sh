@@ -619,7 +619,7 @@ run_js_lint() {
   (
     scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || exit 2
     tree="$scratch/head"
-    # shellcheck disable=SC2329 # invoked via trap on EXIT
+    # shellcheck disable=SC2329 # false-positive: invoked via trap on EXIT
     cleanup_js_lint() {
       git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
       git -C "$ROOT" worktree prune 2>/dev/null || true

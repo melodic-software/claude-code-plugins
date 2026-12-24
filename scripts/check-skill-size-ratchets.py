@@ -1,33 +1,4 @@
 #!/usr/bin/env python3
-"""Enforce shrink-only size ratchets for SKILL.md routers and spoke/reference files.
-
-Usage:
-    python3 -I scripts/check-skill-size-ratchets.py [--check [--strict-stale] | --write-baseline | --tighten-baseline]
-
-Two caps are enforced:
-  1. Router cap (tracked plugins/*/skills/*/SKILL.md): 5,000 tokens measured at 4 chars/token
-     rounded up, matching plugins/skill-quality/scripts/check-skill.sh.
-  2. Single-Read-page spoke cap (tracked .md under plugins/*/skills/** excluding
-     SKILL.md, and plugins/*/reference/**): 20,000 estimated tokens at 2.64 bytes/token
-     (calibrated from plugins/source-control/skills/pull-request/reference/create.md:
-     77,975 B / 29,567 measured tokens = 2.64 B/tok; 20,000 est tokens = 52,800 B,
-     leaving headroom below one Read page).
-     - Pointer: https://code.claude.com/docs/en/tools-reference#large-files
-     - As of: 2026-12-13
-     - Recheck trigger: when Claude Code changes the Read tool per-call token or line
-       limit on the linked Large files section.
-
-Pre-existing offenders sit in per-plugin files under
-scripts/skill-size-ratchet-baselines/<plugin>.txt and may only shrink.
-Default `--check` enforces `actual <= baseline` strictly (failing exit 1 on any
-unbaselined over-cap file or ceiling increase) while emitting non-blocking
-warnings on stale/improved rows so refactors are not forced to synchronously
-edit baseline files. Pass `--strict-stale` to fail on stale rows, or
-`--tighten-baseline` to lower ceilings and prune cleared entries.
-Explicit spoke lookup-catalog / vendored exemptions sit in
-scripts/spoke-size-exemptions.txt, each with a required reason.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -105,7 +76,7 @@ def _list_plugin_markdown(root: Path) -> list[Path]:
     if git_bin is None:
         die(f"cannot run git ls-files under {root}: git is not on PATH")
     try:
-        listed = subprocess.run(  # noqa: S603 - fixed git ls-files argv, no shell
+        listed = subprocess.run(  # noqa: S603  # false-positive: fixed git ls-files argv, no shell
             [git_bin, "-C", str(root), "ls-files", "-z", "--", "plugins/"],
             capture_output=True,
             check=False,

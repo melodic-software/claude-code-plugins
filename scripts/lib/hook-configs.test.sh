@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/lib/* # fixture-tree.sh --lib copies the whole directory
-# shellcheck disable=SC2031  # f is written by fixture_tree::build through a nameref, never in rows()'s subshell
+# shellcheck disable=SC2031  # false-positive: f is written by fixture_tree::build through a nameref, never in rows()'s subshell
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,12 +27,12 @@ rows() (
   cd "$1" || exit 2
   # shellcheck source=hook-configs.sh
   . scripts/lib/hook-configs.sh
-  # shellcheck disable=SC2329  # called by hook_configs::scan by name
+  # shellcheck disable=SC2329  # false-positive: called by hook_configs::scan by name
   on_hook() {
     local IFS='|'
     printf 'H|%s\n' "$*"
   }
-  # shellcheck disable=SC2329  # see above
+  # shellcheck disable=SC2329  # false-positive: called by hook_configs::scan by name
   on_bad() {
     local IFS='|'
     printf 'X|%s\n' "$*"

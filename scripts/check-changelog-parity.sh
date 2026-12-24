@@ -24,7 +24,6 @@ NO_OP_BUMPS="${CHANGELOG_NO_OP_BUMPS:-scripts/changelog-no-op-bumps.txt}"
 
 GE_FLAGS=("--check" "--check-bump:ref" "--check-order" "--check-preserved:ref")
 GE_BAD_REF_MSG="check-changelog-parity: base ref '${2-}' is not a resolvable commit."
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
   case "${1:-}" in
     --check-bump | --check-preserved)
@@ -67,7 +66,7 @@ version_sort_key() {
     echo "check-changelog-parity: version '$2' has a field that is not a number; refusing to compare it." >&2
     exit 2
   fi
-  # shellcheck disable=SC2086  # deliberate word-split of the dotted version on IFS
+  # shellcheck disable=SC2086  # false-positive: deliberate word-split of the dotted version on IFS
   set -- ${2%%[+-]*}
   printf -v "$_vsk_out" '%05d.%05d.%05d' "$((10#${1:-0}))" "$((10#${2:-0}))" "$((10#${3:-0}))"
 }
@@ -95,7 +94,7 @@ changelog_versions_batch() {
 
 rev_show() {
   local -n rev_show_out="$3"
-  # shellcheck disable=SC2034  # a nameref: this assignment writes the caller's variable
+  # shellcheck disable=SC2034  # false-positive: a nameref: this assignment writes the caller's variable
   if ! rev_show_out="$(git show "$1:$2")"; then
     echo "check-changelog-parity: 'git show $1:$2' failed; refusing to pass without checking." >&2
     exit 2
@@ -362,7 +361,6 @@ repeated=0
 empty_bump=0
 fragment_release=0
 release_pr=""
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if changelog_fragments::is_release_pr; then
   release_pr=1
 fi

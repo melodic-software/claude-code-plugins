@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Compute merge.max-in-flight from merge.in-flight-sizing in pr-pipeline.yaml.
-
-    python3 -I scripts/compute-max-in-flight.py          print the computed cap
-    python3 -I scripts/compute-max-in-flight.py --check  exit 1 if the set value differs
-
-The formula is cap() below; change an input, run this, and set
-`max-in-flight` to what it prints. test_compute_max_in_flight.py runs `--check`.
-"""
+"""Exit codes: 0 printed, or the set value matches; 1 with --check, it differs."""
 
 from __future__ import annotations
 
@@ -36,8 +29,6 @@ INPUTS = (
 
 
 def cap(sizing: dict[str, int]) -> int:
-    """The smaller of the peak rate over the time in flight and what the
-    lanes App's hourly target leaves for candidate reads; at least 1."""
     rate = -(-sizing["peak-merges-per-hour"] * sizing["mean-minutes-in-flight"] // 60)
     spare = (
         sizing["app-hourly-limit"] * sizing["app-target-percent"] // 100
@@ -50,7 +41,6 @@ def cap(sizing: dict[str, int]) -> int:
 
 
 def read(path: pathlib.Path) -> tuple[str | None, dict[str, int]]:
-    """The set value and the integer inputs; a missing input raises KeyError."""
     entries: dict[tuple[str, ...], str] = dict(
         workflow_yaml.yaml_entries(path.read_text(encoding="utf-8"))
     )

@@ -26,7 +26,7 @@ run_child() {
   ) <&0 &
   child=$!
   for sig in TERM INT HUP; do
-    # shellcheck disable=SC2064 # expand $sig and $child now
+    # shellcheck disable=SC2064 # false-positive: expand $sig and $child now
     trap "kill -$sig $child 2>/dev/null" "$sig"
   done
   wait "$child"

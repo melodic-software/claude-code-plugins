@@ -37,8 +37,6 @@ mkdir -p "$root"
 copy "$src" "$dest"
 rm -f "$dest.name"
 if [[ "${dest##*/}" != "$name" ]]; then printf '%s\n' "$name" >"$dest.name"; fi
-# A case may load a sibling plugin, which loads only when the eval runs from the copies' parent,
-# so each sibling the staged suite's cases load is copied beside this plugin and listed in $dest.siblings.
 rm -f "$dest.siblings"
 if [[ -n "$suite" && -d "$src/$suite" ]]; then
   parent=$(cd -P -- "$src/.." >/dev/null && pwd -P)

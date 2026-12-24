@@ -93,7 +93,6 @@ const nextPlaceholderToken = (text, i) => {
   }
   return [text[i], i + 1];
 };
-/** GitHub hides a placeholder like `<name>` as a tag unless it is in backticks. */
 const quotePlaceholders = (text) => {
   let out = "";
   for (let i = 0; i < text.length; ) {
@@ -103,7 +102,6 @@ const quotePlaceholders = (text) => {
   }
   return out;
 };
-/** A comment can't start with `<\!`, in code or outside it. GitHub shows the backslash only in code. */
 const quoteLine = (line) => quotePlaceholders(line).replace(/<(?=[!?])/g, "<\\");
 const reasonOf = (h) =>
   typeof h.reason === "string" && oneLine(h.reason) ? quoteLine(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";

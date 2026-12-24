@@ -19,9 +19,9 @@ FIX='FIX: delete the figure and link the page that owns it, https://code.claude.
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 baseline=() exempt=()
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 read_list::into baseline "$BASELINE" --comments inline || exit 2
-# shellcheck disable=SC2310
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 read_list::into exempt "$EXEMPT" --comments inline || exit 2
 
 ENTRY_RE='^([^ ]+\.md) ([1-9][0-9]*)$'

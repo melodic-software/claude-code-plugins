@@ -18,10 +18,6 @@ const API_BUDGET = await apiBudgetEnv();
 
 const STATUS_TEXT = { 200: "OK", 403: "Forbidden", 429: "Too Many Requests", 502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout" };
 
-/**
- * Formats an HTTP response from the captured `gh api -i` header block (`captured-pull-200.headers`),
- * overriding status line, rate-limit headers, and body from `rate-guard.vectors.json` or test inputs.
- */
 function formatGhApiResponse({ status = 200, headers = {}, body = "" }) {
   const [statusLine, ...rest] = CAPTURED_HEADERS.split("\n");
   const proto = statusLine.split(" ")[0];

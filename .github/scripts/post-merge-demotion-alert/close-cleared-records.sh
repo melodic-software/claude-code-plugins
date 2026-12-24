@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2310 # green intentionally returns non-zero inside if guard
+# shellcheck disable=SC2310 # false-positive: green intentionally returns non-zero inside if guard
 set -euo pipefail
 shopt -s inherit_errexit
 

@@ -111,9 +111,6 @@ def undelivered_workflows() -> list[str]:
 
 
 def gate_workflows() -> list[str]:
-    """Each top-level workflow `diff_risk.gated_workflow` gates, read from
-    the files, so a workflow that gains a secret joins the gate. A workflow
-    `config_rows` already gates is left to that row."""
     configured = {g for g, c, _ in config_rows() if c == "gate"}
     return sorted(
         path
@@ -126,8 +123,6 @@ def gate_workflows() -> list[str]:
 
 
 def floor_classes() -> list[tuple[str, str]]:
-    """The floor as the generated copies hold it: the built-in rows, the
-    config's own and the workflow rows derived from the files."""
     return [
         *diff_risk.floor_for(config_rows()).classes,
         *((g, "gate") for g in gate_workflows()),
@@ -172,11 +167,10 @@ def _is_file(path: str) -> bool:
 
 
 def path_holds() -> bool:
-    """pr-pipeline.yaml's `merge.diff-check.path-holds`: absent is false."""
     bash = babysit_merge_policy.resolve_bash(os.environ, sys.platform, _is_file)
     if bash is None:
         raise SystemExit("sync-hold-floor: no usable bash found")
-    found = subprocess.run(  # noqa: S603  # resolved bash running repo-owned parse-concern-value.sh
+    found = subprocess.run(  # noqa: S603  # false-positive: resolved bash running repo-owned parse-concern-value.sh
         [
             bash,
             str(ROOT / "lib/parse-concern-value.sh"),

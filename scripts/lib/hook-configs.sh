@@ -169,7 +169,7 @@ hook_configs::sources() {
   hook_configs::_corpus
   HOOK_CONFIG_SOURCES=()
   for file in ${_HC_HOOK_JSONS[@]+"${_HC_HOOK_JSONS[@]}"}; do
-    # shellcheck disable=SC2034  # read by hook_configs::_pointed through a nameref
+    # shellcheck disable=SC2034  # false-positive: read by hook_configs::_pointed through a nameref
     seen["$file"]=1
     HOOK_CONFIG_SOURCES+=("$file"$'\t''["hooks"]')
   done

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC1091,SC2154,SC2310,SC2311 # the step env sets the inputs and main's checkout holds the sourced files; a function called in a condition runs without set -e on purpose
+# shellcheck disable=SC1091,SC2154,SC2310,SC2311 # false-positive: the step env sets the inputs and main's checkout holds the sourced files; a function called in a condition runs without set -e on purpose
 set -e
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token

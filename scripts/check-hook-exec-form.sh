@@ -16,7 +16,7 @@ on_hook() {
     */* | *\\*) return 0 ;;
     *) ;;
   esac
-  # shellcheck disable=SC2310  # allowed_exec_name is a pure loop test; it cannot fail unexpectedly
+  # shellcheck disable=SC2310  # false-positive: allowed_exec_name is a pure loop test; it cannot fail unexpectedly
   if hook_configs::allowed_exec_name "$cmd"; then
     return 0
   fi
