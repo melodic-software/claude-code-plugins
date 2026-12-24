@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- Links from this plugin to files elsewhere in the marketplace repository are now full GitHub URLs, so they open from an installed copy.
+- The plugin philosophy link in `reference/agents-md-liveness.md` is now a full GitHub URL, so it opens from an installed copy.
