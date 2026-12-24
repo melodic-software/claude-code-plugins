@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 export const WORK_TYPES = new Set(['coding', 'web-ui', 'knowledge', 'image'])
 export const VERDICTS = new Set(['lead', 'tie', 'behind', 'abstain'])
 export const READ_STATES = new Set(['live', 'cached-stale', 'unread'])
@@ -10,7 +12,7 @@ export const DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
 export const SAFE_FIELD_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/
 
 export function die(msg) {
-  process.stderr.write(`vendor-decide: ${msg}\n`)
+  process.stderr.write(`${path.basename(process.argv[1])}: ${msg}\n`)
   process.exit(2)
 }
 

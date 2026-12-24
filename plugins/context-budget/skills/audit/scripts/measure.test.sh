@@ -263,6 +263,11 @@ assert_exit 2 "ledger rejects a non-ledger row (snapshots are not ledger rows)" 
   "ledger accepted a snapshot as a row" \
   node "$ENGINE" ledger --append "$WORK/a.json" --dir "$LDIR"
 
+printf 'null\n' >"$WORK/null.json"
+assert_exit 2 "ledger rejects a null document" \
+  "ledger did not report a null document as a usage error" \
+  node "$ENGINE" ledger --append "$WORK/null.json" --dir "$LDIR"
+
 assert_exit 2 "ledger rejects a relative --dir" \
   "ledger accepted a relative --dir" \
   node "$ENGINE" ledger --append "$row" --dir "relative/dir"
@@ -718,6 +723,20 @@ if attr noprefix "$anp" --tools AlphaTool; then
     "unmeasured prefix bucket marks the row incomparable" "row with an unmeasured prefix bucket published comparable"
 else
   fail "attribute (noprefix scenario) exited nonzero"
+fi
+
+ENDED="$WORK/ended-sdk/node_modules/@anthropic-ai/claude-agent-sdk"
+mkdir -p "$ENDED"
+printf '{"name":"@anthropic-ai/claude-agent-sdk","version":"0.0.0","type":"module","main":"sdk.mjs"}\n' >"$ENDED/package.json"
+printf 'export async function* query() {}\n' >"$ENDED/sdk.mjs"
+if node -e '
+const { spawnSync } = require("child_process");
+const r = spawnSync(process.execPath, process.argv.slice(1), { timeout: 60000, encoding: "utf8" });
+process.exit(r.status === 3 && r.stdout.includes("ended with no init message") ? 0 : 1);
+' "$ENGINE" snapshot --measure-only --binary "$FAKE" --sdk-dir "$WORK/ended-sdk"; then
+  ok "an SDK stream that ends with no init message is reported when it ends"
+else
+  fail "an SDK stream that ended with no init message was waited on or not reported"
 fi
 
 MO_DATA="$WORK/mo-data"

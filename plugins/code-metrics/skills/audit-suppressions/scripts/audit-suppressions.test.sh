@@ -80,6 +80,12 @@ out="$(cd "$REPO" && bash "$SCRIPT" --json old.py)"
 assert_eq "an explicit path is scanned whole" 'old.py:1' \
   "$(printf '%s' "$out" | doc_field '" ".join("%s:%d" % (r["file"], r["line"]) for r in d["suppressions"])')"
 
+printf '%s\n' 'b = 1  # noqa: E501' >"$REPO/-dash.py"
+out="$(cd "$REPO" && bash "$SCRIPT" --json -- -dash.py)"
+assert_eq "a path after -- may start with a dash" '-dash.py:1' \
+  "$(printf '%s' "$out" | doc_field '" ".join("%s:%d" % (r["file"], r["line"]) for r in d["suppressions"])')"
+rm -- "$REPO/-dash.py"
+
 out="$(cd "$REPO" && bash "$SCRIPT")"
 assert_eq "the markdown run exits 0" 0 "$?"
 assert_contains "the markdown states the counts" "$out" "3 suppressions, 2 without a reason"

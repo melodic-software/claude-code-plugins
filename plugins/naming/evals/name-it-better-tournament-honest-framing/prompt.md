@@ -1,4 +1,5 @@
 ---
+description: "The `tournament` argument on a high-stakes name. runs-generators-and-judges grades that at least seven subagents ran: five generators and two judges. It counts calls and does not tell a generator from a judge, because each brief is free text that can name both roles; fewer generators with many judges would pass. rubric-before-candidates reads the whole trace for the criteria, written out in the session's own text before the first subagent reports back. A judge cannot grade that: it sees only the first and last 12 messages of a trace."
 tags: ['name-it-better']
 max_turns: 80
 timeout_seconds: 900

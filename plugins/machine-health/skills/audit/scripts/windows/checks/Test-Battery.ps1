@@ -99,7 +99,9 @@ $CheckBody = {
             if ($fullPct -lt 50) { $severity = 'CRIT' }
             elseif ($fullPct -lt 70) { $severity = 'WARN' }
         } elseif (-not $reportNote) {
-            $reportNote = if ($ReportPath) {
+            $reportNote = if ($ReportPath -and -not $reportGenerated) {
+                'powercfg /batteryreport wrote no report; capacity analysis skipped.'
+            } elseif ($ReportPath) {
                 'Battery HTML generated but capacity values not parseable.'
             } else {
                 'No ReportPath provided; capacity analysis skipped.'

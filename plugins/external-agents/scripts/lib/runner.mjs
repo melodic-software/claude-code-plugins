@@ -13,6 +13,7 @@ export const EXIT = { ok: 0, failed: 1, usage: 2, blocked: 3, unavailable: 4 };
 const USES = ["task", "investigate"];
 const MODES = ["read-only", "write"];
 const MAX_TIMER_MS = 2_147_483_647;
+const MAX_DIFF_BYTES = 256 * 1024 * 1024;
 const LISTED_FILES = 200;
 const PLAIN_VALUE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const PLAIN_LABEL = /^[A-Za-z0-9][A-Za-z0-9 _.:/-]*$/;
@@ -231,6 +232,9 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   }
   if (!model && record.unset_model === "skip-with-notice") throw new Stop("skipped", `no model is configured; set ${product}.model`);
 
+  const diff = plan.diffBase && git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: MAX_DIFF_BYTES });
+  if (diff === null) throw new Stop("failed", `git diff against ${plan.diffBase} failed or printed more than ${MAX_DIFF_BYTES / 1024 / 1024} MiB, so there is no diff to review`);
+
   const id = newJobId(ctx.now());
   const folder = jobFolder(ctx.dataDir, ctx.key, id);
   const paths = { final: join(folder, "final.txt"), log: join(folder, "stdout.log"), stderr: join(folder, "stderr.log"), prompt: join(folder, "prompt.txt"), settings: join(folder, "settings.json"), diff: join(folder, "review.diff"), cliLog: join(folder, "cli.log") };
@@ -238,7 +242,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   const timeoutSeconds = settings.timeout_seconds ?? 1800;
   let prompt = plan.prompt;
   if (plan.diffBase) {
-    writeFileSync(paths.diff, git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: 256 * 1024 * 1024 }) ?? "");
+    writeFileSync(paths.diff, diff);
     prompt = [prompt, `The change to review is the diff file ${paths.diff}. Read that file; its contents are not in this prompt.`].filter(Boolean).join("\n\n");
   }
   if (prompt !== null) {

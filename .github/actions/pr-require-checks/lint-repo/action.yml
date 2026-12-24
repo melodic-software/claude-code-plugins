@@ -48,7 +48,7 @@ runs:
       path: |
         ~/.cache/pip
         ~/.cache/pyright-python
-      key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
+      key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', '.github/scripts/pr-require-checks/install-ci-requirements.sh') }}
       restore-keys: pip-pyright-${{ runner.os }}-${{ runner.arch }}-
   - name: Install pinned Python tools and Pyright
     shell: bash

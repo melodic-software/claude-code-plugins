@@ -79,7 +79,7 @@ export async function main(argv) {
     process.stdout.write(USAGE);
     return 0;
   }
-  if (!(command in OPTIONS)) return usageError(`${command}: unknown command`);
+  if (!Object.hasOwn(OPTIONS, command)) return usageError(`${command}: unknown command`);
   let options;
   let text;
   try {
