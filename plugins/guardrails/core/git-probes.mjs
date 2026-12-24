@@ -355,7 +355,7 @@ export function parseTeamYamlDenyOnCrash(yamlText) {
     if (/^[ \t]*(#.*)?$/.test(rawLine)) continue;
     if (/^(---|\.\.\.|%)/.test(rawLine)) return { ok: false, entries: [] };
     if (inList) {
-      const item = /^[ ]+-[ ]+(.*)$/.exec(rawLine);
+      const item = /^[ ]*-[ ]+(.*)$/.exec(rawLine);
       if (item) {
         entries.push(parseSimpleYamlScalar(item[1]));
         continue;
@@ -371,7 +371,7 @@ export function parseTeamYamlDenyOnCrash(yamlText) {
       inList = true;
     } else if (rest.startsWith("[") && rest.endsWith("]")) {
       for (const part of rest.slice(1, -1).split(",")) {
-        const clean = parseSimpleYamlScalar(part);
+        const clean = part.replaceAll(/["']/g, "").trim();
         if (clean) entries.push(clean);
       }
     } else {

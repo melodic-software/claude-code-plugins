@@ -282,7 +282,7 @@ function findCommandStatementBlankStart(cmd, i, kind) {
   const lc = cmd.slice(i, i + 32).toLowerCase();
   if (kind === "dynamic") {
     if (/^(?:iex|invoke-expression)(?:[^a-z0-9_-]|$)/.test(lc)) {
-      return i + (lc.startsWith("iex") ? 3 : 18);
+      return i + (lc.startsWith("iex") ? 3 : 17);
     }
     if (cmd[i] === "&" || cmd[i] === ".") {
       let j = i + 1;

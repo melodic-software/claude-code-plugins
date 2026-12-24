@@ -271,6 +271,17 @@ describe("pure helpers", () => {
     assert.equal(extractBashSubject("PowerShell", "git status"), "PowerShell");
   });
 
+  test("deny_on_crash reads an unindented list and a comma inside a quoted flow item", () => {
+    assert.deepEqual(parseTeamYamlDenyOnCrash("deny_on_crash:\n- block-dangerous-git\nother: x\n"), {
+      ok: true,
+      entries: ["block-dangerous-git"],
+    });
+    assert.deepEqual(parseTeamYamlDenyOnCrash('deny_on_crash: ["block-no-verify,block-dangerous-git"]\n'), {
+      ok: true,
+      entries: ["block-no-verify", "block-dangerous-git"],
+    });
+  });
+
   test("team YAML parsers handle unpinned_lease and deny_on_crash", () => {
     assert.deepEqual(parseTeamYamlUnpinnedLease("unpinned_lease: block\n"), { state: "block" });
     assert.deepEqual(parseTeamYamlUnpinnedLease("unpinned_lease: allow\n"), { state: "allow" });
@@ -489,6 +500,10 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(
       evalPs("$(git push --force origin main)").ruleId,
       "powershell-unparsable-special-construct",
+    );
+    assert.equal(
+      evalPs("Invoke-Expression; git reset --hard", { allow: "ps-unparsable-dynamic-invocation" }).decision,
+      "deny",
     );
     assert.equal(
       evalPs("iex 'Write-Host hi'; git reset --hard", { allow: "ps-unparsable-dynamic-invocation" })
