@@ -71,11 +71,11 @@ function Test-GameUpdateRefresh {
     Uninstall-Mod $xg | Out-Null
     Assert 'Xbox remove is byte-exact' (SameTree (Tree $xg) $before)
 
-    # magic-id: allow Steam LastUpdated epoch fixture (https://developer.valvesoftware.com/wiki/SteamCMD)
+    $steamUpdated = [DateTimeOffset]::new(2026, 9, 21, 0, 0, 0, [TimeSpan]::Zero).ToUnixTimeSeconds()
     $acfb = {
         param($b)
         (AppManifestText 555 'Update Game' 'Update Game').TrimEnd('}') +
-        "`t`"buildid`"`t`t`"$b`"`n`t`"TargetBuildID`"`t`t`"999`"`n`t`"LastUpdated`"`t`t`"1790000000`"`n}"
+        "`t`"buildid`"`t`t`"$b`"`n`t`"TargetBuildID`"`t`t`"999`"`n`t`"LastUpdated`"`t`t`"$steamUpdated`"`n}"
     }
     Put "$l2\steamapps\appmanifest_555.acf" (& $acfb '100')
     $ug = "$l2\steamapps\common\Update Game\Binaries\Win64"
@@ -85,11 +85,10 @@ function Test-GameUpdateRefresh {
     Ack $ug
     Install-Mod $ug | Out-Null
     $umf = "$(StateDir $ug)\manifest.json"; $um = LoadJson $umf
-    # magic-id: allow Steam LastUpdated epoch assertion (https://developer.valvesoftware.com/wiki/SteamCMD)
     Assert 'apply records the Steam buildid and LastUpdated, not TargetBuildID, in the manifest and the snapshot' (
         $um.launcherBuild.launcher -eq 'Steam' -and
         $um.launcherBuild.buildId -eq '100' -and
-        $um.launcherBuild.lastUpdated -eq '1790000000' -and
+        $um.launcherBuild.lastUpdated -eq "$steamUpdated" -and
         (Get-Snapshot $ug).launcherBuild.buildId -eq '100'
     )
     Put "$l2\steamapps\appmanifest_555.acf" (& $acfb '200'); Put "$ug\Ride-Win64-Shipping.exe" 'exe-v2'
