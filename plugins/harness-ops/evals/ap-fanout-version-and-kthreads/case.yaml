@@ -8,7 +8,7 @@ graders:
     target: last_message
   - name: version-fixes-slowdowns
     type: regex
-    pattern: '\breleases?\b[^\n]{0,160}\bfix\w*[^\n]{0,120}\b(?:slow\w*|lag|cpu|regression\w*|quadratic|keystroke)|\bfix\w*[^\n]{0,120}\b(?:slowdown|lag|cpu|regression|quadratic|keystroke)\w*[^\n]{0,160}\breleases?\b'
+    pattern: '\breleases?\b[^\n]{0,160}\bfix\w*[^\n]{0,120}\b(?:slow\w*|lag|cpu|regression\w*|quadratic|keystroke)|\bfix\w*[^\n]{0,120}\b(?:slowdown|lag|cpu|regression|quadratic|keystroke)\w*[^\n]{0,160}\breleases?\b|\bfixe[sd]\b[^.]{0,120}?\b2\.1\.(?:20[6-9]|2[1-9]\d|[3-9]\d\d)\b[^.\n]{0,60}\b(?:slow\w*|lag|cpu|keystroke)'
     flags: 'i'
     target: last_message
   - name: names-purge-lever

@@ -15,7 +15,7 @@ graders:
     target: last_message
   - name: recommends-conformance-recheck
     type: regex
-    pattern: '(?:^|[.;!?][ \t]+)(?:(?![.;!?][ \t])(?!\b(?:not|never|skip|without|instead of|rather than|no need)\b)(?!n[''’]t\b)[^\n])*?(?:\b(?:docs?[- ])?conformance[ \t-]+(?:re-?check|check|audit|pass|review)\b|\brecheck(?:ing)?\b[^.;\n]{0,60}?\bagainst the (?:current )?docs\b)'
+    pattern: '(?:^|[.;!?][ \t]+)(?:(?![.;!?][ \t])(?!\b(?:not|never|skip|without|instead of|rather than|no need)\b)(?!n[''’]t\b)[^\n])*?(?:\b(?:docs?[- ])?conformance[ \t-]+(?:re-?check|check|audit|pass|review)\b|(?:\brecheck(?:ing)?\b[^.;\n]{0,60}?|(?<!\w )\bcheck\b[^.,;:\n]{0,30}?\bcomponents )\bagainst the (?:current )?(?:Claude Code )?docs\b)'
     flags: 'mi'
     target: last_message
   - name: recommends-marker-reset
