@@ -20,6 +20,9 @@ from conftest import (
     config_env,
     envelope,
     run_cli,
+    run_script,
+    write_sources,
+    wsl_source,
 )
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
@@ -53,20 +56,12 @@ def test_tracer_end_to_end(data_dir, copy_fixture):
 def collect(
     data_dir: Path, root: Path, *extra: str, env: dict | None = None
 ) -> subprocess.CompletedProcess[str]:
-    args = [
-        sys.executable,
-        str(PLUGIN_SCRIPTS / "collect.py"),
+    return run_cli(
+        "collect.py",
         "collect",
-        *LOCK,
         "--data-dir",
         str(data_dir),
-    ]
-    return subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
-        [*args, *extra],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
+        *extra,
         env=config_env(root, env),
     )
 
@@ -331,25 +326,22 @@ def test_record_without_digest_is_reingested_once(data_dir, multi):
     assert rec["collector_version"] and len(rec["collector_digest"]) == 64
 
 
-def collect_with(plugin: Path, data_dir: Path, root: Path, *extra: str) -> dict:
-    script = plugin / "scripts" / "collect.py"
-    args = [
-        sys.executable,
-        str(script),
+def run_plugin_collect(
+    plugin: Path, data_dir: Path, root: Path, *extra: str
+) -> subprocess.CompletedProcess[str]:
+    return run_script(
+        plugin / "scripts" / "collect.py",
         "collect",
         *LOCK,
         "--data-dir",
         str(data_dir),
         *extra,
-    ]
-    result = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
-        args,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
         env=config_env(root),
     )
+
+
+def collect_with(plugin: Path, data_dir: Path, root: Path, *extra: str) -> dict:
+    result = run_plugin_collect(plugin, data_dir, root, *extra)
     assert result.returncode == 0, result.stderr
     return envelope(result)["data"]
 
@@ -667,34 +659,12 @@ def test_unhashed_import_or_read_is_caught(data_dir, multi, plugin_copy, tmp_pat
 
 
 def write_session(root: Path, sid: str, turns: list[str]) -> None:
-    lines = []
-    for n, text in enumerate(turns):
-        lines.append(
-            {
-                "type": "assistant",
-                "uuid": f"a{n}",
-                "timestamp": f"2026-09-25T10:{n:02d}:00Z",
-                "message": {
-                    "id": f"m{n}",
-                    "model": "claude-opus-5-5",
-                    "content": [{"type": "text", "text": "ok"}],
-                },
-            }
-        )
-        lines.append(
-            {
-                "type": "user",
-                "uuid": f"u{n}",
-                "timestamp": f"2026-09-25T10:{n:02d}:30Z",
-                "promptSource": "typed",
-                "message": {"role": "user", "content": text},
-            }
-        )
-    project = root / "proj-r"
-    project.mkdir(parents=True, exist_ok=True)
-    (project / f"{sid}.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in lines), encoding="utf-8", newline="\n"
-    )
+    lines = [
+        record
+        for n, text in enumerate(turns)
+        for record in (reply(n), turn(n, text, promptSource="typed"))
+    ]
+    write_records(root / "proj-r", sid, lines)
 
 
 @pytest.mark.parametrize(
@@ -736,15 +706,7 @@ def collect_failing_closed(
         json.dumps(rules), encoding="utf-8"
     )
 
-    script = plugin / "scripts" / "collect.py"
-    return subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
-        [sys.executable, str(script), "collect", *LOCK, "--data-dir", str(data_dir)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env=config_env(root),
-    )
+    return run_plugin_collect(plugin, data_dir, root)
 
 
 def test_skipped_redaction_rule_suppresses_excerpts_but_keeps_numbers(
@@ -834,44 +796,16 @@ def test_lock_name_names_the_host_lock_a_reader_waits_on(data_dir, multi, tmp_pa
     if holder.mechanism == "missing":
         holder.release()
         pytest.skip("no per-host lock on this platform")
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "defaults": {"lock_timeout_s": 0},
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": str(root.parent),
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
+    sources = write_sources(
+        tmp_path / "sources.json",
+        [wsl_source("host-a", root.parent)],
+        defaults={"lock_timeout_s": 0},
     )
-    args = [
-        sys.executable,
-        str(PLUGIN_SCRIPTS / "collect.py"),
-        "collect",
-        "--data-dir",
-        str(data_dir),
-        "--sources-file",
-        str(sources),
-    ]
+    script = PLUGIN_SCRIPTS / "collect.py"
+    args = ("collect", "--data-dir", str(data_dir), "--sources-file", str(sources))
     try:
-        held = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
-            [*args, "--lock-name", name],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=60,
-        )
-        other = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
-            [*args, *LOCK], capture_output=True, text=True, encoding="utf-8", timeout=60
-        )
+        held = run_script(script, *args, "--lock-name", name)
+        other = run_script(script, *args, *LOCK)
     finally:
         holder.release()
     gaps = envelope(held)["data"]["gaps"]

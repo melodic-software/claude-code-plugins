@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -13,15 +12,7 @@ COLLECT = SCRIPTS.parents[2] / "scripts" / "collect.py"
 sys.path.insert(0, str(COLLECT.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_friction import data_of, friction  # noqa: E402
-
-
-def load_friction_module() -> Any:
-    spec = importlib.util.spec_from_file_location("friction", SCRIPTS / "friction.py")
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from test_friction import data_of, friction, load_friction_module  # noqa: E402
 
 
 def test_cause_hint_classifies_prompt_approved_reason_codes() -> None:

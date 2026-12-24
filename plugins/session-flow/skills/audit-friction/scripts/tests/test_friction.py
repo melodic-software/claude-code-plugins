@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -62,8 +63,7 @@ STUB_MACHINE = (
 )
 
 
-def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """friction.py with this machine named host-q and user-q, and one source, host-a, whose config dir is tmp_path."""
+def write_sources(tmp_path: Path, config_dir: str) -> Path:
     sources = tmp_path / "sources.json"
     sources.write_text(
         json.dumps(
@@ -74,7 +74,7 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
                         "name": "host-a-wsl",
                         "host": "host-a",
                         "platform": "wsl",
-                        "config_dir": str(tmp_path),
+                        "config_dir": config_dir,
                     },
                     {
                         "name": "host-b-wsl",
@@ -88,6 +88,12 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
         ),
         encoding="utf-8",
     )
+    return sources
+
+
+def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """friction.py with this machine named host-q and user-q, and one source, host-a, whose config dir is tmp_path."""
+    sources = write_sources(tmp_path, str(tmp_path))
     return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [
             sys.executable,
@@ -123,13 +129,19 @@ def copy_projects(dest: Path, tmp_path: Path, *projects: str) -> Path:
     return dest
 
 
-@pytest.fixture
-def store(tmp_path: Path) -> Path:
-    root = copy_projects(tmp_path / "projects", tmp_path, "proj-f", "proj-g")
-    data_dir = tmp_path / "data"
+@pytest.fixture(scope="module")
+def collected_store(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    base = tmp_path_factory.mktemp("collected")
+    root = copy_projects(base / "projects", base, "proj-f", "proj-g")
+    data_dir = base / "data"
     done = run(COLLECT, "collect", "--data-dir", str(data_dir), config=root.parent)
     assert done.returncode == 0, done.stdout + done.stderr
     return data_dir
+
+
+@pytest.fixture
+def store(collected_store: Path, tmp_path: Path) -> Path:
+    return shutil.copytree(collected_store, tmp_path / "data")
 
 
 def stored(data_dir: Path, session: str) -> dict:
@@ -226,13 +238,7 @@ def test_mine_tallies_the_next_tool_after_a_hook_block(store):
 
 
 def test_aggregate_groups_next_tools_per_key_and_side():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "friction_under_test", SCRIPTS / "friction.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_friction_module()
 
     def event(side: str, next_tool: str | None, next_ok: bool | None) -> dict:
         return {
@@ -269,11 +275,10 @@ def test_aggregate_groups_next_tools_per_key_and_side():
 
 
 def load_friction_module() -> Any:
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location(
         "friction_under_test", SCRIPTS / "friction.py"
     )
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -491,30 +496,7 @@ def test_header_gaps_and_stale(store, tmp_path):
         ),
         encoding="utf-8",
     )
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-a/.claude",
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-b/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    sources = write_sources(tmp_path, "/srv/user-a/.claude")
     collected = next(
         path for path in diagnostics.parent.glob("*.json") if path != diagnostics
     )
@@ -866,30 +848,7 @@ def test_cause_md_publishes_no_host_home_path_or_email(store, tmp_path):
     event = next(e for e in payload["data"]["events"] if e.get("cause") == "classifier")
     event["reason"] = f"ssh host-b read {HOME_B}/notes for ops-b" + "@" + "example.org"
     out.write_text(json.dumps(payload), encoding="utf-8")
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": str(tmp_path / "cfg-a"),
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-b/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    sources = write_sources(tmp_path, str(tmp_path / "cfg-a"))
     md = friction(
         "cause",
         "--friction",
