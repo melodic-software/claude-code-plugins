@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
-import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -30,14 +29,15 @@ from babysit_merge_policy_fixtures import (
     PROMOTED,
     REPO,
     SHA,
-    SOURCE_CONTROL,
-    TEAM_YAML,
     GhFake,
     bot,
     file_payload,
     gate,
     merge_pages,
     merged,
+    passed,
+    run_cache_file,
+    serve_config,
     user,
 )
 
@@ -347,9 +347,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         lane.return_value = policy.Eligibility(
             True, None, "C2", 41, adoption="idle-owner:24h"
         )
-        result = self.lane_assess(
-            post_merge=lambda _floor, _who: gate(), human_gated="awaiting-owner"
-        )
+        result = self.lane_assess(post_merge=passed, human_gated="awaiting-owner")
         self.assertIsNone(result.reason)
         kwargs = lane.call_args.kwargs
         self.assertEqual(kwargs["human_gated"], "awaiting-owner")
@@ -377,7 +375,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
     def test_an_empty_workflow_cap_allows_the_configured_rung(self) -> None:
         gh = self.unreadable_variables()
         self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.lane_assess(post_merge=passed)
         self.assertIsNone(result.reason)
         self.assertEqual(result.report()["rung"], "C2")
         self.assertEqual(
@@ -390,17 +388,13 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
             with self.subTest(cap=cap):
                 self.unreadable_variables()
                 self.lane_clear()
-                result = self.lane_assess(
-                    post_merge=lambda _floor, _who: gate(), lane_rung_cap=cap
-                )
+                result = self.lane_assess(post_merge=passed, lane_rung_cap=cap)
                 self.assertEqual(result.reason, "rung-off:rungCap")
 
     def test_a_workflow_cap_at_the_rung_allows_it(self) -> None:
         self.unreadable_variables()
         self.lane_clear()
-        result = self.lane_assess(
-            post_merge=lambda _floor, _who: gate(), lane_rung_cap="C3"
-        )
+        result = self.lane_assess(post_merge=passed, lane_rung_cap="C3")
         self.assertIsNone(result.reason)
 
     def test_local_babysit_reads_the_cap_from_the_variables(self) -> None:
@@ -410,7 +404,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         }
         self.all_clear()
         result = self.assess(
-            post_merge=lambda _floor, _who: gate(),
+            post_merge=passed,
             promotion=lambda _s: PROMOTED,
             lane_rung_cap="",
         )
@@ -421,7 +415,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         gh.rest[f"repos/{REPO}/actions/variables?per_page=1"] = 403
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = 403
         self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.lane_assess(post_merge=passed)
         self.assertEqual(
             result.report()["killSwitch"], {"proceed": True, "reason": "proceed"}
         )
@@ -459,15 +453,13 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
     def test_the_lane_counts_only_its_own_merges_in_flight(self) -> None:
         self.readable()
         self.lane_clear()
-        self.lane_assess(post_merge=lambda _floor, _who: gate())
+        self.lane_assess(post_merge=passed)
         self.assertIs(policy_queue.in_flight.call_args.kwargs["lane_merges_only"], True)
 
     def test_local_babysit_counts_every_auto_merge_in_flight(self) -> None:
         fixtures.AssessMixin.readable(self)
         self.all_clear()
-        self.assess(
-            post_merge=lambda _floor, _who: gate(), promotion=lambda _s: PROMOTED
-        )
+        self.assess(post_merge=passed, promotion=lambda _s: PROMOTED)
         self.assertIs(
             policy_queue.in_flight.call_args.kwargs["lane_merges_only"], False
         )
@@ -476,7 +468,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.readable()
         lane = self.lane_clear()
         result = self.lane_assess(
-            post_merge=lambda _floor, _who: gate(),
+            post_merge=passed,
             promotion=mock.Mock(side_effect=AssertionError("no local promotion")),
         )
         self.assertIsNone(result.reason)
@@ -495,7 +487,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
                 path = f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"
                 gh.rest[path] = file_payload(LANE_PIPELINE.replace(key, value))
                 self.lane_clear()
-                result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+                result = self.lane_assess(post_merge=passed)
                 self.assertEqual(result.reason, "verifier-verdict-not-required")
                 self.assertEqual(
                     result.inputs["own_refusal"], "verifier-verdict-not-required"
@@ -525,18 +517,15 @@ class TheInFlightCapIsTheDefaultBranchHeads(
 ):
     HEAD_CONFIG = f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={MAIN_SHA}"
 
-    def moved(self, head_config: Any) -> GhFake:
+    def moved(self, head_config: str | int) -> GhFake:
         gh = self.readable()
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": MAIN_SHA}}
-        gh.rest[self.HEAD_CONFIG] = head_config
-        gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={MAIN_SHA}"] = file_payload(
-            SOURCE_CONTROL
-        )
+        serve_config(gh, MAIN_SHA, head_config)
         return gh
 
     def cap(self) -> tuple[int, dict[str, Any]]:
         self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.lane_assess(post_merge=passed)
         (call,) = policy_queue.in_flight.call_args_list
         return call.kwargs["max_in_flight"], result.details["inFlight"]
 
@@ -547,11 +536,7 @@ class TheInFlightCapIsTheDefaultBranchHeads(
         ):
             with self.subTest(base=base):
                 gh = self.moved(
-                    file_payload(
-                        LANE_PIPELINE.replace(
-                            "merge:\n", "merge:\n  max-in-flight: 5\n"
-                        )
-                    )
+                    LANE_PIPELINE.replace("merge:\n", "merge:\n  max-in-flight: 5\n")
                 )
                 gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"] = (
                     file_payload(base)
@@ -564,7 +549,7 @@ class TheInFlightCapIsTheDefaultBranchHeads(
     def test_an_unreadable_head_config_refuses_and_an_unparsable_one_stops(
         self,
     ) -> None:
-        for answer in (502, file_payload("merge: [unclosed\n")):
+        for answer in (502, "merge: [unclosed\n"):
             with self.subTest(answer=answer):
                 gh = self.moved(answer)
                 gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"] = (
@@ -579,24 +564,19 @@ class TheInFlightCapIsTheDefaultBranchHeads(
                         self.cap()
                     continue
                 self.lane_clear()
-                result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+                result = self.lane_assess(post_merge=passed)
                 self.assertEqual(result.reason, "default-branch-unreadable")
                 policy_queue.in_flight.assert_not_called()
 
     def test_the_heads_cap_is_shared_per_cache_window_and_a_failure_never(
         self,
     ) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
-        patcher = mock.patch.dict("os.environ", env)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        run_cache_file(self)
         gh = self.moved(502)
         for _ in range(2):
             self.lane_clear()
             with self.assertRaises(policy.PolicyReadError):
-                self.lane_assess(post_merge=lambda _floor, _who: gate())
+                self.lane_assess(post_merge=passed)
         self.assertEqual(gh.calls.count(["api", self.HEAD_CONFIG]), 2)
         gh.rest[self.HEAD_CONFIG] = file_payload(
             LANE_PIPELINE.replace("merge:\n", "merge:\n  max-in-flight: 5\n")
@@ -608,12 +588,8 @@ class TheInFlightCapIsTheDefaultBranchHeads(
 
 class OneRunSharesItsCredentialReads(fixtures.AssessMixin, unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
-        patcher = mock.patch.dict("os.environ", {**env, "GH_TOKEN": "lane"})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        run_cache_file(self)
+        self.enterContext(mock.patch.dict("os.environ", {"GH_TOKEN": "lane"}))
 
     def gh(self) -> GhFake:
         gh = self.readable()
@@ -625,7 +601,7 @@ class OneRunSharesItsCredentialReads(fixtures.AssessMixin, unittest.TestCase):
         return policy.assess(
             REPO,
             1,
-            post_merge=lambda _floor, _who: gate(),
+            post_merge=passed,
             promotion=lambda _s: PROMOTED,
         )
 
