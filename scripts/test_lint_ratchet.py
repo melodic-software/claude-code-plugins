@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-# test-scope: biome.json package-lock.json lib/ratchet.py .github/requirements-pyright.txt
+# test-scope: .github/requirements-pyright.txt
 # test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
 """Unit tests for scripts/lint-ratchet.py."""
 
 from __future__ import annotations
 
-import contextlib
 import importlib.util
-import io
 import json
 import os
 import shutil
@@ -48,43 +46,6 @@ class LintRatchetTest(unittest.TestCase):
             link = root / "linked.py"
             link.symlink_to(target)
             self.assertEqual(lint_ratchet.rel_posix(str(link), root), "linked.py")
-
-    def test_measure_biome_counts_baselined_and_fails_on_config_error(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            payload = (
-                '{"diagnostics": ['
-                '{"category": "lint/style/useTemplate", "severity": "information", "location": {"path": "lib/a.mjs"}},'
-                '{"category": "lint/style/useNumberNamespace", "severity": "information", "location": {"path": "lib/a.mjs"}},'
-                '{"category": "lint/correctness/noUnusedVariables", "severity": "error", "location": {"path": "lib/a.mjs"}},'
-                '{"category": "lint/suspicious/noAssignInExpressions", "severity": "warning", "location": {"path": "scripts/b.mjs"}}'
-                "]}"
-            )
-            ok = subprocess.CompletedProcess([], 1, stdout=payload, stderr="")
-            with (
-                mock.patch.object(
-                    lint_ratchet, "resolve_biome", return_value="/usr/bin/biome"
-                ),
-                mock.patch.object(lint_ratchet, "run_tool", return_value=ok),
-            ):
-                counts = lint_ratchet.measure_biome(root)
-            self.assertEqual(counts, {"lib/a.mjs": 2, "scripts/b.mjs": 1})
-
-            cfg_err = subprocess.CompletedProcess(
-                [],
-                1,
-                stdout='{"diagnostics": [{"category": "configuration", "severity": "error", "description": "bad"}]}',
-                stderr="",
-            )
-            with (
-                mock.patch.object(
-                    lint_ratchet, "resolve_biome", return_value="/usr/bin/biome"
-                ),
-                mock.patch.object(lint_ratchet, "run_tool", return_value=cfg_err),
-                self.assertRaises(SystemExit) as ctx,
-            ):
-                lint_ratchet.measure_biome(root)
-            self.assertEqual(ctx.exception.code, 2)
 
     def test_pyright_diagnostics_leave_out_missing_imports_and_count_lines_from_1(
         self,
@@ -463,16 +424,12 @@ class PyrightAgainstBaseTest(unittest.TestCase):
 
     def copy_scripts(self, *paths: str) -> None:
         for path in (
-            "lib/ratchet.py",
             "scripts/lint-ratchet.py",
             lint_ratchet.PYRIGHT_REQUIREMENTS.relative_to(REPO_ROOT).as_posix(),
             *paths,
         ):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO_ROOT / path, self.root / path)
-        counter = {"name": "n", "command": "echo n=1", "field": "n", "goal": "g"}
-        data = {"counters": [counter | {"ceiling": 1}]}
-        self.write(".github/lint-ratchets.json", json.dumps(data))
         self.commit()
         self.command("git", "branch", "-f", "main")
 
@@ -492,189 +449,6 @@ class PyrightAgainstBaseTest(unittest.TestCase):
                 result = self.run_in_repo("bash", "scripts/pre-pr-check.sh", *mode)
                 self.assertRegex(result.stderr, r"FAIL +lint-ratchets")
                 self.assertIn("ABOVE  pyright: reportA: 1 in new files", result.stderr)
-
-
-class BiomeCeilingsTest(unittest.TestCase):
-    def _write_ratchets(self, root: Path, ceilings: dict[str, int]) -> Path:
-        ratchet_path = root / ".github" / "lint-ratchets.json"
-        ratchet_path.parent.mkdir(parents=True, exist_ok=True)
-        counter = {
-            "name": "biome-violations",
-            "command": "python3 scripts/lint-ratchet.py biome",
-            "field": "violations",
-            "goal": "biome goal",
-            "ceilings": ceilings,
-        }
-        ratchet_path.write_text(json.dumps({"counters": [counter]}), encoding="utf-8")
-        return ratchet_path
-
-    def _setup_biome_workspace(self, root: Path) -> None:
-        (root / "scripts").mkdir(parents=True, exist_ok=True)
-        cfg = json.loads((REPO_ROOT / "biome.json").read_text(encoding="utf-8"))
-        cfg["vcs"]["enabled"] = False
-        (root / "biome.json").write_text(json.dumps(cfg), encoding="utf-8")
-        shutil.copy2(REPO_ROOT / "package-lock.json", root / "package-lock.json")
-        repo_node_modules = REPO_ROOT / "node_modules"
-        if repo_node_modules.is_dir():
-            (root / "node_modules").symlink_to(repo_node_modules)
-
-    def _write_biome_violations(self, path: Path, count: int) -> None:
-        if count == 0:
-            content = "const value = 1;\nexport const out = value;\n"
-        else:
-            decls = [f"let v{i} = {i};" for i in range(count)]
-            expr = " + ".join(f"v{i}" for i in range(count))
-            content = "\n".join([*decls, f"export const out = {expr};"]) + "\n"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-
-    def _run_main(
-        self,
-        argv: list[str],
-        stdin_bytes: bytes | None = None,
-    ) -> tuple[int, str, str]:
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        with (
-            contextlib.redirect_stdout(stdout),
-            contextlib.redirect_stderr(stderr),
-        ):
-            if stdin_bytes is not None:
-                fake_stdin = io.TextIOWrapper(io.BytesIO(stdin_bytes), encoding="utf-8")
-                with mock.patch("sys.stdin", fake_stdin):
-                    try:
-                        rc = lint_ratchet.main(argv)
-                    except SystemExit as exc:
-                        rc = exc.code if isinstance(exc.code, int) else 1
-            else:
-                try:
-                    rc = lint_ratchet.main(argv)
-                except SystemExit as exc:
-                    rc = exc.code if isinstance(exc.code, int) else 1
-        return rc, stdout.getvalue(), stderr.getvalue()
-
-    def test_check_ratchet_biome_new_baselined_excluded_and_skipped(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            self._setup_biome_workspace(root)
-            ratchet_path = self._write_ratchets(root, {"scripts/legacy.mjs": 2})
-            fresh = root / "scripts" / "fresh.mjs"
-            legacy = root / "scripts" / "legacy.mjs"
-
-            self._write_biome_violations(fresh, 0)
-            fresh_argv = [
-                "biome",
-                "--root",
-                str(root),
-                "--check-ratchet",
-                str(ratchet_path),
-                "--files",
-                "scripts/fresh.mjs",
-            ]
-            rc, out, err = self._run_main(fresh_argv)
-            self.assertEqual((rc, out, err), (0, "", ""))
-
-            self._write_biome_violations(fresh, 1)
-            rc, out, err = self._run_main(fresh_argv)
-            self.assertEqual(rc, 1)
-            self.assertEqual(out, "")
-            self.assertIn(
-                "ABOVE  biome-violations: scripts/fresh.mjs violations=1 > ceiling 0",
-                err,
-            )
-            self.assertIn("scripts/fresh.mjs:1 style/useConst:", err)
-
-            excluded = root / "plugins" / "demo" / "ignored.mjs"
-            self._write_biome_violations(excluded, 1)
-            rc, out, err = self._run_main(
-                [
-                    "biome",
-                    "--root",
-                    str(root),
-                    "--check-ratchet",
-                    str(ratchet_path),
-                    "--files",
-                    "plugins/demo/ignored.mjs",
-                ]
-            )
-            self.assertEqual((rc, out, err), (0, "", ""))
-
-            legacy_argv = [
-                "biome",
-                "--root",
-                str(root),
-                "--check-ratchet",
-                str(ratchet_path),
-                "--files",
-                "scripts/legacy.mjs",
-            ]
-            for count, want_rc in ((2, 0), (1, 0), (3, 1)):
-                self._write_biome_violations(legacy, count)
-                rc, _, err = self._run_main(legacy_argv)
-                self.assertEqual(rc, want_rc, err)
-            self.assertIn(
-                "ABOVE  biome-violations: scripts/legacy.mjs violations=3 > ceiling 2",
-                err,
-            )
-            self.assertIn("scripts/legacy.mjs:1 style/useConst:", err)
-            self.assertIn("scripts/legacy.mjs:2 style/useConst:", err)
-            self.assertIn("scripts/legacy.mjs:3 style/useConst:", err)
-
-            with (
-                mock.patch.object(lint_ratchet, "resolve_biome") as resolve,
-                mock.patch.object(lint_ratchet, "run_tool") as run,
-            ):
-                rc, out, err = self._run_main(
-                    [
-                        "biome",
-                        "--root",
-                        str(root),
-                        "--check-ratchet",
-                        str(ratchet_path),
-                        "--files",
-                        "scripts/deleted.mjs",
-                        "scripts/other.py",
-                    ]
-                )
-            self.assertEqual((rc, out, err), (0, "", ""))
-            resolve.assert_not_called()
-            run.assert_not_called()
-
-    def test_files_from_null_reads_paths_from_stdin(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            self._setup_biome_workspace(root)
-            ratchet_path = self._write_ratchets(root, {})
-            self._write_biome_violations(root / "scripts" / "nul_target.mjs", 1)
-            rc, _, err = self._run_main(
-                [
-                    "biome",
-                    "--root",
-                    str(root),
-                    "--check-ratchet",
-                    str(ratchet_path),
-                    "--files-from-null",
-                ],
-                stdin_bytes=b"scripts/deleted.mjs\0scripts/nul_target.mjs\0README.md\0",
-            )
-            self.assertEqual(rc, 1)
-            self.assertIn("scripts/nul_target.mjs:1 style/useConst:", err)
-
-    def test_wrong_options_and_a_missing_ceilings_file_exit_2(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            self._write_biome_violations(root / "a.mjs", 1)
-            files = ["--root", str(root), "--check-ratchet", "gone.json", "--files"]
-            for argv in (
-                ["biome", *files, "a.mjs"],
-                ["pyright", *files, "a.mjs"],
-                ["biome", "--files", "a.mjs"],
-                ["biome", "--base-ref", "main"],
-            ):
-                with self.subTest(argv):
-                    rc, _, err = self._run_main(argv)
-                    self.assertEqual(rc, 2)
-                    self.assertIn("lint-ratchet:", err)
 
 
 if __name__ == "__main__":

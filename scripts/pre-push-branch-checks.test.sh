@@ -2,9 +2,9 @@
 # test-scope: scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh scripts/sync-plugin-options-docs.py
 # test-scope: scripts/generate-marketplace.mjs .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/package.json scripts/generate-catalog.mjs
 # test-scope: scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/fragment-plugins.txt scripts/lib/*
-# test-scope: scripts/lint-ratchet.py scripts/run-ruff.sh ruff.toml biome.json
+# test-scope: scripts/run-ruff.sh ruff.toml
 # test-scope: scripts/node-subprojects.txt scripts/outside-node-packages.txt scripts/outside-node-exclusions.txt
-# test-scope: .github/lint-ratchets.json .github/requirements-ci.txt
+# test-scope: .github/requirements-ci.txt
 # test-scope: .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json docs/catalog.md docs/skill-cheat-sheet.md
 set -uo pipefail
 
@@ -49,7 +49,6 @@ snapshot() {
       ':(exclude,glob)plugins/*/CHANGELOG.md' \
       ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
       ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' \
-      ':(exclude).github/lint-ratchets.json' \
       ':(exclude).github/requirements-ci.txt' \
       ':(exclude).github/capabilities/package.json' \
       ':(exclude).github/capabilities/plugin-release/marketplace-projector.ts' &&
@@ -58,7 +57,6 @@ snapshot() {
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
-  cp "$SELF_DIR/lint-ratchet.py" "$dir/scripts/lint-ratchet.py"
   git_test_config "$dir" add -A && git_test_config "$dir" commit -q --allow-empty -m hook &&
     git_test_config "$dir" update-ref refs/remotes/origin/main HEAD
 }
@@ -453,7 +451,6 @@ printf 'process.exit(1);\n' >"$f/scripts/validate-plugin-contracts.mjs"
 printf 'process.exit(1);\n' >"$f/scripts/generate-marketplace.mjs"
 printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
 printf 'process.exit(1);\n' >"$f/scripts/generate-cheatsheet.mjs"
-printf 'import sys\nsys.exit(1)\n' >"$f/scripts/lint-ratchet.py"
 commit "$f" stub-whole-branch-base
 stub_base="$(git -C "$f" rev-parse HEAD)"
 git_test_config "$f" update-ref refs/remotes/origin/main "$stub_base"
@@ -525,6 +522,13 @@ commit "$f" bad-pipefail-shell-script
 run_hook
 expect "a branch adding piped grep -q in a .sh file stops push via pipefail-grep-q" 1 \
   "PIPED EARLY-EXIT GREP" "pipefail-grep-q failed"
+unrelated_base="$(git_test_config "$f" commit-tree "$stub_base^{tree}" -m unrelated)"
+stub_origin="$(git -C "$f" rev-parse refs/remotes/origin/main)"
+git_test_config "$f" update-ref refs/remotes/origin/main "$unrelated_base"
+run_hook
+expect "a branch without a merge base gets the whole pipefail-grep-q scan" 1 \
+  "PIPED EARLY-EXIT GREP" "pipefail-grep-q failed"
+git_test_config "$f" update-ref refs/remotes/origin/main "$stub_origin"
 git_test_config "$f" reset --hard "$stub_base" >/dev/null
 printf '#!/usr/bin/env bash\nset -euo pipefail\ngrep -q hi <<<"hi"\n' >"$f/scripts/good-pipefail.sh"
 chmod +x "$f/scripts/good-pipefail.sh"
@@ -568,43 +572,6 @@ if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
   ok "the clean Python branch ran Ruff without skipping or failing"
 else
   fail "the clean Python branch skipped or failed a check: $out"
-fi
-
-topic
-cat >"$f/scripts/strict_biome_violation.mjs" <<'EOF'
-let value = 1;
-export const out = value;
-EOF
-commit "$f" biome-strict-violation
-run_hook
-expect "a new JS file with a strict Biome violation stops the push" 1 \
-  "ABOVE  biome-violations: scripts/strict_biome_violation.mjs violations=1 > ceiling 0" \
-  "scripts/strict_biome_violation.mjs:1 style/useConst:" \
-  "lint-ratchet-biome failed; fix:"
-
-topic
-cat >"$f/scripts/strict_biome_clean.mjs" <<'EOF'
-const value = 1;
-export const out = value;
-EOF
-commit "$f" biome-strict-clean
-run_hook
-expect "a clean new JS file passes the pre-push lint ratchet" 0
-if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
-  ok "the clean JS branch ran lint-ratchet-biome without skipping or failing"
-else
-  fail "the clean JS branch skipped or failed a check: $out"
-fi
-
-topic
-printf 'notes\n' >"$f/docs/non-code-change.txt"
-commit "$f" non-code-only
-run_hook
-expect "a non-Python non-JS branch skips lint-ratchet checks cleanly" 0
-if [[ "$out" != *"lint-ratchet"* ]]; then
-  ok "a non-Python non-JS branch emits no lint-ratchet output"
-else
-  fail "a non-Python non-JS branch unexpectedly ran lint-ratchet: $out"
 fi
 
 topic

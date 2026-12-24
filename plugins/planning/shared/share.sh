@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-python=""
+too_old=""
 for name in python3 python; do
   candidate=$(command -v "$name" 2>/dev/null) || continue
   [[ -s "$candidate" ]] || continue
-  "$candidate" -I -c "import sys; sys.exit(0)" >/dev/null 2>&1 || continue
-  python="$candidate"
-  break
+  if version=$("$candidate" -I -c "import sys; sys.stdout.write('%d.%d' % sys.version_info[:2]); sys.exit(sys.version_info < (3, 10))" 2>/dev/null) &&
+    [[ -n "$version" ]]; then
+    exec "$candidate" -I "$here/share.py" "$@"
+  fi
+  [[ -z "$version" ]] || too_old=${too_old:-"$candidate is Python $version"}
 done
-[[ -z "$python" ]] || exec "$python" -I "$here/share.py" "$@"
-echo "missing prerequisite: python3 (no python3 or python on PATH runs)" >&2
+echo "missing prerequisite: python3 3.10 or later (${too_old:-no python3 or python on PATH runs}). Install it from https://www.python.org/downloads/ and put it first on PATH." >&2
 exit 2

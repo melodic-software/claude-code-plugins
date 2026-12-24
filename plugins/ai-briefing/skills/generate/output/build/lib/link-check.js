@@ -103,7 +103,6 @@ export async function checkUrlReachability(urls, options = {}) {
   async function worker() {
     while (cursor < queue.length) {
       const url = queue[cursor++];
-      // biome-ignore lint/performance/noAwaitInLoops: false-positive: each worker takes the next link only after its last one ends
       results.push(await checkSingleLink(url, opts));
     }
   }

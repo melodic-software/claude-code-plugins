@@ -16,10 +16,10 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 42 ]]; then
-  ok "--list-gates prints all 42 consolidated lint-repo hygiene gates"
+if [[ "$count" -eq 41 ]]; then
+  ok "--list-gates prints all 41 consolidated lint-repo hygiene gates"
 else
-  bad "--list-gates prints all 42 consolidated lint-repo hygiene gates" "got count=$count"
+  bad "--list-gates prints all 41 consolidated lint-repo hygiene gates" "got count=$count"
 fi
 
 if grep -qx 'adr-numbers' <<<"$gates" && grep -qx 'runner-policy' <<<"$gates" && grep -qx 'concurrency-policy' <<<"$gates" && grep -qx 'literal-ban-policy' <<<"$gates" && grep -qx 'dead-code-diff' <<<"$gates" && grep -qx 'lint-ratchets' <<<"$gates" && grep -qx 'vocabulary' <<<"$gates" && grep -qx 'test-plan-corpus' <<<"$gates" && grep -qx 'skill-prose-rules' <<<"$gates" && grep -qx 'eval-raw-transcripts' <<<"$gates" && grep -qx 'eval-upload-scan' <<<"$gates"; then
@@ -132,7 +132,7 @@ else
 fi
 
 mg_repo="$TMP_ROOT/mg-lint-repo"
-mkdir -p "$mg_repo/scripts/lib" "$mg_repo/lib" "$mg_repo/.github" "$mg_repo/docs" "$mg_repo/plugins/demo/evals"
+mkdir -p "$mg_repo/scripts/lib" "$mg_repo/lib" "$mg_repo/docs" "$mg_repo/plugins/demo/evals"
 cp "$ROOT/scripts/run-lint-repo-hygiene.sh" "$mg_repo/scripts/"
 cp "$ROOT/scripts/lib/hygiene-runner.sh" "$mg_repo/scripts/lib/"
 cp "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
@@ -145,15 +145,10 @@ cat >"$mg_repo/scripts/check-eval-upload-scan.sh" <<'EOF'
 printf 'eval-upload-scan %s\n' "$*" >>"${GATE_LOG:?}"
 EOF
 chmod +x "$mg_repo/scripts/check-eval-upload-scan.sh"
-cat >"$mg_repo/lib/ratchet.py" <<'EOF'
-import os, sys
-with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
-    fh.write("lint-ratchets " + " ".join(sys.argv[1:]) + "\n")
-EOF
 cat >"$mg_repo/scripts/lint-ratchet.py" <<'EOF'
 import os, sys
 with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
-    fh.write("pyright-comparison " + " ".join(sys.argv[1:]) + "\n")
+    fh.write("lint-ratchets " + " ".join(sys.argv[1:]) + "\n")
 sys.exit(int(os.environ.get("PYRIGHT_RC", "0")))
 EOF
 cat >"$mg_repo/scripts/check-vocabulary.py" <<'EOF'
@@ -161,7 +156,7 @@ import os, sys
 with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
     fh.write("vocabulary " + " ".join(sys.argv[1:]) + "\n")
 EOF
-printf '{}\n' >"$mg_repo/.github/lint-ratchets.json"
+printf '{}\n' >"$mg_repo/pyrightconfig.json"
 printf '{}\n' >"$mg_repo/scripts/vocabulary-senses.json"
 printf 'hello\n' >"$mg_repo/docs/readme.txt"
 git -C "$mg_repo" init -q -b main
@@ -176,12 +171,12 @@ pyright_gate() {
     LINT_REPO_HYGIENE_ONLY=lint-ratchets DIFF_BASE="$1" PYRIGHT_RC="$2" \
     bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" >/dev/null 2>&1
 }
-if ! pyright_gate "$mg_base" 1 && grep -qxF "pyright-comparison pyright --base-ref $mg_base" "$TMP_ROOT/pyright-gate.log"; then
+if ! pyright_gate "$mg_base" 1 && grep -qxF "lint-ratchets pyright --base-ref $mg_base" "$TMP_ROOT/pyright-gate.log"; then
   ok "lint-ratchets fails when the Pyright comparison with the lane base fails"
 else
   bad "lint-ratchets fails when the Pyright comparison with the lane base fails" "$(cat "$TMP_ROOT/pyright-gate.log")"
 fi
-if pyright_gate "" 0 && grep -qxF 'pyright-comparison pyright' "$TMP_ROOT/pyright-gate.log"; then
+if pyright_gate "" 0 && grep -qxF 'lint-ratchets pyright' "$TMP_ROOT/pyright-gate.log"; then
   ok "lint-ratchets compares with nothing when the lane has no base"
 else
   bad "lint-ratchets compares with nothing when the lane has no base" "$(cat "$TMP_ROOT/pyright-gate.log")"
@@ -221,7 +216,7 @@ else
   bad "pull_request keeps whole-repo lint-repo scan" "rc=$rc log=$(cat "$pr_log") out=$out"
 fi
 
-printf '{"updated":true}\n' >"$mg_repo/.github/lint-ratchets.json"
+printf '{"updated":true}\n' >"$mg_repo/pyrightconfig.json"
 printf '{"updated":true}\n' >"$mg_repo/scripts/vocabulary-senses.json"
 printf 'eval\n' >"$mg_repo/plugins/demo/evals/case.json"
 git -C "$mg_repo" add -A

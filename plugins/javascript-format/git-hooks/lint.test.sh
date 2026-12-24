@@ -108,6 +108,16 @@ $HINT" "$(check "$REPO")"
   expect "staged then deleted: with vcs.useIgnoreFile the .gitignore holds and the rest is checked" "1||kept.ts:1: $UNUSED
 $HINT" "$(check "$REPO")"
   git -C "$REPO" rm -q --cached vendor/v.ts kept.ts
+  mkdir -p "$REPO/shared"
+  printf '{ "root": false }\n' >"$REPO/strict.json"
+  printf '{ "root": false, "extends": ["../strict.json"] }\n' >"$REPO/shared/biome.json"
+  printf '{\n  "extends": [\n    "./shared/biome.json"\n  ]\n}\n' >"$REPO/biome.json"
+  printf 'const unusedVar = 1;\n' >"$REPO/gone.ts"
+  git -C "$REPO" add shared strict.json biome.json gone.ts
+  rm "$REPO/gone.ts"
+  expect "staged then deleted: files that the config extends are found" "1||gone.ts:1: $UNUSED
+$HINT" "$(check "$REPO")"
+  git -C "$REPO" rm -q --cached gone.ts
   ln -s missing.ts "$REPO/link.ts"
   git -C "$REPO" add link.ts
   rm "$REPO/link.ts"

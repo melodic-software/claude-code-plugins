@@ -121,11 +121,10 @@ fi
 
 repo_ratchet="$TMP/ratchet-cfg"
 make_repo "$repo_ratchet"
-mkdir -p "$repo_ratchet/lib" "$repo_ratchet/.github"
-printf '#!/usr/bin/env python3\n' >"$repo_ratchet/lib/ratchet.py"
-printf '{"counters":[]}\n' >"$repo_ratchet/.github/lint-ratchets.json"
-git_test_config "$repo_ratchet" add lib/ratchet.py .github/lint-ratchets.json
-git_test_config "$repo_ratchet" commit -q -m "chore: seed ratchet files"
+mkdir -p "$repo_ratchet/scripts"
+printf '#!/usr/bin/env python3\n' >"$repo_ratchet/scripts/lint-ratchet.py"
+git_test_config "$repo_ratchet" add scripts/lint-ratchet.py
+git_test_config "$repo_ratchet" commit -q -m "chore: seed the pyright comparison"
 git_test_config "$repo_ratchet" update-ref refs/remotes/origin/main HEAD
 printf '{}\n' >"$repo_ratchet/pyrightconfig.json"
 out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
@@ -133,14 +132,6 @@ if [[ "$out" == *"lint-ratchets"* ]]; then
   ok "--list selects lint-ratchets when pyrightconfig.json changes"
 else
   fail "--list for pyrightconfig.json should include lint-ratchets: $out"
-fi
-rm -f "$repo_ratchet/pyrightconfig.json"
-printf 'line-length = 88\n' >"$repo_ratchet/ruff.toml"
-out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$out" == *"lint-ratchets"* ]]; then
-  ok "--list selects lint-ratchets when ruff.toml changes"
-else
-  fail "--list for ruff.toml should include lint-ratchets: $out"
 fi
 
 repo="$TMP/run-pass"
@@ -602,6 +593,17 @@ if ((rc == 0)) && [[ "$out" == *"PASS  js-lint"* ]]; then
   ok "js-lint passes once committed JS warning is fixed"
 else
   fail "js-lint should pass when clean (rc=$rc): $out"
+fi
+
+stub_old_findings="$TMP/stub-old-findings"
+make_stub_bin "$stub_old_findings"
+printf '#!/bin/sh\ncase " $* " in *" --linter-enabled=false "*) exit 0 ;; esac\necho "a finding that main already has"\nexit 1\n' >"$stub_old_findings/biome"
+rc=0
+out="$(cd "$repo" && PATH="$stub_old_findings:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  biome"* && "$out" == *"PASS  js-lint"* ]]; then
+  ok "biome leaves lint findings to js-lint, which reports only those on changed lines"
+else
+  fail "a lint finding that main already has should not fail biome (rc=$rc): $out"
 fi
 
 main_wt="$TMP/main-node-bins"

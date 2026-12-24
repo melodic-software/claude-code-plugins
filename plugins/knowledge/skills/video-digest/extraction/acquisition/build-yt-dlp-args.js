@@ -60,17 +60,17 @@ export function resolveYtDlpAuthArgs(
   const args = [];
 
   const cookiesFile =
-    authOverride.cookiesFile !== undefined
-      ? authOverride.cookiesFile
-      : resolveEnvWithLegacy(YT_DLP_COOKIES_FILE_ENV, LEGACY_YT_DLP_COOKIES_FILE_ENV, env)?.trim();
+    authOverride.cookiesFile === undefined
+      ? resolveEnvWithLegacy(YT_DLP_COOKIES_FILE_ENV, LEGACY_YT_DLP_COOKIES_FILE_ENV, env)?.trim()
+      : authOverride.cookiesFile;
   const cookiesBrowser =
-    authOverride.cookiesFromBrowser !== undefined
-      ? authOverride.cookiesFromBrowser
-      : resolveEnvWithLegacy(
+    authOverride.cookiesFromBrowser === undefined
+      ? resolveEnvWithLegacy(
           YT_DLP_COOKIES_FROM_BROWSER_ENV,
           LEGACY_YT_DLP_COOKIES_FROM_BROWSER_ENV,
           env,
-        )?.trim();
+        )?.trim()
+      : authOverride.cookiesFromBrowser;
 
   if (cookiesFile) {
     args.push("--cookies", cookiesFile);

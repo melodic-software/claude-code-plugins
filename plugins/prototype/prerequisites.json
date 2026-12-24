@@ -20,8 +20,8 @@
       "kind": "runtime",
       "need": "optional",
       "for": ["skill:explore-directions"],
-      "detect": { "any": ["python3", "python"] },
-      "degrade": "Without Python 3, /prototype:explore-directions cannot serve the mockup's notes host, so notes stay in the page's copy-out control and the file:// mockup works as before.",
+      "detect": { "any": ["python3", "python"], "version": { "args": ["--version"], "pattern": "Python ([0-9.]+)", "min": "3.10" } },
+      "degrade": "Without Python 3.10 or later, /prototype:explore-directions cannot serve the mockup's notes host, so notes stay in the page's copy-out control and the file:// mockup works as before.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

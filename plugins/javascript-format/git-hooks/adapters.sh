@@ -115,12 +115,33 @@ rt_adapter_in_repo() {
 
 rt_config_counts() { return 0; }
 
+jf__extended_paths() {
+  tr '\n' ' ' <"$1" |
+    sed -nE 's/.*"extends"[[:space:]]*:[[:space:]]*(\[[^]]*\]).*/\1/p' |
+    grep -oE '"[^"]+\.jsonc?"' | tr -d '"'
+}
+
+jf__copy_extended_configs() {
+  local config="$1" base="$2" extended file copy
+  while IFS= read -r extended; do
+    file="$(rt_git ls-files --cached --others --full-name -- ":(literal)${config%/*}/$extended" 2>/dev/null | head -n 1)"
+    copy="$base/$file"
+    [[ -f "$file" && ! -f "$copy" ]] || continue
+    mkdir -p "${copy%/*}"
+    cp "$file" "$copy"
+    jf__copy_extended_configs "./$file" "$base"
+  done < <(jf__extended_paths "$config")
+}
+
 rt_lint_index() {
   local base="${CHECKS_TMP:?}/staged" rel=. rest="$1" name sub
   mkdir -p "$base"
   while :; do
     for name in biome.json biome.jsonc .gitignore .ignore; do
       [[ -f "$rel/$name" ]] && cp "$rel/$name" "$base/$rel/$name"
+    done
+    for name in biome.json biome.jsonc; do
+      [[ -f "$rel/$name" ]] && jf__copy_extended_configs "$rel/$name" "$base"
     done
     [[ "$rest" == */* ]] || break
     rel="$rel/${rest%%/*}"

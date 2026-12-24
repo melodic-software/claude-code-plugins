@@ -288,7 +288,6 @@ declare -a md=() sh=() py=() plugins=() test_files=() code_files=()
 skill_touched=0
 drift_touched=0
 org_tokens_touched=0
-ratchet_touched=0
 docs_touched=0
 floor_touched=0
 hooks_touched=0
@@ -308,11 +307,9 @@ for f in ${changed[@]+"${changed[@]}"}; do
     *.py)
       py+=("$f")
       code_files+=("$f")
-      ratchet_touched=1
       ;;
     *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
       code_files+=("$f")
-      ratchet_touched=1
       ;;
     *.go) code_files+=("$f") ;;
     *)
@@ -350,7 +347,6 @@ while IFS= read -r f; do
       ;;
     .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
     .github/context-budget.json) ctx_budget_touched=1 ;;
-    .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) ratchet_touched=1 ;;
     prompts/loops/* | scripts/check-loop-lane-floor-drift.sh) floor_touched=1 ;;
     *) ;;
   esac
@@ -694,9 +690,6 @@ parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh
 
 local_parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh" pipefail-grep-q "no changed shell or checker absent" &&
   run_check pipefail-grep-q "scripts/check-pipefail-grep-q.sh ${sh[*]}" "$tools/scripts/check-pipefail-grep-q.sh" "${sh[@]}"
-
-local_parity_gate "$((ratchet_touched && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
-  run_check lint-ratchets "python3 lib/ratchet.py check --file .github/lint-ratchets.json" python3 "$tools/lib/ratchet.py" check --file .github/lint-ratchets.json
 
 pyright_touched="$(grep -cE '(^pyrightconfig\.json|\.pyi?)$' <<<"$all_raw")"
 local_parity_gate "$pyright_touched" "$tools/scripts/lint-ratchet.py" lint-ratchet-pyright "no Python file or pyrightconfig.json changed, or checker absent" &&

@@ -117,6 +117,10 @@ plugins/*/hooks/register.tsx
 plugins/*/hooks/*.test.ts
 plugins/context-usage/hooks/zone.ts
 
+# The `types` file that a mod's plugin.json names. The same step covers it: `claude plugin validate`
+# fails when the file is missing, does not parse, or does not fit the hooks module that imports it.
+plugins/*/types/index.d.ts
+
 # Session-local working docs. Ships to no one.
 .work/*
 
