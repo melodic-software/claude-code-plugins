@@ -28,6 +28,8 @@ All notable changes to the `bash-format` plugin are documented here. Format foll
 
 - Read ecosystem records from `automation.json#conventions.ecosystems.*` ahead of legacy `docs/conventions/ecosystems/*.yaml`.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ### Fixed
 
 - The note that hooks do not run a record names an organization's record only when its `globs` match a file of the repository.

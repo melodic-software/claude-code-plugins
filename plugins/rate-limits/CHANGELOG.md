@@ -11,6 +11,8 @@ All notable changes to the `rate-limits` plugin are documented here. Format foll
 
 - Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [6.0.6] - 2026-12-24
 
 ### Changed

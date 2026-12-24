@@ -17,6 +17,8 @@ All notable changes to the `explainer-video` plugin are documented here. Format 
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [4.0.11] - 2026-12-24
 
 ### Added

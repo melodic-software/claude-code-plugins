@@ -118,6 +118,13 @@ hook::_phys_cache_forget() {
   return 0
 }
 
+hook::_phys_cache_add() {
+  _HOOK_PHYS_KEYS+=("$1")
+  _HOOK_PHYS_VALS+=("$2")
+  _HOOK_PHYS_RCS+=("$3")
+  _HOOK_PHYS_SET+="$1"$'\x1e'
+}
+
 # shellcheck disable=SC2034 # false-positive: public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::_physical_cached_to() {
   if hook::_phys_cache_index "$2"; then
@@ -127,12 +134,7 @@ hook::_physical_cached_to() {
   fi
   local __hu_v __hu_rc=0
   hook::physical_path_to __hu_v "$2" || __hu_rc=$?
-  if [[ -n "$2" ]]; then
-    _HOOK_PHYS_KEYS+=("$2")
-    _HOOK_PHYS_VALS+=("$__hu_v")
-    _HOOK_PHYS_RCS+=("$__hu_rc")
-    _HOOK_PHYS_SET+="$2"$'\x1e'
-  fi
+  [[ -z "$2" ]] || hook::_phys_cache_add "$2" "$__hu_v" "$__hu_rc"
   printf -v "$1" '%s' "$__hu_v"
   return "$__hu_rc"
 }
@@ -161,10 +163,7 @@ hook::_physical_prime() {
   hook::_split_lines "$__hu_out" "${#__hu_todo[@]}" || return 0
   for ((__hu_i = 0; __hu_i < ${#__hu_todo[@]}; __hu_i++)); do
     hook::expand_8dot3_to __hu_v "${__hu_lines[__hu_i]}"
-    _HOOK_PHYS_KEYS+=("${__hu_todo[__hu_i]}")
-    _HOOK_PHYS_VALS+=("$__hu_v")
-    _HOOK_PHYS_RCS+=(0)
-    _HOOK_PHYS_SET+="${__hu_todo[__hu_i]}"$'\x1e'
+    hook::_phys_cache_add "${__hu_todo[__hu_i]}" "$__hu_v" 0
   done
   return 0
 }
@@ -172,17 +171,21 @@ hook::_physical_prime() {
 _HOOK_TEMP_CANDS=()
 _HOOK_TEMP_WIN_KEY=""
 _HOOK_TEMP_WIN=()
+hook::_temp_cand_add() {
+  [[ -n "$1" && -d "$1" ]] || return 0
+  case "$__hu_seen" in
+    *"|$1|"*) return 0 ;;
+    *) ;;
+  esac
+  __hu_seen="$__hu_seen|$1|"
+  _HOOK_TEMP_CANDS+=("$1")
+}
+
 hook::_temp_root_candidates() {
   local __hu_cand __hu_seen=""
   _HOOK_TEMP_CANDS=()
   for __hu_cand in "${TMPDIR:-}" "${TMP:-}" "${TEMP:-}" /tmp /var/tmp; do
-    [[ -n "$__hu_cand" && -d "$__hu_cand" ]] || continue
-    case "$__hu_seen" in
-      *"|$__hu_cand|"*) continue ;;
-      *) ;;
-    esac
-    __hu_seen="$__hu_seen|$__hu_cand|"
-    _HOOK_TEMP_CANDS+=("$__hu_cand")
+    hook::_temp_cand_add "$__hu_cand"
   done
   [[ "${1:-}" == --no-drive ]] && return 0
   case "${OSTYPE:-}" in
@@ -195,13 +198,7 @@ hook::_temp_root_candidates() {
     _HOOK_TEMP_WIN_KEY=$__hu_seen
   fi
   for __hu_cand in ${_HOOK_TEMP_WIN[@]+"${_HOOK_TEMP_WIN[@]}"}; do
-    [[ -n "$__hu_cand" && -d "$__hu_cand" ]] || continue
-    case "$__hu_seen" in
-      *"|$__hu_cand|"*) continue ;;
-      *) ;;
-    esac
-    __hu_seen="$__hu_seen|$__hu_cand|"
-    _HOOK_TEMP_CANDS+=("$__hu_cand")
+    hook::_temp_cand_add "$__hu_cand"
   done
 }
 

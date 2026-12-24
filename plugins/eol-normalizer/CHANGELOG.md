@@ -11,6 +11,8 @@ All notable changes to the `eol-normalizer` plugin are documented here. Format f
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [2.1.16] - 2026-12-24
 
 ### Changed

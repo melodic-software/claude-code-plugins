@@ -43,6 +43,13 @@ class CheckUsageLimitResetTests(unittest.TestCase):
             env={**os.environ, **(env or {})},
         )
 
+    def parse(self, clock: str, *, now: str, received: str) -> datetime:
+        return mod.parse_reset(
+            f"resets {clock} (America/New_York)",
+            now=datetime.fromisoformat(now),
+            received=datetime.fromisoformat(received),
+        )
+
     def test_lifted_after_reset_same_day(self) -> None:
         result = self.invoke(MSG, "--now", "2026-07-25T10:25:00-04:00")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -114,49 +121,47 @@ class CheckUsageLimitResetTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
 
     def test_parse_reset_received_midnight_rolls_forward(self) -> None:
-        reset_at = mod.parse_reset(
-            "resets 12am (America/New_York)",
-            now=datetime.fromisoformat("2026-09-29T23:59:30-04:00"),
-            received=datetime.fromisoformat("2026-09-29T23:59:00-04:00"),
+        reset_at = self.parse(
+            "12am",
+            now="2026-09-29T23:59:30-04:00",
+            received="2026-09-29T23:59:00-04:00",
         )
         self.assertEqual(reset_at.isoformat(), "2026-09-30T00:00:00-04:00")
 
     def test_parse_reset_received_across_fall_back(self) -> None:
-        reset_at = mod.parse_reset(
-            "resets 1:30am (America/New_York)",
-            now=datetime.fromisoformat("2026-10-31T22:05:00-04:00"),
-            received=datetime.fromisoformat("2026-10-31T22:00:00-04:00"),
+        reset_at = self.parse(
+            "1:30am",
+            now="2026-10-31T22:05:00-04:00",
+            received="2026-10-31T22:00:00-04:00",
         )
         self.assertEqual(reset_at.date().isoformat(), "2026-11-01")
         self.assertEqual((reset_at.hour, reset_at.minute), (1, 30))
 
     def test_parse_reset_received_in_repeated_hour(self) -> None:
-        reset_at = mod.parse_reset(
-            "resets 1:30am (America/New_York)",
-            now=datetime.fromisoformat("2026-11-01T01:20:00-05:00"),
-            received=datetime.fromisoformat("2026-11-01T01:15:00-05:00"),
+        reset_at = self.parse(
+            "1:30am",
+            now="2026-11-01T01:20:00-05:00",
+            received="2026-11-01T01:15:00-05:00",
         )
         self.assertEqual(reset_at.isoformat(), "2026-11-01T01:30:00-05:00")
 
     def test_parse_reset_received_before_repeated_hour_takes_first_occurrence(
         self,
     ) -> None:
-        reset_at = mod.parse_reset(
-            "resets 1:30am (America/New_York)",
-            now=datetime.fromisoformat("2026-11-01T00:20:00-04:00"),
-            received=datetime.fromisoformat("2026-11-01T00:15:00-04:00"),
+        reset_at = self.parse(
+            "1:30am",
+            now="2026-11-01T00:20:00-04:00",
+            received="2026-11-01T00:15:00-04:00",
         )
         self.assertEqual(reset_at.isoformat(), "2026-11-01T01:30:00-04:00")
 
     def test_parse_reset_received_across_spring_forward(self) -> None:
-        received = datetime.fromisoformat("2027-03-13T22:00:00-05:00")
-        reset_at = mod.parse_reset(
-            "resets 2:30am (America/New_York)",
-            now=datetime.fromisoformat("2027-03-13T22:05:00-05:00"),
-            received=received,
+        received = "2027-03-13T22:00:00-05:00"
+        reset_at = self.parse(
+            "2:30am", now="2027-03-13T22:05:00-05:00", received=received
         )
         self.assertEqual(reset_at.date().isoformat(), "2027-03-14")
-        self.assertGreater(reset_at, received)
+        self.assertGreater(reset_at, datetime.fromisoformat(received))
         round_trip = reset_at.astimezone(ZoneInfo("UTC")).astimezone(reset_at.tzinfo)
         self.assertEqual(round_trip, reset_at)
         self.assertEqual(round_trip.utcoffset(), reset_at.utcoffset())

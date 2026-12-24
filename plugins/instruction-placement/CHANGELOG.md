@@ -29,6 +29,8 @@ All notable changes to the `instruction-placement` plugin are documented here. F
 
 - The mechanics records quote the current Claude Code docs wording, so `quote-check.sh` reads all 34 `verified` again.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ### Fixed
 
 - Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.

@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Shared `hook-test-sink.sh` synced after moving hook-telemetry envelope schema to `schemas/hook-telemetry/envelope.schema.json`; no runtime behavior change.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [9.0.5] - 2026-12-24
 
 ### Changed

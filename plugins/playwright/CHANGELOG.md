@@ -15,6 +15,8 @@ All notable changes to the `playwright` plugin are documented here. Format follo
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [3.1.15] - 2026-12-24
 
 ### Changed

@@ -13,6 +13,8 @@ All notable changes to the `speech` plugin are documented here. Format follows
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [2.1.8] - 2026-12-24
 
 ### Added

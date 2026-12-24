@@ -49,6 +49,8 @@ All notable changes to the `source-control` plugin are documented here. Format f
 - Read ecosystem records from `automation.json#conventions.ecosystems.*` ahead of legacy `docs/conventions/ecosystems/*.yaml`.
 - Provisioning replaces control characters in a prerequisite's name and refuses a lockfile path that holds one.
 
+- `fetch-all-pr-comments.sh` reads the repository owner and name with one `gh repo view` call instead of two.
+
 ### Fixed
 
 - A number setting in `docs/conventions/pr-pipeline.yaml` that the merge gate cannot read now leaves a note that names the file, the setting, the allowed range, the fix, and what is not a fix. Before, the note said only that the value "is not a count".
@@ -69,6 +71,8 @@ All notable changes to the `source-control` plugin are documented here. Format f
 - The worktree reaper reads operands after `--`, and sees an unfinished merge in a main checkout.
 
 - `/source-control:babysit-prs` no longer counts `CI Status` as a failing check on a draft when every other check passed or was skipped, because `CI Status` fails there to refuse the draft. The snapshot marks it as `checks.draft_refusal` and in a finding, so autopilot can mark a finished draft ready again, and the worker prompt carries the mark and tells the worker to read the `CI Status` log before it acts on that check. Any other failing or running check on the draft keeps the blocker, and the merge gate is unchanged: it still refuses every draft and every red `CI Status`.
+
+- The worktree reaper and the cleanup finish the search for running processes when one of them ends meanwhile. Before, that voided the whole search, so every worktree was kept.
 
 ## [21.7.0] - 2026-12-24
 

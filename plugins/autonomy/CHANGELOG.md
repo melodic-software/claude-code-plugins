@@ -15,6 +15,8 @@ All notable changes to the `autonomy` plugin are documented here. Format follows
 
 - The work-classes reference now cites the `source-control` reference that holds the C5 trust test widening, `reference/config-resolution-policy.md`.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ### Fixed
 
 - The isolation ladder counts four local paths in the owner's exemption from the `L2` floor. The fifth, a notification job, no longer exists.

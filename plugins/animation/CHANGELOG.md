@@ -17,6 +17,8 @@ All notable changes to the `animation` plugin are documented here. Format follow
 
 - The verification level link in the README is now a full GitHub URL, so it opens from an installed copy.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [3.0.19] - 2026-12-24
 
 ### Added

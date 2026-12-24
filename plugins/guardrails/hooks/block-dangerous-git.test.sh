@@ -16,6 +16,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 
 GUARD_UNDER_TEST="$HOOK"
 unset CLAUDE_CODE_SESSION_ATTENDED
+ALLOW=CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW
 
 REPO_SHA1="$TEST_TMPDIR/repo-sha1"
 REPO_SHA256="$TEST_TMPDIR/repo-sha256"
@@ -75,7 +76,7 @@ run "git push origin : (matching-branches push, allowed)" "git push origin :" 0
 run "git push origin main:main (src:dst refspec, allowed)" "git push origin main:main" 0
 run "git push -n origin :feature (dry run, allowed)" "git push -n origin :feature" 0
 run "allow-list push-delete → delete refspec allowed" "git push origin :feature" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-delete
+  "$ALLOW=push-delete"
 run "git push --mirror (force-updates all refs, blocked)" "git push --mirror backup" 2
 run "git push --force-with-lease (no expected value, blocked)" "git push --force-with-lease" 2
 run "git push --force-with-lease=main (refname only, no expectation, blocked)" "git push --force-with-lease=main origin main" 2
@@ -87,19 +88,11 @@ run_in "$REPO_SHA256" "git push --force-with-lease=main:<64-hex> in a SHA-256 re
 run_in "$REPO_SHA256" "git push --force-with-lease=main:<40-hex> in a SHA-256 repo (a 40-hex ref name resolves here, blocked)" "git push --force-with-lease=main:$SHA1_OID origin main" 2
 run_in "$NOT_A_REPO" "git push --force-with-lease=main:<40-hex> outside a repository (width undeterminable, fail-closed block)" "git push --force-with-lease=main:$SHA1_OID origin main" 2
 
-run_stderr_in() {
-  local dir="$1" label="$2" command="$3" expected="$4"
-  shift 4
-  guard_invoke --command "$command" --cwd "$dir" --chdir "$dir" -- "$@"
-  assert_exit "$label" "$expected" "$GUARD_RC"
-  printf '%s' "$GUARD_ERR"
-}
-
-err="$(run_stderr_in "$NOT_A_REPO" "width-undeterminable block names the git failure, not abbreviation" "git push --force-with-lease=main:$SHA1_OID origin main" 2)"
-assert_contains "width-undeterminable: cites object format" "$err" "hash format, which could not be read"
-assert_absent "width-undeterminable: does not blame abbreviation" "$err" "abbreviated object id"
-assert_contains "width-undeterminable: hints git -C" "$err" "git -C <repo> push --force-with-lease=<ref>:<full-sha>"
-assert_absent "width-undeterminable: does not prescribe a cd" "$err" "cd <repo>"
+run_in "$NOT_A_REPO" "width-undeterminable block names the git failure, not abbreviation" "git push --force-with-lease=main:$SHA1_OID origin main" 2
+assert_contains "width-undeterminable: cites object format" "$GUARD_ERR" "hash format, which could not be read"
+assert_absent "width-undeterminable: does not blame abbreviation" "$GUARD_ERR" "abbreviated object id"
+assert_contains "width-undeterminable: hints git -C" "$GUARD_ERR" "git -C <repo> push --force-with-lease=<ref>:<full-sha>"
+assert_absent "width-undeterminable: does not prescribe a cd" "$GUARD_ERR" "cd <repo>"
 run_in "$NOT_A_REPO" "git -C <sha1-repo> push --force-with-lease=main:<40-hex> outside a repository (the hint's form, allowed)" "git -C $REPO_SHA1 push --force-with-lease=main:$SHA1_OID origin main" 0
 run_in "$NOT_A_REPO" "git push --force-with-lease=main: outside a repository (empty expect needs no width, allowed)" "git push --force-with-lease=main: origin main" 0
 run "git -C <sha256-repo> push --force-with-lease=main:<40-hex> (40-hex is a name in the target, blocked)" "git -C $REPO_SHA256 push --force-with-lease=main:$SHA1_OID origin main" 2
@@ -249,7 +242,7 @@ run "unpinned_lease=block: pinned full sha + --force-if-includes (allowed)" "git
 run "unpinned_lease=block: --force-if-includes alone, no lease (allowed)" "git push --force-if-includes origin main" 0 "$UNPIN=block"
 run "unpinned_lease=block: lease negated (allowed)" "git push --force-with-lease=main: --no-force-with-lease origin main" 0 "$UNPIN=block"
 run "unpinned_lease=block: unpinned lease under a dry run (allowed)" "git push --force-with-lease --force-if-includes --dry-run origin main" 0 "$UNPIN=block"
-run "unpinned_lease=block + allow-list push-lease-unsafe (allowed)" "git push --force-with-lease --force-if-includes origin main" 0 "$UNPIN=block" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-lease-unsafe
+run "unpinned_lease=block + allow-list push-lease-unsafe (allowed)" "git push --force-with-lease --force-if-includes origin main" 0 "$UNPIN=block" "$ALLOW=push-lease-unsafe"
 
 for unpin_value in allow block; do
   for strict_case in "--force-with-lease --force-if-includes" "--force-with-lease=main:" "--force-with-lease" "--force" "-f" "+HEAD:main"; do
@@ -781,17 +774,17 @@ assert_contains "traversal: budget block names the re-expansion ceiling" \
   "$budgetout" "over 128 re-expansions"
 
 run "allow-list push-force → allowed" "git push --force" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-force
+  "$ALLOW=push-force"
 run "allow-list push-force,reset-hard → reset allowed" "git reset --hard" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-force,reset-hard
+  "$ALLOW=push-force,reset-hard"
 run "allow-list push-force only → clean still blocked" "git clean -fd" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-force
+  "$ALLOW=push-force"
 run "allow-list empty → blocked" "git push --force" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=
+  "$ALLOW="
 run "allow-list push-lease-unsafe → bare lease allowed" "git push --force-with-lease" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-lease-unsafe
+  "$ALLOW=push-lease-unsafe"
 run "allow-list push-force only → bare lease still blocked" "git push --force-with-lease" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-force
+  "$ALLOW=push-force"
 
 run "kill switch off → no-op despite push --force" "git push --force" 0 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ENABLED=false
@@ -799,7 +792,7 @@ run "kill switch off → no-op despite push --force" "git push --force" 0 \
 long_cmd="echo $(printf 'a%.0s' {1..20000})"
 run "command over the parse cap (fail-closed, blocked)" "$long_cmd" 2
 run "allow-list cannot bypass the parse cap (still blocked)" "$long_cmd" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=too-long
+  "$ALLOW=too-long"
 
 TEL="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
 SINK="$(make_sink "cat >\"$TEL\"")"
@@ -814,6 +807,10 @@ else
   bad "telemetry: no envelope written on block"
 fi
 
+ps_lines() {
+  local IFS=$'\n'
+  printf '%s' "$*"
+}
 run_pwsh() {
   local label="$1" command="$2" expected="$3"
   shift 3
@@ -837,7 +834,7 @@ run_pwsh "PS: git status (allowed)" "git status" 0
 run_pwsh "PS: call operator on a quoted exe path, no git (allowed)" '& "C:\tools\tool.exe" arg' 0
 run_pwsh "PS: call operator before git reset --hard (blocked)" '& git reset --hard' 2
 run_pwsh "PS: & of a quoted git after a granted --% blank is still a dynamic invocation (blocked)" \
-  "& 'C:git.exe' --% reset --hard" 2 CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "& 'C:git.exe' --% reset --hard" 2 "$ALLOW=ps-unparsable-special-construct"
 run_pwsh "PS: function definition and call, no git (allowed)" 'function f { Get-ChildItem }; f' 0
 run_pwsh "PS: call operator beside git status (blocked)" '& "C:\tools\tool.exe" arg; git status' 2
 assert_contains "PS: call operator refusal names dynamic invocation" "$GUARD_ERR" "Trigger: a dynamic invocation"
@@ -1252,34 +1249,34 @@ assert_contains "PS msg #2662: genuine unparsable-git path names could-reach-git
 
 run_pwsh "PS #2664: sink-shape allow opens iex fail-closed (allowed)" \
   'Invoke-Expression $cmd' 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-dynamic-invocation
+  "$ALLOW=ps-unparsable-dynamic-invocation"
 run_pwsh "PS #2664: unrelated form token does not open iex sink (still blocked)" \
   'Invoke-Expression $cmd' 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-hard
+  "$ALLOW=reset-hard"
 run_pwsh "PS #2664: all seven form tokens still leave iex blocked" \
   'Invoke-Expression $cmd' 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-force,push-lease-unsafe,reset-hard,clean-force,checkout-dot,restore-dot,checkout-force
+  "$ALLOW=push-force,push-lease-unsafe,reset-hard,clean-force,checkout-dot,restore-dot,checkout-force"
 run_pwsh "PS #2664: sink-shape allow for special-construct opens --% path" \
   "git --% reset --hard" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "$ALLOW=ps-unparsable-special-construct"
 run_pwsh "PS #2664: wrong sink-shape token does not open --% path (still blocked)" \
   "git --% reset --hard" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-dynamic-invocation
+  "$ALLOW=ps-unparsable-dynamic-invocation"
 run_pwsh "PS #2664: sink-shape allow does not waive a parsable reset --hard" \
   "git reset --hard" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-dynamic-invocation
+  "$ALLOW=ps-unparsable-dynamic-invocation"
 run_pwsh "PS #2667: allowlisted iex does not waive visible reset --hard sibling" \
   "Invoke-Expression 'Write-Host harmless'; git reset --hard" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-dynamic-invocation
+  "$ALLOW=ps-unparsable-dynamic-invocation"
 run_pwsh "PS #2667: allowlisted scriptblock does not waive visible reset --hard sibling" \
   "{ Write-Host hi }; git reset --hard" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "$ALLOW=ps-unparsable-special-construct"
 run_pwsh "PS #2667: allowlisted launcher does not waive visible reset --hard sibling" \
   "Start-Process notepad; git reset --hard" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-launcher
+  "$ALLOW=ps-unparsable-launcher"
 run_pwsh "PS #2667: sink allow + reset-hard allow opens iex;reset compound" \
   "Invoke-Expression 'Write-Host harmless'; git reset --hard" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-dynamic-invocation,reset-hard
+  "$ALLOW=ps-unparsable-dynamic-invocation,reset-hard"
 
 run_pwsh "PS cmp: -eq 'git' in a script block is data (allowed)" \
   "Get-Process | Where-Object { \$_.Name -eq 'git' }" 0
@@ -1442,9 +1439,9 @@ run_pwsh "PS cmp: expandable operand running git directly (blocked)" \
 run_pwsh "PS cmp: expandable operand scheduling a git task (blocked)" \
   "Get-Process | Where-Object { \$_.Name -eq \"\$(schtasks /create /tn x /tr 'git push -f' /sc once /st 00:00)\" }" 2
 run_pwsh "PS cmp: expandable here-string operand (blocked)" \
-  "$(printf '%s\n%s\n%s' "Get-Process | Where-Object { \$_.Name -eq @\"" "\$(cmd /c git push --force)" "\"@ }")" 2
+  "$(ps_lines "Get-Process | Where-Object { \$_.Name -eq @\"" "\$(cmd /c git push --force)" "\"@ }")" 2
 run_pwsh "PS cmp: verbatim here-string operand stays data (allowed)" \
-  "$(printf '%s\n%s\n%s' "Get-Process | Where-Object { \$_.Name -eq @'" "git" "'@ }")" 0
+  "$(ps_lines "Get-Process | Where-Object { \$_.Name -eq @'" "git" "'@ }")" 0
 
 pin_predicate "ps::_is_readonly_cmdlet_pipeline: an expandable operand refuses" \
   ps::_is_readonly_cmdlet_pipeline "Get-Process | Where-Object { \$_.Name -eq \"git\" }" 1
@@ -1457,108 +1454,108 @@ pin_predicate "ps::_is_readonly_cmdlet_pipeline: an apostrophe INSIDE an expanda
 pin_predicate "ps::might_invoke_git: an expandable operand is not data" \
   ps::might_invoke_git "Get-Process | Where-Object { \$_.Name -eq \"\$(cmd /c git push --force)\" }" 0
 pin_sink_trigger "classify: the expandable here-string still enters the special-construct sink" \
-  "$(printf '%s\n%s\n%s' "Get-Process | Where-Object { \$_.Name -eq @\"" "\$(cmd /c git push --force)" "\"@ }")" "special-construct"
+  "$(ps_lines "Get-Process | Where-Object { \$_.Name -eq @\"" "\$(cmd /c git push --force)" "\"@ }")" "special-construct"
 
-ps_hs_body="$(printf '%s\n%s\n%s' "Write-Output @\"" "\$(git push --force)" "\"@")"
+ps_hs_body="$(ps_lines "Write-Output @\"" "\$(git push --force)" "\"@")"
 run_pwsh "PS hs: expandable body invoking git push --force (blocked)" "$ps_hs_body" 2
 run_pwsh "PS hs: assignment form of the same body (blocked)" \
-  "$(printf '%s\n%s\n%s' "\$x = @\"" "\$(git push --force)" "\"@")" 2
+  "$(ps_lines "\$x = @\"" "\$(git push --force)" "\"@")" 2
 run_pwsh "PS hs: subexpression opener and git token on separate body lines (blocked)" \
-  "$(printf '%s\n%s\n%s\n%s\n%s' "Write-Output @\"" "\$(" "git push --force" ")" "\"@")" 2
+  "$(ps_lines "Write-Output @\"" "\$(" "git push --force" ")" "\"@")" 2
 run_pwsh "PS hs: expandable body with a trailing pipeline after the closer (blocked)" \
-  "$(printf '%s\n%s\n%s' "@\"" "\$(git push --force)" "\"@ | Out-File x.txt")" 2
+  "$(ps_lines "@\"" "\$(git push --force)" "\"@ | Out-File x.txt")" 2
 run_pwsh "PS hs: CRLF-line-ended copy of the same body (blocked)" \
   "$(printf '%s\r\n%s\r\n%s' "Write-Output @\"" "\$(git push --force)" "\"@")" 2
 run_pwsh "PS hs: the CRLF copy is refused as a here-string body, not as a stray paren" \
   "$(printf '%s\r\n%s\r\n%s' "Write-Output @\"" "\$(git push --force)" "\"@")" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-subexpr
+  "$ALLOW=ps-unparsable-herestring-subexpr"
 run_pwsh "PS hs: subexpression inside inner single quotes (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "'\$(git push --force)'" "\"@")" 2
+  "$(ps_lines "Write-Output @\"" "'\$(git push --force)'" "\"@")" 2
 run_pwsh "PS hs: read-only git subexpression in the body (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "\$(git status)" "\"@")" 2
+  "$(ps_lines "Write-Output @\"" "\$(git status)" "\"@")" 2
 run_pwsh "PS hs: body whose only subexpression is non-git (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "Built \$(Get-Date)" "\"@")" 2
+  "$(ps_lines "Write-Output @\"" "Built \$(Get-Date)" "\"@")" 2
 run_pwsh "PS hs: backtick-escaped subexpression in the body (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "\`\$(git push --force)" "\"@")" 2
+  "$(ps_lines "Write-Output @\"" "\`\$(git push --force)" "\"@")" 2
 
 run_pwsh "PS hs: expandable body with variable interpolation only (allowed)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "Hello \$name" "\"@")" 0
+  "$(ps_lines "Write-Output @\"" "Hello \$name" "\"@")" 0
 run_pwsh "PS hs: expandable commit body with no command position (allowed)" \
-  "$(printf '%s\n%s\n%s' "@\"" "fix: \$subject" "\"@ | git commit -F -")" 0
+  "$(ps_lines "@\"" "fix: \$subject" "\"@ | git commit -F -")" 0
 run_pwsh "PS hs: braced variable reference is not a subexpression (allowed)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "\${env:PATH}" "\"@")" 0
+  "$(ps_lines "Write-Output @\"" "\${env:PATH}" "\"@")" 0
 run_pwsh "PS hs: a \$ and a ( separated by a space are not \$( (allowed)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "cost is \$ (git)" "\"@")" 0
+  "$(ps_lines "Write-Output @\"" "cost is \$ (git)" "\"@")" 0
 run_pwsh "PS hs: verbatim body naming git stays inert (allowed)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @'" "git push --force" "'@")" 0
+  "$(ps_lines "Write-Output @'" "git push --force" "'@")" 0
 run_pwsh "PS hs: canonical verbatim commit form (allowed)" \
-  "$(printf '%s\n%s\n%s' "@'" "fix: thing" "'@ | git commit -F -")" 0
+  "$(ps_lines "@'" "fix: thing" "'@ | git commit -F -")" 0
 
 pin_sink_trigger "classify: an expandable body carrying \$( enters the herestring-subexpr sink" \
   "$ps_hs_body" "herestring-subexpr"
 pin_sink_trigger "classify: an expandable body with no command position enters no sink" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "Hello \$name" "\"@")" ""
+  "$(ps_lines "Write-Output @\"" "Hello \$name" "\"@")" ""
 
 run_pwsh "PS hs: the special-construct token does not open the here-string body sink" \
   "$ps_hs_body" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "$ALLOW=ps-unparsable-special-construct"
 run_pwsh "PS hs: the herestring-subexpr token opens the expandable body" "$ps_hs_body" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-subexpr
+  "$ALLOW=ps-unparsable-herestring-subexpr"
 run_pwsh "PS hs: an unrelated token does not open the sink at all (sibling never reached)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "\$(hi)" "\"@; git reset --hard")" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "$(ps_lines "Write-Output @\"" "\$(hi)" "\"@; git reset --hard")" 2 \
+  "$ALLOW=ps-unparsable-special-construct"
 run_pwsh "PS hs: the matching token does not waive a visible reset --hard sibling either" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "\$(hi)" "\"@; git reset --hard")" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-subexpr
+  "$(ps_lines "Write-Output @\"" "\$(hi)" "\"@; git reset --hard")" 2 \
+  "$ALLOW=ps-unparsable-herestring-subexpr"
 run_pwsh "PS hs: a launcher token does not carry over to the here-string body (blocked)" \
-  "$(printf '%s\n%s\n%s' "pwsh -File build.ps1; Write-Output @\"" "Built \$(Get-Date)" "\"@")" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-launcher
+  "$(ps_lines "pwsh -File build.ps1; Write-Output @\"" "Built \$(Get-Date)" "\"@")" 2 \
+  "$ALLOW=ps-unparsable-launcher"
 run_pwsh "PS hs: commit body built with a subexpression (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "@\"" "fix: bump to \$(node -p 'x')" "\"@ | git commit -F -")" 2
+  "$(ps_lines "@\"" "fix: bump to \$(node -p 'x')" "\"@ | git commit -F -")" 2
 
-ps_hs_comment="$(printf '%s\n%s\n%s' "Write-Output x # @\"" "git push --force" "\"@ fine\"")"
+ps_hs_comment="$(ps_lines "Write-Output x # @\"" "git push --force" "\"@ fine\"")"
 run_pwsh "PS hs: an opener in a # comment tail leaves the next line live (blocked)" \
   "$ps_hs_comment" 2
 run_pwsh "PS hs: the @' spelling of the commented opener (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @'" "git push --force" "'@ fine'")" 2
+  "$(ps_lines "Write-Output x # @'" "git push --force" "'@ fine'")" 2
 run_pwsh "PS hs: reset --hard recovered from behind a commented opener (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @\"" "git reset --hard" "\"@ fine\"")" 2
+  "$(ps_lines "Write-Output x # @\"" "git reset --hard" "\"@ fine\"")" 2
 run_pwsh "PS hs: the @' spelling over reset --hard (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @'" "git reset --hard" "'@ fine'")" 2
+  "$(ps_lines "Write-Output x # @'" "git reset --hard" "'@ fine'")" 2
 run_pwsh "PS hs: CRLF-line-ended copy of the commented opener (blocked)" \
   "$(printf '%s\r\n%s\r\n%s' "Write-Output x # @\"" "git push --force" "\"@ fine\"")" 2
 run_pwsh "PS hs: CRLF copy of the @' spelling over reset --hard (blocked)" \
   "$(printf '%s\r\n%s\r\n%s' "Write-Output x # @'" "git reset --hard" "'@ fine'")" 2
 run_pwsh "PS hs: a no-literal-git body behind a verbatim commented opener (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @'" "\$(& \$g push --force)" "'@ fine'")" 2
+  "$(ps_lines "Write-Output x # @'" "\$(& \$g push --force)" "'@ fine'")" 2
 run_pwsh "PS hs: an apostrophe inside a double-quoted string does not erase the # (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Host \"it's\" # don't \"x @\"" "git push --force" "\"@\"")" 2
+  "$(ps_lines "Write-Host \"it's\" # don't \"x @\"" "git push --force" "\"@\"")" 2
 run_pwsh "PS hs: the minimal apostrophe-straddle spelling of the same erasure (blocked)" \
-  "$(printf '%s\n%s\n%s' "echo \"'\" # ' \" @\"" "git push --force" "\"@\"")" 2
+  "$(ps_lines "echo \"'\" # ' \" @\"" "git push --force" "\"@\"")" 2
 run_pwsh "PS hs: a # inside a quoted string before a real opener (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output \"#1\" @\"" "hello" "\"@")" 2
+  "$(ps_lines "Write-Output \"#1\" @\"" "hello" "\"@")" 2
 run_pwsh "PS hs: a # glued into a bareword before a real opener (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "a#b @\"" "hello" "\"@")" 2
+  "$(ps_lines "a#b @\"" "hello" "\"@")" 2
 
 run_pwsh "PS hs: a here-string body containing a # (allowed)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "release # 1" "\"@")" 0
+  "$(ps_lines "Write-Output @\"" "release # 1" "\"@")" 0
 run_pwsh "PS hs: the verbatim spelling of a body containing a # (allowed)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @'" "release # 1" "'@")" 0
+  "$(ps_lines "Write-Output @'" "release # 1" "'@")" 0
 run_pwsh "PS hs: the canonical verbatim commit here-string (allowed)" \
-  "$(printf '%s\n%s\n%s' "@'" "fix: subject" "'@ | git commit -F -")" 0
+  "$(ps_lines "@'" "fix: subject" "'@ | git commit -F -")" 0
 run_pwsh "PS hs: a trailing comment on an ordinary command (allowed)" "git status # ok" 0
 run_pwsh "PS hs: a trailing comment on a non-git command (allowed)" "Write-Output hi # done" 0
 
 pin_sink_trigger "classify: a # on a confirmed opener line enters the herestring-comment-char sink" \
   "$ps_hs_comment" "herestring-comment-char"
 pin_sink_trigger "classify: a construct already in the command keeps its own trigger" \
-  "$(printf '%s\n%s\n%s' "Write-Output (x) # @\"" "git push --force" "\"@ fine\"")" "special-construct"
+  "$(ps_lines "Write-Output (x) # @\"" "git push --force" "\"@ fine\"")" "special-construct"
 pin_sink_trigger "classify: an expandable body carrying \$( keeps herestring-subexpr" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @\"" "\$(& \$g push --force)" "\"@ fine\"")" "herestring-subexpr"
+  "$(ps_lines "Write-Output x # @\"" "\$(& \$g push --force)" "\"@ fine\"")" "herestring-subexpr"
 pin_sink_trigger "classify: an opener line with no # enters no sink" \
-  "$(printf '%s\n%s\n%s' "Write-Output x @\"" "hello" "\"@")" ""
+  "$(ps_lines "Write-Output x @\"" "hello" "\"@")" ""
 
-PS_HS_BUDGET_CHAIN="$(printf '%s\n%s\n%s\n%s\n%s\n%s' \
+PS_HS_BUDGET_CHAIN="$(ps_lines \
   "Write-Host {a}; iex 'b'; pwsh -File c.ps1; git reset --hard" \
   "x # @\"" "\$(y)" "\"@ @\"" "z" "\"@")"
 PS_SINK_TOKENS_4=ps-unparsable-special-construct,ps-unparsable-dynamic-invocation,ps-unparsable-launcher,ps-unparsable-herestring-subexpr
@@ -1567,79 +1564,79 @@ run_pwsh "PS hs: the multi-round budget-chain payload is blocked with no token" 
   "$PS_HS_BUDGET_CHAIN" 2
 run_pwsh "PS hs: the budget-chain payload is blocked under the four other sink tokens" \
   "$PS_HS_BUDGET_CHAIN" 2 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_SINK_TOKENS_4"
+  "$ALLOW=$PS_SINK_TOKENS_4"
 run_pwsh "PS hs: the budget-chain payload is blocked under EVERY existing token at once" \
   "$PS_HS_BUDGET_CHAIN" 2 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_ALL_EXISTING_TOKENS"
+  "$ALLOW=$PS_ALL_EXISTING_TOKENS"
 run_pwsh "PS hs: the removed token string does not open the comment-tail shape" \
   "$ps_hs_comment" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-comment-char
+  "$ALLOW=ps-unparsable-herestring-comment-char"
 run_pwsh "PS hs: the removed token string does not open the budget-chain payload" \
   "$PS_HS_BUDGET_CHAIN" 2 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_ALL_EXISTING_TOKENS,ps-unparsable-herestring-comment-char"
+  "$ALLOW=$PS_ALL_EXISTING_TOKENS,ps-unparsable-herestring-comment-char"
 run_pwsh "PS hs: an unrelated sink token does not open the comment-tail shape either" \
   "$ps_hs_comment" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "$ALLOW=ps-unparsable-special-construct"
 run_pwsh "PS hs: the removed token string does not open the expandable-body sink" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @\"" "\$(& \$g push --force)" "\"@ fine\"")" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-comment-char
+  "$(ps_lines "Write-Output x # @\"" "\$(& \$g push --force)" "\"@ fine\"")" 2 \
+  "$ALLOW=ps-unparsable-herestring-comment-char"
 PS_SINK_TOKENS_5=ps-unparsable-dynamic-invocation,ps-unparsable-launcher,ps-unparsable-special-construct,ps-unparsable-herestring-unbalanced,ps-unparsable-herestring-subexpr
-ps_budget_five() { printf '%s\n%s\n%s' "Write-Host {a}; iex b; pwsh -File c.ps1; git $1; x @\"" "\$(y)" '"@ @"'; }
+ps_budget_five() { ps_lines "Write-Host {a}; iex b; pwsh -File c.ps1; git $1; x @\"" "\$(y)" '"@ @"'; }
 run_pwsh "PS budget: five distinct sink triggers fill the budget and git status is still allowed" \
   "$(ps_budget_five status)" 0 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_SINK_TOKENS_5"
+  "$ALLOW=$PS_SINK_TOKENS_5"
 run_pwsh "PS budget: five distinct sink triggers then reset --hard are blocked by the reset check" \
   "$(ps_budget_five 'reset --hard')" 2 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_SINK_TOKENS_5"
+  "$ALLOW=$PS_SINK_TOKENS_5"
 assert_absent "PS budget: and that refusal is not the budget's" "$GUARD_ERR" "after five allowed sink shapes were set aside"
 run_pwsh "PS budget: and with no token they are blocked by the sink as before" \
   "$(ps_budget_five 'reset --hard')" 2
-PS_BUDGET_EXHAUSTED="$(printf '%s\n%s' "Write-Host {a}; iex b; \$o=pwsh x; git reset --hard" "Write-Output @'")"
+PS_BUDGET_EXHAUSTED="$(ps_lines "Write-Host {a}; iex b; \$o=pwsh x; git reset --hard" "Write-Output @'")"
 run_pwsh "PS budget: four distinct triggers, the last one stuck, are blocked under all five sink tokens" \
   "$PS_BUDGET_EXHAUSTED" 2 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_SINK_TOKENS_5"
+  "$ALLOW=$PS_SINK_TOKENS_5"
 assert_contains "PS budget: the refusal names the exhausted budget (four triggers)" "$GUARD_ERR" "after five allowed sink shapes were set aside"
 assert_contains "PS budget: and says no allow token clears it (four triggers)" "$GUARD_ERR" "No allow token clears this"
 assert_absent "PS budget: it does not point at an allow token (four triggers)" "$GUARD_ERR" "False positive: the user adds"
 run_pwsh "PS budget: without the launcher token the same payload is refused at the launcher" \
   "$PS_BUDGET_EXHAUSTED" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-unbalanced,ps-unparsable-special-construct,ps-unparsable-dynamic-invocation
+  "$ALLOW=ps-unparsable-herestring-unbalanced,ps-unparsable-special-construct,ps-unparsable-dynamic-invocation"
 assert_contains "PS budget: the refusal names the launcher" "$GUARD_ERR" "process launcher or nested shell"
 assert_absent "PS budget: and not the budget" "$GUARD_ERR" "after five allowed sink shapes were set aside"
 run_pwsh "PS budget: a quoted call target carrying reset --hard is blocked under its token" \
   "\$a=& 'git reset --hard'" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-dynamic-invocation
+  "$ALLOW=ps-unparsable-dynamic-invocation"
 assert_contains "PS budget: the refusal names the exhausted budget (quoted call)" "$GUARD_ERR" "after five allowed sink shapes were set aside"
 assert_contains "PS budget: and says no allow token clears it (quoted call)" "$GUARD_ERR" "No allow token clears this"
 assert_absent "PS budget: it does not point at an allow token (quoted call)" "$GUARD_ERR" "False positive: the user adds"
 run_pwsh "PS budget: three granted triggers then git status are still allowed" \
   'Write-Host {a}; iex b; pwsh -File c.ps1; git status' 0 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_SINK_TOKENS_5"
+  "$ALLOW=$PS_SINK_TOKENS_5"
 run_pwsh "PS budget: three granted triggers then reset --hard are blocked by the reset check" \
   'Write-Host {a}; iex b; pwsh -File c.ps1; git reset --hard' 2 \
-  "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=$PS_SINK_TOKENS_5"
+  "$ALLOW=$PS_SINK_TOKENS_5"
 run_pwsh "PS budget: a trailing-space opener beside reset --hard is refused as an orphan closer" \
-  "$(printf '%s\n%s\n%s\n%s' 'Write-Output @" ' "\$(y)" '"@' 'git reset --hard')" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "$(ps_lines 'Write-Output @" ' "\$(y)" '"@' 'git reset --hard')" 2 \
+  "$ALLOW=ps-unparsable-special-construct"
 assert_contains "PS budget: the refusal names the orphan closer" "$GUARD_ERR" "closer ('@ or \"@) at column zero"
 assert_absent "PS budget: and not the budget" "$GUARD_ERR" "after five allowed sink shapes were set aside"
 run_pwsh "PS budget: a trailing-space opener beside a harmless line is refused as an orphan closer (git-free)" \
-  "$(printf '%s\n%s\n%s\n%s' 'Write-Output @" ' "\$(y)" '"@' 'Write-Output ok')" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-special-construct
+  "$(ps_lines 'Write-Output @" ' "\$(y)" '"@' 'Write-Output ok')" 2 \
+  "$ALLOW=ps-unparsable-special-construct"
 
 run_pwsh "PS hs: a commented opener acquired on a LATER round is still refused" \
-  "$(printf '%s\n%s\n%s\n%s\n%s' "x @\"" "\$(y)" "\"@ # @\"" "git reset --hard" "\"@")" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-subexpr
+  "$(ps_lines "x @\"" "\$(y)" "\"@ # @\"" "git reset --hard" "\"@")" 2 \
+  "$ALLOW=ps-unparsable-herestring-subexpr"
 run_pwsh "PS hs: and the removed token string does not open that later round" \
-  "$(printf '%s\n%s\n%s\n%s\n%s' "x @\"" "\$(y)" "\"@ # @\"" "git reset --hard" "\"@")" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-subexpr,ps-unparsable-herestring-comment-char
+  "$(ps_lines "x @\"" "\$(y)" "\"@ # @\"" "git reset --hard" "\"@")" 2 \
+  "$ALLOW=ps-unparsable-herestring-subexpr,ps-unparsable-herestring-comment-char"
 run_pwsh "PS hs: a second opener on the closer line is blocked with no token" \
-  "$(printf '%s\n%s\n%s\n%s\n%s' "x # @'" "body" "'@ @'" "git push --force" "'@")" 2
+  "$(ps_lines "x # @'" "body" "'@ @'" "git push --force" "'@")" 2
 run_pwsh "PS hs: a git command on the commented opener line itself is blocked" \
-  "$(printf '%s\n%s\n%s' "git push --force # @\"" "body" "\"@")" 2
+  "$(ps_lines "git push --force # @\"" "body" "\"@")" 2
 run_pwsh "PS hs: a visible destructive sibling beside a commented opener is blocked" \
-  "$(printf '%s\n%s\n%s' "git reset --hard; Write-Output x # @'" "body" "'@")" 2
-PS_HS_COMMENT_PLUS_CONSTRUCT="$(printf '%s\n%s\n%s' "Write-Output (x) # @\"" "git push --force" "\"@ fine\"")"
+  "$(ps_lines "git reset --hard; Write-Output x # @'" "body" "'@")" 2
+PS_HS_COMMENT_PLUS_CONSTRUCT="$(ps_lines "Write-Output (x) # @\"" "git push --force" "\"@ fine\"")"
 ps_hs_comment_err="$(pwsh_stderr "$PS_HS_COMMENT_PLUS_CONSTRUCT")"
 assert_contains "PS hs: the hook names the comment-char trigger when the flag holds the command" \
   "$ps_hs_comment_err" \
@@ -1654,10 +1651,10 @@ assert_contains "PS hs: the shared allow-token line still prints for a tokened t
   "$(pwsh_stderr "$ps_hs_body" || true)" \
   "False positive: the user adds"
 
-ps_hs_quote_prefix="$(printf '%s\n%s\n%s' "Write-Output \"x\" @\"" "git push --force" "\"@")"
-ps_hs_backslash_prefix="$(printf '%s\n%s\n%s' "Write-Output C:\\x @\"" "git push --force" "\"@")"
-ps_hs_comment_span="$(printf '%s\n%s\n%s\n%s' "<# hi" "Write-Output @\"" "git push --force" "\"@")"
-ps_hs_shape9="$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "hello" "\"@")"
+ps_hs_quote_prefix="$(ps_lines "Write-Output \"x\" @\"" "git push --force" "\"@")"
+ps_hs_backslash_prefix="$(ps_lines "Write-Output C:\\x @\"" "git push --force" "\"@")"
+ps_hs_comment_span="$(ps_lines "<# hi" "Write-Output @\"" "git push --force" "\"@")"
+ps_hs_shape9="$(ps_lines "Write-Output {x} # @\"" "hello" "\"@")"
 ps_hs_bare_cr=$'Write-Output hi\rgit push --force'
 run_pwsh "PS hs: a quote on a confirmed opener prefix is refused (blocked)" \
   "$ps_hs_quote_prefix" 2
@@ -1681,13 +1678,13 @@ run_pwsh "PS hs: CRLF canonical verbatim commit here-string (allowed)" \
   "$(printf '%s\r\n%s\r\n%s' "@'" "fix: subject" "'@ | git commit -F -")" 0
 run_pwsh "PS hs: the removed opener-untrusted token string does not open the shape" \
   "$ps_hs_backslash_prefix" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-opener-untrusted
+  "$ALLOW=ps-unparsable-herestring-opener-untrusted"
 run_pwsh "PS hs: the removed comment-span token string does not open the shape" \
   "$ps_hs_comment_span" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-comment-span
+  "$ALLOW=ps-unparsable-herestring-comment-span"
 run_pwsh "PS hs: the removed bare-cr token string does not open the shape" \
   "$ps_hs_bare_cr" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-bare-cr
+  "$ALLOW=ps-unparsable-bare-cr"
 pin_sink_trigger "classify: a quote on a confirmed opener prefix is herestring-opener-untrusted" \
   "$ps_hs_quote_prefix" "herestring-opener-untrusted"
 pin_sink_trigger "classify: a backslash on a confirmed opener prefix is herestring-opener-untrusted" \
@@ -1715,15 +1712,15 @@ pin_predicate "ps::payload_has_bare_cr: no CR and no \\r escape is not bare" \
 pin_predicate "ps::payload_has_bare_cr: an escaped backslash before r is not a CR" \
   ps::payload_has_bare_cr '{"tool_input":{"command":"hi\\rlo"}}' 1
 
-ps_4683_shape9="$(printf '%s\n%s\n%s' "Write-Host {x} # @'" "git push --force" "'@")"
-ps_4683_shape2="$(printf '%s\n%s\n%s' 'Write-Output "\"a" @"' "git push --force" '"@')"
+ps_4683_shape9="$(ps_lines "Write-Host {x} # @'" "git push --force" "'@")"
+ps_4683_shape2="$(ps_lines 'Write-Output "\"a" @"' "git push --force" '"@')"
 ps_4683_bare_cr="$(printf 'Write-Output x\rgit push --force')"
-ps_4683_a1="$(printf '%s\n%s\n%s' "Write-Output \"a\\'b'\" c\" @\"" "git push --force" '"@')"
-ps_4683_a2="$(printf '%s\n%s\n%s' "Write-Output \"a'b\" c'd @'" "git push --force" "'@")"
-ps_4683_n1="$(printf '%s\n%s\n%s' "Write-Output \"a'\" '@'" "git push --force" "'@")"
-ps_4683_b1="$(printf '%s\n%s\n%s' $'Write-Output `@\'' "'; git push --force" "'@")"
-ps_4683_s5="$(printf '%s\n%s\n%s\n%s\n%s' '<# x' "@'" '#>' "git push --force" "'@")"
-ps_4683_n2="$(printf '%s\n%s\n%s\n%s' "Write-Output \"it's\" @'" "it's" "'@" "git push --force")"
+ps_4683_a1="$(ps_lines "Write-Output \"a\\'b'\" c\" @\"" "git push --force" '"@')"
+ps_4683_a2="$(ps_lines "Write-Output \"a'b\" c'd @'" "git push --force" "'@")"
+ps_4683_n1="$(ps_lines "Write-Output \"a'\" '@'" "git push --force" "'@")"
+ps_4683_b1="$(ps_lines $'Write-Output `@\'' "'; git push --force" "'@")"
+ps_4683_s5="$(ps_lines '<# x' "@'" '#>' "git push --force" "'@")"
+ps_4683_n2="$(ps_lines "Write-Output \"it's\" @'" "it's" "'@" "git push --force")"
 run_pwsh "PS #4683 shape 9: commented opener behind grouping (blocked)" "$ps_4683_shape9" 2
 run_pwsh "PS #4683 shape 2: backslash-escaped quote before opener (blocked)" "$ps_4683_shape2" 2
 run_pwsh "PS #4683 table bare CR hiding git push --force (blocked)" "$ps_4683_bare_cr" 2
@@ -1743,7 +1740,7 @@ run_pwsh "PS #4683 shape 3/5 parse-clean force push (blocked)" "git push --force
 run_pwsh "PS #4683 shape 3/5 parse-clean reset --hard (blocked)" "git reset --hard" 2
 run_pwsh "PS #4683 the removed orphan-closer token string does not open N2" \
   "$ps_4683_n2" 2 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-herestring-orphan-closer
+  "$ALLOW=ps-unparsable-herestring-orphan-closer"
 pin_sink_trigger "classify: #4683 shape 2 names herestring-opener-untrusted" \
   "$ps_4683_shape2" "herestring-opener-untrusted"
 pin_sink_trigger "classify: #4683 S5 names herestring-comment-span" \
@@ -1984,7 +1981,7 @@ expect "PowerShell: git reset --hard hands over a PowerShell command" 2 --tool P
 assert_contains "PowerShell: the reason names PowerShell, not the ! prefix" "$GUARD_ERR" \
   $'run it themselves in PowerShell:\ngit reset --hard'
 run "attended: an allow-listed form passes" "git reset --hard" 0 \
-  CLAUDE_CODE_SESSION_ATTENDED=1 CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-hard
+  CLAUDE_CODE_SESSION_ATTENDED=1 "$ALLOW=reset-hard"
 assert_eq "attended: allow-listed form emits no document" "" "$GUARD_OUT"
 run "attended: a benign command emits no document" "git status" 0 CLAUDE_CODE_SESSION_ATTENDED=1
 assert_eq "attended: benign command stays silent" "" "$GUARD_OUT"
@@ -2177,7 +2174,7 @@ run "clone from a missing local path (allowed)" "git clone $LPS/missing $LPS/dst
 run "clone from a //host UNC source is never probed (allowed)" "git clone //$SB $LPS/dst" 0
 run_in "$LPS/consumer" "fetch -- with a dash-led repository word (allowed)" "git fetch -- --no-get-url" 0
 run "allow-list local-partial-source → shallow clone source allowed" "git clone $SB $LPS/dst" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=local-partial-source
+  "$ALLOW=local-partial-source"
 
 run_in "$LPS/consumer" "fetch from a remote whose URL is a local shallow blobless repo (refused)" "git fetch local" 2
 run_in "$LPS/consumer" "fetch <remote> <refspec> from the shallow remote (refused)" "git fetch --depth 1 local main" 2
@@ -2200,18 +2197,18 @@ run_in "$LPS/consumer" "fetch from the forge remote (allowed)" "git fetch forge"
 run_in "$LPS/consumer" "fetch with no remote uses origin, a full local repo (allowed)" "git fetch" 0
 run_in "$LPS/consumer" "fetch from a full local path (allowed)" "git fetch $LPS/full main" 0
 run_in "$LPS/consumer" "allow-list local-partial-source → shallow remote fetch allowed" "git fetch local" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=local-partial-source
+  "$ALLOW=local-partial-source"
 
-err="$(run_stderr_in "$LPS/consumer" "shallow-source refusal names the source and the forge fix" "git fetch local" 2)"
-assert_contains "shallow-source refusal: names the resolved source and its kind" "$err" \
+run_in "$LPS/consumer" "shallow-source refusal names the source and the forge fix" "git fetch local" 2
+assert_contains "shallow-source refusal: names the resolved source and its kind" "$GUARD_ERR" \
   "git fetch reads from $SB, a local shallow and partial clone."
-assert_contains "shallow-source refusal: says why" "$err" "nests on-demand fetches that can run for hours"
-assert_contains "shallow-source refusal: points at the forge URL" "$err" "Clone or fetch from the forge URL (https:// or ssh://) instead"
-assert_contains "shallow-source refusal: names the allow token" "$err" "local-partial-source to block_dangerous_git_allow"
-err="$(run_stderr_in "$LPS/consumer" "shallow-only refusal names the kind" "git clone $LPS/shallow $LPS/dst" 2)"
-assert_contains "shallow-only refusal: kind is shallow" "$err" "a local shallow clone."
-err="$(run_stderr_in "$LPS/consumer" "partial-only refusal names the kind" "git clone $LPS/blobless $LPS/dst" 2)"
-assert_contains "partial-only refusal: kind is partial" "$err" "a local partial clone."
+assert_contains "shallow-source refusal: says why" "$GUARD_ERR" "nests on-demand fetches that can run for hours"
+assert_contains "shallow-source refusal: points at the forge URL" "$GUARD_ERR" "Clone or fetch from the forge URL (https:// or ssh://) instead"
+assert_contains "shallow-source refusal: names the allow token" "$GUARD_ERR" "local-partial-source to block_dangerous_git_allow"
+run_in "$LPS/consumer" "shallow-only refusal names the kind" "git clone $LPS/shallow $LPS/dst" 2
+assert_contains "shallow-only refusal: kind is shallow" "$GUARD_ERR" "a local shallow clone."
+run_in "$LPS/consumer" "partial-only refusal names the kind" "git clone $LPS/blobless $LPS/dst" 2
+assert_contains "partial-only refusal: kind is partial" "$GUARD_ERR" "a local partial clone."
 
 run "clone --dep 1 skips abbreviated value option to shallow source (refused)" "git clone --dep 1 $SB $LPS/dst" 2
 run "clone --br main skips abbreviated branch option to shallow source (refused)" "git clone --br main $SB $LPS/dst" 2
@@ -2231,11 +2228,11 @@ run_in "$LPS/consumer-fetchall" "fetch with fetch.all=true reaches shallow remot
 run_in "$LPS/consumer-fetchall" "pull with fetch.all=true reaches shallow remote (refused)" "git pull" 2
 run_in "$LPS/consumer-fetchall" "fetch --no-all overrides fetch.all=true (allowed)" "git fetch --no-all" 0
 run_in "$LPS/consumer-fetchall" "fetch forge overrides fetch.all=true (allowed)" "git fetch forge" 0
-err="$(run_stderr_in "$LPS/consumer-many" "fetch --all over 32 remotes hits probe cap (refused)" "git fetch --all" 2)"
-assert_contains "over-cap refusal names the 32-remote cap" "$err" "spans over 32 remotes"
-assert_contains "over-cap refusal points at fetching one remote" "$err" "Fetch one remote by name instead"
+run_in "$LPS/consumer-many" "fetch --all over 32 remotes hits probe cap (refused)" "git fetch --all" 2
+assert_contains "over-cap refusal names the 32-remote cap" "$GUARD_ERR" "spans over 32 remotes"
+assert_contains "over-cap refusal points at fetching one remote" "$GUARD_ERR" "Fetch one remote by name instead"
 run_in "$LPS/consumer-many" "allow-list local-partial-source lifts over-cap refusal (allowed)" "git fetch --all" 0 \
-  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=local-partial-source
+  "$ALLOW=local-partial-source"
 run_in "$LPS/consumer-32" "fetch --all with exactly 32 clean remotes passes (allowed)" "git fetch --all" 0
 run_in "$LPS/consumer/sub/deep" "fetch relative remote URL from subdir reaches shallow repo (refused)" "git fetch rel" 2
 run_in "$LPS/consumer/sub/deep" "pull relative remote URL from subdir reaches shallow repo (refused)" "git pull rel main" 2

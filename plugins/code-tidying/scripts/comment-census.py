@@ -147,14 +147,10 @@ def tracked_files(roots: list[Path], code_ext: set[str] | None = None) -> list[P
             names = [n for n in listing.decode(errors="replace").split("\0") if n]
             found = [root / n for n in names]
         out.extend(p for p in found if p.is_file() and is_code_file(p, code_ext))
-    seen: set[Path] = set()
-    uniq = []
+    unique: dict[Path, Path] = {}
     for p in out:
-        rp = p.resolve()
-        if rp not in seen:
-            seen.add(rp)
-            uniq.append(p)
-    return sorted(uniq, key=lambda p: str(p))
+        unique.setdefault(p.resolve(), p)
+    return sorted(unique.values(), key=str)
 
 
 def argv_safe(path: Path) -> str:
@@ -205,14 +201,14 @@ def scc_available() -> bool:
 def is_comment_token(tok: Any) -> bool:
     """True for pygments tokens the census counts as comment burden.
 
-    Comment subtypes except Hashbang and Preproc, plus String.Doc (documentation
-    strings, including Python docstrings). Ordinary String / String.Double /
-    String.Single tokens are data. rank-comment-targets.comment_line_numbers
-    uses this same predicate so drift extraction cannot drift from the census.
+    Comment subtypes except Hashbang, Preproc and PreprocFile, plus String.Doc
+    (documentation strings, including Python docstrings). Other String tokens are data.
+    rank-comment-targets.comment_line_numbers uses this same predicate.
     """
     from pygments.token import Comment, String
 
-    if tok in Comment and tok not in (Comment.Hashbang, Comment.Preproc):
+    uncounted = (Comment.Hashbang, Comment.Preproc, Comment.PreprocFile)
+    if tok in Comment and tok not in uncounted:
         return True
     return tok in String.Doc
 
@@ -283,12 +279,10 @@ def _lexed(text: str, lexer: Lexer, ensurenl: bool = True) -> list[Token]:
 
 @functools.cache
 def _corrected(base: type) -> type:
-    from pygments.lexers.dotnet import CSharpLexer
-    from pygments.lexers.javascript import JavascriptLexer
-
-    if issubclass(base, JavascriptLexer):
+    families = {parent.__name__ for parent in base.__mro__}
+    if "JavascriptLexer" in families:
         return _regex_after_arrow(base)
-    if issubclass(base, CSharpLexer):
+    if "CSharpLexer" in families:
         return _collections_and_raw_strings(base)
     return base
 
@@ -550,19 +544,23 @@ def _file_lexer(name: str, text: str) -> Lexer | None:
     return None if fallback is None else get_lexer_by_name(fallback, **options)
 
 
+def _not_lexed(language: str | None) -> dict[str, str | int | None]:
+    return {
+        "language": language,
+        "comment_lines": 0,
+        "comment_bytes": 0,
+        "lines": 0,
+        "lexed": False,
+    }
+
+
 def pygments_counts(path: Path) -> dict | None:
     if not pygments_available():
         return None
     src = path.read_text(encoding="utf-8", errors="replace")
     lexer = lexer_for(str(path), src)
     if lexer is None:
-        return {
-            "language": "?",
-            "comment_lines": 0,
-            "comment_bytes": 0,
-            "lines": 0,
-            "lexed": False,
-        }
+        return _not_lexed("?")
     line = 1
     comment_lines: set[int] = set()
     comment_bytes = 0
@@ -573,13 +571,7 @@ def pygments_counts(path: Path) -> dict | None:
             f"comment-census: {path}: not counted, the comment reader failed: {err}",
             file=sys.stderr,
         )
-        return {
-            "language": lexer.name,
-            "comment_lines": 0,
-            "comment_bytes": 0,
-            "lines": 0,
-            "lexed": False,
-        }
+        return _not_lexed(lexer.name)
     for tok, text in stream:
         if is_comment_token(tok):
             body = text.strip("\n")
@@ -599,11 +591,7 @@ def pygments_counts(path: Path) -> dict | None:
 
 
 def sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:

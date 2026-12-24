@@ -31,6 +31,8 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 
 - The lanes, observability and known-issues scripts share one copy of the plugin data directory rule.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ### Fixed
 
 - `/harness-ops:observability` no longer says that machine provisioning supplies the daily prune task, `CC_OTEL_STORE`, the Collector configuration and the Claude Code dashboard. You supply them, and the daily `ClaudeCodeOtelPrune` task is optional.

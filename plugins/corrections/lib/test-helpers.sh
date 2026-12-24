@@ -17,6 +17,10 @@ check() {
   shift
   if "$@"; then pass "$name"; else fail "$name" "${DETAIL:-}"; fi
 }
+check_out() {
+  DETAIL="out: $OUT"
+  check "$@"
+}
 capture_in() {
   local dir="$1" capture="${TEST_TMPDIR:?}"
   shift

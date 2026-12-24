@@ -61,6 +61,10 @@ All notable changes to the `code-tidying` plugin are documented here. Format fol
 
 - A settings file that does not parse is named once, with the line and the fix. One that hides a `comment_lint` level stops the lint instead of being skipped.
 
+- The comment lint reads a trailing PowerShell comment also when the same text appears earlier in a string on that line.
+- The comment census no longer counts C and C++ include file names as comments, so totals for files with includes go down.
+- The notes for TODO and doc comment findings also print when the path holds a colon.
+
 ## [3.0.0] - 2026-12-24
 
 ### Added

@@ -38,6 +38,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ### Removed
 
 - `lib/powershell/ps-command.sh`: `ps::write_bypass` and the helpers only it used. No hook called them.

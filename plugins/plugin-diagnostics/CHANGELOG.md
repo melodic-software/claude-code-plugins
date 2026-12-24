@@ -9,6 +9,8 @@ All notable changes to the `plugin-diagnostics` plugin are documented here. Form
 
 - Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [1.1.8] - 2026-12-24
 
 ### Changed

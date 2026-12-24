@@ -56,7 +56,6 @@ run() {
   RC=$?
 }
 
-native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
 seed_state() { printf '%s\n' "$1" >"$STATE"; }
 reset_log() { : >"$LOG"; }
 
@@ -118,16 +117,14 @@ seed_state "$(jq -n --arg c "$C" --arg d "$D" --arg e "$E" '[
   {id:"p@m",scope:"project",projectPath:$e}
 ]')"
 reset_log
-OUT="$(cd "$TEST_TMPDIR" && PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" STUB_CALL_LOG="$LOG" \
-  STUB_FAIL_ID="bad@m" bash "$REMEDY" "$C" "$D" "$E" 2>&1)"
-RC=$?
+STUB_FAIL_ID="bad@m" run "$C" "$D" "$E"
 assert_exit "a failing path exits 1" 1 "$RC"
 assert_contains "the failing path is named" "$OUT" "$D"
 assert_contains "the failing step is named" "$OUT" "failed at reap"
 assert_contains "the stop is reported" "$OUT" "1 later path(s) were not touched"
-assert_eq "the path before the failure was reaped and removed" "no" "$([[ -e "$C" ]] && echo yes || echo no)"
-assert_eq "the failing path's directory is left in place" "yes" "$([[ -d "$D" ]] && echo yes || echo no)"
-assert_eq "the path after the failure was never created" "no" "$([[ -e "$E" ]] && echo yes || echo no)"
+assert_dir_absent "the path before the failure was reaped and removed" "$C"
+assert_dir_exists "the failing path's directory is left in place" "$D"
+assert_dir_absent "the path after the failure was never created" "$E"
 assert_not_contains "no uninstall ran for the path after the failure" "$(cat "$LOG")" "in $E"
 
 G="$ROOT_NATIVE/gone-a/gone-b/child"
@@ -137,27 +134,22 @@ run "$G"
 assert_exit "a path whose parents are gone reaps" 0 "$RC"
 assert_eq "the record under missing parents is gone" "0" "$(jq 'length' "$STATE")"
 assert_contains "the reap ran from inside the recreated path" "$(cat "$LOG")" "in $G"
-assert_eq "the created parents are removed afterwards" "no" "$([[ -e "$ROOT_NATIVE/gone-a" ]] && echo yes || echo no)"
-assert_eq "the existing ancestor is kept" "yes" "$([[ -d "$ROOT_NATIVE" ]] && echo yes || echo no)"
+assert_dir_absent "the created parents are removed afterwards" "$ROOT_NATIVE/gone-a"
+assert_dir_exists "the existing ancestor is kept" "$ROOT_NATIVE"
 
 H="$ROOT_NATIVE/gone-h/child"
 seed_state "$(jq -n --arg h "$H" '[{id:"bad@m",scope:"project",projectPath:$h}]')"
 reset_log
-OUT="$(cd "$TEST_TMPDIR" && PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" STUB_CALL_LOG="$LOG" \
-  STUB_FAIL_ID="bad@m" bash "$REMEDY" --remove-on-failure "$H" 2>&1)"
-RC=$?
+STUB_FAIL_ID="bad@m" run --remove-on-failure "$H"
 assert_exit "--remove-on-failure: a failed reap exits 1" 1 "$RC"
 assert_contains "--remove-on-failure: the failure says what was removed" "$OUT" "folders this run created are removed"
-assert_eq "--remove-on-failure: the recreated path and its parents are gone" "no" \
-  "$([[ -e "$ROOT_NATIVE/gone-h" ]] && echo yes || echo no)"
+assert_dir_absent "--remove-on-failure: the recreated path and its parents are gone" "$ROOT_NATIVE/gone-h"
 assert_eq "--remove-on-failure: the record stays for the next run" "1" "$(jq 'length' "$STATE")"
 
 W="$ROOT_NATIVE/raced"
 seed_state "$(jq -n --arg w "$W" '[{id:"p@m",scope:"project",projectPath:$w}]')"
 reset_log
-OUT="$(cd "$TEST_TMPDIR" && PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" STUB_CALL_LOG="$LOG" \
-  STUB_MAKE_WORKTREE=1 bash "$REMEDY" --remove-on-failure "$W" 2>&1)"
-RC=$?
+STUB_MAKE_WORKTREE=1 run --remove-on-failure "$W"
 assert_exit "a worktree created at the path mid-reap stops the reap" 1 "$RC"
 assert_contains "the stop names the new worktree" "$OUT" "a worktree was created at the path"
 assert_eq "no uninstall ran against the new worktree" "" "$(cat "$LOG")"

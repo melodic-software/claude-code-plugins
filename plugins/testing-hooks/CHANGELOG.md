@@ -15,6 +15,8 @@ All notable changes to the `testing-hooks` plugin are documented here. Format fo
 
 - Both links to the `testing` plugin's README are now full GitHub URLs, so they open from an installed copy.
 
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
 ## [0.1.13] - 2026-12-24
 
 ### Changed

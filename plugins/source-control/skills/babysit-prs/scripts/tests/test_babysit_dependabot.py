@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -60,6 +61,15 @@ def commit(message: str, **kwargs: Any) -> dict[str, Any]:
             "verification": {"verified": spec.verified},
         },
     }
+
+
+def actions_commit(message: str, **kwargs: Any) -> dict[str, Any]:
+    fields = {
+        "sha": ACTIONS_SHA,
+        "name": "github-actions[bot]",
+        "email": "41898282+github-actions[bot]@users.noreply.github.com",
+    }
+    return commit(message, **(fields | kwargs))
 
 
 def security(subject: str, name: str, version: str) -> dict[str, Any]:
@@ -356,11 +366,8 @@ class Commits(unittest.TestCase):
         self.assertEqual(dependabot.commits_refusal([]), "commits-missing")
 
     def test_a_github_actions_commit_is_refused(self) -> None:
-        actions = commit(
-            "chore(plugins): release bump for Dependabot update [dependabot skip]",
-            sha=ACTIONS_SHA,
-            name="github-actions[bot]",
-            email="41898282+github-actions[bot]@users.noreply.github.com",
+        actions = actions_commit(
+            "chore(plugins): release bump for Dependabot update [dependabot skip]"
         )
         for lane in (None, IDENTITY):
             with self.subTest(lane=lane):
@@ -436,15 +443,9 @@ class ReviewOnly(unittest.TestCase):
         self,
         policy: Any,
         head_ref: str = ROOT,
-        paths: list[str] | None = None,
+        paths: Sequence[str] | None = ("package.json", "package-lock.json"),
     ) -> tuple[str, ...]:
-        return dependabot.review_only(
-            policy,
-            self.REPO,
-            head_ref,
-            self.UPDATES,
-            ["package.json", "package-lock.json"] if paths is None else paths,
-        )
+        return dependabot.review_only(policy, self.REPO, head_ref, self.UPDATES, paths)
 
     def test_a_listed_dependency_is_review_only(self) -> None:
         self.assertEqual(
@@ -535,7 +536,7 @@ class ReviewOnly(unittest.TestCase):
     def test_unread_paths_match_any_directory(self) -> None:
         policy = review_only_policy({"directory": "/plugins/miro/server"})
         self.assertEqual(
-            dependabot.review_only(policy, self.REPO, self.ROOT, self.UPDATES, None),
+            self.reasons(policy, paths=None),
             ("review-only:@anthropic-ai/claude-code",),
         )
 
@@ -886,24 +887,13 @@ def _vector_commit(sha: str, author: str, parents: tuple[str, ...]) -> dict[str,
     if author == "dependabot":
         return commit("x", sha=sha, parents=parents)
     if author == "actions":
-        return commit(
-            "bump [dependabot skip]",
-            sha=sha,
-            name="github-actions[bot]",
-            email="41898282+github-actions[bot]@users.noreply.github.com",
-            parents=parents,
-        )
+        return actions_commit("bump [dependabot skip]", sha=sha, parents=parents)
     login = IDENTITY if author == "lane" else "maintainer"
     return commit("fix", sha=sha, name="x", email="x@x", login=login, parents=parents)
 
 
 class Pushes(unittest.TestCase):
-    ACTIONS_COMMIT = commit(
-        "chore(plugins): release bump [dependabot skip]",
-        sha=ACTIONS_SHA,
-        name="github-actions[bot]",
-        email="41898282+github-actions[bot]@users.noreply.github.com",
-    )
+    ACTIONS_COMMIT = actions_commit("chore(plugins): release bump [dependabot skip]")
 
     def test_dependabots_own_pushes_pass(self) -> None:
         history = [push("force_push", HEAD), push("branch_creation", OLD_HEAD)]
@@ -1092,42 +1082,34 @@ def reasons(
     return list(dependabot.provenance_reasons(updates, segment, get, cap))
 
 
+def biome_reasons(get: Any, version: str | None = "2.5.14") -> list[str]:
+    return reasons(npm(BIOME, version), "npm_and_yarn", get)
+
+
 class Provenance(unittest.TestCase):
     def test_an_npm_release_from_the_same_repository_and_workflow_passes(self) -> None:
         get = Registry(biome_pages())
-        self.assertEqual(reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", get), [])
+        self.assertEqual(biome_reasons(get), [])
         self.assertEqual(len(get.calls), 3)
 
     def test_a_release_workflow_on_a_new_tag_ref_is_the_same_identity(self) -> None:
         tag = slsa("biomejs/biome", RELEASE, "refs/tags/v2.5.14")
-        self.assertEqual(
-            reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", Registry(biome_pages(tag))),
-            [],
-        )
+        self.assertEqual(biome_reasons(Registry(biome_pages(tag))), [])
 
     def test_a_dropped_attestation_or_another_publisher_is_review(self) -> None:
         dropped = Registry(biome_pages(new_row={}, dropped=True))
-        self.assertEqual(
-            reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", dropped),
-            [f"provenance-missing:{BIOME}"],
-        )
+        self.assertEqual(biome_reasons(dropped), [f"provenance-missing:{BIOME}"])
         publisher_only = Registry(
             biome_pages(new_row={"oidc": BIOME_OIDC}, dropped=True)
         )
-        self.assertEqual(
-            reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", publisher_only),
-            [f"provenance-changed:{BIOME}"],
-        )
+        self.assertEqual(biome_reasons(publisher_only), [f"provenance-changed:{BIOME}"])
         for repository, path in (
             ("someone/biome", RELEASE),
             ("biomejs/biome", ".github/workflows/other.yml"),
         ):
             with self.subTest(repository=repository, path=path):
                 moved = Registry(biome_pages(slsa(repository, path)))
-                self.assertEqual(
-                    reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", moved),
-                    [f"provenance-changed:{BIOME}"],
-                )
+                self.assertEqual(biome_reasons(moved), [f"provenance-changed:{BIOME}"])
 
     def test_an_oidc_config_id_compares_with_any_oidc_prefix_stripped(self) -> None:
         name = "@anthropic-ai/claude-code"
@@ -1181,14 +1163,10 @@ class Provenance(unittest.TestCase):
 
     def test_a_failed_read_a_missing_version_or_no_version_is_unreadable(self) -> None:
         unreadable = [f"provenance-unreadable:{BIOME}"]
-        self.assertEqual(
-            reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", Registry({})), unreadable
-        )
+        self.assertEqual(biome_reasons(Registry({})), unreadable)
         timeout = biome_pages()
         timeout[f"{REG}/-/npm/v1/attestations/@biomejs%2Fbiome@2.5.13"] = TimeoutError()
-        self.assertEqual(
-            reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", Registry(timeout)), unreadable
-        )
+        self.assertEqual(biome_reasons(Registry(timeout)), unreadable)
         garbled = biome_pages(
             {
                 "attestations": [
@@ -1199,17 +1177,9 @@ class Provenance(unittest.TestCase):
                 ]
             }
         )
-        self.assertEqual(
-            reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", Registry(garbled)), unreadable
-        )
-        self.assertEqual(
-            reasons(npm(BIOME, "9.9.9"), "npm_and_yarn", Registry(biome_pages())),
-            unreadable,
-        )
-        self.assertEqual(
-            reasons(npm(BIOME, None), "npm_and_yarn", Registry(biome_pages())),
-            unreadable,
-        )
+        self.assertEqual(biome_reasons(Registry(garbled)), unreadable)
+        self.assertEqual(biome_reasons(Registry(biome_pages()), "9.9.9"), unreadable)
+        self.assertEqual(biome_reasons(Registry(biome_pages()), None), unreadable)
 
     def test_past_the_read_cap_every_remaining_update_is_unreadable(self) -> None:
         two = npm(BIOME, "2.5.14") * 2
@@ -1373,47 +1343,43 @@ _HASH = "    --hash=sha256:" + "b" * 64
 _SCRIPTS = {"test": "node t.js", "postinstall": "node steal.js"}
 _RANGE = "package-json-range:dependencies:x"
 
+_PKG_X1 = _pkg({"x": "^1.0.0"})
+_LOCK_X1 = _lock(_X1)
+_LOCK_ALIAS = _lock({"node_modules/alias": _reg("real", "1.0.0", name="real")})
+_RESOLVED_X = "lock-resolved:node_modules/x"
+_NUMPY_HASHED = "numpy==2.5.3 \\\n" + _HASH + "\n"
+
 FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "^2.0.0"}), None),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": ">=2.0.0 <3"}), None),
+    ("package.json", _PKG_X1, _pkg({"x": "^2.0.0"}), None),
+    ("package.json", _PKG_X1, _pkg({"x": ">=2.0.0 <3"}), None),
+    ("package.json", _PKG_X1, _pkg({"x": "1.2.x || 2.0.0 - 2.1.0"}), None),
     (
         "package.json",
-        _pkg({"x": "^1.0.0"}),
-        _pkg({"x": "1.2.x || 2.0.0 - 2.1.0"}),
-        None,
-    ),
-    (
-        "package.json",
-        _pkg({"x": "^1.0.0"}),
+        _PKG_X1,
         _pkg({"x": "^1.0.0"}, scripts=_SCRIPTS),
         "package-json-key:scripts",
     ),
     (
         "package.json",
-        _pkg({"x": "^1.0.0"}),
+        _PKG_X1,
         _pkg({"x": "^1.0.0", "y": "1.0.0"}),
         "package-json-entries:dependencies",
     ),
     (
         "package.json",
-        _pkg({"x": "^1.0.0"}),
+        _PKG_X1,
         _pkg({"x": "^1.0.0"}, overrides={"x": "1.0.0"}),
         "package-json-key:overrides",
     ),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "github:evil/x"}), _RANGE),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "evil/x"}), _RANGE),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "npm:evil@1.0.0"}), _RANGE),
-    (
-        "package.json",
-        _pkg({"x": "^1.0.0"}),
-        _pkg({"x": "https://evil.example/x.tgz"}),
-        _RANGE,
-    ),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "file:../x"}), _RANGE),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "workspace:*"}), _RANGE),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "latest"}), _RANGE),
-    ("package.json", _pkg({"x": "^1.0.0"}), "not json", "package-json-unreadable"),
-    ("package-lock.json", _lock(_X1), _lock(_X2), None),
+    ("package.json", _PKG_X1, _pkg({"x": "github:evil/x"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": "evil/x"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": "npm:evil@1.0.0"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": "https://evil.example/x.tgz"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": "file:../x"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": "workspace:*"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": "latest"}), _RANGE),
+    ("package.json", _PKG_X1, "not json", "package-json-unreadable"),
+    ("package-lock.json", _LOCK_X1, _lock(_X2), None),
     (
         "package-lock.json",
         _lock({_SCOPED: _reg("@s/n", "1.0.0")}),
@@ -1428,27 +1394,27 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ),
     (
         "package-lock.json",
-        _lock({"node_modules/alias": _reg("real", "1.0.0", name="real")}),
+        _LOCK_ALIAS,
         _lock({"node_modules/alias": _reg("real", "1.0.1", name="real")}),
         None,
     ),
     (
         "package-lock.json",
-        _lock(_X1),
+        _LOCK_X1,
         _lock(_x(resolved="https://evil.example/x-2.0.1.tgz")),
-        "lock-resolved:node_modules/x",
+        _RESOLVED_X,
     ),
     (
         "package-lock.json",
-        _lock(_X1),
+        _LOCK_X1,
         _lock(_x(resolved=_reg("evilpkg", "6.6.6")["resolved"])),
-        "lock-resolved:node_modules/x",
+        _RESOLVED_X,
     ),
     (
         "package-lock.json",
-        _lock(_X1),
+        _LOCK_X1,
         _lock(_x(resolved=_reg("x", "2.0.0")["resolved"])),
-        "lock-resolved:node_modules/x",
+        _RESOLVED_X,
     ),
     (
         "package-lock.json",
@@ -1456,27 +1422,17 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
         _lock({_SCOPED: _reg("n", "1.0.1")}),
         "lock-resolved:node_modules/@s/n",
     ),
+    ("package-lock.json", _LOCK_X1, _lock(_x(resolved=None)), _RESOLVED_X),
     (
         "package-lock.json",
-        _lock(_X1),
-        _lock(_x(resolved=None)),
-        "lock-resolved:node_modules/x",
-    ),
-    (
-        "package-lock.json",
-        _lock(_X1),
+        _LOCK_X1,
         _lock(_x(resolved=_GIT, integrity=None)),
-        "lock-resolved:node_modules/x",
+        _RESOLVED_X,
     ),
+    ("package-lock.json", _LOCK_X1, _lock(_x(link=True)), _RESOLVED_X),
     (
         "package-lock.json",
-        _lock(_X1),
-        _lock(_x(link=True)),
-        "lock-resolved:node_modules/x",
-    ),
-    (
-        "package-lock.json",
-        _lock(_X1),
+        _LOCK_X1,
         _lock(_x(integrity="sha1-abc=")),
         "lock-integrity:node_modules/x",
     ),
@@ -1514,19 +1470,19 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ),
     (
         "package-lock.json",
-        _lock({"node_modules/alias": _reg("real", "1.0.0", name="real")}),
+        _LOCK_ALIAS,
         _lock({"node_modules/alias": _reg("alias", "1.0.1")}),
         "lock-name:node_modules/alias",
     ),
     (
         "package-lock.json",
-        _lock({"node_modules/alias": _reg("real", "1.0.0", name="real")}),
+        _LOCK_ALIAS,
         _lock({"node_modules/alias": _reg("other", "1.0.1", name="other")}),
         "lock-name:node_modules/alias",
     ),
     (
         "package-lock.json",
-        _lock(_X1),
+        _LOCK_X1,
         _lock({**_X2, "node_modules/evilpkg": _reg("evilpkg", "1.0.0")}),
         "lock-packages-changed",
     ),
@@ -1550,7 +1506,7 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ),
     (
         "npm-shrinkwrap.json",
-        _lock(_X1),
+        _LOCK_X1,
         _lock(_x(hasInstallScript=True)),
         "lock-install-script:node_modules/x",
     ),
@@ -1560,8 +1516,8 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
         _lock(_X2),
         "lock-install-script:node_modules/x",
     ),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "*"}), _RANGE),
-    ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": ">=0"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": "*"}), _RANGE),
+    ("package.json", _PKG_X1, _pkg({"x": ">=0"}), _RANGE),
     (
         "requirements.txt",
         "numpy==2.5.3\n",
@@ -1571,19 +1527,19 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ("requirements.txt", "Foo_Bar==1.0\n", "foo.bar==1.1\n", None),
     (
         "requirements.txt",
-        "numpy==2.5.3 \\\n" + _HASH + "\n",
+        _NUMPY_HASHED,
         "numpy==2.5.4\n",
         "requirements-hash-removed:numpy",
     ),
     (
         "requirements.txt",
-        "numpy==2.5.3 \\\n" + _HASH + "\n",
+        _NUMPY_HASHED,
         "numpy==2.5.3\n",
         "requirements-hash-removed:numpy",
     ),
     (
         "requirements.txt",
-        "numpy==2.5.3 \\\n" + _HASH + "\n",
+        _NUMPY_HASHED,
         "numpy==2.5.4\n    # --hash=sha256:gone\n",
         "requirements-hash-removed:numpy",
     ),
@@ -1601,19 +1557,19 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ),
     (
         "requirements.txt",
-        "numpy==2.5.3 \\\n" + _HASH + "\n",
+        _NUMPY_HASHED,
         "numpy==2.5.4\n" + _HASH + "\n",
         "requirements-hash-removed:numpy",
     ),
     (
         "requirements.txt",
-        "numpy==2.5.3 \\\n" + _HASH + "\n",
+        _NUMPY_HASHED,
         "numpy==2.5.4 \\\n    # note\n" + _HASH + "\n",
         "requirements-hash-removed:numpy",
     ),
     (
         "requirements.txt",
-        "numpy==2.5.3 \\\n" + _HASH + "\n",
+        _NUMPY_HASHED,
         "numpy==2.5.4 \\\n\n" + _HASH + "\n",
         "requirements-hash-removed:numpy",
     ),
