@@ -93,20 +93,19 @@ rc=0
 out=$(hook::bash_parse_segments 'echo ${(f)x}' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *'${(flags)NAME}'* ]]; then ok "zsh parameter flags refuse with their hint"; else fail "zsh flags: rc=$rc out=$out"; fi
 
-# The words a guard gets for a zsh command, "|" between commands, or "refused".
-zsh_segs() {
+guard_words_of_zsh() {
   local IFS=' '
   segs=()
-  hook::bps_allow_zsh "$1"
+  hook::bps_user_shell_runs "$1"
   if hook::bash_parse_segments_shfmt "$1" collect 1 >/dev/null 2>&1; then
     printf -v got '%s|' "${segs[@]}"
   else
     got=refused
   fi
-  hook::bps_allow_zsh ""
+  hook::bps_user_shell_runs ""
 }
 while IFS= read -r line; do
-  zsh_segs "${line%% => *}"
+  guard_words_of_zsh "${line%% => *}"
   if [[ "$got" == "${line#* => }" ]]; then ok "zsh as bash: $line"; else fail "zsh as bash: $line: got $got"; fi
 done <<'CASES'
 for x in ${=f}; do echo $x; done => for x in ${f}|echo $x|
@@ -121,10 +120,10 @@ ls *(a|b) => refused
 rm *(N) => refused
 CASES
 rc=0
-hook::bps_allow_zsh 'ls *(N)'
+hook::bps_user_shell_runs 'ls *(N)'
 hook::bash_parse_segments_shfmt "ls *(N); echo" collect 1 >/dev/null 2>&1 || rc=$?
-hook::bps_allow_zsh ""
-if [[ "$rc" -eq 1 ]]; then ok "only the text named by bps_allow_zsh is read as zsh"; else fail "zsh scope: rc=$rc"; fi
+hook::bps_user_shell_runs ""
+if [[ "$rc" -eq 1 ]]; then ok "only the text the user shell runs is read as zsh"; else fail "zsh scope: rc=$rc"; fi
 
 shfmt_log="$(mktemp)"
 # shellcheck disable=SC2329 # false-positive: the library under test calls shfmt by name
@@ -133,9 +132,9 @@ shfmt() {
   command shfmt "$@"
 }
 quoted="echo '\${(f)x} *(N)' && ls"
-hook::bps_allow_zsh "$quoted"
+hook::bps_user_shell_runs "$quoted"
 hook::bash_parse_segments_shfmt "$quoted" collect 1
-hook::bps_allow_zsh ""
+hook::bps_user_shell_runs ""
 unset -f shfmt
 if [[ "$(<"$shfmt_log")" == "-ln bash --to-json" ]]; then ok "a command that parses as bash runs shfmt once"; else fail "shfmt runs for a bash command: $(<"$shfmt_log")"; fi
 rm -f "$shfmt_log"
@@ -155,7 +154,7 @@ if command -v timeout >/dev/null 2>&1; then
   run_stubbed() {
     local prog=$1
     shift
-    stub_dir="$(mktemp -d)"
+    stub_dir="$(mktemp -d)" || exit 2
     printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' "$@" 'esac' >"$stub_dir/shfmt"
     chmod +x "$stub_dir/shfmt"
     rc=0
@@ -193,7 +192,7 @@ if command -v timeout >/dev/null 2>&1; then
     else
       fail "shared bound over the re-read: rc=$rc after $elapsed ms (bound 4000) out=$out"
     fi
-    zsh_prog="HOOK_BPS_TIMEOUT=3; hook::bps_allow_zsh 'echo x'; $parse_prog"
+    zsh_prog="HOOK_BPS_TIMEOUT=3; hook::bps_user_shell_runs 'echo x'; $parse_prog"
     run_stubbed "$zsh_prog" '  *" bash --to-json "*) sleep 1.5; exit 1 ;;' '  *) exec sleep 20 ;;'
     elapsed=$(ms_since "$started_us")
     if [[ "$rc" -eq 2 && "$elapsed" -lt 4500 && "$out" == *"leaving no time to read why"* ]]; then
@@ -202,7 +201,7 @@ if command -v timeout >/dev/null 2>&1; then
       fail "shared bound over the zsh parse: rc=$rc after $elapsed ms (bound 3000) out=$out"
     fi
   fi
-  stub_dir="$(mktemp -d)"
+  stub_dir="$(mktemp -d)" || exit 2
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
   printf '%s\n' "#!$BASH" 'cat >/dev/null' 'echo "<standard input>:1:1: not bash" >&2' 'exit 1' >"$stub_dir/home/.local/bin/shfmt"
   chmod +x "$stub_dir/home/.local/bin/shfmt"
@@ -215,7 +214,7 @@ if command -v timeout >/dev/null 2>&1; then
   else
     fail "local-bin shfmt re-read: rc=$rc out=$out"
   fi
-  stub_dir="$(mktemp -d)"
+  stub_dir="$(mktemp -d)" || exit 2
   mkdir -p "$stub_dir/home/.local/bin" "$stub_dir/bin"
   wrap_tool shfmt "$stub_dir/home/.local/bin"
   for tool in cat jq timeout; do wrap_tool "$tool" "$stub_dir/bin"; done

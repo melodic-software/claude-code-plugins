@@ -222,115 +222,7 @@ def dq_esc: any(.Parts[]?; .Type == "DblQuoted" and any(.Parts[]?; .Type == "Lit
          (if any(.. | objects; .Op == "<<" or .Op == "<<-") then 1 else 0 end)]] | add // [])
 | map(tostring | q) | join(" ")'
 
-# Reads shfmt's zsh tree. Prints the byte edits that turn the command into bash with the same words, or
-# "!" and the first part it does not know: a node type or field that is not listed here is refused.
-HOOK_BPS_ZSH_JQ='
-def own: recurse(if type == "object" and (.Type == "CmdSubst" or .Type == "ProcSubst") then empty else .[]? end);
-def isword: .Parts != null and .Type != "DblQuoted";
-# Glob qualifiers that only filter or sort: no e, +cmd, oe, o+ or P, which run code or add words.
-def qualified: isword and (.Parts | length > 1 and (.[-1] | .Type == "Lit" and (.Value | test(
-  "^\\(([/.@FNDnrwxRWX^-]|[oO][nLlamcdN]|[amc][Mwhms]?[+-]?[0-9]+|L[kmgtp]?[+-]?[0-9]+|\\[-?[0-9]+(,-?[0-9]+)?\\])+\\)$"))));
-def zexp: .Type == "ParamExp" and (.Flags or .Split or .RcExpand or .IsSet or .NestedParam or .Modifiers
-  or .Exp.Op == ":#" or (.Short and (.Index or .Length)));
-def zonly: any(own | objects; zexp or qualified);
-def onelit: if (.Parts | length) == 1 and .Parts[0].Type == "Lit" then .Parts[0].Value else null end;
-def optlike: .Parts[0] | .Type == "Lit" and (.Value | startswith("-"));
-def special: test("^((c?d|f|man|mail|module_)?path|(dis_)?([gs]?aliases|functions|builtins|reswords|patchars)|.*_functions|commands|options|modules|nameddirs|userdirs|parameters|argv|status|pipestatus|signals|widgets|keymaps?|psvar|prompt|watch|fignore|histchars|CDPATH|FPATH|MANPATH|MODULE_PATH|ZDOTDIR|ZSH.*|(READ)?NULLCMD|STTY|S?PROMPT.*|R?PS[0-9]*|RPROMPT.*)$");
-def reads: IN("echo", "print", "printf", "ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "stat", "basename",
-  "dirname", "du", "realpath", "readlink", "test", "[", ":", "true");
-def zshword: IN("alias", "always", "autoload", "bindkey", "builtin", "bye", "chdir", "compadd", "comparguments", "compcall",
-  "compctl", "compdescribe", "compfiles", "compgroups", "compquote", "compset", "comptags", "comptry", "compvalues", "coproc",
-  "declare", "disable", "disown", "do", "done", "echotc", "echoti", "elif", "else", "emulate", "enable", "end", "esac", "eval",
-  "exec", "export", "fc", "fi", "float", "for", "foreach", "function", "functions", "getln", "getopts", "hash", "history", "if",
-  "integer", "let", "limit", "local", "log", "logout", "nocorrect", "noglob", "private", "pushln", "r", "readonly", "rehash",
-  "repeat", "sched", "select", "set", "setopt", "source", ".", "suspend", "then", "time", "trap", "ttyctl", "typeset", "unalias",
-  "unfunction", "unhash", "unlimit", "unset", "unsetopt", "until", "vared", "while", "zcompile", "zed", "zformat", "zle",
-  "zmodload", "zparseopts", "zpty", "zregexparse", "zselect", "zsocket", "zstat", "zstyle", "zsystem", "ztcp")
-  or test("^(zmv|zcp|zln|zargs|zf_.*|sys(open|read|write|seek)|mapfile)$");
-def words:
-  .Parts as $p | (if qualified then $p[:-1] else $p end) as $r
-  | [$r[] | if .Type == "Lit" then (.Value | gsub("(?s)\\\\."; "")) else "x" end] as $v
-  | (if any($v[]; test("[$<>|&;()`\u0027\"#]")) then "a pattern or character outside quotes that zsh reads in its own way" else empty end),
-    (if $r[0].Type == "Lit" and ($r[0].Value | startswith("=")) and (($p | length) > 1 or $r[0].Value != "=")
-      then "=NAME, which zsh expands to a path" else empty end),
-    (if $r[0].Type == "Lit" and $v[0] == "~" and (($v[1] // "") | startswith("[")) then "~[NAME], a dynamic directory" else empty end),
-    (if ($v | join("")) | test("(^|/)\\^.") or (test("[*?\\[]") and test(".~")) then "an extended glob" else empty end);
-def expansion:
-  (if .Flags and (.Flags.Value | test("^([0@CFLMOUacfiknouv]|[sj]:[A-Za-z0-9,._/ @%+=-]*:)+$") | not)
-    then "the parameter flags (\(.Flags.Value))" else empty end),
-  (if .Index and (.Index | .Type == "Word" and (onelit // "" | test("^(-?[A-Za-z0-9_]+|[@*])$")) | not)
-    then "a subscript that is not a plain word" else empty end),
-  (if .Param and (.Param.Value | test("^([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[?$!#@*-])$") | not) then "this parameter name" else empty end),
-  (if any(.Modifiers[]?; .Value | test("^[aAehlrtu][0-9]*$") | not) then "this history modifier" else empty end),
-  (if .Exp and (.Exp.Op | IN(":-", "-", ":+", "+", ":?", "?", "#", "##", "%", "%%", ":#") | not)
-    then "the expansion operator \(.Exp.Op)" else empty end),
-  (if .Exp.Op == ":#" and (all(.Exp.Word.Parts[]?; .Type == "Lit" and (.Value | test("^[A-Za-z0-9_./*?:@%+,-]+$"))) | not)
-    then "a ${NAME:#PATTERN} pattern that is not plain" else empty end),
-  (if (.Modifiers and (.Exp or .Repl or .Slice))
-      or (.NestedParam and (.Repl or .Slice or .Length or .IsSet or (.Exp and .Exp.Op != ":#")))
-    then "an expansion with two operators" else empty end),
-  (if .NestedParam and (.NestedParam | (if .Type == "DblQuoted" and (.Parts | length) == 1 then .Parts[0] else . end)
-      | .Type == "CmdSubst" or .Type == "ParamExp" | not) then "a nested expansion of this shape" else empty end),
-  (if any((.Exp, .Repl, .Slice) | own | objects; .Type == "SglQuoted" or .Type == "DblQuoted") then "quotes inside ${...}" else empty end);
-def callname: (.Args // [])[0] // null | if . then onelit else null end;
-def call($arrays):
-  ((.Args // [])[0] // null) as $c | callname as $n | (.Args // [])[1:] as $a
-  | (if $n and ($n | reads | not) and any($a[] | own | objects; .Type == "ParamExp" and .Index == null and (.Length | not)
-        and (.Param.Value // "" | IN($arrays[]))) then "an array without a subscript, which zsh expands to every element," else empty end),
-    (if $n and ($n | reads | not) and any($a[].Parts[]; .Type == "Lit" and (.Value | contains("**/"))) then "a recursive **/ glob" else empty end),
-    (if $c and ($n // "" | test("^(\\[|:|(~/)?[A-Za-z0-9_./][A-Za-z0-9_./+-]*)$") | not) then "a command name that is not a plain word" else empty end),
-    (if $n and ($n | zshword) then "the command word \($n)" else empty end),
-    (if $n and any($a[]; zonly) and ($n | reads | not) then "a zsh-only word as an argument of \($n)" else empty end),
-    (if $c and any((.Assigns // [])[]; zonly) then "a zsh-only word in the environment of a command" else empty end),
-    (if $n == "print" and any($a[]; optlike and (onelit // "" | test("^-[lnrNaCc0-9-]*$") | not)) then "this print option" else empty end),
-    (if $n == "printf" and (any($a[]; optlike) or ($a[0] // {} | zonly)) then "a printf option or a computed format" else empty end),
-    (if $n == "read" and (all($a[]; onelit // "" | . == "-r" or (test("^[A-Za-z_][A-Za-z0-9_]*$") and (special | not))) | not)
-      then "this read option or name" else empty end);
-def redirect:
-  (if (.Op | IN(">", ">>", "<", "<>", ">&", "<&", ">|", "&>", "&>>", "<<<") | not) or (.N and (.N.Value | test("^[0-9]+$") | not))
-    then "the redirect \(.Op)" else empty end),
-  (if .Word | zonly then "a zsh-only word as a redirect target" else empty end);
-def problems($arrays):
-  (if .Type != null and (.Type | IN("File", "Word", "Lit", "SglQuoted", "DblQuoted", "ParamExp", "CmdSubst", "ProcSubst", "ArithmExp",
-      "ArithmCmd", "BinaryArithm", "UnaryArithm", "ParenArithm", "CallExpr", "DeclClause", "BinaryCmd", "Block", "Subshell", "IfClause",
-      "WhileClause", "ForClause", "WordIter", "CaseClause", "TestClause", "BinaryTest", "UnaryTest", "ParenTest") | not)
-    then "the syntax node \(.Type)" else empty end),
-  (keys_unsorted - ["Type", "Pos", "End", "Offset", "Line", "Col", "Left", "Right", "Lparen", "Rparen", "Lbrace", "Rbrace", "OpPos",
-      "ValuePos", "ValueEnd", "Position", "Semicolon", "ForPos", "DoPos", "DonePos", "WhilePos", "ThenPos", "FiPos", "InPos", "Case",
-      "In", "Esac", "Dollar", "Stmts", "Cmd", "Redirs", "Negated", "Background", "Op", "Word", "N", "Args", "Assigns", "Name", "Value",
-      "Array", "Elems", "Naked", "Append", "Variant", "Parts", "X", "Y", "Post", "Cond", "Then", "Else", "Do", "Until", "Loop", "Items",
-      "Patterns", "Param", "Short", "Length", "Exp", "Repl", "Orig", "With", "All", "Slice", "Index", "Flags", "Split", "RcExpand",
-      "IsSet", "NestedParam", "Modifiers", "Comments", "Last", "Text", "Hash"] | .[] | "the syntax field \(.)"),
-  (if isword then words else empty end),
-  (if .Type == "ParamExp" then expansion elif .Type == "CallExpr" then call($arrays) else empty end),
-  (if (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) then .X elif .Type == "CmdSubst" or .Type == "ProcSubst" then .Stmts else null end)
-      | any(.. | objects; .Type == "CallExpr" and callname == "print") then "the output of print" else empty end),
-  (if .Type == "SglQuoted" and .Dollar == true and (.Value // "" | test("^([^\\\\]|\\\\[ntr0])*$") | not) then "an escape in $\u0027...\u0027" else empty end),
-  (if .Type == "ProcSubst" and (.Op | IN("<(", ">(") | not) then "=(COMMAND), a temp-file substitution" else empty end),
-  (if .Type == "DeclClause" and ((.Variant.Value | IN("local", "export", "typeset", "declare", "readonly") | not)
-      or any((.Args // [])[]; .Naked and .Value and (.Value | onelit // "" | test("^-[aAgilrUux]+$") | not))) then "this declaration" else empty end),
-  (if .Type == "ForClause" and .Loop.Type != "WordIter" then "a loop of this shape" else empty end),
-  (if (.Name | type) == "object" and (.Name.Value | special) then "a change to \(.Name.Value), which zsh gives a meaning" else empty end),
-  (if (.Name | type) == "object" and .Index then "an assignment to a subscript" else empty end),
-  (if .Type == null and .Word != null and has("OpPos") then redirect else empty end);
-def edits:
-  if qualified then .Parts[-1] | [.Pos.Offset, .End.Offset, ""]
-  elif zexp | not then empty
-  elif .NestedParam then
-    (.NestedParam | if .Type == "DblQuoted" then .Parts[0] else . end) as $i
-    | [.Pos.Offset, $i.Pos.Offset, ""], [$i.End.Offset, .End.Offset, ""]
-  else
-    [.Pos.Offset, .Param.Pos.Offset, (if .Length then "${#" else "${" end)],
-    (if .Modifiers or .Exp.Op == ":#" then [(if .Index then .Index.End.Offset + 1 else .Param.End.Offset end), .End.Offset, "}"]
-     elif .Short then [.End.Offset, .End.Offset, "}"] else empty end)
-  end;
-[.. | objects | select(.Type == "CmdSubst" and (.Stmts | length) == 1) | .Stmts[0]
-  | select(.Cmd == null and all(.Redirs[]?; .Op == "<")) | .Pos.Offset] as $reads
-| [.. | objects | select(.Array != null) | .Name.Value] as $arrays
-| [.. | objects | problems($arrays),
-    (if (has("Cmd") or has("Redirs")) and .Cmd == null and (.Pos.Offset | IN($reads[]) | not) then "a redirect with no command" else empty end)] as $no
-| if ($no | length) > 0 then "!" + $no[0]
-  else [.. | objects | edits] | unique_by(.[0], .[1]) | reverse | .[] | "\(.[0]) \(.[1]) \(.[2])" end'
+HOOK_BPS_ZSH_RULE="${BASH_SOURCE[0]%/*}/hook-bash-parse-zsh.jq"
 
 HOOK_BPS_TIMEOUT_MAX=15
 HOOK_BPS_TIMEOUT=5
@@ -357,9 +249,7 @@ HOOK_BPS_ZSH_FOR=""
 HOOK_BPS_ZSH_AS=""
 HOOK_BPS_ZSH_WHY=""
 
-# Names the one text the user's shell itself runs. Only that text may be read as zsh: a bash -c
-# operand, a git alias or PowerShell text never reaches zsh.
-hook::bps_allow_zsh() {
+hook::bps_user_shell_runs() {
   HOOK_BPS_ZSH_FOR=$1
   HOOK_BPS_ZSH_AS=""
 }
@@ -388,15 +278,13 @@ hook::_bps_zsh_edit_to() {
   printf -v "$1" '%s' "$__hu_ze_t"
 }
 
-# Sets HOOK_BPS_ZSH_AS to the bash form of the zsh command $2 and $1 to its tree. The form counts only when
-# shfmt reads it as the same tree in bash and in zsh. Fails with HOOK_BPS_ZSH_WHY set when zsh reads $2.
 hook::_bps_zsh_to() {
   local __hu_zt_left __hu_zt_out __hu_zt_as
   HOOK_BPS_ZSH_WHY=""
   hook::_bps_budget_left __hu_zt_left "$3" "$4" || return 1
   __hu_zt_out=$(
     set -o pipefail
-    hook::_bps_json zsh "$2" "$__hu_zt_left" | jq -r "$HOOK_BPS_ZSH_JQ" 2>/dev/null
+    hook::_bps_json zsh "$2" "$__hu_zt_left" | jq -r -f "$HOOK_BPS_ZSH_RULE" 2>/dev/null
   ) || return 1
   __hu_zt_out=${__hu_zt_out//$'\r'/}
   if [[ "$__hu_zt_out" == '!'* ]]; then
@@ -855,7 +743,6 @@ hook::bash_parse_segments_shfmt() {
   eval "__hu_bt=($__hu_bout)"
   hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
   if ((__hu_bext)); then
-    # shfmt reads zsh's *(N) as a bash extglob pattern.
     HOOK_BPS_FAIL="an extglob pattern, which shfmt and bash do not read the same way"
     HOOK_BPS_ZSH_WHY=""
     if ((__hu_bz)) && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0"; then

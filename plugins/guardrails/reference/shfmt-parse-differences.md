@@ -52,6 +52,7 @@ alias, PowerShell) is never read this way.
 | Functions, `always`, `foreach`, short loops, here-docs, backticks, `select` | | refused |
 | An assignment to a name zsh gives a meaning, such as `path`, `functions[x]` or `aliases[x]` | | refused |
 | `$name` of an array in an argument of a command that does more than read | bash gives the first element, zsh all of them | refused |
+| `$x:h` and other modifiers after a name without braces | bash reads plain text, zsh changes the value | refused |
 | `print` into a pipe or a substitution | the guards do not know its output | refused |
 
 The refusals in this table apply to a command that needs the zsh reading. A command that parses as bash

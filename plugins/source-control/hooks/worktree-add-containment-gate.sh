@@ -117,7 +117,7 @@ check_segment() {
   return 0
 }
 
-hook::bps_allow_zsh "$COMMAND"
+hook::bps_user_shell_runs "$COMMAND"
 hook::bash_parse_segments "$COMMAND" check_segment
 
 exit 0
