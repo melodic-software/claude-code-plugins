@@ -86,6 +86,26 @@ run -- --base automation-base
 check "the merge-base's automation.json sets the level, not the one the branch edits" \
   '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* ]]'
 
+git_test_config "$repo" reset -q --hard automation-base
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":""}}}\n' >"$repo/automation.json"
+git_test_config "$repo" commit -q -am broken-automation-base
+git_test_config "$repo" branch -q broken-automation-base
+cp "$planted" "$repo/tool.sh"
+git_test_config "$repo" commit -q -am planted-tool-automation-unrepaired
+run -- --base broken-automation-base
+check "an unreadable setting in the merge-base's automation.json is a skip that names it and its fix, not a pass" \
+  '[[ $ERR == *"SKIP comment-lint: automation.json: conventions.commentPolicy.lint is not one non-empty line"*"Fix: "*"Not a fix: "* && $ERR == *"SKIP comment-lint (could not run, exit 2"* ]]'
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"block"}}}\n' >"$repo/automation.json"
+git_test_config "$repo" commit -q -am repaired-automation
+run -- --base broken-automation-base
+check "the change's repair of that setting takes effect" \
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:3:"* && $ERR != *"SKIP comment-lint"* ]]'
+git_test_config "$repo" rm -q automation.json
+git_test_config "$repo" commit -q -m deleted-automation
+run -- --base broken-automation-base
+check "deleting the unreadable automation.json is no repair" \
+  '[[ $ERR == *"SKIP comment-lint: automation.json: conventions.commentPolicy.lint is not one non-empty line"* && $ERR == *"SKIP comment-lint (could not run, exit 2"* ]]'
+
 git_test_config "$repo" reset -q --hard lint-base
 cp "$planted" "$repo/tool.sh"
 run -- --uncommitted
