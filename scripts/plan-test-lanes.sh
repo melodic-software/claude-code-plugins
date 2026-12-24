@@ -124,6 +124,10 @@ for f in ${changed[@]+"${changed[@]}"}; do
       ;;
     pyproject.toml | uv.lock | requirements*.txt | .github/requirements-ci*.txt | plugins/animation/requirements.txt | plugins/playwright/skills/demo-video/requirements.txt | lib/media-render/requirements.txt) python_pin=1 ;;
     .node-version | package.json | package-lock.json) node_pin=1 ;;
+    .npmrc)
+      node_pin=1
+      changed+=(.node-version)
+      ;;
     *) ;;
   esac
   case "$f" in

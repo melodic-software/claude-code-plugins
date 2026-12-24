@@ -63,7 +63,7 @@ def run(
     run_env = dict(os.environ if env is None else env)
     if env is None:
         run_env.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
@@ -158,7 +158,7 @@ class BuildTest(SharedBuild):
         self.assertEqual(names, fixture)
 
     def test_generated_suite_passes_validate_cases(self):
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.run(
             [sys.executable, str(VALIDATOR), str(self.out / "evals")],
             capture_output=True,
             text=True,

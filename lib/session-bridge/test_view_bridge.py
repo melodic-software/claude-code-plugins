@@ -16,7 +16,9 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -54,7 +56,14 @@ class ViewCase(unittest.TestCase):
         self.addCleanup(self.httpd.shutdown)
         self.port = self.hub.port
 
-    def request(self, method, path, body=None, headers=None, token=True):
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: object = None,
+        headers: dict[str, str] | None = None,
+        token: bool = True,
+    ) -> tuple[int, Any]:
         h = dict(headers or {})
         if token:
             h.setdefault("X-View-Token", self.hub.token)
@@ -161,6 +170,16 @@ class TestPageAndToken(ViewCase):
         self.assertFalse(hub.expired())
         hub.last_wait -= 31
         self.assertTrue(hub.expired())
+
+    def test_a_truncated_lease_answer_reads_as_no_lease(self):
+        cut = http.client.IncompleteRead(b"{")
+        with (
+            unittest.mock.patch.object(sb, "running"),
+            unittest.mock.patch.object(
+                http.client.HTTPResponse, "read", side_effect=cut
+            ),
+        ):
+            self.assertIsNone(sb.watcher_lease(self.dir, "view"))
 
 
 class TestActions(ViewCase):
@@ -290,7 +309,7 @@ class TestLoop(unittest.TestCase):
 
     def control(self, *args, env=None):
         bash = shutil.which("bash") or "bash"
-        return subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh
+        return subprocess.run(
             [bash, str(self.bin / "view-bridge.sh"), "--dir", str(self.dir), *args],
             capture_output=True,
             text=True,
@@ -362,7 +381,7 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(status, 200)
 
         bash = shutil.which("bash") or "bash"
-        watch = subprocess.run(  # noqa: S603  # test invokes local watch.sh
+        watch = subprocess.run(
             [bash, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
@@ -482,7 +501,7 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         session = self.session()
         bash = shutil.which("bash") or "bash"
-        watch = subprocess.Popen(  # noqa: S603  # test invokes local watch.sh
+        watch = subprocess.Popen(
             [bash, str(self.bin / "watch.sh"), str(self.dir)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

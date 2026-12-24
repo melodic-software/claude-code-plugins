@@ -15,7 +15,7 @@ FIXTURE = HERE / "fixtures" / "vendor-gitleaks-rules" / "gitleaks-sample.toml"
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,

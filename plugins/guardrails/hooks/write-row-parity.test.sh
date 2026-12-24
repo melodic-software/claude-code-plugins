@@ -138,7 +138,7 @@ for tool in Write Edit NotebookEdit; do
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err lines="" decision=pass form cmd row_json
+  local tool="$1" payload="$2" dir="$3" row rc out err judged="" decision=pass form cmd row_json
   local -a launch
   while IFS= read -r row_json; do
     [[ -n "$row_json" ]] || continue
@@ -162,13 +162,13 @@ judge() {
       TEMP="$T/tmp" CLAUDE_PLUGIN_ROOT="$NATIVE_ROOT" CLAUDE_PLUGIN_DATA="$T/data" PATH="$T/bin:$PATH" \
       "${CASE_ENV[@]}" "${launch[@]}" <<<"$payload" 2>"$T/err") || rc=$?
     err="$(<"$T/err")"
-    [[ -n "$err" ]] && lines+="$err"$'\n'
+    [[ -n "$err" ]] && judged+="$err"$'\n'
     if [[ -n "$out" ]]; then
       row=$(jq -r '[.hookSpecificOutput.permissionDecision // (if .decision == "block" then "deny" else empty end) // "none",
           (.hookSpecificOutput.permissionDecisionReason // empty), (.reason // empty),
           (.hookSpecificOutput.additionalContext // empty), (.systemMessage // empty)] | .[]' <<<"$out" 2>/dev/null) ||
         row=$'unparsed\n'"stdout: $out"
-      lines+="${row#*$'\n'}"$'\n'
+      judged+="${row#*$'\n'}"$'\n'
       case "${row%%$'\n'*}" in
         deny) decision=deny ;;
         ask) [[ "$decision" == deny ]] || decision=ask ;;
@@ -184,7 +184,7 @@ judge() {
     fi
   done <<<"${ROWS[$tool]}"
   JUDGED_DECISION="$decision"
-  JUDGED_LINES="$(normalize "$lines" | LC_ALL=C sort -u | sed '/^$/d')"
+  JUDGED_LINES="$(normalize "$judged" | LC_ALL=C sort -u | sed '/^$/d')"
 }
 
 if [[ -n "$CAPTURE" ]]; then : >"$CAPTURE"; fi

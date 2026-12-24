@@ -21,8 +21,7 @@ This contract is versioned in git history. A change to the topology, the
 escalation contract, the tier vocabulary, or any loop-layer invariant is a major bump; additive
 guidance is a minor bump.
 
-**Recheck triggers** ([upstream-drift](../upstream-drift/README.md) owns the record shape and the
-trigger discipline). Two. A firing that finds drift lands its outcome as a changelog entry; a
+**Recheck triggers.** Two. A firing that finds drift lands its outcome as a changelog entry; a
 no-drift firing refreshes the record's as-of date in place, with no entry and no bump:
 
 - Any new model on Claude Code's model page re-reads [capability-aliases-tiers.md](capability-aliases-tiers.md) and [capability-aliases-gaps.md](capability-aliases-gaps.md).

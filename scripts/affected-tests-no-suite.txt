@@ -75,6 +75,7 @@ scripts/.gitattributes
 .editorconfig
 .shellcheckrc
 .node-version
+.npmrc
 .python-version
 *.toml
 

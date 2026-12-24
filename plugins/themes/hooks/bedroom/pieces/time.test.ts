@@ -52,13 +52,6 @@ if (BUILT.includes('time')) {
   })
 }
 
-/**
- * Walks a local day in `auto` from 00:00:30, the clock running through every minute's tick, and reads the Shader
- * element 30 s into the minute before each of `minutes` and into the minute itself: the phase each time the sun field
- * changes, at which local minute, and whether the room's drawing was sent again. A change one minute early, or one that
- * does not come, shows as a wrong entry. Between reads the backdrop is unmounted: drawn, each tick costs about 21 ms
- * against about 1.6 ms (claude plugin test, two hours of ticks).
- */
 async function walkDay($: Engine, room: Room, minutes: readonly number[]): Promise<{ changes: [string, string][]; redrawn: boolean }> {
   const read = async (): Promise<{ sun: number | undefined; source: unknown }> => {
     const ui = await $.ui.mount({ ...BACKDROP })

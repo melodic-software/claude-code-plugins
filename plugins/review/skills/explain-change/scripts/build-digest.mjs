@@ -69,10 +69,8 @@ const text = (value) =>
 const list = (value) => (Array.isArray(value) ? value.filter((row) => row && typeof row === "object") : []);
 const texts = (value) => (Array.isArray(value) ? value : []).map(text).filter((item) => item !== "");
 
-/** What the fresh-context check said about a risk row. Anything else reads as unchecked. */
 export const CHECKS = Object.freeze(["agreed", "disputed", "added", "unchecked"]);
 
-/** Whether the behavioral diff satisfies a stated intent criterion. Anything else reads as unverified. */
 export const INTENT_STATUSES = Object.freeze(["met", "partial", "missing", "unverified"]);
 
 function shapeIntent(rawIntent) {
@@ -98,11 +96,6 @@ function shapeIntent(rawIntent) {
   ];
 }
 
-/**
- * Keep only the fields the template binds, each as a string. Anything else in
- * the input never reaches the page. Optional sections become lists of zero or
- * one entry so the page omits any section the input does not carry.
- */
 export function shapeDigest(input) {
   const src = input && typeof input === "object" ? input : {};
   const questions = list(src.quiz)
@@ -147,11 +140,6 @@ export function buildDigest(input, connect = null, { teamRef = "", brandingOptio
   });
 }
 
-/**
- * Why dir cannot take a connected page for origin, or null when it can: it must be
- * a plain directory owned by this user with mode 0700, outside any working tree,
- * holding the session file view-bridge ensure-running wrote for that origin's port.
- */
 export function bridgeDirProblem(dir, origin) {
   let st;
   try {
@@ -177,7 +165,6 @@ export function bridgeDirProblem(dir, origin) {
   return null;
 }
 
-/** The working tree holding dir, found by walking up to a .git entry. */
 export function repoRoot(dir) {
   let at = resolve(dir);
   for (;;) {

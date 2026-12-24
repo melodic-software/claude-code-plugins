@@ -185,7 +185,7 @@ class MissingPrerequisites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text("Hello.", encoding="utf-8")
-            return subprocess.run(  # noqa: S603
+            return subprocess.run(
                 [
                     sys.executable,
                     str(HERE / "narrate.py"),
@@ -230,7 +230,7 @@ class EndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text(text, encoding="utf-8")
-            r = subprocess.run(  # noqa: S603
+            r = subprocess.run(
                 [
                     sys.executable,
                     str(HERE / "pydeps.py"),

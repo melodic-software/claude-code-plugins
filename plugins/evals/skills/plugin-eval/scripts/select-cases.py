@@ -17,7 +17,7 @@ Exit codes:
     0  success
     2  usage error, uncommitted changes under plugins/, or unreadable git state
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 DEFAULT_RUNS = 3
 ARMS = 2
 
@@ -207,7 +207,7 @@ def _strip_case_yaml(text):
     if all(paid):
         cuts = [(header, items[-1][1])]
     else:
-        cuts = [item for item, is_paid in zip(items, paid) if is_paid]  # noqa: B905  # Python 3.8 minimum
+        cuts = [item for item, is_paid in zip(items, paid, strict=True) if is_paid]
 
     stripped = "\n".join(
         line
@@ -225,9 +225,7 @@ def _strip_case_yaml(text):
 
     expected = dict(before)
     remaining_graders = [
-        g
-        for g, is_paid in zip(graders, paid)  # noqa: B905  # Python 3.8 minimum
-        if not is_paid
+        g for g, is_paid in zip(graders, paid, strict=True) if not is_paid
     ]
     if remaining_graders:
         expected["graders"] = remaining_graders
@@ -236,7 +234,7 @@ def _strip_case_yaml(text):
     if after != expected:
         raise ValueError("the cut changed more than the paid graders")
 
-    for grader, is_paid in zip(graders, paid):  # noqa: B905  # Python 3.8 minimum
+    for grader, is_paid in zip(graders, paid, strict=True):
         if not is_paid:
             continue
         gname = grader.get("name") if isinstance(grader, dict) else None

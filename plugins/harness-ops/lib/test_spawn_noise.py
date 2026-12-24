@@ -33,7 +33,7 @@ class TestModuleStandsAlone(unittest.TestCase):
             "assert callable(spawn_noise.spawn_probe)\n"
             "print('stands-alone')\n"
         )
-        result = subprocess.run(  # noqa: S603  # trusted inline probe via sys.executable
+        result = subprocess.run(
             [sys.executable, "-I", "-c", probe],
             capture_output=True,
             text=True,

@@ -29,7 +29,7 @@ Slice files are read as data; the only commands run are this directory's standin
 pin-manifest.py, over them.
 
 Exit codes: 0 verified, 1 any other status, 2 usage error (nothing written).
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

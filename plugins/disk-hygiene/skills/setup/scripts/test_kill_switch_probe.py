@@ -39,6 +39,13 @@ class ProbeTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.settings = Path(self.tmp.name) / "settings.json"
+        managed = mock.patch.object(
+            probe.killswitch_config,
+            "managed_settings_path",
+            return_value=Path(self.tmp.name) / "absent-managed.json",
+        )
+        managed.start()
+        self.addCleanup(managed.stop)
 
     def write_settings(self, payload: object) -> None:
         self.settings.write_text(json.dumps(payload), encoding="utf-8")
@@ -275,14 +282,7 @@ class ProbeTests(unittest.TestCase):
             / "disk-hygiene"
             / "1.0.0"
         )
-        with (
-            mock.patch.object(probe, "_PLUGIN_ROOT", cache_root),
-            mock.patch.object(
-                probe.killswitch_config,
-                "managed_settings_path",
-                return_value=Path(self.tmp.name) / "absent-managed.json",
-            ),
-        ):
+        with mock.patch.object(probe, "_PLUGIN_ROOT", cache_root):
             result = self.run_probe()
         self.assertFalse(result["effective"])
         self.assertEqual("configured", result["source"])
@@ -309,7 +309,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         }
 
     def run_probe(self, plugin_root: Path) -> dict[str, object]:
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [sys.executable, os.fspath(plugin_root / PROBE_RELPATH)],
             capture_output=True,
             text=True,
@@ -321,7 +321,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
     def run_belt_denial(self, plugin_root: Path) -> str:
         """The belt's reason for denying the probe under a bare interpreter name."""
         command = f'python "{(plugin_root / PROBE_RELPATH).as_posix()}"'
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [
                 sys.executable,
                 os.fspath(plugin_root / GUARD_RELPATH),

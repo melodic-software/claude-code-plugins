@@ -165,7 +165,6 @@ assert_equals "empty: an edgeless record still renders" "$?" "0"
 solo="$(cat "$TEST_TMPDIR/solo/landscape.md")"
 assert_contains "empty: the one system is drawn" "$solo" 'System(solo, "solo"'
 assert_not_contains "empty: an unknown owner does not become a boundary caption" "$solo" 'Enterprise_Boundary'
-assert_contains "empty: the ownerless system is drawn at the top level instead" "$solo" 'System(solo, "solo"'
 render dsl_solo --record "$TEST_TMPDIR/empty.json" --dialect structurizr
 solo_dsl="$(cat "$TEST_TMPDIR/dsl_solo/landscape.dsl")"
 assert_not_contains "empty: nor a group caption in the other dialect" "$solo_dsl" 'group "unknown"'
@@ -285,7 +284,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
 }
 md_config="$(bash "$_repo_root/lib/org-standards.sh" dir --root "$_repo_root" 2>/dev/null)/.markdownlint-cli2.jsonc"
 if [[ ! -f "$md_config" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
-  fail "lint: the standards org layer's .markdownlint-cli2.jsonc could not be read, and CI or STANDARDS_DIR says it must be"
+  fail "lint: the standards org layer's .markdownlint-cli2.jsonc could not be read" "CI or STANDARDS_DIR says it must be"
 elif [[ ! -f "$md_config" ]]; then
   pass "lint: markdownlint skipped, the standards org layer's config could not be read"
 elif markdownlint_usable; then

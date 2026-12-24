@@ -295,7 +295,6 @@ hooks_touched=0
 hooks_json_touched=0
 bidi_touched=0
 ctx_budget_touched=0
-max_lines_cfg_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     *.md)
@@ -351,7 +350,6 @@ while IFS= read -r f; do
       ;;
     .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
     .github/context-budget.json) ctx_budget_touched=1 ;;
-    .github/max-file-lines.json) max_lines_cfg_touched=1 ;;
     .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) ratchet_touched=1 ;;
     prompts/loops/* | scripts/check-loop-lane-floor-drift.sh) floor_touched=1 ;;
     *) ;;
@@ -639,14 +637,8 @@ else
   run_check machine-specific-paths "scripts/check-affected.sh --base $base" machine_paths_check
 fi
 
-run_check size-check "bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base $base" \
-  env -u CLAUDE_PLUGIN_ROOT bash "$tools/plugins/code-metrics/skills/audit/scripts/audit-size.sh" --check --base "$base"
-
 run_check spoke-plugin-root "scripts/check-spoke-plugin-root.sh --check" \
   "$tools/scripts/check-spoke-plugin-root.sh" --check
-
-run_check as-of-recheck "scripts/check-as-of-recheck.sh --check" \
-  "$tools/scripts/check-as-of-recheck.sh" --check
 
 run_check cost-figures "scripts/check-cost-figures.sh --check" \
   "$tools/scripts/check-cost-figures.sh" --check
@@ -694,15 +686,8 @@ run_check changelog-parity \
 node_cli_gate "$((${#changed[@]} > 0))" components/policy-ratchets/check-policy-ratchets.mjs policy-ratchets "no changed files or cached standards policy-ratchets CLI unavailable" &&
   run_check policy-ratchets "node $node_cli --root . --base-ref $merge_base --files ${changed[*]}" node "$node_cli" --root "$top" --base-ref "$merge_base" --files "${changed[@]}"
 
-mfl_need=0
-if ((max_lines_cfg_touched)) || { ((${#changed[@]} > 0)) && awk 'FNR >= 1000 { f = 1; exit 0 } END { exit !f }' "${changed[@]}" 2>/dev/null; }; then mfl_need=1; fi
-mfl_cfg="$top/.github/max-file-lines.json"
-mfl_mode="advisory"
-if [[ -f "$mfl_cfg" ]] || git -C "$top" cat-file -e "$merge_base:.github/max-file-lines.json" 2>/dev/null; then mfl_mode="enforcing"; fi
-mfl_args=(--root "$top" --mode "$mfl_mode" --base-ref "$merge_base")
-[[ -f "$mfl_cfg" ]] && mfl_args+=(--config "$mfl_cfg")
-node_cli_gate "$mfl_need" components/max-file-lines/check-max-file-lines.mjs max-file-lines "no changed file reaches 1000 physical lines or CLI unavailable" &&
-  run_check max-file-lines "node $node_cli --root . --mode $mfl_mode --config .github/max-file-lines.json --base-ref $merge_base" node "$node_cli" "${mfl_args[@]}"
+node_cli_gate "$((${#all_raw} > 0))" components/max-file-lines/check-max-file-lines.mjs max-file-lines "no changed files or cached standards max-file-lines CLI unavailable" &&
+  run_check max-file-lines "node $node_cli --root . --mode enforcing --base-ref $merge_base" node "$node_cli" --root "$top" --mode enforcing --base-ref "$merge_base"
 
 parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh" cant-fail-scan "no changed test file or checker absent" &&
   run_check cant-fail-scan "scripts/check-cant-fail-scan.sh $merge_base" "$tools/scripts/check-cant-fail-scan.sh" "$merge_base"
@@ -712,6 +697,10 @@ local_parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh"
 
 local_parity_gate "$((ratchet_touched && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
   run_check lint-ratchets "python3 lib/ratchet.py check --file .github/lint-ratchets.json" python3 "$tools/lib/ratchet.py" check --file .github/lint-ratchets.json
+
+pyright_touched="$(grep -cE '(^pyrightconfig\.json|\.pyi?)$' <<<"$all_raw")"
+local_parity_gate "$pyright_touched" "$tools/scripts/lint-ratchet.py" lint-ratchet-pyright "no Python file or pyrightconfig.json changed, or checker absent" &&
+  run_check lint-ratchet-pyright "python3 scripts/lint-ratchet.py pyright --base-ref $merge_base" python3 "$tools/scripts/lint-ratchet.py" pyright --base-ref "$merge_base"
 
 local_parity_gate "$((${#code_files[@]} > 0))" "$tools/scripts/check-dead-code-diff.sh" dead-code-diff "no changed code file or checker absent" &&
   run_check dead-code-diff "bash scripts/check-dead-code-diff.sh --base $merge_base" bash "$tools/scripts/check-dead-code-diff.sh" --base "$merge_base"

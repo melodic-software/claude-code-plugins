@@ -33,12 +33,7 @@ test("vendors.md summarizes the Codex-only reference-image boundary", () => {
   assert.match(vendors, /not supported for Antigravity, because its docs do not say which folders its image tool may read/);
 });
 
-test("icons.md item 10 points to route step 10 and aiforui-course.md moves L21 out of Deferred", () => {
+test("icons.md item 10 points to route step 10", () => {
   const icons = readFlat("plugins/user-interface/reference/types/web/icons.md");
   assert.match(icons, /`\/multi-agent:route` \(if enabled\) step 10/);
-
-  const course = readFileSync(path.join(REPO_ROOT, "docs/upstream/aiforui-course.md"), "utf8");
-  const deferred = course.split("## Deferred")[1];
-  assert.doesNotMatch(deferred, /^\| L21 \|/m);
-  assert.match(course, /passing reference images along: Codex-only by absolute path in the prompt under `\/multi-agent:route` step 10/);
 });

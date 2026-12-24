@@ -29,7 +29,7 @@ const {
 } = config;
 const {
   REVIEW_PR_MAP = [], REVIEW_PR_MAP_HEADING = "", REVIEW_PR_AUDIENCES = [], REVIEW_PR_POSTS = [],
-  UPSTREAM_RECORDS = [], STAGE_COMMANDS = [],
+  STAGE_COMMANDS = [],
 } = config;
 const stageSlugs = new Set(STAGES.map((s) => s.slug));
 
@@ -354,31 +354,6 @@ const kinds = kindRows.map(([kind, enters = "", skips = "", why = ""]) => {
 });
 if (kindErrors.length > 0) fail(kindErrors);
 
-const upstreamBySkill = new Map();
-for (const record of UPSTREAM_RECORDS) {
-  const recordPath = join(root, record.path);
-  const lines = existsSync(recordPath) ? readFileSync(recordPath, "utf8").split(/\r?\n/) : [];
-  const table = sectionLines(lines, "## Attribution table");
-  if (!table) fail([`upstream record ${record.path} has no ## Attribution table`]);
-  const href = `${record.path.replace(/^docs\//, "")}#attribution-table`;
-  const rows = table
-    .filter((l) => l.startsWith("|"))
-    .slice(2);
-  for (const row of rows) {
-    const [upstream = "", ours = ""] = row.replace(/^\|/, "").split(" | ");
-    const name = upstream.match(/`([^`]+)`/)?.[1] ?? upstream.match(/\[([^\]]+)\]/)?.[1];
-    if (!name) continue;
-    for (const m of ours.matchAll(/`([a-z0-9-]+):([a-z0-9-]+)[` ]/g)) {
-      const key = `${m[1]}/${m[2]}`;
-      if (!mappedByKey.has(key)) continue;
-      const link = `[${record.label} \`${name}\`](${href})`;
-      const links = upstreamBySkill.get(key) ?? [];
-      if (!links.includes(link)) links.push(link);
-      upstreamBySkill.set(key, links);
-    }
-  }
-}
-
 const marketplacePath = join(root, ".claude-plugin", "marketplace.json");
 const marketplace = JSON.parse(readFileSync(marketplacePath, "utf8"));
 const installName = new Map(
@@ -422,19 +397,18 @@ for (const stage of STAGES) {
   toc.push(`- [${stage.heading}](#${slugify(stage.heading)})`);
   const operator = stage.slug === "operator";
   const header = operator
-    ? "| Skill | Plugin | Cadence | What it does | Actions | Arguments | Upstream | Next |\n" +
-      "| --- | --- | --- | --- | --- | --- | --- | --- |"
-    : "| Skill | Plugin | What it does | Actions | Arguments | Upstream | Next |\n" +
-      "| --- | --- | --- | --- | --- | --- | --- |";
+    ? "| Skill | Plugin | Cadence | What it does | Actions | Arguments | Next |\n" +
+      "| --- | --- | --- | --- | --- | --- | --- |"
+    : "| Skill | Plugin | What it does | Actions | Arguments | Next |\n" +
+      "| --- | --- | --- | --- | --- | --- |";
   const body = rows
     .map((s) => {
       const link = skillLink(s.plugin, s.skill);
       const id = `\`${installName.get(s.plugin)}\``;
       const actions = s.meta.actions.map((a) => `\`${a}\``).join(", ");
       const args = codeCell(s.meta.argumentHint ?? "");
-      const upstream = (upstreamBySkill.get(s.key) ?? []).join(", ");
       const next = s.meta.successors.map((t) => `\`/${t.replace("/", ":")}\``).join(", ");
-      const tail = `${actions} | ${args} | ${upstream} | ${next} |`;
+      const tail = `${actions} | ${args} | ${next} |`;
       return operator
         ? `| ${link} | ${id} | ${s.cadence} | ${cell(s.summary)} | ${tail}`
         : `| ${link} | ${id} | ${cell(s.summary)} | ${tail}`;

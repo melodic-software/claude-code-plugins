@@ -334,7 +334,7 @@ class PortableCliAndParityTests(unittest.TestCase):
     def _run_core_cli(
         self, *args: str, stdin_text: str | None = None
     ) -> dict[str, object]:
-        completed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        completed = subprocess.run(
             [sys.executable, self.core_cli, *args],
             input=stdin_text,
             capture_output=True,
@@ -365,7 +365,7 @@ class PortableCliAndParityTests(unittest.TestCase):
             "--authorized-data-root",
             self.data_root.as_posix(),
         ]
-        completed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        completed = subprocess.run(
             argv,
             input=json.dumps(
                 {"tool_name": tool_name, "tool_input": {"command": command}}

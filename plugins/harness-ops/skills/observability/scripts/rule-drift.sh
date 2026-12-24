@@ -46,8 +46,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-ROOT="$(git -C "${ROOT:-.}" rev-parse --show-toplevel 2>/dev/null)" || {
-  echo "ERROR: not a git work tree: ${ROOT:-.}" >&2
+start="${ROOT:-.}"
+ROOT="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "ERROR: not a git work tree: $start" >&2
   exit 2
 }
 shopt -s nullglob

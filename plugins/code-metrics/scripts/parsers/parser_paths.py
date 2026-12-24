@@ -22,7 +22,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 
 def require_python(script: str) -> None:

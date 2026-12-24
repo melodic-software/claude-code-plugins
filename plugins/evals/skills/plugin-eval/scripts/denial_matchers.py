@@ -1,6 +1,6 @@
 """Grader, absent-plugin search, and recovery permission denial matchers.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

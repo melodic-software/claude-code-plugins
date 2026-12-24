@@ -141,8 +141,9 @@ class ScratchRepository(unittest.TestCase):
     ) -> subprocess.CompletedProcess[str]:
         script = str(SCRIPT_DIR / f"{name}.py")
         out, err, code = io.StringIO(), io.StringIO(), 0
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.repository)
         with (
-            contextlib.chdir(self.repository),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
             mock.patch.dict(os.environ, {"PATH": str(self.bin), OPT_IN: opt_in}),

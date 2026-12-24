@@ -5,16 +5,16 @@ SELECT 'events' AS section, event_name, count(*) AS n
 FROM session_events GROUP BY event_name ORDER BY n DESC;
 
 SELECT 'hooks' AS section,
-  list_filter(attributes_list, lambda x: x.key = 'hook_event')[1].value.stringValue AS hook_event,
+  cc_attr(a, 'hook_event') AS hook_event,
   count(*) AS fires,
   round(quantile_cont(ms, 0.5)) AS p50_ms,
   max(ms) AS max_ms,
   sum(ms) AS total_ms
 FROM (
-  SELECT attributes_list, TRY_CAST(COALESCE(
-      list_filter(attributes_list, lambda x: x.key = 'total_duration_ms')[1].value.stringValue,
-      list_filter(attributes_list, lambda x: x.key = 'total_duration_ms')[1].value.intValue) AS DOUBLE) AS ms
-  FROM session_events WHERE event_name = 'hook_execution_complete')
+  SELECT a, cc_attr_double(a, 'total_duration_ms') AS ms
+  FROM (
+    SELECT cc_attr_map(cc_attr_entries(attributes_list)) AS a
+    FROM session_events WHERE event_name = 'hook_execution_complete'))
 GROUP BY hook_event ORDER BY fires DESC;
 
 SELECT 'refused' AS section, event_time, tool_name, source

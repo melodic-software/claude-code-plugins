@@ -68,7 +68,7 @@ Every tracker/GitHub/Azure field printed by the script (titles, bodies, `RECOMME
 
 ## Time zone
 
-Every printed timestamp is UTC labeled `UTC` (`date -u`; zone-less stamps parse as UTC; never convert to local zones; owner decision #7679, `docs/upstream/claude-dev-building-effective-agent-automations.md` A10). Scheduled prompts should note UTC explicitly.
+Every printed timestamp is UTC labeled `UTC` (`date -u`; zone-less stamps parse as UTC; never convert to local zones; owner decision #7679). Scheduled prompts should note UTC explicitly.
 
 ## Status report page
 

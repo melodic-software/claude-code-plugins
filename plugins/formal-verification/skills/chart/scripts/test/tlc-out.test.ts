@@ -28,8 +28,9 @@ test(
   async (t) => {
     await Promise.all(
       fs.readdirSync(corpus).map((name) =>
-        t.test(name, async () => {
+        t.test(name, async (t) => {
           const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-plain-"));
+          t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
           const [tool, twin, out] = ["tool", "plain", "out"].map((f) => path.join(tmp, f));
           fs.mkdirSync(tool);
           fs.mkdirSync(twin);

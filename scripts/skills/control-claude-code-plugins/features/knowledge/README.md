@@ -4,7 +4,6 @@ The skills of `plugins/knowledge`. Each one is driven with `<plugin-dir>` set to
 
 ## Parts
 
-- `absorb-upstream`: An outside source absorbed into a tracked docs/upstream record.
 - `distill`: Technical book (PDF or EPUB file) or an author's published web corpus distilled into concept-organized reference files for a named target skill, a few chapters or pieces per session.
 - `course-digest`: Online video course extracted lesson by lesson and synthesized into recommendations for the current repository.
 - `docpage-digest`: One online documentation page turned into a verified knowledge slice.

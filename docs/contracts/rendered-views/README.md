@@ -717,9 +717,8 @@ Assessed under the genre rubric and given no producer:
 - `education:explain`: a concept explainer, but its answer is short text the reader uses where they
   read, the cheapest form. Its page and video views already exist as `education:illustrate` and
   `explainer-video:produce`.
-- `knowledge:docpage-digest`, `knowledge:distill` and `knowledge:absorb-upstream`: each delivers a
-  record a later pass reads (a knowledge slice with its interview handoff, skill reference files,
-  a tracked `docs/upstream` record). The next consumer is that pass, not a person, so no genre
+- `knowledge:docpage-digest` and `knowledge:distill`: each delivers a
+  record a later pass reads (a knowledge slice with its interview handoff, skill reference files). The next consumer is that pass, not a person, so no genre
   applies. `knowledge:video-digest` is on the escape-helper gate (above).
 - `knowledge:course-digest` (genre: reports, for `repo-candidates.md` and `action-items.md`;
   dual-audience, since each action item needs research before adoption): the person works the

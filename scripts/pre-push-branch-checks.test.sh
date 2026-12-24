@@ -505,12 +505,6 @@ else
   fail "a docs/catalog.md branch ran unrelated whole-branch checks: $out"
 fi
 git_test_config "$f" reset --hard "$stub_base" >/dev/null
-mkdir -p "$f/docs/upstream"
-printf '# Upstream\n' >"$f/docs/upstream/cursor-pstack.md"
-commit "$f" upstream-cheatsheet-change
-run_hook
-expect "a docs/upstream/* branch triggers cheatsheet" 1 "cheatsheet failed"
-git_test_config "$f" reset --hard "$stub_base" >/dev/null
 mkdir -p "$f/plugins/$PLAIN/.claude-plugin"
 printf '{"name":"%s"}\n' "$PLAIN" >"$f/plugins/$PLAIN/.claude-plugin/plugin.json"
 fragment "$PLAIN" 00000010
@@ -605,57 +599,6 @@ if [[ "$out" != *"lint-ratchet"* ]]; then
 else
   fail "a non-Python non-JS branch unexpectedly ran lint-ratchet: $out"
 fi
-
-topic
-awk 'BEGIN { for (i = 1; i <= 1005; i++) print "line " i }' >"$f/docs/too-long-nb.txt"
-commit "$f" cross-non-blank-limit
-run_hook
-expect "a new file crossing 1,000 non-blank lines stops the push via line-crossing" 1 \
-  "FAIL: docs/too-long-nb.txt crossed 1000 non-blank lines (0 -> 1005)" \
-  "line-crossing failed; fix:"
-
-topic
-awk 'BEGIN { for (i = 1; i <= 900; i++) print "code " i; for (i = 1; i <= 110; i++) print "" }' >"$f/docs/too-long-phys.txt"
-commit "$f" cross-physical-limit
-run_hook
-expect "a new file under 1,000 non-blank lines but over 1,000 physical lines stops the push via line-crossing" 1 \
-  "FAIL: docs/too-long-phys.txt crossed 1000 physical lines (0 -> 1010)" \
-  "line-crossing failed; fix:"
-
-topic
-awk 'BEGIN { for (i = 1; i <= 1010; i++) print "existing " i }' >"$f/docs/already-over.txt"
-commit "$f" seed-already-over
-already_over_base="$(git -C "$f" rev-parse HEAD)"
-git_test_config "$f" update-ref refs/remotes/origin/main "$already_over_base"
-printf 'existing 1011\n' >>"$f/docs/already-over.txt"
-commit "$f" grow-already-over
-run_hook
-expect "a file already over 1,000 lines at base does not false-fail line-crossing" 0
-git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
-
-topic
-mkdir -p "$f/docs/conventions"
-printf 'scope:\n  exclude:\n    - "docs/exempt-big.txt"\n' >"$f/docs/conventions/code-metrics.yaml"
-awk 'BEGIN { for (i = 1; i <= 1020; i++) print "exempt " i }' >"$f/docs/exempt-big.txt"
-commit "$f" code-metrics-excluded-big-file
-run_hook
-expect "a file excluded in docs/conventions/code-metrics.yaml passes line-crossing" 0
-
-topic
-printf 'docs/canonical-big.txt docs/copied-big.txt\n' >>"$f/scripts/shared-copies.txt"
-awk 'BEGIN { for (i = 1; i <= 1020; i++) print "copied " i }' >"$f/docs/copied-big.txt"
-commit "$f" shared-copy-big-file
-run_hook
-expect "a generated copy listed in scripts/shared-copies.txt passes line-crossing" 0
-
-topic
-{
-  printf 'bin\0header\n'
-  awk 'BEGIN { for (i = 1; i <= 1020; i++) print "row " i }'
-} >"$f/docs/binary-big.dat"
-commit "$f" binary-nul-big-file
-run_hook
-expect "a NUL-containing binary file over 1,000 lines is excluded from line-crossing" 0
 
 topic
 cat >"$f/scripts/unwrapped-suite.test.mjs" <<'EOF'

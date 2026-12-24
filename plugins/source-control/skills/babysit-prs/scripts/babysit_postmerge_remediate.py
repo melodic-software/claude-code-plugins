@@ -196,7 +196,7 @@ def _update_existing_demotion(
 
 def _remediate_failures(
     req: _RemediateRequest, owner: str, name: str, report: dict[str, Any]
-) -> int:
+) -> None:
     pm = _pm()
     filer_logins = (req.agent_identity, *DEMOTION_FILERS)
     state = _DemotionFilingState(
@@ -226,7 +226,6 @@ def _remediate_failures(
             _file_new_demotion(req, state, failure)
         else:
             _update_existing_demotion(state, failure, match)
-    return len(report["issues"])
 
 
 def remediate(*args: Any, **kwargs: Any) -> dict[str, Any]:
@@ -255,11 +254,11 @@ def remediate(*args: Any, **kwargs: Any) -> dict[str, Any]:
     if not req.verdict.failures:
         return report
     _remediate_queue(req, report)
-    created = 0
     try:
-        created = _remediate_failures(req, owner, name, report)
+        _remediate_failures(req, owner, name, report)
     except (PostMergeReadError, PostMergeWriteError) as exc:
         report["errors"].append(f"demotion issue: {exc}")
+    created = len(report["issues"])
     report["telemetry"] = {"demotion_events": created}
     if req.record_telemetry is not None:
         req.record_telemetry(created)

@@ -302,7 +302,7 @@ def share(d, *args, environ=None, timeout=90):
         + (["--dir", str(d)] if d is not None else [])
         + list(args)
     )
-    p = subprocess.run(  # noqa: S603
+    p = subprocess.run(
         cmd,
         capture_output=True,
         encoding="utf-8",

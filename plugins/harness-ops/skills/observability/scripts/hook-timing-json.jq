@@ -10,7 +10,7 @@ def envelope($cands; $gaps; $status):
     },
     repo: $repo,
     status: $status,
-    elapsed_ms: $elapsed_ms,
+    elapsed_ms: ([(now * 1000 | floor) - $start_ms, 0] | max),
     candidates: $cands,
     gaps: $gaps
   };

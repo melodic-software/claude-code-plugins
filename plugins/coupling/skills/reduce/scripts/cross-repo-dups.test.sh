@@ -150,7 +150,7 @@ assert_not_contains "F3: tests/ and test/ paths excluded" "$OUT" "util.py"
 assert_contains "F4: eval and test files counted as path exclusions" "$OUT" $'excluded\tpath\t4'
 assert_not_contains "F5: unrelated <0.35 diverged collision dropped by default" "$(row diverged "$OUT")" "unrelated.py"
 assert_contains "F6: drifted 0.75 copy kept at default min-similarity" "$(row diverged "$OUT")" $'diverged\t2\t2\t0.75\tdrifted.py'
-assert_contains "F7: batch cat-file reads all 15 exact copies" "$(row exact "$OUT")" "batch/f15.txt"
+assert_eq "F7: batch cat-file reads all 15 exact copies" 15 "$(row_count "$(row exact "$OUT" | grep -F batch/f)")"
 
 OUT_ZERO=$(crd --min-similarity 0.0 "$(host_path "$S1")" "$(host_path "$S2")")
 assert_contains "F8: --min-similarity 0.0 keeps low-similarity collision" "$(row diverged "$OUT_ZERO")" $'diverged\t2\t2\t0.00\tunrelated.py'

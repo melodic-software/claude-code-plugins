@@ -456,7 +456,7 @@ ID_CASES: list[tuple[list[Any], list[int]]] = [
 def node_json(script: str, *args: str) -> Any:
     node = shutil.which("node")
     assert node is not None
-    proc = subprocess.run(  # noqa: S603 -- test runs inline JS harness via resolved node
+    proc = subprocess.run(
         [node, "--input-type=module", "-e", script, *args],
         capture_output=True,
         text=True,

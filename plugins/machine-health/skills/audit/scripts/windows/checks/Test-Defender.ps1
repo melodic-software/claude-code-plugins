@@ -52,25 +52,25 @@ $CheckBody = {
         $coverageGap = $null -eq $history.LogOldestRecord -or [datetime]$history.LogOldestRecord -gt $cutoff
 
         $detectionItems = @(foreach ($d in $history.Detections) {
-            $itemSeverity = if ($d.DetectedAt -lt $cutoff) { 'INFO' } elseif ($d.ActionSucceeded -eq $true) { 'WARN' } else { 'CRIT' }
-            New-FindingItem -Kind 'detection' -Identity @($d.ThreatId, $d.Resource, $d.DetectionId) -MutedKeys $MutedKeys `
-                -Severity $itemSeverity -Title "$($d.ThreatName) at $($d.Resource)" -Fields @{
-                threat_name      = $d.ThreatName
-                resource         = $d.Resource
-                detected_at      = ([datetime]$d.DetectedAt).ToString('o')
-                action_succeeded = $d.ActionSucceeded
-            }
-        })
+                $itemSeverity = if ($d.DetectedAt -lt $cutoff) { 'INFO' } elseif ($d.ActionSucceeded -eq $true) { 'WARN' } else { 'CRIT' }
+                New-FindingItem -Kind 'detection' -Identity @($d.ThreatId, $d.Resource, $d.DetectionId) -MutedKeys $MutedKeys `
+                    -Severity $itemSeverity -Title "$($d.ThreatName) at $($d.Resource)" -Fields @{
+                    threat_name      = $d.ThreatName
+                    resource         = $d.Resource
+                    detected_at      = ([datetime]$d.DetectedAt).ToString('o')
+                    action_succeeded = $d.ActionSucceeded
+                }
+            })
         $exclusionItems = @(foreach ($c in $history.ExclusionChanges) {
-            $suspect = $c.Change -eq 'added' -and $c.Type -eq 'path' -and $c.ChangedAt -ge $cutoff -and
+                $suspect = $c.Change -eq 'added' -and $c.Type -eq 'path' -and $c.ChangedAt -ge $cutoff -and
                 -not (Test-DefenderKnownSafePath -Path $c.Value)
-            New-DefenderExclusionItem -Type $c.Type -Value $c.Value -MutedKeys $MutedKeys `
-                -Severity ($suspect ? 'WARN' : 'INFO') -Title "$($c.Type) exclusion $($c.Change): $($c.Value)" -Fields @{
-                change     = $c.Change
-                changed_at = ([datetime]$c.ChangedAt).ToString('o')
-                label      = "history within log retention since $oldestText"
-            }
-        })
+                New-DefenderExclusionItem -Type $c.Type -Value $c.Value -MutedKeys $MutedKeys `
+                    -Severity ($suspect ? 'WARN' : 'INFO') -Title "$($c.Type) exclusion $($c.Change): $($c.Value)" -Fields @{
+                    change     = $c.Change
+                    changed_at = ([datetime]$c.ChangedAt).ToString('o')
+                    label      = "history within log retention since $oldestText"
+                }
+            })
         $items = $detectionItems + $exclusionItems
         $recentThreats = @($detectionItems | Where-Object { -not $_.muted -and $_.severity -in 'WARN', 'CRIT' })
         $unremediated = @($recentThreats | Where-Object severity -EQ 'CRIT')

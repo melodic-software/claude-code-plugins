@@ -16,7 +16,6 @@ check() {
   local name="$1"
   shift
   if "$@"; then pass "$name"; else fail "$name" "${DETAIL:-}"; fi
-  DETAIL=""
 }
 capture_in() {
   local dir="$1" capture="${TEST_TMPDIR:?}"

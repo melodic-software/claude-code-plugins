@@ -43,7 +43,7 @@ def test_a_standing_rules_file_leaves_with_its_chain_archive(env):
     assert "standing-rules" not in items
     assert ROOT3 not in items or items[ROOT3]["kind"] == "handoff"
     assert items[archive.name]["kind"] == "archive"
-    result = clean(env, "--apply", *links(env[0], STATE))
+    result = clean(env, "--apply")
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"removed: {standing.as_posix()}" in result.stdout
     assert not archive.exists()

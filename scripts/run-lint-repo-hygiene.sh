@@ -23,7 +23,6 @@ UNCONDITIONAL_GATES=(
   docs-naming
   adr-numbers
   rule-globs
-  as-of-recheck
   reference-verify
   cost-figures
   no-bypass-mode
@@ -33,7 +32,6 @@ UNCONDITIONAL_GATES=(
   code-metrics-config-reference
   line-citations
   stale-base-overlap
-  size-check
   docs-only-contract
   lane-coverage
   lychee-online-changed
@@ -132,14 +130,6 @@ gate_stale_base_overlap() {
     cd "$head_tree" || exit 1
     "$ws/scripts/check-stale-base-overlap.sh" --warn "$DIFF_BASE"
   )
-}
-
-gate_size_check() {
-  if [[ -z "${DIFF_BASE:-}" ]]; then
-    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no change to compare with a base."
-    return 0
-  fi
-  bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base "$DIFF_BASE"
 }
 
 gate_lychee_online_changed() {
@@ -277,10 +267,6 @@ run_one_gate() {
         scripts/check-adr-numbers.sh --check
       ;;
     rule-globs) gate_rule_globs ;;
-    as-of-recheck)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-as-of-recheck|as-of-recheck-baseline\.txt|shared-copies\.txt)|\.(md|ya?ml|json)$' \
-        scripts/check-as-of-recheck.sh --check
-      ;;
     reference-verify) gate_reference_verify ;;
     cost-figures)
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-cost-figures|cost-figures-(baseline|exempt)\.txt|shared-copies\.txt)|^docs/|^prompts/|^plugins/[^/]+/(README\.md|skills/|agents/|reference/)' \
@@ -314,7 +300,6 @@ run_one_gate() {
       python3 scripts/check-line-citations.py
       ;;
     stale-base-overlap) gate_stale_base_overlap ;;
-    size-check) gate_size_check ;;
     docs-only-contract)
       mg_diff::run_gate "$gate" "workflow or docs-only contract file" '^\.github/(workflows|actions)/|^scripts/(run-lint-repo-hygiene\.sh|check-docs-only|docs-only-)' \
         scripts/check-docs-only-gate.sh --check

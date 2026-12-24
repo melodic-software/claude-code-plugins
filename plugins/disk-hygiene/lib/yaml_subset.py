@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 MAX_DEPTH = 64
 
 

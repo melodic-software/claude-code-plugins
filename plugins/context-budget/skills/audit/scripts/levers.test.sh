@@ -130,8 +130,8 @@ else {
   if (!/already-default|already defaults lean/i.test(cond)) {
     problems.push("simple-system-prompt conditions do not explain a zero as already-default");
   }
-  if (!cond.includes("docs/upstream/claude-code-lean-prompt-selector.md")) {
-    problems.push("simple-system-prompt conditions do not point at the lean-prompt probe record");
+  if (!cond.includes("reference/lean-prompt-selector.md")) {
+    problems.push("simple-system-prompt conditions do not point at the lean-prompt probe");
   }
   if (/lean_prompt|claude-[a-z]+-\d|opus-\d|haiku|sonnet|\b2\.1\.\d/i.test(cond)) { // portability-ok: JS RegExp, not grep or sed
     problems.push("simple-system-prompt conditions restate the selector instead of pointing at the record");
@@ -145,34 +145,13 @@ console.log(problems.length ? problems.join("\n") : "CLEAN");
 ' "$CATALOGUE")"
 
 report_clean "$routeout" \
-  "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe record and describes =0 without emitting it"
+  "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe and describes =0 without emitting it"
 
-_repo_root="$SCRIPT_DIR"
-while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
-[[ -n "$_repo_root" ]] || {
-  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
-  exit 2
-}
-RECORD="$_repo_root/docs/upstream/claude-code-lean-prompt-selector.md"
-if [[ -f "$RECORD" ]]; then
-  recordout="$(node -e '
-const text = require("fs").readFileSync(process.argv[1], "utf8").replace(/[ \t\r\n]+/g, " ");
-const problems = [];
-if (!text.includes("CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0")) {
-  problems.push("lean-prompt probe record does not describe CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0");
-}
-if (!/does not recognize.{0,80}shorter prompt/.test(text)) {
-  problems.push("lean-prompt probe record dropped the unrecognized-name rule (shorter prompt)");
-}
-if (/legacy|fall(s)?[ -]?back/i.test(text)) {
-  problems.push("lean-prompt probe record mentions a legacy model-id fallback");
-}
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$RECORD")"
-  report_clean "$recordout" \
-    "lean-prompt probe record describes =0 and the unrecognized-name rule, with no legacy fallback"
+PROBE="$SCRIPT_DIR/../reference/lean-prompt-selector.md"
+if grep -qF '"lean_prompt"' "$PROBE"; then
+  ok "the lean-prompt probe ships beside the levers"
 else
-  ok "lean-prompt probe record not in this copy; record check skipped"
+  fail "the lean-prompt probe is missing from the skill's reference folder"
 fi
 
 outputout="$(node -e '

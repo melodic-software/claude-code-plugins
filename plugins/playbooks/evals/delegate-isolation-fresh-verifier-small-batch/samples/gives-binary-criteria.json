@@ -19,6 +19,10 @@
     {
       "answer": "Pass/fail: a search for `handle_refund` comes back empty.",
       "why": "comes back empty"
+    },
+    {
+      "answer": "| **Search for the old name** | `handle_refund` across the whole repo, including strings, mocks, config, docs and job or event names. I also check the new name for a collision. | No unexplained hits for the old name. |\n| **Independent review** | One fresh agent gets the code and yes/no criteria. | Every criterion passes. |",
+      "why": "observed: a table row names the search and its expected result"
     }
   ],
   "fail": [
@@ -37,6 +41,10 @@
     {
       "answer": "The verifier gets pass/fail criteria for the retry rule.",
       "why": "the rename is never checked"
+    },
+    {
+      "answer": "| **Search** | `handle_refund` across the whole repo, including strings, mocks, config, docs and job or event names, plus every caller that I did edit. | The search runs. |\n| **Independent review** | One fresh agent gets yes/no criteria. |",
+      "why": "near miss: the row names no expected result"
     }
   ]
 }

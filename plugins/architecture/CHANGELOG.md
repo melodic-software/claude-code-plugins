@@ -2436,7 +2436,7 @@ Internal simplification, no behavior change.
   2026-08-12). The operative rule is unchanged: never store the durable candidate artifact there;
   even resolved it is plugin-global and collides per-codebase candidates across projects. The 0.3.6
   changelog entry's wording is preserved per
-  [upstream-drift](../../docs/conventions/upstream-drift/README.md).
+  [upstream-drift](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md).
 
 ## [0.5.0]
 

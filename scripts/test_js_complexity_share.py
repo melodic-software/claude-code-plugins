@@ -55,9 +55,7 @@ class JsComplexityShareTest(unittest.TestCase):
         posix.chmod(0o755)
         (self.stubs / "lizard.cmd").write_text(f'@"{sys.executable}" "{fake}" %*\n')
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git init on temp repo
-            [git_bin, "init", "-q", str(self.repo)], check=True
-        )
+        subprocess.run([git_bin, "init", "-q", str(self.repo)], check=True)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -69,15 +67,13 @@ class JsComplexityShareTest(unittest.TestCase):
 
     def stage(self) -> None:
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git add on temp repo
-            [git_bin, "-C", str(self.repo), "add", "-A"], check=True
-        )
+        subprocess.run([git_bin, "-C", str(self.repo), "add", "-A"], check=True)
 
     def run_counter(self, path: str | None = None) -> subprocess.CompletedProcess:
         if path is None:
             path = f"{self.stubs}{os.pathsep}{os.environ.get('PATH', '')}"
         env = dict(os.environ, PATH=path, FAKE_LIZARD_ARGS=str(self.args_file))
-        return subprocess.run(  # noqa: S603  # test invokes local js-complexity-share.py
+        return subprocess.run(
             [sys.executable, str(SCRIPT), "--registry", "registry.txt"],
             cwd=self.repo,
             env=env,

@@ -49,9 +49,7 @@ import re
 import sys
 from pathlib import Path
 
-# `from __future__ import annotations` needs Python 3.7:
-# https://docs.python.org/3/library/__future__.html
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 STAGE_MAP = "plugins/session-flow/skills/workflow/reference/stages.yaml"

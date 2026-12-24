@@ -15,7 +15,7 @@ Exit codes:
   2  unusable input (IO, JSON parse, schema-literal mismatch)
   3  internal invariant violation
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

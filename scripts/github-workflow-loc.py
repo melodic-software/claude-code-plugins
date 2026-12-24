@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-MIN_PYTHON = (3, 11)
+MIN_PYTHON = (3, 12)
 WORKFLOW_SUFFIXES = (".yml", ".yaml")
 ACTION_FILENAMES = ("action.yml", "action.yaml")
 SYNC_BOT = "melodic-standards-sync[bot]"

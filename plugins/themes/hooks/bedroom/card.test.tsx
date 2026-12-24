@@ -101,10 +101,6 @@ async function roomSends($: Engine): Promise<number> {
   return Number(/room sent: (\d+)/.exec(await bedroom($, 'stats'))?.[1])
 }
 
-/**
- * The two card tests below take 0.9 to 1.1 s and 0.4 to 0.7 s on an idle machine under claude plugin test, and ran past the
- * default limit while the plugin started on a loaded one; this keeps that room.
- */
 const CARD_START_MS = 20_000
 const CARD_OPTS = { timeoutMs: CARD_START_MS }
 

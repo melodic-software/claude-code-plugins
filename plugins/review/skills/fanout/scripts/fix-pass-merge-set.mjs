@@ -80,7 +80,6 @@ export function frontmatter(text) {
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))$/;
 
-/** The instant as [whole epoch seconds, fraction digits], or null when unreadable. */
 export function instant(value) {
   const m = typeof value === "string" ? ISO.exec(value.trim()) : null;
   if (!m) return null;
@@ -96,7 +95,6 @@ export function instant(value) {
   return [ms / 1000 - offset, m[7] ?? ""];
 }
 
-/** True only when both values are readable and a is strictly the earlier instant. */
 export function strictlyOlder(a, b) {
   const x = instant(a);
   const y = instant(b);
@@ -108,14 +106,12 @@ export function strictlyOlder(a, b) {
 
 const baseName = (p) => p.split(/[\\/]/).at(-1);
 
-/** The entries of a record's source-findings value, each { name, digest } with digest undefined when absent. */
 export function recordEntries(value) {
   if (typeof value === "string") return value.trim() ? [{ name: baseName(value.trim()), digest: undefined }] : [];
   if (!Array.isArray(value)) return [];
   return value.map((e) => (typeof e === "string" ? { name: e, digest: undefined } : { name: e.name, digest: Object.hasOwn(e, "sha256") ? e.sha256 : undefined }));
 }
 
-/** Which entry of a record subtracts the candidate, or null. */
 export function subtractedBy(candidate, record) {
   for (const entry of recordEntries(record.fm["source-findings"])) {
     if (entry.name !== candidate.name) continue;
@@ -151,8 +147,6 @@ function readDir(dir, skipped) {
   });
 }
 
-/** Each contract section's lines, keyed by heading, with the preamble before the first heading under "". Only the first
- * occurrence of a contract heading opens a section; inside Unparsed every other line, headings included, is raw text. */
 function sections(text) {
   const out = { "": [] };
   let current = "";
@@ -173,7 +167,6 @@ function sections(text) {
 
 const unpad = (cell) => cell.replace(/^ /, "").replace(/ $/, "");
 
-/** Cells of one table row: split on unescaped pipes, `\|` unescaped, one padding space stripped from each side. */
 export function cells(line) {
   const out = [];
   let cell = "";

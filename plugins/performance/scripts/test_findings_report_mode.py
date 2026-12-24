@@ -53,7 +53,7 @@ NOW_FINDING = {
 
 
 def _run(*args: str) -> str:
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(
         [sys.executable, str(FINDINGS), *args],
         capture_output=True,
         text=True,
