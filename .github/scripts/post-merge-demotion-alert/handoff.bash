@@ -2,9 +2,9 @@
 : "${GITHUB_REPOSITORY:=}"
 
 fix_charset='^[A-Za-z0-9][- A-Za-z0-9._:,/()]{0,99}$'
-undelivered_issue_mark='^<!-- post-merge-undelivered issue=([1-9][0-9]*) -->$'
-undelivered_check_mark='^<!-- post-merge-undelivered check=(.+) -->$'
-record_mark='^<!-- (babysit-merge-demotion|post-merge-failure) sha=([0-9a-f]{40}) signal=(schedule|dispatch) -->$'
+undelivered_issue_marker_re='^<!-- post-merge-undelivered issue=([1-9][0-9]*) -->$'
+undelivered_check_marker_re='^<!-- post-merge-undelivered check=(.+) -->$'
+record_marker_re='^<!-- (babysit-merge-demotion|post-merge-failure) sha=([0-9a-f]{40}) signal=(schedule|dispatch) -->$'
 fix_name_ok() {
   [[ "$1" =~ $fix_charset && "$1" != *babysit-merge-demotion* && "$1" != *post-merge-failure* ]]
 }
@@ -170,12 +170,12 @@ retry_undelivered() {
     }
     while IFS=$'\t' read -r id mark; do
       [[ "$id" =~ ^[1-9][0-9]*$ ]] || continue
-      if [[ "$mark" =~ $undelivered_issue_mark ]]; then
+      if [[ "$mark" =~ $undelivered_issue_marker_re ]]; then
         t="${BASH_REMATCH[1]}"
         if [[ "$kind" == record || "$t" == "$n" ]]; then
           marked[$t]+=" $id"
         fi
-      elif [[ "$kind" == record && "$mark" =~ $undelivered_check_mark ]]; then
+      elif [[ "$kind" == record && "$mark" =~ $undelivered_check_marker_re ]]; then
         check="${BASH_REMATCH[1]}"
         if fix_name_ok "$check"; then
           checks+=("$n"$'\t'"$check"$'\t'"$id"$'\t'"$first"$'\t'"$failing")
@@ -213,7 +213,7 @@ retry_undelivered() {
   }
   for row in "${checks[@]}"; do
     IFS=$'\t' read -r r check id first failing <<<"$row"
-    if [[ ! "$first" =~ $record_mark ]]; then
+    if [[ ! "$first" =~ $record_marker_re ]]; then
       continue
     fi
     on_record="demotion record #$r"
