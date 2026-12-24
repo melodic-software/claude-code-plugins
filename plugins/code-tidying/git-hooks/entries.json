@@ -15,13 +15,26 @@
       "assets": [
         "git-hooks/comment-lint.py",
         "git-hooks/comment-lint-ci.sh",
+        "git-hooks/requirements.txt",
         "scripts/comment-census.py",
+        "scripts/comment_census_report.py",
+        "scripts/comment_diff.py",
+        "scripts/comment_lexers.py",
+        "scripts/comment_regions.py",
+        "scripts/doc_comments.py",
+        "scripts/line_marks.py",
+        "scripts/shell_comments.py",
+        "scripts/workflow_permissions.py",
         "scripts/comment-settings.sh",
         "scripts/code-extensions.txt",
         "scripts/code-shebang.ere",
         "scripts/generated-marker.ere",
+        "lib/automation-conventions.sh",
+        "lib/automation-conventions-query.jq",
+        "lib/automation-conventions-query.mjs",
         "lib/yaml-subset.awk",
-        "lib/resolve-convention-home.sh"
+        "lib/resolve-convention-home.sh",
+        "lib/standards-checkout.sh"
       ]
     }
   ]

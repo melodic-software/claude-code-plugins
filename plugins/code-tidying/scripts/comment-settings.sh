@@ -5,13 +5,15 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$HERE"
 [[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
 PARSER="$LIB/yaml-subset.awk"
-KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint)
-TEAM_ONLY_KEYS=" comment_lint "
+KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint comment_adr_dir doc_scope doc_max_lines)
+TEAM_ONLY_KEYS=" comment_lint comment_adr_dir doc_scope doc_max_lines "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-TIGHTEN_KEYS=" comment_lint comment_posture "
+POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_adr_dir doc_scope doc_max_lines comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
+REQUIRED_KEYS=" comment_lint comment_posture "
+TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
 ORG_FILE=comment-policy.org.yaml
 SHIPPED_ORG="components/comment-policy/$ORG_FILE"
+AUTOMATION_FILE=automation.json
 OPT_IN_FILE=source-control.yaml
 OPT_IN_RE="^("$'\xef\xbb\xbf'")?[\"']?standards_repository[\"']?[[:space:]]*:[[:space:]]*[\"']?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[\"']?([[:space:]]+#.*|[[:space:]]*)\$"
 POLICY_FILE=comment-policy.yaml
@@ -27,28 +29,31 @@ by key. <home> is the bound convention home (reference/config.md), docs/conventi
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
-comment_lint, comment_lint_allow, comment_lint_exclude and
-comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
+comment_lint, comment_adr_dir, doc_scope, doc_max_lines, comment_lint_allow,
+comment_lint_exclude and comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
 override <home>/comment-policy.local.yaml. When a layer's comment-policy file does not
 set a policy key, that layer's code-tidying file is read for it instead, and each
 code-tidying file that sets a policy key is named on stderr with the keys to move.
-comment_lint and the three lists are read from the team layer only;
+comment_lint, comment_adr_dir, doc_scope, doc_max_lines and the three lists are read from the team layer only;
 code-tidying.local.yaml is named with any of them it sets as keys to delete.
 
 <home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
 a sync and never edited in place; only policy keys are read from it. A list holds
 the org items, then the team items, each item once. The team layer may tighten
-comment_lint (off < report < block) and comment_posture (explanatory < necessary <
-none) from the org value, never loosen it: a looser team value is named on stderr
-and the org value stands. For the other policy keys the team value wins.
-
-A repository without <home>/comment-policy.org.yaml whose <home>/source-control.yaml sets
-standards_repository: <owner>/<repo> takes the org baseline from a checkout of that repository,
-components/comment-policy/comment-policy.org.yaml in $STANDARDS_DIR, else in the checkout
-lefthook keeps in the clone (<git common dir>/info/lefthook-remotes/<repo>-main). It is
-never fetched here: with no checkout, comment_lint and comment_posture get an invalid line
-that says so.
-
+comment_lint (off < report < block), comment_posture (explanatory < necessary < none),
+doc_scope (all < public < none) and doc_max_lines (a lower number) from the org value,
+never loosen it: a looser team value is named on stderr and the org value stands. For the other policy keys the team value wins.
+A repository whose <home>/source-control.yaml sets
+standards_repository: <owner>/<repo> takes that repository's
+components/comment-policy/comment-policy.org.yaml as its org layer, named as <file> in the
+output. Its own <home>/comment-policy.org.yaml is then not read, and one that differs is named
+on stderr. A script run from melodic-software/standards reads the file beside it for that name.
+Any other case reads the checkout that lefthook keeps in the clone
+(<git common dir>/info/lefthook-remotes/<repo>-main) when its origin is that repository; for
+melodic-software/standards, $STANDARDS_DIR goes first. Nothing is fetched here: when that file
+is not found, the repository's own <home>/comment-policy.org.yaml is read; without one,
+comment_lint and comment_posture get an invalid line that says why. A checkout of
+melodic-software/standards that gives no valid value for the two is an error (exit 3).
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
@@ -66,8 +71,9 @@ Usage: comment-settings.sh [<dir>]
                against the current directory's repository, printing its key line
                with the layer userConfig, or its invalid line.
   --list       print the org then the team layer's items for a list key, one per
-               line, each once; a file that does not parse is named on stderr and
-               adds nothing; nothing when the layers do not apply.
+               line, each once; a file that cannot be read or does not parse is
+               named on stderr and adds nothing; nothing when the layers do not
+               apply.
   --files      print the names, relative to <home>, of the files a policy key is
                read from, in read order, one per line, after source-control.yaml.
 
@@ -78,7 +84,8 @@ and, before a key's line, one line per layer that holds an invalid value:
   <key><TAB>invalid<TAB><file>: <what it holds>
 A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
-caller resolves userConfig and the defaults. Exit 2 on a usage error.
+caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
+baseline of melodic-software/standards applies and gives no valid comment_lint and comment_posture.
 EOF
 }
 
@@ -126,11 +133,14 @@ valid() {
     comment_lint:off | comment_lint:report | comment_lint:block) return 0 ;;
     encode_constraints_unattended:true | encode_constraints_unattended:false) return 0 ;;
     apply_local_renames:true | apply_local_renames:false) return 0 ;;
-    class_c_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
+    doc_scope:all | doc_scope:public | doc_scope:none) return 0 ;;
+    class_c_max_lines:* | doc_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
     comment_keep_list:default) return 0 ;;
     comment_keep_list:/* | comment_keep_list:..) return 1 ;;
     comment_keep_list:../* | comment_keep_list:*/.. | comment_keep_list:*/../*) return 1 ;;
     comment_keep_list:*) [[ -f "$root/$2" && ! -L "$root/$2" ]] && inside_root "$root/$2" ;;
+    comment_adr_dir:/* | comment_adr_dir:.. | comment_adr_dir:../* | comment_adr_dir:*/.. | comment_adr_dir:*/../*) return 1 ;;
+    comment_adr_dir:*) [[ ! -e "$root/$2" ]] || inside_root "$root/$2/." ;;
     *) return 1 ;;
   esac
 }
@@ -170,7 +180,9 @@ if [[ -n "$keep_list" ]]; then
   exit 0
 fi
 
-conventions="$("$BASH" "$LIB/resolve-convention-home.sh" --root "$root" 2>/dev/null)"
+RESOLVER="$HERE/resolve-convention-home.sh"
+[[ -f "$RESOLVER" ]] || RESOLVER="$LIB/resolve-convention-home.sh"
+conventions="$("$BASH" "$RESOLVER" --root "$root" 2>/dev/null)"
 case $? in
   0) ;;
   1 | 4) conventions=docs/conventions ;;
@@ -182,6 +194,74 @@ PERSONAL="$conventions/$PERSONAL_FILE"
 POLICY="$conventions/$POLICY_FILE"
 POLICY_PERSONAL="$conventions/$POLICY_PERSONAL_FILE"
 ORG="$conventions/$ORG_FILE"
+ORG_PATH="$root/$ORG"
+OPT_IN="$conventions/$OPT_IN_FILE"
+OPT_IN_SRC="$OPT_IN"
+ORG_MISSING=""
+ORG_NAMED_IN=""
+ORG_REQUIRED=""
+UNREAD_ORG=""
+
+AUTOMATION_ACTIVE=0
+AUTOMATION_HAS_POLICY=0
+if [[ -f "$LIB/automation-conventions.sh" && -f "$root/$AUTOMATION_FILE" && ! -L "$root/$AUTOMATION_FILE" ]] && inside_root "$root/$AUTOMATION_FILE"; then
+  AUTOMATION_CONVENTIONS_DIR="$LIB"
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$LIB/automation-conventions.sh"
+  AUTOMATION_ACTIVE=1
+  grep -q '"commentPolicy"' "$root/$AUTOMATION_FILE" 2>/dev/null && AUTOMATION_HAS_POLICY=1
+fi
+
+declare -A AUTO_CACHE_VAL=()
+declare -A AUTO_CACHE_RC=()
+
+auto_policy_path() {
+  case "$1" in
+    comment_posture) auto_path="conventions.commentPolicy.posture" ;;
+    comment_lint) auto_path="conventions.commentPolicy.lint" ;;
+    comment_keep_list) auto_path="conventions.commentPolicy.keepList" ;;
+    class_c_max_lines) auto_path="conventions.commentPolicy.classCMaxLines" ;;
+    comment_adr_dir) auto_path="conventions.commentPolicy.adrDir" ;;
+    doc_scope) auto_path="conventions.commentPolicy.docScope" ;;
+    doc_max_lines) auto_path="conventions.commentPolicy.docMaxLines" ;;
+    comment_lint_allow) auto_path="conventions.commentPolicy.allow" ;;
+    comment_lint_exclude) auto_path="conventions.commentPolicy.exclude" ;;
+    comment_lint_keep_opening) auto_path="conventions.commentPolicy.keepOpening" ;;
+    *) auto_path="" ;;
+  esac
+}
+
+auto_query_key() {
+  local key="$1" out rc=0
+  if [[ -n "${AUTO_CACHE_RC[$key]+x}" ]]; then
+    return "${AUTO_CACHE_RC[$key]}"
+  fi
+  if ((AUTOMATION_HAS_POLICY == 0)); then
+    AUTO_CACHE_RC["$key"]=1
+    AUTO_CACHE_VAL["$key"]=""
+    return 1
+  fi
+  auto_policy_path "$key"
+  if [[ -z "$auto_path" ]]; then
+    AUTO_CACHE_RC["$key"]=1
+    AUTO_CACHE_VAL["$key"]=""
+    return 1
+  fi
+  if [[ "$LIST_KEYS" == *" $key "* ]]; then
+    out="$(automation_conventions_list "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
+  else
+    out="$(automation_conventions_get "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
+  fi
+  AUTO_CACHE_RC["$key"]="$rc"
+  AUTO_CACHE_VAL["$key"]="$out"
+  return "$rc"
+}
+
+auto_sets_key() {
+  local rc=0
+  auto_query_key "$1" || rc=$?
+  ((rc == 0 || rc == 2 || rc == 3))
+}
 
 SKIP_RE='^[[:space:]]*(#|$)|^(---|\.\.\.)'
 INDENT_RE='^( *)'
@@ -190,28 +270,53 @@ FILE_NAMES=()
 FILE_STATE=()
 FILE_ROOT_KEY_LINES=()
 FILE_RECORDS=()
-ORG_PATH="$root/$ORG"
-ORG_MISSING=""
-read_standards() {
-  local line repo="" dir
-  [[ ! -f "$ORG_PATH" && -f "$root/$conventions/$OPT_IN_FILE" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ "$line" =~ $OPT_IN_RE ]] || continue
-    repo="${BASH_REMATCH[2]}"
-    break
-  done <"$root/$conventions/$OPT_IN_FILE"
-  [[ -n "$repo" ]] || return 0
-  dir="${STANDARDS_DIR:-}"
-  if [[ -z "$dir" ]]; then
-    dir="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
-    dir="${dir%$'\r'}/info/lefthook-remotes/${repo#*/}-main"
+resolve_named_org() {
+  local line repo="" dir auto_repo auto_rc=0
+  if ((AUTOMATION_ACTIVE)) && grep -q '"standardsRepository"' "$root/$AUTOMATION_FILE" 2>/dev/null; then
+    auto_repo="$(automation_conventions_get "$root/$AUTOMATION_FILE" conventions.standardsRepository)" || auto_rc=$?
+    if ((auto_rc == 0)) && [[ "$auto_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+      repo="$auto_repo"
+      OPT_IN_SRC="$AUTOMATION_FILE"
+    fi
+  fi
+  if [[ -z "$repo" && -f "$root/$OPT_IN" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      [[ "$line" =~ $OPT_IN_RE ]] || continue
+      repo="${BASH_REMATCH[2]}"
+      break
+    done <"$root/$OPT_IN"
+  fi
+  if [[ -z "$repo" ]]; then
+    if ((auto_rc == 3)) && [[ ! -f "$ORG_PATH" ]]; then
+      ORG_NAMED_IN="$AUTOMATION_FILE"
+      ORG_MISSING="$(automation_conventions_unread_reason "$auto_rc")"
+    fi
+    return 0
+  fi
+  shopt -s nocasematch
+  if [[ "$repo" == melodic-software/standards && "$HERE" == */components/lefthook/comment-lint ]]; then
+    ORG_REQUIRED=1
+    repo=melodic-software/standards
+    dir="${HERE%/*/*/*}"
+  fi
+  shopt -u nocasematch
+  if [[ -z "$ORG_REQUIRED" ]]; then
+    # shellcheck source=../lib/standards-checkout.sh
+    source "$LIB/standards-checkout.sh" || exit 3
+    find_standards_checkout "$root" "$repo" "$SHIPPED_ORG" || [[ ! -f "$ORG_PATH" ]] || return 0
+    repo="$STANDARDS_REPOSITORY"
+    dir="$STANDARDS_CHECKOUT"
+    ORG_MISSING="${STANDARDS_PROBLEM:+not read: $STANDARDS_PROBLEM}"
+    [[ "$repo" != melodic-software/standards || ! (-n "${STANDARDS_DIR:-}" || -d "$dir") ]] || ORG_REQUIRED=1
+  fi
+  if [[ -z "$list_key" && -f "$ORG_PATH" ]] &&
+    ! cmp -s <(tr -d '\r' <"$ORG_PATH") <(tr -d '\r' <"$dir/$SHIPPED_ORG" 2>/dev/null); then
+    UNREAD_ORG="$ORG is not read, since $OPT_IN_SRC takes the organization policy from $repo"
   fi
   ORG="$repo:$SHIPPED_ORG"
   ORG_PATH="$dir/$SHIPPED_ORG"
-  [[ -d "$dir" ]] ||
-    ORG_MISSING="not read, since this clone has no checkout of $repo; run \`lefthook install\`, which fetches it, or set STANDARDS_DIR to a checkout"
 }
-read_standards
+resolve_named_org
 
 load() {
   local i line indent="" first=1 keys="" records path="$root/$1"
@@ -259,7 +364,9 @@ sets_key() {
 }
 
 layer_for() {
-  if sets_key "$1" "$2"; then
+  if [[ "$1" == "$POLICY" ]] && auto_sets_key "$2"; then
+    layer="$AUTOMATION_FILE"
+  elif sets_key "$1" "$2"; then
     layer="$1"
   elif [[ "$1" == "$POLICY" ]]; then
     layer="$TEAM"
@@ -268,16 +375,50 @@ layer_for() {
   fi
 }
 
+report_automation() {
+  local problem="$AUTOMATION_FILE $2"
+  if [[ "$problem" == "$REPORTED_PROBLEM" ]]; then
+    problem="${problem%%, because *}"
+  else
+    REPORTED_PROBLEM="$problem"
+  fi
+  printf 'comment-settings: %s: %s\n' "$1" "$problem" >&2
+}
+
+REPORTED_PROBLEM=""
 list_items() {
-  local file rec path seen=$'\n'
+  local file rec path seen=$'\n' auto_rc=0
   local -a values
   layer_for "$POLICY" "$1"
   for file in "$ORG" "$layer"; do
+    if [[ "$file" == "$AUTOMATION_FILE" ]]; then
+      auto_rc=0
+      auto_query_key "$1" || auto_rc=$?
+      if ((auto_rc == 2 || auto_rc == 3)); then
+        report_automation "$1 read as empty" "$(automation_conventions_unread_reason "$auto_rc")"
+        continue
+      fi
+      values=()
+      while IFS= read -r rec; do
+        rec="${rec%/}"
+        [[ -z "$rec" ]] || values+=("$rec")
+      done <<<"${AUTO_CACHE_VAL[$1]}"
+      for rec in ${values[@]+"${values[@]}"}; do
+        [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
+        seen+="$rec"$'\n'
+        printf '%s%s\n' "$2" "$rec"
+      done
+      continue
+    fi
     load "$file"
     case "${FILE_STATE[slot]}" in
       absent)
-        [[ -z "$ORG_MISSING" || "$file" != "$ORG" || "$1" != comment_lint_allow ]] ||
+        [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
+        if [[ -n "$ORG_NAMED_IN" ]]; then
+          report_automation "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" "$ORG_MISSING"
+        else
           printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
+        fi
         continue
         ;;
       unparsed)
@@ -294,7 +435,7 @@ list_items() {
       rec="${rec%/}"
       [[ -z "$rec" ]] || values+=("$rec")
     done <<<"${FILE_RECORDS[slot]}"
-    ((${#values[@]})) || values=("")
+    ((${#values[@]})) || continue
     for rec in "${values[@]}"; do
       [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
       seen+="$rec"$'\n'
@@ -303,33 +444,31 @@ list_items() {
   done
 }
 
-if [[ -n "$list_key" ]]; then
-  list_items "$list_key" ""
-  exit 0
-fi
-
-warn_moved() {
-  local key keys="" dead=""
-  for key in $POLICY_KEYS; do
-    sets_key "$1" "$key" || continue
-    if [[ "$1" == "$PERSONAL" && "$TEAM_ONLY_KEYS$LIST_KEYS" == *" $key "* ]]; then
-      dead+="${dead:+, }$key"
-    else
-      keys+="${keys:+, }$key"
-    fi
-  done
-  [[ -z "$keys" ]] || printf 'comment-settings: %s sets %s; move them to %s\n' "$1" "$keys" "$2" >&2
-  [[ -z "$dead" ]] || printf 'comment-settings: %s sets %s, read from the team layer only; delete them\n' "$1" "$dead" >&2
-}
-warn_moved "$TEAM" "$POLICY"
-warn_moved "$PERSONAL" "$POLICY_PERSONAL"
-
 read_layer() {
-  local records value
+  local records value auto_rc=0
   val=""
   bad=""
-  if [[ -n "$ORG_MISSING" && "$1" == "$ORG" && "$TIGHTEN_KEYS" == *" $2 "* ]]; then
+  bad_file="$1"
+  if [[ "$1" == "$AUTOMATION_FILE" ]]; then
+    auto_query_key "$2" || auto_rc=$?
+    if ((auto_rc == 2 || auto_rc == 3)); then
+      bad="$(automation_conventions_unread_reason "$auto_rc")"
+      return 0
+    fi
+    ((auto_rc == 0)) || return 0
+    value="${AUTO_CACHE_VAL[$2]}"
+    value="${value%/}"
+    [[ -z "$value" ]] && return 0
+    if valid "$2" "$value"; then
+      val="$value"
+    else
+      bad="$value"
+    fi
+    return 0
+  fi
+  if [[ -n "$ORG_MISSING" && "$1" == "$ORG" && "$REQUIRED_KEYS" == *" $2 "* ]]; then
     bad="$ORG_MISSING"
+    bad_file="${ORG_NAMED_IN:-$1}"
     return 0
   fi
   load "$1"
@@ -356,16 +495,58 @@ read_layer() {
   fi
 }
 
+if [[ -n "$ORG_REQUIRED" ]]; then
+  for key in $REQUIRED_KEYS; do
+    read_layer "$ORG" "$key"
+    if [[ -z "$val" ]]; then
+      if [[ -z "$ORG_MISSING" ]]; then
+        printf -v bad '%s is missing, unreadable, does not parse or sets no valid %s. Fix: check out components/comment-policy of melodic-software/standards again. Not a fix: removing standards_repository, or adding a local %s.' \
+          "$ORG_PATH" "$key" "$ORG_FILE"
+      fi
+      printf 'comment-settings: %s takes the comment policy from %s, so no setting was read: %s\n' "$OPT_IN_SRC" "$ORG" "$bad" >&2
+      exit 3
+    fi
+  done
+fi
+[[ -z "$UNREAD_ORG" ]] ||
+  printf "comment-settings: %s. Fix: move this repository's own entries to %s and delete %s\n" \
+    "$UNREAD_ORG" "$POLICY" "${UNREAD_ORG%% *}" >&2
+
+if [[ -n "$list_key" ]]; then
+  list_items "$list_key" ""
+  exit 0
+fi
+
+warn_moved() {
+  local key keys="" dead=""
+  for key in $POLICY_KEYS; do
+    sets_key "$1" "$key" || continue
+    if [[ "$1" == "$PERSONAL" && "$TEAM_ONLY_KEYS$LIST_KEYS" == *" $key "* ]]; then
+      dead+="${dead:+, }$key"
+    else
+      keys+="${keys:+, }$key"
+    fi
+  done
+  [[ -z "$keys" ]] || printf 'comment-settings: %s sets %s; move them to %s\n' "$1" "$keys" "$2" >&2
+  [[ -z "$dead" ]] || printf 'comment-settings: %s sets %s, read from the team layer only; delete them\n' "$1" "$dead" >&2
+}
+warn_moved "$TEAM" "$POLICY"
+warn_moved "$PERSONAL" "$POLICY_PERSONAL"
+
 rank() {
   case "$1" in
-    off | explanatory | strict | balanced | conservative) return 0 ;;
-    report | auto | necessary | aggressive) return 1 ;;
+    off | explanatory | strict | balanced | conservative | all) return 0 ;;
+    report | auto | necessary | aggressive | public) return 1 ;;
     *) return 2 ;;
   esac
 }
 
 looser() {
   local a
+  if [[ "$1" =~ ^[0-9]+$ ]]; then
+    (($1 > $2))
+    return
+  fi
   rank "$1"
   a=$?
   rank "$2"
@@ -375,6 +556,7 @@ looser() {
 for key in "${KEYS[@]}"; do
   winner=""
   from=""
+  problem=""
   layers=("$TEAM" "$PERSONAL")
   where="$TEAM or $PERSONAL"
   if [[ "$POLICY_KEYS" == *" $key "* ]]; then
@@ -392,7 +574,8 @@ for key in "${KEYS[@]}"; do
     layer="${layers[i]}"
     read_layer "$layer" "$key"
     if [[ -n "$bad" ]]; then
-      printf '%s\tinvalid\t%s: %s\n' "$key" "$layer" "$bad"
+      [[ "$bad_file: $bad" == "$problem" ]] || printf '%s\tinvalid\t%s: %s\n' "$key" "$bad_file" "$bad"
+      problem="$bad_file: $bad"
     elif [[ -n "$val" ]]; then
       if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] && looser "$val" "$winner"; then
         printf 'comment-settings: %s sets %s: %s, looser than %s in %s; %s stands\n' \

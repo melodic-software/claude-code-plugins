@@ -37,7 +37,7 @@ HARD path exclusions: `${user_config.hard_exclusions}` (unexpanded, empty, or an
 
 Comment posture: `comment_posture` resolves through four layers, lowest first, a later one winning:
 the default `auto`, `userConfig` (`${user_config.comment_posture}`), the team file
-`<home>/comment-policy.yaml` over the org baseline `<home>/comment-policy.org.yaml`, else the one the repository's `standards_repository` ships (tighten-only)
+`<home>/comment-policy.yaml` over the org baseline, the one the repository's `standards_repository` ships, else `<home>/comment-policy.org.yaml` (tighten-only)
 and the personal override `<home>/comment-policy.local.yaml` (`<home>` the
 repository's bound convention home, else `docs/conventions`), the files from the settings line
 above (`${CLAUDE_SKILL_DIR}/scripts/comment-settings.sh`). `auto` means `necessary`; `strict`, `balanced` and `conservative` read as `explanatory`, `aggressive` as

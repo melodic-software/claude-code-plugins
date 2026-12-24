@@ -170,11 +170,11 @@ in that order: `comment_posture`, `comment_keep_list` and `class_c_max_lines` fr
 `<home>/comment-policy.yaml` and `<home>/comment-policy.local.yaml` (schema:
 `schemas/comment-policy.schema.json`), the other three from `<home>/code-tidying.yaml` and
 `<home>/code-tidying.local.yaml` (schema: `schemas/code-tidying.schema.json`), `<home>` being the
-bound convention home, else `docs/conventions`. Below the team file, an org baseline
-`<home>/comment-policy.org.yaml`, synced from the organization and never edited in place, or the same file read from the repository
-that `standards_repository` in `<home>/source-control.yaml` names, can set
-the policy keys for every repository at once; a team file may tighten its posture and lint level,
-never loosen them. [reference/config.md](reference/config.md) maps every key to its file.
+bound convention home, else `docs/conventions`. Below the team file, an org baseline, read from the
+repository that `standards_repository` in `<home>/source-control.yaml` names, else from
+`<home>/comment-policy.org.yaml`, can set
+the policy keys for every repository at once; a team file may tighten its posture, lint level and
+doc-comment limits, never loosen them. [reference/config.md](reference/config.md) maps every key to its file.
 `git_hooks_auto_refresh` is described in the [Options reference](#options-reference).
 `hard_exclusions` is `userConfig` only: it is the personal-posture channel of the exclusion override
 above, and loosening is its whole job:
@@ -217,10 +217,17 @@ value outside the set is named and its layer dropped.
 ### Comment lint (git hook and CI)
 
 A `pre-commit` git-hook entry, `comment-lint`, fails a comment a change adds outside the comment
-posture. It detects and never edits; `/code-tidying:remove-comments` is the fix. Five team-file
-settings drive it, all read from `<home>/comment-policy.yaml` over the org baseline
-`<home>/comment-policy.org.yaml` (or the named standards repository's), with no personal override and no `userConfig` option; the lists
-join both files' entries, and the team file may raise the org `comment_lint`, never lower it:
+posture, or one a change leaves in place after removing the link or directive that let it pass. It
+detects and never edits; `/code-tidying:remove-comments` is the fix. Its files are byte copies of an
+engine that the publisher's CI runs too, so both judge a comment alike;
+[`git-hooks/engine-source.txt`](git-hooks/engine-source.txt) records the commit they come from.
+Pointer: the engine's source is [`melodic-software/standards`](https://github.com/melodic-software/standards/tree/main/components/lefthook/comment-lint).
+
+Seven team-file settings drive it, all read from `<home>/comment-policy.yaml`, or `conventions.commentPolicy`
+in the root `automation.json` where that sets the key, over the org baseline (the named
+standards repository's, else `<home>/comment-policy.org.yaml`), with no personal override and no `userConfig` option; the lists
+join both files' entries, and the team file may tighten the org `comment_lint`, `doc_scope` and
+`doc_max_lines`, never loosen them:
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -228,6 +235,8 @@ join both files' entries, and the team file may raise the org `comment_lint`, ne
 | `comment_lint_allow` | `[]` | Extended regular expressions (matched with `grep -E`) for the repository's own comment markers, such as a gate's `# silent-skip-ok:`, and for a tool directive the built-in list lacks. A comment whose text matches one passes. |
 | `comment_lint_exclude` | `[]` | Repository-relative path globs of files the lint skips, each skip named on stderr; no other check reads it. `*` and `?` match within one path segment, `**` spans segments (`**/` also matches none), and every other character is literal. For files whose comments are not the repository's own, such as vendored copies kept byte-identical; keep each entry as narrow as those files need and state its justification in a comment beside it. |
 | `comment_lint_keep_opening` | `[]` | Repository-relative path globs, in `comment_lint_exclude`'s syntax, of files whose opening comment block passes: the comment lines after an optional shebang and any blank or `set -` lines, up to the first other line. Every other comment in the file is judged as before. For a summary a person reads before running the file, such as an eval scaffold's; keep each entry as narrow as those files need and state its justification in a comment beside it. |
+| `doc_scope` | `all` | Which doc comments pass. `all`: every one. `public`: only those that code outside the repository relies on or a tool turns into docs or help. `none`: none but the text a program reads. |
+| `doc_max_lines` | none | Lines of text one doc comment may hold, 1 to 40, without markers, tags and help keywords. |
 
 The posture comes from `comment_posture` in the team file and its personal override. A git hook
 runs outside Claude Code, so a `userConfig` posture never reaches it; unset reads as `auto`, which
@@ -247,11 +256,13 @@ line of each block branch (`{{ if }}`, `{{ else }}` and the like) that can open 
 no text outside a nested block rendered before it; the opening-header rules apply after each such
 shebang. A `modify_` template is a script, read by its shebang alone, and a `symlink_`
 template holds a link target, so it gets no verdict. Any other template gets a verdict only when that file is one the lint judges (the rule below):
-`README.md.tmpl`, `config.json.tmpl` and `dot_zshrc.tmpl` get none, as their targets get none. The lint judges
+`README.md.tmpl` and `config.json.tmpl` get none, as their targets get none. A `{{/* */}}` comment
+over more than one line is judged in every template. The lint judges
 files whose extension `scripts/code-extensions.txt` lists and extensionless files whose first line
 matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang), skips a file
 whose first 10 lines hold a line matching `scripts/generated-marker.ere`, and judges only the lines
-the change adds. A marker counts after a comment token (`#`, `//`, `/*`, `*`, `<!--`, `--`, `;` or
+the change adds, plus a comment beside them that passed before the change and fails after it (not in a
+merge). A marker counts after a comment token (`#`, `//`, `/*`, `*`, `<!--`, `--`, `;` or
 `%`), or on a line with no token (a docstring or block comment body) only when no `:`, `"`, `'` or
 `=` comes before it, so a string, a YAML or JSON value, or a description that mentions a marker
 skips nothing. It counts `sync-managed` and `@generated` anywhere in the comment, and `do not edit`
@@ -262,8 +273,9 @@ below` is judged. Under
 `necessary` these pass:
 
 1. A shebang on line 1 (a template's first rendered line), an encoding cookie on line 1 or 2.
-2. A tool directive: lint, type-checker, coverage and scanner pragmas, editor modelines, region
-   markers.
+2. A tool directive in the form its tool reads: lint, type-checker, coverage and scanner pragmas,
+   editor modelines. Prose that only starts with a tool's name fails. A `region` marker passes when
+   it has its `endregion` partner, nested pairs included.
 3. A comment run with a license or copyright cue.
 4. `TODO(#issue)`.
 5. A trailing comment on a `uses:` line pinned to a full commit id, and in a
@@ -272,15 +284,18 @@ below` is judged. Under
    [`undocumented-permissions`](https://docs.zizmor.sh/audits/#undocumented-permissions) audit
    asks for.
 6. A line carrying `remove-comments-ignore`.
-7. A structured doc comment: a docstring, `///`, `/** */`, PowerShell comment-based help, a Go
-   comment directly above an exported declaration. A script's opening `#` header is not one.
+7. A structured doc comment within `doc_scope` and `doc_max_lines`: a docstring, `///`, `/** */`,
+   PowerShell comment-based help, a Go comment directly above an exported declaration. A script's
+   opening `#` header is not one. Text a program reads passes at any scope and length: help a
+   script prints, and JSDoc types a type checker reads.
+   Pointer: [what `public` keeps in each language](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments).
 8. A comment paragraph holding a URL or an RFC number, when it runs at most `class_c_max_lines`
    lines (team file or personal override, default 2), and the blank lines (only comment markers)
    of the same comment. A paragraph is the consecutive comment lines holding a word character,
    less any line that passes by its own shape above; the other paragraphs of that comment, and a
    punctuation-only line such as `// ----`, are judged on their own.
 9. The line after a `remove-comments-ignore` or `dissolve-comments-ignore` marker, the
-   `dissolve-comments-ignore` line itself, `FIXME(#issue)`, PowerShell `#Requires` and the
+   `dissolve-comments-ignore` line itself, PowerShell `#Requires` and the
    signature block, and a suppression's reason on the waiver's line or the line before it.
 10. In a script's opening `#` comment block (the comment lines that start the file, after any
     shebang), an `Exit`, `Exit codes` or `Exits` heading line and its entries: a line starting
@@ -288,10 +303,10 @@ below` is judged. Under
     number. The heading line may hold the first entry, as in `# Exit 2: usage`. The rest of that
     header still fails.
 
-Under `none`, all but 8 and 10 pass. Any other added comment prints
-`<path>:<line>: comment outside the <posture> posture: delete it and hold its rule in a name, a type
-or a test, or cite the outside source that forces this code; /code-tidying:remove-comments fixes it`.
-A cited outside constraint passes through its link or RFC number.
+Under `none`, all but 8 and 10 pass. Any other added comment prints `<path>:<line>:`, the posture it
+breaks and the fix. A doc comment that fails prints one finding with what it documents and the key it
+breaks. One closing line names what is not a fix, such as an ignore marker or a reworded comment. A
+cited outside constraint passes through its link or RFC number.
 
 The lint also judges paths the comment pass excludes by default, such as a workflow file or a hook
 manager's config. Fix a finding there by hand, or run the pass with its `override` argument.
@@ -300,6 +315,9 @@ Install it with `/code-tidying:setup apply install-git-hooks`; `check` reports i
 session-start probe names a missing or stale copy. It needs `python3` with pygments importable
 (`python3 -m pip install pygments`); either missing follows the check-placement skip key,
 `git -c checks.skipmissing=python3` or `checks.skipmissing=pygments`.
+[`git-hooks/requirements.txt`](git-hooks/requirements.txt) pins the pygments version; one notice names
+an installed version that differs. A tool failure, such as a file the comment reader cannot read or an
+invalid `comment_lint_allow` pattern, exits 2 under `report` and `block`.
 
 **CI.** CI re-runs the lint on each change, judged against the base branch's settings, so a commit
 that skipped the hook is still checked and a branch cannot lower its own level. The plugin ships
@@ -317,10 +335,10 @@ bash git-hooks/comment-lint-ci.sh <head> <base>
 `<head>` is the change's head commit, `<base>` the ref it merges into (such as `origin/main`) or a
 commit id; run it from inside the clone, with history back to their merge base and Python 3 with
 pygments on `PATH`. It adds a worktree at `<head>` without checking files out, soft-resets it to
-the merge base so the change is the staged diff, takes `AGENTS.md`, `CLAUDE.md` and the home's
-settings files (those `scripts/comment-settings.sh --files` names) as the merge base holds them, runs
+the merge base so the change is the staged diff, takes `AGENTS.md`, `CLAUDE.md`, `automation.json`
+and the home's settings files (those `scripts/comment-settings.sh --files` names) as the merge base holds them, runs
 `comment-lint.sh` from beside itself, and removes the worktree. It exits with the lint's status
-(1 on a finding under `block`) and 2 on a usage error. A shared install
+(1 on a finding under `block`, 2 on a tool failure) and 2 on a usage error. A shared install
 (`apply install-git-hooks scope=shared`) commits it under `.githooks/code-tidying/` beside the
 hook.
 

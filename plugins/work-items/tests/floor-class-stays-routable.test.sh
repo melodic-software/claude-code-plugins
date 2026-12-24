@@ -25,8 +25,6 @@ transition_region() {
   ' "$1"
 }
 
-# Verdict for one file: prints the first unmet requirement, or nothing when the
-# region satisfies all three. Empty output means floor-aware.
 transition_gap() {
   local region
   region="$(transition_region "$1")"

@@ -38,8 +38,7 @@ Arguments: `$ARGUMENTS`
 Each key resolves through four layers, lowest first, a later one winning: the default below,
 `userConfig`, the team layer, and the personal override. For the comment policy keys
 (`comment_posture`, `comment_keep_list`, `class_c_max_lines`) the team layer is
-`<home>/comment-policy.yaml` over the org baseline `<home>/comment-policy.org.yaml`, else the one
-`standards_repository` ships (the team file may only tighten the org posture), and the personal override is
+`<home>/comment-policy.yaml` over the org baseline, whose posture it may only tighten, and the personal override is
 `<home>/comment-policy.local.yaml`; for the others it is `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
 repository's bound convention home, else `docs/conventions` (the settings line above, from
 `${CLAUDE_SKILL_DIR}/scripts/settings.sh`). A policy key a comment-policy file does not set is read
@@ -73,6 +72,8 @@ settings line checks the file layers; check a `userConfig` path with
 `invalid`. The resolved list's path is absolute: `${CLAUDE_SKILL_DIR}/reference/keep-list.md` for
 `default`, else the repository root joined with the value. Under `necessary`, read it before
 triage, and when it is not the shipped one, name its path in the report's first lines.
+
+`doc_scope` and `doc_max_lines` [limit doc comments](reference/safety.md#doc-comment-limits).
 
 `--pipeline` marks a run the pull-request pipeline starts. It changes no setting, and
 whether a run may ask is still decided by the `AskUserQuestion` tool, in the workflow's step 1.
@@ -187,7 +188,7 @@ the gates in [reference/safety.md](reference/safety.md).
 | A tie (doubt about a class or a keep) | keeps the comment or proposes | deletes, except doubt about the floor, which keeps | deletes, except doubt about the floor |
 
 **The floor, kept in every posture**: machine-read directives (shebangs, lint pragmas, encoding
-cookies, region markers, repo-local markers the workflow discovers, `remove-comments-ignore` and
+cookies, paired region markers, repo-local markers the workflow discovers, `remove-comments-ignore` and
 `dissolve-comments-ignore` lines, the comment trailing a `uses:` line pinned to a full commit id,
 whatever its wording), suppression justifications paired with their waiver, legal and
 license headers, and `TODO(#issue)` markers. A pragma that waives a

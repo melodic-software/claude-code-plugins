@@ -16,8 +16,10 @@ step syntax); never write one from memory.
 4. Gets the script (below) and runs `bash <path>/comment-lint-ci.sh <head> <base>`, where `<head>`
    is the change's head commit and `<base>` the target branch's ref in the clone (such as
    `origin/<branch>`) or its commit id.
-5. Fails the job on a non-zero exit. The script exits 0 while `comment_lint` is `off` or `report`,
-   so the step blocks nothing until the team file sets `block`.
+5. Fails the job on a non-zero exit. A finding exits 1 under `block` only; under `report` it is
+   printed and exits 0. Under both, a lint that could not run exits 2, for example on an invalid
+   `comment_lint_allow` pattern or a file the comment reader cannot read. Under `off` the script
+   exits 0.
 
 ## Where the script comes from
 

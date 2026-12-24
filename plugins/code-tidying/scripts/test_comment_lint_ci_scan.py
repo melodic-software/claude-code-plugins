@@ -182,7 +182,6 @@ class SharedCallers(unittest.TestCase):
     def test_each_reusable_workflow_call_is_a_caller(self) -> None:
         for name in (
             "pr-run-checks.yml",
-            "pr-run-checks-go.yml",
             "run-checks.yml",
         ):
             with self.subTest(name=name):
@@ -193,6 +192,10 @@ class SharedCallers(unittest.TestCase):
                     [("reusable", 5)],
                 )
                 self.assertEqual(result["decisions"], [])
+
+    def test_a_call_of_the_go_workflow_is_no_caller(self) -> None:
+        text = REUSABLE_JOB.format(name="pr-run-checks-go.yml", extra="")
+        self.assertEqual(kinds(scan({".github/workflows/ci.yml": text})), ["no-caller"])
 
     def test_a_reusable_call_that_turns_the_lint_off_is_no_caller(self) -> None:
         for name in ("pr-run-checks.yml", "run-checks.yml"):
@@ -207,7 +210,6 @@ class SharedCallers(unittest.TestCase):
     def test_a_local_reusable_workflow_call_is_a_caller(self) -> None:
         for uses in (
             "./.github/workflows/pr-run-checks.yml",
-            "'./.github/workflows/pr-run-checks-go.yml'",
             "'./.github/workflows/run-checks.yml'",
         ):
             with self.subTest(uses=uses):
