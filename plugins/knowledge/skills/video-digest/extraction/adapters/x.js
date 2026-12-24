@@ -26,7 +26,7 @@ import { createAcquisitionEnvelope, createSourceAdapter, hostnameMatches } from 
  * @import { AcquisitionMode, YtDlpSourceOptions }
  *   from '../acquisition/build-yt-dlp-args.js'
  */
-/** @import { SpawnResult } from '@melodic/video-digestion/shared/process' */
+/** @import { SpawnResult } from '../acquisition/acquire-with-retry.js' */
 /** @import { HarvestedLink } from '../harvesting/models.js' */
 
 export const X_EXTRACTOR_NAME = "twitter";

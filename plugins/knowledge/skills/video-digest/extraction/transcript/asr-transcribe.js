@@ -2,8 +2,8 @@ import path from "node:path";
 
 import { spawnAsync } from "@melodic/video-digestion/shared/process";
 
-/** @import { VttCue } from '@melodic/video-digestion/transcript/vtt-parser' */
-/** @import { SpawnResult } from '@melodic/video-digestion/shared/process' */
+/** @import { SpawnResult } from '../acquisition/acquire-with-retry.js' */
+/** @import { TranscriptCue } from '../watching/models.js' */
 
 export const ASR_MODEL = "large-v3";
 export const ASR_BATCH_SIZE = 8;
@@ -78,7 +78,7 @@ export async function detectAsrCapability({ spawn = spawnAsync, env = process.en
 /**
  * @typedef {Object} AsrTranscription
  * @property {boolean} success
- * @property {VttCue[]} [cues]
+ * @property {TranscriptCue[]} [cues]
  * @property {{ startSec: number, endSec: number, word: string }[]} [words]
  * @property {string} [language]
  * @property {string} [error]
@@ -131,7 +131,7 @@ export async function runAsrTranscription({
   }
   const record = /** @type {{ segments: unknown[], language?: unknown }} */ (parsed);
 
-  /** @type {VttCue[]} */
+  /** @type {TranscriptCue[]} */
   const cues = [];
   /** @type {{ startSec: number, endSec: number, word: string }[]} */
   const words = [];
