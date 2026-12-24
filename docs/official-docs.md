@@ -18,7 +18,8 @@ these rules bind every read:
 - **A truncated read supports no absence claim.** Say that the fetch stopped short and mark the item
   unverified. In our own test on 2026-10-04, WebFetch stopped at about 100,000 characters, which was
   11% of the changelog; its summary did not say so. The payloads are in
-  `plugins/discovery/hooks/fixtures/`.
+  `plugins/discovery/hooks/fixtures/`. Recheck trigger: the tools reference changes its WebFetch
+  limits, or a re-probe of the changelog shows a different share.
 - **An absence claim names the pages searched and the terms tried, and reaches no further.** A term
   missing from one page can be on another, or on the same page in other words, so search the
   capability's plausible vocabulary, not one phrase.
