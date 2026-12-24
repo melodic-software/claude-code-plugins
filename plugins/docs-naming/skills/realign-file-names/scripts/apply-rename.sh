@@ -236,6 +236,8 @@ while IFS="$(printf '\t')" read -r file lineno form _tier action; do
     skipped=$((skipped + 1))
     continue
   }
+  [[ "$lineno" =~ ^[1-9][0-9]*$ ]] ||
+    blocked "a site row for '$file' carries no valid line number; the fix is a re-audit, not a guess"
   line="$(sed -n "${lineno}p" "$ROOT/$file" 2>/dev/null)"
   if [[ "$form" == "bare-stem" ]]; then
     needle="$OLD_STEM"

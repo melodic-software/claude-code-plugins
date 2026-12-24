@@ -85,6 +85,24 @@ done < <(cfg '.file_names.sweep_exclude[]')
 GENERATED=" $(cfg '.file_names.generated[].path' | tr '\n' ' ')"
 EXCLUDE_SITES="$(cfg '.file_names.sweep_exclude_sites[]')"
 
+skipped_paths=""
+fits_one_row() {
+  [[ "$1" == *[[:cntrl:]]* ]] || return 0
+  printf -v quoted '%q' "$1"
+  case "$skipped_paths" in
+    *"
+$quoted
+"*) ;;
+    *)
+      skipped_paths="$skipped_paths
+$quoted
+"
+      printf 'sweep: file skipped, its path holds a control character: %s\n' "$quoted" >&2
+      ;;
+  esac
+  return 1
+}
+
 TIER_MAP=""
 tier_count="$(cfg '.file_names.tiers | length')"
 i=0
@@ -101,6 +119,7 @@ while [[ "$i" -lt "$tier_count" ]]; do
     [[ -n "$glob" ]] || continue
     segments="$(printf '%s' "$glob" | tr -cd '/' | wc -c | tr -d ' ')"
     while IFS= read -r -d '' f; do
+      fits_one_row "$f" || continue
       TIER_MAP="$TIER_MAP$f	$tname	$tforms	$segments	$i	$tauth
 "
       matched=$((matched + 1))
@@ -204,7 +223,10 @@ trim() {
 }
 
 read_hit() {
-  IFS= read -r -d '' file && IFS= read -r -d '' lineno && IFS= read -r text
+  while IFS= read -r -d '' file && IFS= read -r -d '' lineno && IFS= read -r text; do
+    if fits_one_row "$file"; then return 0; fi
+  done
+  return 1
 }
 
 tier_file=""
