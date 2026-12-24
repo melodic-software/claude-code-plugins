@@ -57,7 +57,6 @@ FAILED_HEAD = "b" * 40
 
 
 def edit_history(*revisions: tuple[str, Any, str]) -> dict[str, Any]:
-    """`userContentEdits` read whole: (edited at, editor, text), newest first."""
     return {
         "totalCount": len(revisions),
         "nodes": [

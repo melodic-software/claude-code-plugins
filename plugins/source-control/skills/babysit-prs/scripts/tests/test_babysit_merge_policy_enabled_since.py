@@ -199,14 +199,14 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         self.scripts.mkdir()
 
     def git(
-        self, root: pathlib.Path, *args: str, date: str = "", stdin: str | None = None
+        self, root: pathlib.Path, *args: str, date: str = "", stdin: bytes | None = None
     ) -> str:
         env = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
         return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
-            check=True, capture_output=True, text=True, input=stdin, env={**os.environ, **env},
-        ).stdout.strip()  # fmt: skip
+            check=True, capture_output=True, input=stdin, env={**os.environ, **env},
+        ).stdout.decode().strip()  # fmt: skip
 
     def commit(self, path: str, text: str | None, date: str) -> str:
         """Commit `text` at `path` (None deletes it) with this committer date."""
@@ -223,8 +223,6 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         return self.commit(policy.CONFIG_PATH, text, date)
 
     def pipelines(self, series: list[tuple[str, str]]) -> list[str]:
-        """The commits `pipeline` makes of each (text, UTC date), oldest first,
-        made by one git process and never checked out."""
         ref = self.git(self.clone, "symbolic-ref", "HEAD")
         stream = "".join(
             f"commit {ref}\n"
@@ -234,7 +232,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
             f"data {len(text.encode())}\n{text}\n"
             for text, date in series
         )
-        self.git(self.clone, "fast-import", "--quiet", stdin=stream)
+        self.git(self.clone, "fast-import", "--quiet", stdin=stream.encode())
         return self.git(self.clone, "rev-list", "--reverse", "HEAD").splitlines()
 
     def local(self) -> GhFake:
