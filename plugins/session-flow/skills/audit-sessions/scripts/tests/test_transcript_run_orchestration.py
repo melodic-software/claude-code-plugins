@@ -21,6 +21,8 @@ from test_transcript_run import (
     entry,
     lock_options,
     make_host,
+    read_local,
+    write_script,
 )
 from transcript_sources import SourceEntry
 
@@ -235,12 +237,10 @@ def test_off_unix_limits(host, tmp_path):
 )
 def test_retry_reads_only_gaps(host, tmp_path):
     config, _ = host
-    flaky = tmp_path / "bin" / "flaky-via"
-    flaky.write_text(
-        f'#!/bin/sh\nshift\nif [ ! -e "{tmp_path}/up" ]; then touch "{tmp_path}/up"; exit 255; fi\nexec sh -c "$1"\n',
-        encoding="utf-8",
+    flaky = write_script(
+        tmp_path / "bin" / "flaky-via",
+        f'shift\nif [ ! -e "{tmp_path}/up" ]; then touch "{tmp_path}/up"; exit 255; fi\nexec sh -c "$1"\n',
     )
-    flaky.chmod(0o755)
     remote = SourceEntry(
         name="host-b-wsl",
         host="host-b",
@@ -271,10 +271,8 @@ def test_retry_reads_only_gaps(host, tmp_path):
     ("says_hello", "kind"), [(False, "unreachable"), (True, "partial")]
 )
 def test_wall_time_limit_kills_a_hung_via(tmp_path, says_hello, kind):
-    hung = tmp_path / "hung-via"
     hello = f"printf '%s\\n' '{HELLO}'\n" if says_hello else ""
-    hung.write_text(f"#!/bin/sh\ncat >/dev/null\n{hello}sleep 120\n", encoding="utf-8")
-    hung.chmod(0o755)
+    hung = write_script(tmp_path / "hung-via", f"cat >/dev/null\n{hello}sleep 120\n")
     source = SourceEntry(
         name="host-b-wsl",
         host="host-b",
@@ -497,12 +495,10 @@ def test_diagnostics_keep_the_readers_report_and_count_a_platform_mismatch(
             "drift": {"bad_lines": 0, "incomplete": 0, "unknown": 0},
         }
     )
-    reader = tmp_path / "scripted-reader"
-    reader.write_text(
-        f"#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{hello}' '{end}'\n",
-        encoding="utf-8",
+    reader = write_script(
+        tmp_path / "scripted-reader",
+        f"cat >/dev/null\nprintf '%s\\n' '{hello}' '{end}'\n",
     )
-    reader.chmod(0o755)
     source = SourceEntry(
         name="host-a-src",
         host="host-a",
@@ -524,13 +520,8 @@ def test_diagnostics_keep_the_readers_report_and_count_a_platform_mismatch(
 
 def test_the_child_hello_reports_its_own_platform(host, tmp_path):
     config, _ = host
-    options = {
-        **lock_options(tmp_path),
-        "reader_platform": "windows",
-        "automount_root": str(tmp_path),
-    }
-    read = transcript_run.read_remote(
-        entry(config, None), options=options, data_dir=data_dir(tmp_path)
+    read = read_local(
+        config, tmp_path, reader_platform="windows", automount_root=str(tmp_path)
     )
     assert read.hello["platform"] == transcript_sources.local_platform(), (
         "no header arg rewrites the reader's self-report"

@@ -57,6 +57,16 @@ paths="$(printf '%s' "$raw_inv" | python3 -c 'import json,sys; print(",".join(i[
 assert_eq "discovers AGENTS.md, CLAUDE.md, GEMINI.md, .claude/rules/**, and consumer-declared files while skipping gitignored dir" \
   ".claude/rules/style.md,AGENTS.md,CLAUDE.md,CUSTOM_INSTRUCTIONS.md,GEMINI.md" "$paths"
 
+CFG_INV="$TMP/cfg-inv-repo"
+mkdir -p "$CFG_INV/config"
+git -C "$CFG_INV" init -q -b main
+printf '# Config Custom\n' >"$CFG_INV/CONFIG_CUSTOM.md"
+printf 'instruction_files:\n  - CONFIG_CUSTOM.md\n' >"$CFG_INV/config/instructions.yaml"
+git -C "$CFG_INV" add CONFIG_CUSTOM.md config/instructions.yaml
+git -C "$CFG_INV" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+assert_eq "config/*.yaml consumer-declared instruction files are discovered" "CONFIG_CUSTOM.md" \
+  "$(python3 "$SCRIPT" --repo "$CFG_INV" --raw-inventory | python3 -c 'import json,sys; print(*[f["path"] for f in json.load(sys.stdin)["instruction_files"]])')"
+
 gap_codes="$(printf '%s' "$raw_inv" | python3 -c 'import json,sys; print(",".join(g["code"] for g in json.load(sys.stdin)["gaps"]))')"
 assert_eq "unresolvable ecosystem emits ecosystem-unresolved gap" "ecosystem-unresolved" "$gap_codes"
 

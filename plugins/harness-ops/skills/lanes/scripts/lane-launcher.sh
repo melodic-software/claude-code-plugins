@@ -10,8 +10,12 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/harness-ops/lib/plugin-data.sh
+. "${_sd%/*/*/*}/lib/plugin-data.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
 . "$_sd/lib/cli-probe.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh
+. "$_sd/lib/lane-common.sh"
 unset _sd
 
 jq() { command jq "$@" | tr -d '\r'; }
@@ -152,12 +156,10 @@ print_lane_mods() {
 
 ACTION="start"
 CONFIG=""
-REPO=""
 NO_PULL=0
 NO_UPDATE=0
 DRY_RUN=0
 AGENTS_JSON_FILE=""
-DATA_DIR_OVERRIDE=""
 GATE_ARM_SCRIPT_OVERRIDE=""
 TELEMETRY_JSON_FILE=""
 WRITE_SCRIPT=0
@@ -166,15 +168,8 @@ declare -a TARGET_LANES=()
 
 SCHTASKS_TR_MAX=262
 
-err() { printf 'ERROR: %s\n' "$*" >&2; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 info() { printf '%s\n' "$*"; }
-
-check_optarg() {
-  [[ -n "${2:-}" && "$2" != -* ]] && return 0
-  err "option '$1' requires a non-option argument"
-  return 1
-}
 
 usage() {
   cat <<'EOF'
@@ -273,13 +268,6 @@ parse_args() {
     esac
     shift
   done
-}
-
-require_jq() {
-  type -P jq >/dev/null 2>&1 || {
-    err "jq not found (required)"
-    exit 4
-  }
 }
 
 require_claude() {
@@ -412,32 +400,6 @@ resolve_prompt_dir() {
   local d
   d="$(jq -r --arg default "$PROMPT_DIR_DEFAULT" '.prompt_dir // $default' "$CONFIG")"
   path_under "$REPO" "$d"
-}
-
-resolve_data_dir() {
-  local base="$DATA_DIR_OVERRIDE" seg="${CLAUDE_PLUGIN_DATA:-}"
-  if [[ -z "$base" ]]; then
-    seg="${seg%[/\\]}"
-    seg="${seg##*[/\\]}"
-    if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
-      base="$CLAUDE_PLUGIN_DATA"
-    else
-      base="$HOME/.claude/plugins/data/harness-ops"
-    fi
-  fi
-  printf '%s/lanes' "${base%/}"
-}
-
-REPO_MARKER_KEY=""
-repo_marker_key() {
-  if [[ -z "$REPO_MARKER_KEY" ]]; then
-    local top
-    top="$(git -C "$REPO" rev-parse --show-toplevel 2>/dev/null)" || top=""
-    [[ -n "$top" ]] || top="$REPO"
-    REPO_MARKER_KEY="$(printf '%s' "$top" | git -C "$REPO" hash-object --stdin 2>/dev/null)"
-    [[ -n "$REPO_MARKER_KEY" ]] || REPO_MARKER_KEY="unkeyed"
-  fi
-  printf '%s' "$REPO_MARKER_KEY"
 }
 
 launch_commit_marker_path() {

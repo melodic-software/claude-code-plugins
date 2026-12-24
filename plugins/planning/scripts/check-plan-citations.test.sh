@@ -44,21 +44,9 @@ plan() {
 }
 
 run() {
-  local label="$1" want="$2" file="$TMP/$3" pattern="$4" out got
+  local label="$1" want="$2" file="$TMP/$3" pattern="$4"
   shift 4
-  out="$(bash "$SUT" --repo "$REPO" "$@" "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  if [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (exit $got as wanted, but no /$pattern/ in output)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  pass "$label"
+  expect_run "$label" "$want" "$pattern" bash "$SUT" --repo "$REPO" "$@" "$file"
 }
 
 quiet() {

@@ -1,6 +1,5 @@
 function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 function ind(s,    i) { i = 1; while (substr(s, i, 1) == " ") i++; return i - 1 }
-function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
 function unq(s) { gsub(/^["']|["']$/, "", s); return s }
 function list_item(s) { sub(/^-[[:space:]]*/, "", s); return unq(s) }
 function remember_env(e) { if (!(e in seen_env)) { seen_env[e] = 1; env_list[++env_n] = e } }
@@ -12,10 +11,8 @@ function emit_place(env, svc,    nets, img, reps, ports) {
   if (reps == "") reps = "undeclared"
   ports = portjoin[env SUBSEP svc]
   placed[env SUBSEP svc] = 1
-  printf "{\"container\":\"%s\",\"env\":\"%s\",\"tool\":\"compose\",\"node\":\"%s\",\"compute\":\"%s\",\"image\":\"%s\",\"replicas\":\"%s\",\"ports\":\"%s\",\"networks\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(svc), jesc(env), jesc(nets), jesc(env "/" svc), jesc(img), jesc(reps), jesc(ports), jesc(nets), jesc(evidence[env]) >> places
-  printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"compose\",\"kind\":\"compute\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(env "/" svc), jesc(env), jesc(svc), jesc(img), jesc(evidence[env]) >> nodes
+  place_row(env, svc, nets, env "/" svc, img, reps, ports, nets, evidence[env])
+  node_row(env, "compute", env "/" svc, svc, img, evidence[env])
 }
 function note_svc(e, s) { if (!((e SUBSEP s) in svc_seen)) { svc_seen[e SUBSEP s] = 1; svc_list[++svc_n] = e SUBSEP s } }
 function append_unique(map, k, v) {
@@ -140,19 +137,16 @@ END {
   for (i = 1; i <= param_n; i++) {
     pk = param_list[i]
     split(pk, sp, SUBSEP)
-    red = (pk in secret_val) ? "yes" : "no"
-    printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"compose\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
-      jesc(sp[3]), jesc(sp[1]), jesc(sp[2]), jesc(red == "yes" ? "" : plain_val[pk]), red, jesc(param_path[pk]) >> params
+    param_row(sp[1], sp[2], sp[3], plain_val[pk], (pk in secret_val) ? "yes" : "no", param_path[pk])
   }
   for (e in seen_env) {
-    printf "{\"environment\":\"%s\",\"tool\":\"compose\",\"evidence\":\"%s\"}\n", jesc(e), jesc(evidence[e]) >> envs
+    env_row(e, evidence[e])
     for (nk in net_decl) {
       split(nk, np, SUBSEP)
       if (np[1] != e) continue
       exposure = net_exp[e SUBSEP np[2]]
       if (exposure == "") exposure = "published"
-      printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"compose\",\"kind\":\"network\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-        jesc(e "/" np[2]), jesc(e), jesc(np[2]), jesc(exposure), jesc(evidence[e]) >> nodes
+      node_row(e, "network", e "/" np[2], np[2], exposure, evidence[e])
       node_seen[e SUBSEP "network" SUBSEP np[2]] = exposure
     }
   }

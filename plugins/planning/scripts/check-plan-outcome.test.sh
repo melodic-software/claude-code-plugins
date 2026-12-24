@@ -51,21 +51,9 @@ EOF
 }
 
 run() {
-  local label="$1" want="$2" file="$3" pattern="$4" out got
+  local label="$1" want="$2" file="$3" pattern="$4"
   shift 4
-  out="$(bash "$SUT" "$@" "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  if [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (exit $got as wanted, but no /$pattern/ in output)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  pass "$label"
+  expect_run "$label" "$want" "$pattern" bash "$SUT" "$@" "$file"
 }
 
 run "--help exits 0" 0 --help 'Mechanical outcome gate'

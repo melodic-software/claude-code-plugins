@@ -51,7 +51,7 @@ the last sweep's answers changed no row, there is nothing to sweep and Step 3 st
 - **Unasked inherited constraints:** an `inherited` row the contract relies on with no register row.
 - **Hedged and free-text rows:** every row whose resolution carries `hedged:`, and every
   `free-text:` row whose answer is hedged. List them for the Step 3 confirmation restate, which
-  loop.md "Hedged flag" defines.
+  loop-closeout.md "Hedged flag" defines.
 - **Coined terms:** a name, label or abbreviation in a recommendation, a `Commits you to:` part or
   a composed artifact that the session coined: the user did not introduce it, neither the codebase,
   the domain-vocabulary file nor an upstream artifact already uses it, and the session-shorthand

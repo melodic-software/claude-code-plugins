@@ -1,13 +1,8 @@
 from __future__ import annotations
 
 import re
-import sys
 from collections.abc import Iterator, Sequence
-from pathlib import Path
 from typing import Any, cast
-
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 import question_shape as _question_shape
 from round_store import REC_BUDGET, warn

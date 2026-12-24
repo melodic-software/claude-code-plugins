@@ -2,7 +2,7 @@
 
 `round.sh init` creates `<memory_dir>/<topic-slug>/interview-checklist.md` (default `.work/`; the topic's memory slice) from this template: the `Planning version:` line, the `## Owner session` line, `## Steps`, `## Constraint ledger` and `## Open-question register`; never copy them by hand. Tick each step as it completes; a resuming session reads the unticked boxes to know where to continue.
 
-Every other section is added when its first entry is written, never as an empty heading, under the heading and in the line shape below; the rules for each are in `context/loop.md` unless named otherwise:
+Every other section is added when its first entry is written, never as an empty heading, under the heading and in the line shape below; the rules for each are in `context/loop-decision-tree.md` unless named otherwise:
 
 - `## Starting point`: one line, what the user disclosed at intake about where they start ([`question-shape.md`](../context/question-shape.md) "Intake the starting point"); `/planning:wayfind chart` carries it into its map's Notes (`context/routing.md` "The handoff to wayfind").
 - `## Problems`: one line per problem the questions serve, `P<n> | <one-line problem> | proposed|agreed`, numbered from P1 (`context/question-shape.md` "Problems").

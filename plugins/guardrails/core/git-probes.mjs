@@ -3,6 +3,10 @@ import { existsSync, realpathSync } from "node:fs";
 import process from "node:process";
 
 export const TEAM_CONFIG_REL = "docs/conventions/guardrails.yaml";
+export const TEAM_CONFIG_CANDIDATES = Object.freeze([
+  "config/guardrails.yaml",
+  TEAM_CONFIG_REL,
+]);
 const GIT_UNTRUSTED_ARGS = [
   "--no-pager",
   "-c",
@@ -379,6 +383,17 @@ export function parseTeamYamlDenyOnCrash(yamlText) {
   return { ok: true, entries };
 }
 
+function readTeamCandidateUnpinnedLease(root, rel, run) {
+  const showRes = defaultGitRun(
+    ["-C", root, "show", `refs/remotes/origin/HEAD:${rel}`],
+    run,
+  );
+  if (showRes.status !== 0) return null;
+  const parsed = parseTeamYamlUnpinnedLease(showRes.stdout);
+  const warning = parsed.warning?.replace(TEAM_CONFIG_REL, rel);
+  return { state: parsed.state, source: rel, warning };
+}
+
 export function defaultReadTeamUnpinnedLease(cwd, run = spawnSync) {
   const topRes = defaultGitRun(["-C", cwd, "rev-parse", "--show-toplevel"], run);
   if (topRes.status !== 0) return { state: "unset" };
@@ -386,12 +401,18 @@ export function defaultReadTeamUnpinnedLease(cwd, run = spawnSync) {
     .replaceAll("\r", "")
     .trim();
   if (!root) return { state: "unset" };
-  const showRes = defaultGitRun(
-    ["-C", root, "show", `refs/remotes/origin/HEAD:${TEAM_CONFIG_REL}`],
-    run,
-  );
-  if (showRes.status !== 0) return { state: "unset" };
-  return parseTeamYamlUnpinnedLease(showRes.stdout);
+  const entries = TEAM_CONFIG_CANDIDATES.map((rel) =>
+    readTeamCandidateUnpinnedLease(root, rel, run),
+  ).filter(Boolean);
+  const warning = entries
+    .map((e) => e.warning)
+    .filter(Boolean)
+    .join("\n");
+  const chosen =
+    entries.find((e) => e.state === "block") ??
+    entries.find((e) => e.state !== "unset") ?? { state: "unset" };
+  const base = chosen.source ? { state: chosen.state, source: chosen.source } : { state: chosen.state };
+  return warning ? { ...base, warning } : base;
 }
 
 const SKIPPED_VALUE_OPTS = new Set([

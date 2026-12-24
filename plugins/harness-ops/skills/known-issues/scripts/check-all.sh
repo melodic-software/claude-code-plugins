@@ -64,14 +64,10 @@ plugin_data_id() {
   printf '%s\n' "${id//[^A-Za-z0-9_-]/-}"
 }
 
-seg="${CLAUDE_PLUGIN_DATA:-}"
-seg="${seg%[/\\]}"
-seg="${seg##*[/\\]}"
-if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
-  DATA_DIR="$CLAUDE_PLUGIN_DATA"
-else
+# shellcheck source=plugins/harness-ops/lib/plugin-data.sh
+source "$PLUGIN_ROOT/lib/plugin-data.sh"
+DATA_DIR="$(own_plugin_data_dir)" ||
   DATA_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/data/$(plugin_data_id "$PLUGIN_ROOT")"
-fi
 COMPONENT_DIR="$DATA_DIR/check-all-output"
 
 if [[ -n "${CHECK_ALL_OUTPUT_DIR:-}" ]]; then

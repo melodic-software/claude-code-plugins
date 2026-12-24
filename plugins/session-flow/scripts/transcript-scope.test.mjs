@@ -85,3 +85,10 @@ test('the repository file is skipped when the git root is or holds the home dire
 test('a second argument is a usage error', () => {
   assert.deepEqual(run(['repo', 'all'], repo()), ['exit 2'])
 })
+
+test('config/session-flow.yaml takes precedence over docs/conventions/session-flow.yaml', () => {
+  const dir = repo('transcript_scope: all\n')
+  mkdirSync(join(dir, 'config'), { recursive: true })
+  writeFileSync(join(dir, 'config', 'session-flow.yaml'), 'transcript_scope: worktree\n')
+  assert.deepEqual(run(['all'], dir), ['transcript_scope: worktree (config/session-flow.yaml; user option says all)'])
+})

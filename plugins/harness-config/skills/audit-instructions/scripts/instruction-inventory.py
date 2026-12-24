@@ -162,7 +162,8 @@ def _read_consumer_declared_instructions(root: Path, files: list[str]) -> set[st
     declared: set[str] = set()
     for rel in files:
         if not (
-            rel.startswith("docs/conventions/") and rel.endswith((".yaml", ".yml"))
+            rel.startswith(("config/", "docs/conventions/"))
+            and rel.endswith((".yaml", ".yml"))
         ):
             continue
         full = root / rel

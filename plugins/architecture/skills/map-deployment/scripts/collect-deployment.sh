@@ -8,6 +8,8 @@ REDACT_AWK="${SCRIPT_DIR%/*/*/*}/lib/redact-connection.awk"
 source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 # shellcheck source=plugins/architecture/lib/json-escape.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
 usage() {
   cat <<'EOF'
@@ -100,28 +102,11 @@ SECTIONS=(tools "$TOOLS" environments "$ENVS" nodes "$NODES" placements "$PLACES
 for ((i = 1; i < ${#SECTIONS[@]}; i += 2)); do
   : >"${SECTIONS[i]}"
 done
-
-emit_array() {
-  local key="$1" file="$2" line first=1
-  if [[ ! -s "$file" ]]; then
-    printf '  "%s": []' "$key"
-    return
-  fi
-  printf '  "%s": [\n' "$key"
-  sort "$file" | while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ -n "$line" ]] || continue
-    if [[ $first -eq 1 ]]; then
-      first=0
-    else
-      printf ',\n'
-    fi
-    printf '    %s' "$line"
-  done
-  printf '\n  ]'
-}
+ROW_READER=(awk -v places="$PLACES" -v edges="$EDGES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED"
+  -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-rows.awk" -f "$SCRIPT_DIR/deployment-diff.awk")
 
 write_record() {
-  local status="$1" reason="$2" body i
+  local status="$1" reason="$2" body i comma=","
   body="$(
     {
       printf '{\n'
@@ -131,10 +116,10 @@ write_record() {
       printf '  "status": "%s",\n' "$(json_escaped "$status")"
       printf '  "reason": "%s",\n' "$(json_escaped "$reason")"
       for ((i = 0; i < ${#SECTIONS[@]}; i += 2)); do
-        [[ $i -eq 0 ]] || printf ',\n'
-        emit_array "${SECTIONS[i]}" "${SECTIONS[i + 1]}"
+        ((i + 2 < ${#SECTIONS[@]})) || comma=""
+        sort "${SECTIONS[i + 1]}" | emit_lines "${SECTIONS[i]}" "$comma"
       done
-      printf '\n}\n'
+      printf '}\n'
     }
   )"
   if [[ -n "$out_file" ]]; then
@@ -235,6 +220,12 @@ is_cfn_parameter_file() {
   [[ "$(tr -d '[:space:]' <"$1" | head -c 15)" == '{"Parameters":{' ]] && ! grep -q '"Resources"' "$1"
 }
 
+git -C "$repo" ls-files >"$TMP/tracked.txt"
+while IFS= read -r rel; do
+  [[ "$rel" != *.json || ! -f "$repo/$rel" || -L "$repo/$rel" ]] || printf '%s\0' "$rel"
+done <"$TMP/tracked.txt" |
+  (cd "$repo" && xargs -0 grep -l -i -E -e 'deployment(Template|Parameters)|"Parameter(s|Key)"|AWSTemplateFormatVersion|AWS::' --) >"$TMP/json-marked.txt"
+
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
   [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
@@ -329,7 +320,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
       ;;
     *) ;;
   esac
-done < <(git -C "$repo" ls-files)
+done < <(awk 'FILENAME == ARGV[1] { marked[$0] = 1; next } !/[.]json$/ || /[.]tf(vars)?[.]json$/ || ($0 in marked)' "$TMP/json-marked.txt" "$TMP/tracked.txt")
 
 if [[ "$unshipped" -eq 1 ]]; then
   if [[ "$shipped" -eq 1 ]]; then
@@ -430,8 +421,7 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
       printf '\n'
     } >>"$TMP/compose-replay.txt"
   done <"$TMP/compose-layers.txt"
-  if ! awk -v places="$PLACES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v flag="$TMP/compose-flag" \
-    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f "$SCRIPT_DIR/compose-reader.awk" "$TMP/compose-replay.txt"; then
+  if ! "${ROW_READER[@]}" -v tool=compose -v flag="$TMP/compose-flag" -f "$SCRIPT_DIR/compose-reader.awk" "$TMP/compose-replay.txt"; then
     refuse "compose-unreadable"
   fi
   if [[ -s "$TMP/compose-flag" ]]; then
@@ -449,8 +439,7 @@ if [[ -s "$TMP/k8s.txt" ]]; then
       printf '\n'
     } >>"$TMP/k8s-replay.txt"
   done <"$TMP/k8s.txt"
-  awk -v places="$PLACES" -v edges="$EDGES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$TMP/k8s-flag" \
-    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f "$SCRIPT_DIR/kubernetes-reader.awk" "$TMP/k8s-replay.txt"
+  "${ROW_READER[@]}" -v tool=kubernetes -v flag="$TMP/k8s-flag" -f "$SCRIPT_DIR/kubernetes-reader.awk" "$TMP/k8s-replay.txt"
   if [[ -s "$TMP/k8s-flag" ]]; then
     refuse "$(head -n 1 "$TMP/k8s-flag")"
   fi
@@ -462,8 +451,7 @@ run_reader() {
   while IFS= read -r rel || [[ -n "$rel" ]]; do
     files+=("./$rel")
   done <"$list"
-  if ! (cd "$repo" && awk -v places="$PLACES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$flag" \
-    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f "$SCRIPT_DIR/reader-common.awk" "$@" "${files[@]}"); then
+  if ! (cd "$repo" && "${ROW_READER[@]}" -v flag="$flag" -f "$SCRIPT_DIR/reader-common.awk" "$@" "${files[@]}"); then
     refuse "$unreadable"
   fi
   if [[ -s "$flag" ]]; then

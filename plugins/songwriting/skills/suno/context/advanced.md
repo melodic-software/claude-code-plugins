@@ -2,7 +2,7 @@
 
 This file indexes the Create-form modes and the post-generation tools. Each row gives our routing decision and a live pointer; the specifics live on the linked page.
 
-- **Pointer**: when the current model family matters, fetch [Current Models](https://help.suno.com/en/articles/13924737) and [How do I change models?](https://help.suno.com/en/articles/13924993) live.
+- **Pointer**: when the current model family matters, fetch [What music models are available on Suno?](https://help.suno.com/en/articles/13924737) and [How do I change models?](https://help.suno.com/en/articles/13924993) live.
 
 When Suno tools are connected, run a feature through them whenever the live tool list covers it, following [Acting in Suno](../SKILL.md#acting-in-suno). A capability the list does not show stays a manual step for the user.
 
@@ -40,7 +40,7 @@ Exclude and the vocal gender control sit under Advanced Options. **Pointer**: [H
 
 When the user wants a target length, set the form's length control if the form shows one. With Suno tools connected, pass a duration only when the create tool lists that parameter, and read the allowed range from the control or the tool's schema; this skill stores no range. For a lyric track, leave length on automatic and set a duration only when exact length matters, because a short value can hard-cut or rush the lyric (LOW-MEDIUM: community, not observed first-party on v6; two reports whose independence is unverified). When the connected song data includes length, check the real runtime there.
 
-- **Pointer**: for the per-generation maximum and lengthening a song, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) live.
+- **Pointer**: for the per-generation maximum and lengthening a song, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929) live.
 
 ## Feature index
 

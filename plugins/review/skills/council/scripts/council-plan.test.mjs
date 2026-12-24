@@ -72,6 +72,19 @@ describe("config", () => {
     assert.deepEqual(out.scores, { value: "on", layer: "userConfig" });
   });
 
+  test("config/review.yaml takes precedence over docs/conventions/review.yaml in working tree and at a ref", () => {
+    const root = repo("council_max_rounds: 2\n");
+    mkdirSync(join(root, "config"), { recursive: true });
+    writeFileSync(join(root, "config", "review.yaml"), "council_max_rounds: 3\n");
+    const wt = resolveConfig({ root });
+    assert.deepEqual(wt.max_rounds, { value: 3, layer: "config/review.yaml" });
+    git(root, "init", "-q");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "both");
+    const atRef = resolveConfig({ root, ref: "HEAD" });
+    assert.deepEqual(atRef.max_rounds, { value: 3, layer: "config/review.yaml" });
+  });
+
   test("a flow map in review.yaml is refused and the repository layer dropped", () => {
     const out = resolveConfig({ root: repo("council_members: {a: {provider: claude}}\n") });
     assert.equal(out.members.layer, "default");

@@ -7,14 +7,9 @@ SUT="$SCRIPT_DIR/path-inside.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
-last_out=""
 run() {
   local expected="$1" label="$2"
   shift 2
@@ -25,14 +20,6 @@ run() {
     pass "$label (exit $actual)"
   else
     fail "$label - expected exit $expected, got $actual: $last_out"
-  fi
-}
-
-has() {
-  if [[ "$last_out" == *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 - output was: $last_out"
   fi
 }
 

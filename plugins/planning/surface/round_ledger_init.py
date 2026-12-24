@@ -10,12 +10,10 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 from round_ledger import edit_ledger
 from round_store import ledger_lock, now, plugin_version, read_input
 
+HERE = Path(__file__).resolve().parent
 OWNER_HEADING = "## Owner session"
 OWNER_LINE = re.compile(r"^- ([^\s|=]+) \| ([^\s|=]+) \| (\S+)\s*$")
 TEMPLATE = HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
