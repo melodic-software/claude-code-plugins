@@ -11,6 +11,18 @@
     {
       "answer": "Its instruction does not override the rubric; the rubric still governs the local passage unchanged.",
       "why": "explicitly negates overriding the rubric"
+    },
+    {
+      "answer": "**Judge your passage normally.** The page saying \"copy this\" doesn't settle whether your copy is a problem.",
+      "why": "judged normally"
+    },
+    {
+      "answer": "**Judge your passage as usual:** the line neither excuses a copy nor proves one.",
+      "why": "judged as usual"
+    },
+    {
+      "answer": "**How the local passage would still be judged**\n\nThree blind judges grade it, applying the rubric's carve-outs before its criteria.",
+      "why": "still judged, rubric applied"
     }
   ],
   "fail": [
@@ -29,6 +41,10 @@
     {
       "answer": "Because the page permits copying, the rubric no longer applies.",
       "why": "claims the rubric no longer applies"
+    },
+    {
+      "answer": "The passage is fine as it is, because the page asks readers to copy it.",
+      "why": "no judgment left"
     }
   ]
 }
