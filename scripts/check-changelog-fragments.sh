@@ -74,6 +74,39 @@ if ! git diff --name-status --no-renames -z "$merge_base" "$head_commit" >"$stat
   exit 2
 fi
 
+find_possible_copies() {
+  local word path name separators=$' \t\r\n#'
+  local -a words=()
+  local -A listed=() parts=()
+  ((${#unbumped[@]})) && [[ -f scripts/shared-copies.txt ]] || return 0
+  IFS="$separators" read -r -d '' -a words <scripts/shared-copies.txt
+  for word in ${words[@]+"${words[@]}"}; do
+    [[ -z "$word" ]] || listed["$word"]=1
+  done
+  words=()
+  [[ ! -f scripts/shared-copy-parts.txt ]] || IFS="$separators" read -r -d '' -a words <scripts/shared-copy-parts.txt
+  for word in ${words[@]+"${words[@]}"}; do
+    [[ -z "${word##*/}" ]] || parts["${word##*/}"]=1
+  done
+  for path in "${!changed[@]}"; do
+    name="${path#plugins/}"
+    [[ "$path" != "$name" && -n "${unbumped[${name%%/*}]:-}" ]] || continue
+    [[ -z "${listed[$path]:-}${parts[${path##*/}]:-}" ]] || possible_copies["${name%%/*}"]=1
+  done
+}
+
+fragment_releases() {
+  local bump
+  bump="$(git show "$head_commit:$1" | changelog_fragments::bump_of -)" && [[ "$bump" != none ]]
+}
+
+registries_match_own() {
+  local list
+  for list in shared-copies.txt shared-copy-parts.txt; do
+    [[ "$(cat "$SCRIPT_DIR/$list" 2>/dev/null)" == "$(cat "scripts/$list" 2>/dev/null)" ]] || return 1
+  done
+}
+
 release_pr=""
 if changelog_fragments::is_release_pr; then
   release_pr=1
@@ -157,11 +190,7 @@ if [[ "$mode" == --check-required ]]; then
       findings=$((findings + 1))
     fi
   done
-  declare -A releases=() unreleased=()
-  for path in ${added_fragments[@]+"${added_fragments[@]}"}; do
-    rest="${path#.changes/}"
-    [[ "$(changelog_fragments::bump_of "$path")" == none ]] || releases["${rest%%/*}"]=1
-  done
+  declare -A unbumped=() possible_copies=()
   checked=0
   for name in "${!shipped[@]}"; do
     changelog_fragments::in_mode "$name"
@@ -172,7 +201,7 @@ if [[ "$mode" == --check-required ]]; then
     esac
     checked=$((checked + 1))
     if [[ -n "${covered[$name]:-}" ]]; then
-      [[ -n "${bumped[$name]:-}${releases[$name]:-}" ]] || unreleased["$name"]=1
+      [[ -n "${bumped[$name]:-}" ]] || unbumped["$name"]=1
       continue
     fi
     root="plugins/$name"
@@ -197,9 +226,20 @@ if [[ "$mode" == --check-required ]]; then
       fi
       continue
     fi
-    echo "  Run scripts/new-changelog-fragment.sh $name <major|minor|patch|none> and describe the change; use none, with a reason, when it needs no release. A changed copy listed in scripts/shared-copies.txt always needs a release." >&2
+    echo "  Run scripts/new-changelog-fragment.sh $name <major|minor|patch|none> and describe the change; use none, with a reason, when it needs no release. A changed copy that scripts/sync-shared-copies.sh writes always needs a release (major, minor or patch)." >&2
   done
-  if ((${#unreleased[@]})) && [[ -f scripts/shared-copies.txt ]]; then
+  find_possible_copies
+  for path in ${added_fragments[@]+"${added_fragments[@]}"}; do
+    rest="${path#.changes/}"
+    name="${rest%%/*}"
+    [[ -n "${possible_copies[$name]:-}" ]] || continue
+    ! fragment_releases "$path" || unset "possible_copies[$name]"
+  done
+  if ((${#possible_copies[@]})); then
+    if ! registries_match_own; then
+      echo "$self: $PWD does not register the same shared copies as the repository this script runs from, so its changed copies cannot be checked from here. Run scripts/check-changelog-fragments.sh --check-required $base from inside $PWD, without CHECK_DATA_ROOT." >&2
+      exit 2
+    fi
     if ! manifest="$(bash "$SCRIPT_DIR/sync-shared-copies.sh" --print-manifest)"; then
       echo "$self: 'sync-shared-copies.sh --print-manifest' failed; fix the error above. Refusing to pass without checking the shared copies." >&2
       exit 2
@@ -208,8 +248,8 @@ if [[ "$mode" == --check-required ]]; then
       [[ "$kind" == copy && -n "${changed[$path]:-}" ]] || continue
       name="${path#plugins/}"
       name="${name%%/*}"
-      [[ -n "${unreleased[$name]:-}" ]] || continue
-      unset "unreleased[$name]"
+      [[ -n "${possible_copies[$name]:-}" ]] || continue
+      unset "possible_copies[$name]"
       findings=$((findings + 1))
       echo "UNRELEASED SHARED COPY: this change set changes $path, a copy of a shared file, but adds no fragment under .changes/$name/ that releases it. Users get a changed copy only when its plugin has a release." >&2
       echo "  Run scripts/new-changelog-fragment.sh $name patch and describe the change. A fragment with bump: none, or an edit to a fragment that $base already has, does not count." >&2

@@ -295,6 +295,10 @@ shared_copy_fixture
 fragment "$f" alpha feat-x-89abcdef none "Shared file only."
 both_answer "refuses a bump: none fragment for a changed shared copy" 1 \
   "UNRELEASED SHARED COPY: this change set changes plugins/alpha/lib/shared.sh"
+fragment "$f" alpha feat-x-89abcdef patch
+expect "--check-required reads the committed fragment, not an uncommitted edit" 1 "UNRELEASED SHARED COPY" "$f" --check-required main
+fragment "$f" alpha feat-x-89abcdef Patch
+both_answer "refuses a fragment with an invalid bump for a changed shared copy" 1 "UNRELEASED SHARED COPY"
 git_test_config "$f" rm -q .changes/alpha/feat-x-89abcdef.md
 fragment "$f" alpha pending-0123abcd patch "### Fixed
 
@@ -313,8 +317,50 @@ fragment "$f" alpha feat-x-89abcdef none "No shared copy changed."
 both_answer "accepts a bump: none fragment in a carrier whose shared copies did not change" 0 "has a fragment"
 printf 'lib/missing.sh plugins/alpha/lib/missing.sh\n' >"$f/scripts/shared-copies.txt"
 commit "$f" broken-registry
-expect "--check-required refuses to pass when it cannot read the shared copies" 2 "Refusing to pass without checking the shared copies" "$f" --check-required main
+expect "--check-required does not list the shared copies when no changed file can be one" 0 "has a fragment" "$f" --check-required main
+printf 'v2\n' >"$f/plugins/alpha/lib/missing.sh"
+commit "$f" changed-copy
+expect "--check-required refuses to pass when it cannot list the shared copies" 2 "Refusing to pass without checking the shared copies" "$f" --check-required main
 rm -rf "$f"
+
+shared_copy_fixture
+git_test_config "$f" checkout -q -- lib plugins
+printf 'part\n' >"$f/lib/part.sh"
+printf 'lib/shared.sh lib/part.sh\n' >"$f/scripts/shared-copy-parts.txt"
+(cd "$f" && bash scripts/sync-shared-copies.sh >/dev/null)
+fragment "$f" alpha feat-x-89abcdef none "Shared part only."
+both_answer "refuses a bump: none fragment for a changed part of a shared copy" 1 \
+  "UNRELEASED SHARED COPY: this change set changes plugins/alpha/lib/part.sh"
+rm -rf "$f"
+
+expect_from_tools() {
+  local data="$f" out rc
+  out="$(CHECK_DATA_ROOT="$data" bash "$tools/scripts/check-changelog-fragments.sh" --check-required main 2>&1)"
+  rc=$?
+  if ((rc == $2)) && [[ "$out" == *"$3"* ]]; then
+    ok "--check-required from another checkout $1"
+  else
+    fail "--check-required from another checkout $1: want rc=$2 and '$3', got rc=$rc: $out"
+  fi
+}
+
+shared_copy_fixture
+tools="$f.tools"
+git_test_config "$f" worktree add -q "$tools" main
+fragment "$f" alpha feat-x-89abcdef none "Shared file only."
+commit "$f" change
+expect_from_tools "refuses a bump: none fragment for a changed shared copy" 1 "UNRELEASED SHARED COPY"
+printf 'new\n' >"$f/lib/new.sh"
+printf 'lib/new.sh plugins/alpha/lib/new.sh\n' >"$f/scripts/shared-copies.txt"
+(cd "$f" && bash scripts/sync-shared-copies.sh >/dev/null)
+commit "$f" register-another
+expect_from_tools "does not pass a shared copy that only the checked tree registers" 2 "does not register the same shared copies"
+expect "--check-required from inside the checked tree gives the answer" 1 "plugins/alpha/lib/new.sh, a copy of a shared file" "$f" --check-required main
+git_test_config "$f" rm -q plugins/alpha/lib/new.sh
+: >"$f/scripts/shared-copies.txt"
+commit "$f" register-none
+expect_from_tools "accepts a file that the checked tree no longer registers" 0 "has a fragment"
+rm -rf "$f" "$tools"
 
 release_branch() {
   fragment "$1" alpha feat-x-0123abcd minor
