@@ -27,6 +27,8 @@ All notable changes to the `code-metrics` plugin are documented here. Format fol
 
 - An audit writes its run table with one Python process instead of one per row, and the mypy collector looks up each folder once when it names modules.
 
+- The coverage parsers share one command-line entry and one sort key, and the entry scripts pass their usage text directly. Output, messages and exit codes are unchanged.
+
 ### Fixed
 
 - `/code-metrics:audit-coverage` and `/code-metrics:audit-duplication` refuse a Cobertura or PMD CPD report that declares an XML entity, and name the line and the fix. The document type line that Cobertura writers add is still accepted.

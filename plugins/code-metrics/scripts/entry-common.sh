@@ -4,13 +4,13 @@
 CM_ENTRY_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 
 cm_usage_banner() {
-  printf '%s\n' "$2" >&2
+  printf '%s\n' "$1" >&2
 }
 
 # shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read JSON, CM_REPO and ARGS
 cm_entry_args() {
-  local usage_flag="$1" usage="$2"
-  shift 2
+  local usage="$1"
+  shift
   JSON=0
   CM_REPO=""
   ARGS=()
@@ -33,7 +33,7 @@ cm_entry_args() {
         shift 2
         ;;
       --help | -h)
-        cm_usage_banner "$usage_flag" "$usage"
+        cm_usage_banner "$usage"
         exit 0
         ;;
       *)

@@ -23,6 +23,8 @@ All notable changes to the `architecture` plugin are documented here. Format fol
 
 - `/architecture:map-flow` now names `lib/github-remote.sh` as the file that holds its repository name helper.
 
+- The deployment map reads a repository with many JSON files much faster, because it now opens only the ones that can hold a deployment template or parameters. The map collectors share one writer for record lists and rows; their output is unchanged.
+
 ## [8.0.5] - 2026-12-24
 
 ### Changed
