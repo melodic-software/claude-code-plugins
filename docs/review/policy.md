@@ -18,7 +18,7 @@ A token or secret that could leak, an account that could be compromised, and any
   - [`trusted-actors.mjs`](../../.github/scripts/lib/trusted-actors.mjs) and any copy under `.github/standards/trusted-actors/`
   - `CODEOWNERS`, `.gitmodules`, and any submodule (gitlink) entry
 - **Retained stops:** Issue-triage prompt-injection (`needs-human`, [#10517](https://github.com/melodic-software/claude-code-plugins/issues/10517)), trusted-actor widening (`trust-gate:trusted-actors`), and `files-capped` listings ([#11020](https://github.com/melodic-software/claude-code-plugins/issues/11020)).
-- **Policy self-edits:** Any PR modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true` (fail-closed enforcing security and human review).
+- **Policy self-edits:** Any PR modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true`. The [organization defaults](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md) say who merges it.
 
 ## Architecture
 
