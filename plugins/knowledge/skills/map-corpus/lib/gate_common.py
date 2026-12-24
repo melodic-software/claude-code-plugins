@@ -1,7 +1,7 @@
 """Primitives shared by the map-corpus gates and the scripts that feed them.
 
 Imported via a sys.path insert by each script; all stay standalone-runnable
-scripts with no third-party dependency. Stdlib only. Python 3.9+.
+scripts with no third-party dependency. Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

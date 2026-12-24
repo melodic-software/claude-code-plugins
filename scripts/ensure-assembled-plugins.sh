@@ -46,7 +46,7 @@ link_repo_root_siblings() {
   test_root="$real_root/$TEST_OUT_DIR"
   mkdir -p "$test_root"
   for entry in .github scripts docs lib .claude-plugin .changes package.json package-lock.json \
-    .node-version .python-version biome.json ruff.toml pyproject.toml tsconfig.json lefthook.yml \
+    .node-version .python-version biome.json ruff.toml .ruff-standards.toml pyproject.toml tsconfig.json lefthook.yml \
     .editorconfig _typos.toml automation.json; do
     if [[ -e "$real_root/$entry" ]]; then
       ln -sfn "$real_root/$entry" "$test_root/$entry"

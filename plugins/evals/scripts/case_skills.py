@@ -10,7 +10,7 @@ reads a case's skill-under-test and reference signals by one rule:
     literal `plugin:name` token, an optional-prefix `(?:plugin:)?name` form,
     or (for `Skill`) a bare `"skill":"name"` JSON-ish value
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 LEADING_REFERENCE = re.compile(r"^\s*/([A-Za-z][\w-]*):([A-Za-z][\w-]*)(?=[\s:,.;]|$)")
 LEADING_BARE_REFERENCE = re.compile(r"^\s*/([A-Za-z][\w-]*)(?=[\s,.;]|:(?![\w-])|$)")

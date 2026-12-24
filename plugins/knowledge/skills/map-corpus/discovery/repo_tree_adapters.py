@@ -6,7 +6,7 @@ a file is fetched from. parse_discovery.py names only the registry, so a second
 forge is a new entry here plus its fetch reference under
 reference/providers/<forge>/repo-tree.md.
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

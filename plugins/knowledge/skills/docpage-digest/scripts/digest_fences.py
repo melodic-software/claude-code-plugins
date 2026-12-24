@@ -1,6 +1,6 @@
 """Shared parsing and CLI scaffolding for the docpage-digest standing gates.
 
-Stdlib only. Python 3.9+. Both gates stay standalone-runnable: they insert
+Stdlib only. Python 3.10+. Both gates stay standalone-runnable: they insert
 this directory on sys.path and import from here. Parsing is exact — no
 ``.strip()`` on fence payloads — because a per-line strip is how indented-fence
 corruption and a load-bearing trailing space earned a clean quote-gate result.
@@ -21,7 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "lib"))
 
 from gates import failures, headings  # noqa: E402  (the plugin's shared gate primitives)
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 CLAIM_LABEL = re.compile(r"^\*\*C(\d+)\.\*\*")
 ATX_H2 = headings.atx_heading(

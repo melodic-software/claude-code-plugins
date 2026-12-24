@@ -8,7 +8,7 @@ Usage:
 The frozen set is every source.* file at the work root, SOURCES.md, and every
 digests/*.md file. Writing refuses a slice missing any of the three. --check
 exits 1 and names each path whose hash differs, is missing, or is new: that is
-a BLOCKED arm, not a content finding. Stdlib only. Python 3.9+.
+a BLOCKED arm, not a content finding. Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

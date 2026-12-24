@@ -35,7 +35,7 @@ paths narrow either. Nothing depends on a framework, a build system, or the publ
 
 ## Requirements
 
-- **Bash 4 or later and Python 3.9 or later, on Windows 3.12 or later** (`python3`, `python`, or
+- **Bash 4 or later and Python 3.10 or later, on Windows 3.12 or later** (`python3`, `python`, or
   `py -3`), plus `git` for change scope. On Windows an older Python
   [looks for programs in the working directory first](https://docs.python.org/3/library/shutil.html#shutil.which),
   so it could run a program of the audited repository. macOS ships bash 3.2, so install a current

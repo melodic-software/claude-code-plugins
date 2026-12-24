@@ -6,7 +6,7 @@ read text, the extractor reads bytes), so callers that need different answers
 still share one definition of each form. Every builder returns a compiled
 pattern for ``str`` or, with ``binary=True``, for ``bytes``.
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations
