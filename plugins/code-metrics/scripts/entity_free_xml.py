@@ -5,16 +5,18 @@ from xml.etree.ElementTree import Element, ParseError, TreeBuilder
 from xml.parsers import expat
 
 
+class DeclaredEntityError(ParseError):
+    pass
+
+
 def parse_entity_free(document: str | bytes) -> Element:
     builder = TreeBuilder()
     parser = expat.ParserCreate(namespace_separator="}")
 
     def refuse_declaration(name: str, *_: object) -> NoReturn:
-        raise ParseError(
-            f"line {parser.CurrentLineNumber} declares the XML entity {name!r}, and a "
-            "report may declare none: the text it stands for can grow without limit "
-            "or name a file of this machine. Write the report again with the tool "
-            "that makes it; a report edited by hand to pass is not a fix"
+        raise DeclaredEntityError(
+            f"line {parser.CurrentLineNumber} declares the XML entity {name!r}, which "
+            "can grow without limit or read a local file"
         )
 
     def refuse_reference(name: str, _is_parameter: bool) -> NoReturn:

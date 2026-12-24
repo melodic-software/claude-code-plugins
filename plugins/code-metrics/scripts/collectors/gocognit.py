@@ -8,7 +8,6 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     normalize,
@@ -92,7 +91,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = run_captured([exe, "-json", "-over", "0", *map(argv_path, files)])
+    result = run_captured([exe, "-json", "-over", "0"], files)
     return emit_parsed(
         NAME,
         NAME,

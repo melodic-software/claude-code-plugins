@@ -39,5 +39,17 @@ citing any of them: a fragment is easy to misread, and a quoted rule is not a sc
   snippet, with no population-level effect. No blanket policy in either direction is empirically
   licensed, which is why every treatment here is per comment.
 
-Ranking and census sources are listed in [tooling.md](tooling.md) and in the header of
-`../../../scripts/rank-comment-targets.py`.
+The census tools are listed in [tooling.md](tooling.md). These sources support the choice of inputs
+and gates in `../../../scripts/rank-comment-targets.py`; its weights and exponents are our own.
+
+- Nagappan and Ball, *Use of Relative Code Churn Measures to Predict System Defect Density*, ICSE
+  2005: churn relative to size predicts defects far better than absolute churn (R² 0.81 against
+  0.05), so churn per line weighs most.
+- Shrikanth and Menzies, *Assessing Practitioner Beliefs about Software Defect Prediction*, ICSE-SEIP
+  2020: the number of commits predicts defects only sporadically, so it is not an input; the number
+  of owners replicated, so it is.
+- Zimmermann and Nagappan, *Predicting Defects using Network Analysis on Dependency Graphs*, ICSE
+  2008: dependencies find the code that developers call critical better than complexity does, so
+  fan-in is an input.
+- Spinellis et al. 2026: 53.6% of hotspots are administrative files, so changelogs, lockfiles, CI
+  workflows and similar files are dropped before the ranking.

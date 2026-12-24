@@ -138,7 +138,12 @@ class CpdAdapterTests(unittest.TestCase):
             make_stub(Path(tmp), capture=hostile)
             result = run("collect", "go", "duplication", ALPHA, path_prefix=Path(tmp))
             self.assertEqual((result.returncode, result.stdout), (3, ""))
-            self.assertIn("declares the XML entity 'a'", result.stderr)
+            self.assertIn(
+                f"refused the output of {Path(tmp) / 'pmd'}: "
+                "line 1 declares the XML entity 'a'",
+                result.stderr,
+            )
+            self.assertIn("put the official PMD 7 release on PATH", result.stderr)
 
     def test_other_verbs(self) -> None:
         self.assertIn("go/duplication", run("measures").stdout.splitlines())

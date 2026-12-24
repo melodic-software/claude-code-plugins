@@ -8,7 +8,6 @@ from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     eslint_results,
@@ -102,8 +101,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             "sonarjs",
             "--rule",
             json.dumps({RULE: ["error", 0]}),
-            *map(argv_path, files),
-        ]
+        ],
+        files,
     )
     return emit_parsed(
         NAME,

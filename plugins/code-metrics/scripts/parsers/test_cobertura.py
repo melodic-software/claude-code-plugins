@@ -165,8 +165,11 @@ class DriftTests(unittest.TestCase):
                     )
                     result = run(report)
                     self.assertEqual((result.returncode, result.stdout), (2, ""))
-                    self.assertIn("line 2 declares the XML entity 'a'", result.stderr)
-                    self.assertIn("Write the report again", result.stderr)
+                    self.assertIn(
+                        f"refused {report}: line 2 declares the XML entity 'a'",
+                        result.stderr,
+                    )
+                    self.assertIn("generate this file again", result.stderr)
 
     def test_a_dot_source_is_not_prefixed(self) -> None:
         body = (

@@ -8,7 +8,6 @@ import sys
 from adapter_paths import (
     UNKNOWN_VERSION,
     AdapterVerbs,
-    argv_path,
     dispatch,
     dup_min_lines,
     dup_min_tokens,
@@ -97,8 +96,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             exe,
             "-t",
             dup_min_tokens(),
-            *map(argv_path, files),
-        ]
+        ],
+        files,
     )
     rows = translate(result.stdout, language, min_lines)
     if not rows and "clone" not in result.stdout:

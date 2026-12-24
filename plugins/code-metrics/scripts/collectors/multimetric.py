@@ -9,7 +9,6 @@ from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     match_path,
@@ -112,7 +111,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = run_captured([exe, *map(argv_path, files)])
+    result = run_captured([exe], files)
     return emit_parsed(
         NAME,
         NAME,

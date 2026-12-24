@@ -9,7 +9,6 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     function_line_values,
@@ -88,7 +87,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     workers = max(1, os.cpu_count() or 1)
-    result = run_captured([exe, "--csv", "-t", str(workers), *map(argv_path, files)])
+    result = run_captured([exe, "--csv", "-t", str(workers)], files)
     return emit_parsed(
         NAME,
         NAME,

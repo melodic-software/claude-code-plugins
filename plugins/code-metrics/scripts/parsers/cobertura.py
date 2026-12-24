@@ -11,7 +11,7 @@ from parser_paths import norm as _norm
 from parser_paths import require_python, to_int
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from entity_free_xml import parse_entity_free
+from entity_free_xml import DeclaredEntityError, parse_entity_free
 
 FORMAT = "cobertura"
 
@@ -113,7 +113,17 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print("usage: cobertura.py <artifact>", file=sys.stderr)
         return 2
-    print(json.dumps(parse(argv[0]), indent=2, sort_keys=True))
+    try:
+        document = parse(argv[0])
+    except DeclaredEntityError as exc:
+        print(
+            f"cobertura.py: refused {argv[0]}: {exc}. A Cobertura report needs none: "
+            "generate this file again with an official release of the coverage tool. "
+            "Editing the report is not a fix",
+            file=sys.stderr,
+        )
+        return 2
+    print(json.dumps(document, indent=2, sort_keys=True))
     return 0
 
 

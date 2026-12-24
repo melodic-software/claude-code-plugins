@@ -8,7 +8,6 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     eslint_results,
@@ -84,8 +83,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             "json",
             "--rule",
             json.dumps({RULE: ["error", 0]}),
-            *map(argv_path, files),
-        ]
+        ],
+        files,
     )
     if no_configuration(result):
         said = next(

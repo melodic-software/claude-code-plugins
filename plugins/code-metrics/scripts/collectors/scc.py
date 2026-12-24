@@ -126,9 +126,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 3
     rows: list[dict] = []
     for chunk in _chunks(files):
-        result = run_captured(
-            [exe, "--by-file", "--format", "json", *map(argv_path, chunk)]
-        )
+        result = run_captured([exe, "--by-file", "--format", "json"], chunk)
         try:
             rows.extend(translate(result.stdout, language, chunk))
         except (ValueError, TypeError) as exc:

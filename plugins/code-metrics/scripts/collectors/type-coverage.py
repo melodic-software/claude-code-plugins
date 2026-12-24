@@ -227,7 +227,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(no_tool(NAME), file=sys.stderr)
         return 3
     result = run_captured(
-        [exe, "--detail", "--json-output", "--show-relative-path", "--", *files]
+        [exe, "--detail", "--json-output", "--show-relative-path", "--"], files
     )
     try:
         payload = json.loads(result.stdout)

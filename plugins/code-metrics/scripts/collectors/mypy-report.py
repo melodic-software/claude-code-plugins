@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     path_probe,
     report_partial,
@@ -329,8 +328,8 @@ def _run_mypy(
             *(["--explicit-package-bases"] if explicit_bases else []),
             "--cache-dir",
             os.devnull,
-            *map(argv_path, files),
-        ]
+        ],
+        files,
     )
 
 

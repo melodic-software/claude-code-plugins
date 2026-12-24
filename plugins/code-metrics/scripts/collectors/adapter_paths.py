@@ -139,9 +139,12 @@ def version_in(text: str) -> str | None:
     return match.group(1) if match else None
 
 
-def run_captured(argv: Sequence[str | Path]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # false-positive: no shell, the program is the user's tool or one REPOSITORY_TOOLS allows, and argv_path, "--" or a list file keeps file names from being options
-        argv, capture_output=True, text=True, check=False
+def run_captured(
+    command: Sequence[str | Path], files: Iterable[str] = ()
+) -> subprocess.CompletedProcess[str]:
+    operands = files if command[-1] == "--" else map(argv_path, files)
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, the program is the user's tool or one REPOSITORY_TOOLS allows, and no name in files can be read as an option
+        [*command, *operands], capture_output=True, text=True, check=False
     )
 
 

@@ -19,7 +19,7 @@ from adapter_paths import (
     require_python,
     run_captured,
 )
-from entity_free_xml import parse_entity_free
+from entity_free_xml import DeclaredEntityError, parse_entity_free
 
 NAME = "cpd"
 CPD_LANGUAGES = {
@@ -114,6 +114,14 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         shutil.rmtree(work, ignore_errors=True)
     try:
         rows = translate(result.stdout, language, min_lines)
+    except DeclaredEntityError as exc:
+        print(
+            f"cpd.py: refused the output of {exe}: {exc}. PMD's own report declares "
+            "none: put the official PMD 7 release on PATH in place of this program. "
+            "Editing its output is not a fix",
+            file=sys.stderr,
+        )
+        return 3
     except (ParseError, ValueError, TypeError) as exc:
         print(
             f"cpd.py: unparsable CPD XML ({exc}); stderr: {result.stderr.strip()}",

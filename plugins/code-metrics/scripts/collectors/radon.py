@@ -7,7 +7,6 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     function_line_values,
@@ -117,7 +116,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     subcommand = "hal" if measure == "halstead" else "cc"
-    result = run_captured([exe, subcommand, "-j", *map(argv_path, files)])
+    result = run_captured([exe, subcommand, "-j"], files)
     return emit_parsed(
         NAME,
         f"{NAME} {subcommand}",
