@@ -36,9 +36,9 @@ bf_sc_script() {
 bf__standards_rc() {
   [[ "${BF_SC_RC_FOR:-}" == "$1" ]] && return 0
   BF_SC_RC_FOR="$1" BF_SC_RC=""
-  rt_standards_file "$1" .shellcheckrc || return 0
   bf__shellcheckrc_here "$1" && return 0
   [[ -z "$(rt_git -C "$1" ls-files -- ':(glob)**/.shellcheckrc' ':(glob)**/shellcheckrc' 2>/dev/null)" ]] || return 0
+  rt_standards_file "$1" .shellcheckrc || return 0
   # shellcheck disable=SC2154 # set by resolve-tool.sh's rt_standards_file
   BF_SC_RC="$RT_STANDARDS_FILE"
   return 0
