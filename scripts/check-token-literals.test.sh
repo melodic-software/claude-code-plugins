@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles/package.json scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/bundle-manifest.ts
 set -uo pipefail
 unset CHECK_DATA_ROOT
 
