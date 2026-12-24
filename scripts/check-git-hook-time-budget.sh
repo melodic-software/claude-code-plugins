@@ -461,8 +461,10 @@ if [[ -n "$std_dir" ]]; then
   }
 fi
 find "$ROOT/docs/conventions" -maxdepth 1 -type f -exec cp {} "$fx/docs/conventions/" \; 2>/dev/null
-for f in .editorconfig .shellcheckrc _typos.toml ruff.toml .ruff-standards.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
-  [[ -f "$ROOT/$f" ]] && cp "$ROOT/$f" "$fx/$f"
+for f in .editorconfig .shellcheckrc _typos.toml ruff.toml .ruff-standards.toml biome.json .github/standards/biome/biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
+  [[ -f "$ROOT/$f" ]] || continue
+  [[ "$f" != */* ]] || mkdir -p "$fx/${f%/*}"
+  cp "$ROOT/$f" "$fx/$f"
 done
 [[ -f "$fx/automation.json" ]] || echo '{ "checks": {} }' >"$fx/automation.json"
 [[ -f "$fx/ruff.toml" ]] || : >"$fx/ruff.toml"

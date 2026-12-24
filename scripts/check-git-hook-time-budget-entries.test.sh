@@ -53,6 +53,17 @@ else
   fail "commit-entry should find .ruff-standards.toml in the fixture: $out"
 fi
 
+shared_biome=.github/standards/biome/biome.json
+r="$TMP/shared-biome"
+make_root "$r" "grep -q linter $shared_biome" ':'
+mkdir -p "$r/${shared_biome%/*}"
+echo '{ "linter": {} }' >"$r/$shared_biome"
+if out="$(gate --root "$r" --force --runs 1 2>&1)" && grep -qE '^  commit-entry +[0-9.]+ s .* exit 0$' <<<"$out"; then
+  ok "the fixture has the shared Biome file that biome.json extends"
+else
+  fail "commit-entry should find $shared_biome in the fixture: $out"
+fi
+
 # shellcheck disable=SC2016
 RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/origin/HEAD)...HEAD" | wc -l | tr -d " " >'"'$TMP/wide/rec/range'"
 r="$TMP/linked"

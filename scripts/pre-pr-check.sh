@@ -245,12 +245,10 @@ for p in "${existing_files[@]}"; do
       js_files+=("$p")
       code_files+=("$p")
       need_code_comment=1
-      need_ratchet=1
       ;;
     *.json | *.jsonc)
       js_files+=("$p")
       need_code_comment=1
-      need_ratchet=1
       ;;
     *.md | *.mdc)
       md_files+=("$p")
@@ -305,7 +303,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) need_ratchet=1 ;;
+    pyrightconfig.json) need_ratchet=1 ;;
     *) ;;
   esac
   case "$p" in
@@ -437,10 +435,12 @@ if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]];
 fi
 ((${#py_files[@]})) && register_check "ruff-format" "ruff format ${py_files[*]}"
 ((${#py_files[@]})) && register_check "ruff-lint" "ruff check --fix ${py_files[*]}"
-((${#js_files[@]})) && register_check "biome" "biome check --write ${js_files[*]}"
+biome_flags=()
 if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.sh" ]]; then
+  biome_flags=(--linter-enabled=false)
   register_check "js-lint" "sh plugins/javascript-format/git-hooks/lint.sh --worktree"
 fi
+((${#js_files[@]})) && register_check "biome" "biome check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
 ((${#md_files[@]})) && register_check "lychee-offline" "lychee --offline ${md_files[*]}"
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
@@ -522,8 +522,8 @@ fi
 if ((need_cheatsheet)) && [[ -f "$ROOT/scripts/generate-cheatsheet.mjs" ]]; then
   register_check "cheatsheet" "node scripts/generate-cheatsheet.mjs --root ."
 fi
-if ((need_ratchet)) && [[ -f "$ROOT/lib/ratchet.py" && -f "$ROOT/.github/lint-ratchets.json" ]]; then
-  register_check "lint-ratchets" "python3 lib/ratchet.py check --file .github/lint-ratchets.json; python3 scripts/lint-ratchet.py pyright --base-ref ${mb:-HEAD}"
+if ((need_ratchet)) && [[ -f "$ROOT/scripts/lint-ratchet.py" ]]; then
+  register_check "lint-ratchets" "python3 scripts/lint-ratchet.py pyright --base-ref ${mb:-HEAD}"
 fi
 
 if ((list_only)); then
@@ -732,7 +732,7 @@ run_one() {
         printf 'SKIP tool missing: biome\n' >"$out"
         return 3
       fi
-      "$bin" check --no-errors-on-unmatched "${js_files[@]}" >"$out" 2>&1 || rc=$?
+      "$bin" check ${biome_flags[@]+"${biome_flags[@]}"} --no-errors-on-unmatched "${js_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     js-lint)
       run_js_lint >"$out" 2>&1 || rc=$?
@@ -842,8 +842,7 @@ run_one() {
       ;;
     lint-ratchets)
       require_tool python3 "$out" || return 3
-      python3 "$ROOT/lib/ratchet.py" check --file "$ROOT/.github/lint-ratchets.json" >"$out" 2>&1 || rc=$?
-      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" >>"$out" 2>&1 || rc=$?
+      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" >"$out" 2>&1 || rc=$?
       ;;
     *)
       printf 'pre-pr-check: unknown check: %s\n' "$name" >"$out"
