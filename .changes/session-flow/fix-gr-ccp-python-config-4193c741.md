@@ -1,7 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
 ### Changed
 
-- A comment, a test or a code sample changed; nothing a user runs changed.
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
