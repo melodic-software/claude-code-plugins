@@ -21,18 +21,26 @@ _bupm_hold_set() {
       'Fix: reinstall the guardrails plugin, then reissue the call.'
 }
 
-_bupm_checks_jq='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")'
+_bupm_label_checks() {
+  _bupm_exempt=("CI Status" ci-status)
+  [[ "$1" != needs-human ]] || _bupm_exempt+=("PR Check Contract")
+}
+
+_bupm_checks_jq_to() {
+  local -n _cj_out="$1"
+  local name
+  _bupm_label_checks "$2"
+  _cj_out='all(.[]; .bucket=="pass" or .bucket=="skipping"'
+  for name in "${_bupm_exempt[@]}"; do _cj_out+=" or .name==\"$name\""; done
+  _cj_out+=')'
+}
 
 _bupm_checks_jq_ok() {
-  case "$1" in
-    'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")' | \
-      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status" or .name=="CI Status")' | \
-      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status")' | \
-      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")')
-      return 0
-      ;;
-    *) return 1 ;;
-  esac
+  local rest="${1#'all(.[]; .bucket=="pass" or .bucket=="skipping"'}" name
+  [[ "$rest" != "$1" && "$rest" != ')' ]] || return 1
+  _bupm_label_checks "$2"
+  for name in "${_bupm_exempt[@]}"; do rest="${rest/" or .name==\"$name\""/}"; done
+  [[ "$rest" == ')' ]]
 }
 
 # gh -R values: https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go (ParseWithHost)
@@ -267,6 +275,7 @@ _bupm_lift_shape() {
       -R | --repo) grepo="${1-}" && (($#)) && shift ;;
       --json) gjson="${1-}" && (($#)) && shift ;;
       --jq | -q) gjq="${1-}" && (($#)) && shift ;;
+      --required) [[ "$gate" == checks && "$label" == needs-human ]] || return 1 ;;
       -*) return 1 ;;
       *)
         [[ -z "$gnum" && "$a" =~ ^[0-9]+$ ]] || return 1
@@ -276,7 +285,7 @@ _bupm_lift_shape() {
   done
   [[ -n "$gnum" ]] || return 1
   if [[ "$gate" == checks ]]; then
-    [[ "$gjson" == name,bucket ]] && _bupm_checks_jq_ok "$gjq" || return 1
+    [[ "$gjson" == name,bucket ]] && _bupm_checks_jq_ok "$gjq" "$label" || return 1
   else
     [[ "$label" == do-not-merge && "$gjson" == state ]] || return 1
     [[ "$gjq" == '.state=="MERGED"' || "$gjq" == '.state=="MERGED" or .state=="CLOSED"' ]] || return 1
@@ -419,14 +428,16 @@ _bupm_hold_lifts() {
     names+="${names:+, }$label"
   done
   [[ -n "$names" ]] || return 0
-  local pr_num="<N>" rp="<owner>/<repo>" and='&&'
+  local pr_num="<N>" rp="<owner>/<repo>" and='&&' checks_jq
   IFS=$'\x1f' read -r kind label repo num rhost <<<"$first"
   [[ "$num" =~ ^[0-9]+$ ]] && pr_num="$num"
   [[ -n "$repo" && "$repo" != repository-id:/* ]] && _bupm_literal "$repo" && rp="$repo"
   if ((lifts)); then
+    _bupm_checks_jq_to checks_jq "$label"
     _bupm_block hold-label-removal \
       "BLOCKED: this command removes the hold label $names without first passing a check in the same command." \
-      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$_bupm_checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label <label>" \
+      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label $label" \
+      "For needs-human, gh pr checks $pr_num --required leaves out a failed check that the base branch does not require." \
       "A do-not-merge hold that waited on another pull request <M> lifts as: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label do-not-merge"
   fi
   _bupm_block hold-label-removal \
