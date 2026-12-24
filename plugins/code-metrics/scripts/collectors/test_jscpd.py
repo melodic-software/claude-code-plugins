@@ -12,6 +12,7 @@ from harness.stub_harness import (
     REPO_ROOT,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -61,12 +62,25 @@ def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
 
 def run(
     *args: str, path_prefix: Path | None = None, env_extra: dict | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT,
         "jscpd",
         *args,
         env_opts=RunEnv(path_prefix=path_prefix, env_extra=env_extra),
+    )
+
+
+def collect(
+    tmp: str, *files: str, env_extra: dict | None = None
+) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "bash",
+        "duplication",
+        *files,
+        path_prefix=Path(tmp),
+        env_extra=env_extra,
     )
 
 
@@ -85,11 +99,9 @@ class JscpdAdapterTests(unittest.TestCase):
     def test_collect_translates_the_capture_into_one_clone_group(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect", "bash", "duplication", ALPHA, BETA, path_prefix=Path(tmp)
-            )
+            result = collect(tmp, ALPHA, BETA)
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             row = rows[0]
             self.assertIsNone(row["file"])
@@ -106,9 +118,7 @@ class JscpdAdapterTests(unittest.TestCase):
     def test_a_reporting_exit_code_from_jscpd_is_not_a_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), StubOptions(exit_code=1))
-            result = run(
-                "collect", "bash", "duplication", ALPHA, BETA, path_prefix=Path(tmp)
-            )
+            result = collect(tmp, ALPHA, BETA)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(len(result.stdout.splitlines()), 1)
 
@@ -141,23 +151,18 @@ class JscpdAdapterTests(unittest.TestCase):
                 encoding="utf-8",
             )
             make_stub(Path(tmp), StubOptions(capture=absolute))
-            result = run(
-                "collect", "bash", "duplication", ALPHA, BETA, path_prefix=Path(tmp)
-            )
+            result = collect(tmp, ALPHA, BETA)
             self.assertEqual(result.returncode, 0, result.stderr)
-            row = json.loads(result.stdout.splitlines()[0])
+            row = rows_of(result)[0]
             self.assertEqual([i["file"] for i in row["instances"]], [ALPHA, BETA])
 
     def test_the_configured_tunables_reach_the_command_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "argv.log"
             make_stub(Path(tmp), StubOptions(argv_log=log))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
+            result = collect(
+                tmp,
                 ALPHA,
-                path_prefix=Path(tmp),
                 env_extra={
                     "CODE_METRICS_DUP_MIN_TOKENS": "77",
                     "CODE_METRICS_DUP_MIN_LINES": "9",
@@ -179,14 +184,7 @@ class JscpdAdapterTests(unittest.TestCase):
             ]
             listing.write_text("\n".join(files) + "\n", encoding="utf-8")
             make_stub(Path(tmp), StubOptions(argv_log=log, max_args=40))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
-                "--paths-from",
-                str(listing),
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "--paths-from", str(listing))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(len(result.stdout.splitlines()), 1)
             argv, config = log.read_text(encoding="utf-8").split("\n", 1)
@@ -199,7 +197,7 @@ class JscpdAdapterTests(unittest.TestCase):
     def test_a_silent_failure_names_the_jscpd_exit_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             write_stub(Path(tmp) / "jscpd", version_gate("jscpd 5.2.0") + "exit 9\n")
-            result = run("collect", "bash", "duplication", ALPHA, path_prefix=Path(tmp))
+            result = collect(tmp, ALPHA)
             self.assertEqual(result.returncode, 3)
             self.assertIn("jscpd exit code 9", result.stderr)
 
@@ -210,7 +208,7 @@ class JscpdAdapterTests(unittest.TestCase):
                 version_gate("jscpd 5.2.0")
                 + "printf 'jscpd: unsupported format\\n' >&2\nexit 1\n",
             )
-            result = run("collect", "bash", "duplication", ALPHA, path_prefix=Path(tmp))
+            result = collect(tmp, ALPHA)
             self.assertEqual(result.returncode, 3)
             self.assertIn("jscpd-report.json", result.stderr)
             self.assertIn("unsupported format", result.stderr)
@@ -222,15 +220,7 @@ class JscpdAdapterTests(unittest.TestCase):
         ):
             log = Path(tmp) / "argv.log"
             make_stub(Path(tmp), StubOptions(argv_log=log))
-            run(
-                "collect",
-                "bash",
-                "duplication",
-                ALPHA,
-                BETA,
-                path_prefix=Path(tmp),
-                env_extra={"TMPDIR": adapter_tmp},
-            )
+            collect(tmp, ALPHA, BETA, env_extra={"TMPDIR": adapter_tmp})
             self.assertIn(Path(adapter_tmp).name, log.read_text(encoding="utf-8"))
             self.assertEqual(list(Path(adapter_tmp).iterdir()), [])
 
@@ -239,13 +229,10 @@ class JscpdAdapterTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 log = Path(tmp) / "argv.log"
                 make_stub(Path(tmp), StubOptions(version_line=version, argv_log=log))
-                result = run(
-                    "collect",
-                    "bash",
-                    "duplication",
+                result = collect(
+                    tmp,
                     ALPHA,
                     BETA,
-                    path_prefix=Path(tmp),
                     env_extra={
                         "CODE_METRICS_DUP_MAX_SIZE": "1mb",
                         "CODE_METRICS_DUP_MAX_LINES": "",
@@ -260,12 +247,9 @@ class JscpdAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "argv.log"
             make_stub(Path(tmp), StubOptions(version_line="jscpd 4.3.0", argv_log=log))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
+            result = collect(
+                tmp,
                 ALPHA,
-                path_prefix=Path(tmp),
                 env_extra={
                     "CODE_METRICS_DUP_MAX_SIZE": "0",
                     "CODE_METRICS_DUP_MAX_LINES": "0",
@@ -282,12 +266,9 @@ class JscpdAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "argv.log"
             make_stub(Path(tmp), StubOptions(argv_log=log))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
+            result = collect(
+                tmp,
                 ALPHA,
-                path_prefix=Path(tmp),
                 env_extra={
                     "CODE_METRICS_DUP_MAX_SIZE": "2kb",
                     "CODE_METRICS_DUP_MAX_LINES": "44",
@@ -305,13 +286,10 @@ class JscpdAdapterTests(unittest.TestCase):
             big = Path(tmp) / "big.sh"
             big.write_text("echo line\n" * 100, encoding="utf-8")
             make_stub(Path(tmp), StubOptions(argv_log=log))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
+            result = collect(
+                tmp,
                 ALPHA,
                 str(big),
-                path_prefix=Path(tmp),
                 env_extra={
                     "CODE_METRICS_DUP_MAX_LINES": "50",
                     "CODE_METRICS_PARTIAL_REASON_FILE": str(note),
@@ -332,13 +310,10 @@ class JscpdAdapterTests(unittest.TestCase):
             log = Path(tmp) / "argv.log"
             note = Path(tmp) / "partial"
             make_stub(Path(tmp), StubOptions(argv_log=log))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
+            result = collect(
+                tmp,
                 ALPHA,
                 BETA,
-                path_prefix=Path(tmp),
                 env_extra={
                     "CODE_METRICS_DUP_MAX_SIZE": "10",
                     "CODE_METRICS_PARTIAL_REASON_FILE": str(note),
@@ -357,14 +332,8 @@ class JscpdAdapterTests(unittest.TestCase):
     def test_the_skip_reason_goes_to_stderr_when_no_reason_file_is_set(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
-                ALPHA,
-                BETA,
-                path_prefix=Path(tmp),
-                env_extra={"CODE_METRICS_DUP_MAX_SIZE": "10"},
+            result = collect(
+                tmp, ALPHA, BETA, env_extra={"CODE_METRICS_DUP_MAX_SIZE": "10"}
             )
             self.assertEqual(result.returncode, 0)
             self.assertIn("2 of 2 files skipped", result.stderr)
@@ -378,13 +347,10 @@ class JscpdAdapterTests(unittest.TestCase):
                 ALPHA.encode() + b"\n" + b"src/bad-\xff.sh\n" + BETA.encode() + b"\n"
             )
             make_stub(Path(tmp), StubOptions(argv_log=log))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
+            result = collect(
+                tmp,
                 "--paths-from",
                 str(listing),
-                path_prefix=Path(tmp),
                 env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -406,14 +372,7 @@ class JscpdAdapterTests(unittest.TestCase):
             listing = Path(tmp) / "paths.txt"
             listing.write_bytes(b"bad-\xfe.sh\n")
             make_stub(Path(tmp), StubOptions(argv_log=log))
-            result = run(
-                "collect",
-                "bash",
-                "duplication",
-                "--paths-from",
-                str(listing),
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "--paths-from", str(listing))
             self.assertEqual((result.returncode, result.stdout), (0, ""))
             self.assertIn("bad-\\xfe.sh", result.stderr)
             self.assertFalse(log.exists(), "jscpd was invoked with no files")
