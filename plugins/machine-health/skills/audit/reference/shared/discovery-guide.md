@@ -41,7 +41,7 @@ Anything else lands in `<StateBase>/TODO.md` as a proposal for human review: new
 machine-derived text: it records the proposal in the report and `<StateBase>/TODO.md`, and writes
 no script and no overlay entry):
 
-1. Create `<StateBase>/scripts/<os>/checks/Test-<Thing>.ps1`. Use an existing check as template: set `$id`, `$category` and `$commands`, put the check in a `$checkBody` script block that returns one `New-HealthResult`, then dot-source `Invoke-HealthCheckEnvelope.ps1` with them, which owns the catch, the `UNKNOWN` fallback and the result write (contract in the script header).
+1. Create `<StateBase>/scripts/<os>/checks/Test-<Thing>.ps1`. Use an existing check as template: set `$id`, `$category` and `$commands`, put the check in a `$checkBody` script block that returns one `New-HealthResult`, then dot-source `Invoke-HealthCheckEnvelope.ps1` with them, which owns the catch, the `UNKNOWN` fallback and the result write (contract: [`check-catalog.md`](../windows/check-catalog.md), above section 1).
 2. Append a full entry to the overlay at `<StateBase>/catalog/checks.local.jsonc` with `added_on: <run_id_date>`, `crash_count: 0`, `identical_streak: 0`. See `catalog-overlay.md` § Custom checks.
 3. Note the addition in this run's report under "Newly discovered checks" with one-line rationale.
 

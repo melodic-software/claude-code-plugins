@@ -45,7 +45,7 @@ Each section documents:
 - **Severity rubric:** per-level thresholds.
 - **Notes:** gotchas and degradation behavior.
 
-All checks emit the schema in `reference/shared/output-schema.md`, and dot-source `scripts/windows/lib/Invoke-HealthCheckEnvelope.ps1`, which writes the result and falls back to `UNKNOWN` with a reason rather than throw. A check passes it `-Id`, `-Category`, `-Commands`, `-FailureSummary` and a `-CheckBody` script block that returns the result; the script header states the contract.
+All checks emit the schema in `reference/shared/output-schema.md`, and dot-source `scripts/windows/lib/Invoke-HealthCheckEnvelope.ps1`, which writes the result and falls back to `UNKNOWN` with a reason rather than throw. A check passes it `-Id`, `-Category`, `-Commands`, `-FailureSummary` and a `-CheckBody` script block that returns exactly one `New-HealthResult`; a throw or any other output becomes `UNKNOWN`. Dot-source it, never call it: the body then runs in the check's own scope, which Pester mocks reach. In the body, `$sw` is the running stopwatch. `-BodyArgument` is splatted onto the body, and `-PassThru` returns the result instead of writing it. A custom check may instead set `$id`, `$category`, `$commands`, `$FailureSummary` and `$CheckBody`, assign `$result` in the body, and dot-source the script without arguments.
 
 ---
 
@@ -117,20 +117,19 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Commands:**
 
   ```powershell
-  Get-WinEvent -LogName System -MaxEvents 500 |
-      Where-Object { $_.LevelDisplayName -in 'Error','Critical' }
-
-  # BSODs + unexpected shutdowns
-  Get-WinEvent -FilterHashtable @{ LogName='System'; ProviderName='Microsoft-Windows-WER-SystemErrorReporting' } -ErrorAction SilentlyContinue
-  Get-WinEvent -FilterHashtable @{ LogName='System'; ProviderName='Microsoft-Windows-Kernel-Power'; Id=41 } -ErrorAction SilentlyContinue
+  Get-WinEvent -FilterHashtable @{ LogName='System'; Level=1,2; StartTime=(Get-Date).AddDays(-7) }
   ```
+
+  `Level` is numeric (1 Critical, 2 Error) because `LevelDisplayName` is localized, and `StartTime`
+  bounds the window because a `-MaxEvents` cap can drop events on a busy host. DCOM 10016, which
+  Windows logs on healthy hosts, is not counted; `filtered_noise_count` says how many were left out.
 
 - **Severity rubric:**
   - `CRIT`: any BugCheck **or Kernel-Power 41** event in last 7 days OR any `disk`-source Error/Critical event in last 7 days.
   - `WARN`: >5 repeat errors from the same `ProviderName + Id` in last 7 days.
-  - `INFO`: fewer than 5 repeats; otherwise OK.
+  - `INFO`: any other Error/Critical event; otherwise OK.
 
-- **Notes:** Group results by `ProviderName + Id`; report top 5 by frequency with first/last occurrence timestamps in `detail`. Keep the full top-20 list in the report appendix.
+- **Notes:** Group results by `ProviderName + Id`; report top 5 by frequency with first/last occurrence timestamps in `detail`. The report appendix shows the same five.
 
 ---
 
@@ -963,15 +962,15 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **What it lists:** one FindingItem per Run and RunOnce value (HKCU, HKLM, HKLM WOW6432Node), per
   file in the user and common Startup folders, and per scheduled task with a logon trigger. A
   Startup-folder shortcut is listed by its path; it is never opened, so its target is not resolved.
-  The registry keys and folders are read directly, never through `Win32_StartupCommand`; why is in
-  the header of `scripts/windows/lib/Get-RunKeyEntry.ps1`.
+  The registry keys and folders are read directly, never through `Win32_StartupCommand`: it reports
+  a location string per entry, not the scopes that the StartupApproved keys use.
 - **Approved state:** Explorer's StartupApproved keys record whether the owner turned an entry off.
   `approved_state` is `enabled`, `disabled` (with `disabled_at` when the value carries a time),
   `unknown` (with the value's first byte in `approved_raw_byte`), or `none` when the entry has no
   StartupApproved value or, like RunOnce, has no StartupApproved key. A logon task reads `enabled` or
-  `disabled` from its task state. Decision: decode only the bytes in the table in
-  `scripts/windows/lib/Read-StartupApproved.ps1` (its header covers the encoding) and keep every
-  other byte `unknown` with its raw value, pinned by
+  `disabled` from its task state. Microsoft does not document the value: its first byte is the state,
+  and a FILETIME after it is when it was disabled. Decision: decode only the bytes in the table in
+  `scripts/windows/lib/Read-StartupApproved.ps1`, keep others `unknown` with the raw value, pinned by
   `tests/windows/lib/Read-StartupApproved.Tests.ps1`. **Recheck trigger**: a
   probe ties another first byte to the state Task Manager shows, or Microsoft documents the key.
 - **Severity rubric:**
@@ -1009,8 +1008,8 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
 - **Installed apps:** Uninstall entries with a display name that are neither system components nor
   updates, plus the user's packaged apps that are not framework, resource or system packages.
-  Decision: `Win32_Product` is never queried; why is in the header of
-  `scripts/windows/lib/Get-InstalledApp.ps1`, which points to the Remarks of
+  Decision: `Win32_Product` is never queried, because enumerating it starts a consistency check
+  that verifies and repairs installed packages: Remarks of
   [Win32_Product class](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/aa394378(v=vs.85)#remarks).
 - **Evidence window:** `evidence_start` is the later of the OS install date and the profile's
   creation time; no launch record predates either. The window is whatever the host has, so it is
@@ -1026,9 +1025,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     with no UserAssist entry, or a Win32 app with neither an install folder nor a DisplayIcon
     executable.
   - Decision: a missing launch record is never treated as proof the app is unused;
-    `no-launch-recorded` means only that no launch was recorded. The record layout is decoded in
-    `scripts/windows/lib/Read-UserAssist.ps1` (its header covers the layout); a host whose values
-    no longer fit reads `userassist_state` `error`.
+    `no-launch-recorded` means only that no launch was recorded. Microsoft does not document the
+    layout that `scripts/windows/lib/Read-UserAssist.ps1` decodes: ROT13 value names, and
+    fixed-length records that hold a FILETIME. A host whose values do not fit reads `userassist_state` `error`.
     **Recheck trigger**: `userassist_state` reads `error` on a fleet host,
     or `launched_count` reads 0 where apps are in daily use.
 - **Severity rubric:**
@@ -1063,14 +1062,13 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   one of `Preferences` and `Secure Preferences` can hold a full entry and the other a stub, so the
   two are merged per extension id (`Secure Preferences` wins); an entry with no location after the
   merge is dropped. Firefox themes, language packs and dictionaries are not listed.
-
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted extension that is any of: loaded unpacked or from the command line;
     installed at the store location but not from the web store (Edge records `from_webstore`
     false for its own Add-ons store and for the Chrome Web Store, so for an Edge extension whose
     manifest `update_url` is either store's update endpoint the check asks that store's update
-    service whether it lists the id, with an undocumented [Omaha update check](https://github.com/google/omaha/blob/main/doc/ServerProtocolV3.md): listed counts as from the
-    store, while unlisted, or a lookup that fails, stays flagged with its reason); a Chromium store, external or
+    service whether it lists the id: listed counts as from the store, while unlisted, or a lookup
+    that fails, stays flagged with its reason); a Chromium store, external or
     policy extension whose install path is absolute (the browser keeps those relative to the
     profile); a Chromium policy extension that no forcelist or ExtensionSettings entry names; a
     Chromium component whose path is not inside the browser's own install folder, or whose install
@@ -1086,7 +1084,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     could not be read (`<browser>`, `<browser>/<profile folder>` or `policy`), and the summary
     counts them.
   - A muted item stays in `detail.items[]` and does not raise the level. Never `CRIT`.
-
+- **Store lookup:** an [Omaha update check](https://github.com/google/omaha/blob/main/doc/ServerProtocolV3.md).
+  Neither store documents its endpoint. The request sends a placeholder version because the Edge
+  endpoint answered HTTP 500 without one (probed 2026-12-01). Recheck when every Edge extension
+  that needs the lookup reads unknown.
 - **Policy entries:** `detail.policy_entries` lists every forcelist entry and every
   ExtensionSettings id whose installation mode installs it, each with its `source` (`forcelist`
   or `extension-settings`), hive, extension id, update URL without its query string and, for
@@ -1096,7 +1097,6 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   the entries in that state. How the browser and Learn treat such entries is in the pointers
   below; the check does not claim the entry was blocked. When domain membership cannot be read, no entry is off-store and
   `domain_read_state` says so.
-
 - **Pointers:** Microsoft Learn,
   [ExtensionInstallForcelist, Description](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensioninstallforcelist#description)
   and [Registry settings](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensioninstallforcelist#registry-settings);
