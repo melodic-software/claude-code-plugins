@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/secret-pattern-detection.sh
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/git-hooks/gitleaks-content.toml
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -57,6 +57,26 @@ assert_contains "Stripe → message" "$OUT" "Stripe Key"
 
 scan "OpenAI bare sk- key → exit 2" 2 "$(write_json "$FIXTURE" "OPENAI_KEY='$OPENAI_BARE_KEY'")"
 assert_contains "OpenAI bare sk- → message" "$OUT" "OpenAI API Key"
+
+CLAUDE_OAUTH_PREFIX='sk-ant-o'
+CLAUDE_OAUTH_DIR="$TEST_TMPDIR/claude-oauth"
+mkdir "$CLAUDE_OAUTH_DIR"
+for kind in at01 rt01; do
+  claude_oauth_token="$CLAUDE_OAUTH_PREFIX$kind-$(printf 'aB3_-%.0s' {1..19})"
+  scan "Claude OAuth token, $kind → exit 2" 2 "$(write_json "$FIXTURE" "CLAUDE_CODE_OAUTH_TOKEN='$claude_oauth_token'")"
+  assert_contains "Claude OAuth token, $kind → message" "$OUT" "Anthropic OAuth Token"
+  printf '%s\n' "$claude_oauth_token" >"$CLAUDE_OAUTH_DIR/$kind"
+done
+if command -v gitleaks >/dev/null 2>&1; then
+  assert_eq "gitleaks-content.toml finds both Claude OAuth tokens" \
+    "at01: secret-anthropic-oauth: Anthropic OAuth Token
+rt01: secret-anthropic-oauth: Anthropic OAuth Token" \
+    "$(gitleaks dir "$CLAUDE_OAUTH_DIR" --config "$HOOK_DIR/../git-hooks/gitleaks-content.toml" \
+      --exit-code 0 --no-banner --log-level error --redact --report-format json --report-path - |
+      jq -r '.[] | "\(.File | sub(".*[/\\\\]"; "")): \(.RuleID): \(.Description)"' | sort)"
+else
+  echo "skip: gitleaks is not on PATH, so gitleaks-content.toml was not run"
+fi
 
 scan "PEM private key → exit 2" 2 "$(write_json "$FIXTURE" "$PEM_HEADER")"
 assert_contains "PEM → message" "$OUT" "Private Key (PEM)"
