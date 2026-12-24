@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { makeStopFileError, POOL_URLS, untilByPool, withEnv } from "./api-budget.fixtures.mjs";
 import { apiLimits, apiLimitsOrBuiltIn, classify, createRateLimitLatch, DISPATCH_FLOOR_GRACE_MS, entryOf, FALLBACK_NOTE, headerStop, isContentWrite, limitWaitMs, poolOf, RateLimitStop, RESEND, serverErrorHold, WAIT_BUDGET_SECONDS, waitBudgetMs } from "./rate-guard.mjs";
 import { REPO_ROOT } from "../../scripts/lib/github-repo-root.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
@@ -155,6 +156,17 @@ function latchFor({ now = NOW, hold = false, budgetMs } = {}) {
   return { latch, lines, clock, waits, failed: () => failed };
 }
 
+const quiet = (stopFile = null, lines = []) => ({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile });
+
+function latchWithoutLimits() {
+  const lines = [];
+  const limits = () => {
+    throw new Error("ENOENT");
+  };
+  return { latch: createRateLimitLatch({ ...quiet(null, lines), limits }), lines };
+}
+
+const reading = (remaining, extra = {}) => [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": "1792751600", ...extra }];
 const PRIMARY = [403, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" }, { message: "API rate limit exceeded for installation ID 1." }];
 const URL_A = "https://api.github.com/repos/o/r/pulls/1";
 const URL_B = "https://api.github.com/repos/o/r/issues/2";
@@ -443,8 +455,7 @@ test("a 5xx without retry-after holds nothing", async () => {
 });
 
 test("under the read floor: one warning, no failure, calls still go, belowFloor reports it", async () => {
-  const low = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "450", "x-ratelimit-reset": "1792751600" }];
-  const gh = fakeGitHub([low, low]);
+  const gh = fakeGitHub([reading(450), reading(450)]);
   const { latch, lines, failed } = latchFor();
   const fetch = latch.guard(gh.fetch);
   await fetch(URL_A);
@@ -459,8 +470,7 @@ test("under the read floor: one warning, no failure, calls still go, belowFloor 
 });
 
 test("github-token's read floor is a share of the header's limit: 4050 of 5000 reads on, 499 warns, and a remaining above zero sends on", async () => {
-  const at = (remaining) => [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": "1792751600" }];
-  const gh = fakeGitHub([at(4050), at(499), at(499)]);
+  const gh = fakeGitHub([reading(4050), reading(499), reading(499)]);
   const { latch, lines, failed } = latchFor();
   const fetch = latch.guard(gh.fetch);
   await fetch(URL_A);
@@ -473,7 +483,7 @@ test("github-token's read floor is a share of the header's limit: 4050 of 5000 r
   assert.deepEqual(lines, ["::warning::GitHub's core API has under its read floor left (499 of 5000); reads continue"]);
 });
 
-const nearZero = (remaining, extra = {}) => [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core", ...extra }];
+const nearZero = (remaining, extra = {}) => reading(remaining, { "x-ratelimit-resource": "core", ...extra });
 
 test("stop-floor defaults to 0.02 for every pool", () => {
   for (const [name, fields] of Object.entries(apiLimits({ resolvedPath: "" }))) {
@@ -605,16 +615,7 @@ test("graphql 200 with RATE_LIMITED latches graphql", async () => {
 });
 
 test("without readable rate-limit defaults the latch still stops, and plans to its built-in defaults", async () => {
-  const lines = [];
-  const latch = createRateLimitLatch({
-    now: () => NOW,
-    log: (line) => lines.push(line),
-    fail: () => {},
-    stopFile: null,
-    limits: () => {
-      throw new Error("ENOENT");
-    },
-  });
+  const { latch, lines } = latchWithoutLimits();
   const gh = fakeGitHub([PRIMARY]);
   const fetch = latch.guard(gh.fetch);
   await fetch(URL_A);
@@ -623,18 +624,8 @@ test("without readable rate-limit defaults the latch still stops, and plans to i
 });
 
 test("without readable rate-limit defaults the read floor is still checked", async () => {
-  const lines = [];
-  const latch = createRateLimitLatch({
-    now: () => NOW,
-    log: (line) => lines.push(line),
-    fail: () => {},
-    stopFile: null,
-    limits: () => {
-      throw new Error("ENOENT");
-    },
-  });
-  const low = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "450", "x-ratelimit-reset": "1792751600" }];
-  const fetch = latch.guard(fakeGitHub([low]).fetch);
+  const { latch, lines } = latchWithoutLimits();
+  const fetch = latch.guard(fakeGitHub([reading(450)]).fetch);
   await fetch(URL_A);
   assert.equal(latch.belowFloor(URL_A), true);
   assert.ok(lines.some((line) => /under its read floor left/.test(line)));
@@ -686,7 +677,7 @@ test("one limit stops every helper in the process, and the process exits red unl
 test("a stop is written to the job's stop file, and a later latch refuses from it", async () =>
   withDir(async (dir) => {
     const stopFile = join(dir, "api-budget", "stop");
-    const options = { now: () => NOW, log: () => {}, fail: () => {}, limits: () => ({}), stopFile };
+    const options = quiet(stopFile);
     const gh = fakeGitHub([PRIMARY]);
     const first = createRateLimitLatch(options).guard(gh.fetch);
     await first(URL_A);
@@ -704,7 +695,7 @@ test("a stop the stop file cannot take is reported in the error line, and the la
     chmodSync(dirname(stopFile), 0o555);
     const lines = [];
     const gh = fakeGitHub([PRIMARY, [200]]);
-    const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile });
+    const latch = createRateLimitLatch(quiet(stopFile, lines));
     const fetch = latch.guard(gh.fetch);
     await fetch(URL_A);
     const error = lines.find((line) => line.startsWith("::error::"));
@@ -716,20 +707,13 @@ test("a stop the stop file cannot take is reported in the error line, and the la
   });
 });
 
-const POOL_URLS = {
-  core: "https://api.github.com/repos/o/r",
-  graphql: "https://api.github.com/graphql",
-  search: "https://api.github.com/search/issues?q=x",
-  code_search: "https://api.github.com/search/code?q=x",
-};
-
 for (const vector of VECTORS.stop_files) {
   test(`stop file: ${vector.name}`, () =>
     withDir((dir) => {
       const stopFile = join(dir, "stop");
       writeFileSync(stopFile, vector.text);
-      const latch = createRateLimitLatch({ now: () => NOW, log: () => {}, fail: () => {}, limits: () => ({}), stopFile });
-      assert.deepEqual(Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)])), vector.until);
+      const latch = createRateLimitLatch(quiet(stopFile));
+      assert.deepEqual(untilByPool(latch), vector.until);
     }));
 }
 
@@ -741,7 +725,7 @@ for (const vector of VECTORS.stop_causes) {
       if (vector.cause !== null) {
         writeFileSync(join(dir, "cause"), vector.cause);
       }
-      const latch = createRateLimitLatch({ now: () => NOW, log: () => {}, fail: () => {}, limits: () => ({}), stopFile });
+      const latch = createRateLimitLatch(quiet(stopFile));
       assert.deepEqual({ core: latch.serverStatus(POOL_URLS.core), graphql: latch.serverStatus(POOL_URLS.graphql) }, vector.server);
     }));
 }
@@ -750,7 +734,7 @@ test("each stop's cause goes in the job's cause file, and a later latch words a 
   withDir(async (dir) => {
     const stopFile = join(dir, "api-budget", "stop");
     const lines = [];
-    const options = { now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile };
+    const options = quiet(stopFile, lines);
     const gh = fakeGitHub([[503, { "retry-after": "120" }, ""], PRIMARY]);
     await createRateLimitLatch(options).guard(gh.fetch)(URL_A);
     assert.equal(readFileSync(join(dir, "api-budget", "cause"), "utf8"), "* 1792748120 server-503\n");
@@ -768,7 +752,7 @@ test("a stop no header timed goes in the fallback file, not guessed, and its hit
   withDir(async (dir) => {
     const stopFile = join(dir, "api-budget", "stop");
     const lines = [];
-    const options = { now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile };
+    const options = quiet(stopFile, lines);
     const gh = fakeGitHub([[403, {}, { message: "API rate limit exceeded for installation ID 1." }]]);
     const latch = createRateLimitLatch(options);
     await latch.guard(gh.fetch)(URL_A);
@@ -794,32 +778,12 @@ test("a stop the stop file cannot take leaves the cause file unwritten", SKIP_RO
     chmodSync(stopFile, 0o444);
     const lines = [];
     const gh = fakeGitHub([[503, { "retry-after": "120" }, ""]]);
-    await createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile }).guard(gh.fetch)(URL_A);
+    await createRateLimitLatch(quiet(stopFile, lines)).guard(gh.fetch)(URL_A);
     assert.match(lines.join("\n"), /the stop could not be recorded in the job's stop file \(EACCES\)/);
     assert.deepEqual(readdirSync(join(dir, "api-budget")), ["stop"]);
     chmodSync(stopFile, 0o644);
   });
 });
-
-function makeStopFileError(dir, layout) {
-  const budget = join(dir, "api-budget");
-  const stop = join(budget, "stop");
-  if (layout === "api-budget-is-file") {
-    writeFileSync(budget, "");
-    return { stop, undo: () => {} };
-  }
-  mkdirSync(budget);
-  if (layout === "stop-unreadable") {
-    writeFileSync(stop, "core 1792751600\n");
-    chmodSync(stop, 0o000);
-  } else if (layout === "stop-is-directory") {
-    mkdirSync(stop);
-  } else if (layout === "api-budget-unsearchable") {
-    writeFileSync(stop, "core 1792751600\n");
-    chmodSync(budget, 0o600);
-  }
-  return { stop, undo: () => chmodSync(budget, 0o755) };
-}
 
 for (const vector of VECTORS.stop_file_errors) {
   const skipRootRead = { skip: vector.error === "EACCES" && ROOT && "root reads any file" };
@@ -827,8 +791,8 @@ for (const vector of VECTORS.stop_file_errors) {
     await withDir((dir) => {
       const { stop: stopFile, undo } = makeStopFileError(dir, vector.layout);
       const lines = [];
-      const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile });
-      assert.deepEqual(Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)])), vector.until);
+      const latch = createRateLimitLatch(quiet(stopFile, lines));
+      assert.deepEqual(untilByPool(latch), vector.until);
       const errors = lines.filter((line) => line.startsWith("::error::"));
       if (vector.error === "ENOENT") {
         assert.deepEqual(errors, []);
@@ -842,13 +806,10 @@ for (const vector of VECTORS.stop_file_errors) {
 }
 
 test("the guard keeps a reading of each answer under API_BUDGET_TOKEN, and none without it", async () =>
-  withDir(async (dir) => {
-    const saved = { token: process.env.API_BUDGET_TOKEN, temp: process.env.RUNNER_TEMP };
-    process.env.RUNNER_TEMP = dir;
-    const ok = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4990", "x-ratelimit-used": "10", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" }];
-    const options = { now: () => NOW, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null };
-    try {
-      delete process.env.API_BUDGET_TOKEN;
+  withDir((dir) =>
+    withEnv({ RUNNER_TEMP: dir, API_BUDGET_TOKEN: undefined }, async () => {
+      const ok = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4990", "x-ratelimit-used": "10", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" }];
+      const options = quiet();
       await createRateLimitLatch(options).guard(fakeGitHub([ok]).fetch)(URL_A);
       assert.equal(readdirSync(dir).length, 0);
       process.env.API_BUDGET_TOKEN = "github-token";
@@ -858,13 +819,7 @@ test("the guard keeps a reading of each answer under API_BUDGET_TOKEN, and none 
         await guarded(url);
       }
       assert.equal(readFileSync(join(dir, "api-budget", "github-token"), "utf8"), "200 5000 4990 10 1792751600 core repos/{repo}/pulls/{n}\n404 5000 4989 11 1792751600 core repos/{repo}/pulls/{n}\n500 na na na na na repos/{repo}/issues/{n}\n");
-    } finally {
-      for (const [key, value] of [["API_BUDGET_TOKEN", saved.token], ["RUNNER_TEMP", saved.temp]]) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
-  }));
+    })));
 
 test("isContentWrite counts the issue, pull request, comment, review and label writes, and GraphQL mutations", () => {
   const repo = "https://api.github.com/repos/o/r";
@@ -894,30 +849,20 @@ test("isContentWrite counts the issue, pull request, comment, review and label w
 });
 
 test("a guarded content write is counted in the job's content-creation file, a read is not", async () =>
-  withDir(async (dir) => {
-    const saved = process.env.RUNNER_TEMP;
-    process.env.RUNNER_TEMP = dir;
-    try {
+  withDir((dir) =>
+    withEnv({ RUNNER_TEMP: dir }, async () => {
       const gh = fakeGitHub([[201], [200]]);
-      const options = { now: () => NOW, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null };
-      const fetch = createRateLimitLatch(options).guard(gh.fetch);
+      const fetch = createRateLimitLatch(quiet()).guard(gh.fetch);
       await fetch("https://api.github.com/repos/o/r/issues/7/comments", { method: "POST", body: "{}" });
       await fetch("https://api.github.com/repos/o/r/issues/7/comments");
       assert.equal(readFileSync(join(dir, "api-budget", "content-creation"), "utf8"), `${VECTORS.vector_now}\n`);
-    } finally {
-      if (saved === undefined) delete process.env.RUNNER_TEMP;
-      else process.env.RUNNER_TEMP = saved;
-    }
-  }));
+    })));
 
 test("a guard given a token records its readings under that name, and one without under API_BUDGET_TOKEN", async () =>
-  withDir(async (dir) => {
-    const saved = { RUNNER_TEMP: process.env.RUNNER_TEMP, API_BUDGET_TOKEN: process.env.API_BUDGET_TOKEN };
-    process.env.RUNNER_TEMP = dir;
-    process.env.API_BUDGET_TOKEN = "lanes-app";
-    try {
+  withDir((dir) =>
+    withEnv({ RUNNER_TEMP: dir, API_BUDGET_TOKEN: "lanes-app" }, async () => {
       const gh = fakeGitHub([[200], [200], [200]]);
-      const latch = createRateLimitLatch({ now: () => NOW, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
+      const latch = createRateLimitLatch(quiet());
       const app = latch.guard(gh.fetch);
       const actions = latch.guard(gh.fetch, { token: "github-token" });
       await app("https://api.github.com/repos/o/r/issues/7");
@@ -926,33 +871,20 @@ test("a guard given a token records its readings under that name, and one withou
       const lines = (name) => readFileSync(join(dir, "api-budget", name), "utf8").trim().split("\n").length;
       assert.equal(lines("lanes-app"), 1);
       assert.equal(lines("github-token"), 2);
-    } finally {
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
-  }));
+    })));
 
-test("a guard given a token plans to that token's limits.api entry, not API_BUDGET_TOKEN's", async () => {
-  const saved = process.env.API_BUDGET_TOKEN;
-  process.env.API_BUDGET_TOKEN = "lanes-app";
-  try {
-    const past = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4050", "x-ratelimit-reset": "1792751600" }];
+test("a guard given a token plans to that token's limits.api entry, not API_BUDGET_TOKEN's", () =>
+  withEnv({ API_BUDGET_TOKEN: "lanes-app" }, async () => {
     const limits = () => ({ "github-token": { "read-floor": 0.9 }, "lanes-app": { "read-floor": 0.1 } });
     const warned = async (options) => {
       const lines = [];
-      const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits, stopFile: null });
-      await latch.guard(fakeGitHub([past]).fetch, options)(URL_A);
+      const latch = createRateLimitLatch({ ...quiet(null, lines), limits });
+      await latch.guard(fakeGitHub([reading(4050)]).fetch, options)(URL_A);
       return lines.length;
     };
     assert.equal(await warned({ token: "github-token" }), 1);
     assert.equal(await warned(), 0);
-  } finally {
-    if (saved === undefined) delete process.env.API_BUDGET_TOKEN;
-    else process.env.API_BUDGET_TOKEN = saved;
-  }
-});
+  }));
 
 const workflow = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
 const jobOf = (text, id) => workflowText(text).job(id);

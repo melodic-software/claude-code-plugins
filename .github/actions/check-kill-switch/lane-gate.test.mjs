@@ -52,7 +52,7 @@ for (const [kind, lane] of Object.entries(KINDS)) {
     assert.deepEqual([off.outputs.proceed, off.outputs.reason, off.outputs.cause, off.outputs.enabled, off.calls], ["false", "kill-switch", "lane-off", "false", []]);
     assert.ok(off.lines.includes(`::notice title=lane-gate::lanes.${lane}.enabled is false, so the lane stops (cause lane-off)`), off.lines.join("\n"));
     assert.ok(off.lines.includes('::notice title=stop-record::{"pool":null,"cause":"lane-off","reset":null}'));
-    const on = await runLane(lane, { fake: forge({ open: 2, runs: [{ at: NOW - 2 * DAY, sha: "a".repeat(40) }] }), env: { DONE_JOB: lane === KINDS.scheduled ? "Scan" : "" } });
+    const on = await runLane(lane, { fake: forge({ open: 2, runs: [{ at: NOW - 2 * DAY, sha: "a".repeat(40) }] }), env: { DONE_JOB: "" } });
     assert.deepEqual([on.outputs.proceed, on.outputs.cause, on.outputs.enabled], ["true", "ok", "true"]);
   });
 }
@@ -142,7 +142,21 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
   }
 });
 
-const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
+const parsed = new Map();
+function workflow(file) {
+  if (!parsed.has(file)) parsed.set(file, parse(readFileSync(path.join(WORKFLOWS, file), "utf8")));
+  return parsed.get(file);
+}
+
+function* gateJobs(counts = () => true) {
+  for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
+    for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
+      const steps = job.steps ?? [];
+      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && counts(step));
+      if (at !== -1) yield { file, id, steps, at };
+    }
+  }
+}
 
 const KILL_SWITCH_PATHS = [".github/scripts/lib/github-request-core.mjs", ".github/scripts/lib/retry-core.mjs"];
 const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/step-runtime.mjs", ".github/scripts/lib/github-client.mjs", ...KILL_SWITCH_PATHS];
@@ -155,29 +169,19 @@ function sparseCheckoutEntries(steps, at) {
   return sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
 }
 
-function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {
+function assertSparseCheckoutLists({ file, id, steps, at }, paths) {
   const entries = sparseCheckoutEntries(steps, at);
   if (entries === null) return;
-  const reads = expanded["done-job"] || CONFIG.lanes[expanded.lane]?.["max-open"] !== undefined;
-  for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) {
+  for (const needed of paths) {
     assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
   }
 }
 
 test("every job that calls actions/check-kill-switch checks out its request-core helpers", () => {
   let jobsSeen = 0;
-  for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
-    for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
-      const steps = job.steps ?? [];
-      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? ""));
-      if (at === -1) continue;
-      jobsSeen += 1;
-      const entries = sparseCheckoutEntries(steps, at);
-      if (entries === null) continue;
-      for (const needed of KILL_SWITCH_PATHS) {
-        assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
-      }
-    }
+  for (const gated of gateJobs()) {
+    jobsSeen += 1;
+    assertSparseCheckoutLists(gated, KILL_SWITCH_PATHS);
   }
   assert.ok(jobsSeen > 0, "expected at least one workflow job invoking actions/check-kill-switch");
 });
@@ -202,15 +206,12 @@ test("checkBudget rejects loudly when github-request-core.mjs is missing instead
 
 test("every job whose gate reads a lane block checks out what it reads", () => {
   const gates = {};
-  for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
-    for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
-      const steps = job.steps ?? [];
-      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && expandOptionsJson({ ...(step.with ?? {}) }).lane);
-      if (at === -1) continue;
-      const expanded = expandOptionsJson({ ...(steps[at].with ?? {}) });
-      gates[`${file} ${id}`] = expanded.lane;
-      assertSparseCheckoutForLane({ file, id, steps, at, expanded });
-    }
+  const optionsOf = (step) => expandOptionsJson({ ...(step.with ?? {}) });
+  for (const gated of gateJobs((step) => optionsOf(step).lane)) {
+    const options = optionsOf(gated.steps[gated.at]);
+    gates[`${gated.file} ${gated.id}`] = options.lane;
+    const reads = options["done-job"] || CONFIG.lanes[options.lane]?.["max-open"] !== undefined;
+    assertSparseCheckoutLists(gated, [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]);
   }
   assert.deepEqual(gates, LANE_GATES);
 });
@@ -221,7 +222,6 @@ const LANE_GATES = {
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "_upstream-apply-changelog-select.yml select-release": "upstream-apply-changelog",
 };
-const READ_RUNNER_LANES = [];
 const UNWIRED = {
   "pr-require-checks": "it runs no model and has no kill-switch gate: CI Status is a required check, and stopping it would block every merge",
 };
@@ -237,7 +237,7 @@ test("the eval leg reads the evals lane's block on both of pr-run-plugin-evals' 
 
 test("every lane with a workflow here has a gate that reads its block, or a recorded reason it has none", () => {
   const lanes = new Set([...Object.keys(CONFIG.lanes), ...Object.keys(UNWIRED)]);
-  const read = new Set([...Object.values(LANE_GATES).filter((lane) => !lane.includes("${{")), ...READ_RUNNER_LANES]);
+  const read = new Set(Object.values(LANE_GATES).filter((lane) => !lane.includes("${{")));
   for (const lane of [...lanes].filter((id) => readdirSync(WORKFLOWS).includes(`${id}.yml`))) {
     assert.ok(read.has(lane) !== Object.hasOwn(UNWIRED, lane), `${lane}: read by a gate, or recorded unwired, never both or neither`);
   }
@@ -283,7 +283,7 @@ test("a lane's own block stops only that lane", async () => {
 });
 
 test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {
-  const lanesOf = { "${{ inputs.lane }}": READ_RUNNER_LANES, "${{ inputs.lane-block }}": ["pr-run-plugin-evals"] };
+  const lanesOf = { "${{ inputs.lane-block }}": ["pr-run-plugin-evals"] };
   const needing = [];
   for (const [at, lane] of Object.entries(LANE_GATES)) {
     if (!(lanesOf[lane] ?? [lane]).some((id) => CONFIG.lanes[id]?.["open-kind"] === "all")) continue;
@@ -331,77 +331,30 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
   };
 
   const settings = laneSettings({ lanes: { "on-scan-architecture": { enabled: true, "every-days": 1 } } }, "on-scan-architecture");
-  const blocked = await laneGate({
-    settings,
-    force: false,
-    call,
-    repository: "o/r",
-    workflow: "on-scan-architecture.yml",
-    doneJob: "Scan",
-    now: NOW,
-    failedHeadSha: sha1,
-  });
+  const gate = (overrides) =>
+    laneGate({ settings, force: false, call, repository: "o/r", workflow: "on-scan-architecture.yml", doneJob: "Scan", now: NOW, ...overrides });
+  const blocked = await gate({ failedHeadSha: sha1 });
   assert.equal(blocked.cause, "not-due");
   assert.equal(blocked.failedSha, sha1);
   assert.match(stopNotice(blocked.cause, "on-scan-architecture", settings, blocked), /already failed on a{40}; scheduled runs skip this head until main advances or manual workflow_dispatch overrides/);
 
-  const ignored = await laneGate({
-    settings,
-    force: false,
-    call,
-    repository: "o/r",
-    workflow: "on-scan-architecture.yml",
-    doneJob: "Scan",
-    now: NOW,
-    failedHeadSha: sha3,
-  });
+  const ignored = await gate({ failedHeadSha: sha3 });
   assert.equal(ignored.cause, null);
 
-  const forkOnly = await laneGate({
+  const forkOnly = await gate({
     settings: laneSettings({ lanes: { "on-mutation-tests": { enabled: true } } }, "on-mutation-tests"),
-    force: false,
-    call,
-    repository: "o/r",
     workflow: "on-mutation-tests.yml",
     doneJob: "Audit Complete",
-    now: NOW,
     failedHeadSha: sha2,
   });
   assert.equal(forkOnly.cause, null);
 
-  const moved = await laneGate({
-    settings,
-    force: false,
-    call,
-    repository: "o/r",
-    workflow: "on-scan-architecture.yml",
-    doneJob: "Scan",
-    now: NOW,
-    failedHeadSha: sha2,
-  });
+  const moved = await gate({ failedHeadSha: sha2 });
   assert.equal(moved.cause, null);
 
-  const manual = await laneGate({
-    settings,
-    force: false,
-    call,
-    repository: "o/r",
-    workflow: "on-scan-architecture.yml",
-    doneJob: "Scan",
-    now: NOW,
-    failedHeadSha: "",
-  });
+  const manual = await gate({ failedHeadSha: "" });
   assert.equal(manual.cause, null);
 
-  const forced = await laneGate({
-    settings,
-    force: true,
-    call,
-    repository: "o/r",
-    workflow: "on-scan-architecture.yml",
-    doneJob: "Scan",
-    now: NOW,
-    failedHeadSha: sha1,
-  });
+  const forced = await gate({ force: true, failedHeadSha: sha1 });
   assert.equal(forced.cause, null);
 });
