@@ -138,7 +138,7 @@ done < <(git diff --cached --raw -z -- ${paths[@]+"${paths[@]}"} 2>/dev/null)
 
 offenders=()
 for path in ${added+"${added[@]}"}; do
-  read -r entry_mode blob_sha _ < <(git ls-files --stage -- "$path" 2>/dev/null | head -n 1) || continue
+  read -r entry_mode blob_sha _ < <(git --literal-pathspecs ls-files --stage -- "$path" 2>/dev/null | head -n 1) || continue
   [[ "$entry_mode" == "100644" ]] || continue
   [[ "$(git cat-file blob "$blob_sha" 2>/dev/null | head -c 2)" == "#!" ]] || continue
   offenders+=("$path")

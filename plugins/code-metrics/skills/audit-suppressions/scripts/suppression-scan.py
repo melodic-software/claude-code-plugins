@@ -567,6 +567,7 @@ class UsageError(Exception):
 
 
 def git(args: list[str], cwd: str | None = None) -> bytes:
+    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
     git_bin = shutil.which("git")
     if git_bin is None:
         raise UsageError("cannot run git: git executable not found")
@@ -846,7 +847,14 @@ def changed(
         kind = kind_of_text(path, text)
         if unread is not None and kind is None:
             unread.append(path)
-        found.extend((path, r) for r in scan_text(text, kind) if r.line in lines)
+        git_lines = [
+            number
+            for number, chunk in enumerate(text.replace("\r\n", "\n").split("\n"), 1)
+            for _ in chunk.split("\r")
+        ]
+        found.extend(
+            (path, r) for r in scan_text(text, kind) if git_lines[r.line - 1] in lines
+        )
     return found
 
 

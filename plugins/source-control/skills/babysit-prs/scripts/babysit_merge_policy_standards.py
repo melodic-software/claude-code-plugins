@@ -204,10 +204,9 @@ class _SyncedFileRequest:
     choose: Callable[[str | None], str | None] = opts_in_to_standards
 
 
-def synced_file(*args: Any, **kwargs: Any) -> str | None:
+def synced_file(req: _SyncedFileRequest) -> str | None:
     """A standards-synced file: `component` in the standards repository
     `choose` finds at `ref` (`reads_standards`), else its copy at `ref`."""
-    req = _SyncedFileRequest(*args, **kwargs)
     standards = reads_standards(req.owner, req.name, req.ref, req.choose)
     if standards:
         return standards_file(standards, req.component)
@@ -221,11 +220,13 @@ def trusted_listing(repo: str, ref: str) -> tuple[tuple[int, Any, Any], ...]:
     owner, name = _gh._split_repo(repo)
     try:
         text = synced_file(
-            owner,
-            name,
-            _types.TRUSTED_ACTORS_PATH,
-            _types.STANDARDS_TRUSTED_ACTORS,
-            ref,
+            _SyncedFileRequest(
+                owner,
+                name,
+                _types.TRUSTED_ACTORS_PATH,
+                _types.STANDARDS_TRUSTED_ACTORS,
+                ref,
+            )
         )
         listing = json_object(json.loads(text or "{}"))
     except ValueError as exc:

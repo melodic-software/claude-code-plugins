@@ -22,10 +22,6 @@ make_repo() {
 source "$SCRIPT_DIR/lib/test-helpers.sh"
 EXPECTED_CASES=399
 
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
-}
-
 EM=$'\xe2\x80\x94'
 CHECKMARK=$'\xe2\x9c\x85'
 WARNSIGN=$'\xe2\x9a\xa0'
@@ -175,11 +171,13 @@ assert_contains "slop: vocabulary condition carries threshold" "$out" "threshold
 
 out="$(bash "$DETECT" "$CLEAN" 2>&1)"
 rc=$?
+clean_out="$out"
 assert_exit "clean fixture: exit 0" 0 "$rc"
 assert_not_contains "clean fixture: no findings from any rule" "$out" "Finding:"
 assert_contains "clean fixture: summary reports zero" "$out" "Summary total: 0 findings"
 
 out="$(bash "$DETECT" "$ALLRULES" 2>&1)"
+allrules_out="$out"
 assert_contains "roster: emoji-formatting fires on bullet line" "$out" "Finding: rule=ai-slop/audit/rule-emoji-formatting"
 assert_contains "roster: curly-artifacts fires" "$out" "Finding: rule=ai-slop/audit/rule-curly-artifacts"
 assert_contains "roster: negative-parallelism fires" "$out" "Finding: rule=ai-slop/audit/rule-negative-parallelism"
@@ -368,6 +366,7 @@ assert_contains "emoji: the real callout in a quote fires" "$out" "rule=ai-slop/
 assert_not_contains "emoji negative: an indented code line inside a quote does not fire" "$out" "literal code"
 
 out="$(bash "$DETECT" "$GENPROSE" 2>&1)"
+genprose_out="$out"
 assert_contains "general-prose: chatbot-artifacts fires" "$out" "Finding: rule=ai-slop/audit/rule-chatbot-artifacts"
 assert_contains "general-prose: filler-phrases fires" "$out" "Finding: rule=ai-slop/audit/rule-filler-phrases"
 assert_contains "general-prose: stacked-hedging fires" "$out" "Finding: rule=ai-slop/audit/rule-stacked-hedging"
@@ -389,7 +388,7 @@ out="$(bash "$DETECT" "$WORDBOUNDPOS" 2>&1)"
 assert_contains "word boundary: the exact phrases still fire" "$out" "rule=ai-slop/audit/rule-chatbot-artifacts findings=2"
 
 GENPROSEOUT="$TEST_TMPDIR/general-prose-out.txt"
-bash "$DETECT" "$GENPROSE" >"$GENPROSEOUT" 2>&1 || true
+printf '%s\n' "$genprose_out" >"$GENPROSEOUT"
 bash "$SCRIPT_DIR/emit-findings.sh" --from "$GENPROSEOUT" --out "$TEST_TMPDIR/findings/general-prose.md" --branch test-branch >/dev/null 2>&1
 chatbot_row="$(LC_ALL=C grep -m1 'rule-chatbot-artifacts' "$TEST_TMPDIR/findings/general-prose.md")"
 assert_contains "general-prose: chatbot-artifacts emits at IMPORTANT (crosswalk mirror)" "$chatbot_row" "IMPORTANT"
@@ -407,6 +406,7 @@ The guide bans "in order to" and recommends the shorter form.
 Plain prose written in order to trip the wording rule.
 EOF
 out="$(bash "$DETECT" "$QUOTED" 2>&1)"
+quoted_out="$out"
 assert_contains "quote exemption: unquoted filler still fires" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1"
 assert_contains "quote exemption: blockquote and quoted-span hits declined" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1 declined=2"
 assert_contains "quote exemption: typography rule still fires inside the blockquote" "$out" "Finding: rule=ai-slop/audit/rule-em-dash"
@@ -623,6 +623,7 @@ out="$(bash "$DETECT" "$FENCED" 2>&1)"
 assert_not_contains "fences: fenced and inline-code content not flagged" "$out" "Finding:"
 
 out="$(bash "$DETECT" "$FILEMARK" 2>&1)"
+filemark_out="$out"
 assert_not_contains "file marker: whole file exempt" "$out" "Finding:"
 assert_contains "file marker: counted as declined file" "$out" "(1 files declined)"
 
@@ -890,9 +891,8 @@ rm -f "$YREPO/docs/conventions/ai-slop.local.yaml"
 out="$(cd "$YREPO" && CLAUDE_PROJECT_DIR="$YREPO" bash "$DETECT" --list-targets "$YREPO/doc.md" 2>&1)"
 assert_not_contains "yaml: excluded_paths from the YAML drops the target" "$out" "doc.md"
 
-a="$(bash "$DETECT" "$ALLRULES" 2>&1)"
-b="$(LC_ALL=C bash "$DETECT" "$ALLRULES" 2>&1)"
-if [[ "$a" == "$b" ]]; then
+allrules_c_out="$(LC_ALL=C bash "$DETECT" "$ALLRULES" 2>&1)"
+if [[ "$allrules_out" == "$allrules_c_out" ]]; then
   pass "portability: output identical under LC_ALL=C"
 else
   fail "portability: output identical under LC_ALL=C" "identical" "differs"
@@ -1090,19 +1090,7 @@ assert_contains "bare invocation: the non-ASCII tracked file is in the report" "
 assert_contains "bare invocation: both tracked files count" "$out" "2 files scanned"
 
 BADLS_BIN="$TEST_TMPDIR/bin-badls"
-mkdir -p "$BADLS_BIN"
-REAL_GIT="$(command -v git)"
-cat >"$BADLS_BIN/git" <<EOF
-#!/usr/bin/env bash
-for a in "\$@"; do
-  if [[ "\$a" == "ls-files" ]]; then
-    echo "fatal: stubbed ls-files failure" >&2
-    exit 128
-  fi
-done
-exec "$REAL_GIT" "\$@"
-EOF
-chmod +x "$BADLS_BIN/git"
+make_failing_ls_files_git "$BADLS_BIN"
 out="$(cd "$BAREREPO" && PATH="$BADLS_BIN:$PATH" CLAUDE_PROJECT_DIR="$BAREREPO" bash "$DETECT" 2>&1)"
 assert_contains "bare invocation, listing fails: the summary reports 0 files scanned" "$out" "0 files scanned"
 
@@ -1244,7 +1232,7 @@ out="$(bash "$EMIT" --from "$DETOUT" --out "$FOUT" --branch test-branch 2>&1)"
 assert_contains "emit: non-overwrite suffix on existing file" "$out" "ai-slop-2.md"
 
 CLEANOUT="$TEST_TMPDIR/clean-out.txt"
-bash "$DETECT" "$CLEAN" >"$CLEANOUT" 2>&1 || true
+printf '%s\n' "$clean_out" >"$CLEANOUT"
 bash "$EMIT" --from "$CLEANOUT" --out "$TEST_TMPDIR/findings/none.md" --branch test-branch >/dev/null 2>&1
 if [[ -f "$TEST_TMPDIR/findings/none.md" ]] && LC_ALL=C grep -q '^## Findings' "$TEST_TMPDIR/findings/none.md"; then
   pass "emit: zero findings still writes (coverage is the payload)"
@@ -1308,7 +1296,7 @@ assert_branch_line '@with"quote' 'branch: "@with\"quote"' \
 EXPECTED_IMPORTANT="rule-knowledge-cutoff-disclaimer rule-llm-citation-artifacts rule-chatbot-artifacts"
 EXPECTED_SUGGESTION="rule-em-dash rule-emoji-formatting rule-curly-artifacts rule-significance-inflation rule-negative-parallelism rule-challenges-conclusion rule-utm-params rule-filler-phrases rule-stacked-hedging rule-model-era-phrases rule-title-case rule-ai-vocabulary rule-copulative-avoidance"
 
-ROSTER="$(bash "$DETECT" "$CLEAN" 2>&1 | LC_ALL=C sed -n 's|^Summary rule=ai-slop/audit/\([a-z-]*\) .*|\1|p' | sort)"
+ROSTER="$(printf '%s\n' "$clean_out" | LC_ALL=C sed -n 's|^Summary rule=ai-slop/audit/\([a-z-]*\) .*|\1|p' | sort)"
 EXPECTED_ROSTER="$(printf '%s %s' "$EXPECTED_IMPORTANT" "$EXPECTED_SUGGESTION" | tr ' ' '\n' | sort)"
 if [[ "$ROSTER" == "$EXPECTED_ROSTER" ]]; then
   pass "roster agreement: detect.sh ships exactly the 16 tabled rules"
@@ -1387,7 +1375,7 @@ An em dash ${EM} with a marker. <!-- ai-slop-ignore: quoted example -->
 EOF
 out="$(bash "$DETECT" "$SPLITMARK" 2>&1)"
 assert_contains "split declined: a line marker counts under marker" "$out" "rule=ai-slop/audit/rule-em-dash findings=0 declined=1 declined_marker=1 declined_quote=0 declined_config=0"
-out="$(bash "$DETECT" "$QUOTED" 2>&1)"
+out="$quoted_out"
 assert_contains "split declined: quote-exempt hits count under quote" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1 declined=2 declined_marker=0 declined_quote=2 declined_config=0"
 out="$(CLAUDE_PROJECT_DIR="$RAP" bash "$DETECT" "$RAP/quirks/doc.md" 2>&1)"
 assert_contains "split declined: a rule_allowed_paths exemption counts under config" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=0 declined=1 declined_marker=0 declined_quote=0 declined_config=1"
@@ -1432,7 +1420,7 @@ out="$(bash "$DETECT" "$ALLBLOCK" 2>&1)"
 assert_contains "per-rule marker: a density rule counts exempted occurrences with no scannable words left" "$out" "rule=ai-slop/audit/rule-ai-vocabulary findings=0 declined=11 declined_marker=11 declined_quote=0 declined_config=0"
 assert_contains "per-rule marker: a pattern rule the block cannot match stays at zero" "$out" "rule=ai-slop/audit/rule-utm-params findings=0 declined=0 declined_marker=0 declined_quote=0 declined_config=0"
 
-out="$(bash "$DETECT" "$FILEMARK" 2>&1)"
+out="$filemark_out"
 assert_contains "whole-file marker: a rule the prose matches is charged one file decline" "$out" "rule=ai-slop/audit/rule-em-dash findings=0 declined=1 declined_marker=1 declined_quote=0 declined_config=0"
 assert_contains "whole-file marker: a rule the prose does not match is charged one file decline too" "$out" "rule=ai-slop/audit/rule-utm-params findings=0 declined=1 declined_marker=1 declined_quote=0 declined_config=0"
 
@@ -1508,10 +1496,7 @@ assert_contains "usage: lists --json" "$help_out" "--json"
 assert_contains "usage: lists --unattended" "$help_out" "--unattended"
 
 missing_err="$(cd "$HOTHER" && bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" 2>&1 >/dev/null)"
-missing_rc="$(
-  cd "$HOTHER" && bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+missing_rc=$?
 assert_exit "--repo: an unknown directory is a usage error" 2 "$missing_rc"
 assert_contains "--repo: an unknown directory names the directory" "$missing_err" "--repo is not a directory: $TEST_TMPDIR/no-such-dir"
 
@@ -1888,19 +1873,5 @@ assert_eq "glob parity: --list-targets (bash) and scan (awk) agree on included f
 assert_eq "glob parity: excluded set matches bash and awk globs" "$expected_parity_declined" "$parity_declined"
 assert_eq "glob parity: included set matches non-excluded files" "$expected_parity_included" "$parity_scanned"
 
-echo
-TOTAL=$((CASE_NUM + SKIPPED))
-RC=0
-if [[ "$TOTAL" -ne "$EXPECTED_CASES" ]]; then
-  RC=1
-  printf 'CASE COUNT MISMATCH: ran %d cases (%d pass/fail + %d host skip), expected %d.\n' \
-    "$TOTAL" "$CASE_NUM" "$SKIPPED" "$EXPECTED_CASES" >&2
-  printf 'Either a case did not run, so this tally cannot be trusted, or a case was added or removed and EXPECTED_CASES needs updating.\n' >&2
-fi
-if [[ "$FAILED" -ne 0 ]]; then
-  RC=1
-  echo "$FAILED of $CASE_NUM cases FAILED, $SKIPPED host skip(s)"
-elif [[ "$RC" -eq 0 ]]; then
-  echo "All $CASE_NUM cases passed, $SKIPPED host skip(s)"
-fi
-exit "$RC"
+finish_cases "$EXPECTED_CASES" \
+  "Either a case did not run, so this tally cannot be trusted, or a case was added or removed and EXPECTED_CASES needs updating."

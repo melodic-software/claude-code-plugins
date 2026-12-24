@@ -31,6 +31,7 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     emit_parsed,
     function_line_values,
@@ -139,8 +140,11 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     subcommand = "hal" if measure == "halstead" else "cc"
-    result = subprocess.run(  # noqa: S603 - resolved radon binary argv
-        [exe, subcommand, "-j", *files], capture_output=True, text=True, check=False
+    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
+        [exe, subcommand, "-j", *map(argv_path, files)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return emit_parsed(
         NAME,

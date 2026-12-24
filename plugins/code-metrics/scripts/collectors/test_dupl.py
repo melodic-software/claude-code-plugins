@@ -109,7 +109,7 @@ class DuplAdapterTests(unittest.TestCase):
                 env_extra={"CODE_METRICS_DUP_MIN_TOKENS": "77"},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"-t 77 {ALPHA}", log.read_text(encoding="utf-8"))
+            self.assertIn(f"-t 77 ./{ALPHA}", log.read_text(encoding="utf-8"))
 
     def test_a_language_dupl_cannot_parse_is_exit_3_with_the_reason(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

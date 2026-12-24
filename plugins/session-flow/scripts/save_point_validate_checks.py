@@ -8,7 +8,7 @@ from handoff_chain import (
     HOP_FILE_SHAPES,
     follow,
     hop_file_path,
-    section_spans,
+    section_span,
 )
 from save_point_chain import _next_span, _successor
 from save_point_doc import (
@@ -260,13 +260,10 @@ def _moved_lines(
         except OSError:
             return None
     lines = text.splitlines()
-    at, stop = next(
-        ((a, e) for name, a, e in section_spans(lines, 0) if name == pointer.heading),
-        (None, None),
-    )
-    if at is None or stop is None:
+    span = section_span(lines, pointer.heading)
+    if span is None:
         return None
-    return lines, at + 1, stop, f" of {pointer.file}"
+    return lines, span[0] + 1, span[1], f" of {pointer.file}"
 
 
 def _unverified_exempt_lines(

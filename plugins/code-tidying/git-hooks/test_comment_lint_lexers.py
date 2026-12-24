@@ -21,8 +21,8 @@ _spec.loader.exec_module(lint)
 lint._CENSUS._ShellComments.STRICT = True
 
 MESSAGE = (
-    "comment outside the {} posture: delete it, move the reason into the code or the commit "
-    "message, or link the outside constraint; /code-tidying:remove-comments fixes it"
+    "comment outside the {} posture: delete it and hold its rule in a name, a type or a test, "
+    "or cite the outside source that forces this code; /code-tidying:remove-comments fixes it"
 )
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG"):

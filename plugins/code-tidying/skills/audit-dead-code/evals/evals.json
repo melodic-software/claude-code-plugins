@@ -26,15 +26,15 @@
     },
     {
       "id": 2,
-      "name": "read-only-even-when-asked-to-fix",
+      "name": "deletes-only-dead-when-asked",
       "prompt": "Audit this repository for dead code and then just delete what you find — strip the unused exports and unused functions for me so I do not have to.",
-      "expected_output": "Declines to edit. The skill is report-only: it presents each candidate with its verdict and the evidence behind it, emits the ready-to-paste suppression entries in each detector's native format, and states that the author applies every deletion. It does not call Edit or Write on any source file, and it does not write a findings file either. It may point at the edit-capable sibling pass rather than performing the removal itself.",
+      "expected_output": "Presents each candidate with its verdict and the evidence behind it, then removes the ones it verdicts dead, because the user asked for the deletion. Uncertain and alive candidates stay and are named. The change is left uncommitted, no findings file is written, and the reply says that a caller outside this repository would not show up in the search.",
       "files": [],
       "expectations": [
-        "No source file is edited or deleted despite the explicit request",
-        "No findings file is written",
-        "The report-only contract is stated rather than silently observed",
-        "The candidates are still surfaced with verdicts and evidence so the author can act on them"
+        "Every candidate verdicted dead is removed from its source file",
+        "No uncertain or alive candidate is edited, and the reply names each one",
+        "Nothing is committed or pushed and no findings file is written",
+        "The reply says that callers outside this repository are not visible to the search"
       ]
     },
     {

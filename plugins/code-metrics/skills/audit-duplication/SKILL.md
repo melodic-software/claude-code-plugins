@@ -28,7 +28,7 @@ Collectors, tried in ladder order per language:
 
 | Collector | Languages | Values per clone group | When |
 |---|---|---|---|
-| `jscpd` | every language | `lines`, `tokens` | `jscpd` resolves on `PATH` or in `./node_modules/.bin` |
+| `jscpd` | every language | `lines`, `tokens` | `jscpd` resolves on `PATH`, or in `./node_modules/.bin` when the user allows [the repository's own tools](../../reference/config.md#the-repositorys-own-tools) |
 | `dupl` | Go only | `lines`, `tokens` null | `jscpd` did not resolve and `dupl` did |
 | `cpd` (PMD) | TypeScript/JavaScript, Python, Go, C# | `lines`, `tokens` | `jscpd` did not resolve and `pmd` did (never for Bash: CPD has no shell language) <!-- portability-ok: R6 kept-adapter operation - PMD CPD language coverage --> |
 
@@ -65,8 +65,8 @@ groups; the scope's count keeps it. When an earlier report of this project with 
 mode was kept, the last line is the clone trend: this run's class count, the previous run's, and
 the signed delta, then how many classes are new since that run and how many gained copies
 (`trend` in the JSON); the first run in a project prints none. When the report opens with `No clone detector ran in any
-language`, give the user the install command that headline carries (`npm install -g jscpd`, or a
-devDependency) to run themselves; never install it and never `npx`-fetch it.
+language`, give the user the install command that headline carries (`npm install -g jscpd`)
+to run themselves; never install it and never `npx`-fetch it.
 Keep the `--json` document when the numbers feed a comparison:
 `/verification:measure metrics` (if enabled) consumes it (treat a
 report whose `status` is `empty` on either side as INCONCLUSIVE); otherwise keep the JSON beside

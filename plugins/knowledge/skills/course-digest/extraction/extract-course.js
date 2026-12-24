@@ -35,12 +35,18 @@ import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
 import {
   courseBaseUrl,
-  DEFAULT_SKIP_LESSON_TITLES,
   loadCourseDir,
   parseCliArgs,
   resolveLogLevel,
+  skipLessonTitles,
   writeJson,
 } from "./utils.js";
+
+const PREFLIGHT_LABELS = {
+  videoPlayer: "video",
+  transcriptButton: "transcript-btn",
+  transcriptPanel: "transcript-panel",
+};
 
 let args;
 let log;
@@ -105,10 +111,11 @@ async function runPreflight({ adapter, page, platformCfg, context, browser }) {
     process.exit(1);
   }
 
-  const checks = preflightResult.data;
-  log.info(
-    `  Preflight: video=${checks.videoPlayer ? "✓" : "✗"} transcript-btn=${checks.transcriptButton ? "✓" : "✗"} transcript-panel=${checks.transcriptPanel ? "✓" : "✗"}`,
-  );
+  const checks = Object.entries(preflightResult.data).map(([name, value]) => {
+    const shown = typeof value === "boolean" ? (value ? "✓" : "✗") : value;
+    return `${PREFLIGHT_LABELS[name] ?? name}=${shown}`;
+  });
+  log.info(`  Preflight: ${checks.join(" ")}`);
   return preflightDurationMs;
 }
 
@@ -230,7 +237,7 @@ async function main() {
 
   log.info("\n  ----------------------------------------\n");
 
-  const skipTitles = new Set(platformCfg.skipLessonTitles ?? DEFAULT_SKIP_LESSON_TITLES);
+  const skipTitles = skipLessonTitles(platformCfg);
   const processable = course.modules
     .flatMap((m) => m.lessons)
     .filter((l) => l.duration && !skipTitles.has(l.title));

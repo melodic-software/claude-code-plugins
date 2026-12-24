@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "resolve-config.py"
@@ -35,7 +35,7 @@ class _PersonalLayers(NamedTuple):
 
 def run(
     *args: str, env: dict | None = None, cwd: str | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     merged = dict(os.environ)
     if env:
         merged.update(env)
@@ -484,6 +484,68 @@ class DiscoveredLayerTests(unittest.TestCase):
                 any(f"ecosystems/{py}." in w for w in d["_warnings"]),
                 d["_warnings"],
             )
+
+    def _resolve_python_record(self, **layers: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            records = root / "docs" / "conventions" / "ecosystems"
+            user_global = Path(tmp) / ".claude" / "ecosystems"
+            records.mkdir(parents=True)
+            user_global.mkdir(parents=True)
+            language = "python"
+            paths = {
+                "user_global": user_global / f"{language}.yaml",
+                "org": records / f"{language}.org.yaml",
+                "team": records / f"{language}.yaml",
+                "personal": records / f"{language}.local.yaml",
+            }
+            for layer, text in layers.items():
+                paths[layer].write_text(text, encoding="utf-8")
+            result = run("--home", tmp, "--repo-root", str(root))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            resolved: dict[str, Any] = json.loads(result.stdout)
+            return resolved
+
+    def test_an_org_record_alone_configures_the_language(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.py"]\n', user_global='globs: ["*.user"]\nenabled: false\n'
+        )
+        self.assertEqual(
+            d["_ecosystems"]["python"],
+            {"globs": ["*.py"], "enabled": False, "layer": "org"},
+        )
+
+    def test_a_team_key_overrides_the_org_key_and_keeps_the_rest(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.py", "*.pyi"]\nenabled: true\n', team="enabled: false\n"
+        )
+        self.assertEqual(d["_ecosystems"]["python"]["globs"], ["*.py", "*.pyi"])
+        self.assertEqual(d["_ecosystems"]["python"]["enabled"], False)
+
+    def test_a_team_list_replaces_the_org_list(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.py", "*.pyi"]\n', team='globs: ["*.py"]\n'
+        )
+        self.assertEqual(d["_ecosystems"]["python"]["globs"], ["*.py"])
+        self.assertEqual(d["_ecosystems"]["python"]["layer"], "team")
+
+    def test_a_personal_key_overrides_the_org_and_team_keys(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.org"]\nenabled: true\n',
+            team='globs: ["*.team"]\n',
+            personal='globs: ["*.mine"]\nenabled: false\n',
+        )
+        self.assertEqual(
+            d["_ecosystems"]["python"],
+            {"globs": ["*.mine"], "enabled": False, "layer": "local"},
+        )
+
+    def test_a_malformed_org_record_is_named_and_leaves_the_team_record(self) -> None:
+        d = self._resolve_python_record(org="globs: {a: b\n", team='globs: ["*.py"]\n')
+        self.assertEqual(d["_ecosystems"]["python"]["globs"], ["*.py"])
+        self.assertTrue(
+            any("python.org.yaml" in w for w in d["_warnings"]), d["_warnings"]
+        )
 
     def test_only_a_listed_language_id_reads_its_ecosystem_record(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

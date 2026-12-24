@@ -533,8 +533,6 @@ def format_counter(
     if name == "uncalibrated_judged":
         total = sum(r["counts"]["judged_without_samples"] for r in reports)
         return f"uncalibrated_judged={total}"
-    if name == "legacy_sets":
-        return f"legacy_sets={sum(r['counts']['legacy_sets'] for r in reports)}"
     lines: list[str] = []
     for report in reports:
         for skill, count in report["cases_per_skill"].items():
@@ -543,6 +541,14 @@ def format_counter(
                     f"{report['plugin']}:{skill} cases_over_guide={count - size_guide}"
                 )
     return "\n".join(sorted(lines))
+
+
+def count_legacy_sets(targets: list[str]) -> int:
+    plugin_dirs = [resolve_target(target)[1] for target in unique_suites(targets)]
+    return sum(
+        len(_discover_legacy_skills(plugin_dir, discover_skills(plugin_dir)))
+        for plugin_dir in plugin_dirs
+    )
 
 
 def unique_suites(targets: list[str]) -> list[str]:
@@ -613,6 +619,9 @@ def main(argv=None):
             return 2
         targets.append(target)
 
+    if args.counter == "legacy_sets":
+        print(f"legacy_sets={count_legacy_sets(targets)}")
+        return 0
     if args.counter:
         print(
             format_counter(

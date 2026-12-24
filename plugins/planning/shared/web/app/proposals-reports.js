@@ -1,5 +1,5 @@
 import { shrinkShot } from "./crypto.js";
-import { LATER_ASK, MAX_REPORT_IMAGES, MAX_ROUND, PARK_ASK, REP_WORD, ctxLines, plural, sync } from "./dom-utils.js";
+import { LATER_ASK, MAX_REPORT_IMAGES, MAX_ROUND, PARK_ASK, REP_WORD, ctxLines, plural, setKids, sync } from "./dom-utils.js";
 
 export function initProposalsReports(ctx) {
   const {
@@ -279,7 +279,7 @@ export function initProposalsReports(ctx) {
       fillClamp(k.t, "p:" + i.id, i.text, `Proposal from ${disp(i.name)}`, "");
       fillAtts(k.att, i.att, `Proposal from ${disp(i.name)}`);
       k.why.textContent = i.reason ? `Claude: ${i.reason}` : ""; k.why.hidden = !i.reason;
-      const w = whoLine(i.cid, i.name, i.ts); if (i.via) w[1].textContent += ", from chat"; k.from.replaceChildren(...w);
+      const w = whoLine(i.cid, i.name, i.ts); if (i.via) w[1].textContent += ", from chat"; setKids(k.from, w);
       paintPropActs(k, i);
       li.classList.toggle("vf-pitem-parked", i.status === "parked");
     });

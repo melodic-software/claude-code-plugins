@@ -248,7 +248,8 @@ export function initAttachments(ctx) {
     slot.here = () => { const q = ui.cur; return { get: () => store.getFor(q), put: l => putFor(q, l) }; };
     b.onclick = () => {
       if (slot.get().length >= 4) return flash("Four files at most go with one post.");
-      openAttach({ qid: getQid(), taken: slot.get().map(a => a.upload), from: b, title: slot.title, onAdd: att => slot.put([...slot.get(), att]) });
+      const here = slot.here();
+      openAttach({ qid: getQid(), taken: slot.get().map(a => a.upload), from: b, title: slot.title, onAdd: att => here.put([...here.get(), att]) });
     };
     if (field) on(field, "paste", e => {
       const pics = [...(e.clipboardData?.files || [])].filter(f => /^image\/(png|jpeg|webp|gif)$/.test(f.type));

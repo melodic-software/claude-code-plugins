@@ -58,6 +58,7 @@ KEYS = (
     SKIP_DOWNGRADE,
     *OVERRIDE_KEYS,
 )
+USER_CONFIG_ONLY_KEYS = (REVIEW_BOTS, REVIEW_SETTLE, TRIGGER_PHRASE)
 POLICY_KEYS = (*UNION_KEYS, SKIP_DOWNGRADE, *OVERRIDE_KEYS)
 MERGE_METHODS = ("squash", "merge", "rebase")
 
@@ -330,7 +331,8 @@ def fetch_repo_config(
     yaml_values: YamlReader | None = None,
 ) -> RepoLayer:
     """The `POLICY_KEYS` values `YAML_CONFIG_PATH` carries on the default
-    branch; empty when the file is absent.
+    branch, with an empty value for each `USER_CONFIG_ONLY_KEYS` key it writes;
+    empty when the file is absent.
 
     The fetch contract is `_fetch_file`'s. A YAML `parse_yaml_policy` refuses
     raises `RepoConfigError`.
@@ -339,9 +341,11 @@ def fetch_repo_config(
     if yaml_text is None:
         return {}
     try:
-        return parse_yaml_policy(yaml_text, yaml_values)
+        layer = parse_yaml_policy(yaml_text, yaml_values)
     except RepoConfigError as exc:
         raise RepoConfigError(f"{owner_repo}: {YAML_CONFIG_PATH}: {exc}") from exc
+    ignored = (key for key in USER_CONFIG_ONLY_KEYS if yaml_writes(yaml_text, key))
+    return {**layer, **dict.fromkeys(ignored, "")}
 
 
 _cache: dict[str, RepoLayer | RepoConfigError] = {}
@@ -415,13 +419,13 @@ def _loop_value(key: str, value: str, where: str) -> str:
 
 
 def _shared_yaml_values(
-    text: str, keys: list[tuple[str, bool]]
+    text: str, keys: list[tuple[str, bool]], *, keep_slash: bool = False
 ) -> dict[str, list[str]] | None:
     """The keys' values through the shared YAML reader the merge gate runs."""
     import babysit_merge_policy as policy
 
     try:
-        return policy._concern_values(text, keys)
+        return policy._concern_values(text, keys, keep_slash=keep_slash)
     except policy.PolicyReadError as exc:
         raise RepoConfigError(str(exc)) from exc
 
@@ -429,31 +433,10 @@ def _shared_yaml_values(
 def _policy_yaml_values(
     text: str, keys: list[tuple[str, bool]]
 ) -> dict[str, list[str]] | None:
-    """`_shared_yaml_values`, with each value taken from the parser's raw
-    records: the shared reader drops a trailing slash, which would rename a
-    check context such as `ci/` that the gate compares exactly."""
-    import babysit_merge_policy as policy
-
-    if _shared_yaml_values(text, keys) is None:
-        return None
-    try:
-        records = policy.yaml_records(text)
-    except policy.PolicyReadError as exc:
-        raise RepoConfigError(str(exc)) from exc
-    found: dict[str, list[str]] = {}
-    for key, as_list in keys:
-        if as_list:
-            prefix = f"{key}."
-            indexed = (
-                (k.removeprefix(prefix), v)
-                for k, v in records.items()
-                if k.startswith(prefix)
-            )
-            items = sorted((int(i), v) for i, v in indexed if i.isdigit())
-            found[key] = [v for _, v in items if v]
-        else:
-            found[key] = [records[key]] if records.get(key) else []
-    return found
+    """`_shared_yaml_values`, keeping the trailing slash the shared reader
+    drops, which would rename a check context such as `ci/` that the gate
+    compares exactly."""
+    return _shared_yaml_values(text, keys, keep_slash=True)
 
 
 def resolve_loop_keys(

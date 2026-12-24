@@ -17,8 +17,9 @@ changed=$(git diff --no-renames --name-only "$base...HEAD") || whole_tree "git d
 whole='^\.shellcheckrc$|^\.github/workflows/pr-require-checks\.yml$|^scripts/select-shell-lint-files\.sh$|^"| '
 sourced='(^|/)lib/.*\.(sh|bash)$|-(harness|helpers)\.sh$'
 
-declare -A seen=() named=()
+declare -A seen=() named=() listed=()
 frontier=()
+plugin_specs=()
 extra=''
 while IFS= read -r path; do
   [[ -n "$path" ]] || continue
@@ -28,9 +29,12 @@ while IFS= read -r path; do
   if [[ $path == plugins/*/* ]]; then
     plugin=${path#plugins/}
     plugin=${plugin%%/*}
-    extra+="$(git ls-files -- "plugins/$plugin/*.sh" "plugins/$plugin/*.bash")"$'\n'
+    [[ -z "${listed[$plugin]:-}" ]] || continue
+    listed[$plugin]=1
+    plugin_specs+=("plugins/$plugin/*.sh" "plugins/$plugin/*.bash")
   fi
 done <<<"$changed"
+((${#plugin_specs[@]} == 0)) || extra="$(git ls-files -- "${plugin_specs[@]}")"$'\n'
 
 while ((${#frontier[@]} > 0)); do
   patterns=()

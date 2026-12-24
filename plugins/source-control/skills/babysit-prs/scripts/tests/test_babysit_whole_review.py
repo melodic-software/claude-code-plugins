@@ -15,6 +15,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_merge_policy as merge_policy
+import babysit_merge_primitives as primitives
 import babysit_whole_review as wr
 import diff_risk as risk
 
@@ -689,6 +691,14 @@ class Recover(unittest.TestCase):
         with (
             mock.patch.object(wr, "fetch_paginated_api", return_value=comments),
             mock.patch.object(wr, "gh_capture", side_effect=capture),
+            mock.patch.object(
+                primitives, "human_gated_label", return_value="Ask Person"
+            ),
+            mock.patch.object(
+                primitives,
+                "hold_labels",
+                return_value=merge_policy.merge_hold_labels(["on hold"]),
+            ),
         ):
             return wr.recover("o/r", self.LANE, drafts, now=self.NOW), writes
 
@@ -741,10 +751,9 @@ class Recover(unittest.TestCase):
             ([self.draft()], [self.comment(unmarked)], "lanes"),
             ([self.draft()], [self.comment(self.reasons(), login="someone")], "lanes"),
             ([self.draft()], [self.comment(self.reasons())], None),
-            (
-                [self.draft(labels=["do-not-merge"])],
-                [self.comment(self.reasons())],
-                "lanes",
+            *(
+                ([self.draft(labels=[label])], [self.comment(self.reasons())], "lanes")
+                for label in ("do-not-merge", "On Hold", "ask person", "needs-human")
             ),
             (
                 [self.draft(updatedAt="2026-10-18T00:00:00+00:00")],
