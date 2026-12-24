@@ -59,7 +59,7 @@ def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str, list[str]]
         ref,
         "--",
     )
-    prs = []
+    prs: list[tuple[int, str, list[str]]] = []
     for record in out.removeprefix(b"\0").split(b"\0\0") if out else []:
         header, *paths = record.split(b"\0")
         sha, parents, subject = header.decode(errors="replace").split("\n", 2)
