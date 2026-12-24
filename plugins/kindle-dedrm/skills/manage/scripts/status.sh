@@ -81,9 +81,13 @@ probe_calibre_plugins() {
 
 probe_book_count() {
   local synced converted
-  synced=$(find "${KINDLE_CONTENT_DIR}" -mindepth 1 -maxdepth 1 -name '*_EBOK*' 2>/dev/null | wc -l)
+  synced=$(
+    shopt -s nullglob
+    set -- "${KINDLE_CONTENT_DIR}"/*_EBOK*
+    echo "$#"
+  )
   converted=$(find "${CALIBRE_LIBRARY_DIR}" -name "*.epub" 2>/dev/null | grep -vc "Quick Start")
-  echo "synced=$((synced)),converted=${converted}"
+  echo "synced=${synced},converted=${converted}"
 }
 
 cat <<EOF
