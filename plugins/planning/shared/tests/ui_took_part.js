@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs, showView } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const text = (id, t, purpose, extra = {}) => ({ id, text: t, alternatives: [], dependsOn: [], purpose, format: { kind: "text" }, ...extra });
 const poll = (id, t) => ({ id, text: t, alternatives: [], dependsOn: [], purpose: "poll", format: { kind: "choice", options: [{ id: "opt-1", label: "Card" }, { id: "opt-2", label: "Wallet" }] } });
@@ -50,7 +50,12 @@ async function main() {
     ok("  his rail shows 2 open", (await bo.evaluate(() => [...document.querySelectorAll(".vf-q")].filter(b => !b.dataset.stat).length)) === 2, JSON.stringify(await bo.evaluate(rail)));
     ok("  and the Host view's behind count for Bo is 2 as well", await until(owner, pid => window.Core.snapshot()?.behind?.[pid] === 2, boPid, 10000),
       JSON.stringify(await owner.evaluate(() => window.Core.snapshot()?.behind)));
-    await showView(owner, "Host");
+    const seg = async (page, label) => {
+      const sb = page.locator(".vf-bar .vf-seg-btn", { hasText: label }), more = page.locator(".vf-viewopts");
+      if (!(await sb.isVisible()) && (await more.isVisible())) await more.click();
+      await sb.click({ timeout: 5000 });
+    };
+    await seg(owner, "Host");
     ok("  the Host view's row for Bo says 2 to answer this round", await until(owner, pid => /, 2 to answer this round/.test(document.querySelector(`.vf-hpeople [data-pid="${pid}"]`)?.closest("li")?.querySelector(".vf-hp-meta")?.textContent || ""), boPid, 10000),
       await owner.evaluate(() => [...document.querySelectorAll(".vf-hp-meta")].map(m => m.textContent).join(" | ")));
     await owner.locator(".vf-pfilters .vf-fchip", { hasText: "Behind" }).click();
@@ -58,7 +63,7 @@ async function main() {
     const owing = await owner.evaluate(() => Object.entries(window.Core.snapshot().behind).filter(([, n]) => n > 0).map(([p]) => p).sort().join());
     ok("  and the Behind chip shows only the people who still owe an answer", behindRows.includes(boPid) && behindRows === owing, `${behindRows} vs ${owing}`);
     await owner.locator(".vf-pfilters .vf-fchip", { hasText: "All" }).click();
-    await showView(owner, "Focus");
+    await seg(owner, "Focus");
 
     await cy.locator(".vf-q", { hasText: T.g }).first().click();
     ok("Cy, who has not acted on Q1 that the owner answered, sees it optional with the nudge", await until(cy, t => {

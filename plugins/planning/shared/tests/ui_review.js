@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs, openClaude, openInbox } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, joinAs, openClaude } = require("./browser_harness");
 
 const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
 const ASK1 = "Ann asks on Q1 for everyone", ASK2 = "Ann asks just for herself", ASK3 = "Bo asks something that fails";
@@ -9,6 +9,7 @@ const CHAT_ASK = "@Claude where do we stand overall?", CHAT_ANS = "We stand half
 const DISC_ASK = "@Claude is the first payment common?", DISC_ANS = "Cards come first almost everywhere.";
 const openChat = async page => { if (await page.evaluate(() => document.querySelector(".vf-chat").hidden)) await page.click(".vf-fab"); return until(page, () => !document.querySelector(".vf-chat").hidden); };
 
+const openInbox = async page => { if (await page.evaluate(() => document.querySelector(".vf-inboxpage").hidden)) await page.click(".vf-bell"); return until(page, () => !document.querySelector(".vf-inboxpage").hidden); };
 const hasAnswer = (page, qid, answer) => until(page, ([id, a]) => (window.Core.state.research[id] || []).some(x => x.summary === a), [qid, answer], 10000);
 const showTab = async (page, k) => { await openInbox(page); await page.click(`.vf-ixtabs [data-k=${k}]`); return until(page, x => document.querySelector(`.vf-ixtabs [data-k=${x}]`)?.getAttribute("aria-pressed") === "true", k); };
 const ROWS = ".vf-ibtab:not([hidden]) .vf-revlist > li";

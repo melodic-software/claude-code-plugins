@@ -182,17 +182,4 @@ async function openClaude(page) {
   if ((await t.getAttribute("aria-expanded")) !== "true") await t.click();
   return until(page, () => !document.querySelector(".vf-clbody").hidden);
 }
-async function openInbox(page) {
-  if (await page.evaluate(() => document.querySelector(".vf-inboxpage").hidden)) await page.click(".vf-bell");
-  return until(page, () => !document.querySelector(".vf-inboxpage").hidden);
-}
-async function openQuestion(page, text) {
-  await page.locator(".vf-q", { hasText: text }).first().click();
-  return until(page, t => document.querySelector(".vf-qtext")?.textContent === t, text);
-}
-async function showView(page, label) {
-  const view = page.locator(".vf-bar .vf-seg-btn", { hasText: label }), more = page.locator(".vf-viewopts");
-  if (!(await view.isVisible()) && (await more.isVisible())) await more.click();
-  await view.click({ timeout: 5000 });
-}
-module.exports = { loadPlaywright, suite, recorder, until, settled, snap, joinAs, encodePng, png, upOnSparePort, openClaude, openInbox, openQuestion, showView, guestKey };
+module.exports = { loadPlaywright, suite, recorder, until, settled, snap, joinAs, encodePng, png, upOnSparePort, openClaude, guestKey };

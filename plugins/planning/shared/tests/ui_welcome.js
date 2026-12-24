@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs, showView } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
@@ -73,7 +73,8 @@ async function main() {
     ok("  picking one saves it with the note", await until(owner, () => Object.values(window.Core.snapshot()?.aboutYou || {}).some(a => a.techComfort === "low" && a.note === "I use a screen reader"), null, 8000),
       JSON.stringify(await owner.evaluate(() => window.Core.snapshot()?.aboutYou)));
     ok("  and my card shows my pick", await until(ann, () => document.querySelector('.vf-pcard .vf-about [aria-pressed="true"]')?.textContent === "Not very"));
-    await showView(owner, "Host");
+    const ownerHost = async () => { const b = owner.locator(".vf-bar .vf-seg-btn", { hasText: "Host" }), more = owner.locator(".vf-viewopts"); if (!(await b.isVisible()) && (await more.isVisible())) await more.click(); await b.click(); };
+    await ownerHost();
     ok("  the owner's Host view shows it on Ann's row", await until(owner, () => [...document.querySelectorAll(".vf-hp-meta")].some(m => m.textContent.endsWith("Tech comfort: Not very, “I use a screen reader”")), null, 8000),
       await owner.evaluate(() => [...document.querySelectorAll(".vf-hp-meta")].map(m => m.textContent).join(" | ")));
     await owner.click(`.vf-hpeople .vf-hp-av [data-pid="${annPid}"]`);

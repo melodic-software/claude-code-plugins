@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs, openQuestion } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const q = (id, text, format) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format });
 const opts = (...labels) => labels.map((label, i) => ({ id: `opt-${i + 1}`, label }));
@@ -57,7 +57,8 @@ async function main() {
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     const bo = await rec.open(A.localUrl, { context: desk });
     await joinAs(bo, "Bo");
-    await openQuestion(bo, textOf("Q2"));
+    await bo.locator(".vf-q", { hasText: textOf("Q2") }).first().click();
+    await until(bo, t => document.querySelector(".vf-qtext")?.textContent === t, textOf("Q2"));
     await bo.fill("#vf-answer", BO_ANSWER);
     await bo.keyboard.press("Control+Enter");
     ok("Bo's answer to Q2 is saved", await until(bo, () => (window.Core.snapshot()?.cards?.Q2 || []).some(c => c.pid === window.Core.me.cid)));
@@ -66,7 +67,7 @@ async function main() {
     const posts = [];
     ann.on("request", r => { if (r.method() === "POST") posts.push(new URL(r.url()).pathname); });
     await joinAs(ann, "Ann");
-    const go = id => openQuestion(ann, textOf(id));
+    const go = async id => { await ann.locator(".vf-q", { hasText: textOf(id) }).first().click(); return until(ann, t => document.querySelector(".vf-qtext")?.textContent === t, textOf(id)); };
     const log = () => ann.evaluate(() => ({ spoken: [...window.__speech.spoken], cancels: window.__speech.cancels, recs: window.__speech.recs.length }));
     const shown = sel => ann.evaluate(sel => [...document.querySelectorAll(sel)].some(e => e.getClientRects().length > 0), sel);
     const qTop = () => ann.evaluate(() => document.querySelector(".vf-qtext").getBoundingClientRect().top);
