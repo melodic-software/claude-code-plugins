@@ -78,7 +78,7 @@
         },
         "gates": {
           "type": "array",
-          "description": "Repo-specific CI-parity gates beyond plain build/test/lint (lockfile drift, generated-artifact freshness, schema regeneration).",
+          "description": "Repo-specific CI-parity gates beyond plain build/test/lint (lockfile drift, generated-artifact freshness, schema regeneration). Never in a yaml or cross-cutting record: no skill runs a gate from those two, so give the command a record of its own with check-cmd.",
           "items": {
             "type": "object",
             "additionalProperties": true,

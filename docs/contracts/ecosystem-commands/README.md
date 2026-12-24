@@ -231,6 +231,26 @@ repo-invariant fact about *this* gate's `cmd` that every execution surface must 
 per-surface wrapper choice, so it belongs in the ecosystem file alongside them, not in a consuming
 surface's own config.
 
+### Records whose gates never run
+
+A gate in a `yaml` or `cross-cutting` record, at any layer, never runs: `/toolchain:check` skips
+these two records and `/toolchain:lint` runs no gates. Give such a check a record of its own, with
+the command as `check-cmd`, which both skills run:
+
+```yaml
+# runner-policy.yaml
+globs: [".github/workflows/*.yml"]
+build-cmd: null
+test-cmd: null
+check-cmd: "node tools/runner-policy.mjs"
+```
+
+The schema cannot refuse the gate, because it does not see the file name. `/toolchain:setup check`
+refuses it, with
+[`check-record-gates.mjs`](../../../plugins/toolchain/scripts/check-record-gates.mjs), which a
+repository can also run in its own gate: `node check-record-gates.mjs <repo-root>` prints one line for
+each such gate and exits 1.
+
 ### Command prerequisites
 
 A resolver checks only that the tool a command is invoked through is on `PATH`. A command can need

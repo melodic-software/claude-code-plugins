@@ -73,6 +73,10 @@ The contract schema (`ecosystem.schema.json`) is the single source of truth for 
    while no file of that name is under `docs/conventions/ecosystems/`, and the remediation is
    `apply`, which moves it there. A legacy file shadowed by one of the same name there is not read
    at all; say so and name both paths.
+   Then run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-record-gates.mjs" "$REPO_ROOT"`, which finds each
+   gate that no skill runs. **FAIL** each line it prints, with the line as the remediation. When it
+   cannot run or exits 2, WARN that the gates of `yaml` and `cross-cutting` records were not checked.
 2. **Unconfigured ecosystems.** INFO: detect which ecosystems the repo has that are *not* yet
    configured (see the inference signals under `apply`), and note that `/toolchain:check` /
    `/toolchain:lint` resolve those through inference, and report a key nothing resolves as
@@ -138,7 +142,8 @@ rather than per-project (protobuf generation, schema freshness. Checks something
 not once per discovered project root) needs `run-from: repo-root` on the drafted gate; omitting it
 defaults to per-project execution, which redundantly re-runs the check in every root or fails in
 roots lacking its config. Ask which shape applies when the CI check's own scope is ambiguous from its
-command alone.
+command alone. Never draft a gate in a `yaml` or `cross-cutting` record, where no skill runs it: draft
+a record of its own (such as `runner-policy.yaml`) with the command as `check-cmd`.
 
 ### 3. Interview or write non-interactively
 
