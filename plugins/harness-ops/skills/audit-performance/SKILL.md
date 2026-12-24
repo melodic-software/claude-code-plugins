@@ -115,9 +115,7 @@ If /heapdump is available in your session (gate basis: not gated in our extracti
 - Deep install tree inventory: /harness-ops:audit-install-state.
 - Plugin fleet enablement and bloat: /harness-ops:plugins-audit.
 - Upstream CLI version regressions: /harness-ops:known-issues.
-- Unmanaged leftover deletion: /disk-hygiene:clean.
 - Paused retention sweep settings fix: /harness-config:audit.
-- Transcript hook timing breakdown: /harness-ops:observability.
 
 ## Gotchas
 
