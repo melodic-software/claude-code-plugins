@@ -129,14 +129,14 @@ import tempfile
 import time
 from pathlib import Path
 
-_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-_LIB_DIR = _PLUGIN_ROOT / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import data_root_state  # noqa: E402  (path set above; shared data-root state)
-import guard_decision_log  # noqa: E402  (path set above; bounded local record)
-import hook_telemetry  # noqa: E402  (path set above; stdlib-only telemetry emitter)
+import data_root_state
+import guard_decision_log
+import hook_telemetry
+
+_PLUGIN_ROOT = _LIB_DIR.parent
 
 _FAILURE_TYPE = "hook_non_blocking_error"
 _FAILURE_NEEDLE = _FAILURE_TYPE.encode()

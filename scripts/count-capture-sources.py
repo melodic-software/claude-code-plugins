@@ -25,10 +25,11 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "plugins/app-control/scripts"))
+sys.path.insert(
+    0, str(pathlib.Path(__file__).resolve().parents[1] / "plugins/app-control/scripts")
+)
 
-import affected_features as af  # noqa: E402
+import affected_features as af
 
 HUB = "scripts/skills/control-claude-code-plugins/SKILL.md"
 SKILL_GLOB = re.compile(r"plugins/([^/*?]+)/skills/\*/SKILL\.md")

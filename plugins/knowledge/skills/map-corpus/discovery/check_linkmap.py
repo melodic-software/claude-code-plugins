@@ -23,13 +23,12 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "lib"))
-from gate_common import Failures, is_int, load_json, run_gate  # noqa: E402  (shared gate primitives)
-from parse_discovery import RUNGS as DISCOVERY_RUNGS  # noqa: E402  (the producer owns these)
-from parse_discovery import SCHEMA as DISCOVERY_SCHEMA  # noqa: E402
-from parse_discovery import normalize_url  # noqa: E402  (URL identity has ONE owner)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from gate_common import Failures, is_int, load_json, run_gate
+from parse_discovery import RUNGS as DISCOVERY_RUNGS
+from parse_discovery import SCHEMA as DISCOVERY_SCHEMA
+from parse_discovery import normalize_url
 
 LINKMAP_SCHEMA = "link-map/v1"
 CLASSIFICATIONS = ("in-corpus", "companion", "referenced-external", "ignore")

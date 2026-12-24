@@ -31,8 +31,8 @@ from typing import NoReturn
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from gate_common import sha256_hex, write_json  # noqa: E402
-from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
+from gate_common import sha256_hex, write_json  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
+from gates import headings  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
 
 SCHEMA = "node-manifest/v1"
 EXTRACTOR_NAME = "extract_nodes.py"

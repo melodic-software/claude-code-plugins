@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from digest_fences import (  # noqa: E402
+from digest_fences import (  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
     ATX_H2,
     Failures,
     outside_fences,

@@ -19,7 +19,7 @@ from typing import NamedTuple, NoReturn
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "lib"))
 
-from gates import failures, headings  # noqa: E402  (the plugin's shared gate primitives)
+from gates import failures, headings  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
 
 MIN_PYTHON = (3, 10)
 

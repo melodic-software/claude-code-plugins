@@ -36,11 +36,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
 
-import checklib  # noqa: E402
-import stream_metrics  # noqa: E402
+import checklib
+import stream_metrics
 
 Json = dict[str, Any]
 Job = tuple[Json, Json, int]

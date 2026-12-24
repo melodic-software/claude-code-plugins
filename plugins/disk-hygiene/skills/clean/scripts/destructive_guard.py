@@ -22,20 +22,19 @@ import threading
 import time
 from pathlib import Path
 
-_SCRIPT_DIR = Path(__file__).resolve().parent
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-for _extra in (_LIB_DIR, _SCRIPT_DIR):
-    if str(_extra) not in sys.path:
-        sys.path.insert(0, str(_extra))
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+if str(_SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
 
-import data_root_state  # noqa: E402  (path set above; plugin-bundled module)
-import destructive_guard_core  # noqa: E402  (path set above; plugin-bundled module)
-import engine_grammar  # noqa: E402  (path set above; plugin-bundled module)
-import guard_decision_log  # noqa: E402  (path set above; plugin-bundled module)
-import guard_shell_rules  # noqa: E402  (path set above; plugin-bundled module)
-import hook_telemetry  # noqa: E402  (path set above; plugin-bundled module)
-import install_authority  # noqa: E402  (path set above; plugin-bundled module)
-import killswitch_config  # noqa: E402  (path set above; plugin-bundled module)
+import data_root_state
+import destructive_guard_core
+import engine_grammar
+import guard_decision_log
+import guard_shell_rules
+import hook_telemetry
+import install_authority
+import killswitch_config
 
 _SHELL_EXPANSION_OR_OPERATOR_CHARS = guard_shell_rules.SHELL_EXPANSION_OR_OPERATOR_CHARS
 _OPERATOR_LABELS = guard_shell_rules.OPERATOR_LABELS

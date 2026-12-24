@@ -22,13 +22,13 @@ from unittest import mock
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT := Path(__file__).resolve().parents[1]))
 
-import compare  # noqa: E402
-import run_arm  # noqa: E402
-import stream_metrics  # noqa: E402
+import compare
+import run_arm
+import stream_metrics
+
+HERE = Path(__file__).resolve().parent
 
 TASK_IDS = (
     "ci-fix-three-failures",

@@ -43,11 +43,16 @@ import sys
 from collections.abc import Callable
 from typing import cast
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
+sys.path.insert(
+    0,
+    str(
+        (ROOT := pathlib.Path(__file__).resolve().parent.parent)
+        / "plugins/source-control/skills/babysit-prs/scripts"
+    ),
+)
 
-import babysit_merge_policy  # noqa: E402
-import diff_risk  # noqa: E402
+import babysit_merge_policy
+import diff_risk
 
 WORKFLOWS = ROOT / ".github/workflows"
 PIPELINE = "docs/conventions/pr-pipeline.yaml"

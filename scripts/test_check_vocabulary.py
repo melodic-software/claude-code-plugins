@@ -13,6 +13,9 @@ import unittest
 from pathlib import Path
 from typing import ClassVar
 
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+from vocabulary_allowlist_table import ALLOWLIST
+
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -27,13 +30,9 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
-HERE = Path(__file__).resolve().parent
 GATE = HERE / "check-vocabulary.py"
 DATA = HERE / "vocabulary-senses.json"
 SENSES = json.loads(DATA.read_text(encoding="utf-8"))["senses"]
-
-sys.path.insert(0, str(HERE))
-from vocabulary_allowlist_table import ALLOWLIST  # noqa: E402
 
 HITS = {
     "lane-view-producer": "node lib/view-settings.mjs resolve --lane planning --option auto",

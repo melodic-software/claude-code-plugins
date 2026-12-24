@@ -20,12 +20,11 @@ import unittest.mock
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import session_bridge as sb  # noqa: E402
-import view_bridge as vb  # noqa: E402
+import session_bridge as sb
+import view_bridge as vb
 
 TIMEOUT = 15
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}

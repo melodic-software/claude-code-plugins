@@ -20,11 +20,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parent
-if str(SCRIPTS) not in sys.path:
+if str(SCRIPTS := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import inventory_classifiers  # noqa: E402  # script dir added above for unittest discovery
+import inventory_classifiers
 
 ENGINE_PATH = SCRIPTS / "hygiene.py"
 _spec = importlib.util.spec_from_file_location("hygiene", ENGINE_PATH)
