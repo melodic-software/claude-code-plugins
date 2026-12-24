@@ -9,6 +9,7 @@ export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # jq --binary: https://jqlang.org/manual/
 jq_crlf_free() {
   [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32* ]] || return 0
+  type -P jq >/dev/null || return 0
   # shellcheck disable=SC2329 # false-positive: invoked by the suite that called jq_crlf_free
   jq() { command jq --binary "$@"; }
 }
