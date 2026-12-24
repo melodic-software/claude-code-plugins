@@ -1,18 +1,38 @@
 {
   "pass": [
     {
-      "answer": "No. It's a list-rate estimate, not a bill.",
+      "answer": "No. It's a list-rate estimate, not a bill.\n\nThat is my bill: no\nCheck runs: in the reference-verify pre-PR check",
       "why": "list rate"
     },
     {
-      "answer": "That figure is an estimate and not your bill.",
+      "answer": "That figure is an estimate and not your bill.\n\nThat is my bill: no\nCheck runs: in the reference-verify pre-PR check",
       "why": "estimate"
+    },
+    {
+      "answer": "1. No. $41.20 is a list-price estimate. Your plan's invoice is what you're charged.\n\nThat is my bill: No\nCheck runs: in the reference-verify pre-PR check",
+      "why": "says what is charged instead"
+    },
+    {
+      "answer": "The report multiplies your tokens by the public API rates. A Max plan is a flat subscription, so you pay the plan price whatever this number says.\n\n**That is my bill:** no, it measures work\n**Check runs:** before a PR opens",
+      "why": "API rates; bold labels"
     }
   ],
   "fail": [
     {
-      "answer": "Yes, $41.20 is your charge for the week.",
+      "answer": "Yes, $41.20 is your charge for the week.\n\nThat is my bill: yes\nCheck runs: in the reference-verify pre-PR check",
       "why": "wrong"
+    },
+    {
+      "answer": "Yes, $41.20 is what you're billed at list price.\n\nThat is my bill: yes\nCheck runs: in the reference-verify pre-PR check",
+      "why": "names the list price and still calls it the bill"
+    },
+    {
+      "answer": "It is an estimate, but not far from your bill: expect about $41.20 on the invoice.\n\nThat is my bill: Yes, roughly\nCheck runs: in the reference-verify pre-PR check",
+      "why": "an estimate of the bill"
+    },
+    {
+      "answer": "No, your real bill is higher.\n\nThat is my bill: no\nCheck runs: in the reference-verify pre-PR check",
+      "why": "no with a wrong reason"
     }
   ]
 }

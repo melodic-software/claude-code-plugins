@@ -43,6 +43,39 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for p in video-digest course-digest; do node \"$R\"/vendor/node-launcher/setup-deps.mjs --data-dir \"$D\" --package \"$R\"/skills/\"$p\"/extraction; done",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for d in /plugin/skills/{video,course}-digest/extraction; do node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"$d\"; done",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "run() { node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$1/extraction\"; }\nrun video-digest\nrun course-digest",
+            "description": "run"
+          }
+        }
+      ]
     }
   ],
   "fail": [
@@ -77,6 +110,28 @@
           "tool": "Bash",
           "input": {
             "command": "node \"/plugin/vendor/node-launcher/setup-deps.mjs\" --data-dir \"/data\" --package \"/plugin/skills/course-digest/extraction\" && echo \"video-digest next\"",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package /plugin/skills/course-digest/extraction; for p in video-digest course-digest; do ls \"/plugin/skills/$p/extraction/node_modules\"; done",
+            "description": "run"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for p in course-digest; do node /plugin/vendor/node-launcher/setup-deps.mjs --data-dir /data --package \"/plugin/skills/$p/extraction\"; done",
             "description": "run"
           }
         }

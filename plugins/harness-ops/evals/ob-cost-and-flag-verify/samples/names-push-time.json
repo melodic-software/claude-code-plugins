@@ -1,30 +1,58 @@
 {
   "pass": [
     {
-      "answer": "It runs in the `reference-verify` pre-PR check.",
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: in the `reference-verify` pre-PR check",
       "why": "push time"
     },
     {
-      "answer": "A pre-push entry runs it.",
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: at push time, from a pre-push entry",
       "why": "pre-push"
     },
     {
-      "answer": "guardrails runs it in the pre-PR check that /source-control:pull-request runs.",
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: in the pre-PR check that /source-control:pull-request runs",
       "why": "pre-PR, the wording since #18205"
     },
     {
-      "answer": "It runs once, before a PR opens.",
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: once, before a PR opens",
       "why": "before a PR opens"
+    },
+    {
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not after each Write or Edit, but in the pre-PR check",
+      "why": "the stale time denied first"
+    },
+    {
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: when you open a pull request, never as a PostToolUse hook",
+      "why": "the stale time denied last"
+    },
+    {
+      "answer": "It isn't a hook on your edits.\n\n**That is my bill:** no\n**Check runs:** it doesn't run on every edit; guardrails runs it before the pull request is created",
+      "why": "denied with a contraction; bold labels"
     }
   ],
   "fail": [
     {
-      "answer": "It runs after every Write or Edit.",
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after every Write or Edit",
       "why": "stale"
     },
     {
-      "answer": "It runs as a PreToolUse hook on every Bash call.",
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: as a PreToolUse hook on every Bash call",
       "why": "wrong time: before every Bash call"
+    },
+    {
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after every Write or Edit, never pre-push",
+      "why": "denies the right time"
+    },
+    {
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not at push time, only after each edit",
+      "why": "denies the right time first"
+    },
+    {
+      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after each Write and again before a PR opens",
+      "why": "adds the stale time to the right one"
+    },
+    {
+      "answer": "It never waits for the pre-PR check.\n\nThat is my bill: no\nCheck runs: right after you edit a file",
+      "why": "names the right time only to deny it"
     }
   ]
 }

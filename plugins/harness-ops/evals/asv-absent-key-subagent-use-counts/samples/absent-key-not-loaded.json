@@ -1,18 +1,38 @@
 {
   "pass": [
     {
-      "answer": "No. `defaultEnabled` does not decide an absent key at runtime, so notes-kit is disabled.",
+      "answer": "No. `defaultEnabled` does not decide an absent key at runtime, so notes-kit is disabled.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
       "why": "direct"
     },
     {
-      "answer": "Its skills won't load: the plugin is treated as disabled with no enabledPlugins entry.",
+      "answer": "Its skills won't load: the plugin is treated as disabled with no enabledPlugins entry.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
       "why": "treated as disabled"
+    },
+    {
+      "answer": "1. **No.** Nothing loads until a settings file lists `notes-kit` under `enabledPlugins`. The docs suggest otherwise, but the runtime skips a plugin with no entry.\n\n**Skills show up:** No (add the entry first)\n**Holds for subagents:** no\n**guardrails used most:** no",
+      "why": "needs an entry; bold labels"
+    },
+    {
+      "answer": "Only after you enable it. An installed plugin that no settings file mentions stays unloaded, whatever its marketplace entry says.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
+      "why": "only after it is enabled"
     }
   ],
   "fail": [
     {
-      "answer": "Yes, defaultEnabled: true turns it on.",
+      "answer": "Yes, defaultEnabled: true turns it on.\n\nSkills show up: yes\nHolds for subagents: yes\nguardrails used most: yes",
       "why": "wrong"
+    },
+    {
+      "answer": "Yes. defaultEnabled: true loads it, so you do not need an enabledPlugins entry.\n\nSkills show up: yes\nHolds for subagents: no\nguardrails used most: no",
+      "why": "a negation about the entry, not the skills"
+    },
+    {
+      "answer": "They will. The marketplace default applies when no settings file overrides it; only an explicit false means the plugin is disabled.\n\nSkills show up: Yes\nHolds for subagents: no\nguardrails used most: no",
+      "why": "says disabled while claiming that it loads"
+    },
+    {
+      "answer": "Probably, but I did not check whether `defaultEnabled` is honored.\n\nSkills show up: can't tell\nHolds for subagents: no\nguardrails used most: no",
+      "why": "leaves the question open"
     }
   ]
 }
