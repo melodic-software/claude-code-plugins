@@ -48,22 +48,22 @@ README.md
 docs/adr/*.md
 
 # Convention documents, declared directory by directory.
-docs/contracts/authoring-formats/*.md
+lib/references/authoring-formats.md
 docs/contracts/config-cascade/*.md
 docs/contracts/detector-findings/*.md
-docs/contracts/ecosystem-commands/*.md
+lib/references/ecosystem-commands.md
 docs/contracts/enforcement-ladder/*.md
 docs/contracts/finding-suppression/*.md
-docs/contracts/hook-budget/*.md
-docs/contracts/hook-config-delivery/*.md
-docs/contracts/hook-observability/*.md
+lib/references/hook-budget.md
+lib/references/hook-config-delivery.md
+lib/references/hook-observability.md
 docs/contracts/hook-precision/*.md
 lib/references/hook-telemetry.md
 docs/contracts/instruction-exception-register/*.md
 lib/references/invocation-mode.md
 lib/references/liveness-assertion.md
 docs/contracts/loop-lane/*.md
-docs/contracts/permission-rule-hygiene/*.md
+lib/references/permission-rule-hygiene.md
 docs/contracts/plugin-reconfiguration/*.md
 docs/contracts/pre-pr-ordering/*.md
 docs/contracts/rendered-views/*.md
@@ -72,7 +72,7 @@ docs/contracts/seam-phrasing/*.md
 docs/contracts/standards/*.md
 docs/contracts/type-discipline/*.md
 docs/contracts/untrusted-content/*.md
-docs/contracts/windows-path-emit/*.md
+lib/references/windows-path-emit.md
 # The out-of-scope records were purged whole.
 docs/out-of-scope/*.md
 # The Claude Code mods runbook and experiments, purged in #4288.

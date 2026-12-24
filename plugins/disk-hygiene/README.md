@@ -97,7 +97,7 @@ Backups remain the recovery boundary for user data.
     `systemMessage`, fetch [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form),
     [Exit code 0](https://code.claude.com/docs/en/hooks#exit-code-0) and
     [JSON output](https://code.claude.com/docs/en/hooks#json-output) live.
-- Bash that `hooks/exec-bash.mjs` can find. [The launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-budget/README.md#the-exec-bashmjs-launcher)
+- Bash that `hooks/exec-bash.mjs` can find. [The launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/hook-budget.md#the-exec-bashmjs-launcher)
   lists the candidates in order for each platform: on Windows, `CLAUDE_CODE_GIT_BASH_PATH`, the Git for Windows install
   roots, then `PATH`; elsewhere, `PATH` first. The WSL relay (`System32\bash.exe`) is never used.
 - Python 3.11+ available on `PATH` is required for scanning, validation, the skill-scoped guard, and
@@ -224,7 +224,7 @@ itself, the same way the guard's watchdog answers "could not decide":
 Only the two `hygiene.py` rows set a hook failure option. Every other row, the skill-scoped belt
 included, takes the platform's default for a hook that cannot start, which is the last row's
 outcome. Which rows set the key and why:
-[hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block).
+[hook budget](../../lib/references/hook-budget.md#which-rows-set-onfailure-block).
 
 - **Pointer**: when deciding what a hook's exit code, empty output or failed launch does to the
   tool call, fetch [Exit code output](https://code.claude.com/docs/en/hooks#exit-code-output) and
@@ -537,7 +537,7 @@ installed. The measurements below carry the conditions they were taken under.
   not referencing the engine, and no new capability beyond what the skill-scoped deployment already
   did during active cleanup. The `Skill` row starts only node for a skill other than
   `disk-hygiene:clean`; for that skill it writes one marker file and launches no Python. Known costs, accepted, with the always-on share measured per the
-  [hook-budget convention](../../docs/contracts/hook-budget/README.md)'s method (`EPOCHREALTIME`
+  [hook-budget convention](../../lib/references/hook-budget.md)'s method (`EPOCHREALTIME`
   wall-clock around direct hook invocation with a benign representative payload; Windows 11 +
   Git Bash dev host, 2026-08-16): the engine-gate hook costs **≈ 190–300 ms per Bash/PowerShell
   tool call** across batches (92 single runs). ≈ 19–30% of the convention's ≤ 1 s typical

@@ -70,7 +70,7 @@ marketplace repository.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the plugin registers no Claude Code hook row, so an edit, a batch of tool calls or a turn end
 costs nothing. Measured on WSL2 Ubuntu (bash 5.3.9, actionlint 1.7.12, node 24) on 2026-10-15,
 wall times over ten runs after one warm-up:

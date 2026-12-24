@@ -53,7 +53,7 @@ Discovery reads identity domains from the `includeIf "gitdir:..."` entries in `g
 
 We attach a `gh` directory to a tree only through a literal `GH_CONFIG_DIR` in its `.envrc`, because we read `gh`'s lookup as naming no directory per working directory. **Pointer:** when stating where `gh` finds its configuration directory, read [gh help environment](https://cli.github.com/manual/gh_help_environment) live.
 
-We treat one `pluginConfigs` slot as serving the whole machine. **Pointer:** when stating which scopes `pluginConfigs` is read from, fetch [settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs) live; for what `claude plugin install --config` writes, read facts 5 and 9 of `docs/contracts/hook-config-delivery` (probes on Claude Code 2.1.292, 2026-10-07, and 2.1.283, 2026-09-27).
+We treat one `pluginConfigs` slot as serving the whole machine. **Pointer:** when stating which scopes `pluginConfigs` is read from, fetch [settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs) live; for what `claude plugin install --config` writes, read facts 5 and 9 of `lib/references/hook-config-delivery.md` (probes on Claude Code 2.1.292, 2026-10-07, and 2.1.283, 2026-09-27).
 
 ## Next
 

@@ -17,10 +17,10 @@ See [Zero config, including here](#zero-config-including-here).
 This doc owns the two keys, their allowed values, their defaults, and the resolution ladder.
 It does not own:
 
-- **Delivery surface.** [`rendered-views`](../rendered-views/README.md) owns where a person-facing
+- **Delivery surface.** [`rendered-views`](../../docs/contracts/rendered-views/README.md) owns where a person-facing
   artifact is delivered; this doc owns the syntax an artifact is written in. Dialect is source
   syntax, medium is delivery surface.
-- **Layering and expression form.** [`config-cascade`](../config-cascade/README.md) owns which
+- **Layering and expression form.** [`config-cascade`](../../docs/contracts/config-cascade/README.md) owns which
   layers exist, how they merge, the pointer-line grammar that binds a consumer's convention home,
   and the expression doctrine that puts this surface in convention-doc form rather than a
   dedicated file.
@@ -112,11 +112,11 @@ they are different artifacts, not because they disagree about mermaid.
 |---|---|---|---|---|---|
 | C4 container view of a design | `diagram_dialect.system` | this convention | `likec4`, `c4-plantuml` | none (opt-in) | `/planning:design` |
 | C4 component, system context, container, and deployment views of the code | `diagram_dialect.system` | this convention | `likec4`, `c4-plantuml` | none (opt-in) | `/architecture:map-components`, `/architecture:map-context`, `/architecture:map-containers`, `/architecture:map-deployment` |
-| C4 system landscape | `landscape_dialect` | architecture plugin [`reference/config.md`](../../../plugins/architecture/reference/config.md#c4-dialect-surfaces) | `structurizr`, `mermaid` | `mermaid` | `/architecture:map-landscape` |
+| C4 system landscape | `landscape_dialect` | architecture plugin [`reference/config.md`](../../plugins/architecture/reference/config.md#c4-dialect-surfaces) | `structurizr`, `mermaid` | `mermaid` | `/architecture:map-landscape` |
 
 `diagram_dialect.system` is the opt-in C4 view `/planning:design` and the architecture map views
 emit. The architecture plugin records which of its views read which key in its
-[map family dialect decision](../../../plugins/architecture/reference/config.md#map-family-dialect-decision).
+[map family dialect decision](../../plugins/architecture/reference/config.md#map-family-dialect-decision).
 
 `landscape_dialect` is the C4 system landscape `/architecture:map-landscape` emits once
 `architecture_dir` is set. Its mermaid default is a format choice for an artifact that skill
@@ -127,7 +127,7 @@ Why the system key refuses mermaid, and the one recheck trigger for both keys, i
 
 ## The consumer surface
 
-Per [`config-cascade`](../config-cascade/README.md) § Expression doctrine, this is team-shared
+Per [`config-cascade`](../../docs/contracts/config-cascade/README.md) § Expression doctrine, this is team-shared
 prose configuration with no per-operator axis, so it takes the **convention-doc** expression, not a
 dedicated file:
 
@@ -138,7 +138,7 @@ dedicated file:
   user-global layer; there is no `*.local.*` file for this surface and no gitignore line to
   recommend.
 - **Content.** Consumer prose carrying the fenced YAML block above. It is
-  [untrusted input](../untrusted-content/README.md): matched for the documented keys, never
+  [untrusted input](../../docs/contracts/untrusted-content/README.md): matched for the documented keys, never
   executed or interpolated.
 - **Unknown keys are inert.** A key this doc does not define is ignored, reported as unknown, and
   never a failure.
@@ -223,4 +223,9 @@ against its own instruction surface.
 `contract_version` (SemVer), recorded in `CHANGELOG.md`. Removing a key, removing an allowed value,
 or changing a default is a major bump. Adding a key or an allowed value is a minor bump.
 Clarification is a patch. This contract versions independently of
-[`config-cascade`](../config-cascade/README.md), whose own number governs the layering axis only.
+[`config-cascade`](../../docs/contracts/config-cascade/README.md), whose own number governs the layering axis only.
+
+## Named readers
+
+- `docs/contracts/config-cascade/README.md`, `docs/contracts/routing-as-data/README.md`
+- `plugins/architecture/reference/config.md`, `plugins/architecture/skills/map-{components,containers,context,landscape}/SKILL.md`

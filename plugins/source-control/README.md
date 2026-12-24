@@ -232,7 +232,7 @@ it, and the dotfiles fan-out harness reports those spawns as `RAN(best-effort)` 
 
 #### Measured cost
 
-Its share of the [hook budget](../../docs/contracts/hook-budget/README.md),
+Its share of the [hook budget](../../lib/references/hook-budget.md),
 counted as kernel process creations rather than wall time: the host that
 reported this hook timing out pays 0.3-0.9 s per spawn, so wall time there says
 more about contention than about the hook. Counted with

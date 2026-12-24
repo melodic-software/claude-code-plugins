@@ -245,7 +245,7 @@ hand-written; the shared medium resolver decides the destination, with this plug
 - **The two dialects are not symmetric, and mermaid is the loose one.** The mermaid output is a
   `C4Context` diagram used without a focal system. The mermaid default, this output shape and
   their recheck trigger live in the authoring-formats convention's
-  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key).
+  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key).
   - **Pointer**: for the landscape view Structurizr offers, see
     [Structurizr DSL: systemLandscape view](https://docs.structurizr.com/dsl/language#systemlandscape-view).
 - **A referenced repository is not a checked-out one, and the portfolio says so.** Under the default

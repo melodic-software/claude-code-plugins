@@ -2,10 +2,10 @@
 
 Owner doc for the three observability surfaces every fleet hook declares or emits: a during-run
 status label, a user-visible notice when a runtime prerequisite is missing, and the fleet's
-telemetry envelope. The [plugin philosophy](../../plugin-philosophy.md) owns the posture rule:
+telemetry envelope. The [plugin philosophy](../../docs/plugin-philosophy.md) owns the posture rule:
 advisory-versus-blocking, fail-open-versus-closed. This doc owns which of the three surfaces a
 given situation uses and how each is shaped. A mod's lines to Claude and its telemetry follow the
-same rules ([mod-authoring](../mod-authoring/README.md#boundary)); `statusMessage` and
+same rules ([mod-authoring](../../docs/contracts/mod-authoring/README.md#boundary)); `statusMessage` and
 `systemMessage` are settings-hook fields a mod does not have.
 
 The rules below are this convention's decisions. Where one depends on hook behavior Claude Code
@@ -61,7 +61,7 @@ file, `jq`) causes the hook to silently no-op instead of performing its check. D
 This is the doctrine that fleet hook scripts cite in comments as the **"dim-9 doctrine"**. The
 label names *this* visible-skip rule and nothing more, and this section is its authoritative
 definition. (The `dim-N` numbers are conformance dimension ids, for example dim-8 = the uniform
-setup-skill wave and dim-11 = seam phrasing; [the conformance registry](../../conformance-dimensions.md)
+setup-skill wave and dim-11 = seam phrasing; [the conformance registry](../../docs/conformance-dimensions.md)
 defines the numbering.)
 
 **Also required: a hook that changed the user's file content without being asked.** An autofix hook
@@ -198,7 +198,7 @@ Three cap decisions, each with the section that owns the figure.
 
 Every wired producer hook emits one envelope per meaningful-outcome run via `hook::emit_telemetry`
 (`lib/hook-telemetry.sh`) to the consumer-opted-in `HOOK_TELEMETRY_SINK`. Full schema and adoption
-list: [`lib/references/hook-telemetry.md`](../../../lib/references/hook-telemetry.md). This doc does not
+list: [`lib/references/hook-telemetry.md`](hook-telemetry.md). This doc does not
 restate that shape, only the adoption requirement: **every hook wired in a plugin's `hooks.json`
 emits it for each meaningful outcome it produces** (a check that ran and returned ok / blocked /
 skipped-for-cause). A pure inapplicability short-circuit before any check logic runs (wrong tool
@@ -214,7 +214,7 @@ which subprocesses get no `OTEL_*` variables, see
 
 **`prompt_id` correlation.** The envelope carries the hook input's `prompt_id` as an optional
 correlation key, so external tooling can join a hook's local envelope to the same turn's OTel
-stream; [hook-telemetry, Correlation keys](../../../lib/references/hook-telemetry.md#correlation-keys-optional-since-11)
+stream; [hook-telemetry, Correlation keys](hook-telemetry.md#correlation-keys-optional-since-11)
 owns the field and its source.
 
 ## Text a hook adds for the model: frequency and phrasing
@@ -279,7 +279,7 @@ carrying the exact text sent, so the debug log holds what the model read.
 
 - **Not a diagnosis of host-level `PostToolUse` dispatch failure.** When every matching
   `PostToolUse` ends `hook_cancelled` and no formatter runs, the three surfaces above never
-  emit. [`docs/formatter-path-probes.md`](../../formatter-path-probes.md) holds the status and
+  emit. [`docs/formatter-path-probes.md`](../../docs/formatter-path-probes.md) holds the status and
   the recheck for that case, filed as
   [#3549](https://github.com/melodic-software/claude-code-plugins/issues/3549). This convention
   does not grow a timeout or a substitute channel for a hook that never ran.
@@ -320,7 +320,7 @@ carrying the exact text sent, so the debug log holds what the model read.
   > unchanged. The clause is narrowed above to the fields that could falsify it.
 
   > A claim that a surface does not exist names the surfaces searched
-  > ([Reading a page](../../official-docs.md#reading-a-page)).
+  > ([Reading a page](../../docs/official-docs.md#reading-a-page)).
 
 ## Conformance
 
@@ -401,3 +401,9 @@ per cycle.
   <https://platform.claude.com/docs/en/build-with-claude/context-windows#context-awareness>; for the
   countdown and the occasional reminder, see
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#mid-turn-user-messages-and-task-budgets>.
+
+## Named readers
+
+- `scripts/check-silent-skips.sh`, `docs/conformance-dimensions.md`
+- `lib/references/hook-config-delivery.md`, `docs/contracts/{liveness-assertion,mod-authoring,on-demand-dependencies}/README.md`
+- `plugins/user-interface/reference/types/mods.md`

@@ -30,8 +30,8 @@ scanner; remaining real cite relocated.
 |---|---|
 | `CLAUDE.md` | clean |
 | `docs/contracts/config-cascade/README.md` | clean |
-| `docs/contracts/ecosystem-commands/README.md` | clean |
-| `docs/contracts/hook-observability/README.md` | clean |
+| `lib/references/ecosystem-commands.md` | clean |
+| `lib/references/hook-observability.md` | clean |
 | `lib/references/hook-telemetry.md` | clean |
 | `/ai-briefing:generate` `reference/build-pipeline.md` | clean |
 | `/ai-briefing:generate` `reference/slide-generation.md` | clean |

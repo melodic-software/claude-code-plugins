@@ -32,7 +32,7 @@ It does not own:
   exist on a surface that reports failure correctly. Cross-link only.
 - **Hook prerequisite silent-skip (the `silent-skip-gate` slice).** A hook that quietly skips on a
   missing CLI is a *prerequisite-visibility* defect governed by
-  [`hook-observability`](../../docs/contracts/hook-observability/README.md) and mechanically enforced by
+  [`hook-observability`](hook-observability.md) and mechanically enforced by
   `scripts/check-silent-skips.sh`. That gate covers `plugins/*/hooks/*.sh` entry scripts and the
   `scripts/*.test.sh` lines that score a skip as a pass; this convention generalizes the *outcome*
   rule to health-check, advisory, and gate surfaces. The hook
@@ -95,7 +95,7 @@ the contract only.
 | Existing surface | How it relates |
 |---|---|
 | [`plugin-philosophy` Prerequisites and failure behavior](../../docs/plugin-philosophy.md#prerequisites-and-failure-behavior) | Prose doctrine this convention specializes for health/status/advisory/gate surfaces. Prerequisites section remains the entry point for runtime-absence classification; this doc adds the false-green class and surface taxonomy. |
-| [`hook-observability`](../../docs/contracts/hook-observability/README.md) | Owns the three hook output surfaces (`statusMessage`, `systemMessage`, telemetry). Prerequisite-skip visibility is one *hook-shaped* instance of the core contract. |
+| [`hook-observability`](hook-observability.md) | Owns the three hook output surfaces (`statusMessage`, `systemMessage`, telemetry). Prerequisite-skip visibility is one *hook-shaped* instance of the core contract. |
 | `silent-skip-gate` (`scripts/check-silent-skips.sh`) | Mechanical enforcement of the hook slice only. Not a stand-in for this convention. |
 | Hygiene lane aggregator `--self-test` | Conforming counter-example for engine health-check: self-test before trust. |
 

@@ -5,9 +5,9 @@ Owner doc for the marketplace's always-on hook cost budget, adopted in
 for its own hook cost honestly where it accounts at all; nobody summed them, and the aggregate is
 what a consumer experiences: a multi-second stall per tool call that no single plugin reviewed.
 This doc states the ceiling the sum must fit inside. The
-[hook-precision](../hook-precision/README.md) convention owns *what* a hook fires on; this one owns
+[hook-precision](../../docs/contracts/hook-precision/README.md) convention owns *what* a hook fires on; this one owns
 *what the always-on set may cost*. Where a check runs (Claude Code hook, git hook or CI) and the
-duration budgets for each placement are owned by [check-placement](../check-placement/README.md);
+duration budgets for each placement are owned by [check-placement](../../docs/contracts/check-placement/README.md);
 spawn counts and their CI ratchets stay here.
 
 ## The unit: S
@@ -143,7 +143,7 @@ recorded in the hook-performance program's DEVIATIONS log.
 
 ## Exec-form fleet sweep
 
-Every shipped hook row, except the shell-form rows named under "Scope", is exec form ([#3686](https://github.com/melodic-software/claude-code-plugins/issues/3686)) with `"command": "node"`. A row whose script is bash runs `hooks/exec-bash.mjs` (canonical copy [`lib/exec-bash.mjs`](../../../lib/exec-bash.mjs)) and then the script; a row whose script is Node names that script directly. The bullets state what the sweep costs and what it needs.
+Every shipped hook row, except the shell-form rows named under "Scope", is exec form ([#3686](https://github.com/melodic-software/claude-code-plugins/issues/3686)) with `"command": "node"`. A row whose script is bash runs `hooks/exec-bash.mjs` (canonical copy [`lib/exec-bash.mjs`](../exec-bash.mjs)) and then the script; a row whose script is Node names that script directly. The bullets state what the sweep costs and what it needs.
 
 - **What shipped.** Every row in `plugins/*/hooks/hooks.json` and in the skill-frontmatter hooks of
   `disk-hygiene:clean` and `repo-hygiene:clean`, except the shell-form rows named under "Scope",
@@ -160,7 +160,7 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   that [anthropics/claude-code#90495](https://github.com/anthropics/claude-code/issues/90495) is
   absent, and if that spawn reports args dropped, the script exits 1. `scripts/check-hook-exec-form.sh`
   rejects bare `bash` with the script in `args`. The four-part record is
-  [Windows exec-form probe](../../plugin-philosophy.md#windows-exec-form-probe).
+  [Windows exec-form probe](../../docs/plugin-philosophy.md#windows-exec-form-probe).
 - **Cost.** The table's exec-form k of 1 applies to a row that runs the program itself, such as a
   Node script named in `args`. A bash-scripted row behind the launcher is k = 2 (node, then bash),
   plus 1 per program the script starts. That is the shell-form line's "a script is at least 2", so
@@ -169,16 +169,16 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
 - **Prerequisite.** Node on PATH is now required for every exec-form hook (`command` is `node`). The launcher
   cannot detect a missing node, because the launcher is a node process; a failed launch is
   non-blocking, so the guard then enforces nothing (the
-  [philosophy Hooks row](../../plugin-philosophy.md#component-stances)), unless the row sets
+  [philosophy Hooks row](../../docs/plugin-philosophy.md#component-stances)), unless the row sets
   `"onFailure": "block"` on Claude Code 2.1.295 or later
   ([`onFailure` probes](#onfailure-probes-melo-desk-001-2026-10-29); the rows that set it are under
   [Which rows set `onFailure: "block"`](#which-rows-set-onfailure-block)). With node present and bash
   unresolvable, the launcher exits 1: a non-blocking hook error and not a guard block, and the guard
   script does not run ([The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher)).
-- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../../../lib/references/prerequisites.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them); the discovery and multi-agent docs-fetcher `Bash` gate rows, `"shell": "bash"` with a front check that starts `node` only for a payload naming a fetcher agent, so a `Bash` call outside those agents starts no `node` ([#21218](https://github.com/melodic-software/claude-code-plugins/issues/21218); `lib/docs-fetcher-gate.test.mjs` pins both rows); and the guardrails `PreToolUse` `Write|Edit|NotebookEdit`, `PreToolUse` `Bash|PowerShell`, `PreSkillShellCommand` `Bash|PowerShell`, `PreToolUse` `Bash|Monitor`, and `SessionStart` rows, `"shell": "bash"` sourcing `run-guards.sh --closed` in-process (with a plain-word parse fast path for `Bash|PowerShell`), front-checking `until`, `--watch`, and `/dev/null` with shell builtins for `Bash|Monitor`, and gating `SessionStart` on `CLAUDE_CODE_REMOTE=true` before running `cloud-shfmt.sh` without `node`, so benign `Write`, `Edit`, `Bash`, and local `SessionStart` calls start no `node` ([#21217](https://github.com/melodic-software/claude-code-plugins/issues/21217); `plugins/guardrails/hooks/exec-bash.test.sh`, `plugins/guardrails/hooks/write-row-parity.test.sh`, and `plugins/guardrails/hooks/bash-row-parity.test.sh` pin them).
+- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](prerequisites.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them); the discovery and multi-agent docs-fetcher `Bash` gate rows, `"shell": "bash"` with a front check that starts `node` only for a payload naming a fetcher agent, so a `Bash` call outside those agents starts no `node` ([#21218](https://github.com/melodic-software/claude-code-plugins/issues/21218); `lib/docs-fetcher-gate.test.mjs` pins both rows); and the guardrails `PreToolUse` `Write|Edit|NotebookEdit`, `PreToolUse` `Bash|PowerShell`, `PreSkillShellCommand` `Bash|PowerShell`, `PreToolUse` `Bash|Monitor`, and `SessionStart` rows, `"shell": "bash"` sourcing `run-guards.sh --closed` in-process (with a plain-word parse fast path for `Bash|PowerShell`), front-checking `until`, `--watch`, and `/dev/null` with shell builtins for `Bash|Monitor`, and gating `SessionStart` on `CLAUDE_CODE_REMOTE=true` before running `cloud-shfmt.sh` without `node`, so benign `Write`, `Edit`, `Bash`, and local `SessionStart` calls start no `node` ([#21217](https://github.com/melodic-software/claude-code-plugins/issues/21217); `plugins/guardrails/hooks/exec-bash.test.sh`, `plugins/guardrails/hooks/write-row-parity.test.sh`, and `plugins/guardrails/hooks/bash-row-parity.test.sh` pin them).
   Neither check script inspects a shell-form row; `scripts/node-notice-rows.test.sh` pins the node-notice
   row (and the matcher that skips it on compaction) and the hook test of `plugin-diagnostics` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
-  `${user_config.*}` token (the [philosophy Hooks row](../../plugin-philosophy.md#component-stances)),
+  `${user_config.*}` token (the [philosophy Hooks row](../../docs/plugin-philosophy.md#component-stances)),
   so no `userConfig` rule requires exec form and exec form fleet-wide is this sweep's choice.
 - **Measurement.** The reference figures above (Windows, 2026-07-31 and 2026-09-02) were taken before
   the sweep. The launcher's added time comes from the paired run below
@@ -495,7 +495,7 @@ registers its own `hooks.json`.
 
 ## The hook-enablement helper
 
-A hook that adopts [`lib/hook-enabled.sh`](../../../lib/hook-enabled.sh) calls
+A hook that adopts [`lib/hook-enabled.sh`](../hook-enabled.sh) calls
 `hook_enabled::resolve` on every fire, before its own work. The call runs inside the hook's own
 shell, so it adds to the hook's k only the processes it starts:
 
@@ -536,3 +536,9 @@ owns the reference host's per-binary measurements, sources, and recheck triggers
 [#4372](https://github.com/melodic-software/claude-code-plugins/issues/4372) holds the melo-lap-001
 rows, and [#4373](https://github.com/melodic-software/claude-code-plugins/issues/4373) tracks
 per-hook fan-out reduction. The leak does not relax the budget (Rule 2).
+
+## Named readers
+
+- `.performance/ratchets.json`, `scripts/check-git-hook-time-budget.sh`, `scripts/run-plugin-tests-serial.txt`
+- `plugins/guardrails/hooks/onfailure-rows.test.sh`, `plugins/harness-ops/skills/observability/scripts/hook-latency.{sh,test.sh}`, `plugins/plugin-quality/skills/audit/scripts/collect-standards.sh`
+- Hook-shipping plugin READMEs (`actionlint`, `bash-format`, `context-usage`, `discovery`, `disk-hygiene`, `eol-normalizer`, `go-format`, `guardrails`, `javascript-format`, `markdown-format`, `multi-agent`, `plugin-diagnostics`, `powershell-format`, `python-format`, `session-flow`, `source-control`, `toolchain`)
