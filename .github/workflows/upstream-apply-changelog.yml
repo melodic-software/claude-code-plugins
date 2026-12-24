@@ -25,7 +25,7 @@ jobs:
     outputs: { proceed: "${{ steps.check.outputs.proceed }}" }
     steps:
       - name: Check out preflight files
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -153,7 +153,7 @@ jobs:
       failure-suffix: ${{ steps.resolve.outputs.failure-suffix }}
     steps:
       - name: Check out outcome resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           persist-credentials: false
@@ -207,7 +207,7 @@ jobs:
       GIT_CONFIG_NOSYSTEM: "1"
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           path: .base
@@ -232,7 +232,7 @@ jobs:
           base-sha: ${{ needs.select-release.outputs.base-sha }}
       - name: Upload the done marker
         if: steps.publish.outcome == 'success' && steps.publish.outputs.done == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-done-${{ needs.select-release.outputs.release }}
           path: ${{ runner.temp }}/plan/plan.json
@@ -262,7 +262,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/f"
           jq -n --arg r "$RELEASE" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{release:$r,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
       - name: Upload failure checkpoint
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-failed-${{ needs.select-release.outputs.release }}${{ needs.resolve-apply-outcome.outputs.failure-suffix }}
           path: ${{ runner.temp }}/f/failure.json

@@ -52,7 +52,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with: { branch: main }
       - name: Check out demotion trigger resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -136,7 +136,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with: { branch: main }
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, fetch-depth: 0, persist-credentials: false }
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
@@ -215,7 +215,7 @@ jobs:
       - name: Load the API budget library
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.file-demotion-issue.outputs.tip }}", path: .base, persist-credentials: false }
       - name: Label the merge paths
         timeout-minutes: 5
@@ -244,7 +244,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Check out revert filer scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.file-demotion-issue.outputs.tip }}
           path: .base
@@ -294,7 +294,7 @@ jobs:
         with:
           branch: main
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -345,7 +345,7 @@ jobs:
       API_BUDGET_TOKEN: lanes-app
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, fetch-depth: 0, persist-credentials: false, set-safe-directory: false }
       - name: Setup the revert branch push
         id: prepare
@@ -388,7 +388,7 @@ jobs:
       API_BUDGET_TOKEN: lanes-app
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
       - name: Setup the revert pull request publish
         id: prepare
@@ -429,7 +429,7 @@ jobs:
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
@@ -468,7 +468,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with: { branch: main }
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, persist-credentials: false }
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main

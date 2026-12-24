@@ -24,14 +24,14 @@ runs:
     run: bash scripts/ensure-assembled-plugins.sh --from-words "${PACKAGES:-}"
   - name: Restore the npm cache
     id: npm_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the ci-workflows pin cache
     id: pin_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: /tmp/ci-workflows-at-pin
       key: ci-workflows-at-pin-${{ runner.arch }}-${{ github.run_id }}
@@ -77,7 +77,7 @@ runs:
     run: node .github/capabilities/pr-checks/run-outside-node-packages.ts
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
@@ -88,7 +88,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/prune-ci-workflows-pins.sh
   - name: Save the ci-workflows pin cache
     if: steps.pins.outputs.new == 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: /tmp/ci-workflows-at-pin
       key: ${{ steps.pin_cache.outputs.cache-primary-key }}

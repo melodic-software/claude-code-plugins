@@ -34,18 +34,18 @@ runs:
     run: node .github/capabilities/pr-checks/resolve-partition-flags.ts
   - name: Restore the npm cache
     id: npm_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Set up Python
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Restore the pip cache
     id: pip_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
@@ -76,7 +76,7 @@ runs:
   - name: Restore the Playwright browser
     id: playwright_cache
     if: steps.partition_flags.outputs.needs_playwright == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/ms-playwright
       key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
@@ -90,25 +90,25 @@ runs:
     run: node .github/capabilities/pr-checks/install-partition-toolchains.ts bash
   - name: Save the pinned ffmpeg download
     if: github.ref == 'refs/heads/main' && steps.partition_flags.outputs.needs_ffmpeg == 'true' && steps.ffmpeg_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/ci-tools-ffmpeg
       key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
   - name: Save the pip cache
     if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/pip
       key: ${{ steps.pip_cache.outputs.cache-primary-key }}
   - name: Save the Playwright browser
     if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/ms-playwright
       key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
@@ -128,7 +128,7 @@ runs:
     run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
   - name: Save the pinned tool downloads
     if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/ci-tools
       key: ${{ steps.tools_cache.outputs.cache-primary-key }}

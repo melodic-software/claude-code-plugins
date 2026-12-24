@@ -29,7 +29,7 @@ runs:
     - name: Restore the pinned tool downloads
       id: core
       if: inputs.toolset == 'core'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ci-tools
         key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/lib/install-pinned-duckdb.sh', '.github/scripts/pr-require-checks/install-lefthook.sh', '.github/scripts/lib/install-pinned-goimports.sh') }}
@@ -37,7 +37,7 @@ runs:
     - name: Restore the pinned ffmpeg download
       id: ffmpeg
       if: inputs.toolset == 'ffmpeg'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ci-tools-ffmpeg
         key: ci-tools-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/lib/install-pinned-ffmpeg.sh') }}
