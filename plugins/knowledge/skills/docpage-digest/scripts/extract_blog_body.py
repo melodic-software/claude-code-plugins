@@ -42,8 +42,8 @@ def classes(attrs: dict) -> list:
 class BodyExtractor(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.blocks = []
-        self.buf = []
+        self.blocks: list[str] = []
+        self.buf: list[str] = []
         self.pre = None
         self.fence_lang = ""
         self.lists = []
@@ -74,14 +74,14 @@ class BodyExtractor(HTMLParser):
         if len(self.blocks) > before:
             entry[2] = " " * len(entry[2])
 
-    def follows_text(self):
+    def follows_text(self) -> bool:
         return (
             self.in_text
             and self.table_depth == 0
             and any(c.isalnum() for c in "".join(self.buf))
         )
 
-    def add_media(self, text):
+    def add_media(self, text: str) -> None:
         (self.buf if self.follows_text() else self.blocks).append(text)
 
     def start_skip(self, a):
