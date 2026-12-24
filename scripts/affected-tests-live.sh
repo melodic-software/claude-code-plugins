@@ -126,6 +126,7 @@ read_pairs=(
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/machine.mjs"
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/refresh.mjs"
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites-manifest.mjs"
   "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|plugins/code-metrics/scripts/yaml_subset.py"
   "plugins/instruction-placement/git-hooks/index-check.test.sh|plugins/instruction-placement/.claude-plugin/plugin.json"
   "lib/view-settings.test.sh|plugins/architecture/.claude-plugin/plugin.json"

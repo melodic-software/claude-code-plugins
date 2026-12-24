@@ -70,7 +70,7 @@
         "lib/prerequisites.test.mjs": 5,
         "lib/publish-gate.mjs": 1,
         "lib/publish-gate.test.mjs": 2,
-        "lib/setup-apply.mjs": 14,
+        "lib/setup-apply.mjs": 12,
         "lib/ui-feedback/controls.js": 1,
         "lib/ui-feedback/frame-channel.mjs": 7,
         "lib/ui-feedback/harness-fence.mjs": 1,
