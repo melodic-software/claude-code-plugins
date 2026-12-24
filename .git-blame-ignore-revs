@@ -5,3 +5,5 @@
 8aa635713ad74466f90049e13efb11d6b3be2abb
 # (#19877) style: bulk format shell files with pinned shfmt
 4e2d5a4c7c725878b80a884b362f7e524109d0e4
+# (#23634) style: format PowerShell files with the shared PSScriptAnalyzer settings
+7a5a0a79dd6f637d064920e9b7be7bd2c6b7931e
