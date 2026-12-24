@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""Render a storyboard.json (ADR 0102) to a narrated video of held still frames, then check and describe it.
-
-usage: stills.py --storyboard FILE --out DIR (--narration NDIR | --no-audio | --script-only) [--stylesheet CSS]
-                 [--stitcher COMMAND] [--upload-limit-mb N] [--head-sha SHA] [--scan-pattern REGEX ...]
-
-Steps: parse the storyboard -> scan its narration, frame text and screenshot sidecars (ADR 0107) -> write
-DIR/script.txt -> capture each moment at 3840x2160, a long list (also-changed files, code-hunk lines, risk-map rows)
-continued over as many frames as it needs, each frame fit-checked in the capture browser -> lay out the holds from
-NDIR/words.json (speech's narrate.py output) or, with --no-audio, captions-only holds; every frame gets a reading
-minimum, a moment whose frames need more than its paragraph holds on past it in silence, and its frames share the
-spare time by entry count -> captions (burned and soft) -> narration rebuilt in video time and loudness-normalized -> one
-encode (profile reviewer-stills, or --stitcher) -> verify streams, size, blank frames and luma SSIM of every frame
-against its source -> contact sheets -> split at chapter starts when over the upload limit -> DIR/manifest.json, the
-list of files a caller may publish. A frame whose content lies outside it or over its header, or that is held under
-its reading minimum, is a defect. A narrated moment held past its paragraph longer than silent_hold.report_over_seconds
-is a SILENT line and a manifest silent_holds entry, not a defect.
-
---stitcher: a command with {inputs} (DIR/stitch.json: frames with seconds, audio, captions) and {out}; absent or
-'ffmpeg' is the built-in reviewer-stills encode. --scan-pattern (repeatable): a regex the scan also refuses
-(scan.extra_patterns); it adds to the floor and never lowers it.
-exit codes: 0 produced and every check passed; 1 produced with a defect (manifest.json lists each); 2 nothing
-produced (bad storyboard, missing tool, capture failed); 3 a screenshot's sidecar is missing; 4 the scan found
-secret or machine data, or could not load its rules. Exits 3 and 4 write no video.
-"""
+"""Render a storyboard.json to a narrated video of held still frames, then check and describe it."""
 
 from __future__ import annotations
 
@@ -183,8 +160,6 @@ def paginate(board, ctx, viewport):
 
 
 def frames_of(board, chapters, out, stylesheet, base):
-    """[{'id', 'k', 'part', 'parts', 'entries', 'png', 'problems'}], one per captured frame, at 4K and fit-checked.
-    On the first render Playwright's Chromium is not downloaded yet: install it once, then try again."""
     import media_capture
 
     ctx = RenderContext(
@@ -251,9 +226,6 @@ def visible_words(moment, board_title):
 
 
 def minimum(moment, board_title):
-    """Seconds a frame must stay on screen to be read: its words at the caption reading rate (captions
-    seconds_per_word, the rate captions are held to), never under the captions-only hold's floor (min_seconds),
-    the producer's own shortest hold for a frame with no narration."""
     return round(
         max(
             DEFAULTS["captions_only_hold"]["min_seconds"],
@@ -428,7 +400,7 @@ def main(argv=None):
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--storyboard", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     voice = ap.add_mutually_exclusive_group(required=True)
@@ -454,9 +426,12 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--stitcher", help="custom stitcher command with {inputs} and {out} (stitcher)"
     )
     ap.add_argument(
-        "--upload-limit-mb", type=float, default=DEFAULTS["upload_limit_mb"]
+        "--upload-limit-mb",
+        type=float,
+        default=DEFAULTS["upload_limit_mb"],
+        help="split the video at chapter starts above this size",
     )
-    ap.add_argument("--head-sha", default=None)
+    ap.add_argument("--head-sha", default=None, help="commit recorded in manifest.json")
     ap.add_argument(
         "--scan-pattern",
         action="append",

@@ -1,5 +1,3 @@
-"""Reads a capture's events into the steps build_edl.py edits, and names what is missing from them."""
-
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,8 +7,6 @@ Step = dict[str, Any]
 
 @dataclass
 class Replay:
-    """A capture's events, grouped by step in the order the steps first act."""
-
     events: list[Event]
     by: dict[str, list[Event]] = field(init=False)
 
@@ -26,7 +22,6 @@ class Replay:
         return next((e for e in reversed(self.by[step]) if e["name"] == name), None)
 
     def problems(self, fps: int) -> list[str]:
-        """What keeps the events from being a demo replay that plays at `fps`."""
         errs: list[str] = []
         for s in self.by:
             hover = self.first(s, "hover")
@@ -48,7 +43,6 @@ class Replay:
         return errs
 
     def steps(self, script: dict[str, Any]) -> list[Step]:
-        """One record per step: its events, its caption and outcome, and whether it changes the page's URL."""
         steps: list[Step] = []
         for s, events in self.by.items():
             info = script.get("steps", {}).get(s, {})

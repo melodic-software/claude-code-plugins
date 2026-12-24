@@ -359,8 +359,6 @@ class Launcher(unittest.TestCase):
 
 
 class NoRuntimeFetch(unittest.TestCase):
-    """Nothing the skills or scripts run fetches a package; the install hook, through pydeps.py, is the only fetch."""
-
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
@@ -391,9 +389,6 @@ class NoRuntimeFetch(unittest.TestCase):
     "needs a POSIX Python 3.12 or later with pip: the PATH candidate is a symlink",
 )
 class ReadyStamp(unittest.TestCase):
-    """The ready stamp lets the SessionStart hook skip starting Python. Only an install through an interpreter the
-    hook can see on PATH writes it; a run or check that finds the set broken drops it."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -415,8 +410,7 @@ class ReadyStamp(unittest.TestCase):
         self.pydeps = load_pydeps()
 
     def install_as(self, chosen):
-        """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(
             [
                 sys.executable,
                 str(self.root / "scripts" / "pydeps.py"),

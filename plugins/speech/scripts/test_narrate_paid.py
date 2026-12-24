@@ -16,12 +16,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import elevenlabs as _elevenlabs  # noqa: E402
-import key_wrapper  # noqa: E402
-import narrate as _narrate  # noqa: E402
-from test_narrate_chain import (  # noqa: E402  # outside-limit: Python finds sibling modules only after the path insert above
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import elevenlabs as _elevenlabs
+import key_wrapper
+import narrate as _narrate
+from test_narrate_chain import (
     SCRIPT,
     Fake,
     backend,
@@ -68,9 +67,6 @@ def _no_scan(_text: str) -> list[str]:
 
 
 class PaidTimeouts(unittest.TestCase):
-    """A paid backend that passes the chain timeout goes to the next backend at once: no retry of a billed call, and
-    no billed request started after the deadline. urlopen is replaced; nothing reaches the network."""
-
     out: Path
 
     def setUp(self) -> None:
@@ -136,8 +132,6 @@ class PaidTimeouts(unittest.TestCase):
         get_seconds: float = 0.0,
         timeout: float = 0.5,
     ) -> tuple[list[tuple[str, str]], list[float], list[float], list[float]]:
-        """The elevenlabs backend in a chain, with the subscription GET taking get_seconds and every TTS POST
-        answered by post(); returns (attempts, posts, urlopen timeouts, sleeps inside elevenlabs.py)."""
         posts: list[float] = []
         timeouts: list[float] = []
         sleeps: list[float] = []
@@ -226,8 +220,6 @@ class PaidTimeouts(unittest.TestCase):
 
 
 class WrappedBackends(unittest.TestCase):
-    """End-to-end tests for run_wrapped_backend, error mapping, and single-level retries."""
-
     out: Path
 
     def setUp(self) -> None:

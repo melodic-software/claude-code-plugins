@@ -1,11 +1,5 @@
 # test-scope: plugins/animation/requirements.in
 # test-scope: plugins/animation/skills/rotoscope/scripts/extract.py
-"""extract.py, learn.py and inkstats.py --pack in turn over a small synthetic work dir.
-
-Standard library only at module level; the test skips, naming what is missing, when a prerequisite other than
-the browser is absent.
-"""
-
 import contextlib
 import importlib
 import io
@@ -32,7 +26,6 @@ W, H = 480, 320
 
 
 def write_work(work: Path) -> None:
-    """Ink frames around DRAWINGS different scatters of polygons and gouges, each held HOLD frames."""
     cv2, np = importlib.import_module("cv2"), importlib.import_module("numpy")
     rng = np.random.default_rng(5)
     (work / "src").mkdir(parents=True)
@@ -60,7 +53,6 @@ def write_work(work: Path) -> None:
 
 
 def brute_miss(learn: Any, group: Any, parts: Any, s: str, ref: float) -> float:
-    """The widening need by definition: every pair's values against the span of all other pairs' values."""
     sides = [[learn.value([parts[j] for j in side], s) for side in p] for p in group]
     need = 0.0
     for i, own in enumerate(sides):

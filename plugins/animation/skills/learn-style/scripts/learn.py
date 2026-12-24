@@ -1,28 +1,4 @@
 #!/usr/bin/env python3
-"""Measure a rotoscope work dir (traces plus source drawings) into a style pack's style.json.
-
-usage: learn.py <work> <pack dir> [--cuts T,T,.. | --seg S] [--credit TEXT] [--negative SUMMARY.json ...]
-                [--base-fps N]
-Reads <work>/d/dNNN.json (palette, tone levels, fitted brush) and <work>/src/dNNN.png timed by d/index.json
-(inkstats.py statistics), and writes <pack dir>/style.json. Keys it does not measure (`credit`, `brush`, and the
-judgment knobs `movement`, `camera`, `backgrounds`) are kept from an existing style.json, so a re-run refreshes the
-numbers without losing the author's work.
-
-The check judges a whole film, so bands are learned from film-sized excerpts of the source. The source is cut into
-parts at --cuts (its shots; without --cuts, --seg second segments). An excerpt is a set of parts holding FLOOR to
-1 - FLOOR of the duration, paired with its complement (the rest of the source): every split by shot, both directions.
-The pairs alternate between a calibration half, which sets the bands, and an evaluation half, which only tests them.
-For each statistic the raw band spans the calibration excerpts' values (the median over their drawings; drawings per
-second and offstep over their durations). Its widening, in the statistic's own units, is the largest miss of a
-calibration pair against the band of the other calibration pairs, capped at CLEAR x the smallest distance by which a
---negative film (another style or a near miss) lies outside the raw band, counting each control only at the checked
-row that rejects it most: coverage gives way to discrimination where they conflict. style.json records, per statistic, the widening, the control margins and the calibration and
-evaluation pass rates, and `ref`, the whole source's value, which the distance is measured from. The palette tolerance
-is the encode shift (the largest channel change in the clip's median ink or paper color when its drawings are encoded
-as render.py encodes a scene and decoded again) plus the largest channel difference between an excerpt's median
-color and the clip's, rounded up. Statistics only: no geometry, no per-drawing rows, no frames.
-"""
-
 import argparse
 import functools
 import itertools
@@ -121,8 +97,6 @@ def outside(v, lo, hi):
 
 
 def heldout_miss(cv: list[tuple[int, float]], alone: float) -> float:
-    """The largest distance of a pair's value outside the span of the other pairs' values, from (pair, value)
-    entries; a single pair is held against alone."""
     spans: dict[int, tuple[float, float]] = {}
     for i, v in cv:
         lo, hi = spans.get(i, (v, v))

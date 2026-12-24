@@ -1,10 +1,3 @@
-"""Evenness test for a step recorded frame by frame (demo.animate), standard library only so the tests exercise it
-where numpy, Pillow and ffmpeg are absent.
-
-The test is on time, never on distance: an eased animation moves unevenly by design, but its frames must still be
-1 / fps apart, with none shown twice while the animation moved on.
-"""
-
 import itertools
 from collections.abc import Mapping, Sequence
 
@@ -15,9 +8,6 @@ def uneven_frames(
     fps: float,
     tolerance: float = 2e-3,
 ) -> list[tuple[int, str]]:
-    """[(index, reason)] for each output frame that breaks the even playback of a stepped step. `shown` is the
-    capture time behind each output frame in order; `progress` maps a capture time to the animations' sampled
-    progress there."""
     times = sorted(progress)
     after = dict(itertools.pairwise(times))
     bad: list[tuple[int, str]] = []

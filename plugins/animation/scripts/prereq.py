@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Prerequisite probe for the animation plugin: the one place a missing tool is detected and its remedy named.
-Standard library only, so it can report a missing numpy.
-
-usage: prereq.py [--playwright-core DIR]   print the PASS/FAIL/INFO table; exit 1 if any row fails
-  check(playwright_core=None) -> [(name, status, detail, remedy)]   status PASS, FAIL or INFO
-  require(names, playwright_core=None)   exit 2 with the remedy line of the first failed row among names
-
-The -fps_mode minimum: FFmpeg 5.1.
-  Claim: ffmpeg's -fps_mode option (decode.py passes -fps_mode passthrough) first ships in FFmpeg 5.1.
-  Basis: doc/ffmpeg.texi documents -fps_mode at tag n5.1 and not at tag n5.0 (github.com/FFmpeg/FFmpeg).
-  As of: 2026-09-26.
-  Recheck trigger: decode.py passes a new ffmpeg option, or a row reports a build that fails -fps_mode.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -28,6 +14,7 @@ from pathlib import Path
 import pydeps
 
 HERE = Path(__file__).resolve().parent
+# -fps_mode: https://github.com/FFmpeg/FFmpeg/blob/n5.1/doc/ffmpeg.texi
 FFMPEG_MIN = (5, 1)
 FFMPEG_URL = "https://ffmpeg.org/download.html"
 FFMPEG_MISSING = ("FAIL", "ffmpeg missing", f"install ffmpeg ({FFMPEG_URL})")
@@ -43,12 +30,10 @@ PACKAGES = {
 
 
 def playwright_dir(v):
-    """A --playwright-core value, or None when empty or an unsubstituted ${user_config...} placeholder."""
     return None if not v or v.startswith("${") else v
 
 
 def pins():
-    """{distribution: version} from the plugin's requirements.in, the pins the hash lock is compiled from."""
     lines = (HERE.parent / "requirements.in").read_text(encoding="utf-8").splitlines()
     return dict(
         ln.split("==")
@@ -60,7 +45,7 @@ def pins():
 @functools.cache
 def _run(*cmd: str) -> subprocess.CompletedProcess[str] | None:
     try:
-        return subprocess.run(  # noqa: S603  # fixed tool probe commands (ffmpeg/node)
+        return subprocess.run(  # noqa: S603  # false-positive: callers name ffmpeg and node with fixed probe arguments
             cmd, capture_output=True, text=True
         )
     except OSError:
@@ -229,8 +214,6 @@ def check(playwright_core=None):
 
 
 def require(names, playwright_core=None):
-    """Exit 2 with the first failed row's remedy line (later rows often follow from it, as libx264 from ffmpeg);
-    return quietly when every row passes."""
     for name in names:
         name, status, detail, remedy = _row(name, playwright_core)
         if status == "FAIL":

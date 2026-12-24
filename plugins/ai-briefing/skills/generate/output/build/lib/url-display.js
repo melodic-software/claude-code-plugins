@@ -1,6 +1,3 @@
-/** Format URL for display — strip scheme, drop trailing slash, drop www.
- *  Truncate long paths to host + first segment + "…". Preserves
- *  x.com/{user}/status/{id} pattern by keeping host + user + "status" form. */
 export function formatUrlDisplay(url) {
   try {
     const u = new URL(url);

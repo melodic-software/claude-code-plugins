@@ -1,11 +1,3 @@
-"""Geometry of produce.py's click ring, standard library only so the tests exercise it where numpy, Pillow and
-ffmpeg are absent.
-
-The ring is drawn as a rounded band: an accent stroke on the line `gap` px outside the clicked box, and a white
-halo HALO strokes wide that starts half a stroke outside that line and reaches inward. The band's inner edge is
-therefore (HALO - 0.5) strokes inside the line, and the gap keeps CLEAR px more so the halo stays off the box.
-"""
-
 from collections.abc import Sequence
 from typing import NamedTuple
 
@@ -25,7 +17,6 @@ class Ring(NamedTuple):
 
 
 def small_scale(box: Sequence[float], z: float, zoom: float) -> float:
-    """Gap and stroke multiplier: SMALL_SCALE for a small box in an unzoomed shot, 1 from SMALL_ZOOM_END up."""
     if max(box[2], box[3]) / z >= SMALL_TARGET:
         return 1.0
     k = min(max((SMALL_ZOOM_END - zoom) / (SMALL_ZOOM_END - 1.0), 0.0), 1.0)
@@ -39,15 +30,6 @@ def ring(
     frame: tuple[int, int],
     zoom: float | None = None,
 ) -> Ring | None:
-    """The ring around `box` (x, y, w, h in output px) at eased growth `grow` (0 to 1) and `z` output px per page
-    px, in a `frame` (width, height), or None when none of it is on screen. `zoom` is the camera zoom, where it differs from z
-    (an output larger than the page).
-
-    stroke: accent width. gaps: (left, top, right, bottom) from the box to the accent line. Each side shrinks
-    only to keep its own band inside the frame, and never below the gap that keeps the halo off the box; past
-    that the side crosses the frame edge and is clipped. line: the accent line's rectangle (x0, y0, x1, y1).
-    outer: the band's bounds clipped to the frame. bbox: the band's unclipped bounds, for the render log.
-    """
     width, height = frame
     k = small_scale(box, z, zoom or z)
     stroke = 3.0 * z * k

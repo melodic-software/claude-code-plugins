@@ -327,7 +327,7 @@ suite() {
   slotted() {
     local expected="$1" label="$2" dir
     dir="$(slice "$3")"
-    # shellcheck disable=SC2059
+    # shellcheck disable=SC2059  # false-positive: each caller passes the format
     printf -- "$4" "$PREFIX" "$PREFIX" >"$dir/$INDEX_NAME"
     sidecar "$dir" "$PREFIX-codebase.md" 'a'
     run "$expected" "$label" "$dir"

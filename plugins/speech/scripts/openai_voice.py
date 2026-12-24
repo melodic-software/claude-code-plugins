@@ -1,6 +1,3 @@
-"""OpenAI transport for narrate.py's openai backend: 24 kHz 16-bit PCM for a script from the Speech API
-(/v1/audio/speech) or a Realtime session (/v1/realtime), the latter checked word for word against the script."""
-
 import base64
 import difflib
 import json
@@ -33,7 +30,6 @@ class VoiceRequest:
 
 
 def _status_error(status: int) -> Exception:
-    """HTTP 429 and 5xx are worth a retry; any other status rules the backend out."""
     retryable = status == 429 or status >= 500
     return (RuntimeError if retryable else Unavailable)(
         f"{OPENAI_HOST} answered HTTP {status}"
@@ -59,7 +55,7 @@ def speech_pcm(key, req_spec, timeout):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310  # fixed https://api.openai.com Request
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310  # false-positive: always the https URL of OPENAI_HOST
             return r.read()
     except urllib.error.HTTPError as e:
         e.close()
@@ -72,7 +68,6 @@ def speech_pcm(key, req_spec, timeout):
 
 
 def realtime_events(script, name, instructions):
-    """The two client events of one Realtime session: configure audio out, then voice the script out of band."""
     return [
         {
             "type": "session.update",
@@ -108,7 +103,6 @@ def realtime_events(script, name, instructions):
 
 
 def realtime_answer(events):
-    """(pcm, transcript) from the server events of one response; raises on an error event or an unfinished response."""
     audio, said = bytearray(), []
     for event in events:
         kind = event.get("type")
@@ -138,7 +132,6 @@ def spoken_words(text):
 
 
 def check_verbatim(script, said):
-    """Fail unless the transcript of the audio holds the script's words, in order, with none added or dropped."""
     want, got = spoken_words(script), spoken_words(said)
     if want == got:
         return

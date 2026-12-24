@@ -64,9 +64,9 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 sys.dont_write_bytecode = True
 
-import publish  # noqa: E402  (the generated shared copy in ../lib)
-import transcript_reader  # noqa: E402  (the generated shared copy in ../lib)
-import transcript_sources  # noqa: E402  (the generated shared copy in ../lib)
+import publish  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
+import transcript_reader  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
+import transcript_sources  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
 
 DEFAULT_TYPES = (
     "discovery:researcher,discovery:explorer,"
@@ -84,7 +84,6 @@ def _is_tool_result(content: object) -> bool:
 
 
 def analyze(jsonl: Path, ceiling: int) -> dict | None:
-    """Return date, turns, hit_ceiling and resumed for one transcript, or None if unreadable."""
     ids: set[str] = set()
     first_ts = None
     stopped = False
@@ -132,7 +131,6 @@ def _plugin_data_dir(plugins_dir: Path, plugin_id: str) -> Path:
 
 
 def _derive_data_dir(plugin_root: Path) -> Path | None:
-    """`<config>/plugins/data/<plugin@marketplace>` from an installed cache root, else None."""
     plugin_dir = plugin_root.parent
     marketplace_dir = plugin_dir.parent
     cache_dir = marketplace_dir.parent
@@ -174,7 +172,7 @@ def _project_dir() -> Path | None:
     git = shutil.which("git")
     if git is not None:
         try:
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(  # noqa: S603  # false-positive: git from PATH with fixed arguments
                 [git, "rev-parse", "--show-toplevel"],
                 capture_output=True,
                 text=True,
@@ -213,7 +211,6 @@ def _managed_settings_files() -> list[Path]:
 def _enabled_plugins(
     config_dir: Path, project_dir: Path | None
 ) -> tuple[bool, dict[str, bool]]:
-    """Read `enabledPlugins` across Claude Code's settings layers; `(found, state)`."""
     files = [config_dir / "settings.json", config_dir / "settings.local.json"]
     if project_dir is not None:
         files.extend(
@@ -271,7 +268,6 @@ def find_session_flow(
     data_dir_override: str = "",
     project_dir: Path | None = None,
 ) -> tuple[Path, Path] | None:
-    """Locate `(scripts/dispatches.py, plugin_data_dir)` for an installed session-flow plugin, else None."""
     if script_override:
         script = _expand(script_override)
         if not script.is_file():
@@ -321,7 +317,6 @@ def read_store(
     data_dir: Path,
     query: StoreQuery,
 ) -> tuple[dict | None, str, str | None]:
-    """Invoke session-flow's dispatches.py; `(data, fallback_reason, error)`."""
     argv = [
         sys.executable or "python3",
         "-I",
@@ -338,7 +333,7 @@ def read_store(
     if query.since:
         argv += ["--since", query.since]
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: this Python runs session-flow's store reader
             argv, capture_output=True, text=True, encoding="utf-8", timeout=120
         )
     except (OSError, subprocess.SubprocessError) as exc:

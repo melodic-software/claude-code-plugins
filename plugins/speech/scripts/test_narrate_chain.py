@@ -19,11 +19,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import narrate  # noqa: E402
-import openai_voice  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import narrate
+import openai_voice
 
+HERE = Path(__file__).resolve().parent
 SCRIPT = (
     "First line of the script.\nSecond line, with a comma.\n\nThird paragraph — last."
 )
@@ -45,8 +45,6 @@ def silent_wav(path: Path) -> Path:
 
 
 class Fake:
-    """A backend that records each call and voices the whole script as one second of silence."""
-
     def __init__(self, fail=0):
         self.calls: list[str] = []
         self.scripts, self.fail = [], fail
@@ -273,8 +271,6 @@ CAPTURED = json.loads(
 
 
 def realtime_reply(pcm, transcript):
-    """The captured gpt-realtime-2.1-mini success stream, with its audio and transcript deltas carrying pcm and
-    transcript instead; every other event, field and the event order stay as the service sent them."""
     events = copy.deepcopy(CAPTURED["success"])
     audio = [e for e in events if e["type"] == "response.output_audio.delta"]
     said = [e for e in events if e["type"] == "response.output_audio_transcript.delta"]
@@ -287,14 +283,12 @@ def realtime_reply(pcm, transcript):
 
 
 def captured_error(**error):
-    """The captured invalid-voice stream, its error event's fields replaced by the given ones."""
     events = copy.deepcopy(CAPTURED["invalid_voice"])
     events[-1]["error"].update(error)
     return events
 
 
 def captured_done(status):
-    """The captured success stream cut at its response.done, with that response's status replaced."""
     events = copy.deepcopy(CAPTURED["success"])
     events[-1]["response"]["status"] = status
     return events
@@ -327,8 +321,6 @@ class _FakeSocket:
 
 
 class FakeAiohttp(types.ModuleType):
-    """Stands in for aiohttp: records the URL, headers and client events, and answers the given server events."""
-
     def __init__(self, reply=(), handshake_status=None, connect_error=False, delay=0.0):
         super().__init__("aiohttp")
         self.reply, self.delay = list(reply), delay
@@ -364,8 +356,6 @@ class FakeAiohttp(types.ModuleType):
 
 
 class OpenAIRequest(unittest.TestCase):
-    """The openai backend end to end through main(): urlopen and aiohttp are replaced, nothing reaches the network."""
-
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir, True)
@@ -412,7 +402,6 @@ class OpenAIRequest(unittest.TestCase):
     def test_the_speech_model_body_with_no_instructions_is_byte_identical_to_the_old_request(
         self,
     ):
-        """A pin: the literal is the body the backend sent before the options existed, with today's default voice."""
         code, voice, _ = self.main(
             "--openai-model",
             "gpt-4o-mini-tts",

@@ -1,32 +1,4 @@
-"""Frame-level quality control for a rendered demo: decodes the MP4 and measures every acceptance rule from the
-rendered frames. The camera rect of each frame is estimated by registering the frame against the
-capture it samples (normalized cross-correlation over scale and position), never read from the EDL,
-so a producer's own numbers cannot pass a video the frames contradict.
-
-Checks (thresholds: defaults.json "quality_control" and "motion", overridable with --config):
-  capture-match   every page frame matches its capture at some zoom (registration is trustworthy)
-  zoom-share      share of runtime (title excluded) at >= zoom_threshold, at least zoom_share_min
-  edge-clip       a settled zoomed frame cuts no text: every frame edge that is not the page
-                  boundary lies in a gutter of the capture under it
-  target-headroom each click target is in shot with safe-margin headroom at its click
-  caption-anchor  captions sit only at the primary anchor or the one fixed fallback
-  stillness       no still stretch (caption band masked) longer than still_max plus one frame, plus the
-                  reading time of the outcome in a hold that shows one (the EDL hold's 'read')
-  motion          every camera move within the zoom/pan speed and acceleration caps
-  nav-cuts        each page cut is taken with the camera still; one that changes the URL (the EDL's
-                  nav_cuts say where) at 1.0x, an in-page state cut at 1.0x or with clean edges
-  crossfade       no frame is a blend of the frames around a page change
-  blank           no white, black or flat frame after the title
-  stepped-frames  a step recorded frame by frame plays its captures 1/fps apart, none twice while the
-                  animation moves on (reported only when the capture has such a step)
-Camera-dependent checks report SKIP when the EDL's camera layer is off (the plain style, or the camera
-toggle off).
-
-usage: quality_control.py EDL.json VIDEO.mp4 OUT_DIR [--config FILE]
-exit: 0 every check passed, 1 a check failed, 2 the inputs could not be read
-Writes OUT_DIR/quality-control.json, sheet-key-moments.png (page cuts, zoom peaks, longest still) and, for each
-failing check, sheet-fail-<check>.png with up to six frames it failed on, for the independent reviewer.
-"""
+"""Measure every acceptance rule of a demo video from its rendered frames."""
 
 import argparse
 import itertools
@@ -71,7 +43,7 @@ def _ffmpeg_bin() -> str:
 
 
 def decode(video, w, h):
-    raw = subprocess.run(  # noqa: S603  # resolved ffmpeg decoding rendered video for QC
+    raw = subprocess.run(  # noqa: S603  # false-positive: ffmpeg from PATH with fixed options; the video follows -i
         [
             _ffmpeg_bin(),
             "-v",
@@ -93,8 +65,7 @@ def decode(video, w, h):
 
 
 def grab_rgb(video: str | Path, fi: int, fps: int, w: int, h: int) -> bytes:
-    """Frame fi of video as rgb24 bytes, for a contact-sheet tile."""
-    raw = subprocess.run(  # noqa: S603  # resolved ffmpeg grabbing one QC contact-sheet frame
+    raw = subprocess.run(  # noqa: S603  # false-positive: ffmpeg from PATH with fixed options; the video follows -i
         [
             _ffmpeg_bin(),
             "-v",
@@ -118,7 +89,6 @@ def grab_rgb(video: str | Path, fi: int, fps: int, w: int, h: int) -> bytes:
 
 
 def ncc_valid(img, tmpl):
-    """Normalized cross-correlation of template tmpl over every position where it fits inside img."""
     th, tw = tmpl.shape
     ih, iw = img.shape
     tmpl0 = tmpl - tmpl.mean()
@@ -144,10 +114,6 @@ def ncc_valid(img, tmpl):
 
 
 class Registrar:
-    """Finds where a rendered frame sits in its capture. The caption band at the bottom is left out
-    of the template (rows >= `rows`): a caption pill is drawn there, not part of the page. `crop` is the part of
-    the capture the video shows, in capture px, or None for all of it."""
-
     def __init__(
         self, width: int, height: int, zmax: float, rows: int, crop: Any = None
     ) -> None:
@@ -173,8 +139,6 @@ class Registrar:
         return float(r[k]), (int(k[1]), int(k[0]))
 
     def estimate(self, frame, path, hint=None):
-        """(zoom, rect in CSS px, score) for a frame showing part of the capture at `path`."""
-
         def scan(zs):
             return [(float(z), *self.score(frame, path, z)) for z in zs]
 
@@ -212,7 +176,6 @@ def sheet(tiles, items, path):
 
 
 def spans(idx, fps):
-    """Frame indices -> 't0-t1s' spans for messages."""
     runs = []
     for i in idx:
         if runs and i == runs[-1][1]:
@@ -244,7 +207,6 @@ class _QCState:
     fail_frames: dict[str, list[int]]
 
     def check(self, name: str, status: str, detail: Any, frames: Any = ()) -> None:
-        """Record a result; `frames` are the output frames a FAIL is seen on, for its contact sheet."""
         self.results.append({"check": name, "status": status, "detail": detail})
         if status == "FAIL":
             self.fail_frames[name] = sorted(set(frames))[:6]
@@ -789,11 +751,11 @@ def _write_report(
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("edl")
     ap.add_argument("video")
     ap.add_argument("out")
-    ap.add_argument("--config")
+    ap.add_argument("--config", help="JSON file that overrides values of defaults.json")
     a = ap.parse_args(argv)
     try:
         edl = json.loads(Path(a.edl).read_text(encoding="utf-8"))

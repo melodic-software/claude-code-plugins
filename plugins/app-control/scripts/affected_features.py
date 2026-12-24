@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Map a diff to the features of an app's control skill and write affected.json.
-
-    python3 -I affected_features.py --repo <dir> --base <ref> [--head <ref>] --out <dir> --app <app>
-        [--hub <file> --control-skill <name> --source project|plugin [--skill-dir <dir>]]
-        [--project-dir <dir>] [--trusted-root <dir>]
-
-The changed files are `git diff --name-only --no-renames <base>...<head>` in <repo>, so a rename
-counts its old and new path. The index is the hub's, read as reference/control-skill.md "Hub" says;
-that section is the rule. --skill-dir is the control skill's base directory (default: the hub's
-folder). A `sources` glob resolves against --project-dir (default: the top of <repo>): `**` matches
-across `/`, `*` and `?` match within one path segment, and every other character matches itself.
-Without --hub, features is empty and the note says so. --trusted-root refuses a hub or base
-directory outside it. Exit 0: <out>/affected.json written. Exit 1: refused, reason on stderr.
-Exit 2: usage.
-"""
-
 import argparse
 import json
 import os
@@ -37,7 +21,7 @@ def git(top: str | Path, *args: str) -> bytes:
     git_bin = shutil.which("git")
     if git_bin is None:
         raise RefusedError("git executable not found on PATH")
-    res = subprocess.run(  # noqa: S603  # resolved git binary with literal flags
+    res = subprocess.run(  # noqa: S603  # false-positive: git from PATH; the refs follow --end-of-options
         [
             git_bin,
             "--no-replace-objects",
@@ -98,7 +82,6 @@ def section(lines, name):
 
 
 def index_lines(lines):
-    """Yield (title, path, globs) for each index line."""
     for line in lines:
         if not INDEX.match(line):
             continue

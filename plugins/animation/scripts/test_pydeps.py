@@ -1,10 +1,4 @@
 # test-scope: plugins/animation/skills/*/SKILL.md plugins/animation/skills/*/scripts/* plugins/animation/scripts/* plugins/animation/hooks/*.sh
-"""pydeps.py: the hash-locked on-demand install (first install, no-op rerun, a failed install) and the run launcher.
-
-The lock is a local wheel that provides the numpy and cv2 modules, installed with pip's own PIP_NO_INDEX and
-PIP_FIND_LINKS, so no test reaches a package index.
-"""
-
 import base64
 import contextlib
 import functools
@@ -31,7 +25,6 @@ MODULES = {"numpy/__init__.py": "VALUE = 42\n", "cv2/__init__.py": "VALUE = 7\n"
 
 
 def make_wheel(folder):
-    """A pure-python wheel providing the numpy and cv2 modules; returns (wheel path, sha256 hex)."""
     dist = f"{NAME}-{VERSION}.dist-info"
     files = {
         **MODULES,
@@ -307,8 +300,6 @@ class Launcher(unittest.TestCase):
 
 
 class UntrustedWorkingDirectory(unittest.TestCase):
-    """The hook and the skills run in the user's project, whose files are not the plugin's."""
-
     def test_wheels_only_covers_every_package_when_none_may_build_from_source(self):
         pydeps = import_pydeps()
         calls = []
@@ -354,14 +345,12 @@ class UntrustedWorkingDirectory(unittest.TestCase):
             os.environ.pop("NoDefaultCurrentDirectoryInExePath", None)
             pydeps.interpreter()
             self.assertEqual(
-                os.environ.get("NoDefaultCurrentDirectoryInExePath"),  # noqa: SIM112  # exact Windows mixed-case env var asserted on POSIX
+                os.environ.get("NoDefaultCurrentDirectoryInExePath"),  # noqa: SIM112  # outside-limit: Windows spells this name in mixed case
                 "1",
             )
 
 
 class NoRuntimeFetch(unittest.TestCase):
-    """Nothing the skills or scripts run fetches a package; the install hook, through pydeps.py, is the only fetch."""
-
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
@@ -392,9 +381,6 @@ class NoRuntimeFetch(unittest.TestCase):
     "needs a POSIX Python 3.12 or later with pip: the PATH candidate is a symlink",
 )
 class ReadyStamp(unittest.TestCase):
-    """The ready stamp lets the SessionStart hook skip starting Python. Only an install through an interpreter the
-    hook can see on PATH writes it; a run or check that finds the set broken drops it."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -416,8 +402,7 @@ class ReadyStamp(unittest.TestCase):
         self.pydeps = import_pydeps()
 
     def install_as(self, chosen):
-        """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(  # noqa: S603  # invokes pydeps.py under test with sys.executable
+        r = subprocess.run(
             [
                 sys.executable,
                 str(self.root / "scripts" / "pydeps.py"),

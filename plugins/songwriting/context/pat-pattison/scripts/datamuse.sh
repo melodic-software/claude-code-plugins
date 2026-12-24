@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Datamuse API helper for /songwriting:rhyme (Pat Pattison method).
-# https://www.datamuse.com/api/ requires an API key in every request from 2027-02-01.
+# API key required from 2027-02-01: https://www.datamuse.com/api/
 
 { set +x; } 2>/dev/null
 set -euo pipefail
@@ -69,8 +68,7 @@ check_key() {
   fi
 }
 
-# https://www.datamuse.com/api/ documents no key transport yet, so the key is not sent. When it
-# does, pass the key through stdin or a file (curl --config -), never as a command-line argument.
+# No documented way to send the key yet: https://www.datamuse.com/api/
 fetch() {
   local rc=0
   FETCHED="$(curl -fsSg "https://api.datamuse.com/words?$1&md=s&max=$max" 2>/dev/null)" || rc=$?
