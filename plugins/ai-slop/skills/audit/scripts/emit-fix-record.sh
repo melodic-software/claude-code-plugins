@@ -98,7 +98,7 @@ if [[ -z "$BRANCH" ]]; then
 fi
 
 sha12() {
-  { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12 || {
+  { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | sed 's/^\\//' | cut -c1-12 || {
     echo "$ME: cannot hash $1, so no record was written. Fix: make the file readable and have sha256sum or shasum on PATH, then rerun. Not a fix: leaving the file out or writing the record by hand." >&2
     exit 1
   }

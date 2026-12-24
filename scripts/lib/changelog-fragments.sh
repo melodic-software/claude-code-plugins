@@ -23,13 +23,13 @@ _CF_PURGED_LOADED=""
 changelog_fragments::in_mode() {
   local _cf_names=() _cf_name
   if [[ -z "$_CF_MODE_LOADED" ]]; then
-    _CF_MODE_LOADED=1
     if [[ -f "$CF_LIST" ]]; then
       read_list::into _cf_names "$CF_LIST" --comments inline || return 2
       for _cf_name in ${_cf_names[@]+"${_cf_names[@]}"}; do
         _CF_MODE["$_cf_name"]=1
       done
     fi
+    _CF_MODE_LOADED=1
   fi
   [[ -n "${_CF_MODE[$1]:-}" ]]
 }
@@ -171,10 +171,10 @@ changelog_fragments::existing_at() {
 changelog_fragments::em_dash_purged() {
   local changelog="$1/CHANGELOG.md" glob
   if [[ -z "$_CF_PURGED_LOADED" ]]; then
-    _CF_PURGED_LOADED=1
     if [[ -f "$CF_EM_DASH_LIST" ]]; then
       read_list::into _CF_PURGED "$CF_EM_DASH_LIST" --comments inline || return 2
     fi
+    _CF_PURGED_LOADED=1
   fi
   for glob in ${_CF_PURGED[@]+"${_CF_PURGED[@]}"}; do
     # shellcheck disable=SC2053  # unquoted on purpose: the entry is a glob
