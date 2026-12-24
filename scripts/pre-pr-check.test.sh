@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
+# test-scope: scripts/pre-pr-check.sh scripts/shellcheck-scripts.sh scripts/plugin-bundles/shellcheck-sources.ts scripts/plugin-bundles/package.json scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG STANDARDS_DIR
 
@@ -158,7 +158,7 @@ make_stub_bin "$stub_shellcheck"
 printf '#!/bin/sh\necho "SHELLCHECK_ARGS=$*"\nexit 1\n' >"$stub_shellcheck/shellcheck"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  shellcheck"* && "$out" == *"SHELLCHECK_ARGS="*"--rcfile $std_shell/.shellcheckrc a.sh"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  shellcheck"* && "$out" == *"SHELLCHECK_ARGS="*"--rcfile $std_shell/.shellcheckrc "*" a.sh"* ]]; then
   ok "shellcheck reads the standards .shellcheckrc when the repository has none"
 else
   fail "shellcheck should read the standards .shellcheckrc (rc=$rc): $out"
@@ -170,6 +170,40 @@ if ((rc == 0)) && [[ "$out" == *"SKIP  shellcheck"*"no .shellcheckrc here"* ]]; 
   ok "shellcheck is skipped, not passed with default rules, when no .shellcheckrc is found"
 else
   fail "shellcheck without a .shellcheckrc should be skipped (rc=$rc): $out"
+fi
+
+repo="$TMP/bundled-source"
+make_repo "$repo"
+mkdir -p "$repo/scripts" "$repo/lib" "$repo/plugins/demo/hooks"
+printf 'lib/a.sh plugins/demo/lib/a.sh\n' >"$repo/scripts/plugin-bundles.txt"
+printf 'echo a\n' >"$repo/lib/a.sh"
+git_test_config "$repo" add scripts lib
+git_test_config "$repo" commit -q -m "chore: seed a bundle"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+printf '#!/usr/bin/env bash\n. ../lib/a.sh\n' >"$repo/plugins/demo/hooks/run.sh"
+stub_sources="$TMP/stub-sources"
+make_stub_bin "$stub_sources"
+cat >"$stub_sources/shellcheck" <<'EOF'
+#!/bin/sh
+for arg; do
+  [ ! -f "$arg/../lib/a.sh" ] || exit 0
+done
+echo "SC1091: ../lib/a.sh"
+exit 1
+EOF
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_sources:$PATH" bash "$SCRIPT" --base origin/main 2>&1)"
+if [[ "$out" == *"PASS  shellcheck"* ]]; then
+  ok "shellcheck finds the bundled file that a plugin lacks in the checkout"
+else
+  fail "shellcheck should find the bundled file: $out"
+fi
+
+rm "$repo/scripts/plugin-bundles.txt"
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_sources:$PATH" bash "$SCRIPT" --base origin/main 2>&1)"
+if [[ "$out" == *"FAIL  shellcheck"*"no script was checked. Fix: "* ]]; then
+  ok "shellcheck fails, not skips, when the bundled files cannot be written"
+else
+  fail "shellcheck without a bundle manifest should fail: $out"
 fi
 
 repo="$TMP/run-fail"
