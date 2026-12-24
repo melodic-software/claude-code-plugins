@@ -11,11 +11,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 rdt_ix_code() {
   local lang="$1" ix_m="" ix_cm="" ix_ri k
   local -a ix_v=() ix_k=() ix_re=()
-  case "${2,,}" in
-    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
-    *) return 0 ;;
-  esac
+  rdt_names_deleter "${2,,}" || return 0
   rdt_ix_lex "$2"
   case "$lang" in
     py)

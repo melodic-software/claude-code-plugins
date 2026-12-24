@@ -176,12 +176,15 @@ registry_secret_dump() {
 interpreter_reads() {
   local s="$1" lead="$2" pre="$3" sp='[[:space:]]' nl=$'\n' sq="'" dq='"'
   local re_int="${lead}${pre}(python[0-9.]*|py|node|nodejs|deno|bun|ruby|perl|php)(\\.exe)?(${sp}|\$)"
-  local path="(\\.git-credentials|\\.netrc|_netrc|\\.env(\\.[a-z0-9_-]+)?|\\.credentials\\.json|\\.docker[/\\\\]config\\.json|\\.ssh[/\\\\]id_[a-z0-9_]+|\\.aws[/\\\\]credentials)([^a-z0-9_.-]|\$)"
+  local path="(\\.git-credentials|\\.netrc|_netrc|\\.env(\\.[a-z0-9_-]+)*|\\.credentials\\.json|\\.docker[/\\\\]config\\.json|\\.ssh[/\\\\]id_[a-z0-9_]+|\\.aws[/\\\\]credentials)([^a-z0-9_.-]|\$)"
   local verb='(open|read|dotenv|file_get_contents|slurp|cat|source)'
   local lit="[${sq}${dq}]([^${sq}${dq}${nl}]*[^a-z0-9_${sq}${dq}${nl}])?"
   local re_read="${verb}[^${nl}]*${lit}${path}|${lit}${path}[^${nl}]*${verb}"
   local re_hd="<<-?${sp}*[${sq}${dq}]?([a-z0-9_]+)"
   local rest line code
+  while [[ "$s" =~ \.env(\.[a-z0-9_-]+)+\.(example|sample|template) ]]; do
+    s="${s/"${BASH_REMATCH[0]}"/.x}"
+  done
   while [[ "$s" =~ $re_int ]]; do
     rest="${s#*"${BASH_REMATCH[0]}"}"
     line="${rest%%"$nl"*}"

@@ -136,7 +136,7 @@ rdt_shell_prog() {
 rdt_names_deleter() {
   case "$1" in
     *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) return 0 ;;
+      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd* | *cmd*del* | *cmd*erase*) return 0 ;;
     *) return 1 ;;
   esac
 }

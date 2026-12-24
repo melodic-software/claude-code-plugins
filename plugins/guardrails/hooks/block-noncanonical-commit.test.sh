@@ -456,6 +456,19 @@ if [[ -d "$PSHELL/.git" ]]; then
   done
 fi
 
+INHERIT="$TEST_TMPDIR/inherited-git-dir"
+nested_repo "$INHERIT/target"
+nested_repo "$INHERIT/cwd"
+if [[ -d "$INHERIT/target/.git" && -d "$INHERIT/cwd/.git" ]]; then
+  git -C "$INHERIT/target" config alias.a '!git b'
+  git -C "$INHERIT/target" config alias.b '!git c'
+  git -C "$INHERIT/target" config alias.c commit
+  run_guarded "a shell alias nested in a shell alias keeps the outer --git-dir" "$INHERIT/cwd" \
+    "git --git-dir=$INHERIT/target/.git a -m \"x \$y\"" 2
+  run_guarded "the same nested aliases with a plain message (allowed)" "$INHERIT/cwd" \
+    "git --git-dir=$INHERIT/target/.git a -m 'x'" 0
+fi
+
 out=$(bash "$HOOK" <<<"$(command_json "git commit -m \"feat: x \$body\"")" 2>&1)
 assert_contains "block message names -F -" "$out" '-F -'
 assert_contains "block message names the skill" "$out" '/source-control:commit'

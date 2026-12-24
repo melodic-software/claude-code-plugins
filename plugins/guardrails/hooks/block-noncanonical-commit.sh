@@ -218,21 +218,22 @@ set_probe_locating() {
   HOOK_PROBE_LOCATING+=(${locating_globals[@]+"${locating_globals[@]}"})
 }
 
-shell_alias_inherited_locating() {
-  if ((${#locating_globals[@]})); then
-    HOOK_EFFECTIVE_LOCATING=("${HOOK_PROBE_LOCATING[@]}")
-  else
-    HOOK_EFFECTIVE_LOCATING=()
-  fi
+shell_alias_parse() {
+  guard::alias_reexpand_admit shell ${HOOK_EFFECTIVE_LOCATING[@]+"${HOOK_EFFECTIVE_LOCATING[@]}"} "$1" &&
+    hook::bash_parse_segments "$1" check_segment
 }
 
 shell_alias_reparse() {
   local -a saved_locating=(${HOOK_EFFECTIVE_LOCATING[@]+"${HOOK_EFFECTIVE_LOCATING[@]}"})
   HOOK_ALIAS_SEEN=()
-  shell_alias_inherited_locating
   HOOK_EFFECTIVE_BASE="$HOOK_ALIAS_LAUNCH_DIR"
-  guard::alias_reexpand_admit shell "$1" &&
-    hook::bash_parse_segments "$1" check_segment
+  if ((${#locating_globals[@]})); then
+    HOOK_EFFECTIVE_LOCATING=("${HOOK_PROBE_LOCATING[@]}")
+  elif ((${#HOOK_EFFECTIVE_LOCATING[@]})); then
+    shell_alias_parse "$1"
+    HOOK_EFFECTIVE_LOCATING=()
+  fi
+  shell_alias_parse "$1"
   HOOK_EFFECTIVE_BASE="$saved_base"
   HOOK_EFFECTIVE_LOCATING=(${saved_locating[@]+"${saved_locating[@]}"})
   HOOK_ALIAS_SEEN=(${saved_seen[@]+"${saved_seen[@]}"} "$sub")
@@ -275,7 +276,7 @@ git_alias_reexpand() {
   local -a nextw=()
   hook::env_s_split "$1"
   nextw=("${w[@]:0:sub_idx}" ${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:sub_idx+1}")
-  guard::alias_reexpand_admit git "${nextw[@]}" && check_segment "${nextw[@]}"
+  guard::alias_reexpand_admit git ${HOOK_EFFECTIVE_LOCATING[@]+"${HOOK_EFFECTIVE_LOCATING[@]}"} "${nextw[@]}" && check_segment "${nextw[@]}"
 }
 
 check_segment() {

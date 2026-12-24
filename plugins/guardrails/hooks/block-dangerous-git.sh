@@ -325,6 +325,11 @@ short_has() {
   [[ "$1" =~ ^-[A-Za-z]+$ && "$1" == *"$2"* ]]
 }
 
+shell_alias_reparse() {
+  guard::alias_reexpand_admit shell ${HOOK_GIT_INHERITED_LOCATING_OPTS[@]+"${HOOK_GIT_INHERITED_LOCATING_OPTS[@]}"} "$1" &&
+    hook::bash_parse_segments "$1" check_segment
+}
+
 check_segment() {
   local -a w=()
   local nseg gi k x rest ch sub sub_idx staged worktree dry forced excl pos opseen
@@ -345,7 +350,7 @@ check_segment() {
   sub_idx=$HOOK_GITINV_SUB_IDX
   collect_git_locating_opts "$gi" "$sub_idx" "${w[@]}"
 
-  local exp reparse s seen_hit=0 saved_base="" saved_inherited=() composed_base
+  local exp reparse s seen_hit=0 saved_base="" saved_inherited=() own_inherited=() composed_base
   local -a expw=() saved_seen=() nextw=()
   if [[ "$HOOK_GITINV_ALIAS_TERM" == "config-env" ]]; then
     guard::refuse_config_env_alias "$sub"
@@ -374,12 +379,16 @@ check_segment() {
         hook::git_alias_reparse_to reparse "$exp" "${w[@]:sub_idx+1}"
         HOOK_ALIAS_SEEN=()
         saved_inherited=(${HOOK_GIT_INHERITED_LOCATING_OPTS[@]+"${HOOK_GIT_INHERITED_LOCATING_OPTS[@]}"})
-        HOOK_GIT_INHERITED_LOCATING_OPTS=()
-        git_locating_words_to HOOK_GIT_INHERITED_LOCATING_OPTS 0 "$gi" "$sub_idx" "${w[@]}"
+        own_inherited=()
+        git_locating_words_to own_inherited 0 "$gi" "$sub_idx" "${w[@]}"
         hook::git_effective_dir_to composed_base ${git_locating_opts[@]+"${git_locating_opts[@]:2}"}
         HOOK_EFFECTIVE_BASE="$composed_base"
-        guard::alias_reexpand_admit shell "$reparse" &&
-          hook::bash_parse_segments "$reparse" check_segment
+        if ((${#saved_inherited[@]})); then
+          HOOK_GIT_INHERITED_LOCATING_OPTS+=(${own_inherited[@]+"${own_inherited[@]}"})
+          shell_alias_reparse "$reparse"
+        fi
+        HOOK_GIT_INHERITED_LOCATING_OPTS=(${own_inherited[@]+"${own_inherited[@]}"})
+        shell_alias_reparse "$reparse"
         HOOK_EFFECTIVE_BASE="$saved_base"
         HOOK_GIT_INHERITED_LOCATING_OPTS=(${saved_inherited[@]+"${saved_inherited[@]}"})
         HOOK_ALIAS_SEEN=(${saved_seen[@]+"${saved_seen[@]}"} "$sub")
@@ -387,7 +396,7 @@ check_segment() {
         hook::env_s_split "$exp"
         expw=(${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"})
         nextw=("${w[@]:0:sub_idx}" ${expw[@]+"${expw[@]}"} "${w[@]:sub_idx+1}")
-        guard::alias_reexpand_admit git "${nextw[@]}" && check_segment "${nextw[@]}"
+        guard::alias_reexpand_admit git ${HOOK_GIT_INHERITED_LOCATING_OPTS[@]+"${HOOK_GIT_INHERITED_LOCATING_OPTS[@]}"} "${nextw[@]}" && check_segment "${nextw[@]}"
       fi
     done
     ((--HOOK_ALIAS_DEPTH))

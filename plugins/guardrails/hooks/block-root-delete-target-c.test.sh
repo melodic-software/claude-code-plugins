@@ -535,6 +535,15 @@ gci D:\rdt-x | % { Set-Content $_.FullName x }
 iex 'Move-Item C:\ build\rdt-out'
 EOF
 
+rdt_table 'nested cmd: ' ' blocks' 2 "${RDT_CWD[@]}" <<'EOF'
+python3 -c "import os; os.system('cmd /c del /s /q C:/Users')"
+parallel ::: 'cmd /c erase /s /q C:/Users'
+EOF
+rdt_table 'nested cmd: ' ' allowed' 0 "${RDT_CWD[@]}" <<'EOF'
+python3 -c "import os; os.system('cmd /c del build.log')"
+parallel ::: 'cmd /c erase build.log'
+EOF
+
 guard_invoke "${RDT_CWD[@]}" --command 'mv /opt/nonexistent-rdt/x build/rdt-out'
 assert_exit 'moves: an outside source exits 2' 2 "$GUARD_RC"
 assert_contains 'moves: the refusal names the source' "$GUARD_ERR" "the operand '/opt/nonexistent-rdt/x'"

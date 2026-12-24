@@ -91,6 +91,7 @@ run_ps 'PowerShell: lower-case variable name' 'Write-Output $env:gh_token' 2
 
 run "python -c open .env" "python3 -c \"print(open('.env').read())\"" 2
 run "python -c open .env.local" "python -c \"print(open('.env.local').read())\"" 2
+run "node -e readFileSync .env.production.local" "node -e \"console.log(require('fs').readFileSync('.env.production.local','utf8'))\"" 2
 run "python -c read of an ssh private key" "python3 -c 'import os; print(open(os.path.expanduser(\"~/.ssh/id_rsa\")).read())'" 2
 run "python -c read of an ed25519 key" "python3 -c \"print(open('${UH}/.ssh/id_ed25519').read())\"" 2
 run "node -e readFileSync .env" "node -e \"console.log(require('fs').readFileSync('.env','utf8'))\"" 2
@@ -170,6 +171,7 @@ EOF
 grep -n open .env.md" 0
 run "python read of an ssh public key" "python3 -c \"print(open('${UH}/.ssh/id_ed25519.pub').read())\"" 0
 run "python reading a template" "python3 -c \"print(open('.env.example').read())\"" 0
+run "python reading a per-mode template" "python3 -c \"print(open('.env.local.example').read())\"" 0
 
 run "bash -c gh auth token" "bash -c 'gh auth token'" 2
 run "sh -c printenv" 'sh -c "printenv GH_TOKEN"' 2

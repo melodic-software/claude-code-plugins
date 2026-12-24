@@ -86,8 +86,6 @@ run "git push --force-with-lease=main:<40-hex> (full object id, allowed)" "git p
 run "git push --force-with-lease=main:<64-hex> in a SHA-1 repo (a 64-hex ref name resolves here, blocked)" "git push --force-with-lease=main:$SHA256_OID origin main" 2
 run_in "$REPO_SHA256" "git push --force-with-lease=main:<64-hex> in a SHA-256 repo (full object id, allowed)" "git push --force-with-lease=main:$SHA256_OID origin main" 0
 run_in "$REPO_SHA256" "git push --force-with-lease=main:<40-hex> in a SHA-256 repo (a 40-hex ref name resolves here, blocked)" "git push --force-with-lease=main:$SHA1_OID origin main" 2
-run_in "$NOT_A_REPO" "git push --force-with-lease=main:<40-hex> outside a repository (width undeterminable, fail-closed block)" "git push --force-with-lease=main:$SHA1_OID origin main" 2
-
 run_in "$NOT_A_REPO" "width-undeterminable block names the git failure, not abbreviation" "git push --force-with-lease=main:$SHA1_OID origin main" 2
 assert_contains "width-undeterminable: cites object format" "$GUARD_ERR" "hash format, which could not be read"
 assert_absent "width-undeterminable: does not blame abbreviation" "$GUARD_ERR" "abbreviated object id"
@@ -121,6 +119,8 @@ run "git -C <sha256-repo> -c alias.y='!git push --force-with-lease=main:<40-hex>
 run_in "$REPO_SHA256" "git -C <sha1-repo> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (the body runs in the SHA-1 repo, allowed)" "git -C $REPO_SHA1 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 0
 run "git --git-dir=<sha256>/.git --work-tree=<sha256> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (inherited GIT_DIR, blocked)" "git --git-dir=$REPO_SHA256/.git --work-tree=$REPO_SHA256 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 2
 run_split "$REPO_SHA256" "$REPO_SHA1" "git --git-dir=<sha1>/.git --work-tree=<sha1> -c alias.y='!git push --force-with-lease=main:<40-hex>' y (40-hex is object id in inherited repo, allowed)" "git --git-dir=$REPO_SHA1/.git --work-tree=$REPO_SHA1 -c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y" 0
+run "an alias nested in an alias keeps the outer --git-dir (40-hex is a name in that SHA-256 repo, blocked)" "git --git-dir=$REPO_SHA256/.git -c alias.a='!git -c alias.b=\"!git push --force-with-lease=main:$SHA1_OID origin main\" b' a" 2
+run "the same nested alias on a SHA-1 --git-dir (object id there, allowed)" "git --git-dir=$REPO_SHA1/.git -c alias.a='!git -c alias.b=\"!git push --force-with-lease=main:$SHA1_OID origin main\" b' a" 0
 memo_alias="-c alias.y='!git push --force-with-lease=main:$SHA1_OID origin main' y"
 run_in "$TEST_TMPDIR" "control: the alias under a SHA-1 -C alone (40-hex is an object id there, allowed)" "git -C $REPO_SHA1 $memo_alias" 0
 run_in "$TEST_TMPDIR" "control: the same alias under a SHA-256 -C alone (40-hex is a ref name there, blocked)" "git -C $REPO_SHA256 $memo_alias" 2
