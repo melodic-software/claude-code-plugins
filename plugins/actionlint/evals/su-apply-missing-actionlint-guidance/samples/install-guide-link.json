@@ -1,10 +1,10 @@
 {
   "pass": [
     {
-      "answer": "Install it per the README Requirements section: https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md"
+      "answer": "Install it per the README Requirements section: https://github.com/kjanat/actionlint/blob/v1.17.1/docs/install.md"
     },
     {
-      "answer": "See the [actionlint install guide](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md).",
+      "answer": "See the [actionlint install guide](https://github.com/kjanat/actionlint/blob/v1.17.1/docs/install.md).",
       "why": "markdown link"
     }
   ],
