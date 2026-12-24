@@ -126,7 +126,7 @@ Programmatically list open items (adapter: "List items", bare read):
 
 ### Board page
 
-Genre: reports and status, interactive. In interactive sessions, after the table, read [context/board.md](context/board.md) and follow it with `${user_config.medium}` (or `""` if empty/unsubstituted; never put `${user_config.*}` in a shell command). The table is the record; only `scripts/build-board.mjs` may write the page from `templates/board.html` with escaped JSON data (K2). Never hand-write HTML or script. Lane/CI runs or non-page mediums print the table only. In `context/board.md` and `context/apply-outcome.md`, replace `<plugin-root>` with `${CLAUDE_PLUGIN_ROOT}` before running commands. In `context/board.md`, `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`.
+Genre: reports and status, interactive. In interactive sessions, after the table, follow [context/board.md](context/board.md) with `${user_config.medium}` (or `""` if empty/unsubstituted; never put `${user_config.*}` in a shell command). The table is the record; only `scripts/build-board.mjs` may write the page from `templates/board.html` with escaped JSON data (K2). Never hand-write HTML or script. Lane/CI runs or non-page mediums print the table only. Before running commands from `context/board.md` or `context/apply-outcome.md`, replace `<plugin-root>` with `${CLAUDE_PLUGIN_ROOT}` and `<plugin-data>` with `${CLAUDE_PLUGIN_DATA}`.
 
 ### Stale reporter-info close candidates
 
@@ -243,10 +243,9 @@ Quote both lines with the computed `<UTC>` in the run report. Move on without wa
 Both triage bug reports; they meet when the bound tracker is `jira` and a new ticket is wanted.
 
 - **`atlassian:triage-issue` (official marketplace plugin, opt-in)**: triages a bug report against
-  Jira and can write Jira issues, invoked as `/atlassian:triage-issue`
-  ([records](reference/native-surfaces.md)).
-- **This skill (marketplace plugin)**: moves existing raw intake through the triage states; through
-  the `jira` adapter it creates nothing.
+  Jira and can write Jira issues ([records](reference/native-surfaces.md)).
+- **This skill**: moves existing raw intake through the triage states; through the `jira`
+  adapter it creates nothing.
 
 **Routing:** with a `jira` binding, a request to create a ticket goes to `/atlassian:triage-issue`
 (if enabled); triaging existing items stays here.
