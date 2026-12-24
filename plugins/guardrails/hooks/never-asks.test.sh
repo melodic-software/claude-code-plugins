@@ -115,6 +115,7 @@ for tail_tool in Bash PowerShell; do
       "$DH_LIB" "$tail_cmd" "$tail_tool")
     py_tail="${py_tail#Do not retry}"
     assert_contains "owner-run tail: refuse.sh prints a tail ($label)" "$sh_tail" " it another way. "
+    assert_contains "owner-run tail: a named fix is allowed ($label)" "$sh_tail" " A fix this message names is allowed. "
     assert_eq "owner-run tail: refuse.sh and block-dangerous-git.mjs agree ($label)" "$sh_tail" "$node_tail"
     assert_eq "owner-run tail: refuse.sh and disk-hygiene agree ($label)" "${sh_tail%$'\n'}" "$py_tail"
   done

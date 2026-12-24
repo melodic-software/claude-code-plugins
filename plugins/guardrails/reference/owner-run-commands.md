@@ -3,7 +3,8 @@
 No guard asks for permission: a prompt nobody answers stalls the session, attended or not.
 `block-dangerous-git` and `block-root-delete-target` block (exit 2), and the reason ends with the
 command for the owner to run themselves, with the `!` prefix for a Bash command
-(`! git reset --hard`) and in a PowerShell prompt for a PowerShell one. A refusal the guard
+(`! git reset --hard`) and in a PowerShell prompt for a PowerShell one. The reason tells the agent
+not to retry another way, and that a fix the reason names is allowed. A refusal the guard
 cannot place (a parse failure, a budget overrun, an unreadable decoder) ends with its fix
 instead. A recursive delete of a filesystem root is blocked with no command handed over. A
 command holding a character that can display differently from what runs is not repeated

@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=block-root-delete-target-fixtures.sh
+source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
+
+while IFS='|' read -r rdt_want rdt_name rdt_cmd; do
+  [[ -n "$rdt_cmd" ]] || continue
+  printf -v rdt_cmd '%b' "$rdt_cmd"
+  expect_both "mktemp: $rdt_name" "$rdt_want" "${RDT_CWD[@]}" --command "$rdt_cmd"
+done <<'EOF'
+0|a quoted here-doc written into the folder|D=$(mktemp -d); cat > $D/scan.py <<'E'\nprint(1)\nE\nrm -r $D
+0|a python3 here-doc before mktemp|python3 - <<'E'\nprint(1)\nE\nD=$(mktemp -d)\nrm -r "$D"
+0|a cd before mktemp|cd /some/dir && D=$(mktemp -d); rm -rf "$D"
+0|a cd on a line of its own|cd /some/dir && D=$(mktemp -d)\nrm -r "$D"
+2|a relative template, then a cd|D=$(mktemp -d build.XXXXXX); cd /some/dir; rm -r "$D"
+2|the name never set beside a here-doc|cat > x <<'E'\nx\nE\nrm -rf "$D"
+2|set again after the here-doc|D=$(mktemp -d); cat > $D/a <<'E'\nx\nE\nD=/\nrm -r $D
+2|set in a branch|x && D=$(mktemp -d); cat > a <<'E'\nx\nE\nrm -r $D
+2|set in a subshell|(D=$(mktemp -d)); cat > a <<'E'\nx\nE\nrm -r $D
+2|an unquoted here-doc with a substitution|D=$(mktemp -d); cat > $D/a <<E\n$(date)\nE\nrm -r $D
+2|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
+2|a here-doc run by eval|D=$(mktemp -d); eval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
+2|a here-doc run by source|D=$(mktemp -d); source /dev/stdin <<'E'\nD=/\nE\nrm -r $D
+2|a here-doc body with a backticked delete|D=$(mktemp -d); cat > $D/a <<'E'\n`rm -rf /`\nE\nrm -r $D
+2|a here-doc body with a delete in a substitution|D=$(mktemp -d); cat > $D/a <<'E'\n$(rm -rf /)\nE\nrm -r $D
+2|a python3 here-doc that deletes the root|D=$(mktemp -d); python3 - <<'E'\nimport shutil\nshutil.rmtree('/')\nE\nrm -r $D
+2|the name set to the root by a program in the here-doc|D=$(mktemp -d); python3 - <<'E'\nimport os\nos.system('D=/; rm -rf "$D"')\nE\nrm -r $D
+2|a heredoc program deleting the name before it is bound here|python3 - <<'E'\nimport os\nos.system('rm -rf "$D"')\nE\nD=$(mktemp -d); rm -r $D
+2|the name deleted by a program in the here-doc|D=$(mktemp -d); python3 - <<'E'\nimport os\nos.system('rm -rf "$D"')\nE
+2|python3 unlinking its own temp file|python3 - <<'E'\nimport os, tempfile\nf = tempfile.NamedTemporaryFile(delete=False)\nos.unlink(f.name)\nE
+2|python3 removing an unread tree|python3 - <<'E'\nimport shutil, tempfile\nd = tempfile.mkdtemp()\nshutil.rmtree(d)\nE
+EOF
+
+while IFS='~' read -r rdt_want rdt_cmd; do
+  expect_both "temp wildcard: $rdt_cmd" "$rdt_want" "${RDT_CWD[@]}" --command "$rdt_cmd"
+done <<'EOF'
+0~rm -rf /tmp/rdt-probe-none-*
+0~rm -rf /var/tmp/rdt-probe-none-*
+0~rm -rf /var/tmp/rdt-probe-none /var/tmp/rdt-probe-none-*
+0~rm -rf /var/tmp/rdt-pro*none
+0~rm -rf /var/tmp/rdt-probe-none.????
+0~rm -rf /tmp/rdt-probe-none-[a-z]*
+0~cd /tmp && rm -rf rdt-probe-none-*
+2~rm -rf /var/tmp
+2~rm -rf /var/tmp/*
+2~rm -rf /tmp/?*
+2~rm -rf /tmp/.*
+2~rm -rf /tmp/.rdt-probe-none-*
+2~rm -rf /tmp/[a-z]*
+2~rm -rf /tmp/**
+2~rm -rf /tmp/c*
+2~rm -rf /tmp/claude-*
+2~rm -rf /tmp/rdt-probe-none-* /tmp/*
+2~rm -rf /tmp/rdt-probe-none-*/../../etc
+2~rm -rf /tmp/x@(*)*
+2~rm -rf /tmp/x#*
+2~rm -rf /tm*
+2~rm -rf /t*/rdt-probe-none-*
+2~rm -rf /opt/rdt-probe-none-*
+2~rm -rf ~/rdt-probe-none-*
+2~git worktree remove --force /tmp/rdt-probe-none-*
+EOF
+RDT_TR="$TEST_TMPDIR/t/a/root"
+mkdir -p "$RDT_TR/one-1" "$RDT_TR/one-2/sub" "$RDT_TR/clone-1/.git" "$RDT_TR/link-ok" "$RDT_TR/rec-1/.work/reaped" \
+  "$RDT_TR/rec-1/.git" "$RDT_TR/pad"
+touch "$RDT_TR/one-3" "$RDT_TR/one-4 x"
+rdt_tr() {
+  expect_both "temp root: $1" "$2" "${RDT_CWD[@]}" --command "$3" -- "TMPDIR=$RDT_TR"
+}
+rdt_tr 'a wildcard over plain entries allowed' 0 "rm -rf '$RDT_TR'/one-*"
+rdt_tr 'a wildcard in the middle of the name allowed' 0 "rm -rf '$RDT_TR'/o*1"
+rdt_tr 'a wildcard over plain folders with a trailing slash allowed' 0 "rm -rf '$RDT_TR'/one-*/"
+rdt_tr 'a relative wildcard after a cd allowed' 0 "cd '$RDT_TR' && rm -rf one-*"
+rdt_tr 'a wildcard matching a clone blocks' 2 "rm -rf '$RDT_TR'/clo*"
+rdt_tr 'the clone written out blocks too' 2 "rm -rf '$RDT_TR/clone-1'"
+rdt_tr 'a relative wildcard matching a clone blocks' 2 "cd '$RDT_TR' && rm -rf clo*"
+rdt_tr 'a find started at a wildcard matching a clone blocks' 2 "find '$RDT_TR'/clo* -delete"
+rdt_tr 'another case does not match a clone' 0 "rm -rf '$RDT_TR'/CLO*"
+rdt_tr 'another case matches a clone under nocaseglob' 2 "shopt -s nocaseglob; rm -rf '$RDT_TR'/CLO*"
+rdt_tr 'a wildcard matching a recovery store blocks' 2 "rm -rf '$RDT_TR'/rec*"
+rdt_tr 'the root glob blocks' 2 "rm -rf '$RDT_TR'/*"
+rdt_tr "a wildcard reaching Claude Code's temp tree blocks" 2 "rm -rf '$RDT_TR'/clau*"
+expect_both 'temp root: PS: a wildcard over plain entries allowed' 0 "${RDT_CWD[@]}" --tool PowerShell \
+  --command "Remove-Item -Recurse -Force '$RDT_TR/one-*'" -- "TMPDIR=$RDT_TR"
+expect_both 'temp root: PS: a wildcard matching a clone in another case blocks' 2 "${RDT_CWD[@]}" --tool PowerShell \
+  --command "Remove-Item -Recurse -Force '$RDT_TR/CLO*'" -- "TMPDIR=$RDT_TR"
+expect_both 'temp root: that is the scratchpad keeps refusing a wildcard' 2 \
+  --payload "$(rdt_pl "rm -rf '$RDT_TR'/one-*" "$RDT_TOP" "$RDT_TR")" -- "TMPDIR=$RDT_TR"
+if MSYS=winsymlinks:lnk ln -s "$RDT_TOP" "$RDT_TR/link-top" 2>/dev/null && [[ -L "$RDT_TR/link-top" ]]; then
+  ln -s /opt "$RDT_TR/out-1"
+  rdt_tr 'a wildcard over an outward symlink removes the link, allowed' 0 "rm -rf '$RDT_TR'/out-*"
+  rdt_tr 'a wildcard over an outward symlink with a trailing slash blocks' 2 "rm -rf '$RDT_TR'/out-*/"
+  rdt_tr 'a wildcard over a symlink to the repository with a trailing slash blocks' 2 "rm -rf '$RDT_TR'/link-*/"
+else
+  rdt_skip "ln -s makes no real symlink on this host (3 cases)"
+fi
+for ((rdt_i = 0; rdt_i < 257; rdt_i++)); do : >"$RDT_TR/pad/f$rdt_i"; done
+expect_both 'temp root: a wildcard over more than 256 entries blocks' 2 "${RDT_CWD[@]}" \
+  --command "rm -rf '$RDT_TR/pad'/f*" -- "TMPDIR=$RDT_TR/pad"
+guard_invoke "${RDT_CWD[@]}" --command 'rm -rf /opt/rdt-probe-*'
+assert_contains "a refused wildcard is named, not its folder" "$GUARD_ERR" "recursive delete of '/opt/rdt-probe-*' (the operand '/opt/rdt-probe-*')"
+guard_invoke "${RDT_CWD[@]}" --command 'rm -rf /tmp/claude-*'
+assert_contains "a wildcard reaching a protected tree is named with its folder" "$GUARD_ERR" "recursive delete of '/tmp/claude-*' (the operand '/tmp/claude-*'), entries of '/tmp', a directory holding"
+guard_invoke "${RDT_CWD[@]}" --command "rm -rf '$RDT_TR'/clo*" -- "TMPDIR=$RDT_TR"
+assert_contains "a refused match is named" "$GUARD_ERR" "/t/a/root/clone-1' (the operand"
+
+rdt_finish
