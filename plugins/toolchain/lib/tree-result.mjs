@@ -72,7 +72,12 @@ const LIST = ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclud
 
 function updateIndex(top, flags, paths, env) {
   if (paths.length === 0) return;
-  git(top, ["update-index", ...flags, "-z", "--stdin"], env, paths.map((path) => `${path}\0`).join(""));
+  git(
+    top,
+    ["update-index", ...flags, "-z", "--stdin"],
+    env,
+    paths.map((path) => `${path}\0`).join(""),
+  );
 }
 
 function scratchIndex(repo, scratch) {
@@ -146,7 +151,10 @@ function writeTree(repo, env, listing) {
 }
 
 function sanitize(line) {
-  return String(line).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, MAX_LINE);
+  return String(line)
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .trim()
+    .slice(0, MAX_LINE);
 }
 
 function writeAtomically(dir, name, text) {
@@ -179,11 +187,13 @@ function prune(repo) {
           const file = join(dir, name);
           if (olderThanRetention(file, now)) rmSync(file, { force: true });
         }
-      } else if (olderThanRetention(dir, now) && !results(repo, entry.name).some((r) => r.verdict === "FAIL")) {
+      } else if (
+        olderThanRetention(dir, now) &&
+        !results(repo, entry.name).some((r) => r.verdict === "FAIL")
+      ) {
         rmSync(dir, { recursive: true, force: true });
       }
-    } catch {
-    }
+    } catch {}
   }
 }
 
@@ -212,8 +222,7 @@ export function remember(repo, session, seen) {
   if (!SESSION_ID.test(session ?? "")) return;
   try {
     writeAtomically(join(repo.store, "sessions"), session, `${seen}\n`);
-  } catch {
-  }
+  } catch {}
 }
 
 export function results(repo, tree) {
@@ -223,7 +232,8 @@ export function results(repo, tree) {
     try {
       text = readFileSync(join(repo.store, tree, skill), "utf8");
     } catch (error) {
-      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") found.push({ skill, line: "", verdict: null });
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR")
+        found.push({ skill, line: "", verdict: null });
       continue;
     }
     const line = sanitize(text.split("\n")[0]);

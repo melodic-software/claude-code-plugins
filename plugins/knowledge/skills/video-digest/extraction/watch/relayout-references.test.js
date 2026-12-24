@@ -42,10 +42,18 @@ describe("rewriteReferences", () => {
       tempFrames: new Map(),
     };
 
-    const result = rewriteReferences(body, "key-frames/visual-frames.md", "frames/visual-frames.md", map);
+    const result = rewriteReferences(
+      body,
+      "key-frames/visual-frames.md",
+      "frames/visual-frames.md",
+      map,
+    );
 
     expect(result.text).toBe(
-      body.replace("Outside: [t](../source/transcript.txt)", "Outside: [t](../transcript/transcript.txt)"),
+      body.replace(
+        "Outside: [t](../source/transcript.txt)",
+        "Outside: [t](../transcript/transcript.txt)",
+      ),
     );
     expect(result.rewrites).toBe(1);
   });

@@ -24,9 +24,7 @@ export const TRIAGE_VERDICTS = new Set([
 
 const GRID_INDICES = [1, 2, 3, 4];
 
-export const CELL_IDS = GRID_INDICES.flatMap((row) =>
-  GRID_INDICES.map((col) => `R${row}C${col}`),
-);
+export const CELL_IDS = GRID_INDICES.flatMap((row) => GRID_INDICES.map((col) => `R${row}C${col}`));
 
 const SHEET_ID_RE = /^sheet_\d{3}$/;
 const CELL_ID_RE = /^R[1-4]C[1-4]$/;

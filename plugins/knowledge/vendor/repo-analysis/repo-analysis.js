@@ -6,8 +6,7 @@ const GIT_SUFFIX_PATTERN = /\.git$/;
 const GITHUB_OWNER = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i;
 const GITHUB_REPOSITORY = /^[a-z\d._-]{1,100}$/i;
 const GITHUB_SSH_URL = /^git@github\.com:([^/]+)\/([^/]+?)\/?$/i;
-const SECTION_DIR_PATTERN =
-  /^(\d{2}-|section-\d+|chapter-?\d+|module-?\d+|part-?\d+|\d+\.\s)/;
+const SECTION_DIR_PATTERN = /^(\d{2}-|section-\d+|chapter-?\d+|module-?\d+|part-?\d+|\d+\.\s)/;
 const WINDOWS_PATH_SEPARATOR = /\\/g;
 
 const IGNORED_DIRS = new Set([
@@ -58,12 +57,7 @@ export function parseGitHubUrl(url) {
     }
   }
 
-  if (
-    !GITHUB_OWNER.test(owner) ||
-    !GITHUB_REPOSITORY.test(repo) ||
-    repo === "." ||
-    repo === ".."
-  ) {
+  if (!GITHUB_OWNER.test(owner) || !GITHUB_REPOSITORY.test(repo) || repo === "." || repo === "..") {
     return null;
   }
   return { owner, repo };
@@ -114,10 +108,8 @@ export function detectFrameworks(dir) {
     try {
       const pkg = JSON.parse(readFileSync(filePath, "utf-8"));
       if (pkg.name) details.name = pkg.name;
-      if (pkg.dependencies)
-        details.depCount = Object.keys(pkg.dependencies).length;
-    } catch {
-    }
+      if (pkg.dependencies) details.depCount = Object.keys(pkg.dependencies).length;
+    } catch {}
     return details;
   }
 
@@ -125,8 +117,7 @@ export function detectFrameworks(dir) {
     for (const [manifest, framework] of Object.entries(manifests)) {
       if (!entry.name.endsWith(manifest)) continue;
       const filePath = join(d, entry.name);
-      const details =
-        manifest === "package.json" ? readPackageDetails(filePath) : {};
+      const details = manifest === "package.json" ? readPackageDetails(filePath) : {};
       results.push({
         framework,
         file: filePath.replace(dir, "").replace(WINDOWS_PATH_SEPARATOR, "/"),
@@ -145,11 +136,7 @@ export function detectFrameworks(dir) {
     }
 
     for (const entry of entries) {
-      if (
-        entry.isDirectory() &&
-        !IGNORED_DIRS.has(entry.name) &&
-        !entry.name.startsWith(".")
-      ) {
+      if (entry.isDirectory() && !IGNORED_DIRS.has(entry.name) && !entry.name.startsWith(".")) {
         scan(join(d, entry.name), depth + 1);
         continue;
       }
@@ -224,9 +211,7 @@ function parseDirDiff(fromDir, toDir, codeDir) {
 
   const details = lines
     .slice(0, 20)
-    .map((line) =>
-      line.replaceAll(codeDir, ".").replace(WINDOWS_PATH_SEPARATOR, "/"),
-    );
+    .map((line) => line.replaceAll(codeDir, ".").replace(WINDOWS_PATH_SEPARATOR, "/"));
 
   return { added, modified, removed, details };
 }
@@ -239,11 +224,7 @@ export function diffSections(codeDir, sections) {
   for (let i = 0; i < sections.length - 1; i++) {
     const fromDir = join(codeDir, sections[i].name);
     const toDir = join(codeDir, sections[i + 1].name);
-    const { added, modified, removed, details } = parseDirDiff(
-      fromDir,
-      toDir,
-      codeDir,
-    );
+    const { added, modified, removed, details } = parseDirDiff(fromDir, toDir, codeDir);
 
     diffs.push({
       from: sections[i].name,
@@ -266,11 +247,7 @@ export function diffStartEnd(codeDir, sections) {
 
     const startDir = join(codeDir, section.name, "start");
     const endDir = join(codeDir, section.name, "end");
-    const { added, modified, removed, details } = parseDirDiff(
-      startDir,
-      endDir,
-      codeDir,
-    );
+    const { added, modified, removed, details } = parseDirDiff(startDir, endDir, codeDir);
 
     diffs.push({
       section: section.name,

@@ -35,7 +35,10 @@ const SIZE_PRINT_TEMPLATE = ["%(filesize,filesize_approx)s", "%(duration)s"].joi
  * @param {{ env?: NodeJS.ProcessEnv, authOverride?: import('../acquisition/build-yt-dlp-args.js').YtDlpAuthOverride, source?: import('../acquisition/build-yt-dlp-args.js').YtDlpSourceOptions }} [options]
  * @returns {string[]}
  */
-export function buildSizeProbeArgs(url, { env = process.env, authOverride = {}, source = {} } = {}) {
+export function buildSizeProbeArgs(
+  url,
+  { env = process.env, authOverride = {}, source = {} } = {},
+) {
   return [
     "--skip-download",
     "--no-warnings",
@@ -95,7 +98,10 @@ export async function probeMediaSize(url, adapter, { spawn = spawnAsync, env = p
     { env, source },
   );
   if (!result.success) {
-    const detail = spawnFailureDetail(result).split(/\r?\n/).find((line) => line.trim()) ?? "";
+    const detail =
+      spawnFailureDetail(result)
+        .split(/\r?\n/)
+        .find((line) => line.trim()) ?? "";
     return { bytes: null, durationSec: null, error: detail.trim() || "yt-dlp failed" };
   }
   return parseSizeProbe(result.stdout);
@@ -170,14 +176,18 @@ export async function checkTempSpace(
   const size = await probe(claim.canonicalUrl, adapter);
   const neededBytes = estimateStagingBytes(size, timeRange);
   if (neededBytes === null) {
-    return unknown(size.error ? `size probe failed: ${size.error}` : "yt-dlp reported no media size");
+    return unknown(
+      size.error ? `size probe failed: ${size.error}` : "yt-dlp reported no media size",
+    );
   }
 
   let free;
   try {
     free = await freeBytes(tempDir);
   } catch (error) {
-    return unknown(`free space unreadable: ${error instanceof Error ? error.message : String(error)}`);
+    return unknown(
+      `free space unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   if (free >= neededBytes) return { state: "enough", message: "" };
   return {

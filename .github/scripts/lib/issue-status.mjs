@@ -32,8 +32,13 @@ const labelNames = (labels) =>
 
 export function collapseStatus(labels, config) {
   const names = labelNames(labels);
-  const labelMap = config.labels ?? Object.fromEntries(Object.values(config.options).map((state) => [state, [state]]));
-  return config.order.find((state) => (labelMap[state] ?? []).some((label) => names.has(fold(label)))) ?? config.order.at(-1);
+  const labelMap =
+    config.labels ??
+    Object.fromEntries(Object.values(config.options).map((state) => [state, [state]]));
+  return (
+    config.order.find((state) => (labelMap[state] ?? []).some((label) => names.has(fold(label)))) ??
+    config.order.at(-1)
+  );
 }
 
 export function statusOption(state, config) {
@@ -56,12 +61,18 @@ export function statusBotSetters(trustedActors, config) {
       .filter(
         ({ id, login }) =>
           (id === ACTIONS_BOT.id && login === ACTIONS_BOT.login) ||
-          actors.some((actor) => actor?.id === id && actor?.login === login && actor?.kind === "bot"),
+          actors.some(
+            (actor) => actor?.id === id && actor?.login === login && actor?.kind === "bot",
+          ),
       )
       .map(({ id, login }) => ({ id, login }));
   }
   const melodic = actors.filter(
-    (actor) => actor?.kind === "bot" && typeof actor.login === "string" && actor.login.startsWith("melodic-") && actor.login !== LANES_APP_LOGIN,
+    (actor) =>
+      actor?.kind === "bot" &&
+      typeof actor.login === "string" &&
+      actor.login.startsWith("melodic-") &&
+      actor.login !== LANES_APP_LOGIN,
   );
   return [ACTIONS_BOT, ...melodic.map(({ id, login }) => ({ id, login }))];
 }
@@ -72,7 +83,13 @@ export function issueStatus(facts, config, trustedActors) {
 
 function resolveEventState({ newest, row, to, config, states, unmapped }) {
   const option = newest ? String(row.option) : to;
-  const state = newest ? (Object.hasOwn(config.options, option) ? config.options[option] : undefined) : states.has(to) ? to : undefined;
+  const state = newest
+    ? Object.hasOwn(config.options, option)
+      ? config.options[option]
+      : undefined
+    : states.has(to)
+      ? to
+      : undefined;
   if (state === undefined) throw unmapped(option);
   return state;
 }
@@ -82,10 +99,20 @@ function assertEventsAgreeWithRow(events, row, fieldId, config) {
   if (events.length === 0 || rest === undefined || (events.at(-1).to ?? null) === rest) return;
   const left = events.at(-1).to === null ? "removed it" : `set \`${events.at(-1).to}\``;
   const held = row === undefined ? "no value" : `option ${row.option}`;
-  throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds ${held}, but its newest field event ${left}`);
+  throw new StatusDisagreement(
+    `issue field ${fieldId} (Work status) holds ${held}, but its newest field event ${left}`,
+  );
 }
 
-function statusFromFieldEvents({ facts, config, trustedActors, fieldId, row, botSetter, unmapped }) {
+function statusFromFieldEvents({
+  facts,
+  config,
+  trustedActors,
+  fieldId,
+  row,
+  botSetter,
+  unmapped,
+}) {
   const people = trustedSetters(trustedActors);
   const states = new Set(Object.values(config.options));
   const events = facts.fieldEvents.filter((event) => event?.field === String(fieldId));
@@ -100,19 +127,36 @@ function statusFromFieldEvents({ facts, config, trustedActors, fieldId, row, bot
     if (person || state !== PERSON_ONLY_STATE) return { state, setter: actorId };
   }
   if (facts.fieldEventsFull && row !== undefined) {
-    throw new Error(`issue field ${fieldId} (Work status) has no counted setter among its newest field events, and older ones were not read`);
+    throw new Error(
+      `issue field ${fieldId} (Work status) has no counted setter among its newest field events, and older ones were not read`,
+    );
   }
   return { state: null, setter: undefined };
 }
 
-function statusFromFieldSetters({ facts, config, trustedActors, fieldId, row, botSetter, unmapped }) {
+function statusFromFieldSetters({
+  facts,
+  config,
+  trustedActors,
+  fieldId,
+  row,
+  botSetter,
+  unmapped,
+}) {
   const setter = facts.fieldSetters[String(fieldId)];
   const named = facts.fieldNames?.[String(fieldId)];
-  if (typeof named === "string" && row !== undefined && config.options[String(row.option)] !== named) {
-    throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds option ${row.option}, but its newest field event set \`${named}\``);
+  if (
+    typeof named === "string" &&
+    row !== undefined &&
+    config.options[String(row.option)] !== named
+  ) {
+    throw new StatusDisagreement(
+      `issue field ${fieldId} (Work status) holds option ${row.option}, but its newest field event set \`${named}\``,
+    );
   }
   const bot = botSetter(setter);
-  if (row === undefined || !(bot || trustedSetters(trustedActors).has(setter))) return { state: null, setter };
+  if (row === undefined || !(bot || trustedSetters(trustedActors).has(setter)))
+    return { state: null, setter };
   const option = String(row.option);
   if (!Object.hasOwn(config.options, option)) throw unmapped(option);
   const state = config.options[option];
@@ -130,9 +174,25 @@ export function issueStatusSetter(facts, config, trustedActors) {
   const botSetter = (id) => bots.some((entry) => entry.id === id);
   const row = facts.fieldValues.find((value) => value.field === fieldId);
   if (Array.isArray(facts.fieldEvents)) {
-    return statusFromFieldEvents({ facts, config, trustedActors, fieldId, row, botSetter, unmapped });
+    return statusFromFieldEvents({
+      facts,
+      config,
+      trustedActors,
+      fieldId,
+      row,
+      botSetter,
+      unmapped,
+    });
   }
-  return statusFromFieldSetters({ facts, config, trustedActors, fieldId, row, botSetter, unmapped });
+  return statusFromFieldSetters({
+    facts,
+    config,
+    trustedActors,
+    fieldId,
+    row,
+    botSetter,
+    unmapped,
+  });
 }
 
 function checkStatusLabels(labelsConfig, states, reject) {
@@ -159,7 +219,9 @@ function checkBotSetters(setters, reject) {
       continue;
     }
     if (login === LANES_APP_LOGIN || !/^melodic-.+\[bot\]$/.test(login)) {
-      reject(`.bot-setters names ${login}, which is neither github-actions[bot] nor a melodic- bot other than the lanes App`);
+      reject(
+        `.bot-setters names ${login}, which is neither github-actions[bot] nor a melodic- bot other than the lanes App`,
+      );
     }
   }
 }
@@ -180,10 +242,16 @@ export function checkStatus(config, dimensions) {
     reject(`.order must end on \`${FLOOR}\`, what an issue with no state label reads as`);
   }
   const dimensionFields = Object.values(dimensions?.fields ?? {}).map((field) => field["field-id"]);
-  if (dimensionFields.includes(config["field-id"])) reject(".field-id is a models.issue-dimensions field");
+  if (dimensionFields.includes(config["field-id"]))
+    reject(".field-id is a models.issue-dimensions field");
   checkBotSetters(config["bot-setters"] ?? [], reject);
   const since = config["field-events-since"];
-  if (since !== undefined && (typeof since !== "string" || Number.isNaN(Date.parse(since)) || new Date(since).toISOString().replace(".000Z", "Z") !== since)) {
+  if (
+    since !== undefined &&
+    (typeof since !== "string" ||
+      Number.isNaN(Date.parse(since)) ||
+      new Date(since).toISOString().replace(".000Z", "Z") !== since)
+  ) {
     reject(`.field-events-since \`${since}\` is no ISO UTC time such as 2026-11-07T12:00:00Z`);
   }
 }

@@ -41,7 +41,11 @@ const isolatedGitEnv = (): NodeJS.ProcessEnv => {
   return env;
 };
 
-const setupBareAndWorkRepo = (): { readonly bare: string; readonly work: string; readonly env: NodeJS.ProcessEnv } => {
+const setupBareAndWorkRepo = (): {
+  readonly bare: string;
+  readonly work: string;
+  readonly env: NodeJS.ProcessEnv;
+} => {
   const env = isolatedGitEnv();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dist-git-adapter-"));
   const bare = path.join(root, "origin.git");

@@ -2,24 +2,45 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { checkVersion, claimDaily, parseVersion } from "../../lib/cli-version-check.mjs";
 import { closeBreaker } from "./breaker.mjs";
 import { pluginRoot } from "./config.mjs";
 import { query } from "./process.mjs";
-import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
+import { EXIT, guardValues, noticeLines, oneLine, pickBinary, Stop, setup } from "./runner.mjs";
 
 const TIMEOUT_MS = 5000;
 const PAGE_TIMEOUT_MS = 30_000;
 const PAGE_RETRY_WAIT_S = 10;
-const reasonOf = (error) => (error?.name === "TimeoutError" ? `no answer in ${TIMEOUT_MS} ms` : oneLine(error?.message ?? error));
+const reasonOf = (error) =>
+  error?.name === "TimeoutError"
+    ? `no answer in ${TIMEOUT_MS} ms`
+    : oneLine(error?.message ?? error);
 
 export function readCachedPage(url, env = process.env) {
   const out = mkdtempSync(join(tmpdir(), "external-agents-page-"));
   try {
-    const args = [join(pluginRoot, "scripts", "fetch-docs.sh"), "--cache", "--profile", "generic", "--max-retry-wait", String(PAGE_RETRY_WAIT_S), "--out", out.replaceAll("\\", "/"), url];
-    const done = spawnSync("bash", args, { env, cwd: pluginRoot, encoding: "utf8", timeout: PAGE_TIMEOUT_MS, windowsHide: true });
+    const args = [
+      join(pluginRoot, "scripts", "fetch-docs.sh"),
+      "--cache",
+      "--profile",
+      "generic",
+      "--max-retry-wait",
+      String(PAGE_RETRY_WAIT_S),
+      "--out",
+      out.replaceAll("\\", "/"),
+      url,
+    ];
+    const done = spawnSync("bash", args, {
+      env,
+      cwd: pluginRoot,
+      encoding: "utf8",
+      timeout: PAGE_TIMEOUT_MS,
+      windowsHide: true,
+    });
     if (done.error) throw done.error;
-    if (done.status !== 0) throw new Error(oneLine(done.stderr ?? "") || `fetch-docs.sh exited ${done.status}`);
+    if (done.status !== 0)
+      throw new Error(oneLine(done.stderr ?? "") || `fetch-docs.sh exited ${done.status}`);
     const page = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8")).pages?.[0];
     if (page?.state !== "read") throw new Error(page?.reason ?? "fetch-docs.sh recorded no page");
     return readFileSync(page.file, "utf8");
@@ -29,7 +50,10 @@ export function readCachedPage(url, env = process.env) {
 }
 
 export function configKeys(record) {
-  const lists = [record.always_args ?? [], ...Object.values(record.modes ?? {}).flatMap((mode) => Object.values(mode.args ?? {}))];
+  const lists = [
+    record.always_args ?? [],
+    ...Object.values(record.modes ?? {}).flatMap((mode) => Object.values(mode.args ?? {})),
+  ];
   const keys = [];
   for (const list of lists) {
     list.forEach((arg, i) => {
@@ -49,40 +73,57 @@ export function versionSource(record, binaryPath) {
   } catch {}
   const folders = real.toLowerCase().split(/[\\/]/);
   const markers = record.version.markers ?? {};
-  const marked = sources.find(([channel]) => (markers[channel] ?? []).some((m) => folders.includes(m.toLowerCase())));
+  const marked = sources.find(([channel]) =>
+    (markers[channel] ?? []).some((m) => folders.includes(m.toLowerCase())),
+  );
   return (marked ?? sources.find(([channel]) => !markers[channel]) ?? sources[0])[1];
 }
 
-const named = (key) => new RegExp(`(?<![A-Za-z0-9_.])${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_])`);
+const named = (key) =>
+  new RegExp(`(?<![A-Za-z0-9_.])${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_])`);
 
 async function checkKeys(ctx, record, help, readPage) {
   const keys = configKeys(record);
   if (!keys.length) return { line: "config keys: none passed", fine: true };
   const missing = keys.filter((key) => !named(key).test(help));
   if (!missing.length) return { line: `config keys: ok (${keys.join(", ")})`, fine: true };
-  if (!record.config_reference) return { line: `config keys: drift: ${missing.join(", ")} not in the CLI help`, fine: false };
+  if (!record.config_reference)
+    return { line: `config keys: drift: ${missing.join(", ")} not in the CLI help`, fine: false };
   let text;
   try {
     text = await readPage(record.config_reference, ctx.env);
   } catch (error) {
-    return { line: `config keys: unverified: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not in the CLI help, and ${record.config_reference} could not be read (${reasonOf(error)})`, fine: false };
+    return {
+      line: `config keys: unverified: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not in the CLI help, and ${record.config_reference} could not be read (${reasonOf(error)})`,
+      fine: false,
+    };
   }
   const absent = missing.filter((key) => !named(key).test(text));
   if (!absent.length) return { line: `config keys: ok (${keys.join(", ")})`, fine: true };
-  return { line: `config keys: drift: ${absent.join(", ")} ${absent.length === 1 ? "is" : "are"} in neither the CLI help nor ${record.config_reference}`, fine: false };
+  return {
+    line: `config keys: drift: ${absent.join(", ")} ${absent.length === 1 ? "is" : "are"} in neither the CLI help nor ${record.config_reference}`,
+    fine: false,
+  };
 }
 
 async function checkDocs(ctx, url) {
   try {
-    const res = await ctx.fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
-    return res.ok ? { line: `docs index: reachable (${url})`, fine: true } : { line: `docs index: unreachable (HTTP ${res.status}, ${url})`, fine: false };
+    const res = await ctx.fetch(url, {
+      method: "HEAD",
+      redirect: "follow",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return res.ok
+      ? { line: `docs index: reachable (${url})`, fine: true }
+      : { line: `docs index: unreachable (HTTP ${res.status}, ${url})`, fine: false };
   } catch (error) {
     return { line: `docs index: unreachable (${reasonOf(error)}, ${url})`, fine: false };
   }
 }
 
 function versionLine(result, source) {
-  if (result.status === "current") return `version check: current (latest ${result.latest}, from ${source})`;
+  if (result.status === "current")
+    return `version check: current (latest ${result.latest}, from ${source})`;
   if (result.status === "skipped") return "version check: already checked today";
   return `version check: ${oneLine(result.message)}`;
 }
@@ -92,7 +133,11 @@ export const MODELS_FILE = "models";
 export function installedVersion(record, ask) {
   const said = ask(record.version.args);
   const version = parseVersion(said.code === 0 ? said.stdout : "");
-  if (!version) throw new Stop("failed", `${record.binary.name} ${record.version.args.join(" ")} printed no version`);
+  if (!version)
+    throw new Stop(
+      "failed",
+      `${record.binary.name} ${record.version.args.join(" ")} printed no version`,
+    );
   return { version, installed: said.stdout };
 }
 
@@ -114,7 +159,9 @@ export function cacheFact(dir, name, args, ask) {
   const got = ask(args);
   if (got.code !== 0) {
     const said = excerpt(got);
-    return { skipped: `${name}: ${args.join(" ")} exited ${got.code ?? reasonOf(got.error)}${said ? `: ${said}` : ""}` };
+    return {
+      skipped: `${name}: ${args.join(" ")} exited ${got.code ?? reasonOf(got.error)}${said ? `: ${said}` : ""}`,
+    };
   }
   const text = got.stdout.trim() ? got.stdout : got.stderr;
   if (!text.trim()) return { skipped: `${name}: ${args.join(" ")} printed nothing` };
@@ -129,7 +176,10 @@ export async function update(opts) {
     const { ctx, record, settings } = state;
     const { binary, missing } = pickBinary(ctx, record, settings);
     if (!binary) {
-      throw new Stop("unavailable", `${record.binary.name} not found (tried ${missing.tried.join(", ")}). This command never installs anything: install ${record.binary.name} through your dotfiles install, or set ${record.product}.binary_path, then run: external-agents update ${record.product}`);
+      throw new Stop(
+        "unavailable",
+        `${record.binary.name} not found (tried ${missing.tried.join(", ")}). This command never installs anything: install ${record.binary.name} through your dotfiles install, or set ${record.product}.binary_path, then run: external-agents update ${record.product}`,
+      );
     }
     guardValues(record, binary, {}, false);
     const ask = (args) => query(binary, args, { env: ctx.env, cwd: ctx.cwd });
@@ -138,9 +188,15 @@ export async function update(opts) {
     const lines = [`version: ${version}`];
     const attention = [];
     const login = record.login_status ? ask(record.login_status.args) : null;
-    if (login && login.code === null) throw new Stop("failed", `could not check the login state: ${reasonOf(login.error ?? "the query was stopped")}`);
+    if (login && login.code === null)
+      throw new Stop(
+        "failed",
+        `could not check the login state: ${reasonOf(login.error ?? "the query was stopped")}`,
+      );
     const loggedIn = !login || login.code === 0;
-    lines.push(`login: ${!login ? "not checked (no login_status in the record)" : loggedIn ? "logged in" : "not logged in"}`);
+    lines.push(
+      `login: ${!login ? "not checked (no login_status in the record)" : loggedIn ? "logged in" : "not logged in"}`,
+    );
 
     const facts = factsDir(ctx, record, version);
     const skipped = [];
@@ -159,15 +215,31 @@ export async function update(opts) {
 
     const source = versionSource(record, binary.path);
     const [release, docs] = await Promise.all([
-      source ? checkVersion({ stateDir: ctx.dataDir, cli: record.product, installed, source, hint: settings.update_hint ?? "", now: ctx.now(), fetch: ctx.fetch }) : null,
+      source
+        ? checkVersion({
+            stateDir: ctx.dataDir,
+            cli: record.product,
+            installed,
+            source,
+            hint: settings.update_hint ?? "",
+            now: ctx.now(),
+            fetch: ctx.fetch,
+          })
+        : null,
       checkDocs(ctx, record.docs_index),
     ]);
     if (release) lines.push(versionLine(release, source));
     lines.push(docs.line);
     if (!docs.fine) attention.push("docs index");
 
-    const due = claimDaily({ stateDir: ctx.dataDir, name: `routing-${record.product}`, now: ctx.now() });
-    lines.push(due ? "routing: due; re-read the routing pointers" : "routing: checked earlier today");
+    const due = claimDaily({
+      stateDir: ctx.dataDir,
+      name: `routing-${record.product}`,
+      now: ctx.now(),
+    });
+    lines.push(
+      due ? "routing: due; re-read the routing pointers" : "routing: checked earlier today",
+    );
 
     const keys = await checkKeys(ctx, record, help, opts.readPage ?? readCachedPage);
     lines.push(keys.line);
@@ -177,11 +249,17 @@ export async function update(opts) {
     const first = loggedIn
       ? `${record.product}: ready${attention.length ? ` (check: ${attention.join(", ")})` : ""}`
       : `${record.product}: unavailable: not logged in. Log in with ${record.binary.name}, then run: external-agents update ${record.product}`;
-    return { code: loggedIn ? EXIT.ok : EXIT.unavailable, stdout: `${[first, ...lines].join("\n")}\n`, stderr: noticeLines(state.notices) };
+    return {
+      code: loggedIn ? EXIT.ok : EXIT.unavailable,
+      stdout: `${[first, ...lines].join("\n")}\n`,
+      stderr: noticeLines(state.notices),
+    };
   } catch (error) {
     const why = oneLine(error?.message ?? error);
-    if (!(error instanceof Stop)) return { code: EXIT.failed, stdout: `${product}: failed (${why})\n`, stderr: "" };
-    const line = error.kind === "failed" ? `${product}: failed (${why})` : `${product}: ${error.kind}: ${why}`;
+    if (!(error instanceof Stop))
+      return { code: EXIT.failed, stdout: `${product}: failed (${why})\n`, stderr: "" };
+    const line =
+      error.kind === "failed" ? `${product}: failed (${why})` : `${product}: ${error.kind}: ${why}`;
     return { code: error.exitCode, stdout: `${line}\n`, stderr: "" };
   }
 }

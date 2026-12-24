@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { tempDir } from "#lib/test-tmp.mjs";
+
 import { checkNodeFloor } from "./check-node-floor.mjs";
 
 const SELF_DIR = dirname(fileURLToPath(import.meta.url));

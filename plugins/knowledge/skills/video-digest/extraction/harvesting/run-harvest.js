@@ -4,9 +4,9 @@ import fs from "node:fs/promises";
 
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { parseVideoMetadata } from "../acquisition/video-metadata.js";
 import { UnsupportedSourceError } from "../adapters/adapter-contract.js";
 import { resolveSourceAdapter, supportedHosts } from "../adapters/registry.js";
-import { parseVideoMetadata } from "../acquisition/video-metadata.js";
 import { runMain } from "../lib/run-main.js";
 import { summarizeHeatmap } from "./harvest-links.js";
 

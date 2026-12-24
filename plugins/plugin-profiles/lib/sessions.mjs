@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+
 import { claudeCommand } from "./claude-command.mjs";
 import { folderLevel } from "./folder-file.mjs";
 import { realPath } from "./record.mjs";
@@ -6,7 +7,12 @@ import { realPath } from "./record.mjs";
 function listAgents(env = process.env) {
   const { file, refusal } = claudeCommand(env);
   if (refusal) return { error: new Error(refusal) };
-  return spawnSync(file, ["agents", "--json"], { env, encoding: "utf8", timeout: 10_000, maxBuffer: 16 * 1024 * 1024 });
+  return spawnSync(file, ["agents", "--json"], {
+    env,
+    encoding: "utf8",
+    timeout: 10_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
 }
 
 function agentsOf(run) {

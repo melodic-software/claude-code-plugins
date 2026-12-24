@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-const MERGE_GROUP_REF_RE =
-  /^(?:refs\/heads\/)?gh-readonly-queue\/(.+)\/pr-([0-9]+)-[0-9a-f]{40}$/u;
+const MERGE_GROUP_REF_RE = /^(?:refs\/heads\/)?gh-readonly-queue\/(.+)\/pr-([0-9]+)-[0-9a-f]{40}$/u;
 
 const PULL_REQUEST_STATE_QUERY = `query($o: String!, $r: String!, $n: Int!) {
   repository(owner: $o, name: $r) {
@@ -20,7 +19,18 @@ export function parseMergeGroupRef(ref) {
 function queryPullRequestStateWithGh({ o, r, n }) {
   const out = execFileSync(
     "gh",
-    ["api", "graphql", "-f", `query=${PULL_REQUEST_STATE_QUERY}`, "-f", `o=${o}`, "-f", `r=${r}`, "-F", `n=${n}`],
+    [
+      "api",
+      "graphql",
+      "-f",
+      `query=${PULL_REQUEST_STATE_QUERY}`,
+      "-f",
+      `o=${o}`,
+      "-f",
+      `r=${r}`,
+      "-F",
+      `n=${n}`,
+    ],
     { encoding: "utf8" },
   );
   return JSON.parse(out);
@@ -47,7 +57,9 @@ export function provenMergeGroupExit({
   try {
     pullRequest = readPullRequest({ repo, prNumber, queryPullRequestState });
   } catch {
-    log(`Could not read whether #${prNumber} is still in the merge queue, so the queue checks run as usual.`);
+    log(
+      `Could not read whether #${prNumber} is still in the merge queue, so the queue checks run as usual.`,
+    );
     return "";
   }
   if (pullRequest.isInMergeQueue) return "";

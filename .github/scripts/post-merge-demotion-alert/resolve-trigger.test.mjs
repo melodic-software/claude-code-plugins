@@ -67,13 +67,21 @@ test("workflow_run admits red PR Require Checks schedule/dispatch and attempt >=
   assert.equal(greenAttempt1["run-demotion"], "false");
   assert.equal(greenAttempt1["run-close-cleared"], "false");
 
-  const greenAttempt2 = completed({ event: "workflow_dispatch", conclusion: "success", run_attempt: 2 });
+  const greenAttempt2 = completed({
+    event: "workflow_dispatch",
+    conclusion: "success",
+    run_attempt: 2,
+  });
   assert.equal(greenAttempt2["run-demotion"], "true");
   assert.equal(greenAttempt2["run-close-cleared"], "false");
 });
 
 test("workflow_run admits Post Merge Detect Silent Revert push and rejects forks or PR events", () => {
-  const canary = completed({ name: "Post Merge Detect Silent Revert", event: "push", conclusion: "success" });
+  const canary = completed({
+    name: "Post Merge Detect Silent Revert",
+    event: "push",
+    conclusion: "success",
+  });
   assert.equal(canary.verify, "true");
   assert.equal(canary["run-demotion"], "true");
   assert.equal(canary["run-close-cleared"], "false");

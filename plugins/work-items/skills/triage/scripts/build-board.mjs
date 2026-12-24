@@ -15,7 +15,9 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { readFileSync } from "node:fs";
+
 const { applyPluginBranding } = await import(_pluginUrl("lib/apply-branding.mjs").href);
 const { buildView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
 const { writeViewOutput } = await import(_pluginUrl("lib/write-view-output.mjs").href);
@@ -26,8 +28,11 @@ const number = (value) => (Number.isSafeInteger(value) && value > 0 ? String(val
 function boardData(input) {
   const items = Array.isArray(input?.items) ? input.items : [];
   const rows = items.map((item) => {
-    const blockers = Array.isArray(item?.blockedBy) ? item.blockedBy.map((n) => `#${number(n)}`) : null;
-    const blockerNames = blockers === null ? ["blockers not read"] : blockers.length ? blockers : ["unblocked"];
+    const blockers = Array.isArray(item?.blockedBy)
+      ? item.blockedBy.map((n) => `#${number(n)}`)
+      : null;
+    const blockerNames =
+      blockers === null ? ["blockers not read"] : blockers.length ? blockers : ["unblocked"];
     const labels = (Array.isArray(item?.labels) ? item.labels : []).map(text).filter(Boolean);
     return {
       ref: `#${number(item?.number)}`,
@@ -40,7 +45,14 @@ function boardData(input) {
       labelList: labels.length ? labels : ["no label"],
     };
   });
-  const view = ({ ref, kind, title, state, blocker, labels }) => ({ ref, kind, title, state, blocker, labels });
+  const view = ({ ref, kind, title, state, blocker, labels }) => ({
+    ref,
+    kind,
+    title,
+    state,
+    blocker,
+    labels,
+  });
   const group = (names, rowsKey) => {
     const byName = new Map();
     for (const row of rows) {
@@ -74,18 +86,31 @@ function main(argv) {
   const ok =
     argv.length % 2 === 0 &&
     Object.entries(args).every(
-      ([key, value]) => ["--out", "--connect", "--branding-option"].includes(key) && typeof value === "string" && (value !== "" || key === "--branding-option"),
+      ([key, value]) =>
+        ["--out", "--connect", "--branding-option"].includes(key) &&
+        typeof value === "string" &&
+        (value !== "" || key === "--branding-option"),
     );
   if (!out || !ok) {
-    console.error("usage: build-board.mjs --out <file> [--connect <session-bridge origin>] [--branding-option <value>]   (JSON on stdin)");
+    console.error(
+      "usage: build-board.mjs --out <file> [--connect <session-bridge origin>] [--branding-option <value>]   (JSON on stdin)",
+    );
     return 2;
   }
   try {
-    const template = applyPluginBranding(readFileSync(new URL("../templates/board.html", import.meta.url), "utf8"), {
-      brandingOption: args["--branding-option"] ?? null,
-    });
+    const template = applyPluginBranding(
+      readFileSync(new URL("../templates/board.html", import.meta.url), "utf8"),
+      {
+        brandingOption: args["--branding-option"] ?? null,
+      },
+    );
     const data = boardData(JSON.parse(readFileSync(0, "utf8")));
-    const page = buildView({ profile: "interactive", template, data, connect: args["--connect"] ?? null });
+    const page = buildView({
+      profile: "interactive",
+      template,
+      data,
+      connect: args["--connect"] ?? null,
+    });
     writeViewOutput(out, page);
     console.log(out);
     return 0;

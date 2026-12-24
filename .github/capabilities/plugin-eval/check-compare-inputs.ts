@@ -45,7 +45,10 @@ function validateSelection(
   if (!caseGlob && cases.length === 0 && tags.length === 0) {
     return "::error::compare mode runs the registered cases: set case, cases or tag, so the whole suite never runs twice";
   }
-  if (probesRaw === "true" && !hasEffectiveCaseFilter({ caseGlob, cases: casesRaw, tags: tagsRaw })) {
+  if (
+    probesRaw === "true" &&
+    !hasEffectiveCaseFilter({ caseGlob, cases: casesRaw, tags: tagsRaw })
+  ) {
     return "::error::a probes compare needs cases, tag, or a case that is more than wildcards; nothing ran";
   }
   if (caseGlob && cases.length > 0) {
@@ -111,7 +114,13 @@ export function validateCompareInputs(env: CompareInputsEnv): CompareInputsResul
 
 export function runCheckCompareInputs(env: CompareInputsEnv = process.env): CompareInputsResult {
   const result = validateCompareInputs(env);
-  if (result.ok && result.plugin && result.costCapUsd && result.concurrencyGroup && env.GITHUB_OUTPUT) {
+  if (
+    result.ok &&
+    result.plugin &&
+    result.costCapUsd &&
+    result.concurrencyGroup &&
+    env.GITHUB_OUTPUT
+  ) {
     writeGithubOutputs(
       {
         plugin: result.plugin,

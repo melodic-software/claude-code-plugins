@@ -11,7 +11,11 @@ const TITLE_BASELINE = "scripts/plugin-option-title-baseline.txt";
 const TITLE_PROPER_NOUNS = new Set(["Windows", "Linux", "Claude", "Python", "Playwright", "Go"]);
 const SINGLE_ASTERISK_EMPHASIS = /(?:^|[\s(])\*(?=\S)[^*\n]*\S\*(?=$|[\s.,;:!?)])/;
 
-const spacedLower = (text) => text.toLowerCase().replace(/[-\s]+/g, " ").trim();
+const spacedLower = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[-\s]+/g, " ")
+    .trim();
 
 export function optionTitleProblems(plugin, option) {
   const { title, type } = option;
@@ -26,7 +30,8 @@ export function optionTitleProblems(plugin, option) {
   if (!/^[A-Z0-9]/.test(title) || shouting || titleCased) problems.push("not sentence case");
   const name = spacedLower(plugin);
   const lowered = spacedLower(title);
-  if (lowered === name || lowered.startsWith(`${name} `)) problems.push("opens with the plugin name");
+  if (lowered === name || lowered.startsWith(`${name} `))
+    problems.push("opens with the plugin name");
   if (type === "boolean" && /\b(?:enable|enabled|toggle|kill switch|master)\b/i.test(title)) {
     problems.push("boolean title uses enable, enabled, toggle, kill switch, or master");
   }

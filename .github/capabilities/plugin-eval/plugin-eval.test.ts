@@ -5,15 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import {
-  classifyCompareArmsOutcome,
-  runBuildCompareArms,
-} from "./build-compare-arms.ts";
+import { classifyCompareArmsOutcome, runBuildCompareArms } from "./build-compare-arms.ts";
 import { checkCompareArmArtifacts } from "./check-compare-arm-artifacts.ts";
-import {
-  runCheckCompareInputs,
-  validateCompareInputs,
-} from "./check-compare-inputs.ts";
+import { runCheckCompareInputs, validateCompareInputs } from "./check-compare-inputs.ts";
 import { evaluatePrHumanAuthor } from "./check-pr-human-author.ts";
 import { runPostCompareRecord } from "./post-compare-record.ts";
 
@@ -66,14 +60,34 @@ test("validateCompareInputs checks PR, head SHA, target, cost cap, selection, an
     ["bad pr", { PR: "0" }, /pr must be a pull request number/u],
     ["bad sha", { HEAD_SHA: "abc" }, /head-sha must be a full 40-character SHA/u],
     ["bad target", { TARGET: "other/testing" }, /target must be a plugin directory/u],
-    ["cost cap empty and no max cost", { COST_CAP: "", MAX_COST_USD: "" }, /cost-cap-usd or max-cost-usd is required/u],
-    ["cost cap 0 overrides valid max cost", { COST_CAP: "0", MAX_COST_USD: "5" }, /cost-cap-usd or max-cost-usd is required/u],
+    [
+      "cost cap empty and no max cost",
+      { COST_CAP: "", MAX_COST_USD: "" },
+      /cost-cap-usd or max-cost-usd is required/u,
+    ],
+    [
+      "cost cap 0 overrides valid max cost",
+      { COST_CAP: "0", MAX_COST_USD: "5" },
+      /cost-cap-usd or max-cost-usd is required/u,
+    ],
     ["cost cap 13", { COST_CAP: "13" }, /cost-cap-usd or max-cost-usd is required/u],
     ["cost cap decimal", { COST_CAP: "2.5" }, /cost-cap-usd or max-cost-usd is required/u],
-    ["max cost 0 when cost cap empty", { COST_CAP: "", MAX_COST_USD: "0" }, /cost-cap-usd or max-cost-usd is required/u],
-    ["max cost 13 when cost cap empty", { COST_CAP: "", MAX_COST_USD: "13" }, /cost-cap-usd or max-cost-usd is required/u],
+    [
+      "max cost 0 when cost cap empty",
+      { COST_CAP: "", MAX_COST_USD: "0" },
+      /cost-cap-usd or max-cost-usd is required/u,
+    ],
+    [
+      "max cost 13 when cost cap empty",
+      { COST_CAP: "", MAX_COST_USD: "13" },
+      /cost-cap-usd or max-cost-usd is required/u,
+    ],
     ["no selection", { CASE: "", CASES: "", TAGS: "" }, /set case, cases or tag/u],
-    ["wildcard probes", { CASE: "* ?", CASES: "", TAGS: "", PROBES: "true" }, /probes compare needs/u],
+    [
+      "wildcard probes",
+      { CASE: "* ?", CASES: "", TAGS: "", PROBES: "true" },
+      /probes compare needs/u,
+    ],
     ["case and cases", { CASE: "a*", CASES: "c1" }, /case and cases cannot both be set/u],
     ["leading dash", { CASES: "ok -bad" }, /must not start with -/u],
   ] as const) {
@@ -86,7 +100,12 @@ test("validateCompareInputs checks PR, head SHA, target, cost cap, selection, an
   try {
     const outFile = path.join(dir, "gh-out");
     fs.writeFileSync(outFile, "", "utf8");
-    const written = runCheckCompareInputs({ ...base, COST_CAP: "", MAX_COST_USD: "7", GITHUB_OUTPUT: outFile });
+    const written = runCheckCompareInputs({
+      ...base,
+      COST_CAP: "",
+      MAX_COST_USD: "7",
+      GITHUB_OUTPUT: outFile,
+    });
     assert.equal(written.ok, true);
     const content = fs.readFileSync(outFile, "utf8");
     assert.match(content, /^plugin=testing$/mu);
@@ -121,7 +140,11 @@ test("evaluatePrHumanAuthor accepts listed human, rejects bot and unread author"
   assert.equal(unread.ok, false);
   assert.match(unread.message ?? "", /^::notice::read-fault:/u);
 
-  const missingDoc = evaluatePrHumanAuthor(env, () => "153232337", () => null);
+  const missingDoc = evaluatePrHumanAuthor(
+    env,
+    () => "153232337",
+    () => null,
+  );
   assert.equal(missingDoc.ok, false);
   assert.match(missingDoc.message ?? "", /^::notice::bot-author:/u);
 });
@@ -129,18 +152,12 @@ test("evaluatePrHumanAuthor accepts listed human, rejects bot and unread author"
 test("build-compare-arms classifies known refusal exit codes and writes cannot-start output", () => {
   assert.deepEqual(classifyCompareArmsOutcome(0, []), { exitCode: 0 });
   assert.deepEqual(classifyCompareArmsOutcome(3, []), { exitCode: 3 });
-  assert.equal(
-    classifyCompareArmsOutcome(3, ["refused=true"]).cannotStart,
-    "compare-refused",
-  );
+  assert.equal(classifyCompareArmsOutcome(3, ["refused=true"]).cannotStart, "compare-refused");
   assert.equal(
     classifyCompareArmsOutcome(4, ["refused=tool-not-granted"]).cannotStart,
     "compare-tool-not-granted",
   );
-  assert.equal(
-    classifyCompareArmsOutcome(4, ["refused=true"]).exitCode,
-    4,
-  );
+  assert.equal(classifyCompareArmsOutcome(4, ["refused=true"]).exitCode, 4);
   assert.equal(
     classifyCompareArmsOutcome(5, ["refused=selection-not-granted"]).cannotStart,
     "compare-selection-not-granted",

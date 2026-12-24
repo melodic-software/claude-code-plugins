@@ -74,7 +74,9 @@ function unquoteRetirementValue(value, key, lineNo) {
 
 function parseRetirementKeyValue(raw, lineNo) {
   if (/^\s/.test(raw)) {
-    return { error: `line ${lineNo}: indented lines are not allowed (flat key: value records only)` };
+    return {
+      error: `line ${lineNo}: indented lines are not allowed (flat key: value records only)`,
+    };
   }
   if (/^-\s/.test(raw) || raw === "-") {
     return { error: `line ${lineNo}: lists are not allowed (flat key: value records only)` };

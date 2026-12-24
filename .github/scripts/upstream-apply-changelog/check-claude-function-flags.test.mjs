@@ -4,6 +4,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { tempDir } from "../lib/github-test-helpers.mjs";
 import { flagProblems } from "./check-claude-function-flags.mjs";
 
@@ -44,7 +45,10 @@ test("an upstream --profile flag is a problem, in any flag-column form", () => {
 
 test("a missing -r, --resume or --settings is a problem each", () => {
   assert.match(flagProblems(help(SETTINGS)).join("\n"), /no longer lists -r, --resume/);
-  assert.match(flagProblems(help("  --resume [value]                      Resume", SETTINGS)).join("\n"), /no longer lists -r, --resume/);
+  assert.match(
+    flagProblems(help("  --resume [value]                      Resume", SETTINGS)).join("\n"),
+    /no longer lists -r, --resume/,
+  );
   assert.match(flagProblems(help(RESUME)).join("\n"), /no longer lists --settings/);
   assert.equal(flagProblems(help()).length, 2);
 });
@@ -61,13 +65,17 @@ test("near misses are not the flags: longer names, mentions in a description, co
   ];
   assert.deepEqual(flagProblems(help(...rows)), []);
   assert.match(
-    flagProblems(help(RESUME, "  --setting-sources <sources>           Comma-separated list")).join("\n"),
+    flagProblems(help(RESUME, "  --setting-sources <sources>           Comma-separated list")).join(
+      "\n",
+    ),
     /no longer lists --settings/,
   );
 });
 
 test("each problem names the dotfiles claude function, both fixes and this issue", () => {
-  for (const problem of flagProblems(help("  --profile <name>                      Start in a profile"))) {
+  for (const problem of flagProblems(
+    help("  --profile <name>                      Start in a profile"),
+  )) {
     assert.match(problem, /dotfiles `claude` shell function/);
     assert.match(problem, /rename the function's flag/);
     assert.match(problem, /follow the upstream change/);

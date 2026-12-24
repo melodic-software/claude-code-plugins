@@ -1,5 +1,5 @@
-import { priceFor } from "./pricing.js";
 import { inStock } from "./inventory.js";
+import { priceFor } from "./pricing.js";
 
 export async function buildSummary(cart) {
   const lines = [];

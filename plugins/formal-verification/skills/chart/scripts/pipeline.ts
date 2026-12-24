@@ -16,7 +16,7 @@ import {
   type View,
   type Walk,
 } from "./ir.ts";
-import { asParents, ask, labelGraph, storiesOf } from "./passes/label.ts";
+import { ask, asParents, labelGraph, storiesOf } from "./passes/label.ts";
 import { lift } from "./passes/lift.ts";
 import { loopCheck } from "./passes/loop-check.ts";
 import { bugs, drawOrder, walk } from "./passes/reach.ts";

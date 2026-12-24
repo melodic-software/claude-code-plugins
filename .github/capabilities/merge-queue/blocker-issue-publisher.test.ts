@@ -2,10 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  blockerDedupeMarker,
-  createBlockerIssuePublisher,
-} from "./blocker-issue-publisher.ts";
+import { blockerDedupeMarker, createBlockerIssuePublisher } from "./blocker-issue-publisher.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
 import type { GitHubClient } from "./github-queue-reader.ts";
 
@@ -55,7 +52,12 @@ test("publishBlocker creates a locked Bug issue with bypass label, org fields, a
 
   const createCall = calls.find((c) => c.method === "POST" && c.path.endsWith("/issues"));
   assert.ok(createCall);
-  const createBody = createCall.body as { title: string; body: string; type: string; labels: string[] };
+  const createBody = createCall.body as {
+    title: string;
+    body: string;
+    type: string;
+    labels: string[];
+  };
   assert.equal(createBody.type, "Bug");
   assert.equal(createBody.labels, undefined);
 
@@ -65,7 +67,8 @@ test("publishBlocker creates a locked Bug issue with bypass label, org fields, a
     github: async (method, path, body, headers) => {
       customCalls.push({ method, path, body, headers });
       if (method === "GET" && path.includes("/issues?")) return [];
-      if (method === "POST" && path.endsWith("/issues")) return { number: 23000, type: { name: "Bug" } };
+      if (method === "POST" && path.endsWith("/issues"))
+        return { number: 23000, type: { name: "Bug" } };
       return null;
     },
   });
@@ -97,7 +100,9 @@ test("publishBlocker creates a locked Bug issue with bypass label, org fields, a
   assert.ok(Number.isSafeInteger(fieldValues[0]?.field_id) && fieldValues[0].field_id > 0);
   assert.ok(Number.isSafeInteger(fieldValues[1]?.field_id) && fieldValues[1].field_id > 0);
 
-  const lockIdx = calls.findIndex((c) => c.method === "PUT" && c.path.endsWith("/issues/22999/lock"));
+  const lockIdx = calls.findIndex(
+    (c) => c.method === "PUT" && c.path.endsWith("/issues/22999/lock"),
+  );
   const dispatchIdx = calls.findIndex((c) =>
     c.path.endsWith("/actions/workflows/on-issue-triage.yml/dispatches"),
   );
@@ -397,7 +402,10 @@ test("closeResolvedBlocker reports failed when open blocker close errors, and ma
   assert.deepEqual(res.closedIssues, []);
   assert.equal(res.warnings.length, 1);
 
-  assert.equal(blockerDedupeMarker("foo--bar-->baz"), "<!-- merge-queue-blocker key=foo-bar-baz -->");
+  assert.equal(
+    blockerDedupeMarker("foo--bar-->baz"),
+    "<!-- merge-queue-blocker key=foo-bar-baz -->",
+  );
   assert.throws(() => blockerDedupeMarker("---"), /at least one identifier character/u);
   assert.throws(() => blockerDedupeMarker("!!!"), /at least one identifier character/u);
 });
@@ -483,7 +491,12 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
   );
   assert.equal(reopenRes.action, "reopened");
   assert.equal(reopenPatches.length, 1);
-  const patchBody = reopenPatches[0]?.body as { state: string; state_reason: string; title: string; body: string };
+  const patchBody = reopenPatches[0]?.body as {
+    state: string;
+    state_reason: string;
+    title: string;
+    body: string;
+  };
   assert.equal(patchBody.state, "open");
   assert.equal(patchBody.state_reason, "reopened");
   assert.equal(patchBody.title, "Wednesday release blocked");

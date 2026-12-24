@@ -68,18 +68,9 @@ const STAGE_KEYS_BY_ACTIVITY = Object.freeze({
   "simplify-code": Object.freeze(["code-simplification"]),
   tidy: Object.freeze(["code-tidying"]),
   "tidy-code": Object.freeze(["code-tidying"]),
-  "scan-architecture": Object.freeze([
-    "scanArchitecture",
-    "architecture-scanning",
-  ]),
-  "file-architecture-findings": Object.freeze([
-    "scanArchitecture",
-    "architecture-scanning",
-  ]),
-  "run-mutation-tests": Object.freeze([
-    "mutationTesting",
-    "mutation-testing",
-  ]),
+  "scan-architecture": Object.freeze(["scanArchitecture", "architecture-scanning"]),
+  "file-architecture-findings": Object.freeze(["scanArchitecture", "architecture-scanning"]),
+  "run-mutation-tests": Object.freeze(["mutationTesting", "mutation-testing"]),
   "analyze-telemetry": Object.freeze(["telemetry-analysis"]),
 });
 
@@ -93,20 +84,14 @@ function isStageDisabled(stages, activity) {
     if (!isPlainObject(stage)) {
       continue;
     }
-    if (
-      (typeof stage.enabled === "boolean" && !stage.enabled) ||
-      stage.mode === "off"
-    ) {
+    if ((typeof stage.enabled === "boolean" && !stage.enabled) || stage.mode === "off") {
       return true;
     }
   }
   return false;
 }
 
-export function readAutomationConfig(
-  basePath = ".base",
-  configPath = DEFAULT_CONFIG_PATH,
-) {
+export function readAutomationConfig(basePath = ".base", configPath = DEFAULT_CONFIG_PATH) {
   const doc = readJsonConfig(basePath, configPath);
   if (doc.schemaVersion !== 1) {
     throw new Error(`${configPath}.schemaVersion must be 1`);
@@ -136,15 +121,11 @@ function enforceGrantCeiling(grant, effect) {
   const ceiling = DEFAULT_GRANTS_BY_EFFECT[effect];
   for (const scope of CORE_SCOPES) {
     if (grant[scope] === "write" && ceiling[scope] !== "write") {
-      throw new Error(
-        `grant scope "${scope}: write" exceeds effect "${effect}" ceiling`,
-      );
+      throw new Error(`grant scope "${scope}: write" exceeds effect "${effect}" ceiling`);
     }
   }
   if (effect === "read-only" && grant["actions-variables"] === "write") {
-    throw new Error(
-      'grant scope "actions-variables: write" exceeds effect "read-only" ceiling',
-    );
+    throw new Error('grant scope "actions-variables: write" exceeds effect "read-only" ceiling');
   }
 }
 
@@ -181,19 +162,12 @@ function checkOptionalBoolean(value, errorMessage) {
 
 function resolveAllowedEffects(lanePolicy, lane) {
   const allowedEffects =
-    lanePolicy.allowedEffects === undefined
-      ? ["read-only"]
-      : lanePolicy.allowedEffects;
+    lanePolicy.allowedEffects === undefined ? ["read-only"] : lanePolicy.allowedEffects;
   if (!Array.isArray(allowedEffects) || allowedEffects.length === 0) {
-    throw new Error(
-      `capabilities.${lane}.allowedEffects must be a non-empty array`,
-    );
+    throw new Error(`capabilities.${lane}.allowedEffects must be a non-empty array`);
   }
   for (const allowed of allowedEffects) {
-    if (
-      typeof allowed !== "string" ||
-      !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, allowed)
-    ) {
+    if (typeof allowed !== "string" || !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, allowed)) {
       throw new Error(
         `capabilities.${lane}.allowedEffects has invalid effect "${String(allowed)}"`,
       );
@@ -215,10 +189,7 @@ export function resolveAutomationGrant({
     throw new Error("ACTIVITY is required");
   }
   const doc = readAutomationConfig(basePath, configPath);
-  if (
-    !Object.hasOwn(doc.capabilities, lane) ||
-    !isPlainObject(doc.capabilities[lane])
-  ) {
+  if (!Object.hasOwn(doc.capabilities, lane) || !isPlainObject(doc.capabilities[lane])) {
     throw new Error(`capability "${lane}" is not defined in ${configPath}`);
   }
   const lanePolicy = doc.capabilities[lane];
@@ -231,9 +202,7 @@ export function resolveAutomationGrant({
     !Object.hasOwn(activities, activity) ||
     !isPlainObject(activities[activity])
   ) {
-    throw new Error(
-      `activity "${activity}" is not defined in capability "${lane}"`,
-    );
+    throw new Error(`activity "${activity}" is not defined in capability "${lane}"`);
   }
   const activityPolicy = activities[activity];
   if (
@@ -247,18 +216,11 @@ export function resolveAutomationGrant({
   }
   const allowedEffects = resolveAllowedEffects(lanePolicy, lane);
   const effect = activityPolicy.effect;
-  if (
-    typeof effect !== "string" ||
-    !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, effect)
-  ) {
-    throw new Error(
-      `capabilities.${lane}.activities.${activity}.effect is invalid`,
-    );
+  if (typeof effect !== "string" || !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, effect)) {
+    throw new Error(`capabilities.${lane}.activities.${activity}.effect is invalid`);
   }
   if (!allowedEffects.includes(effect)) {
-    throw new Error(
-      `effect "${effect}" is forbidden by capability "${lane}"`,
-    );
+    throw new Error(`effect "${effect}" is forbidden by capability "${lane}"`);
   }
   const rawGrant = activityPolicy.grant ?? DEFAULT_GRANTS_BY_EFFECT[effect];
   const grant = validateGrant(

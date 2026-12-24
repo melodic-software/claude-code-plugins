@@ -15,9 +15,11 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import os from "node:os";
 
 const { launch } = await import(_pluginUrl("vendor/node-launcher/run.mjs").href);
+
 import { buildChildEnv, expandPathValue, parseRunArgs } from "./lib/run-args.js";
 
 const usage =
@@ -34,7 +36,9 @@ process.exit(
     childEnv: (inherited, parsed, env) =>
       buildChildEnv(
         inherited,
-        parsed.workRoot ? { ...parsed, workRoot: expandPathValue(parsed.workRoot, env, os.homedir()) } : parsed,
+        parsed.workRoot
+          ? { ...parsed, workRoot: expandPathValue(parsed.workRoot, env, os.homedir()) }
+          : parsed,
       ),
   }),
 );

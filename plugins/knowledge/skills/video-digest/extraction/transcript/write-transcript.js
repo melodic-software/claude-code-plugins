@@ -52,7 +52,9 @@ function comparableWord(word) {
   return plain.slice(start, end);
 }
 
-const EDGE_PUNCTUATION = new Set('.,;:!?"\u2018\u201a\u201c\u201d\u201e\u2039\u203a\u00ab\u00bb()[]{}\u2026');
+const EDGE_PUNCTUATION = new Set(
+  '.,;:!?"\u2018\u201a\u201c\u201d\u201e\u2039\u203a\u00ab\u00bb()[]{}\u2026',
+);
 
 function words(text) {
   return tokens(text).filter(isWord);

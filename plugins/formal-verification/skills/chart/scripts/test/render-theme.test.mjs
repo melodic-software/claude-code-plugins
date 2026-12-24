@@ -1,10 +1,19 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { buildChartStyle, readConfiguredBranding } from "../render-theme.mjs";
 
 function findPluginRoot(fromUrl) {
@@ -40,7 +49,10 @@ function writeConvention(root, lines) {
 }
 
 function runCli(root, args = [], env = process.env) {
-  return spawnSync("node", [SCRIPT_PATH, "--project-root", root, ...args], { encoding: "utf8", env });
+  return spawnSync("node", [SCRIPT_PATH, "--project-root", root, ...args], {
+    encoding: "utf8",
+    env,
+  });
 }
 
 test("render-theme.css preserves Pele default light/dark values and root-SVG dark mode", () => {
@@ -60,7 +72,10 @@ test("render-theme.css preserves Pele default light/dark values and root-SVG dar
   assert.match(theme, /--pele-surface-alt:\s*#2c2c2c;/);
   assert.match(theme, /--pele-border:\s*#4e4e4e;/);
   assert.doesNotMatch(theme, /--pele-font:/);
-  assert.match(theme, /:is\(:root\.pele:not\(\[data-theme=light\]\), :root:not\(\[data-theme=light\]\) \.pele\)/);
+  assert.match(
+    theme,
+    /:is\(:root\.pele:not\(\[data-theme=light\]\), :root:not\(\[data-theme=light\]\) \.pele\)/,
+  );
   assert.match(theme, /:is\(:root\.pele\[data-theme=dark\], :root\[data-theme=dark\] \.pele\)/);
   assert.match(readFileSync(RENDER_DOC_PATH, "utf8"), /render-theme\.mjs/);
 });
@@ -71,8 +86,14 @@ test("default chart style keeps exact unbranded Pele light/dark palette without 
     assert.equal(branding.css, "");
     assert.match(css, /--ivory:\s*#FAF9F5;/);
     assert.match(css, /--bg:\s*var\(--ivory\);/);
-    assert.match(css, /\.pele \{\n  --pele-bg: #ffffff;\n  --pele-fg: #1c1c1c;\n  --pele-muted: #656565;\n  --pele-line: #808080;\n  --pele-surface: #fcfcfc;\n  --pele-surface-alt: #f1f1f1;\n  --pele-border: #c9c9c9;\n\}/);
-    assert.match(css, /:is\(:root\.pele\[data-theme=dark\], :root\[data-theme=dark\] \.pele\) \{\n  --pele-bg: #1f1f1f;\n  --pele-fg: #f5f5f5;\n  --pele-muted: #acacac;\n  --pele-line: #939393;\n  --pele-surface: #121212;\n  --pele-surface-alt: #2c2c2c;\n  --pele-border: #4e4e4e;\n\}/);
+    assert.match(
+      css,
+      /\.pele \{\n  --pele-bg: #ffffff;\n  --pele-fg: #1c1c1c;\n  --pele-muted: #656565;\n  --pele-line: #808080;\n  --pele-surface: #fcfcfc;\n  --pele-surface-alt: #f1f1f1;\n  --pele-border: #c9c9c9;\n\}/,
+    );
+    assert.match(
+      css,
+      /:is\(:root\.pele\[data-theme=dark\], :root\[data-theme=dark\] \.pele\) \{\n  --pele-bg: #1f1f1f;\n  --pele-fg: #f5f5f5;\n  --pele-muted: #acacac;\n  --pele-line: #939393;\n  --pele-surface: #121212;\n  --pele-surface-alt: #2c2c2c;\n  --pele-border: #4e4e4e;\n\}/,
+    );
     assert.doesNotMatch(css, /--pele-bg:\s*var\(--bg\)/);
     assert.doesNotMatch(css, /--pele-font:/);
     assert.match(css, /\.pele \.breaks rect/);
@@ -96,20 +117,39 @@ test("CLI render-theme.mjs applies repo and userConfig branding overrides in ord
       '    sans: "IBM Plex Sans, system-ui, sans-serif"',
       "",
     ]);
-    const userOption = JSON.stringify({ palette: { light: { fg: "#000000" } }, type: { mono: "JetBrains Mono, monospace" } });
+    const userOption = JSON.stringify({
+      palette: { light: { fg: "#000000" } },
+      type: { mono: "JetBrains Mono, monospace" },
+    });
     const run = runCli(root, ["--option", userOption]);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stderr, "");
-    assert.match(run.stdout, /:root \{ --bg: #FFFFFF; --fg: #101828; --muted: #595959; --sans: IBM Plex Sans, system-ui, sans-serif; --mono: JetBrains Mono, monospace; \}/);
+    assert.match(
+      run.stdout,
+      /:root \{ --bg: #FFFFFF; --fg: #101828; --muted: #595959; --sans: IBM Plex Sans, system-ui, sans-serif; --mono: JetBrains Mono, monospace; \}/,
+    );
     assert.match(run.stdout, /:root\[data-theme=dark\] \{ --bg: #0B1220; --fg: #F8FAFC; \}/);
-    assert.match(run.stdout, /\.pele \{ --pele-bg: var\(--bg\); --pele-fg: var\(--fg\); --pele-muted: var\(--muted\); --pele-font: var\(--sans\); font-family: var\(--pele-font\); \}/);
-    assert.match(run.stdout, /:is\(:root\.pele\[data-theme=dark\], :root\[data-theme=dark\] \.pele\) \{ --pele-bg: var\(--bg\); --pele-fg: var\(--fg\); \}/);
+    assert.match(
+      run.stdout,
+      /\.pele \{ --pele-bg: var\(--bg\); --pele-fg: var\(--fg\); --pele-muted: var\(--muted\); --pele-font: var\(--sans\); font-family: var\(--pele-font\); \}/,
+    );
+    assert.match(
+      run.stdout,
+      /:is\(:root\.pele\[data-theme=dark\], :root\[data-theme=dark\] \.pele\) \{ --pele-bg: var\(--bg\); --pele-fg: var\(--fg\); \}/,
+    );
   });
 });
 
 test("CLI render-theme.mjs drops below-floor contrast overrides and reports notices on stderr", () => {
   withTempRepo((root) => {
-    writeConvention(root, ["branding:", "  palette:", "    light:", '      bg: "#FAF9F5"', '      fg: "#EAE8E1"', ""]);
+    writeConvention(root, [
+      "branding:",
+      "  palette:",
+      "    light:",
+      '      bg: "#FAF9F5"',
+      '      fg: "#EAE8E1"',
+      "",
+    ]);
     const run = runCli(root, [], {
       ...process.env,
       CLAUDE_CONFIG_DIR: join(root, "empty-claude-config"),
@@ -125,7 +165,11 @@ test("CLI render-theme.mjs prints the CSS when reached through a symlink", () =>
   withTempRepo((root) => {
     const link = join(root, "plugin");
     symlinkSync(findPluginRoot(import.meta.url), link, "junction");
-    const run = spawnSync("node", [join(link, "skills/chart/scripts/render-theme.mjs"), "--project-root", root], { encoding: "utf8" });
+    const run = spawnSync(
+      "node",
+      [join(link, "skills/chart/scripts/render-theme.mjs"), "--project-root", root],
+      { encoding: "utf8" },
+    );
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /--pele-bg:/);
   });
@@ -134,7 +178,14 @@ test("CLI render-theme.mjs prints the CSS when reached through a symlink", () =>
 test("CLI render-theme.mjs reads userConfig.branding from Claude settings without env var or --option", () => {
   withTempRepo((root) => {
     const configDir = join(root, "claude-config");
-    const cachedPluginRoot = join(configDir, "plugins", "cache", "test-mkt", "formal-verification", "1.0.0");
+    const cachedPluginRoot = join(
+      configDir,
+      "plugins",
+      "cache",
+      "test-mkt",
+      "formal-verification",
+      "1.0.0",
+    );
     mkdirSync(cachedPluginRoot, { recursive: true });
     const configured = JSON.stringify({
       palette: { light: { bg: "#FFFFFF", fg: "#101828", muted: "#595959" } },
@@ -142,9 +193,15 @@ test("CLI render-theme.mjs reads userConfig.branding from Claude settings withou
     });
     writeFileSync(
       join(configDir, "settings.json"),
-      JSON.stringify({ pluginConfigs: { "formal-verification@test-mkt": { options: { branding: configured } } } }),
+      JSON.stringify({
+        pluginConfigs: { "formal-verification@test-mkt": { options: { branding: configured } } },
+      }),
     );
-    const cached = readConfiguredBranding({ pluginRoot: cachedPluginRoot, env: {}, managedFiles: [] });
+    const cached = readConfiguredBranding({
+      pluginRoot: cachedPluginRoot,
+      env: {},
+      managedFiles: [],
+    });
     assert.equal(cached.value, configured);
     assert.deepEqual(cached.notices, []);
 
@@ -155,6 +212,9 @@ test("CLI render-theme.mjs reads userConfig.branding from Claude settings withou
     });
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stderr, "");
-    assert.match(run.stdout, /:root \{ --bg: #FFFFFF; --fg: #101828; --muted: #595959; --sans: IBM Plex Sans, system-ui, sans-serif; \}/);
+    assert.match(
+      run.stdout,
+      /:root \{ --bg: #FFFFFF; --fg: #101828; --muted: #595959; --sans: IBM Plex Sans, system-ui, sans-serif; \}/,
+    );
   });
 });

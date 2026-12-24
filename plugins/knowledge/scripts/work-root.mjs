@@ -29,7 +29,9 @@ export function expandPathValue(value, env, homedir) {
     return resolved;
   });
   if (sawForm && !isAbsolutePath(expanded)) {
-    throw new Error(`work-root value \`${value}\` expanded to a non-absolute path: \`${expanded}\``);
+    throw new Error(
+      `work-root value \`${value}\` expanded to a non-absolute path: \`${expanded}\``,
+    );
   }
   return expanded;
 }
@@ -39,8 +41,11 @@ function isAbsolutePath(p) {
 }
 
 function sessionGitEnv(env) {
-  const dropped = /^GIT_(DIR|WORK_TREE|INDEX_FILE|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)$/;
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !dropped.test(name.toUpperCase())));
+  const dropped =
+    /^GIT_(DIR|WORK_TREE|INDEX_FILE|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)$/;
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !dropped.test(name.toUpperCase())),
+  );
 }
 
 export function sessionRoot(cwd = process.cwd(), env = process.env) {
@@ -71,11 +76,18 @@ export function sessionRoot(cwd = process.cwd(), env = process.env) {
   throw new Error(`git could not read the repository holding \`${dir}\`: ${detail}`);
 }
 
-export function workRoot({ libraryDir, cwd = process.cwd(), env = process.env, homedir = os.homedir() } = {}) {
+export function workRoot({
+  libraryDir,
+  cwd = process.cwd(),
+  env = process.env,
+  homedir = os.homedir(),
+} = {}) {
   const value = libraryDir?.trim() ?? "";
   if (!value || value === "." || UNSUBSTITUTED.test(value)) return sessionRoot(cwd, env);
   if (value.includes("${user_config.")) {
-    throw new Error(`work-root value \`${value}\` holds an unsubstituted \`\${user_config.…}\` token`);
+    throw new Error(
+      `work-root value \`${value}\` holds an unsubstituted \`\${user_config.…}\` token`,
+    );
   }
   const expanded = expandPathValue(value, env, homedir);
   if (isAbsolutePath(expanded)) return path.resolve(expanded);

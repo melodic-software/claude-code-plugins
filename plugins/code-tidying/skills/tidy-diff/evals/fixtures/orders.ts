@@ -1,4 +1,4 @@
-import { parseOrder, type Order } from "./order-schema";
+import { type Order, parseOrder } from "./order-schema";
 
 export async function loadOrders(url: string): Promise<Order[]> {
   try {

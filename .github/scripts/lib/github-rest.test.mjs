@@ -48,7 +48,10 @@ test("a GET's 404 answers null; a write's 404 throws", async (t) => {
   stubFetch(t, () => new Response("", { status: 404 }));
   const call = budgetedClient(ENV);
   assert.equal(await call("GET", "/repos/o/r/issues/1"), null);
-  await assert.rejects(call("PATCH", "/repos/o/r/issues/1", {}), /^GitHubError: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/);
+  await assert.rejects(
+    call("PATCH", "/repos/o/r/issues/1", {}),
+    /^GitHubError: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/,
+  );
 });
 
 test("a failed call throws its method, path without query, and status", async (t) => {
@@ -91,7 +94,11 @@ test("a failed call still spends its share of the budget", async (t) => {
 });
 
 test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so each call spends at most one budget unit", async (t) => {
-  const answers = [new Response("", { status: 502 }), droppedSocket(), new Response("", { status: 503 })];
+  const answers = [
+    new Response("", { status: 502 }),
+    droppedSocket(),
+    new Response("", { status: 503 }),
+  ];
   const requests = stubFetch(t, () => {
     const next = answers.shift();
     if (next instanceof Error) throw next;
@@ -100,7 +107,10 @@ test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so e
   const call = budgetedClient(ENV, { budget: 5 });
   await assert.rejects(call("GET", "/repos/o/r/pulls"), /HTTP 502/);
   await assert.rejects(call("GET", "/repos/o/r/issues"), TypeError);
-  await assert.rejects(call("POST", "/graphql", { query: "query { viewer { login } }" }), /HTTP 503/);
+  await assert.rejects(
+    call("POST", "/graphql", { query: "query { viewer { login } }" }),
+    /HTTP 503/,
+  );
   assert.equal(requests.length, 3);
   assert.equal(call.used(), 3);
   assert.equal(call.remaining(), 2);
@@ -127,7 +137,10 @@ function lister(total, key) {
   const call = async (_method, path) => {
     paths.push(path);
     const page = Number(new URL(path, "https://x").searchParams.get("page"));
-    const items = Array.from({ length: Math.max(0, Math.min(100, total - (page - 1) * 100)) }, (_, i) => (page - 1) * 100 + i);
+    const items = Array.from(
+      { length: Math.max(0, Math.min(100, total - (page - 1) * 100)) },
+      (_, i) => (page - 1) * 100 + i,
+    );
     return key ? { [key]: items } : items;
   };
   return { call, paths };
@@ -136,7 +149,10 @@ function lister(total, key) {
 test("pages reads until a short page, adding per_page and page to the query", async () => {
   const { call, paths } = lister(250);
   assert.equal((await pages(call, "/repos/o/r/pulls?state=all")).length, 250);
-  assert.deepEqual(paths, [1, 2, 3].map((p) => `/repos/o/r/pulls?state=all&per_page=100&page=${p}`));
+  assert.deepEqual(
+    paths,
+    [1, 2, 3].map((p) => `/repos/o/r/pulls?state=all&per_page=100&page=${p}`),
+  );
 });
 
 test("pages reads the array a key names in an object answer", async () => {
@@ -152,7 +168,10 @@ test("pages takes a null answer as an empty last page", async () => {
 
 test("pages throws past its page cap", async () => {
   const { call, paths } = lister(1000);
-  await assert.rejects(pages(call, "/repos/o/r/branches?x=1", { max: 3 }), /^Error: \/repos\/o\/r\/branches: more than 3 pages$/);
+  await assert.rejects(
+    pages(call, "/repos/o/r/branches?x=1", { max: 3 }),
+    /^Error: \/repos\/o\/r\/branches: more than 3 pages$/,
+  );
   assert.equal(paths.length, 3);
 });
 

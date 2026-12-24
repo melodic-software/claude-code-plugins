@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { boundRun, chartRun, configText } from "./backends/cfg.ts";
 import { plainText } from "./backends/plain-text.ts";
 import { readConfig } from "./frontends/config.ts";
@@ -20,10 +21,10 @@ import {
   type ConfigSection,
   DEFAULT_BOUNDS,
   DEFAULT_LIMITS,
-  type Limits,
   hasSection,
   type Lasso,
   LEVEL,
+  type Limits,
   type Mark,
   must,
   type Outcome,
@@ -83,7 +84,7 @@ const joined = (files: string[]): Held => {
   let held: Uint8Array[] | undefined;
   function* read() {
     for (let f = 0; f < fds.length; f++)
-      for (let pos = 0; pos < sizes[f];) {
+      for (let pos = 0; pos < sizes[f]; ) {
         const buf = Buffer.allocUnsafe(Math.min(PART, sizes[f] - pos));
         const n = fs.readSync(fds[f], buf, 0, buf.length, pos);
         if (!n) break;
@@ -167,7 +168,10 @@ const runToFiles = (
       child.kill("SIGKILL");
     };
     const timer = setTimeout(
-      () => stopRun(new Error(`TLC ran past the ${limits.timeoutSeconds}-second limit, so it was stopped.`)),
+      () =>
+        stopRun(
+          new Error(`TLC ran past the ${limits.timeoutSeconds}-second limit, so it was stopped.`),
+        ),
       limits.timeoutSeconds * 1000,
     );
     const watch = setInterval(() => {
@@ -339,7 +343,7 @@ export async function check(
       let first: FileResult | undefined;
       let stop: Stop | undefined;
       const states = { distinct: 0, initial: 0, complete: false, cut: false };
-      for (let k = 1; groups.length;) {
+      for (let k = 1; groups.length; ) {
         const group: Rule[] = [];
         for (const rule of groups[0]) if (!verdicts.has(ruleKey(rule))) group.push(rule);
         if (first && !group.length) {

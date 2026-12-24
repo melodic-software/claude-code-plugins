@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
+
 import { checkView, setIntervalMax } from "./frontends/view.ts";
 import { compile } from "./pipeline.ts";
 import { check } from "./run.ts";

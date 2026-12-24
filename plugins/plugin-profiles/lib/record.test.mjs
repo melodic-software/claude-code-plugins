@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { recordText, rollbackRecord } from "./record.mjs";
+
 import { tempDir } from "../tests/temp.mjs";
+import { recordText, rollbackRecord } from "./record.mjs";
 
 const A = { schema: 1, profile: "a" };
 const B = { schema: 1, profile: "b" };

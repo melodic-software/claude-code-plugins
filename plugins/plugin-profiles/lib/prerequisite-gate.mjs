@@ -26,7 +26,13 @@ export function missingRequired(plugins, { env, platform, cwd, dataDirOf }) {
     const { manifest, errors, absent } = loadManifest(installPath);
     if (absent) continue;
     if (errors.length) {
-      out.push({ plugin: id, tool: null, detail: `prerequisites.json fails the schema: ${errors.join("; ")}`, degrade: null, install: [] });
+      out.push({
+        plugin: id,
+        tool: null,
+        detail: `prerequisites.json fails the schema: ${errors.join("; ")}`,
+        degrade: null,
+        install: [],
+      });
       continue;
     }
     const ctx = { env, platform, cwd, root: installPath, dataDir: dataDirOf(id) };

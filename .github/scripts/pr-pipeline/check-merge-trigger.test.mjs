@@ -9,7 +9,10 @@ import { evaluateMergeTrigger, loadSelfMergingAppIds } from "./check-merge-trigg
 function findRepoRoot(startUrl) {
   let dir = dirname(fileURLToPath(startUrl));
   while (true) {
-    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
+    if (
+      existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) ||
+      existsSync(join(dir, ".git"))
+    ) {
       return dir;
     }
     const parent = dirname(dir);
@@ -94,7 +97,11 @@ test("pull_request_target admits same-repo non-draft Dependabot PRs without do-n
       ref: "refs/heads/main",
       repository: REPO,
       repositoryId: REPO_ID,
-      event: { action: "opened", sender: { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" }, pull_request: dependabotPr },
+      event: {
+        action: "opened",
+        sender: { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" },
+        pull_request: dependabotPr,
+      },
       selfMergingAppIds,
     }),
     { proceed: "true", "download-standards": "true" },
@@ -106,7 +113,11 @@ test("pull_request_target admits same-repo non-draft Dependabot PRs without do-n
       ref: "refs/heads/main",
       repository: REPO,
       repositoryId: REPO_ID,
-      event: { action: "opened", sender: { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" }, pull_request: dependabotPr },
+      event: {
+        action: "opened",
+        sender: { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" },
+        pull_request: dependabotPr,
+      },
       selfMergingAppIds: new Set([DEPENDABOT_ID]),
     }),
     { proceed: "false", "download-standards": "false" },
@@ -198,26 +209,99 @@ test("pull_request_target rejects drafts, forks, non-hold unlabels, non-release 
   const dependabotSender = { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" };
   const releaseSender = { ...CAPTURED_PR.user, id: RELEASE_BOT_ID, login: "melodic-release[bot]" };
 
-  const forkPr = prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" });
+  const forkPr = prWith({
+    ref: "dependabot/pip/ruff",
+    userId: DEPENDABOT_ID,
+    login: "dependabot[bot]",
+  });
   forkPr.head.repo.full_name = "outsider/claude-code-plugins";
   forkPr.head.repo.id = 999999999;
 
-  const wrongIdPr = prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" });
+  const wrongIdPr = prWith({
+    ref: "dependabot/pip/ruff",
+    userId: DEPENDABOT_ID,
+    login: "dependabot[bot]",
+  });
   wrongIdPr.head.repo.id = 999999999;
 
   const cases = [
-    ["draft PR", { action: "opened", sender: dependabotSender, pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]", draft: true }) }],
-    ["fork full_name mismatch", { action: "opened", sender: dependabotSender, pull_request: forkPr }],
-    ["fork repo id mismatch", { action: "opened", sender: dependabotSender, pull_request: wrongIdPr }],
-    ["unlabeled non-hold label", { action: "unlabeled", label: { name: "documentation" }, sender: dependabotSender, pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" }) }],
-    ["release bot on non-release branch", { action: "opened", sender: releaseSender, pull_request: prWith({ ref: "feat/not-release", userId: RELEASE_BOT_ID, login: "melodic-release[bot]" }) }],
-    ["sender/author ID mismatch", { action: "opened", sender: { ...CAPTURED_PR.user, id: 12345, login: "other-user" }, pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" }) }],
-    ["non-bot human author", { action: "opened", sender: { ...CAPTURED_PR.user, id: 12345, login: "kyle-sexton" }, pull_request: prWith({ ref: "feat/human", userId: 12345, login: "kyle-sexton" }) }],
+    [
+      "draft PR",
+      {
+        action: "opened",
+        sender: dependabotSender,
+        pull_request: prWith({
+          ref: "dependabot/pip/ruff",
+          userId: DEPENDABOT_ID,
+          login: "dependabot[bot]",
+          draft: true,
+        }),
+      },
+    ],
+    [
+      "fork full_name mismatch",
+      { action: "opened", sender: dependabotSender, pull_request: forkPr },
+    ],
+    [
+      "fork repo id mismatch",
+      { action: "opened", sender: dependabotSender, pull_request: wrongIdPr },
+    ],
+    [
+      "unlabeled non-hold label",
+      {
+        action: "unlabeled",
+        label: { name: "documentation" },
+        sender: dependabotSender,
+        pull_request: prWith({
+          ref: "dependabot/pip/ruff",
+          userId: DEPENDABOT_ID,
+          login: "dependabot[bot]",
+        }),
+      },
+    ],
+    [
+      "release bot on non-release branch",
+      {
+        action: "opened",
+        sender: releaseSender,
+        pull_request: prWith({
+          ref: "feat/not-release",
+          userId: RELEASE_BOT_ID,
+          login: "melodic-release[bot]",
+        }),
+      },
+    ],
+    [
+      "sender/author ID mismatch",
+      {
+        action: "opened",
+        sender: { ...CAPTURED_PR.user, id: 12345, login: "other-user" },
+        pull_request: prWith({
+          ref: "dependabot/pip/ruff",
+          userId: DEPENDABOT_ID,
+          login: "dependabot[bot]",
+        }),
+      },
+    ],
+    [
+      "non-bot human author",
+      {
+        action: "opened",
+        sender: { ...CAPTURED_PR.user, id: 12345, login: "kyle-sexton" },
+        pull_request: prWith({ ref: "feat/human", userId: 12345, login: "kyle-sexton" }),
+      },
+    ],
   ];
 
   for (const [name, event] of cases) {
     assert.deepEqual(
-      evaluateMergeTrigger({ eventName: "pull_request_target", ref: "refs/heads/main", repository: REPO, repositoryId: REPO_ID, event }),
+      evaluateMergeTrigger({
+        eventName: "pull_request_target",
+        ref: "refs/heads/main",
+        repository: REPO,
+        repositoryId: REPO_ID,
+        event,
+      }),
       { proceed: "false", "download-standards": "false" },
       name,
     );
@@ -233,7 +317,11 @@ test("pull_request_target rejects drafts, forks, non-hold unlabels, non-release 
         action: "unlabeled",
         label: { name: "do-not-merge" },
         sender: dependabotSender,
-        pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" }),
+        pull_request: prWith({
+          ref: "dependabot/pip/ruff",
+          userId: DEPENDABOT_ID,
+          login: "dependabot[bot]",
+        }),
       },
     }),
     { proceed: "true", "download-standards": "true" },

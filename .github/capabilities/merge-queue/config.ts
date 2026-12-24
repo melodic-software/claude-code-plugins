@@ -229,14 +229,24 @@ function readBoolean(
 function readBoundedInt(
   record: Record<string, unknown>,
   key: string,
-  spec: { readonly fallback: number; readonly min: number; readonly max: number; readonly path: string },
+  spec: {
+    readonly fallback: number;
+    readonly min: number;
+    readonly max: number;
+    readonly path: string;
+  },
   errors: string[],
 ): number {
   const value = record[key];
   if (value === undefined) {
     return spec.fallback;
   }
-  if (typeof value !== "number" || !Number.isInteger(value) || value < spec.min || value > spec.max) {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < spec.min ||
+    value > spec.max
+  ) {
     errors.push(`${spec.path}: expected integer in [${spec.min}, ${spec.max}]`);
     return spec.fallback;
   }
@@ -636,14 +646,14 @@ function parsePipelineMergeQueuePolicy(rawPipelineDocument: unknown): MergeQueue
   const section = rawPipelineDocument["merge-queue"];
   const policy = parseMergeQueuePolicy(section);
 
-  const syncedBranch = isPlainRecord(rawPipelineDocument.merge) &&
-      isPlainRecord(rawPipelineDocument.merge["synced-copy"]) &&
-      typeof rawPipelineDocument.merge["synced-copy"].branch === "string"
-    ? rawPipelineDocument.merge["synced-copy"].branch.trim()
-    : "";
+  const syncedBranch =
+    isPlainRecord(rawPipelineDocument.merge) &&
+    isPlainRecord(rawPipelineDocument.merge["synced-copy"]) &&
+    typeof rawPipelineDocument.merge["synced-copy"].branch === "string"
+      ? rawPipelineDocument.merge["synced-copy"].branch.trim()
+      : "";
 
-  const sectionHasOwned =
-    isPlainRecord(section) && section["owned-branch-prefixes"] !== undefined;
+  const sectionHasOwned = isPlainRecord(section) && section["owned-branch-prefixes"] !== undefined;
   if (!sectionHasOwned && syncedBranch && !policy.ownedBranchPrefixes.includes(syncedBranch)) {
     return Object.freeze({
       ...policy,

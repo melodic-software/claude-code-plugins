@@ -15,13 +15,25 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CliError, cmp, isMainModule, lowerMedian, parseBoundedInt, resolveReadRoot } from "./stage1-lib.mjs";
+
+import {
+  CliError,
+  cmp,
+  isMainModule,
+  lowerMedian,
+  parseBoundedInt,
+  resolveReadRoot,
+} from "./stage1-lib.mjs";
+
 const { readLayers } = await import(_pluginUrl("lib/config-cascade.mjs").href);
-const { isNoRepositoryLayer, resolveConventionHome } = await import(_pluginUrl("lib/hook-enabled.mjs").href);
+const { isNoRepositoryLayer, resolveConventionHome } = await import(
+  _pluginUrl("lib/hook-enabled.mjs").href
+);
 
 const schema = JSON.parse(readFileSync(_pluginPath("schemas/improvement.schema.json"), "utf8"));
 
@@ -82,7 +94,11 @@ export function translatePosixEre(pattern) {
         out += ch;
         i += 1;
       }
-    } else if (ch === "[" && i + 1 < pattern.length && (pattern[i + 1] === ":" || pattern[i + 1] === "." || pattern[i + 1] === "=")) {
+    } else if (
+      ch === "[" &&
+      i + 1 < pattern.length &&
+      (pattern[i + 1] === ":" || pattern[i + 1] === "." || pattern[i + 1] === "=")
+    ) {
       const marker = pattern[i + 1];
       const closeIdx = pattern.indexOf(`${marker}]`, i + 2);
       if (closeIdx !== -1) {
@@ -190,7 +206,9 @@ export function parseArgs(argv) {
     else if (flag === "--since") {
       const raw = value();
       if (!validateWindow(raw)) {
-        throw new CliError(`--since ${JSON.stringify(raw)} is malformed; expected letters, digits, spaces and .:,/+- only (and not starting with '-')`);
+        throw new CliError(
+          `--since ${JSON.stringify(raw)} is malformed; expected letters, digits, spaces and .:,/+- only (and not starting with '-')`,
+        );
       }
       opts.since = raw.trim();
     } else if (flag === "--user-config") {
@@ -249,7 +267,9 @@ function runGit(root, args, options = {}) {
 function resolveGitRoot(repoArg) {
   const run = runGit(resolveReadRoot(repoArg), ["rev-parse", "--show-toplevel"]);
   if (run.status !== 0) {
-    throw new CliError(`--repo ${JSON.stringify(repoArg)} is not inside a git working tree: ${run.stderr.trim()}`);
+    throw new CliError(
+      `--repo ${JSON.stringify(repoArg)} is not inside a git working tree: ${run.stderr.trim()}`,
+    );
   }
   return realpathSync(run.stdout.trim());
 }
@@ -318,13 +338,17 @@ function loadConfig(opts, root, userHome) {
   const excludeSeen = new Set();
   const addExclude = (pattern, source) => {
     if (typeof pattern !== "string" || pattern === "" || /[\r\n\0]/.test(pattern)) {
-      result.errors.push(`${source}: churn_exclude entry ${JSON.stringify(pattern)} is malformed and skipped`);
+      result.errors.push(
+        `${source}: churn_exclude entry ${JSON.stringify(pattern)} is malformed and skipped`,
+      );
       return;
     }
     try {
       compileEre(pattern);
     } catch (err) {
-      result.errors.push(`${source}: churn_exclude entry ${JSON.stringify(pattern)} is not a valid regex (${err.message}) and skipped`);
+      result.errors.push(
+        `${source}: churn_exclude entry ${JSON.stringify(pattern)} is not a valid regex (${err.message}) and skipped`,
+      );
       return;
     }
     if (!excludeSeen.has(pattern)) {
@@ -339,9 +363,18 @@ function loadConfig(opts, root, userHome) {
     userConfigScalars = {};
     for (const [k, v] of Object.entries(opts.userConfig)) {
       if (k === "churn_exclude") {
-        if (v === undefined || v === null || v === "" || (typeof v === "string" && v.startsWith("${user_config."))) continue;
+        if (
+          v === undefined ||
+          v === null ||
+          v === "" ||
+          (typeof v === "string" && v.startsWith("${user_config."))
+        )
+          continue;
         if (Array.isArray(v)) userExcludes = v;
-        else result.errors.push(`userConfig: churn_exclude expected an array of regex strings, got ${JSON.stringify(v)}`);
+        else
+          result.errors.push(
+            `userConfig: churn_exclude expected an array of regex strings, got ${JSON.stringify(v)}`,
+          );
       } else {
         userConfigScalars[k] = v;
       }
@@ -351,7 +384,9 @@ function loadConfig(opts, root, userHome) {
   let projectRootForLayers = opts.config ? root : null;
   let home = opts.home;
   if (opts.config && isNoRepositoryLayer(root, userHome)) {
-    result.gaps.push("gap: config -- repository root is $HOME or an ancestor; skipped repository team/local config layers");
+    result.gaps.push(
+      "gap: config -- repository root is $HOME or an ancestor; skipped repository team/local config layers",
+    );
     projectRootForLayers = null;
   } else if (opts.config && home === null) {
     const resolved = resolveConventionHome(root);
@@ -394,10 +429,15 @@ function loadConfig(opts, root, userHome) {
         if (validateWindow(vals.churn_window)) {
           result.churn_window = vals.churn_window.trim();
         } else {
-          result.errors.push(`${layer.name}${layer.path ? ` (${layer.path})` : ""}: churn_window ${JSON.stringify(vals.churn_window)} is malformed and ignored`);
+          result.errors.push(
+            `${layer.name}${layer.path ? ` (${layer.path})` : ""}: churn_window ${JSON.stringify(vals.churn_window)} is malformed and ignored`,
+          );
         }
       }
-      if (Object.hasOwn(vals, "churn_exclude_defaults") && typeof vals.churn_exclude_defaults === "boolean") {
+      if (
+        Object.hasOwn(vals, "churn_exclude_defaults") &&
+        typeof vals.churn_exclude_defaults === "boolean"
+      ) {
         result.churn_exclude_defaults = vals.churn_exclude_defaults;
       }
       if (Object.hasOwn(vals, "churn_exclude") && Array.isArray(vals.churn_exclude)) {
@@ -467,7 +507,10 @@ export function classifyHotspots(metricsRows) {
       indent: r.indent,
       quadrant: quadrantOf(r.commits, r.indent, median_churn, median_indent),
     }))
-    .sort((a, b) => b.commits * b.indent - a.commits * a.indent || b.commits - a.commits || cmp(a.path, b.path));
+    .sort(
+      (a, b) =>
+        b.commits * b.indent - a.commits * a.indent || b.commits - a.commits || cmp(a.path, b.path),
+    );
   const hotspots = rows.filter((r) => r.quadrant === "high-churn-high-complexity");
   return { median_churn, median_indent, hotspots, rows };
 }
@@ -475,9 +518,13 @@ export function classifyHotspots(metricsRows) {
 function checkGitAttributes(root, paths) {
   const excluded = new Set();
   if (paths.length === 0) return excluded;
-  const run = runGit(root, ["check-attr", "--stdin", "-z", "linguist-generated", "linguist-vendored", "export-ignore"], {
-    input: `${paths.join("\0")}\0`,
-  });
+  const run = runGit(
+    root,
+    ["check-attr", "--stdin", "-z", "linguist-generated", "linguist-vendored", "export-ignore"],
+    {
+      input: `${paths.join("\0")}\0`,
+    },
+  );
   if (run.status !== 0) return excluded;
   const parts = run.stdout.split("\0");
   for (let i = 0; i + 2 < parts.length; i += 3) {
@@ -494,7 +541,10 @@ function repoHasMechanicalGitAttributes(root) {
   const files = run.stdout.split("\0").filter(Boolean);
   for (const rel of files) {
     const text = readRegularFile(join(root, rel));
-    if (text && /(?:^|\s)(?:linguist-generated|linguist-vendored|export-ignore)(?:=true|\s|$)/m.test(text)) {
+    if (
+      text &&
+      /(?:^|\s)(?:linguist-generated|linguist-vendored|export-ignore)(?:=true|\s|$)/m.test(text)
+    ) {
       return true;
     }
   }
@@ -524,7 +574,9 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
   const shallowRun = runGit(root, ["rev-parse", "--is-shallow-repository"]);
   const shallow = shallowRun.status === 0 && shallowRun.stdout.trim() === "true";
   if (shallow) {
-    gaps.push("gap: churn -- shallow clone; history truncated, rankings would be wrong (unshallow the clone so future runs can rank on churn)");
+    gaps.push(
+      "gap: churn -- shallow clone; history truncated, rankings would be wrong (unshallow the clone so future runs can rank on churn)",
+    );
     return gapReport({ shallow: true });
   }
 
@@ -642,7 +694,10 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
     const batch = sortedCandidates.slice(offset, offset + ATTR_BATCH_SIZE);
     offset += batch.length;
     const attrExcluded = cfg.churn_exclude_defaults
-      ? checkGitAttributes(root, batch.map(([file]) => file))
+      ? checkGitAttributes(
+          root,
+          batch.map(([file]) => file),
+        )
       : new Set();
 
     for (const [file, commits] of batch) {
@@ -661,7 +716,11 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
     }
   }
 
-  if (cfg.churn_exclude_defaults && excludedByGitAttributes === 0 && !repoHasMechanicalGitAttributes(root)) {
+  if (
+    cfg.churn_exclude_defaults &&
+    excludedByGitAttributes === 0 &&
+    !repoHasMechanicalGitAttributes(root)
+  ) {
     const homeLabel = cfg.home ? `${cfg.home}/improvement.yaml` : "improvement.yaml";
     gaps.push(
       `gap: churn exclusions -- no mechanical files resolved from repository .gitattributes; declare churn_exclude in ${homeLabel} or run /improvement:setup apply`,
@@ -716,7 +775,9 @@ function formatText(report) {
     } else {
       lines.push("hotspots (high-churn x high-complexity, ranked by commits x indent):");
       for (const h of report.hotspots) {
-        lines.push(`  ${h.path}  hotspot: ${h.commits} commits/${report.window} x indent ${h.indent} (${h.loc} LOC) - rung 2`);
+        lines.push(
+          `  ${h.path}  hotspot: ${h.commits} commits/${report.window} x indent ${h.indent} (${h.loc} LOC) - rung 2`,
+        );
       }
     }
   }

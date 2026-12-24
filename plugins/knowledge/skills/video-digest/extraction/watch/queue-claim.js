@@ -262,7 +262,10 @@ function rewriteRow(epicDir, row, from, { status, notes }) {
   const cells = splitTableRow(table.lines[entry.lineIndex]);
   cells[table.statusIndex] = status;
   if (notes !== undefined && table.notesIndex !== -1) {
-    cells[table.notesIndex] = notes.replace(/\s+/g, " ").trim().replace(/(?<!\\)\|/g, "\\|");
+    cells[table.notesIndex] = notes
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/(?<!\\)\|/g, "\\|");
   }
   table.lines[entry.lineIndex] = `| ${cells.join(" | ")} |`;
   fs.writeFileSync(queueFilePath(epicDir), table.lines.join("\n"), "utf8");
@@ -335,8 +338,7 @@ export function claimableRows(epicDir, nowMs = Date.now()) {
     .filter((e) => !claimed.has(e.row))
     .filter(
       (e) =>
-        e.status === "pending" ||
-        (e.status === AWAITING_CAPTIONS && isRecheckDue(e.notes, nowMs)),
+        e.status === "pending" || (e.status === AWAITING_CAPTIONS && isRecheckDue(e.notes, nowMs)),
     )
     .map((e) => {
       const captionWaitDeadline = parseCaptionWaitNotes(e.notes).deadline;
@@ -402,13 +404,27 @@ function main(argv) {
   const rows = [];
   /** @type {Record<string, (value: string) => void>} */
   const setters = {
-    "--epic-dir": (value) => { epicDir = path.resolve(value); },
-    "--max-age-days": (value) => { maxAgeDays = Number(value); },
-    "--video-id": (value) => { videoId ??= value; },
-    "--claimed-by": (value) => { claimedBy = value; },
-    "--next-check": (value) => { nextCheckAt = value; },
-    "--deadline": (value) => { deadline = value; },
-    "--notes": (value) => { notes = value; },
+    "--epic-dir": (value) => {
+      epicDir = path.resolve(value);
+    },
+    "--max-age-days": (value) => {
+      maxAgeDays = Number(value);
+    },
+    "--video-id": (value) => {
+      videoId ??= value;
+    },
+    "--claimed-by": (value) => {
+      claimedBy = value;
+    },
+    "--next-check": (value) => {
+      nextCheckAt = value;
+    },
+    "--deadline": (value) => {
+      deadline = value;
+    },
+    "--notes": (value) => {
+      notes = value;
+    },
   };
 
   for (let i = 1; i < args.length; i++) {

@@ -23,9 +23,7 @@ const HEAD_SHA = "4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f";
 const BASE_SHA = "1111111111111111111111111111111111111111";
 const NEXT_MAIN_SHA = "2222222222222222222222222222222222222222";
 
-function baseSnapshot(
-  overrides: Partial<ReleasePrCircuitSnapshot> = {},
-): ReleasePrCircuitSnapshot {
+function baseSnapshot(overrides: Partial<ReleasePrCircuitSnapshot> = {}): ReleasePrCircuitSnapshot {
   return {
     prNumber: 22430,
     headSha: HEAD_SHA,
@@ -208,8 +206,16 @@ test("trips on PR CI failure at main tip, ignores non-actionable removals, and h
   const manualRemovalsOnly = evaluateReleaseCircuitBreaker(
     baseSnapshot({
       ejectionsOnHead: [
-        { reason: "manually_removed", beforeCommitOid: HEAD_SHA, createdAt: "2026-12-17T08:00:00Z" },
-        { reason: "manually_removed", beforeCommitOid: HEAD_SHA, createdAt: "2026-12-17T08:05:00Z" },
+        {
+          reason: "manually_removed",
+          beforeCommitOid: HEAD_SHA,
+          createdAt: "2026-12-17T08:00:00Z",
+        },
+        {
+          reason: "manually_removed",
+          beforeCommitOid: HEAD_SHA,
+          createdAt: "2026-12-17T08:05:00Z",
+        },
       ],
     }),
     DEFAULT_MERGE_QUEUE_POLICY,
@@ -217,8 +223,10 @@ test("trips on PR CI failure at main tip, ignores non-actionable removals, and h
   assert.equal(manualRemovalsOnly.action, "enqueue");
 
   assert.equal(
-    evaluateReleaseCircuitBreaker(baseSnapshot({ isInMergeQueue: true }), DEFAULT_MERGE_QUEUE_POLICY)
-      .action,
+    evaluateReleaseCircuitBreaker(
+      baseSnapshot({ isInMergeQueue: true }),
+      DEFAULT_MERGE_QUEUE_POLICY,
+    ).action,
     "hold-waiting-for-main",
   );
   assert.equal(
@@ -227,8 +235,10 @@ test("trips on PR CI failure at main tip, ignores non-actionable removals, and h
     "hold-waiting-for-main",
   );
   assert.equal(
-    evaluateReleaseCircuitBreaker(baseSnapshot({ prCiState: "pending" }), DEFAULT_MERGE_QUEUE_POLICY)
-      .action,
+    evaluateReleaseCircuitBreaker(
+      baseSnapshot({ prCiState: "pending" }),
+      DEFAULT_MERGE_QUEUE_POLICY,
+    ).action,
     "hold-waiting-for-main",
   );
 });

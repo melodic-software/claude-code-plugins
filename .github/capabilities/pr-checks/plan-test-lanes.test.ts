@@ -47,9 +47,15 @@ test("planTestLanes writes plan.txt, appends GITHUB_OUTPUT, and warns on unmappe
 
     assert.equal(res.ok, true);
     assert.equal(res.unmapped, "2");
-    assert.match(readFileSync(res.planPath, "utf8"), /args=--skip-covered-python-wrappers --base origin\/main/);
+    assert.match(
+      readFileSync(res.planPath, "utf8"),
+      /args=--skip-covered-python-wrappers --base origin\/main/,
+    );
     assert.equal(readFileSync(outFile, "utf8"), readFileSync(res.planPath, "utf8"));
-    assert.equal(readFileSync(summaryFile, "utf8"), "affected-tests fallback: 2 unmapped file(s)\n");
+    assert.equal(
+      readFileSync(summaryFile, "utf8"),
+      "affected-tests fallback: 2 unmapped file(s)\n",
+    );
     assert.equal(logs.length, 1);
     assert.match(logs[0] ?? "", /^::warning::2 changed file\(s\) map to no suite/);
   });

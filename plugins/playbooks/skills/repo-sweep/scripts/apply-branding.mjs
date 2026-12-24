@@ -15,17 +15,28 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-const { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
+
+const { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } = await import(
+  _pluginUrl("lib/plugin-options.mjs").href
+);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
 
-const isConfiguredOption = (value) => typeof value === "string" && value.trim() !== "" && !/^\$\{user_config\.[^}]+\}$/.test(value.trim());
+const isConfiguredOption = (value) =>
+  typeof value === "string" &&
+  value.trim() !== "" &&
+  !/^\$\{user_config\.[^}]+\}$/.test(value.trim());
 
-export function readConfiguredBranding({ pluginRoot = _PLUGIN_ROOT, env = process.env, managedFiles = managedSettingsFiles() } = {}) {
+export function readConfiguredBranding({
+  pluginRoot = _PLUGIN_ROOT,
+  env = process.env,
+  managedFiles = managedSettingsFiles(),
+} = {}) {
   if (isConfiguredOption(env.CLAUDE_PLUGIN_OPTION_BRANDING)) {
     return { value: env.CLAUDE_PLUGIN_OPTION_BRANDING, notices: [] };
   }
@@ -36,7 +47,10 @@ export function readConfiguredBranding({ pluginRoot = _PLUGIN_ROOT, env = proces
       : install;
   try {
     const opts = readOperatorOptions(effectiveInstall, managedFiles, ["branding"]);
-    return { value: isConfiguredOption(opts.branding?.value) ? opts.branding.value : null, notices: [] };
+    return {
+      value: isConfiguredOption(opts.branding?.value) ? opts.branding.value : null,
+      notices: [],
+    };
   } catch (error) {
     if (error instanceof OptionsError) return { value: null, notices: [{ text: error.message }] };
     throw error;
@@ -54,7 +68,10 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;
 const escHtml = (text) => String(text).replace(/[&<>"']/g, (ch) => ESC[ch]);
 
 export function stripTokenComment(tokensCss) {
-  return tokensCss.replace(/\r\n?/g, "\n").replace(/^(?:\/\*[\s\S]*?\*\/\s*)+/, "").trim();
+  return tokensCss
+    .replace(/\r\n?/g, "\n")
+    .replace(/^(?:\/\*[\s\S]*?\*\/\s*)+/, "")
+    .trim();
 }
 
 export function logoSlotHtml(logo) {
@@ -63,7 +80,9 @@ export function logoSlotHtml(logo) {
   if (logo.kind === "svg" && logo.svg) {
     parts.push(logo.svg);
   } else if (logo.kind === "image" && logo.dataUrl) {
-    parts.push(`<span class="rv-brand-mark rv-logo" role="img" aria-label="${escHtml(logo.label || "Brand logo")}"></span>`);
+    parts.push(
+      `<span class="rv-brand-mark rv-logo" role="img" aria-label="${escHtml(logo.label || "Brand logo")}"></span>`,
+    );
   }
   if (logo.label) {
     parts.push(`<span class="rv-brand-label">${escHtml(logo.label)}</span>`);

@@ -87,9 +87,10 @@ describe("x status golden eval fixture", () => {
         }
 
         expect(envelope.metadata.id, goldenCase.name).toBe(expected.metadataId);
-        expect(adapter.extractSliceKey(goldens.canonicalUrl, envelope.metadata), goldenCase.name).toBe(
-          goldens.sliceKey,
-        );
+        expect(
+          adapter.extractSliceKey(goldens.canonicalUrl, envelope.metadata),
+          goldenCase.name,
+        ).toBe(goldens.sliceKey);
 
         const persisted = sourceMetadataSubset(envelope.metadata);
         expect(persisted, goldenCase.name).toMatchObject(expected.persistedSourceMetadata);

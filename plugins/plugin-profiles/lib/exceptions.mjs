@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+
 import { pause, replaceFile } from "./atomic-file.mjs";
 import { PLUGIN_ID } from "./profile-files.mjs";
 
@@ -49,11 +50,29 @@ function readEntry(line, cutoff) {
   try {
     const entry = JSON.parse(line);
     const at = Date.parse(entry.at);
-    if (typeof entry.at !== "string" || !ISO_TIME.test(entry.at) || !Number.isFinite(at) || at < cutoff) return null;
-    if (typeof entry.profile !== "string" || !PROFILE_NAME.test(entry.profile) ||
-        typeof entry.plugin !== "string" || !PLUGIN_ID.test(entry.plugin)) return null;
-    if (entry.kind === "reviewed" || (entry.kind === "exception" &&
-        typeof entry.sessionId === "string" && entry.sessionId && typeof entry.folder === "string" && entry.folder)) return entry;
+    if (
+      typeof entry.at !== "string" ||
+      !ISO_TIME.test(entry.at) ||
+      !Number.isFinite(at) ||
+      at < cutoff
+    )
+      return null;
+    if (
+      typeof entry.profile !== "string" ||
+      !PROFILE_NAME.test(entry.profile) ||
+      typeof entry.plugin !== "string" ||
+      !PLUGIN_ID.test(entry.plugin)
+    )
+      return null;
+    if (
+      entry.kind === "reviewed" ||
+      (entry.kind === "exception" &&
+        typeof entry.sessionId === "string" &&
+        entry.sessionId &&
+        typeof entry.folder === "string" &&
+        entry.folder)
+    )
+      return entry;
   } catch {
     return null;
   }
@@ -99,13 +118,18 @@ export function exceptionCounts(records) {
   const pairs = new Map();
   for (const { kind, profile, plugin, sessionId, at } of records) {
     const key = `${profile}:${plugin}`;
-    if (kind === "reviewed" || !pairs.has(key)) pairs.set(key, { profile, plugin, sessions: new Set(), lastAt: null });
+    if (kind === "reviewed" || !pairs.has(key))
+      pairs.set(key, { profile, plugin, sessions: new Set(), lastAt: null });
     if (kind === "reviewed") continue;
     const pair = pairs.get(key);
     pair.sessions.add(sessionId);
     if (!pair.lastAt || Date.parse(at) > Date.parse(pair.lastAt)) pair.lastAt = at;
   }
-  return [...pairs.values()].map(({ sessions, ...pair }) => ({ ...pair, count: sessions.size, sessions: [...sessions] }));
+  return [...pairs.values()].map(({ sessions, ...pair }) => ({
+    ...pair,
+    count: sessions.size,
+    sessions: [...sessions],
+  }));
 }
 
 export const exceptionsToReview = (records, profile) =>

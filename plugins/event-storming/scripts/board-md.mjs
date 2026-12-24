@@ -2,7 +2,18 @@
 
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,19 +61,37 @@ const SECTIONS = {
     "Ubiquitous language",
     "Legend",
   ],
-  "design-level": ["Flow", "People and systems", "Problems", "Ubiquitous language", "Aggregates", "Legend"],
+  "design-level": [
+    "Flow",
+    "People and systems",
+    "Problems",
+    "Ubiquitous language",
+    "Aggregates",
+    "Legend",
+  ],
 };
 export const FORMATS = Object.keys(SECTIONS);
 const ZONE_SECTIONS = new Set(["timeline"]);
 const GROUP_SECTIONS = new Set(["bounded-contexts", "aggregates"]);
 const MAP_SECTION = "exploration-map";
 const LEGEND_SECTION = "legend";
-const META_ORDER = ["board", "format", "title", "domain", "version", "session", "phase", "updated", "personas"];
+const META_ORDER = [
+  "board",
+  "format",
+  "title",
+  "domain",
+  "version",
+  "session",
+  "phase",
+  "updated",
+  "personas",
+];
 const ATTR_KEYS = ["by", "phase", "row", "on"];
 const ID = /^[a-z][a-z0-9-]*$/;
 const UNSCANNED_KINDS = new Set(["term", "custom"]);
 const BLANK_KINDS = new Set(["aggregate"]);
-const TYPE_PREFIX = /^(?:command|event|policy|actor|person|read ?model|hot ?spot|aggregate|system)\s*:/i;
+const TYPE_PREFIX =
+  /^(?:command|event|policy|actor|person|read ?model|hot ?spot|aggregate|system)\s*:/i;
 const EMOJI = /\p{Extended_Pictographic}/u;
 const ESCAPED = /[\\`*_{}[\]<>|#]/g;
 
@@ -113,7 +142,12 @@ function parseAttrs(raw) {
 
 function renderAttrs(attrs) {
   const parts = [`#${attrs.id}`];
-  const keys = [...ATTR_KEYS, ...Object.keys(attrs).filter((k) => k !== "id" && !ATTR_KEYS.includes(k)).sort()];
+  const keys = [
+    ...ATTR_KEYS,
+    ...Object.keys(attrs)
+      .filter((k) => k !== "id" && !ATTR_KEYS.includes(k))
+      .sort(),
+  ];
   for (const key of keys) {
     const value = attrs[key];
     if (value === undefined || value === null || value === "") continue;
@@ -185,7 +219,10 @@ const renderScalar = (value) =>
     : JSON.stringify(String(value));
 
 function renderFrontmatter(meta) {
-  const keys = [...META_ORDER.filter((k) => k in meta), ...Object.keys(meta).filter((k) => !META_ORDER.includes(k))];
+  const keys = [
+    ...META_ORDER.filter((k) => k in meta),
+    ...Object.keys(meta).filter((k) => !META_ORDER.includes(k)),
+  ];
   const out = ["---"];
   for (const key of keys) {
     const value = meta[key];
@@ -228,7 +265,11 @@ function parseNodes(lines, sectionKey, problems) {
         lastSticky.children.push(sticky);
         continue;
       }
-      if (nested) problems.push({ level: "error", message: `nested sticky with no parent: ${line.slice(0, 60)}` });
+      if (nested)
+        problems.push({
+          level: "error",
+          message: `nested sticky with no parent: ${line.slice(0, 60)}`,
+        });
       container.push(sticky);
       lastSticky = sticky;
       continue;
@@ -243,7 +284,10 @@ function parseNodes(lines, sectionKey, problems) {
       para = null;
       container.push({ type: "item", line });
       if (sectionKey !== MAP_SECTION) {
-        problems.push({ level: "warn", message: `list line is not a sticky: ${line.slice(0, 60)}` });
+        problems.push({
+          level: "warn",
+          message: `list line is not a sticky: ${line.slice(0, 60)}`,
+        });
       }
       continue;
     }
@@ -366,7 +410,8 @@ function walk(board, visit) {
           visitNodes(node.nodes, null, node);
         } else if (node.type === "sticky") {
           visit({ sticky: node, section, zone, parent: null, list: nodes });
-          for (const child of node.children) visit({ sticky: child, section, zone, parent: node, list: node.children });
+          for (const child of node.children)
+            visit({ sticky: child, section, zone, parent: node, list: node.children });
         } else if (node.type === "member") visit({ member: node, section, owner: group });
       }
     };
@@ -380,7 +425,8 @@ const allStickies = (board) => {
   return out;
 };
 
-const allZones = (board) => board.sections.flatMap((s) => (s.nodes ?? []).filter((n) => n.type === "zone"));
+const allZones = (board) =>
+  board.sections.flatMap((s) => (s.nodes ?? []).filter((n) => n.type === "zone"));
 
 export function boardToJson(board) {
   const stickies = [];
@@ -393,18 +439,25 @@ export function boardToJson(board) {
         text: at.sticky.text,
         section: at.section.key,
         zone: at.zone ? at.zone.title : null,
-        parent: at.parent ? at.parent.attrs.id ?? null : null,
+        parent: at.parent ? (at.parent.attrs.id ?? null) : null,
         ...Object.fromEntries(Object.entries(at.sticky.attrs).filter(([k]) => k !== "id")),
       });
     } else if (at.group) {
-      groups.push({ id: at.group.id ?? null, name: at.group.title, section: at.section.key, members: [] });
+      groups.push({
+        id: at.group.id ?? null,
+        name: at.group.title,
+        section: at.section.key,
+        members: [],
+      });
     } else if (at.member) {
       groups.at(-1)?.members.push(at.member.id);
     }
   });
   const zones = allZones(board).map((zone) => ({ id: zone.id ?? null, name: zone.title }));
   const map = board.sections.find((s) => s.key === MAP_SECTION);
-  const explorationMap = (map?.nodes ?? []).flatMap((n) => (n.type === "item" ? [n.line.replace(/^- /, "")] : []));
+  const explorationMap = (map?.nodes ?? []).flatMap((n) =>
+    n.type === "item" ? [n.line.replace(/^- /, "")] : [],
+  );
   return { meta: board.meta, zones, stickies, groups, explorationMap };
 }
 
@@ -413,8 +466,10 @@ export function checkBoard(board) {
   const err = (message) => findings.push({ level: "error", message });
   const warn = (message) => findings.push({ level: "warn", message });
   if (board.meta.board !== BOARD_TAG) err(`frontmatter board must be ${BOARD_TAG}`);
-  if (!FORMATS.includes(board.meta.format)) err(`frontmatter format must be one of ${FORMATS.join(", ")}`);
-  if (typeof board.meta.title !== "string" || !board.meta.title.trim()) err("frontmatter title is missing");
+  if (!FORMATS.includes(board.meta.format))
+    err(`frontmatter format must be one of ${FORMATS.join(", ")}`);
+  if (typeof board.meta.title !== "string" || !board.meta.title.trim())
+    err("frontmatter title is missing");
   const keys = board.sections.map((s) => s.key);
   for (const title of SECTIONS[board.meta.format] ?? []) {
     if (!keys.includes(slug(title))) err(`missing section: ${title}`);
@@ -443,7 +498,8 @@ export function checkBoard(board) {
       if (sticky.attrs.id) note(sticky.attrs.id, "sticky");
       else warn(`sticky without an id: ${label}`);
       if (sticky.attrs.on) refs.push([sticky.attrs.on, `vote ${label}`]);
-      if (!UNSCANNED_KINDS.has(sticky.kind) && sticky.text.split(/\s+/).length > 5) warn(`over 5 words: ${label}`);
+      if (!UNSCANNED_KINDS.has(sticky.kind) && sticky.text.split(/\s+/).length > 5)
+        warn(`over 5 words: ${label}`);
       if (EMOJI.test(sticky.text)) warn(`emoji: ${label}`);
       if (TYPE_PREFIX.test(sticky.text)) warn(`type prefix: ${label}`);
     }
@@ -474,7 +530,8 @@ function nextId(board, prefix) {
 function sectionFor(board, name) {
   const key = slug(cleanText(name, "section"));
   const section = board.sections.find((s) => s.key === key && s.known);
-  if (!section || key === LEGEND_SECTION) throw new BoardError(`no writable section ${key} on a ${board.meta.format} board`);
+  if (!section || key === LEGEND_SECTION)
+    throw new BoardError(`no writable section ${key} on a ${board.meta.format} board`);
   return section;
 }
 
@@ -510,8 +567,10 @@ function targetList(board, op, sectionName) {
     return parent.sticky.children;
   }
   const section = sectionFor(board, sectionName);
-  if (GROUP_SECTIONS.has(section.key)) throw new BoardError(`${section.title} holds groups, not stickies`);
-  if (section.key === MAP_SECTION) throw new BoardError("the exploration map holds entries, not stickies");
+  if (GROUP_SECTIONS.has(section.key))
+    throw new BoardError(`${section.title} holds groups, not stickies`);
+  if (section.key === MAP_SECTION)
+    throw new BoardError("the exploration map holds entries, not stickies");
   return op.zone ? findZone(section, op.zone).nodes : section.nodes;
 }
 
@@ -522,7 +581,8 @@ function insertBeforeZones(list, node) {
 }
 
 function versionText(version) {
-  if (!Number.isInteger(version) || version < 1) throw new BoardError("version must be a positive integer");
+  if (!Number.isInteger(version) || version < 1)
+    throw new BoardError("version must be a positive integer");
   return String(version);
 }
 
@@ -537,7 +597,13 @@ const OPS = {
     const list = targetList(board, op, op.section);
     if (op.on) findSticky(board, op.on);
     const id = nextId(board, "s");
-    const sticky = { type: "sticky", kind: op.kind, text: stickyText(op.text, op.kind), attrs: attrsFrom(op, { id }), children: [] };
+    const sticky = {
+      type: "sticky",
+      kind: op.kind,
+      text: stickyText(op.text, op.kind),
+      attrs: attrsFrom(op, { id }),
+      children: [],
+    };
     insertBeforeZones(list, sticky);
     return id;
   },
@@ -556,7 +622,8 @@ const OPS = {
   move(board, op) {
     const at = findSticky(board, op.id);
     if (op.parent === op.id) throw new BoardError("a sticky cannot nest under itself");
-    if (op.parent && at.sticky.children.length) throw new BoardError("a sticky with children cannot nest");
+    if (op.parent && at.sticky.children.length)
+      throw new BoardError("a sticky with children cannot nest");
     const list = targetList(board, op, op.section ?? at.section.title);
     at.list.splice(at.list.indexOf(at.sticky), 1);
     insertBeforeZones(list, at.sticky);
@@ -583,7 +650,9 @@ const OPS = {
     const members = op.members ?? [];
     if (!Array.isArray(members)) throw new BoardError("members must be a list");
     for (const id of members) findSticky(board, id);
-    let group = section.nodes.find((n) => n.type === "group" && (op.id ? n.id === op.id : n.title === name));
+    let group = section.nodes.find(
+      (n) => n.type === "group" && (op.id ? n.id === op.id : n.title === name),
+    );
     if (op.id && !group) throw new BoardError(`no group ${op.id}`);
     if (!group) {
       group = { type: "group", title: name, id: nextId(board, "g"), nodes: [] };
@@ -621,11 +690,13 @@ const OPS = {
 export function applyOps(board, ops, now) {
   if (!Array.isArray(ops)) throw new BoardError("ops must be a list");
   const results = ops.map((op, index) => {
-    if (!op || typeof op !== "object" || !Object.hasOwn(OPS, op.op)) throw new BoardError(`op ${index}: unknown op`);
+    if (!op || typeof op !== "object" || !Object.hasOwn(OPS, op.op))
+      throw new BoardError(`op ${index}: unknown op`);
     try {
       return OPS[op.op](board, op);
     } catch (error) {
-      if (error instanceof BoardError) throw new BoardError(`op ${index} (${op.op}): ${error.message}`);
+      if (error instanceof BoardError)
+        throw new BoardError(`op ${index} (${op.op}): ${error.message}`);
       throw error;
     }
   });
@@ -635,7 +706,8 @@ export function applyOps(board, ops, now) {
 
 export function newBoard(metaInput, now) {
   const format = metaInput?.format;
-  if (!FORMATS.includes(format)) throw new BoardError(`format must be one of ${FORMATS.join(", ")}`);
+  if (!FORMATS.includes(format))
+    throw new BoardError(`format must be one of ${FORMATS.join(", ")}`);
   const title = cleanText(metaInput.title, "title");
   const meta = { board: BOARD_TAG, format, title };
   for (const key of ["domain", "session", "phase"]) {
@@ -644,7 +716,13 @@ export function newBoard(metaInput, now) {
   if (metaInput.version !== undefined) meta.version = versionText(metaInput.version);
   meta.updated = now;
   if (metaInput.personas !== undefined) meta.personas = personaList(metaInput.personas);
-  const sections = SECTIONS[format].map((t) => ({ title: t, key: slug(t), known: true, nodes: [], lines: [] }));
+  const sections = SECTIONS[format].map((t) => ({
+    title: t,
+    key: slug(t),
+    known: true,
+    nodes: [],
+    lines: [],
+  }));
   return { meta, head: [`# ${escapeText(title)}`], sections, problems: [] };
 }
 
@@ -717,7 +795,11 @@ function gitRoot() {
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
   const stdio = ["ignore", "pipe", "ignore"];
-  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", env, stdio }).replace(/\r?\n$/, "");
+  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+    encoding: "utf8",
+    env,
+    stdio,
+  }).replace(/\r?\n$/, "");
   return root ? realpathSync(root) : null;
 }
 
@@ -735,7 +817,8 @@ function writableBoardPath(path) {
   if (!root) refuse("the working directory is not inside a git repository");
   let target;
   try {
-    if (isWithin(root, physicalPathRefusingDanglingLinks(homedir()))) refuse(`the git root ${root} is the home directory or an ancestor of it`);
+    if (isWithin(root, physicalPathRefusingDanglingLinks(homedir())))
+      refuse(`the git root ${root} is the home directory or an ancestor of it`);
     target = physicalPathRefusingDanglingLinks(resolve(path));
   } catch (error) {
     refuse(`the path cannot be resolved (${error.code ?? error.message})`);
@@ -745,7 +828,8 @@ function writableBoardPath(path) {
   return target;
 }
 
-const USAGE = "usage: board-md.mjs parse|check <board.md> | new <board.md> <meta.json> | apply [--now <iso>] <board.md> <ops.json>";
+const USAGE =
+  "usage: board-md.mjs parse|check <board.md> | new <board.md> <meta.json> | apply [--now <iso>] <board.md> <ops.json>";
 
 function main(argv) {
   const args = [...argv];
@@ -753,7 +837,8 @@ function main(argv) {
   const nowAt = args.indexOf("--now");
   if (nowAt >= 0) {
     now = args[nowAt + 1];
-    if (!now || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(now)) fail("--now takes an ISO time like 2026-01-02T03:04:05Z", 2);
+    if (!now || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(now))
+      fail("--now takes an ISO time like 2026-01-02T03:04:05Z", 2);
     args.splice(nowAt, 2);
   }
   const [command, path, input] = args;
@@ -786,7 +871,8 @@ function main(argv) {
     const target = writableBoardPath(path);
     const board = loadBoard(target);
     const errors = checkBoard(board).filter((f) => f.level === "error");
-    if (errors.length) fail(`${path}: fix before applying: ${errors.map((e) => e.message).join("; ")}`, 1);
+    if (errors.length)
+      fail(`${path}: fix before applying: ${errors.map((e) => e.message).join("; ")}`, 1);
     const payload = readJson(input);
     const ops = Array.isArray(payload) ? payload : payload?.ops;
     let ids;
@@ -799,7 +885,8 @@ function main(argv) {
     }
     const text = renderBoard(board);
     const after = checkBoard(parseBoard(text)).filter((f) => f.level === "error");
-    if (after.length) fail(`refused: the result would not check: ${after.map((e) => e.message).join("; ")}`, 1);
+    if (after.length)
+      fail(`refused: the result would not check: ${after.map((e) => e.message).join("; ")}`, 1);
     try {
       writeAtomic(target, text);
     } catch (error) {

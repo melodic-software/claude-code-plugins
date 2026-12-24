@@ -1,197 +1,225 @@
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface } from "claude-code";
 
-import { commandPieces } from '../pieces/index.js'
-import type { Titles } from '../scene/lib.js'
-import { BUILD } from './build.js'
-import { calibrateNext } from './clicks.js'
-import { readNow } from './clock.js'
-import { builtPieces, ctxOf } from './context.js'
-import { NOT_BUILT, SWITCHES, type Ctx, type Switch } from './piece.js'
-import { clearLook, coveringPlugin, holdShader, isShaderRunning, noteAsked, setLook } from './render.js'
-import { TITLE_KEYS, defaults } from './saved.js'
-import { OVERRIDES, flipped, type Override } from './settings.js'
-import { switched } from './switched.js'
-import { busiestMinute, failed, messageOf, note, stats } from './telemetry.js'
-import { ACCEPT } from './signals.gen.js'
-import { SECOND_STEP_MS, ask, commandScreen, commandSwitch, isDirection } from './values.js'
+import { commandPieces } from "../pieces/index.js";
+import type { Titles } from "../scene/lib.js";
+import { BUILD } from "./build.js";
+import { calibrateNext } from "./clicks.js";
+import { readNow } from "./clock.js";
+import { builtPieces, ctxOf } from "./context.js";
+import { type Ctx, NOT_BUILT, SWITCHES, type Switch } from "./piece.js";
+import {
+  clearLook,
+  coveringPlugin,
+  holdShader,
+  isShaderRunning,
+  noteAsked,
+  setLook,
+} from "./render.js";
+import { defaults, TITLE_KEYS } from "./saved.js";
+import { flipped, OVERRIDES, type Override } from "./settings.js";
+import { ACCEPT } from "./signals.gen.js";
+import { switched } from "./switched.js";
+import { busiestMinute, failed, messageOf, note, stats } from "./telemetry.js";
+import { ask, commandScreen, commandSwitch, isDirection, SECOND_STEP_MS } from "./values.js";
 
-export const TITLE_CAPS = { console: 24, tape: 24, pennant: 12, 'pennant-top': 16 } as const satisfies Record<(typeof TITLE_KEYS)[number], number>
-export type TitleKey = keyof typeof TITLE_CAPS
-export const MOST = { dim: 80, glass: 95, blur: 40 } as const
+export const TITLE_CAPS = {
+  console: 24,
+  tape: 24,
+  pennant: 12,
+  "pennant-top": 16,
+} as const satisfies Record<(typeof TITLE_KEYS)[number], number>;
+export type TitleKey = keyof typeof TITLE_CAPS;
+export const MOST = { dim: 80, glass: 95, blur: 40 } as const;
 
 export function withTitle(titles: Titles, key: TitleKey, text: string): Titles {
-  const next = { ...titles }
-  const trimmed = text.trim()
+  const next = { ...titles };
+  const trimmed = text.trim();
 
-  if (trimmed === '') {
-    delete next[key]
+  if (trimmed === "") {
+    delete next[key];
   } else {
-    next[key] = (key.startsWith('pennant') ? trimmed.toUpperCase() : trimmed).slice(0, TITLE_CAPS[key])
+    next[key] = (key.startsWith("pennant") ? trimmed.toUpperCase() : trimmed).slice(
+      0,
+      TITLE_CAPS[key],
+    );
   }
 
-  return next
+  return next;
 }
 
-const PIECE_WORDS = ['time', 'date', 'weather', 'signal', 'hall', 'sound']
-const WORDS = `The switches are ${SWITCHES.join(', ')}; also status, posters, dim, glass, blur, title (console, tape, pennant, pennant-top), shader, instant, sync, stats, calibrate, reset, on, off, ${PIECE_WORDS.join(', ')}, and <setting> default`
+const PIECE_WORDS = ["time", "date", "weather", "signal", "hall", "sound"];
+const WORDS = `The switches are ${SWITCHES.join(", ")}; also status, posters, dim, glass, blur, title (console, tape, pennant, pennant-top), shader, instant, sync, stats, calibrate, reset, on, off, ${PIECE_WORDS.join(", ")}, and <setting> default`;
 
 export function describe(ctx: Ctx): string {
-  const state = ctx.saved.state
-  const on = SWITCHES.filter(name => state[name])
-  const off = SWITCHES.filter(name => !state[name])
+  const state = ctx.saved.state;
+  const on = SWITCHES.filter((name) => state[name]);
+  const off = SWITCHES.filter((name) => !state[name]);
 
-  return `on: ${on.join(', ') || 'nothing'}. off: ${off.join(', ') || 'nothing'}. posters: ${state.posters}. dim: ${Math.round(ctx.saved.dim * 100)}`
+  return `on: ${on.join(", ") || "nothing"}. off: ${off.join(", ") || "nothing"}. posters: ${state.posters}. dim: ${Math.round(ctx.saved.dim * 100)}`;
 }
 
-const extra: Partial<Record<Switch, number>> = {}
+const extra: Partial<Record<Switch, number>> = {};
 export function extraMsOf(key: Switch): number {
-  return extra[key] ?? 0
+  return extra[key] ?? 0;
 }
 
 async function sync($: EngineInterface, why: string): Promise<void> {
-  holdShader($, why)
-  await ask($, why)
+  holdShader($, why);
+  await ask($, why);
 }
 
 async function redraw($: EngineInterface, why: string): Promise<void> {
-  noteAsked()
-  await ask($, why)
+  noteAsked();
+  await ask($, why);
 }
 
 export async function runCommand($: EngineInterface, args: string): Promise<string> {
-  await readNow($)
-  const ctx = ctxOf($)
-  const words = args.trim().split(/ +/)
-  const word = (words[0] ?? '').toLowerCase()
-  const value = (words[1] ?? '').toLowerCase()
-  const rest = words.slice(2).join(' ')
-  note(`/bedroom ${word}`)
+  await readNow($);
+  const ctx = ctxOf($);
+  const words = args.trim().split(/ +/);
+  const word = (words[0] ?? "").toLowerCase();
+  const value = (words[1] ?? "").toLowerCase();
+  const rest = words.slice(2).join(" ");
+  note(`/bedroom ${word}`);
 
-  if (word === '' || word === 'status') {
-    const covering = coveringPlugin()
-    return covering === undefined ? describe(ctx) : `the room is covered by the ${covering} theme; /bedroom on puts it back. ${describe(ctx)}`
+  if (word === "" || word === "status") {
+    const covering = coveringPlugin();
+    return covering === undefined
+      ? describe(ctx)
+      : `the room is covered by the ${covering} theme; /bedroom on puts it back. ${describe(ctx)}`;
   }
-  if (word === 'off') {
-    const cleared = await clearLook($)
-    return cleared.isDrawn ? 'the theme is cleared' : 'cleared'
+  if (word === "off") {
+    const cleared = await clearLook($);
+    return cleared.isDrawn ? "the theme is cleared" : "cleared";
   }
-  if (word === 'on') {
-    const wasCovered = coveringPlugin() !== undefined
-    const set = await setLook($, ctx)
-    if (!set.isDrawn) return `not drawn: ${set.reason}`
-    if (!wasCovered) return 'the room is on'
-    await sync($, 'the room set again')
-    return 'the room is back'
+  if (word === "on") {
+    const wasCovered = coveringPlugin() !== undefined;
+    const set = await setLook($, ctx);
+    if (!set.isDrawn) return `not drawn: ${set.reason}`;
+    if (!wasCovered) return "the room is on";
+    await sync($, "the room set again");
+    return "the room is back";
   }
-  if ((OVERRIDES as readonly string[]).includes(word) && value === 'default') {
-    await ctx.save({ [word]: undefined })
-    await ctx.send(`/bedroom ${word} default`, { hurry: true })
-    return `${word} follows its setting again (now ${String(ctx.setting(word as Override))})`
+  if ((OVERRIDES as readonly string[]).includes(word) && value === "default") {
+    await ctx.save({ [word]: undefined });
+    await ctx.send(`/bedroom ${word} default`, { hurry: true });
+    return `${word} follows its setting again (now ${String(ctx.setting(word as Override))})`;
   }
-  if (word === 'shader' || word === 'instant') {
-    const isOn = flipped(value, ctx.setting('shader'))
-    if (isOn === undefined) return `say on or off, as in /bedroom ${word} off`
-    await ctx.save({ shader: isOn })
-    await redraw($, `/bedroom ${word}`)
-    if (word === 'instant') {
-      return isOn ? 'instant switching is on: the television changes without sending the room again' : 'instant switching is off: every change sends the room again'
+  if (word === "shader" || word === "instant") {
+    const isOn = flipped(value, ctx.setting("shader"));
+    if (isOn === undefined) return `say on or off, as in /bedroom ${word} off`;
+    await ctx.save({ shader: isOn });
+    await redraw($, `/bedroom ${word}`);
+    if (word === "instant") {
+      return isOn
+        ? "instant switching is on: the television changes without sending the room again"
+        : "instant switching is off: every change sends the room again";
     }
     return isOn
-      ? 'the shader is on: the switches change without sending the room again'
-      : 'the shader is off for this session, for diagnosis: the hand-drawn room shows alone, with no fades, clock or lamp light, and every change sends it again'
+      ? "the shader is on: the switches change without sending the room again"
+      : "the shader is off for this session, for diagnosis: the hand-drawn room shows alone, with no fades, clock or lamp light, and every change sends it again";
   }
-  if (word === 'glass' || word === 'blur') {
-    const amount = Number(value)
-    const most = MOST[word]
-    if (value === '' || !Number.isFinite(amount) || amount < 0 || amount > most) {
-      return `give a number from 0 to ${most}, as in /bedroom ${word} ${word === 'glass' ? 30 : 4}. glass is how solid the panels over the room are (now ${Math.round(ctx.saved.glass * 100)}); blur is how much they blur it (now ${ctx.saved.blur})`
+  if (word === "glass" || word === "blur") {
+    const amount = Number(value);
+    const most = MOST[word];
+    if (value === "" || !Number.isFinite(amount) || amount < 0 || amount > most) {
+      return `give a number from 0 to ${most}, as in /bedroom ${word} ${word === "glass" ? 30 : 4}. glass is how solid the panels over the room are (now ${Math.round(ctx.saved.glass * 100)}); blur is how much they blur it (now ${ctx.saved.blur})`;
     }
-    await ctx.save(word === 'glass' ? { glass: amount / 100 } : { blur: amount })
-    const set = await setLook($, ctx)
-    return set.isDrawn ? `glass ${Math.round(ctx.saved.glass * 100)}, blur ${ctx.saved.blur}` : `not drawn: ${set.reason}`
+    await ctx.save(word === "glass" ? { glass: amount / 100 } : { blur: amount });
+    const set = await setLook($, ctx);
+    return set.isDrawn
+      ? `glass ${Math.round(ctx.saved.glass * 100)}, blur ${ctx.saved.blur}`
+      : `not drawn: ${set.reason}`;
   }
-  if (word === 'title') {
+  if (word === "title") {
     if (!(TITLE_KEYS as readonly string[]).includes(value)) {
-      return `say which: /bedroom title console|tape|pennant|pennant-top <text>; with no text it goes back to the default. Now: ${TITLE_KEYS.map(key => `${key} "${ctx.saved.titles[key] ?? 'default'}"`).join(', ')}`
+      return `say which: /bedroom title console|tape|pennant|pennant-top <text>; with no text it goes back to the default. Now: ${TITLE_KEYS.map((key) => `${key} "${ctx.saved.titles[key] ?? "default"}"`).join(", ")}`;
     }
-    const key = value as TitleKey
-    const titles = withTitle(ctx.saved.titles, key, rest)
-    await ctx.save({ titles })
-    await redraw($, `/bedroom title ${key}`)
-    return `the ${key} title is ${titles[key] === undefined ? 'the default' : `"${titles[key]}"`}; this sends the room once`
+    const key = value as TitleKey;
+    const titles = withTitle(ctx.saved.titles, key, rest);
+    await ctx.save({ titles });
+    await redraw($, `/bedroom title ${key}`);
+    return `the ${key} title is ${titles[key] === undefined ? "the default" : `"${titles[key]}"`}; this sends the room once`;
   }
-  if (word === 'stats') {
-    return `renders: ${stats.renders}. room sent: ${stats.roomSends}. changed by numbers only: ${stats.valueOnly} (most in one minute this hour: ${busiestMinute(ctx.nowMs)}). last render asked ${stats.askMs.toFixed(1)} ms after the change, built in ${stats.buildMs.toFixed(1)} ms (slowest ${stats.maxBuildMs.toFixed(1)} ms). room size: ${stats.chars} of 131072 characters. shader: ${ctx.setting('shader') ? 'on' : 'off'}. build: ${BUILD}`
+  if (word === "stats") {
+    return `renders: ${stats.renders}. room sent: ${stats.roomSends}. changed by numbers only: ${stats.valueOnly} (most in one minute this hour: ${busiestMinute(ctx.nowMs)}). last render asked ${stats.askMs.toFixed(1)} ms after the change, built in ${stats.buildMs.toFixed(1)} ms (slowest ${stats.maxBuildMs.toFixed(1)} ms). room size: ${stats.chars} of 131072 characters. shader: ${ctx.setting("shader") ? "on" : "off"}. build: ${BUILD}`;
   }
-  if (word === 'calibrate') {
-    calibrateNext()
-    return 'click the bottom-left corner of the front of the dresser'
+  if (word === "calibrate") {
+    calibrateNext();
+    return "click the bottom-left corner of the front of the dresser";
   }
-  if (word === 'sync') {
-    await sync($, '/bedroom sync')
-    return 'the room shows alone for 7 seconds, then the shader comes back with every switch as saved'
+  if (word === "sync") {
+    await sync($, "/bedroom sync");
+    return "the room shows alone for 7 seconds, then the shader comes back with every switch as saved";
   }
-  if (word === 'reset') {
-    const keep = { aspect: ctx.saved.aspect, titles: ctx.saved.titles }
-    for (const key of SWITCHES) extra[key] = 0
-    await ctx.save({ ...defaults(), ...keep, ...Object.fromEntries(OVERRIDES.map(key => [key, undefined])) })
-    await setLook($, ctx)
-    noteAsked()
-    await sync($, '/bedroom reset')
-    return describe(ctx)
+  if (word === "reset") {
+    const keep = { aspect: ctx.saved.aspect, titles: ctx.saved.titles };
+    for (const key of SWITCHES) extra[key] = 0;
+    await ctx.save({
+      ...defaults(),
+      ...keep,
+      ...Object.fromEntries(OVERRIDES.map((key) => [key, undefined])),
+    });
+    await setLook($, ctx);
+    noteAsked();
+    await sync($, "/bedroom reset");
+    return describe(ctx);
   }
-  if (word === 'dim') {
-    const percent = Number(value)
-    if (!Number.isFinite(percent) || percent < 0 || percent > MOST.dim) return `give a number from 0 to ${MOST.dim}, as in /bedroom dim 30`
-    await ctx.save({ dim: percent / 100 })
-    await redraw($, '/bedroom dim')
-    return describe(ctx)
+  if (word === "dim") {
+    const percent = Number(value);
+    if (!Number.isFinite(percent) || percent < 0 || percent > MOST.dim)
+      return `give a number from 0 to ${MOST.dim}, as in /bedroom dim 30`;
+    await ctx.save({ dim: percent / 100 });
+    await redraw($, "/bedroom dim");
+    return describe(ctx);
   }
-  if (word === 'posters') {
-    if (value !== 'plain') return 'posters is plain'
-    await ctx.save({ state: { ...ctx.saved.state, posters: value } })
-    await redraw($, '/bedroom posters')
-    return describe(ctx)
+  if (word === "posters") {
+    if (value !== "plain") return "posters is plain";
+    await ctx.save({ state: { ...ctx.saved.state, posters: value } });
+    await redraw($, "/bedroom posters");
+    return describe(ctx);
   }
   if ((SWITCHES as readonly string[]).includes(word)) {
-    const key = word as Switch
-    const belief = ctx.saved.state[key]
-    const isOn = flipped(value, belief)
-    if (isOn === undefined) return `say on or off, as in /bedroom ${word} off; with neither, it flips`
-    const already = `the ${key} is already ${isOn ? 'on' : 'off'}`
-    const synced = `${already}. If the room shows it otherwise, /bedroom sync draws every switch from what is saved`
+    const key = word as Switch;
+    const belief = ctx.saved.state[key];
+    const isOn = flipped(value, belief);
+    if (isOn === undefined)
+      return `say on or off, as in /bedroom ${word} off; with neither, it flips`;
+    const already = `the ${key} is already ${isOn ? "on" : "off"}`;
+    const synced = `${already}. If the room shows it otherwise, /bedroom sync draws every switch from what is saved`;
     if (!isShaderRunning()) {
-      if (belief === isOn) return already
-      extra[key] = 0
-      await ctx.save({ state: { ...ctx.saved.state, [key]: isOn } })
-      await redraw($, `/bedroom ${key}`)
+      if (belief === isOn) return already;
+      extra[key] = 0;
+      await ctx.save({ state: { ...ctx.saved.state, [key]: isOn } });
+      await redraw($, `/bedroom ${key}`);
     } else if (isDirection(key)) {
-      const order = commandSwitch(key, isOn ? 1 : 0, belief)
-      if (order === 'already') return synced
-      extra[key] = order === 'turned' ? SECOND_STEP_MS : 0
-      await ctx.save({ state: { ...ctx.saved.state, [key]: isOn } })
-      await redraw($, `/bedroom ${key}`)
+      const order = commandSwitch(key, isOn ? 1 : 0, belief);
+      if (order === "already") return synced;
+      extra[key] = order === "turned" ? SECOND_STEP_MS : 0;
+      await ctx.save({ state: { ...ctx.saved.state, [key]: isOn } });
+      await redraw($, `/bedroom ${key}`);
     } else {
-      if (belief === isOn) return synced
-      await ctx.save({ state: { ...ctx.saved.state, [key]: isOn } })
-      noteAsked()
-      extra[key] = (await commandScreen($, key, isOn ? 1 : 0, `/bedroom ${key}`)) + ACCEPT.screen * 1000
+      if (belief === isOn) return synced;
+      await ctx.save({ state: { ...ctx.saved.state, [key]: isOn } });
+      noteAsked();
+      extra[key] =
+        (await commandScreen($, key, isOn ? 1 : 0, `/bedroom ${key}`)) + ACCEPT.screen * 1000;
     }
-    switched($, ctx, key, isOn, 'command')
-    return describe(ctx)
+    switched($, ctx, key, isOn, "command");
+    return describe(ctx);
   }
-  const answer = await commandPieces($, ctx, word, words.slice(1))
-  if (answer !== undefined) return answer
+  const answer = await commandPieces($, ctx, word, words.slice(1));
+  if (answer !== undefined) return answer;
   for (const piece of builtPieces()) {
-    const handler = piece.commands?.[word]
-    if (handler === undefined) continue
+    const handler = piece.commands?.[word];
+    if (handler === undefined) continue;
     try {
-      return await handler(ctx, words.slice(1))
+      return await handler(ctx, words.slice(1));
     } catch (error) {
-      failed(piece.name, `${word} command`, error)
-      return `the ${piece.name} piece could not answer: ${messageOf(error)}`
+      failed(piece.name, `${word} command`, error);
+      return `the ${piece.name} piece could not answer: ${messageOf(error)}`;
     }
   }
-  if (PIECE_WORDS.includes(word)) return NOT_BUILT
-  return `no such setting. ${WORDS}`
+  if (PIECE_WORDS.includes(word)) return NOT_BUILT;
+  return `no such setting. ${WORDS}`;
 }

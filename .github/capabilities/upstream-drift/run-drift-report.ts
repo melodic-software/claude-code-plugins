@@ -14,7 +14,10 @@ export function driftDirectory(env: DriftReportEnv): string {
   return path.join(env.RUNNER_TEMP || "/tmp", "drift");
 }
 
-function runShellScript(scriptPath: string, args: readonly string[]): {
+function runShellScript(
+  scriptPath: string,
+  args: readonly string[],
+): {
   readonly status: number;
   readonly stdout: string;
 } {
@@ -47,18 +50,9 @@ export function runVendoredDriftReport(
   if (status >= 2) {
     return status;
   }
-  const content = fs.existsSync(vendoredFile)
-    ? fs.readFileSync(vendoredFile, "utf8")
-    : "";
+  const content = fs.existsSync(vendoredFile) ? fs.readFileSync(vendoredFile, "utf8") : "";
   appendSummary(
-    [
-      "### Vendored skill drift report",
-      "",
-      "```text",
-      content.trimEnd(),
-      "```",
-      "",
-    ].join("\n"),
+    ["### Vendored skill drift report", "", "```text", content.trimEnd(), "```", ""].join("\n"),
     env.GITHUB_STEP_SUMMARY,
   );
   return 0;

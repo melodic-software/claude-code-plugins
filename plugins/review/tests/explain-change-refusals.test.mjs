@@ -1,6 +1,14 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -8,7 +16,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "../skills/explain-change/scripts");
 const BUILDER = join(SCRIPTS, "build-digest.mjs");
-const { effectiveVisibility } = await import(pathToFileURL(join(SCRIPTS, "repo-visibility.mjs")).href);
+const { effectiveVisibility } = await import(
+  pathToFileURL(join(SCRIPTS, "repo-visibility.mjs")).href
+);
 
 const scratch = mkdtempSync(join(tmpdir(), "explain-change-refusals-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -24,8 +34,16 @@ describe("source visibility", () => {
         body: "See https://other.example/acme/doc/issues/2 for context.\nFixes https://ghe.example.com/acme/sec/issues/5",
       }),
     );
-    assert.equal(effectiveVisibility(target, facts, { extraRepos: ["../unsafe"], lookup: () => "PRIVATE" }), "PRIVATE");
-    assert.equal(effectiveVisibility(target, facts, { lookup: (host) => (host === "github.com" ? "INTERNAL" : "odd") }), "INTERNAL");
+    assert.equal(
+      effectiveVisibility(target, facts, { extraRepos: ["../unsafe"], lookup: () => "PRIVATE" }),
+      "PRIVATE",
+    );
+    assert.equal(
+      effectiveVisibility(target, facts, {
+        lookup: (host) => (host === "github.com" ? "INTERNAL" : "odd"),
+      }),
+      "INTERNAL",
+    );
   });
 });
 
@@ -38,7 +56,11 @@ describe("builder", () => {
     const views = join(repo, "views");
     const refused = (data) => {
       const env = { ...process.env, CLAUDE_PLUGIN_DATA: data };
-      const out = spawnSync(process.execPath, [BUILDER], { input: '{"title":"t"}', encoding: "utf8", env });
+      const out = spawnSync(process.execPath, [BUILDER], {
+        input: '{"title":"t"}',
+        encoding: "utf8",
+        env,
+      });
       assert.equal(out.status, 2);
       assert.equal(
         out.stderr.trimEnd().split("\n").at(-1),

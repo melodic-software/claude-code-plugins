@@ -2,8 +2,8 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { parsePublicKey, sealRecord } from "./envelope.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
+import { parsePublicKey, sealRecord } from "./envelope.mjs";
 import { ENTRY, main, PAYLOAD } from "./pull.mjs";
 import { paths } from "./store.mjs";
 
@@ -13,21 +13,67 @@ export const REPO_ID = 1277265216; // magic-id: allow synthetic fixture reposito
 export const MESSAGES = [
   { type: "system", subtype: "init", model: "claude-opus-5-5", session_id: "s" },
   { type: "assistant", message: { content: [{ type: "text", text: MARKER }] } },
-  { type: "result", subtype: "success", is_error: false, num_turns: 7, duration_ms: 1200, usage: { input_tokens: 10, output_tokens: 20 }, modelUsage: { "claude-opus-5-5": {}, "claude-sonnet-5-5": {} } },
+  {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 7,
+    duration_ms: 1200,
+    usage: { input_tokens: 10, output_tokens: 20 },
+    modelUsage: { "claude-opus-5-5": {}, "claude-sonnet-5-5": {} },
+  },
 ];
 export const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
-export const zipOf = (entries) => Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, Buffer.from(v).toString("base64")]))));
+export const zipOf = (entries) =>
+  Buffer.from(
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(entries).map(([k, v]) => [k, Buffer.from(v).toString("base64")]),
+      ),
+    ),
+  );
 
-export function artifact(id, { jobId = "apply-changelog", attempt = 1, runId = 42, createdAt = NOW - 60_000, fork = false, entries, record }) {
-  return { id, name: `lane-transcript-${jobId}-${attempt}`, size_in_bytes: 100, expired: false, created_at: iso(createdAt), workflow_run: { id: runId, repository_id: REPO_ID, head_repository_id: fork ? 1 : REPO_ID }, zip: zipOf(entries ?? { [ENTRY]: record }) };
+export function artifact(
+  id,
+  {
+    jobId = "apply-changelog",
+    attempt = 1,
+    runId = 42,
+    createdAt = NOW - 60_000,
+    fork = false,
+    entries,
+    record,
+  },
+) {
+  return {
+    id,
+    name: `lane-transcript-${jobId}-${attempt}`,
+    size_in_bytes: 100,
+    expired: false,
+    created_at: iso(createdAt),
+    workflow_run: { id: runId, repository_id: REPO_ID, head_repository_id: fork ? 1 : REPO_ID },
+    zip: zipOf(entries ?? { [ENTRY]: record }),
+  };
 }
 
-export function sealed(publicLine, { runId = 42, jobId = "apply-changelog", messages = MESSAGES } = {}) {
-  return sealRecord(parsePublicKey(publicLine), PAYLOAD, gzipSync(Buffer.from(JSON.stringify(messages))), String(runId), jobId);
+export function sealed(
+  publicLine,
+  { runId = 42, jobId = "apply-changelog", messages = MESSAGES } = {},
+) {
+  return sealRecord(
+    parsePublicKey(publicLine),
+    PAYLOAD,
+    gzipSync(Buffer.from(JSON.stringify(messages))),
+    String(runId),
+    jobId,
+  );
 }
 
-export function fakeDeps(artifacts, { now = NOW, runs = {}, failures = {}, workflowRuns = {} } = {}) {
+export function fakeDeps(
+  artifacts,
+  { now = NOW, runs = {}, failures = {}, workflowRuns = {} } = {},
+) {
   const calls = [];
   const sleeps = [];
   const byId = new Map(artifacts.map((a) => [a.id, a]));
@@ -41,15 +87,20 @@ export function fakeDeps(artifacts, { now = NOW, runs = {}, failures = {}, workf
       calls.push(args.join(" "));
       const url = args[1];
       const failing = Object.keys(left).find((suffix) => url.endsWith(suffix));
-      if (failing && left[failing]-- > 0) throw Object.assign(new Error(`HTTP 502 ${MARKER}`), { status: 1 });
+      if (failing && left[failing]-- > 0)
+        throw Object.assign(new Error(`HTTP 502 ${MARKER}`), { status: 1 });
       let m = /actions\/artifacts\?name=([^&]+)&per_page=100&page=(\d+)$/.exec(url);
       if (m) {
-        const page = artifacts.filter((a) => a.name === m[1]).slice((Number(m[2]) - 1) * 100, Number(m[2]) * 100);
+        const page = artifacts
+          .filter((a) => a.name === m[1])
+          .slice((Number(m[2]) - 1) * 100, Number(m[2]) * 100);
         return Buffer.from(JSON.stringify({ artifacts: page.map(({ zip, ...a }) => a) }));
       }
       m = /actions\/runs\/(\d+)\/artifacts\?per_page=100&page=(\d+)$/.exec(url);
       if (m) {
-        const page = artifacts.filter((a) => String(a.workflow_run.id) === m[1]).slice((Number(m[2]) - 1) * 100, Number(m[2]) * 100);
+        const page = artifacts
+          .filter((a) => String(a.workflow_run.id) === m[1])
+          .slice((Number(m[2]) - 1) * 100, Number(m[2]) * 100);
         return Buffer.from(JSON.stringify({ artifacts: page.map(({ zip, ...a }) => a) }));
       }
       m = /actions\/workflows\/([^/]+)\/runs\?per_page=100$/.exec(url);
@@ -57,7 +108,18 @@ export function fakeDeps(artifacts, { now = NOW, runs = {}, failures = {}, workf
       m = /actions\/artifacts\/(\d+)\/zip$/.exec(url);
       if (m) return byId.get(Number(m[1])).zip;
       m = /actions\/runs\/(\d+)$/.exec(url);
-      if (m) return Buffer.from(JSON.stringify(runs[m[1]] ?? { path: ".github/workflows/upstream-apply-changelog.yml", name: "upstream-apply-changelog", event: "pull_request", head_branch: "feat/x", conclusion: "success" }));
+      if (m)
+        return Buffer.from(
+          JSON.stringify(
+            runs[m[1]] ?? {
+              path: ".github/workflows/upstream-apply-changelog.yml",
+              name: "upstream-apply-changelog",
+              event: "pull_request",
+              head_branch: "feat/x",
+              conclusion: "success",
+            },
+          ),
+        );
       throw Object.assign(new Error("unexpected gh call"), { status: 9 });
     },
     unzip(args) {
@@ -86,4 +148,7 @@ export const seedState = (sink, state) => {
 export const listings = (deps) => deps.calls.filter((c) => c.includes("actions/artifacts?"));
 
 export const WORKFLOWS = path.join(import.meta.dirname, "..", "..", ".github", "workflows");
-export const workflowLines = () => readdirSync(WORKFLOWS).filter((f) => f.endsWith(".yml")).map((file) => [file, readFileSync(path.join(WORKFLOWS, file), "utf8").split("\n")]);
+export const workflowLines = () =>
+  readdirSync(WORKFLOWS)
+    .filter((f) => f.endsWith(".yml"))
+    .map((file) => [file, readFileSync(path.join(WORKFLOWS, file), "utf8").split("\n")]);

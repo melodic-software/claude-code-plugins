@@ -6,15 +6,41 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import { compareVersions } from "./prerequisites.mjs";
 
 export const PINNED_MMDC = "11.17.0";
 
 const DIAGRAM_TYPES = [
-  "flowchart", "graph", "sequenceDiagram", "classDiagram", "stateDiagram", "stateDiagram-v2",
-  "erDiagram", "journey", "gantt", "pie", "quadrantChart", "requirementDiagram", "gitGraph",
-  "mindmap", "timeline", "sankey", "xychart", "block", "packet", "architecture", "kanban",
-  "radar", "treemap", "zenuml", "C4Context", "C4Container", "C4Component", "C4Dynamic", "C4Deployment",
+  "flowchart",
+  "graph",
+  "sequenceDiagram",
+  "classDiagram",
+  "stateDiagram",
+  "stateDiagram-v2",
+  "erDiagram",
+  "journey",
+  "gantt",
+  "pie",
+  "quadrantChart",
+  "requirementDiagram",
+  "gitGraph",
+  "mindmap",
+  "timeline",
+  "sankey",
+  "xychart",
+  "block",
+  "packet",
+  "architecture",
+  "kanban",
+  "radar",
+  "treemap",
+  "zenuml",
+  "C4Context",
+  "C4Container",
+  "C4Component",
+  "C4Dynamic",
+  "C4Deployment",
 ];
 
 export function extractBlocks(text, isDiagramFile) {
@@ -85,17 +111,24 @@ function run(cmd, args) {
 }
 
 export function resolveMmdc(explicit) {
-  const candidates = explicit ? [explicit] : ["mmdc", join(process.cwd(), "node_modules", ".bin", "mmdc")];
+  const candidates = explicit
+    ? [explicit]
+    : ["mmdc", join(process.cwd(), "node_modules", ".bin", "mmdc")];
   let cmd;
   let v;
   for (cmd of candidates) {
     v = run(cmd, ["--version"]);
     if (!v.error) break;
   }
-  if (v.error) return { reason: `mmdc is not installed (${PINNED_MMDC} or newer is needed), so the Mermaid source is kept` };
+  if (v.error)
+    return {
+      reason: `mmdc is not installed (${PINNED_MMDC} or newer is needed), so the Mermaid source is kept`,
+    };
   const version = /(\d+\.\d+\.\d+)/.exec(v.out)?.[1];
   if (!version || compareVersions(version, PINNED_MMDC) < 0) {
-    return { reason: `mmdc ${version ?? "of unknown version"} is installed but ${PINNED_MMDC} or newer is needed, so the Mermaid source is kept` };
+    return {
+      reason: `mmdc ${version ?? "of unknown version"} is installed but ${PINNED_MMDC} or newer is needed, so the Mermaid source is kept`,
+    };
   }
   return { cmd };
 }
@@ -111,7 +144,9 @@ function render(mmdc, source, work, name) {
   const lines = r.out.split("\n");
   const error = lines.find((l) => PARSE_ERROR.test(l));
   if (error) return { error };
-  return { reason: `mmdc could not render (${lines[0] || "no output"}), so the Mermaid source is kept` };
+  return {
+    reason: `mmdc could not render (${lines[0] || "no output"}), so the Mermaid source is kept`,
+  };
 }
 
 function evaluateBlock({ file, line, source, name, findMmdc, work, svgDir }) {
@@ -127,7 +162,10 @@ function evaluateBlock({ file, line, source, name, findMmdc, work, svgDir }) {
     writeFileSync(svg, r.svg);
     return { ...block, render: "svg", svg };
   }
-  return { ...block, reason: r.svg ? "no --svg-dir given, so the Mermaid source is kept" : r.reason };
+  return {
+    ...block,
+    reason: r.svg ? "no --svg-dir given, so the Mermaid source is kept" : r.reason,
+  };
 }
 
 export function gate(files, { svgDir, mmdc: explicitMmdc } = {}) {
@@ -139,7 +177,10 @@ export function gate(files, { svgDir, mmdc: explicitMmdc } = {}) {
   let count = 0;
   try {
     for (const file of files) {
-      for (const { source, line } of extractBlocks(readFileSync(file, "utf8"), /\.(mmd|mermaid)$/.test(file))) {
+      for (const { source, line } of extractBlocks(
+        readFileSync(file, "utf8"),
+        /\.(mmd|mermaid)$/.test(file),
+      )) {
         const name = `${basename(file).replace(/\.[^.]*$/, "")}-${++count}`;
         blocks.push(evaluateBlock({ file, line, source, name, findMmdc, work, svgDir }));
       }

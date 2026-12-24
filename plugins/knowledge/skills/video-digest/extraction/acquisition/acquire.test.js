@@ -137,10 +137,7 @@ describe("acquireYouTubeMedia", () => {
         ...NO_THROTTLE,
         sleep: async () => {},
         spawn: spawnOk,
-        listFiles: async () => [
-          `${workDir}/7zZy1QTvokM.mp4`,
-          `${workDir}/7zZy1QTvokM.info.json`,
-        ],
+        listFiles: async () => [`${workDir}/7zZy1QTvokM.mp4`, `${workDir}/7zZy1QTvokM.info.json`],
         readFile: async () => JSON.stringify({ id: "7zZy1QTvokM", title: "Driver Video" }),
       },
     );
@@ -270,7 +267,12 @@ describe("acquireYouTubeMedia", () => {
     });
 
     it("still holds transcript mode when asked to skip, since it has no media to transcribe", async () => {
-      const result = await acquireUncaptioned("transcript", { live_status: "post_live" }, null, true);
+      const result = await acquireUncaptioned(
+        "transcript",
+        { live_status: "post_live" },
+        null,
+        true,
+      );
       expect(result.success).toBe(false);
       expect(result.captionWait).toMatchObject({ state: "wait", liveStatus: "post_live" });
     });
@@ -325,10 +327,7 @@ describe("acquireYouTubeMedia", () => {
       {
         ...NO_THROTTLE,
         spawn: spawnOk,
-        listFiles: async () => [
-          `${workDir}/${videoId}.en.vtt`,
-          `${workDir}/${videoId}.info.json`,
-        ],
+        listFiles: async () => [`${workDir}/${videoId}.en.vtt`, `${workDir}/${videoId}.info.json`],
         readFile: async (filePath) => {
           if (filePath.endsWith(".info.json")) return infoJson;
           return "WEBVTT\n\n";

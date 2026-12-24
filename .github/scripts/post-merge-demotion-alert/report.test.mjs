@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { LOG_MARKER, MARKER_PATTERN, revertMarker } from "./red-main.mjs";
 import { report, writeReportOutputs } from "./report.mjs";
-import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const LANES = "melodic-automation-lanes[bot]";
@@ -25,19 +25,51 @@ const ENV = {
   RUN_CREATED: "2026-10-20T11:00:00Z",
 };
 
-const failedJob = (id, name) => ({ id, name, conclusion: "failure", steps: [{ name: "Run tests", conclusion: "failure" }] });
+const failedJob = (id, name) => ({
+  id,
+  name,
+  conclusion: "failure",
+  steps: [{ name: "Run tests", conclusion: "failure" }],
+});
 
-function world({ merges, head = { attempts: [[failedJob(1, "Test Node")], [failedJob(2, "Test Node")]] }, issues = [], comments = [], autoReverts = [], startAttempt }) {
+function world({
+  merges,
+  head = { attempts: [[failedJob(1, "Test Node")], [failedJob(2, "Test Node")]] },
+  issues = [],
+  comments = [],
+  autoReverts = [],
+  startAttempt,
+}) {
   const writes = [];
   const runs = {
-    500: { id: 500, head_sha: HEAD, run_attempt: head.attempts.length, status: "completed", conclusion: "failure", attempts: head.attempts },
+    500: {
+      id: 500,
+      head_sha: HEAD,
+      run_attempt: head.attempts.length,
+      status: "completed",
+      conclusion: "failure",
+      attempts: head.attempts,
+    },
   };
   const listed = [
-    { id: 400, head_sha: BASE, head_branch: "main", event: "schedule", conclusion: "success", created_at: "2026-10-20T06:00:00Z", html_url: "base-run" },
+    {
+      id: 400,
+      head_sha: BASE,
+      head_branch: "main",
+      event: "schedule",
+      conclusion: "success",
+      created_at: "2026-10-20T06:00:00Z",
+      html_url: "base-run",
+    },
   ];
   merges.forEach((m, i) => {
     if (m.run) {
-      runs[m.run.id] = { ...m.run, head_sha: m.sha, run_attempt: m.run.attempts.length, status: "completed" };
+      runs[m.run.id] = {
+        ...m.run,
+        head_sha: m.sha,
+        run_attempt: m.run.attempts.length,
+        status: "completed",
+      };
       listed.push({
         id: m.run.id,
         head_sha: m.sha,
@@ -55,13 +87,20 @@ function world({ merges, head = { attempts: [[failedJob(1, "Test Node")], [faile
   const runSummary = (id) => {
     const run = runs[id];
     polls += 1;
-    return startAttempt && polls === 1 ? { ...run, run_attempt: startAttempt, status: "completed" } : run;
+    return startAttempt && polls === 1
+      ? { ...run, run_attempt: startAttempt, status: "completed" }
+      : run;
   };
   const attemptConclusion = (id) =>
-    runs[id].attempts.length > 1 || runs[id].conclusion === "failure" ? "failure" : runs[id].conclusion;
+    runs[id].attempts.length > 1 || runs[id].conclusion === "failure"
+      ? "failure"
+      : runs[id].conclusion;
   const runRoutes = [
     [/^\/repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)$/, (m) => runSummary(m[1])],
-    [/\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/, (m) => ({ jobs: runs[m[1]].attempts[m[2] - 1] })],
+    [
+      /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/,
+      (m) => ({ jobs: runs[m[1]].attempts[m[2] - 1] }),
+    ],
     [/\/actions\/runs\/(\d+)\/attempts\/(\d+)$/, (m) => ({ conclusion: attemptConclusion(m[1]) })],
     [/\/check-runs\/\d+\/annotations/, () => []],
     [/\/actions\/workflows\/77\/runs/, () => ({ workflow_runs: listed })],
@@ -77,7 +116,14 @@ function world({ merges, head = { attempts: [[failedJob(1, "Test Node")], [faile
     let parent = BASE;
     return {
       commits: merges.map((x) => {
-        const commit = { sha: x.sha, parents: [{ sha: parent }], commit: { message: x.message ?? `fix: change (#${x.number})`, committer: { date: "2026-10-20T09:00:00Z" } } };
+        const commit = {
+          sha: x.sha,
+          parents: [{ sha: parent }],
+          commit: {
+            message: x.message ?? `fix: change (#${x.number})`,
+            committer: { date: "2026-10-20T09:00:00Z" },
+          },
+        };
         parent = x.sha;
         return commit;
       }),
@@ -85,10 +131,18 @@ function world({ merges, head = { attempts: [[failedJob(1, "Test Node")], [faile
   };
   const getIssueRoute = (path) => {
     let m = /\/issues\/(\d+)\/timeline/.exec(path);
-    if (m) return [{ event: "added_to_merge_queue", actor: { login: merges.find((x) => String(x.number) === m[1]).by } }];
-    if ((m = /\/pulls\/(\d+)$/.exec(path))) return { number: Number(m[1]), labels: [], merged_at: "2026-10-20T09:00:00Z" };
+    if (m)
+      return [
+        {
+          event: "added_to_merge_queue",
+          actor: { login: merges.find((x) => String(x.number) === m[1]).by },
+        },
+      ];
+    if ((m = /\/pulls\/(\d+)$/.exec(path)))
+      return { number: Number(m[1]), labels: [], merged_at: "2026-10-20T09:00:00Z" };
     if (path.includes("labels=auto-revert")) return autoReverts;
-    if ((m = /\/issues\/(\d+)\/comments/.exec(path))) return Array.isArray(comments) ? comments : (comments[m[1]] ?? []);
+    if ((m = /\/issues\/(\d+)\/comments/.exec(path)))
+      return Array.isArray(comments) ? comments : (comments[m[1]] ?? []);
     if (path.includes("/issues?state=all&creator=")) return issues;
     return undefined;
   };
@@ -153,7 +207,11 @@ test("under fail-forward a pinned lane merge fixes forward and the report plans 
   assert.doesNotMatch(result.body, /The revert it would open|git revert/);
 });
 
-const confirmedRed = (id) => ({ id, conclusion: "failure", attempts: [[failedJob(id * 10, "Test Node")], [failedJob(id * 10 + 1, "Test Node")]] });
+const confirmedRed = (id) => ({
+  id,
+  conclusion: "failure",
+  attempts: [[failedJob(id * 10, "Test Node")], [failedJob(id * 10 + 1, "Test Node")]],
+});
 
 test("a mixed range: a lane merge pinned as the culprit may auto-revert past an owner merge", async () => {
   const w = world({
@@ -181,8 +239,22 @@ test("a mixed range whose pinned culprit is the owner's merge fixes forward", as
 test("a range row whose newest run was cancelled or failed only once is never red", async () => {
   const w = world({
     merges: [
-      { sha: sha("a"), number: 201, by: LANES, run: { id: 41, conclusion: "cancelled", attempts: [[failedJob(410, "Test Node")], [failedJob(411, "Test Node")]] } },
-      { sha: sha("b"), number: 202, by: LANES, run: { id: 42, conclusion: "failure", attempts: [[failedJob(420, "Test Node")]] } },
+      {
+        sha: sha("a"),
+        number: 201,
+        by: LANES,
+        run: {
+          id: 41,
+          conclusion: "cancelled",
+          attempts: [[failedJob(410, "Test Node")], [failedJob(411, "Test Node")]],
+        },
+      },
+      {
+        sha: sha("b"),
+        number: 202,
+        by: LANES,
+        run: { id: 42, conclusion: "failure", attempts: [[failedJob(420, "Test Node")]] },
+      },
       { sha: HEAD, number: 203, by: LANES },
     ],
   });
@@ -226,7 +298,11 @@ test("a re-run that passed is no confirmed red: nothing is written", async () =>
 test("the job waits for the re-run a later pr-merge run starts", async () => {
   let slept = 0;
   const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], startAttempt: 1 });
-  const result = await run(ENV, w, { sleep: async () => { slept += 1; } });
+  const result = await run(ENV, w, {
+    sleep: async () => {
+      slept += 1;
+    },
+  });
   assert.equal(slept, 1);
   assert.equal(decisionOf(result.body), "auto-revert");
 });
@@ -239,12 +315,16 @@ const logged = (culprit, decision, at, runId = 1, user = BOT) => ({
   body: `<!-- red-main-report run=${runId} attempt=2 culprit=${culprit} decision=${decision} -->\n\nreport`,
 });
 
-const threeReverts = (day, user) => [1, 2, 3].map((n) => logged(sha(String(n)), "auto-revert", `${day}T0${n}:00:00Z`, 10 + n, user));
+const threeReverts = (day, user) =>
+  [1, 2, 3].map((n) => logged(sha(String(n)), "auto-revert", `${day}T0${n}:00:00Z`, 10 + n, user));
 
 for (const [name, decision] of [
   ["a run and attempt already in the log is not reported twice", "auto-revert"],
   ["a human decision already in the log for a run and attempt is not reported twice", "human"],
-  ["a fix-forward decision already in the log for a run and attempt is not reported twice", "fix-forward"],
+  [
+    "a fix-forward decision already in the log for a run and attempt is not reported twice",
+    "fix-forward",
+  ],
 ]) {
   test(name, async () => {
     const w = world({
@@ -266,7 +346,10 @@ test("three auto-revert decisions in the last day reach the cap, and the next cu
   });
   const result = await run(ENV, w);
   assert.equal(decisionOf(result.body), "fix-forward");
-  assert.deepEqual(w.writes.map((x) => x.path), [`/repos/${REPO}/issues/77/comments`]);
+  assert.deepEqual(
+    w.writes.map((x) => x.path),
+    [`/repos/${REPO}/issues/77/comments`],
+  );
 });
 
 test("a decision older than a day does not count against the cap", async () => {
@@ -281,7 +364,14 @@ test("a decision older than a day does not count against the cap", async () => {
 test("an open canary record on a merge in the range is a suspected platform fault", async () => {
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
-    issues: [{ number: 12, state: "open", user: BOT, body:`<!-- babysit-merge-demotion sha=${HEAD} signal=canary -->\n\ncanary` }],
+    issues: [
+      {
+        number: 12,
+        state: "open",
+        user: BOT,
+        body: `<!-- babysit-merge-demotion sha=${HEAD} signal=canary -->\n\ncanary`,
+      },
+    ],
   });
   const result = await run(ENV, w);
   assert.equal(decisionOf(result.body), "fix-forward");
@@ -289,7 +379,9 @@ test("an open canary record on a merge in the range is a suspected platform faul
 });
 
 test("a revert of a revert is never auto-reverted", async () => {
-  const w = world({ merges: [{ sha: HEAD, number: 104, by: LANES, message: "revert: fix(x): y (#104)" }] });
+  const w = world({
+    merges: [{ sha: HEAD, number: 104, by: LANES, message: "revert: fix(x): y (#104)" }],
+  });
   assert.equal(decisionOf((await run(ENV, w)).body), "fix-forward");
 });
 
@@ -312,7 +404,12 @@ test("the culprit's age is read after the wait for the re-run, not before it", a
 });
 
 test("a newer issue carrying the log marker is not the log, so its decisions neither fill the cap nor take the report", async () => {
-  const decoy = { number: 99, state: "open", user: BOT, body: "<!-- red-main-revert-log -->\n\ndecoy" };
+  const decoy = {
+    number: 99,
+    state: "open",
+    user: BOT,
+    body: "<!-- red-main-revert-log -->\n\ndecoy",
+  };
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [decoy, LOG],
@@ -320,7 +417,10 @@ test("a newer issue carrying the log marker is not the log, so its decisions nei
   });
   const result = await run(ENV, w);
   assert.equal(decisionOf(result.body), "auto-revert");
-  assert.deepEqual(w.writes.map((x) => x.path), [`/repos/${REPO}/issues/77/comments`]);
+  assert.deepEqual(
+    w.writes.map((x) => x.path),
+    [`/repos/${REPO}/issues/77/comments`],
+  );
 });
 
 test("a marker comment from an account other than github-actions[bot]'s id does not count against the cap", async () => {
@@ -428,12 +528,20 @@ test("a note is no report: its run stays unreported and unlogged, and it neither
   const w = world({
     merges: midRangeRed(),
     issues: [LOG],
-    comments: [logged(sha("b"), "auto-revert", "2026-10-20T10:00:00Z", 1), logged(sha("c"), "auto-revert", "2026-10-20T10:30:00Z", 2), note],
+    comments: [
+      logged(sha("b"), "auto-revert", "2026-10-20T10:00:00Z", 1),
+      logged(sha("c"), "auto-revert", "2026-10-20T10:30:00Z", 2),
+      note,
+    ],
   });
   const result = await run(ENV, w);
   assert.equal(result.posted, true, "the note's run is not already reported");
   assert.match(result.body, /run-41 at `a{12}`/);
-  assert.equal(decisionOf(result.body), "auto-revert", "two decisions and a note stay under the cap of three");
+  assert.equal(
+    decisionOf(result.body),
+    "auto-revert",
+    "two decisions and a note stay under the cap of three",
+  );
 });
 
 test("main reads .github/automation-lanes.json under BASE_PATH", (t) => {
@@ -441,10 +549,20 @@ test("main reads .github/automation-lanes.json under BASE_PATH", (t) => {
   t.after(() => rmSync(base, { recursive: true, force: true }));
   mkdirSync(join(base, ".github"), { recursive: true });
   writeFileSync(join(base, ".github/automation-lanes.json"), "{ invalid json");
-  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./report.mjs", import.meta.url))], {
-    env: { BASE_PATH: base, REPOSITORY: REPO, RUN_SHA: "a".repeat(40), RUN_ID: "41", RUN_CREATED: "2026-10-21T12:00:00Z" },
-    encoding: "utf8",
-  });
+  const run = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("./report.mjs", import.meta.url))],
+    {
+      env: {
+        BASE_PATH: base,
+        REPOSITORY: REPO,
+        RUN_SHA: "a".repeat(40),
+        RUN_ID: "41",
+        RUN_CREATED: "2026-10-21T12:00:00Z",
+      },
+      encoding: "utf8",
+    },
+  );
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stdout.trim(), /^::error::/, run.stdout);
 });
@@ -469,7 +587,12 @@ test("with dry-run false, report builds structured split-job revertPlan and writ
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [
       LOG,
-      { number: 42, state: "open", user: BOT, body: `<!-- babysit-merge-demotion sha=${HEAD} signal=schedule -->\n\nrecord` },
+      {
+        number: 42,
+        state: "open",
+        user: BOT,
+        body: `<!-- babysit-merge-demotion sha=${HEAD} signal=schedule -->\n\nrecord`,
+      },
     ],
   });
   const result = await run(ENV, w, config({ "dry-run": false }));
@@ -500,12 +623,28 @@ test("revertsToday deduplicates a culprit present in both ownReverts and log dec
       logged(sha("2"), "auto-revert", "2026-10-20T02:00:00Z", 12),
     ],
     autoReverts: [
-      { number: 301, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T01:01:00Z", body: revertMarker(sha("1")) },
-      { number: 302, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T02:01:00Z", body: revertMarker(sha("2")) },
+      {
+        number: 301,
+        pull_request: {},
+        user: { login: LANES },
+        created_at: "2026-10-20T01:01:00Z",
+        body: revertMarker(sha("1")),
+      },
+      {
+        number: 302,
+        pull_request: {},
+        user: { login: LANES },
+        created_at: "2026-10-20T02:01:00Z",
+        body: revertMarker(sha("2")),
+      },
     ],
   });
   const result = await run(ENV, w, config({ "dry-run": false }));
-  assert.equal(decisionOf(result.body), "auto-revert", "two deduplicated reverts stay under daily-cap 3");
+  assert.equal(
+    decisionOf(result.body),
+    "auto-revert",
+    "two deduplicated reverts stay under daily-cap 3",
+  );
 });
 
 test("an existing bot auto-revert PR carrying the culprit marker prevents duplicate revert PR creation, while a spoofed non-bot PR does not", async () => {
@@ -513,7 +652,13 @@ test("an existing bot auto-revert PR carrying the culprit marker prevents duplic
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [LOG],
     autoReverts: [
-      { number: 305, pull_request: {}, user: { login: "someone-else" }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
+      {
+        number: 305,
+        pull_request: {},
+        user: { login: "someone-else" },
+        created_at: "2026-10-20T10:00:00Z",
+        body: `PR\n${revertMarker(HEAD)}`,
+      },
     ],
   });
   const spoofedResult = await run(ENV, spoofed, config({ "dry-run": false }));
@@ -523,7 +668,13 @@ test("an existing bot auto-revert PR carrying the culprit marker prevents duplic
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [LOG],
     autoReverts: [
-      { number: 306, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
+      {
+        number: 306,
+        pull_request: {},
+        user: { login: LANES },
+        created_at: "2026-10-20T10:00:00Z",
+        body: `PR\n${revertMarker(HEAD)}`,
+      },
     ],
   });
   const botResult = await run(ENV, botOwned, config({ "dry-run": false }));

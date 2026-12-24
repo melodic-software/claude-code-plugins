@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 
-import { mkdtempSync, writeFileSync, rmSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
+  compare,
+  containment,
+  DEFAULTS,
+  jaccard,
+  localTokens,
+  matchedSpans,
+  shingles,
   stripQuoted,
   tokenize,
-  shingles,
-  containment,
-  jaccard,
-  matchedSpans,
-  localTokens,
-  compare,
-  DEFAULTS,
 } from "./fingerprint.mjs";
 
 const SELF_DIR = dirname(fileURLToPath(import.meta.url));
@@ -70,8 +70,7 @@ const SOURCE_TEXT = [
     `containment=${r.containment}`,
   );
 
-  const localCurly = localInline
-    .replace(`"${UPSTREAM_SENTENCE}"`, `“${UPSTREAM_SENTENCE}”`);
+  const localCurly = localInline.replace(`"${UPSTREAM_SENTENCE}"`, `“${UPSTREAM_SENTENCE}”`);
   const rc = compare(localCurly, SOURCE_TEXT);
   check(
     "inline_quote_fixture: curly inline quotes strip identically",
@@ -166,8 +165,7 @@ const SOURCE_TEXT = [
 {
   const half = Math.floor(UPSTREAM_SENTENCE.length / 2);
   const wrapAt = UPSTREAM_SENTENCE.indexOf(" ", half);
-  const wrapped =
-    UPSTREAM_SENTENCE.slice(0, wrapAt) + "\n" + UPSTREAM_SENTENCE.slice(wrapAt + 1);
+  const wrapped = UPSTREAM_SENTENCE.slice(0, wrapAt) + "\n" + UPSTREAM_SENTENCE.slice(wrapAt + 1);
 
   const localWrapped = [
     "# Why we cap parallelism",
@@ -398,13 +396,16 @@ const SOURCE_TEXT = [
     urlOnly.length === 0,
     JSON.stringify(urlOnly),
   );
-  const around = tokenize("See <https://example.com/docs/flowlite>, or [the page](https://example.com/a/b).");
+  const around = tokenize(
+    "See <https://example.com/docs/flowlite>, or [the page](https://example.com/a/b).",
+  );
   check(
     "url_tokens_count_zero_words: the words around a URL still count",
     around.map((t) => t.word).join(" ") === "see or the page",
     JSON.stringify(around),
   );
-  const citation = "- https://example.com/docs/en/build-with-flowlite/configuring-the-cache-and-the-runner";
+  const citation =
+    "- https://example.com/docs/en/build-with-flowlite/configuring-the-cache-and-the-runner";
   const r = compare(citation, `${SOURCE_TEXT}\n\n${citation}`);
   check(
     "url_tokens_count_zero_words: a URL shared with the source is no matched span",
@@ -416,7 +417,11 @@ const SOURCE_TEXT = [
 {
   const a = shingles(tokenize("one two three four five six"), 5);
   const b = shingles(tokenize("one two three four five six"), 5);
-  check("shingle_and_set_metrics: k=5 over six words yields two shingles", a.size === 2, `${a.size}`);
+  check(
+    "shingle_and_set_metrics: k=5 over six words yields two shingles",
+    a.size === 2,
+    `${a.size}`,
+  );
   check("shingle_and_set_metrics: identical texts are fully contained", containment(a, b) === 1);
   check("shingle_and_set_metrics: identical texts have jaccard 1", jaccard(a, b) === 1);
   check(
@@ -436,14 +441,17 @@ const SOURCE_TEXT = [
   );
 }
 
-const lineOf = (text, needle) =>
-  text.split("\n").findIndex((line) => line.includes(needle)) + 1;
+const lineOf = (text, needle) => text.split("\n").findIndex((line) => line.includes(needle)) + 1;
 {
   const local = JSON.stringify(
     {
       skill_name: "flowlite-config",
       evals: [
-        { id: 1, prompt: "Where does Flowlite read its configuration?", expected_output: UPSTREAM_SENTENCE },
+        {
+          id: 1,
+          prompt: "Where does Flowlite read its configuration?",
+          expected_output: UPSTREAM_SENTENCE,
+        },
       ],
     },
     null,

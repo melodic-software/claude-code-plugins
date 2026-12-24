@@ -18,8 +18,14 @@ const scratch = mkdtempSync(join(tmpdir(), "explain-change-branding-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 function cleanGitEnv(extra = {}) {
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...extra };
-  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete env[key];
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    ...extra,
+  };
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"])
+    delete env[key];
   return env;
 }
 
@@ -38,7 +44,8 @@ describe("explain-change branding and --team-ref isolation", () => {
     mkdirSync(home, { recursive: true });
     mkdirSync(outTmp, { recursive: true });
 
-    const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env: cleanGitEnv(), encoding: "utf8" }).trim();
+    const git = (...args) =>
+      execFileSync("git", ["-C", repo, ...args], { env: cleanGitEnv(), encoding: "utf8" }).trim();
     git("init", "-q", "-b", "main");
     writeFileSync(
       join(repo, "docs/conventions/rendered-views.yaml"),
@@ -58,7 +65,18 @@ describe("explain-change branding and --team-ref isolation", () => {
       ].join("\n") + "\n",
     );
     git("add", "docs/conventions/rendered-views.yaml");
-    git("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base branding");
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "-m",
+      "base branding",
+    );
     const trustedSha = git("rev-parse", "HEAD");
 
     writeFileSync(
@@ -82,10 +100,20 @@ describe("explain-change branding and --team-ref isolation", () => {
       TMP: outTmp,
       CLAUDE_PLUGIN_OPTION_BRANDING: "",
     });
-    const payload = JSON.stringify({ title: "Digest branding check", change: "#1", why: "w", before: "b", after: "a" });
+    const payload = JSON.stringify({
+      title: "Digest branding check",
+      change: "#1",
+      why: "w",
+      before: "b",
+      after: "a",
+    });
 
     const buildPage = (...args) => {
-      const run = spawnSync(process.execPath, [BUILDER, ...args], { input: payload, encoding: "utf8", env });
+      const run = spawnSync(process.execPath, [BUILDER, ...args], {
+        input: payload,
+        encoding: "utf8",
+        env,
+      });
       assert.equal(run.status, 0, run.stderr);
       const page = readFileSync(run.stdout.trim(), "utf8");
       assert.deepEqual(validateView(page), { ok: true, failures: [] });
@@ -111,7 +139,9 @@ describe("explain-change branding and --team-ref isolation", () => {
     assert.ok(!atRefPage.includes("--bg: #E0F0FF;"));
     assert.ok(!atRefPage.includes("Untrusted Working Tree"));
     assert.ok(atRefPage.includes("--sans: IBM Plex Sans, sans-serif;"));
-    assert.ok(atRefPage.includes('<div class="rv-bar"><div class="rv-brand"><svg viewBox="0 0 16 16"'));
+    assert.ok(
+      atRefPage.includes('<div class="rv-bar"><div class="rv-brand"><svg viewBox="0 0 16 16"'),
+    );
     assert.ok(atRefPage.includes('<span class="rv-brand-label">Trusted Team</span>'));
     assert.ok(atRefPage.includes('data-rv-theme="dark"'));
     assert.ok(atRefPage.includes('data-rv-note="note"'));

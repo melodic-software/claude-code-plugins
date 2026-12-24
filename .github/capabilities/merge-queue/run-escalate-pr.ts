@@ -38,7 +38,11 @@ export function parseEscalationPayload(rawJson: string): EscalationPayload {
   if (!parsed || typeof parsed !== "object") {
     throw new Error("ESCALATION_JSON must be a JSON object");
   }
-  if (typeof parsed.prNumber !== "number" || !Number.isSafeInteger(parsed.prNumber) || parsed.prNumber < 1) {
+  if (
+    typeof parsed.prNumber !== "number" ||
+    !Number.isSafeInteger(parsed.prNumber) ||
+    parsed.prNumber < 1
+  ) {
     throw new Error("ESCALATION_JSON.prNumber must be a positive integer");
   }
   if (parsed.reason !== "protected-files" && parsed.reason !== "files-truncated") {
@@ -75,7 +79,10 @@ export function renderEscalationBody(payload: EscalationPayload, runUrl: string)
     );
   }
   if (payload.protectedFiles.length > 0) {
-    const shown = payload.protectedFiles.slice(0, 20).map((file) => `\`${file}\``).join(", ");
+    const shown = payload.protectedFiles
+      .slice(0, 20)
+      .map((file) => `\`${file}\``)
+      .join(", ");
     lines.push(`- **Protected path(s):** ${shown}`);
   }
   if (runUrl) {

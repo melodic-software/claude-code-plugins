@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { configText } from "../backends/cfg.ts";
 import { readConfig } from "../frontends/config.ts";
 import { type Checks, readChecks } from "../frontends/spec.ts";
@@ -103,9 +104,9 @@ function generate({ int, pick }: Random) {
     const add = (text: string) => out.push({ gap: pick(SPACES), text });
     if (key === "CHECK_DEADLOCK") add(pick(["TRUE", "FALSE"]));
     else if (ONE_NAME.includes(key)) add(pick(NAMES));
-    else if (!key.startsWith("CONSTANT")) for (let n = 1 + int(3); n--;) add(pick(NAMES));
+    else if (!key.startsWith("CONSTANT")) for (let n = 1 + int(3); n--; ) add(pick(NAMES));
     else
-      for (let n = 1 + int(2); n--;) {
+      for (let n = 1 + int(2); n--; ) {
         const form = pick(["=", "<-", "<-[M]"]);
         add(pick(["N", "K", "S"]));
         add(form.slice(0, 2));
@@ -116,11 +117,12 @@ function generate({ int, pick }: Random) {
   };
   const tokens = [];
   for (const key of pick([["SPECIFICATION"], ["INIT", "NEXT"]])) tokens.push(...section(key));
-  for (let n = int(4); n--;) tokens.splice(pick([0, tokens.length]), 0, ...section(pick(KEYWORDS)));
-  for (let n = int(3); n--;)
+  for (let n = int(4); n--; )
+    tokens.splice(pick([0, tokens.length]), 0, ...section(pick(KEYWORDS)));
+  for (let n = int(3); n--; )
     tokens.splice(int(tokens.length + 1), 0, { gap: pick(GAPS), text: pick(COMMENTS) });
   const mutations = int(4);
-  for (let n = mutations; n--;) {
+  for (let n = mutations; n--; ) {
     const kind = pick(["typo", "case", "space", "insert", "drop", "section"]);
     const t = tokens[int(tokens.length)];
     const at = int(tokens.length + 1);
@@ -182,70 +184,68 @@ function model(reading: Reading | undefined) {
   return out;
 }
 
-test(
-  `${CONFIGS} configs from seed ${SEED} read in the skill as in TLC, or stop before TLC runs`,
-  { skip },
-  (t) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-config-fuzz-"));
-    t.after(() => fs.rmSync(dir, { recursive: true }));
-    const seeded = random(SEED);
-    const cases: {
-      i: number;
-      text: string;
-      mutated: boolean;
-      skill: Checks | Error;
-      file: string;
-      written: string;
-    }[] = [];
-    const files: string[] = [];
-    for (let i = 0; i < CONFIGS; i++) {
-      const { text, mutated } = generate(seeded);
-      const file = path.join(dir, `${i}.cfg`);
-      fs.writeFileSync(file, text);
-      files.push(file);
-      const written = path.join(dir, `${i}-written.cfg`);
-      let skill: Checks | Error;
-      try {
-        skill = readChecks({ configFile: file, config: readConfig({ file, text }) });
-        fs.writeFileSync(written, configText(skill.written, []));
-        files.push(written);
-      } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        skill = error;
-      }
-      cases.push({ i, text, mutated, skill, file, written });
+test(`${CONFIGS} configs from seed ${SEED} read in the skill as in TLC, or stop before TLC runs`, {
+  skip,
+}, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-config-fuzz-"));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const seeded = random(SEED);
+  const cases: {
+    i: number;
+    text: string;
+    mutated: boolean;
+    skill: Checks | Error;
+    file: string;
+    written: string;
+  }[] = [];
+  const files: string[] = [];
+  for (let i = 0; i < CONFIGS; i++) {
+    const { text, mutated } = generate(seeded);
+    const file = path.join(dir, `${i}.cfg`);
+    fs.writeFileSync(file, text);
+    files.push(file);
+    const written = path.join(dir, `${i}-written.cfg`);
+    let skill: Checks | Error;
+    try {
+      skill = readChecks({ configFile: file, config: readConfig({ file, text }) });
+      fs.writeFileSync(written, configText(skill.written, []));
+      files.push(written);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      skill = error;
     }
-    const tlc = readInTlc(files, String(process.env.TLA2TOOLS));
-    for (const { i, text, mutated, skill, file, written } of cases) {
-      const want = tlc.get(file);
-      assert.ok(want, `TLC printed nothing for config ${i}`);
-      const where = `config ${i} of seed ${SEED}: ${JSON.stringify(text)}\nTLC reads ${JSON.stringify(want)}`;
-      if (skill instanceof Error) {
-        if (skill.message.startsWith("TLC refuses"))
-          assert.ok(!passesTlcStartChecks(want), `The skill says TLC refuses ${where}`);
-        else
-          assert.ok(
-            mutated && skill.message.startsWith("The command cannot read"),
-            `${skill.message}\n${where}`,
-          );
-        continue;
-      }
-      assert.ok(passesTlcStartChecks(want), `The skill reads ${where}`);
-      assert.deepEqual(
-        {
-          invariants: skill.invariants,
-          properties: skill.properties,
-          deadlock: skill.deadlock,
-          model: model(tlc.get(written)),
-        },
-        {
-          invariants: tableOf(want).INVARIANT,
-          properties: tableOf(want).PROPERTY,
-          deadlock: want.deadlock,
-          model: model(want),
-        },
-        where,
-      );
+    cases.push({ i, text, mutated, skill, file, written });
+  }
+  const tlc = readInTlc(files, String(process.env.TLA2TOOLS));
+  for (const { i, text, mutated, skill, file, written } of cases) {
+    const want = tlc.get(file);
+    assert.ok(want, `TLC printed nothing for config ${i}`);
+    const where = `config ${i} of seed ${SEED}: ${JSON.stringify(text)}\nTLC reads ${JSON.stringify(want)}`;
+    if (skill instanceof Error) {
+      if (skill.message.startsWith("TLC refuses"))
+        assert.ok(!passesTlcStartChecks(want), `The skill says TLC refuses ${where}`);
+      else
+        assert.ok(
+          mutated && skill.message.startsWith("The command cannot read"),
+          `${skill.message}\n${where}`,
+        );
+      continue;
     }
-  },
-);
+    assert.ok(passesTlcStartChecks(want), `The skill reads ${where}`);
+    assert.deepEqual(
+      {
+        invariants: skill.invariants,
+        properties: skill.properties,
+        deadlock: skill.deadlock,
+        model: model(tlc.get(written)),
+      },
+      {
+        invariants: tableOf(want).INVARIANT,
+        properties: tableOf(want).PROPERTY,
+        deadlock: want.deadlock,
+        model: model(want),
+      },
+      where,
+    );
+  }
+});

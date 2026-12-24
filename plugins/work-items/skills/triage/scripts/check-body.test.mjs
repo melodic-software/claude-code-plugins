@@ -29,13 +29,16 @@ describe("checkBody", () => {
   });
 
   it("accepts `###` headings an issue form renders, matching heading case loosely", () => {
-    const body = "### context\n\nWhy.\n\n### Proposed  work\n\n- do it\n\n### References\n\n_No response_\n";
+    const body =
+      "### context\n\nWhy.\n\n### Proposed  work\n\n- do it\n\n### References\n\n_No response_\n";
     assert.deepEqual(checkBody(contract, "task", body).missing, []);
     assert.deepEqual(checkBody(contract, "task", body).empty, []);
   });
 
   it("reports a missing required heading and ignores a missing optional one", () => {
-    assert.deepEqual(checkBody(contract, "task", "## Context\n\nWhy.\n").missing, ["Proposed work"]);
+    assert.deepEqual(checkBody(contract, "task", "## Context\n\nWhy.\n").missing, [
+      "Proposed work",
+    ]);
   });
 
   it("reports a form's skipped field and an empty section as empty", () => {

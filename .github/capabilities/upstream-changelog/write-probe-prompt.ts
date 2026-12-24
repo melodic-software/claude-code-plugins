@@ -19,9 +19,7 @@ export function buildProbePrompt(promptFile: string): string {
   ].join("\n");
 }
 
-export function main(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): number {
+export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
   const promptFile = env.PROMPT_FILE;
   if (!promptFile) {
     process.stderr.write("PROMPT_FILE is required\n");

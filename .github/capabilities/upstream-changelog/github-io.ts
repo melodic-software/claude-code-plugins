@@ -27,10 +27,7 @@ export function appendGithubKeyValues(
   }
 }
 
-export function appendStepSummary(
-  filePath: string | undefined,
-  line: string,
-): void {
+export function appendStepSummary(filePath: string | undefined, line: string): void {
   if (!filePath) return;
   appendFileSync(filePath, `${line}\n`, "utf8");
 }

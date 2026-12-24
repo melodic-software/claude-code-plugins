@@ -20,9 +20,10 @@ export function fileDriftIssues(
   return runCommand(path.join(driftDirectory(env), "vendored.txt"));
 }
 
-export function checkBrokenContracts(
-  env: DriftFileEnv = process.env,
-): { readonly ok: boolean; readonly message?: string } {
+export function checkBrokenContracts(env: DriftFileEnv = process.env): {
+  readonly ok: boolean;
+  readonly message?: string;
+} {
   const brokenPath = path.join(driftDirectory(env), "broken-contract.txt");
   if (!fs.existsSync(brokenPath)) {
     return {

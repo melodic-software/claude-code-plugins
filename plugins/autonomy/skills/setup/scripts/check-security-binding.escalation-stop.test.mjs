@@ -1,8 +1,8 @@
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
+
 import { runCheckerOn, scriptsDir } from "./security-binding-test-helpers.mjs";
 
 const guardrailsPath = resolve(scriptsDir, "..", "..", "..", "reference", "guardrails.md");
@@ -32,7 +32,10 @@ function readEscalation() {
       .split("\n")
       .filter((line) => line.startsWith("| `"))
       .map((line) => {
-        const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
+        const cells = line
+          .split("|")
+          .slice(1, -1)
+          .map((cell) => cell.trim());
         return [cells[0].replaceAll("`", ""), cells[2]];
       }),
   );
@@ -49,7 +52,11 @@ test("the escalation table lists exactly the classes this test routes", () => {
 });
 
 test("the stop rule names the three reasons and the kept control", () => {
-  for (const reason of ["intent or vision changes", "alters intent, vision or the primary design", "HIGH or CRITICAL security or cost"]) {
+  for (const reason of [
+    "intent or vision changes",
+    "alters intent, vision or the primary design",
+    "HIGH or CRITICAL security or cost",
+  ]) {
     assert.ok(rule.includes(reason), `stop rule lacks "${reason}"`);
   }
   assert.ok(rule.includes("`untrusted-provenance`, stops for a person whatever the reason"), rule);
@@ -70,12 +77,18 @@ for (const [eventClass, expected] of Object.entries(EXPECTED_STOPS)) {
       delete binding.escalation_routes[eventClass];
     });
     assert.equal(result.status, 1, result.stderr);
-    assert.ok(result.stderr.includes(`escalation_routes.${eventClass}: missing or empty`), result.stderr);
+    assert.ok(
+      result.stderr.includes(`escalation_routes.${eventClass}: missing or empty`),
+      result.stderr,
+    );
   });
 
   if (Object.hasOwn(OWNING_ROUTES, eventClass)) {
     test(`${eventClass}: the stop rule sends it to its owning lane`, () => {
-      assert.ok(rule.includes(OWNING_ROUTES[eventClass]), `stop rule lacks "${OWNING_ROUTES[eventClass]}"`);
+      assert.ok(
+        rule.includes(OWNING_ROUTES[eventClass]),
+        `stop rule lacks "${OWNING_ROUTES[eventClass]}"`,
+      );
     });
   }
 }
@@ -93,6 +106,9 @@ test("untrusted-provenance still stops for a person: C5 merge stays human", () =
     binding.merge_policy.C5 = "auto";
   });
   assert.equal(result.status, 1, result.stderr);
-  assert.ok(result.stderr.includes('merge_policy.C5: "auto" exceeds the matrix cap'), result.stderr);
+  assert.ok(
+    result.stderr.includes('merge_policy.C5: "auto" exceeds the matrix cap'),
+    result.stderr,
+  );
   assert.ok(result.stderr.includes("C5 merge is human always"), result.stderr);
 });

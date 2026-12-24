@@ -244,7 +244,9 @@ test("readCommitCheckRuns parses live captured commit 4c46c12 check-runs and lis
 
   const checks = await reader.readCommitCheckRuns(CAPTURED_REMOVAL_OID);
   assert.equal(checks.length, 30);
-  const failed = checks.filter((entry) => entry.conclusion === "failure").map((entry) => entry.name);
+  const failed = checks
+    .filter((entry) => entry.conclusion === "failure")
+    .map((entry) => entry.name);
   assert.deepEqual(failed, ["CI Status", "Verify Test Scope / Verify Test Scope (1)"]);
   assert.equal(
     checks[0]?.detailsUrl,

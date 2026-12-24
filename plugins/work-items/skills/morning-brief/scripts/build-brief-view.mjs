@@ -15,7 +15,9 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { readFileSync } from "node:fs";
+
 const { applyPluginBranding } = await import(_pluginUrl("lib/apply-branding.mjs").href);
 const { buildView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
 const { writeViewOutput } = await import(_pluginUrl("lib/write-view-output.mjs").href);
@@ -54,17 +56,29 @@ function main(argv) {
     typeof out === "string" &&
     out !== "" &&
     Object.entries(args).every(
-      ([key, value]) => ["--out", "--branding-option"].includes(key) && typeof value === "string" && (value !== "" || key === "--branding-option"),
+      ([key, value]) =>
+        ["--out", "--branding-option"].includes(key) &&
+        typeof value === "string" &&
+        (value !== "" || key === "--branding-option"),
     );
   if (!ok) {
-    console.error("usage: build-brief-view.mjs --out <file> [--branding-option <value>]   (the morning brief on stdin)");
+    console.error(
+      "usage: build-brief-view.mjs --out <file> [--branding-option <value>]   (the morning brief on stdin)",
+    );
     return 2;
   }
   try {
-    const template = applyPluginBranding(readFileSync(new URL("../templates/brief.html", import.meta.url), "utf8"), {
-      brandingOption: args["--branding-option"] ?? null,
+    const template = applyPluginBranding(
+      readFileSync(new URL("../templates/brief.html", import.meta.url), "utf8"),
+      {
+        brandingOption: args["--branding-option"] ?? null,
+      },
+    );
+    const page = buildView({
+      profile: "interactive",
+      template,
+      data: briefData(readFileSync(0, "utf8")),
     });
-    const page = buildView({ profile: "interactive", template, data: briefData(readFileSync(0, "utf8")) });
     writeViewOutput(out, page);
     console.log(out);
     return 0;

@@ -2,15 +2,16 @@ import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { REPO_ROOT } from "../lib/github-repo-root.mjs";
 import { readPostMerge } from "../lib/lane-config.mjs";
 import { DEMOTION, parseRecordMarker } from "./demotion-record.mjs";
-import { REPO_ROOT } from "../lib/github-repo-root.mjs";
 
 export const PATH_LABEL_PREFIX = "merge-path: ";
 export const REVERTED_LABEL = "post-merge: reverted";
 const PATH_LABEL_STEM = "merge-path:";
 const LEGACY_REVERTED_LABEL = "post-merge:reverted";
-const isReverted = (labels) => labels.includes(REVERTED_LABEL) || labels.includes(LEGACY_REVERTED_LABEL);
+const isReverted = (labels) =>
+  labels.includes(REVERTED_LABEL) || labels.includes(LEGACY_REVERTED_LABEL);
 export const labelPath = (label) =>
   label.startsWith(PATH_LABEL_STEM) ? label.slice(PATH_LABEL_STEM.length).trim() || null : null;
 export const LANES = "lanes";
@@ -31,7 +32,9 @@ export const isAgentAuthored = ({ body, commitMessages }) =>
 export function resolvePaths(paths) {
   const out = {};
   for (const [name, path] of Object.entries(paths ?? {})) {
-    const enqueuers = Array.isArray(path?.enqueuers) ? path.enqueuers.filter((l) => typeof l === "string" && LOGIN.test(l)) : [];
+    const enqueuers = Array.isArray(path?.enqueuers)
+      ? path.enqueuers.filter((l) => typeof l === "string" && LOGIN.test(l))
+      : [];
     if (PATH_NAME.test(name) && name !== LANES && path?.mode === "record" && enqueuers.length) {
       out[name] = { mode: "record", enqueuers: enqueuers.map((l) => l.toLowerCase()) };
     }
@@ -41,7 +44,8 @@ export function resolvePaths(paths) {
 
 const actorKey = (actor) =>
   actor?.login
-    ? actor.login.toLowerCase() + (actor.__typename === "Bot" && !actor.login.endsWith("[bot]") ? "[bot]" : "")
+    ? actor.login.toLowerCase() +
+      (actor.__typename === "Bot" && !actor.login.endsWith("[bot]") ? "[bot]" : "")
     : "";
 
 export function pathOf(pr, { identity, paths }) {
@@ -103,19 +107,41 @@ export const toPr = (node) => ({
   queue: node.timelineItems?.nodes?.at(-1) ?? null,
 });
 
-const numbersOf = (text) => [...new Set((text ?? "").split(/\s+/).filter((t) => /^[1-9][0-9]*$/.test(t)).map(Number))];
+const numbersOf = (text) => [
+  ...new Set(
+    (text ?? "")
+      .split(/\s+/)
+      .filter((t) => /^[1-9][0-9]*$/.test(t))
+      .map(Number),
+  ),
+];
 
-const API_BUDGET_LIB = fileURLToPath(new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url));
+const API_BUDGET_LIB = fileURLToPath(
+  new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url),
+);
 
 const defaultGh = (args) =>
   execFileSync(
     "bash",
-    ["-c", '[ -z "${API_BUDGET_TOKEN:-}" ] || { . "$0" 2>/dev/null && api_budget_wrap_gh "$API_BUDGET_TOKEN"; }; gh "$@"', API_BUDGET_LIB, ...args],
+    [
+      "-c",
+      '[ -z "${API_BUDGET_TOKEN:-}" ] || { . "$0" 2>/dev/null && api_budget_wrap_gh "$API_BUDGET_TOKEN"; }; gh "$@"',
+      API_BUDGET_LIB,
+      ...args,
+    ],
     { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] },
   );
 
 const graphql = (gh, query, vars) =>
-  JSON.parse(gh(["api", "graphql", "-f", `query=${query}`, ...Object.entries(vars).flatMap(([k, v]) => ["-f", `${k}=${v}`])]));
+  JSON.parse(
+    gh([
+      "api",
+      "graphql",
+      "-f",
+      `query=${query}`,
+      ...Object.entries(vars).flatMap(([k, v]) => ["-f", `${k}=${v}`]),
+    ]),
+  );
 
 function ensureLabelExists(gh, repo, l, ensured, log) {
   if (ensured.has(l)) return;
@@ -124,7 +150,18 @@ function ensureLabelExists(gh, repo, l, ensured, log) {
     gh(["api", `repos/${repo}/labels/${encodeURIComponent(l)}`]);
   } catch {
     try {
-      gh(["api", "-X", "POST", `repos/${repo}/labels`, "-f", `name=${l}`, "-f", `color=${LABEL_COLOR}`, "-f", "description=Post-merge accounting record (README.md, Merge paths)"]);
+      gh([
+        "api",
+        "-X",
+        "POST",
+        `repos/${repo}/labels`,
+        "-f",
+        `name=${l}`,
+        "-f",
+        `color=${LABEL_COLOR}`,
+        "-f",
+        "description=Post-merge accounting record (README.md, Merge paths)",
+      ]);
     } catch {
       log(`::warning::could not create the label ${l}; adding it anyway`);
     }
@@ -141,17 +178,30 @@ export function label({ repo, merged, reverted, config, gh = defaultGh, log = co
   const [owner, name] = repo.split("/");
   const data = graphql(gh, pullRequestsQuery(numbers), { owner, name }).data?.repository ?? {};
   const prs = Object.values(data).filter(Boolean).map(toPr);
-  const plan = labelPlan(prs, { identity: config.agentIdentity, paths, reverted: new Set(reverted) });
+  const plan = labelPlan(prs, {
+    identity: config.agentIdentity,
+    paths,
+    reverted: new Set(reverted),
+  });
   let failed = 0;
   const ensured = new Set();
   for (const { number, labels } of plan) {
     for (const l of labels) ensureLabelExists(gh, repo, l, ensured, log);
     try {
-      gh(["api", "-X", "POST", `repos/${repo}/issues/${number}/labels`, ...labels.flatMap((l) => ["-f", `labels[]=${l}`])]);
+      gh([
+        "api",
+        "-X",
+        "POST",
+        `repos/${repo}/issues/${number}/labels`,
+        ...labels.flatMap((l) => ["-f", `labels[]=${l}`]),
+      ]);
       log(`labeled #${number}: ${labels.join(", ")}`);
     } catch (e) {
       failed += 1;
-      const reason = String(e.stderr || e.message || "").trim().split("\n")[0].slice(0, 300);
+      const reason = String(e.stderr || e.message || "")
+        .trim()
+        .split("\n")[0]
+        .slice(0, 300);
       log(`::error::could not label #${number} ${labels.join(", ")}: ${reason}`);
     }
   }
@@ -167,7 +217,11 @@ const isRevertRecord = (body) => {
 
 const days = (since, until) => {
   const out = [];
-  for (let d = new Date(`${since}T00:00:00Z`); d <= new Date(`${until}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
+  for (
+    let d = new Date(`${since}T00:00:00Z`);
+    d <= new Date(`${until}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1)
+  ) {
     out.push(d.toISOString().slice(0, 10));
   }
   return out;
@@ -208,7 +262,9 @@ function collectRevertedByRecord(revertRecords, url) {
 function collectCitedFixes(merged, url) {
   const cited = new Map();
   for (const fix of merged.filter((pr) => FIX_TITLE.test(pr.title))) {
-    const refs = new Set([...fix.body.matchAll(/(?<![\w/])#([1-9][0-9]*)\b/g)].map((m) => Number(m[1])));
+    const refs = new Set(
+      [...fix.body.matchAll(/(?<![\w/])#([1-9][0-9]*)\b/g)].map((m) => Number(m[1])),
+    );
     for (const m of fix.body.matchAll(url)) refs.add(Number(m[1]));
     for (const n of refs) if (n !== fix.number) cited.set(n, [...(cited.get(n) ?? []), fix]);
   }
@@ -227,21 +283,36 @@ export function rollup({ repo, since, until, merged, revertRecords, identity }) 
   const cited = collectCitedFixes(merged, url);
   const rows = {};
   for (const pr of inWindow) {
-    const path = pr.labels.map(labelPath).find(Boolean) ?? pathOf(pr, { identity, paths: {} }) ?? OTHER;
+    const path =
+      pr.labels.map(labelPath).find(Boolean) ?? pathOf(pr, { identity, paths: {} }) ?? OTHER;
     const row = (rows[path] ??= { merges: 0, reverts: 0, escapes: 0 });
     row.merges += 1;
     if (isReverted(pr.labels) || revertedByRecord.has(pr.number)) row.reverts += 1;
-    if ((cited.get(pr.number) ?? []).some((fix) => Date.parse(fix.mergedAt) > Date.parse(pr.mergedAt))) row.escapes += 1;
+    if (
+      (cited.get(pr.number) ?? []).some((fix) => Date.parse(fix.mergedAt) > Date.parse(pr.mergedAt))
+    )
+      row.escapes += 1;
   }
   return { repo, since, until, paths: rows };
 }
 
-export function readRollup({ repo, since, until, identity, gh = defaultGh, today = new Date().toISOString().slice(0, 10) }) {
+export function readRollup({
+  repo,
+  since,
+  until,
+  identity,
+  gh = defaultGh,
+  today = new Date().toISOString().slice(0, 10),
+}) {
   const merged = days(since, today < until ? until : today).flatMap((d) =>
     search(gh, MERGED_QUERY, `repo:${repo} is:pr is:merged merged:${d}..${d}`).map(toPr),
   );
   const filers = new Set(["github-actions", identity.replace(/\[bot\]$/, "").toLowerCase()]);
-  const revertRecords = search(gh, RECORDS_QUERY, `repo:${repo} is:issue in:body "babysit-merge-demotion" "signal=revert"`)
+  const revertRecords = search(
+    gh,
+    RECORDS_QUERY,
+    `repo:${repo} is:issue in:body "babysit-merge-demotion" "signal=revert"`,
+  )
     .filter((i) => filers.has((i.author?.login ?? "").replace(/\[bot\]$/, "").toLowerCase()))
     .map((i) => (i.body ?? "").replace(/^\s+/, ""))
     .filter(isRevertRecord);
@@ -284,12 +355,16 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     }
     const root = env.BASE_PATH || REPO_ROOT;
     const config = readPostMerge(root);
-    const repo = option(argv, "--repo") || defaultGh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim();
+    const repo =
+      option(argv, "--repo") ||
+      defaultGh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim();
     const result = readRollup({ repo, since, until, identity: config.agentIdentity });
     console.log(argv.includes("--json") ? JSON.stringify(result, null, 2) : formatRollup(result));
     return;
   }
-  throw new Error("usage: merge-path.mjs label --merged \"<n>...\" --reverted \"<n>...\" | rollup --since <date> --until <date> [--repo <owner/repo>] [--json]");
+  throw new Error(
+    'usage: merge-path.mjs label --merged "<n>..." --reverted "<n>..." | rollup --since <date> --until <date> [--repo <owner/repo>] [--json]',
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

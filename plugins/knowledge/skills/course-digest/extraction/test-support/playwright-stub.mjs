@@ -16,7 +16,8 @@ function createPage(rules) {
     evaluate: async (fn) => {
       const source = String(fn);
       const rule = rules.find((r) => source.includes(r.when));
-      if (!rule) throw new Error(`playwright stub: no evaluate rule matches ${source.slice(0, 80)}`);
+      if (!rule)
+        throw new Error(`playwright stub: no evaluate rule matches ${source.slice(0, 80)}`);
       return rule.value;
     },
   };

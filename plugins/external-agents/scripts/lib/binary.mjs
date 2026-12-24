@@ -31,11 +31,16 @@ const expand = (template, env) => {
 
 const found = (path, source, tried) => ({ path, source, tried, shell: /\.(cmd|bat)$/i.test(path) });
 
-export function resolveBinary(record, { binaryPath, platform = process.platform, env = process.env } = {}) {
+export function resolveBinary(
+  record,
+  { binaryPath, platform = process.platform, env = process.env } = {},
+) {
   const tried = [];
   if (binaryPath) {
     tried.push(binaryPath);
-    return isFile(binaryPath) ? found(binaryPath, "binary_path", tried) : { path: null, source: null, tried, shell: false };
+    return isFile(binaryPath)
+      ? found(binaryPath, "binary_path", tried)
+      : { path: null, source: null, tried, shell: false };
   }
   const windows = platform === "win32";
   const joinPath = windows ? win32.join : join;
@@ -48,10 +53,13 @@ export function resolveBinary(record, { binaryPath, platform = process.platform,
   }
   const exts = windows ? (env.PATHEXT || ".EXE;.CMD;.BAT").split(";").filter(Boolean) : [""];
   const isAbsoluteDir = (windows ? win32 : posix).isAbsolute;
-  for (const dir of (env.PATH ?? env.Path ?? "").split(windows ? ";" : delimiter).filter(isAbsoluteDir)) {
+  for (const dir of (env.PATH ?? env.Path ?? "")
+    .split(windows ? ";" : delimiter)
+    .filter(isAbsoluteDir)) {
     for (const ext of exts) {
       const path = joinPath(dir, record.binary.name + ext.toLowerCase());
-      if (isRunnable(path, windows)) return found(path, "PATH", [...tried, `PATH (${record.binary.name})`]);
+      if (isRunnable(path, windows))
+        return found(path, "PATH", [...tried, `PATH (${record.binary.name})`]);
     }
   }
   tried.push(`PATH (${record.binary.name})`);

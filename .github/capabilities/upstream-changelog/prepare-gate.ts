@@ -17,9 +17,7 @@ export function resolveDailyCap(configText: string): number {
     lanes?: Record<string, { "daily-cap"?: unknown } | undefined>;
   };
   const cap = parsed.lanes?.["upstream-apply-changelog"]?.["daily-cap"];
-  return typeof cap === "number" && Number.isInteger(cap) && cap >= 1
-    ? cap
-    : DEFAULT_DAILY_CAP;
+  return typeof cap === "number" && Number.isInteger(cap) && cap >= 1 ? cap : DEFAULT_DAILY_CAP;
 }
 
 export function prepareGate(

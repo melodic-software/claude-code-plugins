@@ -41,7 +41,10 @@ test("a job runs from its id line to the next line at its indent, found under jo
   assert.deepEqual(wf.ids, ["build", "test"]);
   assert.ok(wf.job("build").startsWith("  build:\n    if: >-\n"));
   assert.ok(wf.job("build").endsWith("        run: echo ok\n"));
-  assert.equal(wf.job("test"), "  test:\n    needs: [build]\n    steps:\n      - uses: actions/checkout@v4\n      - name: Run\n        run: npm test\n");
+  assert.equal(
+    wf.job("test"),
+    "  test:\n    needs: [build]\n    steps:\n      - uses: actions/checkout@v4\n      - name: Run\n        run: npm test\n",
+  );
   assert.throws(() => wf.job("deploy"), /job deploy/);
 });
 
@@ -54,14 +57,23 @@ test("a job's if: folds as YAML folds it, and a job with none reads true", () =>
 
 test("steps read by id or name carry their if:, with: and env:", () => {
   const wf = workflowText(TEXT);
-  assert.deepEqual(wf.steps("build").map((s) => s.name), ["Check", "Report"]);
-  assert.deepEqual(stepsOf(wf.job("test")).map((s) => s.name), ["Run"]);
+  assert.deepEqual(
+    wf.steps("build").map((s) => s.name),
+    ["Check", "Report"],
+  );
+  assert.deepEqual(
+    stepsOf(wf.job("test")).map((s) => s.name),
+    ["Run"],
+  );
   const check = wf.step("build", "check");
   assert.equal(check.name, "Check");
   assert.equal(check.if, "always() && inputs.x != ''");
   assert.deepEqual(check.inputs, { path: ".base" });
   assert.deepEqual(check.env, { TOKEN: "${{ github.token }}" });
-  assert.ok(check.text.endsWith("\n          TOKEN: ${{ github.token }}\n"), "the next step's comment is the next step's");
+  assert.ok(
+    check.text.endsWith("\n          TOKEN: ${{ github.token }}\n"),
+    "the next step's comment is the next step's",
+  );
   const report = wf.stepNamed("build", "Report");
   assert.equal(report.if, "steps.check.outputs.ready == 'true'");
   assert.deepEqual(report.inputs, {});
@@ -74,5 +86,8 @@ test("ifOf reads a single-line or folded if: at the given indent only", () => {
   assert.equal(ifOf("    if: a == 'b'\n        if: c\n", 8), "c");
   assert.equal(ifOf("\n        if: >-\n          a\n          && b\n", 8), "a && b");
   assert.equal(ifOf("        name: x\n", 8), "");
-  assert.equal(ifOf("        if: first\n      - name: y\n        if: >-\n          second\n", 8), "first");
+  assert.equal(
+    ifOf("        if: first\n      - name: y\n        if: >-\n          second\n", 8),
+    "first",
+  );
 });

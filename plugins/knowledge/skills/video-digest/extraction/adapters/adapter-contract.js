@@ -11,9 +11,7 @@ export class UnsupportedSourceError extends Error {
    * @param {readonly string[]} supportedHosts
    */
   constructor(url, supportedHosts) {
-    super(
-      `Unsupported source URL: ${url}. Supported sources: ${supportedHosts.join(", ")}`,
-    );
+    super(`Unsupported source URL: ${url}. Supported sources: ${supportedHosts.join(", ")}`);
     this.name = "UnsupportedSourceError";
     this.supportedHosts = supportedHosts;
   }
@@ -100,9 +98,7 @@ export function classifyErrorDetail(errorPatterns, detail) {
  * @returns {Record<string, unknown>}
  */
 export function sourceMetadataSubset(metadata) {
-  return Object.fromEntries(
-    Object.entries(metadata).filter(([key]) => key.startsWith("source:")),
-  );
+  return Object.fromEntries(Object.entries(metadata).filter(([key]) => key.startsWith("source:")));
 }
 
 /**
@@ -331,9 +327,7 @@ export function validateAdapter(spec) {
   if (
     !Array.isArray(record.hosts) ||
     record.hosts.length === 0 ||
-    !record.hosts.every(
-      (host) => typeof host === "string" && HOST_KEY_PATTERN.test(host),
-    )
+    !record.hosts.every((host) => typeof host === "string" && HOST_KEY_PATTERN.test(host))
   ) {
     violations.push(
       'attribute "hosts" must be a non-empty array of lowercase bare hostnames (no scheme, no path)',
@@ -399,7 +393,9 @@ export function validateAdapter(spec) {
       }
     }
     if (Object.is(capabilityRecord.contentClaim, true)) {
-      violations.push('capability "contentClaim" is reserved and unimplemented; it must not be declared true');
+      violations.push(
+        'capability "contentClaim" is reserved and unimplemented; it must not be declared true',
+      );
     }
   }
 

@@ -45,7 +45,14 @@ export function parseSkillDescriptionBaseline(text, onError) {
   return baseline;
 }
 
-function checkSkillDescriptionLimits({ filePath, rel, length, isTopLevelSkill, skillDescriptionBaseline, fail }) {
+function checkSkillDescriptionLimits({
+  filePath,
+  rel,
+  length,
+  isTopLevelSkill,
+  skillDescriptionBaseline,
+  fail,
+}) {
   if (length === 0) fail(filePath, "skill description must not be empty");
   if (length > SKILL_DESCRIPTION_MAX) {
     fail(
@@ -68,7 +75,14 @@ function checkSkillDescriptionLimits({ filePath, rel, length, isTopLevelSkill, s
   }
 }
 
-function checkSingleSkillFile({ ctx, filePath, parts, skillDescriptionBaseline, topLevelSkillLengths, fail }) {
+function checkSingleSkillFile({
+  ctx,
+  filePath,
+  parts,
+  skillDescriptionBaseline,
+  topLevelSkillLengths,
+  fail,
+}) {
   const frontmatter = frontmatterOf(ctx.read(filePath));
   if (frontmatter === undefined) {
     fail(
@@ -102,7 +116,11 @@ function checkSingleSkillFile({ ctx, filePath, parts, skillDescriptionBaseline, 
   }
 }
 
-function checkStaleSkillDescriptionBaseline(skillDescriptionBaseline, topLevelSkillLengths, failures) {
+function checkStaleSkillDescriptionBaseline(
+  skillDescriptionBaseline,
+  topLevelSkillLengths,
+  failures,
+) {
   for (const [rel, allowed] of skillDescriptionBaseline) {
     const length = topLevelSkillLengths.get(rel);
     const stale = `${SKILL_DESCRIPTION_BASELINE}: stale row for ${rel}:`;
@@ -164,6 +182,10 @@ export function checkSkillDescriptions(ctx) {
     });
   }
 
-  checkStaleSkillDescriptionBaseline(skillDescriptionBaseline, topLevelSkillLengths, result.failures);
+  checkStaleSkillDescriptionBaseline(
+    skillDescriptionBaseline,
+    topLevelSkillLengths,
+    result.failures,
+  );
   return result;
 }

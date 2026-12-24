@@ -41,15 +41,23 @@ test("the root type check accepts an ES module in every package folder and rejec
   }
   const invalid = TREES.flatMap((tree) =>
     EXTENSIONS.map((extension) =>
-      plant(root, `${tree}/planted/invalid.${extension}`, '({ count: "one" }) satisfies { count: number };\n')
-    )
+      plant(
+        root,
+        `${tree}/planted/invalid.${extension}`,
+        '({ count: "one" }) satisfies { count: number };\n',
+      ),
+    ),
   );
 
   const tsc = path.join(root, "node_modules/typescript/bin/tsc");
-  const run = spawnSync(process.execPath, [tsc, "--noEmit", "--pretty", "false", "-p", "tsconfig.json"], {
-    cwd: root,
-    encoding: "utf8",
-  });
+  const run = spawnSync(
+    process.execPath,
+    [tsc, "--noEmit", "--pretty", "false", "-p", "tsconfig.json"],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  );
   const reported = run.stdout.split("\n").filter((line) => line.includes("error TS"));
 
   assert.deepEqual(

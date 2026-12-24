@@ -42,11 +42,7 @@ export function installReleaseCli(
       [`@anthropic-ai/claude-code@${release}`]: true,
     },
   };
-  writeFileSync(
-    path.join(prefixDir, "package.json"),
-    `${JSON.stringify(packageJson)}\n`,
-    "utf8",
-  );
+  writeFileSync(path.join(prefixDir, "package.json"), `${JSON.stringify(packageJson)}\n`, "utf8");
 
   const runNpm = deps.runNpm ?? defaultRunNpm;
   runNpm({
@@ -63,13 +59,7 @@ export function installReleaseCli(
     timeoutMs: INSTALL_TIMEOUT_MS,
   });
   runNpm({
-    args: [
-      "audit",
-      "signatures",
-      `--registry=${REGISTRY}`,
-      "--prefix",
-      prefixDir,
-    ],
+    args: ["audit", "signatures", `--registry=${REGISTRY}`, "--prefix", prefixDir],
     timeoutMs: AUDIT_TIMEOUT_MS,
   });
 }

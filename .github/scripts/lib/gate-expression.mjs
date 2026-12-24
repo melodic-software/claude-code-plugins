@@ -5,7 +5,11 @@ const CONTEXT = /^(?:github|env|vars|job|steps|runner|secrets|needs|inputs)\./;
 const STATUS = /\b(?:always|success|failure|cancelled)\(\s*\)/;
 const LITERALS = { true: true, false: false, null: null };
 
-const unwrap = (expression) => expression.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").trim();
+const unwrap = (expression) =>
+  expression
+    .trim()
+    .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
+    .trim();
 
 const TOKENS = new Map();
 function tokenize(expression) {
@@ -23,7 +27,8 @@ function tokenize(expression) {
   return TOKENS.get(expression);
 }
 
-export const truthy = (v) => !(Object.is(v, false) || v === 0 || v === "" || v === null || v === undefined || Number.isNaN(v));
+export const truthy = (v) =>
+  !(Object.is(v, false) || v === 0 || v === "" || v === null || v === undefined || Number.isNaN(v));
 const string = (v) => (v === null || v === undefined ? "" : String(v));
 const number = (v) => (v === null || v === undefined ? 0 : typeof v === "object" ? NaN : Number(v));
 const equal = (a, b) => {
@@ -32,20 +37,38 @@ const equal = (a, b) => {
   return number(a) === number(b);
 };
 const FUNCTIONS = {
-  contains: (search, item) => (Array.isArray(search) ? search.some((x) => equal(x, item)) : string(search).toLowerCase().includes(string(item).toLowerCase())),
+  contains: (search, item) =>
+    Array.isArray(search)
+      ? search.some((x) => equal(x, item))
+      : string(search).toLowerCase().includes(string(item).toLowerCase()),
   startsWith: (text, prefix) => string(text).toLowerCase().startsWith(string(prefix).toLowerCase()),
-  format: (template, ...args) => string(template).replace(/\{(\d+)\}/g, (_, i) => string(args[Number(i)])),
+  format: (template, ...args) =>
+    string(template).replace(/\{(\d+)\}/g, (_, i) => string(args[Number(i)])),
   fromJSON: (text) => JSON.parse(text),
 };
 
 export function evaluate(expression, context = {}, { status = "success" } = {}) {
   const { text, tokens } = tokenize(expression);
-  const lookup = typeof context === "function" ? context : (path) => (Object.hasOwn(context, path) ? context[path] : path.split(".").reduce((node, key) => node?.[key], context));
-  const statusFunctions = { always: () => true, success: () => status === "success", failure: () => status === "failure", cancelled: () => status === "cancelled" };
+  const lookup =
+    typeof context === "function"
+      ? context
+      : (path) =>
+          Object.hasOwn(context, path)
+            ? context[path]
+            : path.split(".").reduce((node, key) => node?.[key], context);
+  const statusFunctions = {
+    always: () => true,
+    success: () => status === "success",
+    failure: () => status === "failure",
+    cancelled: () => status === "cancelled",
+  };
   let at = 0;
   const peek = () => tokens[at];
   const take = (expected) => {
-    assert.ok(expected === undefined ? at < tokens.length : tokens[at] === expected, `${expected ?? "an operand"} at token ${at} in ${text}`);
+    assert.ok(
+      expected === undefined ? at < tokens.length : tokens[at] === expected,
+      `${expected ?? "an operand"} at token ${at} in ${text}`,
+    );
     return tokens[at++];
   };
   const callFunction = (name) => {
@@ -108,4 +131,5 @@ export function evaluate(expression, context = {}, { status = "success" } = {}) 
 }
 
 export const admits = (condition, context, { status = "success" } = {}) =>
-  (STATUS.test(condition) || status === "success") && (unwrap(condition) === "" || truthy(evaluate(condition, context, { status })));
+  (STATUS.test(condition) || status === "success") &&
+  (unwrap(condition) === "" || truthy(evaluate(condition, context, { status })));

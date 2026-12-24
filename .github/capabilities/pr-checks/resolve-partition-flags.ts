@@ -17,7 +17,10 @@ export function partitionNeedsPlaywright(needsRaw: string): boolean {
   );
 }
 
-export function computePartitionFlags(partitionNeedsJson: string, partitionKey: string): PartitionFlags {
+export function computePartitionFlags(
+  partitionNeedsJson: string,
+  partitionKey: string,
+): PartitionFlags {
   let parsed: unknown;
   try {
     parsed = JSON.parse(partitionNeedsJson || "{}");

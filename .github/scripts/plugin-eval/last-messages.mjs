@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
 import { repoPath } from "../lib/github-repo-root.mjs";
 
 const { scanLeak } = await import(pathToFileURL(repoPath("lib/publish-gate.mjs")).href);
@@ -17,13 +18,18 @@ const objects = (text) =>
     }
   });
 
-export const blocks = (line) => (line.type === "assistant" && Array.isArray(line.message?.content) ? line.message.content : []);
+export const blocks = (line) =>
+  line.type === "assistant" && Array.isArray(line.message?.content) ? line.message.content : [];
 
 export function lastMessage(lines) {
-  const result = lines.findLast((line) => line.type === "result" && typeof line.result === "string");
+  const result = lines.findLast(
+    (line) => line.type === "result" && typeof line.result === "string",
+  );
   if (result) return result.result;
   for (const line of lines.toReversed()) {
-    const texts = blocks(line).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
+    const texts = blocks(line)
+      .filter((part) => part?.type === "text" && typeof part.text === "string")
+      .map((part) => part.text);
     if (texts.length) return texts.join("\n");
   }
   return null;
@@ -33,7 +39,10 @@ export function toolCalls(lines) {
   const counts = new Map();
   for (const part of lines.flatMap(blocks)) {
     if (part?.type !== "tool_use") continue;
-    const name = typeof part.name === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(part.name) ? part.name : "other";
+    const name =
+      typeof part.name === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(part.name)
+        ? part.name
+        : "other";
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return Object.fromEntries(counts);
@@ -54,7 +63,13 @@ export function replies(result, base) {
     for (const [arm, runs] of Object.entries(c?.arms ?? {})) {
       (Array.isArray(runs) ? runs : []).forEach((run, index) => {
         const lines = traceLines(run, base);
-        records.push({ case: c.name ?? c.dir ?? "case", arm, run: index + 1, last_message: lines && lastMessage(lines), tool_calls: lines && toolCalls(lines) });
+        records.push({
+          case: c.name ?? c.dir ?? "case",
+          arm,
+          run: index + 1,
+          last_message: lines && lastMessage(lines),
+          tool_calls: lines && toolCalls(lines),
+        });
       });
     }
   }
@@ -75,11 +90,16 @@ export function main(args = process.argv.slice(2)) {
     return 2;
   }
   const records = replies(result, dirname(resolve(file)));
-  const bytes = Buffer.from(records.map((record) => `${JSON.stringify(record)}\n`).join(""), "utf8");
+  const bytes = Buffer.from(
+    records.map((record) => `${JSON.stringify(record)}\n`).join(""),
+    "utf8",
+  );
   const { block } = scanLeak(bytes);
   const suite = basename(dirname(resolve(out)));
   if (block) {
-    console.log(`::warning title=Eval replies withheld::The leak scan matched ${block} in the ${suite} replies, so the artifact carries no ${basename(out)}.`);
+    console.log(
+      `::warning title=Eval replies withheld::The leak scan matched ${block} in the ${suite} replies, so the artifact carries no ${basename(out)}.`,
+    );
     return 0;
   }
   writeFileSync(out, bytes);

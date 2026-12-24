@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveSourceAdapter, SOURCE_MODULES, sourceAdapters, supportedHosts } from "./registry.js";
+import {
+  resolveSourceAdapter,
+  SOURCE_MODULES,
+  sourceAdapters,
+  supportedHosts,
+} from "./registry.js";
 import { findHostCollisions } from "./shared-adapter-suite.js";
 
 const CANONICAL_EXAMPLE_URLS = {

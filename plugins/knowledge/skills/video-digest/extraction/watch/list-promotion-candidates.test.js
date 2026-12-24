@@ -97,7 +97,9 @@ describe("listPromotionCandidates", () => {
       "claim-inventory.md",
       "## Session segments\n\n| ID | Window |\n| --- | --- |\n| S1 | 0:00-1:00 |\n",
     );
-    expect(() => listPromotionCandidates(sliceDir)).toThrow(/no session parsed.*\*\*Boundary:\*\*/s);
+    expect(() => listPromotionCandidates(sliceDir)).toThrow(
+      /no session parsed.*\*\*Boundary:\*\*/s,
+    );
   });
 });
 

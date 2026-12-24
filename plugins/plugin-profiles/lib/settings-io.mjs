@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { removeFile, replaceFile } from "./atomic-file.mjs";
 import { folderLevel } from "./folder-file.mjs";
 import { realPath } from "./record.mjs";
@@ -11,7 +12,8 @@ export class SettingsConflict extends Error {}
 const ABSENT = "absent";
 const KEYS = ["enabledPlugins", "skillOverrides", "env"];
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-export const hashOf = (text) => (text === null ? ABSENT : createHash("sha256").update(text).digest("hex"));
+export const hashOf = (text) =>
+  text === null ? ABSENT : createHash("sha256").update(text).digest("hex");
 
 export function settingsPaths({ configDir, projectDir, home }) {
   const local = folderLevel(projectDir, home ? { home } : {}).file;
@@ -42,17 +44,23 @@ export function readSettings(path) {
     try {
       doc = JSON.parse(text);
     } catch (error) {
-      throw new SettingsError(`${path} is not valid JSON (${error.message}); fix it before applying a profile`);
+      throw new SettingsError(
+        `${path} is not valid JSON (${error.message}); fix it before applying a profile`,
+      );
     }
     if (!isObject(doc)) throw new SettingsError(`${path} is not a JSON object`);
   }
   for (const key of KEYS) {
-    if (key in doc && !isObject(doc[key])) throw new SettingsError(`${key} in ${path} is not an object`);
+    if (key in doc && !isObject(doc[key]))
+      throw new SettingsError(`${key} in ${path} is not an object`);
   }
   return { path, exists: text !== null, text, hash: hashOf(text), doc };
 }
 
-const layerOf = (doc) => ({ enabledPlugins: { ...doc.enabledPlugins }, skillOverrides: { ...doc.skillOverrides } });
+const layerOf = (doc) => ({
+  enabledPlugins: { ...doc.enabledPlugins },
+  skillOverrides: { ...doc.skillOverrides },
+});
 
 export function readLayers({ paths, managedFiles }) {
   const managed = { enabledPlugins: {}, skillOverrides: {} };
@@ -76,13 +84,18 @@ function formatOf(text) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const second = text.split(eol)[1] ?? "";
   const indent = /^\s+/.exec(second)?.[0] ?? "";
-  return { indent: indent.startsWith("\t") ? "\t" : indent.length, eol, finalNewline: text.endsWith(eol) };
+  return {
+    indent: indent.startsWith("\t") ? "\t" : indent.length,
+    eol,
+    finalNewline: text.endsWith(eol),
+  };
 }
 
 export function editText(settings, edits, { dropEmpty = [] } = {}) {
   const doc = structuredClone(settings.doc);
   for (const [key, changes] of Object.entries(edits)) {
-    if (!KEYS.includes(key)) throw new SettingsError(`refusing to write ${key}: only ${KEYS.join(", ")} are this tool's`);
+    if (!KEYS.includes(key))
+      throw new SettingsError(`refusing to write ${key}: only ${KEYS.join(", ")} are this tool's`);
     if (!Object.keys(changes).length && !isObject(doc[key])) continue;
     const into = isObject(doc[key]) ? doc[key] : {};
     for (const [name, value] of Object.entries(changes)) {

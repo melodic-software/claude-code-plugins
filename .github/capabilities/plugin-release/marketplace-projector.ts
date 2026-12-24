@@ -166,10 +166,7 @@ export const projectMarketplaceEntry = (
   options: ProjectEntryOptions,
 ): ProjectedMarketplaceEntry => {
   const name = requireNonEmptyString(manifest.name, "manifest.name");
-  const description = requireNonEmptyString(
-    manifest.description,
-    `${name}: manifest.description`,
-  );
+  const description = requireNonEmptyString(manifest.description, `${name}: manifest.description`);
   const version = requireNonEmptyString(manifest.version, `${name}: manifest.version`);
   if (!SEMVER_RE.test(version)) {
     throw new Error(`${name}: manifest.version "${version}" must match MAJOR.MINOR.PATCH`);

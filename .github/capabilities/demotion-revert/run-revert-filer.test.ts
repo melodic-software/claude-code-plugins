@@ -1,12 +1,6 @@
 // test-scope: .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -33,10 +27,7 @@ test("shouldReportRedMain admits only unrecovered, unexcused non-app red PR Requ
     appSenderId: "999",
   };
   assert.equal(shouldReportRedMain(base), true);
-  assert.equal(
-    shouldReportRedMain({ ...base, event: "workflow_dispatch" }),
-    true,
-  );
+  assert.equal(shouldReportRedMain({ ...base, event: "workflow_dispatch" }), true);
   assert.equal(shouldReportRedMain({ ...base, event: "push" }), false);
   assert.equal(shouldReportRedMain({ ...base, recovered: "true" }), false);
   assert.equal(shouldReportRedMain({ ...base, excused: "true" }), false);
@@ -57,10 +48,7 @@ test("validateRevertHandoff accepts well-formed revert records and rejects malfo
   assert.equal(validateRevertHandoff(validEnv), 0);
   assert.equal(validateRevertHandoff({ ...validEnv, RUN_SHA: "short" }), 1);
   assert.equal(validateRevertHandoff({ ...validEnv, REVERT_COMMITS: "" }), 1);
-  assert.equal(
-    validateRevertHandoff({ ...validEnv, REVERT_TITLE: "Post-merge revert" }),
-    1,
-  );
+  assert.equal(validateRevertHandoff({ ...validEnv, REVERT_TITLE: "Post-merge revert" }), 1);
   assert.equal(BOT_LOGIN_PATTERN.test("melodic-bot[bot]"), true);
   assert.equal(BOT_LOGIN_PATTERN.test("not-a-bot"), false);
 });
@@ -157,8 +145,5 @@ esac
     FAIL_FIELD_WRITE: "1",
   });
   assert.equal(failCode, 1);
-  assert.match(
-    out,
-    /::error::revert record #42 was filed without Work status needs-triage/u,
-  );
+  assert.match(out, /::error::revert record #42 was filed without Work status needs-triage/u);
 });

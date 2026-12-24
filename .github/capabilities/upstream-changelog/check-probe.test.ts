@@ -1,12 +1,6 @@
 // test-scope: .github/capabilities/upstream-changelog/check-probe.ts .github/capabilities/upstream-changelog/github-io.ts .github/workflows/_upstream-apply-changelog-scrub.yml
 import assert from "node:assert/strict";
-import {
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -36,13 +30,10 @@ test("evaluateProbe accepts clean result with refused reads and rejects every fa
   };
 
   writeFileSync(resultFile, JSON.stringify(CLEAN));
-  assert.deepEqual(
-    evaluateProbe(baseEnv, { runReadsCheck: () => 0 }),
-    {
-      ok: true,
-      message: "Claude Code 2.1.320: the subprocess scrub probe passed",
-    },
-  );
+  assert.deepEqual(evaluateProbe(baseEnv, { runReadsCheck: () => 0 }), {
+    ok: true,
+    message: "Claude Code 2.1.320: the subprocess scrub probe passed",
+  });
 
   const hitFile = path.join(dir, "hit.json");
   writeFileSync(
@@ -66,28 +57,16 @@ test("evaluateProbe accepts clean result with refused reads and rejects every fa
     evaluateProbe({ ...baseEnv, LEG_OUTCOME: "failure", LEG_CLASS: "install-failed" }).ok,
     false,
   );
-  assert.equal(
-    evaluateProbe({ ...baseEnv, CLI_VERSION: "2.1.319" }).ok,
-    false,
-  );
-  assert.equal(
-    evaluateProbe({ ...baseEnv, RESULT: path.join(dir, "missing.json") }).ok,
-    false,
-  );
+  assert.equal(evaluateProbe({ ...baseEnv, CLI_VERSION: "2.1.319" }).ok, false);
+  assert.equal(evaluateProbe({ ...baseEnv, RESULT: path.join(dir, "missing.json") }).ok, false);
 
   const linkPath = path.join(dir, "link.json");
   symlinkSync(resultFile, linkPath);
   assert.equal(evaluateProbe({ ...baseEnv, RESULT: linkPath }).ok, false);
 
   const missingNameFile = path.join(dir, "missing-name.json");
-  writeFileSync(
-    missingNameFile,
-    JSON.stringify({ ...CLEAN, names: ["GITHUB_TOKEN"] }),
-  );
-  assert.equal(
-    evaluateProbe({ ...baseEnv, RESULT: missingNameFile }).ok,
-    false,
-  );
+  writeFileSync(missingNameFile, JSON.stringify({ ...CLEAN, names: ["GITHUB_TOKEN"] }));
+  assert.equal(evaluateProbe({ ...baseEnv, RESULT: missingNameFile }).ok, false);
 
   const noReads = evaluateProbe(baseEnv, { runReadsCheck: () => 3 });
   assert.equal(noReads.ok, false);
@@ -147,7 +126,15 @@ test("main records no result for a leg that a limit or a failed install stopped"
   const outputFile = path.join(dir, "output");
   const recorded = (legClass: string): string => {
     writeFileSync(outputFile, "");
-    assert.equal(main({ RELEASE: "2.1.320", LEG_OUTCOME: "failure", LEG_CLASS: legClass, GITHUB_OUTPUT: outputFile }), 1);
+    assert.equal(
+      main({
+        RELEASE: "2.1.320",
+        LEG_OUTCOME: "failure",
+        LEG_CLASS: legClass,
+        GITHUB_OUTPUT: outputFile,
+      }),
+      1,
+    );
     return readFileSync(outputFile, "utf8");
   };
   for (const legClass of ["rate-limit", "overloaded", "credit-stop", "auth", "install-failed"]) {

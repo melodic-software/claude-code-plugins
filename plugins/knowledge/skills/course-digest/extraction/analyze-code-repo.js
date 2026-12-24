@@ -48,9 +48,7 @@ function checkRepoSize(parsed) {
   log.info(`  Repo size: ~${sizeMB} MB`);
 
   if (sizeKB > MAX_SIZE_KB) {
-    log.error(
-      `  Repo too large (${sizeMB} MB > ${MAX_SIZE_KB / 1024} MB limit). Aborting.`,
-    );
+    log.error(`  Repo too large (${sizeMB} MB > ${MAX_SIZE_KB / 1024} MB limit). Aborting.`);
     process.exit(1);
   }
   if (sizeKB > WARN_SIZE_KB) {
@@ -144,9 +142,7 @@ async function main() {
   log.debug(`  Node: ${process.version} | OS: ${process.platform}`);
 
   if (!githubUrl) {
-    log.warn(
-      "  No githubUrl in course.json resources — skipping code repo analysis.",
-    );
+    log.warn("  No githubUrl in course.json resources — skipping code repo analysis.");
     return;
   }
 
@@ -200,9 +196,7 @@ function writeAnalysis({ cloneDir, codeOutputDir, githubUrl, parsed }) {
     log.info("  Computing section diffs...");
     sectionDiffs = diffSections(cloneDir, structure.sections);
     for (const d of sectionDiffs) {
-      log.info(
-        `    ${d.from} → ${d.to}: +${d.added} ~${d.modified} -${d.removed}`,
-      );
+      log.info(`    ${d.from} → ${d.to}: +${d.added} ~${d.modified} -${d.removed}`);
     }
   }
 

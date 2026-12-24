@@ -271,7 +271,11 @@ describe("relayoutSlice", () => {
   it("refuses a target inside the slice", async () => {
     const { sliceDir } = makeFixture();
 
-    const result = await relayoutSlice({ sliceDir, targetDir: path.join(sliceDir, "out"), replace: true });
+    const result = await relayoutSlice({
+      sliceDir,
+      targetDir: path.join(sliceDir, "out"),
+      replace: true,
+    });
 
     expect(result.exitCode).toBe(1);
     expect(fs.existsSync(path.join(sliceDir, "out"))).toBe(false);
@@ -307,7 +311,9 @@ describe("relayoutSlice", () => {
         "111.en.vtt": "WEBVTT\n",
         "111.info.json": JSON.stringify({ id: "111", display_id: "111" }),
       });
-      state.phases = { acquire: { metrics: { entryCount: 2, ...(primaryMedia ? { primaryMedia } : {}) } } };
+      state.phases = {
+        acquire: { metrics: { entryCount: 2, ...(primaryMedia ? { primaryMedia } : {}) } },
+      };
       fs.writeFileSync(path.join(fixture.sliceDir, "run-state/watch.json"), JSON.stringify(state));
       return fixture;
     }
@@ -346,9 +352,14 @@ describe("relayoutSlice", () => {
         infoJson: `${VIDEO_ID}.json`,
       });
       const state = JSON.parse(read(fixture.sliceDir, "run-state/watch.json"));
-      writeTree(state.tempSession.workDir, { [`${VIDEO_ID}.json`]: JSON.stringify({ id: VIDEO_ID }) });
+      writeTree(state.tempSession.workDir, {
+        [`${VIDEO_ID}.json`]: JSON.stringify({ id: VIDEO_ID }),
+      });
 
-      const result = await relayoutSlice({ sliceDir: fixture.sliceDir, targetDir: fixture.targetDir });
+      const result = await relayoutSlice({
+        sliceDir: fixture.sliceDir,
+        targetDir: fixture.targetDir,
+      });
 
       expect(result.exitCode).toBe(0);
       expect(fs.existsSync(path.join(fixture.targetDir, "transcript/en.vtt"))).toBe(true);
@@ -362,9 +373,14 @@ describe("relayoutSlice", () => {
       const state = JSON.parse(read(fixture.sliceDir, "run-state/watch.json"));
       const { workDir } = state.tempSession;
       fs.rmSync(path.join(workDir, `${VIDEO_ID}.info.json`));
-      writeTree(workDir, { [`${VIDEO_ID}.json`]: JSON.stringify({ id: VIDEO_ID, title: "Recorded Only" }) });
+      writeTree(workDir, {
+        [`${VIDEO_ID}.json`]: JSON.stringify({ id: VIDEO_ID, title: "Recorded Only" }),
+      });
 
-      const result = await relayoutSlice({ sliceDir: fixture.sliceDir, targetDir: fixture.targetDir });
+      const result = await relayoutSlice({
+        sliceDir: fixture.sliceDir,
+        targetDir: fixture.targetDir,
+      });
 
       expect(result.exitCode).toBe(0);
       expect(JSON.parse(read(fixture.targetDir, "metadata/info.json")).title).toBe("Recorded Only");
@@ -383,9 +399,13 @@ describe("relayoutSlice", () => {
   it("gates an unclosed slice on its outcome checks", async () => {
     const { sliceDir, targetDir } = makeFixture({ status: "synthesizing" });
 
-    expect((await relayoutSlice({ sliceDir, targetDir, verifyOutcomes: () => 1 })).exitCode).toBe(1);
+    expect((await relayoutSlice({ sliceDir, targetDir, verifyOutcomes: () => 1 })).exitCode).toBe(
+      1,
+    );
     expect(fs.existsSync(targetDir)).toBe(false);
-    expect((await relayoutSlice({ sliceDir, targetDir, verifyOutcomes: () => 0 })).exitCode).toBe(0);
+    expect((await relayoutSlice({ sliceDir, targetDir, verifyOutcomes: () => 0 })).exitCode).toBe(
+      0,
+    );
   });
 
   it("writes an upstream title with Markdown syntax as plain text in the README", async () => {
@@ -395,7 +415,9 @@ describe("relayoutSlice", () => {
     fs.writeFileSync(watchPath, JSON.stringify({ ...watch, title: "[Episode](trailer.md)\n#1" }));
 
     expect((await relayoutSlice({ sliceDir, targetDir })).exitCode).toBe(0);
-    expect(read(targetDir, "README.md").split("\n")[0]).toBe("# \\[Episode\\]\\(trailer\\.md\\) \\#1");
+    expect(read(targetDir, "README.md").split("\n")[0]).toBe(
+      "# \\[Episode\\]\\(trailer\\.md\\) \\#1",
+    );
   });
 });
 

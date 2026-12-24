@@ -97,9 +97,7 @@ export function classifyCaptionRung(filePath, captionClass = "manual-and-auto") 
   const name = path.basename(filePath).toLowerCase();
   if (!name.endsWith(".vtt")) return null;
 
-  return captionClass === "platform-asr"
-    ? classifyPlatformAsr(name)
-    : classifyManualAndAuto(name);
+  return captionClass === "platform-asr" ? classifyPlatformAsr(name) : classifyManualAndAuto(name);
 }
 
 /**

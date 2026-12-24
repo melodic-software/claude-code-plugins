@@ -1,6 +1,11 @@
 import { existsSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile as realReadFile, rm, writeFile } from "node:fs/promises";
-import fsPromises from "node:fs/promises";
+import fsPromises, {
+  mkdir,
+  mkdtemp,
+  readFile as realReadFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -107,7 +112,15 @@ describe("watch state phase map", () => {
 
   it("tells a fully marked but unclosed slice to close, not to continue a phase", () => {
     let state = sampleTalk();
-    for (const phase of ["acquire", "transcript", "watching", "vision", "harvest", "research", "synthesis"]) {
+    for (const phase of [
+      "acquire",
+      "transcript",
+      "watching",
+      "vision",
+      "harvest",
+      "research",
+      "synthesis",
+    ]) {
       state = markPhaseComplete(state, phase);
     }
     const prompt = buildContinuationPrompt(state);
@@ -118,7 +131,15 @@ describe("watch state phase map", () => {
 
   it("reports a closed slice as complete with no continue line", () => {
     let state = sampleTalk();
-    for (const phase of ["acquire", "transcript", "watching", "vision", "harvest", "research", "synthesis"]) {
+    for (const phase of [
+      "acquire",
+      "transcript",
+      "watching",
+      "vision",
+      "harvest",
+      "research",
+      "synthesis",
+    ]) {
       state = markPhaseComplete(state, phase);
     }
     const prompt = buildContinuationPrompt({ ...state, status: "complete" });
@@ -744,15 +765,18 @@ describe("close removes recorded tempSession directories", () => {
   it.each([
     [0, false],
     [1, true],
-  ])("with outcome checks exiting %i, the resume prompt exists after close: %s", async (outcomeCode, kept) => {
-    const { sliceDir, ...dirs } = await closeWithTemps(outcomeCode);
-    try {
-      expect(existsSync(continuationPromptPath(sliceDir))).toBe(kept);
-    } finally {
-      for (const dir of [sliceDir, dirs.workDir, dirs.framesDir, dirs.sheetsDir, dirs.leftover])
-        await rm(dir, { recursive: true, force: true });
-    }
-  });
+  ])(
+    "with outcome checks exiting %i, the resume prompt exists after close: %s",
+    async (outcomeCode, kept) => {
+      const { sliceDir, ...dirs } = await closeWithTemps(outcomeCode);
+      try {
+        expect(existsSync(continuationPromptPath(sliceDir))).toBe(kept);
+      } finally {
+        for (const dir of [sliceDir, dirs.workDir, dirs.framesDir, dirs.sheetsDir, dirs.leftover])
+          await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("deletes only the directories named in that slice's tempSession", async () => {
     const dirs = await closeWithTemps(0);

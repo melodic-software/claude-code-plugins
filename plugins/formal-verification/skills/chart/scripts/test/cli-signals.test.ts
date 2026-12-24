@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
 import {
   copyCase,
   corpus,
@@ -146,125 +147,113 @@ function sleepyJava(fakes: string) {
   return { java, pidFile };
 }
 
-test(
-  "a SIGKILL of the command stops TLC, removes the temporary folder, and writes nothing",
-  { timeout: 30_000 },
-  async () => {
-    const { fakes, parent, tmpdir } = signalFolders();
-    const { java, pidFile } = sleepyJava(fakes);
-    const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
-    const exited = once(child, "exit");
-    while (!fs.existsSync(pidFile)) await sleep(20);
-    child.kill("SIGKILL");
-    await exited;
-    await assertGone(Number(read(pidFile)));
-    await assertEmpty(parent);
-    await assertEmpty(tmpdir);
-  },
-);
+test("a SIGKILL of the command stops TLC, removes the temporary folder, and writes nothing", {
+  timeout: 30_000,
+}, async () => {
+  const { fakes, parent, tmpdir } = signalFolders();
+  const { java, pidFile } = sleepyJava(fakes);
+  const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
+  const exited = once(child, "exit");
+  while (!fs.existsSync(pidFile)) await sleep(20);
+  child.kill("SIGKILL");
+  await exited;
+  await assertGone(Number(read(pidFile)));
+  await assertEmpty(parent);
+  await assertEmpty(tmpdir);
+});
 
-test(
-  "a SIGKILL of the command while the view draws the chart leaves no folder behind",
-  { timeout: 30_000 },
-  async () => {
-    const { fakes, parent, tmpdir } = signalFolders();
-    const drawing = path.join(fakes, "drawing");
-    const release = path.join(fakes, "release");
-    const dir = blockingView(drawing, { milliseconds: 20_000, release });
-    const child = startCommand(dir, parent, { tmpdir });
-    const exited = once(child, "exit");
-    while (!fs.existsSync(drawing) || !read(drawing)) await sleep(20);
-    child.kill("SIGKILL");
-    await exited;
-    fs.writeFileSync(release, "");
-    await assertGone(-Number(read(drawing)));
-    await assertEmpty(parent);
-    await assertEmpty(tmpdir);
-  },
-);
+test("a SIGKILL of the command while the view draws the chart leaves no folder behind", {
+  timeout: 30_000,
+}, async () => {
+  const { fakes, parent, tmpdir } = signalFolders();
+  const drawing = path.join(fakes, "drawing");
+  const release = path.join(fakes, "release");
+  const dir = blockingView(drawing, { milliseconds: 20_000, release });
+  const child = startCommand(dir, parent, { tmpdir });
+  const exited = once(child, "exit");
+  while (!fs.existsSync(drawing) || !read(drawing)) await sleep(20);
+  child.kill("SIGKILL");
+  await exited;
+  fs.writeFileSync(release, "");
+  await assertGone(-Number(read(drawing)));
+  await assertEmpty(parent);
+  await assertEmpty(tmpdir);
+});
 
-test(
-  "a check killed by a signal stops the command with exit 2, and it writes nothing",
-  { timeout: 30_000 },
-  async () => {
-    const { fakes, parent, tmpdir } = signalFolders();
-    const { java, pidFile } = sleepyJava(fakes);
-    const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
-    let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
-    const closed = once(child, "close");
-    while (!fs.existsSync(pidFile) || !read(pidFile)) await sleep(20);
-    const ps = spawnSync("ps", ["-o", "ppid=", "-p", read(pidFile)], { encoding: "utf8" });
-    const target = Number(String(ps.stdout).trim());
-    assert.ok(
-      Number.isInteger(target) && target > 0 && target !== process.pid,
-      `ps gave no usable parent pid: ${JSON.stringify(ps.stdout)}`,
-    );
-    process.kill(target, "SIGKILL");
-    const [status] = await closed;
-    assert.equal(stderr, "SIGKILL killed the check, so the command wrote nothing.\n");
-    assert.equal(status, 2);
-    assert.deepEqual(fs.readdirSync(parent), []);
-  },
-);
+test("a check killed by a signal stops the command with exit 2, and it writes nothing", {
+  timeout: 30_000,
+}, async () => {
+  const { fakes, parent, tmpdir } = signalFolders();
+  const { java, pidFile } = sleepyJava(fakes);
+  const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
+  const closed = once(child, "close");
+  while (!fs.existsSync(pidFile) || !read(pidFile)) await sleep(20);
+  const ps = spawnSync("ps", ["-o", "ppid=", "-p", read(pidFile)], { encoding: "utf8" });
+  const target = Number(String(ps.stdout).trim());
+  assert.ok(
+    Number.isInteger(target) && target > 0 && target !== process.pid,
+    `ps gave no usable parent pid: ${JSON.stringify(ps.stdout)}`,
+  );
+  process.kill(target, "SIGKILL");
+  const [status] = await closed;
+  assert.equal(stderr, "SIGKILL killed the check, so the command wrote nothing.\n");
+  assert.equal(status, 2);
+  assert.deepEqual(fs.readdirSync(parent), []);
+});
 
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
-  test(
-    `${signal} stops TLC, removes the temporary folder, and writes nothing`,
-    { timeout: 30_000 },
-    async () => {
-      const { pidFile, status } = await signalWhile(signal, (fakes) => {
-        const fake = sleepyJava(fakes);
-        return {
-          dir: path.join(corpus, "DieHard"),
-          ...fake,
-          reached: () => fs.existsSync(fake.pidFile),
-        };
-      });
-      assert.equal(status, 128 + os.constants.signals[signal]);
-      await assertGone(Number(read(pidFile)));
-    },
-  );
+  test(`${signal} stops TLC, removes the temporary folder, and writes nothing`, {
+    timeout: 30_000,
+  }, async () => {
+    const { pidFile, status } = await signalWhile(signal, (fakes) => {
+      const fake = sleepyJava(fakes);
+      return {
+        dir: path.join(corpus, "DieHard"),
+        ...fake,
+        reached: () => fs.existsSync(fake.pidFile),
+      };
+    });
+    assert.equal(status, 128 + os.constants.signals[signal]);
+    await assertGone(Number(read(pidFile)));
+  });
 
-  test(
-    `${signal} while the view draws the chart stops the command, and it writes nothing`,
-    { timeout: 60_000 },
-    async () => {
-      const { status } = await signalWhile(signal, (fakes) => {
-        const drawing = path.join(fakes, "drawing");
-        const dir = blockingView(drawing, { milliseconds: 30_000 });
-        return { dir, reached: () => fs.existsSync(drawing) };
-      });
-      assert.equal(status, 128 + os.constants.signals[signal]);
-    },
-  );
+  test(`${signal} while the view draws the chart stops the command, and it writes nothing`, {
+    timeout: 60_000,
+  }, async () => {
+    const { status } = await signalWhile(signal, (fakes) => {
+      const drawing = path.join(fakes, "drawing");
+      const dir = blockingView(drawing, { milliseconds: 30_000 });
+      return { dir, reached: () => fs.existsSync(drawing) };
+    });
+    assert.equal(status, 128 + os.constants.signals[signal]);
+  });
 
-  test(
-    `${signal} while the command writes its files stops it, and it writes nothing`,
-    { timeout: 60_000 },
-    async () => {
-      const { status } = await signalWhile(signal, () => ({
-        dir: gridCase(150),
-        reached: (parent) => {
-          let files: string[];
-          try {
-            files = fs.readdirSync(parent, { recursive: true, encoding: "utf8" });
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-            throw error;
-          }
-          for (const f of files)
-            if (
-              path.basename(f) === "chart.mmd" &&
-              fs.statSync(path.join(parent, f), { throwIfNoEntry: false })?.size
-            )
-              return true;
-          return false;
-        },
-      }));
-      assert.equal(status, 128 + os.constants.signals[signal]);
-    },
-  );
+  test(`${signal} while the command writes its files stops it, and it writes nothing`, {
+    timeout: 60_000,
+  }, async () => {
+    const { status } = await signalWhile(signal, () => ({
+      dir: gridCase(150),
+      reached: (parent) => {
+        let files: string[];
+        try {
+          files = fs.readdirSync(parent, { recursive: true, encoding: "utf8" });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+          throw error;
+        }
+        for (const f of files)
+          if (
+            path.basename(f) === "chart.mmd" &&
+            fs.statSync(path.join(parent, f), { throwIfNoEntry: false })?.size
+          )
+            return true;
+        return false;
+      },
+    }));
+    assert.equal(status, 128 + os.constants.signals[signal]);
+  });
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
@@ -305,7 +294,6 @@ spawn(process.execPath, ["-e", ${JSON.stringify(sendWhileRead)}, dot, command, $
   });
 }
 
-
 test("a view that ends the check while TLC runs stops TLC, and the command exits 2 and writes nothing", async () => {
   const { java, pidFile } = sleepyJava(tempDir("fakes"));
   const r = run(path.join(corpus, "Login"), {
@@ -320,7 +308,6 @@ test("a view that ends the check while TLC runs stops TLC, and the command exits
   assert.deepEqual(r.files, []);
   await assertGone(Number(read(pidFile)));
 });
-
 
 for (const [what, args, words] of [
   ["an unknown option", ["--bogus"], /Unknown option '--bogus'[\s\S]*Usage:/],
@@ -429,4 +416,3 @@ test("an empty --out folder gets the chart and the report", () => {
   assert.equal(read(path.join(out, "report.md")), read(path.join(corpus, "Login", "report.md")));
   assert.deepEqual(fs.readdirSync(out).sort(), ["chart.mmd", "report.md", "tlc.out"]);
 });
-

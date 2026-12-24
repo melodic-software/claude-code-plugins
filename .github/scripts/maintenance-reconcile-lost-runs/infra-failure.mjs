@@ -15,7 +15,10 @@ export const LOOKBACK_HOURS = 24;
 const inLookback = (run, now) => Date.parse(run.created_at) >= now - LOOKBACK_HOURS * 3_600_000;
 
 export const reconcilerRetries = (run, now) =>
-  run?.status === "completed" && run.conclusion === "failure" && run.run_attempt === 1 && inLookback(run, now);
+  run?.status === "completed" &&
+  run.conclusion === "failure" &&
+  run.run_attempt === 1 &&
+  inLookback(run, now);
 
 const failedLane = (job) => FAILED.has(job?.conclusion) && !AGGREGATE_JOBS.has(job.name);
 
@@ -34,7 +37,12 @@ export function reconcilerOwns({ run, jobs }, now) {
   if (!(now < due)) {
     return "";
   }
-  if (run.status === "completed" && LOST.has(run.conclusion) && run.run_attempt === 1 && inLookback(run, now)) {
+  if (
+    run.status === "completed" &&
+    LOST.has(run.conclusion) &&
+    run.run_attempt === 1 &&
+    inLookback(run, now)
+  ) {
     return `run ${run.id} attempt 1 ended ${run.conclusion}, re-run job re-runs it once`;
   }
   if (!reconcilerRetries(run, now)) {
@@ -54,11 +62,17 @@ export function stepsKnown(job) {
   if (steps[0]?.name !== "Set up job") {
     return false;
   }
-  if (job.status === "completed" && (steps.at(-1)?.name !== "Complete job" || steps.some((step) => step?.status !== "completed"))) {
+  if (
+    job.status === "completed" &&
+    (steps.at(-1)?.name !== "Complete job" || steps.some((step) => step?.status !== "completed"))
+  ) {
     return false;
   }
   const gap = steps.findIndex((step, i) => step?.number != null && step.number !== i + 1);
-  return gap === -1 || steps.slice(gap).every((step) => /^(Post |Complete job$)/.test(String(step?.name ?? "")));
+  return (
+    gap === -1 ||
+    steps.slice(gap).every((step) => /^(Post |Complete job$)/.test(String(step?.name ?? "")))
+  );
 }
 
 export function setupFailed(job) {
@@ -75,14 +89,20 @@ export function setupFailed(job) {
 
 const LOST_RUNNER = /lost communication with the server|runner has received a shutdown signal/i;
 const failureNoted = (annotations, pattern) =>
-  Array.isArray(annotations) && annotations.some((a) => a?.annotation_level === "failure" && pattern.test(String(a.message ?? "")));
+  Array.isArray(annotations) &&
+  annotations.some(
+    (a) => a?.annotation_level === "failure" && pattern.test(String(a.message ?? "")),
+  );
 export const lostRunnerNoted = (job) => failureNoted(job?.annotations, LOST_RUNNER);
 
 const TIME_LIMIT = /^The job has exceeded the maximum execution time of /;
 export const timeLimitNoted = (annotations) => failureNoted(annotations, TIME_LIMIT);
 
 export const stepsUnread = (jobs) =>
-  Array.isArray(jobs) && jobs.some((job) => job?.conclusion === "failure" && !AGGREGATE_JOBS.has(job.name) && !stepsKnown(job));
+  Array.isArray(jobs) &&
+  jobs.some(
+    (job) => job?.conclusion === "failure" && !AGGREGATE_JOBS.has(job.name) && !stepsKnown(job),
+  );
 
 export function infraCause(job) {
   if (STOPPED.has(job?.conclusion)) {
@@ -98,7 +118,9 @@ export function infraCause(job) {
     return "";
   }
   const { steps } = job;
-  const first = steps.find((step) => step?.conclusion === "failure" || STOPPED.has(step?.conclusion));
+  const first = steps.find(
+    (step) => step?.conclusion === "failure" || STOPPED.has(step?.conclusion),
+  );
   if (first === undefined) {
     return "lost runner";
   }
@@ -113,7 +135,11 @@ export function contractOnly(jobs) {
     return false;
   }
   const lanes = jobs.filter((job) => !AGGREGATE_JOBS.has(job?.name));
-  return lanes.length > 0 && lanes.length < jobs.length && lanes.every((job) => job?.conclusion === "skipped");
+  return (
+    lanes.length > 0 &&
+    lanes.length < jobs.length &&
+    lanes.every((job) => job?.conclusion === "skipped")
+  );
 }
 
 export const STEP_BACK = 5;

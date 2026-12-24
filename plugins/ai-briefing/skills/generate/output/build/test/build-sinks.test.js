@@ -13,12 +13,21 @@ import { buildSections } from "../build-sections.js";
 const BUILD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const theme = {
-  bg: "0B1020", bgAccent: "141A2E", bgCard: "1C2440",
-  brandIndigo: "3F3E87", brandRed: "E23B3B",
-  accent: "80BEFF", accent2: "FFB901", accent3: "80FFC0",
-  text: "FFFFFF", textMuted: "9AA3B2", divider: "2A3350",
-  pptFontHead: "Arial", pptFontBody: "Arial",
-  htmlFontHead: "Arial", htmlFontBody: "Arial",
+  bg: "0B1020",
+  bgAccent: "141A2E",
+  bgCard: "1C2440",
+  brandIndigo: "3F3E87",
+  brandRed: "E23B3B",
+  accent: "80BEFF",
+  accent2: "FFB901",
+  accent3: "80FFC0",
+  text: "FFFFFF",
+  textMuted: "9AA3B2",
+  divider: "2A3350",
+  pptFontHead: "Arial",
+  pptFontBody: "Arial",
+  htmlFontHead: "Arial",
+  htmlFontBody: "Arial",
 };
 
 test("HTML news sink drops a javascript: href and keeps a safe https href", () => {
@@ -47,10 +56,7 @@ test("HTML news sink drops a javascript: href and keeps a safe https href", () =
     sectionsHtml.includes('href="https://safe.example/keep"'),
     "safe https href must be rendered",
   );
-  assert.ok(
-    !sectionsHtml.includes("javascript:alert"),
-    "javascript: href must be dropped",
-  );
+  assert.ok(!sectionsHtml.includes("javascript:alert"), "javascript: href must be dropped");
 });
 
 test("PPTX news/condensed sinks drop file:// hyperlinks, keep safe ones and print the footer template", async () => {
@@ -66,13 +72,19 @@ test("PPTX news/condensed sinks drop file:// hyperlinks, keep safe ones and prin
 
     const slides = [
       {
-        type: "news", provider: "openai", tier: "high", title: "News",
+        type: "news",
+        provider: "openai",
+        tier: "high",
+        title: "News",
         subtitle: "s",
         bullets: [{ title: "N", body: "x", urls: [safeNews, evilNews] }],
         section: "openai",
       },
       {
-        type: "condensed", provider: "openai", tier: "low", title: "Condensed",
+        type: "condensed",
+        provider: "openai",
+        tier: "low",
+        title: "Condensed",
         subtitle: "s",
         bullets: [{ title: "C", body: "y", urls: [safeCondensed, evilCondensed] }],
         section: "openai",
@@ -99,7 +111,10 @@ test("PPTX news/condensed sinks drop file:// hyperlinks, keep safe ones and prin
     );
     const newsXml = await zip.file("ppt/slides/slide1.xml").async("string");
     const newsText = [...newsXml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join("");
-    assert.ok(newsText.includes("T  ·  Session 99 of 2026-01-01"), "the footer must follow the template");
+    assert.ok(
+      newsText.includes("T  ·  Session 99 of 2026-01-01"),
+      "the footer must follow the template",
+    );
 
     const targets = [];
     for (const n of relNames) {

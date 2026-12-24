@@ -15,6 +15,7 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -35,9 +36,11 @@ const HELPER_FAIL = 3;
 const RESOLVER_SCRIPT = _pluginPath("lib/resolve-convention-home.sh");
 
 const SHA = /^[0-9a-f]{40}$/;
-const MARKER = /^<!-- merge-risk-line head=([0-9a-f]{40})(?: lane=([a-z][a-z0-9-]{0,63}) run=([1-9][0-9]{0,19}))? -->$/;
+const MARKER =
+  /^<!-- merge-risk-line head=([0-9a-f]{40})(?: lane=([a-z][a-z0-9-]{0,63}) run=([1-9][0-9]{0,19}))? -->$/;
 const RATED = /^Merge-Risk: max=(?:LOW|MEDIUM|HIGH|CRITICAL) demote=(true|false)(?:\s|$)/;
-const RECORD = /^<!-- (babysit-merge-demotion|post-merge-failure) sha=([0-9a-f]{40}) signal=(schedule|dispatch|canary|revert|read-back) -->$/;
+const RECORD =
+  /^<!-- (babysit-merge-demotion|post-merge-failure) sha=([0-9a-f]{40}) signal=(schedule|dispatch|canary|revert|read-back) -->$/;
 const firstLine = (text) => String(text ?? "").split(/\r?\n/)[0];
 
 export function resolveConventionHome(dir, { helper = RESOLVER_SCRIPT, ref = null } = {}) {
@@ -46,9 +49,14 @@ export function resolveConventionHome(dir, { helper = RESOLVER_SCRIPT, ref = nul
   const done = spawnSync(bash, args, { encoding: "utf8", timeout: 15_000, windowsHide: true });
   if (done.status === 0 && done.stdout.trim()) return { home: done.stdout.trim(), problem: null };
   if (HELPER_NO_HOME.has(done.status)) return { home: DEFAULT_CONVENTION_HOME, problem: null };
-  if (done.status === HELPER_FAIL) return { home: DEFAULT_CONVENTION_HOME, problem: done.stderr.trim() };
-  const how = done.error?.message ?? `exit ${done.status}: ${done.stderr.trim().split(/\r?\n/).at(-1) ?? ""}`;
-  return { home: DEFAULT_CONVENTION_HOME, problem: `the convention-home helper did not run (${how})` };
+  if (done.status === HELPER_FAIL)
+    return { home: DEFAULT_CONVENTION_HOME, problem: done.stderr.trim() };
+  const how =
+    done.error?.message ?? `exit ${done.status}: ${done.stderr.trim().split(/\r?\n/).at(-1) ?? ""}`;
+  return {
+    home: DEFAULT_CONVENTION_HOME,
+    problem: `the convention-home helper did not run (${how})`,
+  };
 }
 
 export function pipelineConfigPath(dir, opts = {}) {
@@ -60,7 +68,12 @@ export function pipelineConfigPath(dir, opts = {}) {
 export function readMarker(comments, bot, head) {
   const isApp = (actor) => actor?.__typename === "Bot" && actor.login === bot;
   const newest = (comments ?? [])
-    .filter((c) => isApp(c?.author) && !(c.lastEditedAt && !isApp(c.editor)) && MARKER.exec(firstLine(c.body))?.[1] === head)
+    .filter(
+      (c) =>
+        isApp(c?.author) &&
+        !(c.lastEditedAt && !isApp(c.editor)) &&
+        MARKER.exec(firstLine(c.body))?.[1] === head,
+    )
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
     .at(-1);
   if (!newest) return null;
@@ -82,11 +95,19 @@ const REVERT_SUBJECT = /^Revert "|^revert(\([^)]*\))?!?: /;
 const stripOwnRef = (subject) => subject.replace(/ *\(#[0-9]+\)$/, "");
 
 export function revertsOf({ subject, body }) {
-  const shas = [...new Set([...String(body).matchAll(/This reverts (?:commit )?([0-9a-f]{40})/g)].map((m) => m[1]))];
+  const shas = [
+    ...new Set(
+      [...String(body).matchAll(/This reverts (?:commit )?([0-9a-f]{40})/g)].map((m) => m[1]),
+    ),
+  ];
   if (shas.length) return { shas, prs: [], subjects: [] };
   if (!REVERT_SUBJECT.test(subject)) return null;
   const prs = [
-    ...[...String(body).matchAll(/(?:^|[^A-Za-z0-9_])reverts[ \t]+(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#([0-9]+)/gi)].map((m) => Number(m[1])),
+    ...[
+      ...String(body).matchAll(
+        /(?:^|[^A-Za-z0-9_])reverts[ \t]+(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#([0-9]+)/gi,
+      ),
+    ].map((m) => Number(m[1])),
     ...[...stripOwnRef(subject).matchAll(/\(#([0-9]+)/g)].map((m) => Number(m[1])),
   ];
   if (prs.length) return { shas: [], prs: [...new Set(prs)], subjects: [] };
@@ -94,7 +115,11 @@ export function revertsOf({ subject, body }) {
   if (quoted !== undefined) return { shas: [], prs: [], subjects: [quoted] };
   const rest = subject.replace(REVERT_SUBJECT, "").trimStart();
   const inner = /"(.*)"/.exec(rest)?.[1];
-  return { shas: [], prs: [], subjects: [...new Set([inner, rest, stripOwnRef(rest)].filter((s) => s !== undefined))] };
+  return {
+    shas: [],
+    prs: [],
+    subjects: [...new Set([inner, rest, stripOwnRef(rest)].filter((s) => s !== undefined))],
+  };
 }
 
 export function parseRecordMarker(line) {
@@ -106,15 +131,29 @@ export function readRecord(body) {
   const lines = String(body ?? "").split(/\r?\n/);
   const marker = parseRecordMarker(lines[0]);
   if (!marker) return null;
-  const prs = lines.flatMap((line) => /^- Pull request: \S*\/pull\/([0-9]+)/.exec(line)?.[1] ?? []).map(Number);
+  const prs = lines
+    .flatMap((line) => /^- Pull request: \S*\/pull\/([0-9]+)/.exec(line)?.[1] ?? [])
+    .map(Number);
   const range = lines.flatMap((line) => /^ +- .*`([0-9a-f]{40})`/.exec(line)?.[1] ?? []);
-  const also = lines.flatMap((line) => (line.startsWith("- Also charged by this run: ") ? [...line.matchAll(/`([0-9a-f]{40})`/g)].map((m) => m[1]) : []));
+  const also = lines.flatMap((line) =>
+    line.startsWith("- Also charged by this run: ")
+      ? [...line.matchAll(/`([0-9a-f]{40})`/g)].map((m) => m[1])
+      : [],
+  );
   if (also.length) range.push(marker.sha, ...also);
   return { signal: marker.signal, sha: marker.sha, prs, range };
 }
 
 const ratio = (part, whole) => (whole === 0 ? null : Math.round((part / whole) * 10000) / 10000);
-const COLUMNS = ["rated", "demotion", "demotion_in_range", "canary", "canary_in_range", "revert", "any"];
+const COLUMNS = [
+  "rated",
+  "demotion",
+  "demotion_in_range",
+  "canary",
+  "canary_in_range",
+  "revert",
+  "any",
+];
 const empty = () => Object.fromEntries(COLUMNS.map((k) => [k, 0]));
 const emptyPair = () => ({ true: empty(), false: empty() });
 
@@ -135,7 +174,9 @@ export function compute({ since, until, commits, markers, records }) {
   const demotions = records.filter((r) => DEMOTION_SIGNALS.has(r.signal));
   const canaries = records.filter((r) => r.signal === "canary");
   const hit = (merge, named) => ({
-    alone: named.some((r) => r.range.length === 0 && (r.sha === merge.sha || r.prs.includes(merge.pr))),
+    alone: named.some(
+      (r) => r.range.length === 0 && (r.sha === merge.sha || r.prs.includes(merge.pr)),
+    ),
     inRange: named.some((r) => r.range.includes(merge.sha)),
   });
   const reverts = commits.filter((k) => k.reverts);
@@ -144,7 +185,9 @@ export function compute({ since, until, commits, markers, records }) {
       (k) =>
         k.sha !== merge.sha &&
         k.ct >= merge.ct &&
-        (k.reverts.shas.includes(merge.sha) || k.reverts.prs.includes(merge.pr) || k.reverts.subjects.some((s) => s === merge.subject || s === stripOwnRef(merge.subject))),
+        (k.reverts.shas.includes(merge.sha) ||
+          k.reverts.prs.includes(merge.pr) ||
+          k.reverts.subjects.some((s) => s === merge.subject || s === stripOwnRef(merge.subject))),
     );
   const groups = emptyPair();
   const byLane = {};
@@ -168,31 +211,65 @@ export function compute({ since, until, commits, markers, records }) {
     SIGNALS.map((s) => [
       s,
       groups.true[s] >= MIN_FAILURES && groups.false[s] >= MIN_FAILURES
-        ? { true: ratio(groups.true[s], groups.true.rated), false: ratio(groups.false[s], groups.false.rated) }
+        ? {
+            true: ratio(groups.true[s], groups.true.rated),
+            false: ratio(groups.false[s], groups.false.rated),
+          }
         : "not enough failures to compare",
     ]),
   );
-  return { min_failures: MIN_FAILURES, rated: rated.length, unrated, groups, compare, by_lane: byLane, without_lane: rated.filter((m) => !m.lane).length };
+  return {
+    min_failures: MIN_FAILURES,
+    rated: rated.length,
+    unrated,
+    groups,
+    compare,
+    by_lane: byLane,
+    without_lane: rated.filter((m) => !m.lane).length,
+  };
 }
 
-const table = (rows) => [`| group | ${COLUMNS.join(" | ")} |`, `|${" --- |".repeat(COLUMNS.length + 1)}`, ...rows.map(([name, g]) => `| ${name} | ${COLUMNS.map((k) => g[k]).join(" | ")} |`)];
+const table = (rows) => [
+  `| group | ${COLUMNS.join(" | ")} |`,
+  `|${" --- |".repeat(COLUMNS.length + 1)}`,
+  ...rows.map(([name, g]) => `| ${name} | ${COLUMNS.map((k) => g[k]).join(" | ")} |`),
+];
 
 export function renderMarkdown(result) {
-  const out = [`Rated merges: ${result.rated} (${result.unrated} more armed unrated). Rates need ${result.min_failures} failures in each group.`, ""];
-  out.push(...table([["demote=true", result.groups.true], ["demote=false", result.groups.false]]), "");
+  const out = [
+    `Rated merges: ${result.rated} (${result.unrated} more armed unrated). Rates need ${result.min_failures} failures in each group.`,
+    "",
+  ];
+  out.push(
+    ...table([
+      ["demote=true", result.groups.true],
+      ["demote=false", result.groups.false],
+    ]),
+    "",
+  );
   for (const s of SIGNALS) {
     const c = result.compare[s];
-    out.push(`- ${s}: ${typeof c === "string" ? c : `demote=true ${c.true}, demote=false ${c.false}`}`);
+    out.push(
+      `- ${s}: ${typeof c === "string" ? c : `demote=true ${c.true}, demote=false ${c.false}`}`,
+    );
   }
   const lanes = Object.entries(result.by_lane);
   if (lanes.length) {
     out.push("", `Per lane (${result.without_lane} rated merges name no lane):`, "");
-    out.push(...table(lanes.flatMap(([lane, g]) => [[`${lane} demote=true`, g.true], [`${lane} demote=false`, g.false]])));
+    out.push(
+      ...table(
+        lanes.flatMap(([lane, g]) => [
+          [`${lane} demote=true`, g.true],
+          [`${lane} demote=false`, g.false],
+        ]),
+      ),
+    );
   }
   return `${out.join("\n")}\n`;
 }
 
 export { RateLimited };
+
 let calls = 0;
 
 function gh(args, { raw = false, cwd } = {}) {
@@ -249,7 +326,9 @@ export function searchMergedSlices({
         }
       }
       if (first.issueCount >= searchCap) {
-        onTruncated(`${q}: ${first.issueCount} pull requests, of which a search reads ${searchCap}`);
+        onTruncated(
+          `${q}: ${first.issueCount} pull requests, of which a search reads ${searchCap}`,
+        );
       }
     }
     let page = first;
@@ -268,36 +347,75 @@ export function searchMergedSlices({
 }
 
 export function readMergeAgentIdentity(yaml) {
-  return /^merge:\n(?:[ \t]+(?:[^ \t\n][^\n]*)?\n|\n)*?[ \t]+agent-identity: ([A-Za-z0-9-]+)\[bot\]\s*$/m.exec(yaml)?.[1] ?? null;
+  return (
+    /^merge:\n(?:[ \t]+(?:[^ \t\n][^\n]*)?\n|\n)*?[ \t]+agent-identity: ([A-Za-z0-9-]+)\[bot\]\s*$/m.exec(
+      yaml,
+    )?.[1] ?? null
+  );
 }
 
 export function fetchSnapshot({ dir, branch, repo, since, until, ghCall = gh, configPath } = {}) {
   const truncated = [];
-  const log = execFileSync("git", ["-C", dir, "log", "--first-parent", `--since=@${since}`, "--format=%H%x1f%ct%x1f%s%x1f%b%x1e", branch], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const log = execFileSync(
+    "git",
+    [
+      "-C",
+      dir,
+      "log",
+      "--first-parent",
+      `--since=@${since}`,
+      "--format=%H%x1f%ct%x1f%s%x1f%b%x1e",
+      branch,
+    ],
+    { encoding: "utf8", maxBuffer: 1 << 28 },
+  );
   const commits = log
     .split("\x1e")
     .map((r) => r.replace(/^\n/, ""))
     .filter(Boolean)
     .map((r) => {
       const [sha, ct, subject, body = ""] = r.split("\x1f");
-      return { sha, ct: Number(ct), pr: Number(/\(#([0-9]+)\)$/.exec(subject)?.[1]) || null, subject, demote: squashRating(body), reverts: revertsOf({ subject, body }) };
+      return {
+        sha,
+        ct: Number(ct),
+        pr: Number(/\(#([0-9]+)\)$/.exec(subject)?.[1]) || null,
+        subject,
+        demote: squashRating(body),
+        reverts: revertsOf({ subject, body }),
+      };
     });
-  const ref = typeof branch === "string" && (SHA.test(branch) || /^origin\/[A-Za-z0-9._/-]+$/.test(branch)) ? branch : null;
+  const ref =
+    typeof branch === "string" && (SHA.test(branch) || /^origin\/[A-Za-z0-9._/-]+$/.test(branch))
+      ? branch
+      : null;
   const cfgPath = configPath ?? pipelineConfigPath(dir, { ref });
-  const yaml = ghCall(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${cfgPath}`], { raw: true });
+  const yaml = ghCall(
+    ["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${cfgPath}`],
+    { raw: true },
+  );
   const identity = readMergeAgentIdentity(yaml);
   if (!identity) throw new Error(`${cfgPath} names no merge.agent-identity`);
   const markers = [];
   searchMergedSlices({
     since,
     until,
-    buildQuery: (fromIso, toIso) => `repo:${repo} is:pr is:merged author:app/${identity} merged:${fromIso}..${toIso}`,
+    buildQuery: (fromIso, toIso) =>
+      `repo:${repo} is:pr is:merged author:app/${identity} merged:${fromIso}..${toIso}`,
     fetchPage: (q, after) =>
-      ghCall(["api", "graphql", "-f", `query=${SEARCH}`, "-f", `q=${q}`, ...(after ? ["-f", `after=${after}`] : [])]).data.search,
+      ghCall([
+        "api",
+        "graphql",
+        "-f",
+        `query=${SEARCH}`,
+        "-f",
+        `q=${q}`,
+        ...(after ? ["-f", `after=${after}`] : []),
+      ]).data.search,
     onNode: (pr) => {
       const merge = pr.mergeCommit?.oid;
       if (!SHA.test(String(merge))) return;
-      if (pr.comments.totalCount > 100) truncated.push(`#${pr.number}: only its newest 100 comments were read`);
+      if (pr.comments.totalCount > 100)
+        truncated.push(`#${pr.number}: only its newest 100 comments were read`);
       const marker = readMarker(pr.comments.nodes, identity, pr.headRefOid);
       if (marker) markers.push({ pr: pr.number, merge, ...marker });
     },
@@ -306,7 +424,10 @@ export function fetchSnapshot({ dir, branch, repo, since, until, ghCall = gh, co
   const records = [];
   for (const creator of ["github-actions[bot]", `${identity}[bot]`]) {
     for (let page = 1; ; page += 1) {
-      const batch = ghCall(["api", `repos/${repo}/issues?state=all&creator=${encodeURIComponent(creator)}&since=${new Date(since * 1000).toISOString()}&per_page=100&page=${page}`]);
+      const batch = ghCall([
+        "api",
+        `repos/${repo}/issues?state=all&creator=${encodeURIComponent(creator)}&since=${new Date(since * 1000).toISOString()}&per_page=100&page=${page}`,
+      ]);
       for (const issue of batch) {
         const record = issue.pull_request ? null : readRecord(issue.body);
         if (record) records.push(record);
@@ -323,11 +444,20 @@ function parseArgs(argv, now) {
   const opts = { action: "run", dir: ".", format: "json" };
   const rest = [...argv];
   if (rest[0] === "fetch") opts.action = rest.shift();
-  const keys = { "--repo": "dir", "--branch": "branch", "--since": "since", "--until": "until", "--format": "format", "--snapshot": "snapshot", "--out": "out" };
+  const keys = {
+    "--repo": "dir",
+    "--branch": "branch",
+    "--since": "since",
+    "--until": "until",
+    "--format": "format",
+    "--snapshot": "snapshot",
+    "--out": "out",
+  };
   while (rest.length) {
     const flag = rest.shift();
     const value = rest.shift();
-    if (!keys[flag] || value === undefined) throw new UsageError(`unknown argument or missing value: ${flag}`);
+    if (!keys[flag] || value === undefined)
+      throw new UsageError(`unknown argument or missing value: ${flag}`);
     opts[keys[flag]] = value;
   }
   if (!["json", "md"].includes(opts.format)) throw new UsageError("--format is json or md");
@@ -338,7 +468,9 @@ function parseArgs(argv, now) {
     return seconds;
   };
   opts.until = opts.until ? epoch(opts.until, "--until") + 86400 : Math.floor(now / 1000);
-  opts.since = opts.since ? epoch(opts.since, "--since") : Math.floor((opts.until - 84 * 86400) / 86400) * 86400;
+  opts.since = opts.since
+    ? epoch(opts.since, "--since")
+    : Math.floor((opts.until - 84 * 86400) / 86400) * 86400;
   if (!(opts.since < opts.until)) throw new UsageError("--since must come before --until");
   return opts;
 }
@@ -355,22 +487,49 @@ export function main(argv, now = Date.now()) {
     let snapshot;
     if (opts.snapshot) snapshot = JSON.parse(readFileSync(opts.snapshot, "utf8"));
     else {
-      const branch = opts.branch ?? execFileSync("git", ["-C", opts.dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], { encoding: "utf8" }).trim();
+      const branch =
+        opts.branch ??
+        execFileSync(
+          "git",
+          ["-C", opts.dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+          { encoding: "utf8" },
+        ).trim();
       const repo = gh(["repo", "view", "--json", "nameWithOwner"], { cwd: opts.dir }).nameWithOwner;
-      snapshot = fetchSnapshot({ dir: opts.dir, branch, repo, since: opts.since, until: opts.until });
+      snapshot = fetchSnapshot({
+        dir: opts.dir,
+        branch,
+        repo,
+        since: opts.since,
+        until: opts.until,
+      });
       console.error(`merge-risk-failures: ${calls} gh calls`);
     }
     if (opts.action === "fetch") {
       writeFileSync(opts.out, JSON.stringify(snapshot));
       return 0;
     }
-    const result = { since: day(snapshot.since), until: day(snapshot.until - 1), truncated: snapshot.truncated ?? [], ...compute(snapshot) };
-    process.stdout.write(opts.format === "md" ? `Window ${result.since} to ${result.until}.\n${result.truncated.map((t) => `PARTIAL: ${t}\n`).join("")}${renderMarkdown(result)}` : `${JSON.stringify(result, null, 2)}\n`);
+    const result = {
+      since: day(snapshot.since),
+      until: day(snapshot.until - 1),
+      truncated: snapshot.truncated ?? [],
+      ...compute(snapshot),
+    };
+    process.stdout.write(
+      opts.format === "md"
+        ? `Window ${result.since} to ${result.until}.\n${result.truncated.map((t) => `PARTIAL: ${t}\n`).join("")}${renderMarkdown(result)}`
+        : `${JSON.stringify(result, null, 2)}\n`,
+    );
     return 0;
   } catch (error) {
-    console.error(`merge-risk-failures: ${error instanceof RateLimited ? "rate limited, stopped: " : ""}${error.message} (after ${calls} gh calls)`);
+    console.error(
+      `merge-risk-failures: ${error instanceof RateLimited ? "rate limited, stopped: " : ""}${error.message} (after ${calls} gh calls)`,
+    );
     return error instanceof RateLimited ? 3 : 1;
   }
 }
 
-if (existsSync(process.argv[1] ?? "") && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2));
+if (
+  existsSync(process.argv[1] ?? "") &&
+  fileURLToPath(import.meta.url) === realpathSync(process.argv[1])
+)
+  process.exitCode = main(process.argv.slice(2));

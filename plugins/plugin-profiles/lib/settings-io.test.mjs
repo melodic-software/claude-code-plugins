@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { editText } from "./settings-io.mjs";
 
-const edited = (doc, edits, dropEmpty) => JSON.parse(editText({ doc, text: null }, edits, { dropEmpty }));
+const edited = (doc, edits, dropEmpty) =>
+  JSON.parse(editText({ doc, text: null }, edits, { dropEmpty }));
 
 test("an empty change set drops only an empty section named in dropEmpty", () => {
   const none = { enabledPlugins: {} };
@@ -10,7 +12,9 @@ test("an empty change set drops only an empty section named in dropEmpty", () =>
   assert.deepEqual(edited({}, none, ["enabledPlugins"]), {});
   assert.deepEqual(edited({ enabledPlugins: {} }, none), { enabledPlugins: {} });
   assert.deepEqual(edited({ enabledPlugins: {} }, none, ["enabledPlugins"]), {});
-  assert.deepEqual(edited({ enabledPlugins: { "a@m": true } }, none, ["enabledPlugins"]), { enabledPlugins: { "a@m": true } });
+  assert.deepEqual(edited({ enabledPlugins: { "a@m": true } }, none, ["enabledPlugins"]), {
+    enabledPlugins: { "a@m": true },
+  });
 });
 
 test("removing the last entry keeps the empty section unless dropEmpty names it", () => {

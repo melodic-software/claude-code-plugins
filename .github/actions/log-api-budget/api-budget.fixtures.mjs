@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const WORKFLOW_RUN_ID = "39931677333";
@@ -8,7 +9,8 @@ const STOP_LINE = "core 1792751600\n"; // magic-id: allow a Unix time, not an ID
 
 const RUNNER = {
   API_BUDGET_FORMAT: "notice",
-  GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
+  GITHUB_WORKFLOW_REF:
+    "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
   GITHUB_JOB: "ci-status",
   GITHUB_RUN_ID: WORKFLOW_RUN_ID,
   GITHUB_RUN_ATTEMPT: "2",
@@ -21,7 +23,8 @@ export const POOL_URLS = {
   code_search: "https://api.github.com/search/code?q=x",
 };
 
-export const untilByPool = (latch) => Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)]));
+export const untilByPool = (latch) =>
+  Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)]));
 
 export function withDir(fn) {
   const dir = tempDir("api-budget-");
@@ -39,7 +42,12 @@ export const bashWith = (library) =>
       encoding: "utf8",
       env: { PATH: path, RUNNER_TEMP: dir, TMPDIR: dir, ...RUNNER, ...env },
     });
-    return { stdout: result.stdout, stderr: result.stderr, status: result.status, signal: result.signal };
+    return {
+      stdout: result.stdout,
+      stderr: result.stderr,
+      status: result.status,
+      signal: result.signal,
+    };
   };
 
 export function makeStopFileError(dir, layout) {

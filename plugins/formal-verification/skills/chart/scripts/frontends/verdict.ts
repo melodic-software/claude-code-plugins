@@ -2,9 +2,7 @@ import { EC, type Part } from "../ir.ts";
 import { textOf } from "./messages.ts";
 
 export type Break =
-  | { kind: "deadlock" }
-  | { kind: "temporal" }
-  | { kind: "invariant" | "property"; name: string };
+  { kind: "deadlock" } | { kind: "temporal" } | { kind: "invariant" | "property"; name: string };
 
 const NAMED = new Map<number, ["invariant" | "property", RegExp]>([
   [EC.TLC_INVARIANT_VIOLATED_INITIAL, ["invariant", /^Invariant (.+) is violated by the initial/]],

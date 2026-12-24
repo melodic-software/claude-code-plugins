@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parsePlan, render, validateView, VIEW_KINDS, ViewBuildError } from "../lib/view-builder.mjs";
+
+import {
+  parsePlan,
+  render,
+  VIEW_KINDS,
+  ViewBuildError,
+  validateView,
+} from "../lib/view-builder.mjs";
 import { MEDIUMS } from "../lib/view-registry.mjs";
 import { resolveMedium } from "../lib/view-settings.mjs";
 import { deliverView } from "./build-view.mjs";
@@ -51,12 +58,21 @@ const DESIGN_RECORD = [
 ].join("\n");
 
 const PLAN_RECORD = readFileSync(join(HERE, "testdata", "plan-record.md"), "utf8");
-const dataOf = (page) => JSON.parse(/<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(page)[1]);
-const resolution = (medium, decidedBy, preferred = medium) => ({ preferred, medium, decidedBy, notices: [] });
+const dataOf = (page) =>
+  JSON.parse(/<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(page)[1]);
+const resolution = (medium, decidedBy, preferred = medium) => ({
+  preferred,
+  medium,
+  decidedBy,
+  notices: [],
+});
 
 const memory = () => {
   const pages = [];
-  return { pages, write: (page, kind) => (pages.push(page), `/views/${kind}-${pages.length}.html`) };
+  return {
+    pages,
+    write: (page, kind) => (pages.push(page), `/views/${kind}-${pages.length}.html`),
+  };
 };
 
 describe("the design kind", () => {
@@ -66,19 +82,28 @@ describe("the design kind", () => {
       intro: "Gate: PASS (design handoff).",
       sections: [
         { name: "Module layout", lines: ["| Module | Owns |", "|---|---|", "| Cache | entries |"] },
-        { name: "Contracts", lines: ["```text", "get(key) -> value?", "## inside a fence, not a heading", "```"] },
+        {
+          name: "Contracts",
+          lines: ["```text", "get(key) -> value?", "## inside a fence, not a heading", "```"],
+        },
       ],
     });
   });
 
   test("a record with no ## Design section is refused as data", () => {
-    assert.throws(() => VIEW_KINDS.design.parse("# Plan\n\n## Plan\n\n### Phase 1\n"), ViewBuildError);
+    assert.throws(
+      () => VIEW_KINDS.design.parse("# Plan\n\n## Plan\n\n### Phase 1\n"),
+      ViewBuildError,
+    );
   });
 
   test("renders a page that passes the interactive profile", () => {
     const page = render("planning", "design", DESIGN_RECORD);
     assert.equal(validateView(page).ok, true, validateView(page).failures?.join(", "));
-    assert.deepEqual(dataOf(page).sections.map((s) => s.name), ["Module layout", "Contracts"]);
+    assert.deepEqual(
+      dataOf(page).sections.map((s) => s.name),
+      ["Module layout", "Contracts"],
+    );
   });
 });
 
@@ -89,12 +114,19 @@ describe("parsePlan", () => {
       goal: "Cache repeated query results so a repeated lookup skips the database.",
       blast: "MEDIUM",
       brief: {
-        problem: ["Repeated order lookups hit the database on every request.", "Peak latency is twice the target."],
+        problem: [
+          "Repeated order lookups hit the database on every request.",
+          "Peak latency is twice the target.",
+        ],
         constraints: ["No new runtime dependency."],
         outOfScope: ["Cache invalidation across instances."],
       },
       behaviors: [
-        { id: "B1", text: "A repeated order lookup returns without a database read.", cites: "AC1" },
+        {
+          id: "B1",
+          text: "A repeated order lookup returns without a database read.",
+          cites: "AC1",
+        },
         { id: "B2", text: "Each lookup logs whether it hit the cache.", cites: "AC2" },
       ],
       process: "AC3",
@@ -104,8 +136,18 @@ describe("parsePlan", () => {
         { id: "AC3", text: "The PR body links the issue it closes." },
       ],
       decisions: [
-        { decision: "D1 In-process cache first", changes: "Phase 1 adds a map-backed cache", basis: "the handler runs in one process", source: "plan" },
-        { decision: "D2 Log through the existing logger", changes: "Phase 2 reuses `log.info`", basis: "the logger module read this session", source: "plan" },
+        {
+          decision: "D1 In-process cache first",
+          changes: "Phase 1 adds a map-backed cache",
+          basis: "the handler runs in one process",
+          source: "plan",
+        },
+        {
+          decision: "D2 Log through the existing logger",
+          changes: "Phase 2 reuses `log.info`",
+          basis: "the logger module read this session",
+          source: "plan",
+        },
       ],
       phases: [
         {
@@ -114,8 +156,16 @@ describe("parsePlan", () => {
           what: "Add the cache module and read through it in the order handler.",
           satisfies: "AC1",
           delivers: "B1",
-          criteria: ["`pytest tests/test_cache.py` exits 0", '`grep -c "cache.get" src/orders/handler.py` prints 1'],
-          shapes: [{ anchor: "src/orders/handler.py#get_order", body: "get_order\n+ cache.get\n  db.fetch_order" }],
+          criteria: [
+            "`pytest tests/test_cache.py` exits 0",
+            '`grep -c "cache.get" src/orders/handler.py` prints 1',
+          ],
+          shapes: [
+            {
+              anchor: "src/orders/handler.py#get_order",
+              body: "get_order\n+ cache.get\n  db.fetch_order",
+            },
+          ],
         },
         {
           status: "TODO",
@@ -131,11 +181,26 @@ describe("parsePlan", () => {
   });
 
   test("a missing part is an empty list or empty text, and a No Brief plan takes its Goal line", () => {
-    const plan = parsePlan("No Brief: a one-line fix.\nGoal: fix the typo; done when the page reads right.\n\n## Plan\n\n### Phase 1: Fix [TODO]\n");
+    const plan = parsePlan(
+      "No Brief: a one-line fix.\nGoal: fix the typo; done when the page reads right.\n\n## Plan\n\n### Phase 1: Fix [TODO]\n",
+    );
     assert.equal(plan.goal, "fix the typo; done when the page reads right.");
     assert.deepEqual([plan.title, plan.blast, plan.process], ["", "", ""]);
-    assert.deepEqual([plan.behaviors, plan.criteria, plan.decisions, plan.brief.problem], [[], [], [], []]);
-    assert.deepEqual(plan.phases, [{ status: "TODO", name: "Phase 1: Fix", what: "", satisfies: "", delivers: "", criteria: [], shapes: [] }]);
+    assert.deepEqual(
+      [plan.behaviors, plan.criteria, plan.decisions, plan.brief.problem],
+      [[], [], [], []],
+    );
+    assert.deepEqual(plan.phases, [
+      {
+        status: "TODO",
+        name: "Phase 1: Fix",
+        what: "",
+        satisfies: "",
+        delivers: "",
+        criteria: [],
+        shapes: [],
+      },
+    ]);
   });
 
   test("only a ### Phase N: heading under ## Plan is a phase, as the outcome gate counts them", () => {
@@ -159,7 +224,10 @@ describe("parsePlan", () => {
         "",
       ].join("\n"),
     );
-    assert.deepEqual(plan.phases.map((phase) => phase.name), ["Phase 1: Fix", "Phase 2.5: Wire", "Phase IV: Ship"]);
+    assert.deepEqual(
+      plan.phases.map((phase) => phase.name),
+      ["Phase 1: Fix", "Phase 2.5: Wire", "Phase IV: Ship"],
+    );
   });
 
   test("a criterion or behavior that wraps onto an indented line keeps its whole text", () => {
@@ -186,7 +254,9 @@ describe("parsePlan", () => {
       { id: "AC1", text: "If the upload fails, the partial manifest must be discarded." },
       { id: "AC2", text: "One line." },
     ]);
-    assert.deepEqual(plan.behaviors, [{ id: "B1", text: "The view shows every phase in record order", cites: "AC2" }]);
+    assert.deepEqual(plan.behaviors, [
+      { id: "B1", text: "The view shows every phase in record order", cites: "AC2" },
+    ]);
   });
 
   test("a record with no ## Plan section is refused as data", () => {
@@ -204,7 +274,10 @@ describe("render", () => {
   });
 
   test("a plan record that names no title shows Plan", () => {
-    assert.equal(dataOf(render("planning", "plan", "## Plan\n\n### Phase 1: Fix [TODO]\n")).title, "Plan");
+    assert.equal(
+      dataOf(render("planning", "plan", "## Plan\n\n### Phase 1: Fix [TODO]\n")).title,
+      "Plan",
+    );
   });
 
   test("refuses a kind the producer does not register", () => {
@@ -218,7 +291,13 @@ describe("render", () => {
 
 describe("deliverView", () => {
   const deliverPlan = ({ decidedBy = "plugin default", ...rest } = {}) =>
-    deliverView({ kind: "plan", record: PLAN_RECORD, resolution: resolution("artifact", decidedBy), write: memory().write, ...rest });
+    deliverView({
+      kind: "plan",
+      record: PLAN_RECORD,
+      resolution: resolution("artifact", decidedBy),
+      write: memory().write,
+      ...rest,
+    });
 
   test("a medium registered only in a fixture registry delivers a plan view", () => {
     const delivered = [];
@@ -230,7 +309,13 @@ describe("deliverView", () => {
       deliver: (view) => (delivered.push(view), { location: `fake:${view.path}` }),
     });
     const { pages, write } = memory();
-    const out = deliverView({ kind: "plan", record: PLAN_RECORD, resolution: resolution("fake", "argument"), mediums: { ...MEDIUMS, fake }, write });
+    const out = deliverView({
+      kind: "plan",
+      record: PLAN_RECORD,
+      resolution: resolution("fake", "argument"),
+      mediums: { ...MEDIUMS, fake },
+      write,
+    });
     assert.equal(delivered.length, 1);
     assert.equal(delivered[0].path, "/views/plan-1.html");
     assert.equal(out.delivery.location, "fake:/views/plan-1.html");
@@ -259,7 +344,10 @@ describe("deliverView", () => {
   });
 
   test("the publish gate keeps a credential-shaped record local in a public repository", () => {
-    const record = PLAN_RECORD.replace("Cache repeated query results", `token ghp_${"a".repeat(36)}`);
+    const record = PLAN_RECORD.replace(
+      "Cache repeated query results",
+      `token ghp_${"a".repeat(36)}`,
+    );
     const out = deliverPlan({ record, visibility: "PUBLIC" });
     assert.equal(out.delivery.publish, undefined);
     assert.match(out.report[0], /^view: file \(publish gate: .*GitHub token/);
@@ -272,7 +360,12 @@ describe("deliverView", () => {
 
   test("the terminal builds no page", () => {
     const { pages, write } = memory();
-    const out = deliverView({ kind: "design", record: "no design here", resolution: resolution("terminal", "userConfig"), write });
+    const out = deliverView({
+      kind: "design",
+      record: "no design here",
+      resolution: resolution("terminal", "userConfig"),
+      write,
+    });
     assert.equal(pages.length, 0);
     assert.deepEqual(out.delivery, { location: "terminal" });
   });
@@ -281,14 +374,31 @@ describe("deliverView", () => {
 describe("the planning producer", () => {
   test("ships a private Artifact as its default when no scope decides", () => {
     const home = tempDir();
-    const got = resolveMedium({ producer: "planning", userConfig: "auto" }, { userHome: home, dataDir: null });
-    assert.deepEqual([got.preferred, got.medium, got.decidedBy], ["artifact", "artifact", "plugin default"]);
+    const got = resolveMedium(
+      { producer: "planning", userConfig: "auto" },
+      { userHome: home, dataDir: null },
+    );
+    assert.deepEqual(
+      [got.preferred, got.medium, got.decidedBy],
+      ["artifact", "artifact", "plugin default"],
+    );
   });
 });
 
 describe("the build-view CLI", () => {
-  const env = (dir, extra = {}) => ({ ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_PROJECT_DIR: dir, TMPDIR: dir, TEMP: dir, TMP: dir, CI: "", ...extra });
-  const runCli = (dir, args, { input, extra } = {}) => spawnSync("node", [CLI, ...args], { input, encoding: "utf8", env: env(dir, extra) });
+  const env = (dir, extra = {}) => ({
+    ...process.env,
+    HOME: dir,
+    USERPROFILE: dir,
+    CLAUDE_PROJECT_DIR: dir,
+    TMPDIR: dir,
+    TEMP: dir,
+    TMP: dir,
+    CI: "",
+    ...extra,
+  });
+  const runCli = (dir, args, { input, extra } = {}) =>
+    spawnSync("node", [CLI, ...args], { input, encoding: "utf8", env: env(dir, extra) });
   const designRecord = (dir) => {
     const path = join(dir, "PLAN.md");
     writeFileSync(path, DESIGN_RECORD);
@@ -318,7 +428,10 @@ describe("the build-view CLI", () => {
 
   test("a non-interactive run builds no page", () => {
     const dir = tempDir();
-    const run = runCli(dir, ["plan", "--option", "artifact"], { input: PLAN_RECORD, extra: { CI: "true" } });
+    const run = runCli(dir, ["plan", "--option", "artifact"], {
+      input: PLAN_RECORD,
+      extra: { CI: "true" },
+    });
     assert.equal(run.status, 0, run.stderr);
     const [json, report] = run.stdout.trim().split("\n");
     assert.deepEqual(JSON.parse(json), { location: "terminal" });
@@ -326,18 +439,30 @@ describe("the build-view CLI", () => {
   });
 
   test("an empty --option is unset, as the resolver reads it", () => {
-    const run = runCli(tempDir(), ["plan", "--option", ""], { input: PLAN_RECORD, extra: { CI: "true" } });
+    const run = runCli(tempDir(), ["plan", "--option", ""], {
+      input: PLAN_RECORD,
+      extra: { CI: "true" },
+    });
     assert.equal(run.status, 0, run.stderr);
-    assert.match(run.stdout.trim().split("\n")[1], /^view: terminal \(fell back: artifact unreachable/);
+    assert.match(
+      run.stdout.trim().split("\n")[1],
+      /^view: terminal \(fell back: artifact unreachable/,
+    );
   });
 
   test("--argument naming no medium exits 2", () => {
-    const run = runCli(tempDir(), ["plan", "--option", "auto", "--argument", "paper"], { input: PLAN_RECORD });
+    const run = runCli(tempDir(), ["plan", "--option", "auto", "--argument", "paper"], {
+      input: PLAN_RECORD,
+    });
     assert.equal(run.status, 2);
   });
 
   test("--option with --connect exits 2", () => {
-    const run = runCli(tempDir(), ["plan", "--option", "auto", "--connect", "http://127.0.0.1:8765", "--out", "/x/page.html"], { input: PLAN_RECORD });
+    const run = runCli(
+      tempDir(),
+      ["plan", "--option", "auto", "--connect", "http://127.0.0.1:8765", "--out", "/x/page.html"],
+      { input: PLAN_RECORD },
+    );
     assert.equal(run.status, 2);
   });
 });

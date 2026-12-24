@@ -15,6 +15,7 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import path from "node:path";
 
 const { directoryVisibility } = await import(_pluginUrl("scripts/repo-visibility.mjs").href);
@@ -62,7 +63,8 @@ process.exit(
       parsed.dataDir
         ? {
             ...dataDirEnv(inherited, parsed),
-            PLAYWRIGHT_BROWSERS_PATH: inherited.PLAYWRIGHT_BROWSERS_PATH || path.join(parsed.dataDir, "ms-playwright"),
+            PLAYWRIGHT_BROWSERS_PATH:
+              inherited.PLAYWRIGHT_BROWSERS_PATH || path.join(parsed.dataDir, "ms-playwright"),
           }
         : inherited,
   }),

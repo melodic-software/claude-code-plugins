@@ -230,7 +230,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
     constraints: [],
     actionConstraints: [],
   };
-  for (let t = next(); t !== eof;) {
+  for (let t = next(); t !== eof; ) {
     const keyword = t;
     const section = SECTIONS.get(keyword.image);
     if (!section) throw refuse(t.line, "It was expecting a keyword, but did not find it.");

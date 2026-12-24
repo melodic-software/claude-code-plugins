@@ -18,7 +18,10 @@ const EDIT_SLACK_MS = 60_000;
 export const FOOTER = /^`?claude-lane: (claude-review|claude-security-review)`?$/;
 export const BINDING = /^<!-- claude-lane-run id=([1-9][0-9]{0,19}) sha=([0-9a-f]{40}) -->$/;
 
-const lines = (body) => String(body ?? "").replace(/\r\n/g, "\n").split("\n");
+const lines = (body) =>
+  String(body ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
 const nonBlankIndexes = (all) => all.flatMap((line, i) => (line.trim() === "" ? [] : [i]));
 
 export function laneFooter(body) {
@@ -60,7 +63,10 @@ export function withoutLaneFooters(body) {
   }
 }
 
-export const bodyDigest = (body) => createHash("sha256").update(String(body ?? ""), "utf8").digest("hex");
+export const bodyDigest = (body) =>
+  createHash("sha256")
+    .update(String(body ?? ""), "utf8")
+    .digest("hex");
 
 export function wasEdited({ createdAt, updatedAt, lastEditedAt } = {}) {
   if (lastEditedAt !== undefined) {
@@ -71,7 +77,10 @@ export function wasEdited({ createdAt, updatedAt, lastEditedAt } = {}) {
 }
 
 export function legacyCounts(comment, cutoff = LEGACY_CUTOFF) {
-  return cutoff === null || (Date.parse(comment.createdAt ?? "") <= Date.parse(cutoff) && !wasEdited(comment));
+  return (
+    cutoff === null ||
+    (Date.parse(comment.createdAt ?? "") <= Date.parse(cutoff) && !wasEdited(comment))
+  );
 }
 
 function findZipEocd(buf) {
@@ -127,13 +136,18 @@ export function recordEntries(text) {
 }
 
 const attemptRecords = (run, lane) => {
-  const attempts = Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0 ? run.run_attempt : 1;
+  const attempts =
+    Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0 ? run.run_attempt : 1;
   return Array.from({ length: attempts }, (_, i) => `${RECORD_PREFIX}${lane}-${i + 1}`);
 };
 
 export function settledRun({ run, recorded }, workflows = LANE_WORKFLOWS) {
   const lane = Object.keys(workflows).find((name) => workflows[name] === run?.path);
-  return lane !== undefined && run.status === "completed" && attemptRecords(run, lane).every((name) => recorded.has(name));
+  return (
+    lane !== undefined &&
+    run.status === "completed" &&
+    attemptRecords(run, lane).every((name) => recorded.has(name))
+  );
 }
 
 function runMatchesHead(run, { binding, lane, workflows, head }) {
@@ -161,20 +175,35 @@ function entriesListComment(entries, { lane, pr, binding, comment, digest }) {
 
 function commentWithinRunWindow(run, comment) {
   const at = Date.parse(comment.createdAt ?? "");
-  return Date.parse(run.created_at) <= at && at <= Date.parse(run.updated_at) && !wasEdited(comment);
+  return (
+    Date.parse(run.created_at) <= at && at <= Date.parse(run.updated_at) && !wasEdited(comment)
+  );
 }
 
-export function laneChecker({ pr, getPull, getRun, listArtifacts, download, workflows = LANE_WORKFLOWS, cutoff = LEGACY_CUTOFF, store }) {
+export function laneChecker({
+  pr,
+  getPull,
+  getRun,
+  listArtifacts,
+  download,
+  workflows = LANE_WORKFLOWS,
+  cutoff = LEGACY_CUTOFF,
+  store,
+}) {
   const runs = new Map();
   let pull;
   const readPull = () => (pull ??= getPull(Number(pr)));
   const loadRun = async (runId) => {
     const run = await getRun(runId);
-    const live = (await listArtifacts(runId)).filter((a) => String(a?.name ?? "").startsWith(RECORD_PREFIX) && !Object.is(a.expired, true));
+    const live = (await listArtifacts(runId)).filter(
+      (a) => String(a?.name ?? "").startsWith(RECORD_PREFIX) && !Object.is(a.expired, true),
+    );
     const entries = [];
     const recorded = new Set();
     for (const artifact of live) {
-      const record = recordEntries(zipEntry(await download(artifact.id), RECORD_FILE)?.toString("utf8"));
+      const record = recordEntries(
+        zipEntry(await download(artifact.id), RECORD_FILE)?.toString("utf8"),
+      );
       entries.push(...record);
       if (record.some((e) => Object.is(e.complete, true))) recorded.add(artifact.name);
     }
@@ -204,7 +233,8 @@ export function laneChecker({ pr, getPull, getRun, listArtifacts, download, work
     const head = (await readPull())?.head;
     const digest = bodyDigest(comment.body);
     const onHead = (item) => runMatchesHead(item.run, { binding, lane, workflows, head });
-    const lists = (item) => entriesListComment(item.entries, { lane, pr, binding, comment, digest });
+    const lists = (item) =>
+      entriesListComment(item.entries, { lane, pr, binding, comment, digest });
     if (loaded.stored && onHead(loaded) && !lists(loaded)) {
       runs.set(binding.runId, loadRun(binding.runId));
       loaded = await runs.get(binding.runId);
@@ -213,7 +243,9 @@ export function laneChecker({ pr, getPull, getRun, listArtifacts, download, work
     if (lists(loaded)) return true;
     const { run, recorded } = loaded;
     if (run.status !== "completed") {
-      throw new LaneRunPending(`lane run ${binding.runId} is still running, so its comment record may not be uploaded yet`);
+      throw new LaneRunPending(
+        `lane run ${binding.runId} is still running, so its comment record may not be uploaded yet`,
+      );
     }
     if (attemptRecords(run, lane).every((name) => recorded.has(name))) return false;
     return commentWithinRunWindow(run, comment);

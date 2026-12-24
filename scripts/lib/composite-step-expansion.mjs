@@ -1,11 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
-import { isJobProperty, isTopLevelKey, passInputs, readLines, sectionLines } from "./workflow-lines.mjs";
+
+import {
+  isJobProperty,
+  isTopLevelKey,
+  passInputs,
+  readLines,
+  sectionLines,
+} from "./workflow-lines.mjs";
 
 const isStepStart = (line) => /^ {6}- /.test(line);
 const isStepProperty = (line) => /^ {8}[^ \t]/.test(line);
 
-const USES = /^ {6}(?:- | {2})uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/;
+const USES =
+  /^ {6}(?:- | {2})uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/;
 const STEP_ID = /^ {6}(?:- | {2})id:[ \t]*([A-Za-z0-9_-]+)[ \t]*$/;
 const FLOW_INPUT = /([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?/g;
 const BLOCK_INPUT = /^ {10}([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?[ \t]*$/;
@@ -21,7 +29,8 @@ function stepBlockAt(jobLines, start) {
   return length === -1 ? jobLines.slice(start) : jobLines.slice(start, start + 1 + length);
 }
 
-const lastMatch = (lines, pattern) => lines.map((line) => pattern.exec(line)?.[1]).findLast(Boolean);
+const lastMatch = (lines, pattern) =>
+  lines.map((line) => pattern.exec(line)?.[1]).findLast(Boolean);
 
 function localActionPath(block, repoRoot) {
   const action = lastMatch(block, USES);
@@ -46,7 +55,9 @@ function collectActionOutputs(jobLines, repoRoot) {
     const block = isStepStart(line) ? stepBlockAt(jobLines, start) : [];
     const stepId = lastMatch(block, STEP_ID);
     const actionPath = stepId ? localActionPath(block, repoRoot) : null;
-    if (actionPath) for (const [name, value] of readActionOutputs(actionPath)) outputs.set(`${stepId}:${name}`, value);
+    if (actionPath)
+      for (const [name, value] of readActionOutputs(actionPath))
+        outputs.set(`${stepId}:${name}`, value);
   }
   return outputs;
 }
@@ -66,7 +77,10 @@ function resolveJobOutputs(jobLines, actionOutputs) {
     const flow = /^ {4}outputs:[ \t]*\{(.*)\}[ \t]*$/.exec(line);
     if (flow) {
       const entries = [...flow[1].matchAll(FLOW_OUTPUT)];
-      return ["    outputs:", ...entries.map(([, name, expression]) => `      ${name}: ${resolve(expression)}`)];
+      return [
+        "    outputs:",
+        ...entries.map(([, name, expression]) => `      ${name}: ${resolve(expression)}`),
+      ];
     }
     if (isJobProperty(line)) inOutputs = /^ {4}outputs:[ \t]*$/.test(line);
     return [inOutputs ? resolveBlockOutput(line) : line];
@@ -78,8 +92,12 @@ function readStepInputs(block) {
     const inputs = /^ {8}with:[ \t]*\{(.*)\}[ \t]*$/.exec(line);
     return inputs ? [...inputs[1].matchAll(FLOW_INPUT)] : [];
   });
-  const nested = sectionLines(block, /^ {8}with:[ \t]*$/, isStepProperty).map((line) => BLOCK_INPUT.exec(line));
-  return new Map([...flow, ...nested.filter(Boolean)].map(([, name, expression]) => [name, expression]));
+  const nested = sectionLines(block, /^ {8}with:[ \t]*$/, isStepProperty).map((line) =>
+    BLOCK_INPUT.exec(line),
+  );
+  return new Map(
+    [...flow, ...nested.filter(Boolean)].map(([, name, expression]) => [name, expression]),
+  );
 }
 
 function readActionSteps(actionPath, inputs) {
@@ -101,4 +119,7 @@ function inlineActionSteps(jobLines, repoRoot) {
 }
 
 export const expandCompositeSteps = (jobLines, repoRoot) =>
-  inlineActionSteps(resolveJobOutputs(jobLines, collectActionOutputs(jobLines, repoRoot)), repoRoot);
+  inlineActionSteps(
+    resolveJobOutputs(jobLines, collectActionOutputs(jobLines, repoRoot)),
+    repoRoot,
+  );

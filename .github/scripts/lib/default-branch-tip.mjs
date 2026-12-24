@@ -2,10 +2,14 @@ import { GitHubError } from "./github-client.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 
-const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isPlainObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 
 const isReadFault = (error) =>
-  !(error instanceof GitHubError) || error.status === 0 || error.status >= 500 || error.status === 429;
+  !(error instanceof GitHubError) ||
+  error.status === 0 ||
+  error.status >= 500 ||
+  error.status === 429;
 
 class Stop extends Error {
   constructor(reason, fault = false) {
@@ -40,7 +44,11 @@ export async function readDefaultBranchTip(github, repository, defaultBranch, re
   if (!tagAbsent) {
     throw new Stop(reason, fault);
   }
-  const tip = await readOrRefuse(github, `/repos/${repository}/git/ref/heads/${defaultBranch}`, reason);
+  const tip = await readOrRefuse(
+    github,
+    `/repos/${repository}/git/ref/heads/${defaultBranch}`,
+    reason,
+  );
   if (tip.ref !== `refs/heads/${defaultBranch}` || !SHA.test(tip.object?.sha ?? "")) {
     throw new Stop(reason);
   }
@@ -48,7 +56,11 @@ export async function readDefaultBranchTip(github, repository, defaultBranch, re
 }
 
 export async function requireBehindTip(github, repository, headSha, tipSha, reason) {
-  const comparison = await readOrRefuse(github, `/repos/${repository}/compare/${headSha}...${tipSha}`, reason);
+  const comparison = await readOrRefuse(
+    github,
+    `/repos/${repository}/compare/${headSha}...${tipSha}`,
+    reason,
+  );
   if (comparison.status !== "ahead" && comparison.status !== "identical") {
     throw new Stop(reason);
   }

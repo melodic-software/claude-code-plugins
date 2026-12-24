@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { folderLevel, gitRepository } from "./folder-file.mjs";
+
 import { tempDir, writeTree } from "../tests/temp.mjs";
+import { folderLevel, gitRepository } from "./folder-file.mjs";
 
 const LOCAL = join(".claude", "settings.local.json");
 
@@ -11,13 +12,22 @@ function repo() {
   const root = realpathSync(tempDir());
   const main = join(root, "main");
   const wt = join(root, "wt");
-  writeTree(main, { ".git/HEAD": "ref: refs/heads/main\n", ".git/worktrees/wt/commondir": "../..\n", "src/deep/file.txt": "" });
+  writeTree(main, {
+    ".git/HEAD": "ref: refs/heads/main\n",
+    ".git/worktrees/wt/commondir": "../..\n",
+    "src/deep/file.txt": "",
+  });
   writeTree(wt, { ".git": `gitdir: ${join(main, ".git", "worktrees", "wt")}\n` });
   writeTree(main, { ".git/modules/sub/HEAD": "x\n", "sub/.git": "gitdir: ../.git/modules/sub\n" });
   return { root, main, wt, sub: join(main, "sub") };
 }
 
-const opts = (extra = {}) => ({ platform: "linux", home: "/nowhere-home", uid: process.getuid?.(), ...extra });
+const opts = (extra = {}) => ({
+  platform: "linux",
+  home: "/nowhere-home",
+  uid: process.getuid?.(),
+  ...extra,
+});
 
 test("a subdirectory of a repository and a linked worktree both resolve to the main checkout's root file", () => {
   const r = repo();
@@ -35,19 +45,32 @@ test("a submodule, whose .git file has no commondir, is its own root", () => {
   const level = folderLevel(join(r.sub), opts());
   assert.equal(level.file, join(r.sub, LOCAL));
   assert.equal(level.commonDir, join(r.main, ".git", "modules", "sub"));
-  assert.deepEqual(gitRepository(r.sub), { root: r.sub, commonDir: join(r.main, ".git", "modules", "sub") });
+  assert.deepEqual(gitRepository(r.sub), {
+    root: r.sub,
+    commonDir: join(r.main, ".git", "modules", "sub"),
+  });
 });
 
 test("outside git, on Windows, at the home folder or in a root not owned by this user, the folder keeps its own file", () => {
   const r = repo();
   const outside = join(r.root, "plain");
   mkdirSync(outside);
-  assert.deepEqual(folderLevel(outside, opts()), { file: join(outside, LOCAL), root: null, commonDir: null, recordInGit: false, worktrees: false });
+  assert.deepEqual(folderLevel(outside, opts()), {
+    file: join(outside, LOCAL),
+    root: null,
+    commonDir: null,
+    recordInGit: false,
+    worktrees: false,
+  });
   const deep = join(r.main, "src", "deep");
   assert.equal(folderLevel(deep, opts({ platform: "win32" })).file, join(deep, LOCAL));
   assert.equal(folderLevel(deep, opts({ home: r.main })).file, join(deep, LOCAL));
   assert.equal(folderLevel(r.wt, opts({ uid: 999_999 })).file, join(r.wt, LOCAL));
-  assert.equal(folderLevel(deep, opts({ uid: undefined })).file, join(r.main, LOCAL), "no getuid skips the ownership test");
+  assert.equal(
+    folderLevel(deep, opts({ uid: undefined })).file,
+    join(r.main, LOCAL),
+    "no getuid skips the ownership test",
+  );
 });
 
 test("#16914: worktrees is true only where more than one worktree reads the root's file", () => {

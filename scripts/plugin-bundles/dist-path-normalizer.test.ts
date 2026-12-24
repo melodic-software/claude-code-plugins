@@ -70,11 +70,7 @@ describe("dist-path-normalizer", () => {
       destMap,
     );
 
-    assert.deepEqual(normalized, [
-      "lib/common.sh",
-      "lib/json.mjs",
-      "plugins/alpha/hooks/check.sh",
-    ]);
+    assert.deepEqual(normalized, ["lib/common.sh", "lib/json.mjs", "plugins/alpha/hooks/check.sh"]);
   });
 
   it("normalizes expanded companion part paths back to their canonical sources", () => {
@@ -86,7 +82,10 @@ describe("dist-path-normalizer", () => {
     );
 
     assert.equal(
-      normalizeDistPath(".dist/test-root/plugins/actionlint/scripts/prerequisites-manifest.mjs", destMap),
+      normalizeDistPath(
+        ".dist/test-root/plugins/actionlint/scripts/prerequisites-manifest.mjs",
+        destMap,
+      ),
       "lib/prerequisites-manifest.mjs",
     );
     assert.equal(

@@ -1,339 +1,413 @@
-import type { EngineInterface, Timer } from 'claude-code'
+import type { EngineInterface, Timer } from "claude-code";
 
-import type { State } from '../scene/lib.js'
-import { readNow } from './clock.js'
-import type { Fields, Switch } from './piece.js'
-import { SCREEN, VALUES, WORLD } from './signals.gen.js'
+import type { State } from "../scene/lib.js";
+import { readNow } from "./clock.js";
+import type { Fields, Switch } from "./piece.js";
+import { SCREEN, VALUES, WORLD } from "./signals.gen.js";
 
-export type Name = keyof typeof VALUES
-export const DIRECTION = ['tv', 'lava', 'pc', 'lamp', 'light'] as const
-export type Direction = (typeof DIRECTION)[number]
-export type ScreenSwitch = Exclude<Switch, Direction>
-export const isDirection = (key: Switch): key is Direction => (DIRECTION as readonly string[]).includes(key)
-const ORDER: readonly Name[] = [...DIRECTION, 'screen', 'world', 'clock']
-export const MOST_A_REDRAW = 3
-export const REASK_MS = 300
-export const SECOND_STEP_MS = 1500
-export const SCREEN_GAP_MS = 3500
-export const WORLD_GAP_MS = 6000
-export const HURRY_GAP_MS = 12_000
+export type Name = keyof typeof VALUES;
+export const DIRECTION = ["tv", "lava", "pc", "lamp", "light"] as const;
+export type Direction = (typeof DIRECTION)[number];
+export type ScreenSwitch = Exclude<Switch, Direction>;
+export const isDirection = (key: Switch): key is Direction =>
+  (DIRECTION as readonly string[]).includes(key);
+const ORDER: readonly Name[] = [...DIRECTION, "screen", "world", "clock"];
+export const MOST_A_REDRAW = 3;
+export const REASK_MS = 300;
+export const SECOND_STEP_MS = 1500;
+export const SCREEN_GAP_MS = 3500;
+export const WORLD_GAP_MS = 6000;
+export const HURRY_GAP_MS = 12_000;
 
-const zero = (): Record<Name, number> => Object.fromEntries(Object.keys(VALUES).map(name => [name, 0])) as Record<Name, number>
-let given = zero()
-const waiting = new Map<Name, { steps: number[]; firstAt?: number }>()
+const zero = (): Record<Name, number> =>
+  Object.fromEntries(Object.keys(VALUES).map((name) => [name, 0])) as Record<Name, number>;
+let given = zero();
+const waiting = new Map<Name, { steps: number[]; firstAt?: number }>();
 
 export function want(name: Name, steps: number | readonly number[]): void {
-  waiting.set(name, { steps: typeof steps === 'number' ? [steps] : [...steps] })
+  waiting.set(name, { steps: typeof steps === "number" ? [steps] : [...steps] });
 }
 
-export function nextValues(now: number): { values: Record<Name, number>; moved: Name[]; waits: boolean } {
-  const moved: Name[] = []
+export function nextValues(now: number): {
+  values: Record<Name, number>;
+  moved: Name[];
+  waits: boolean;
+} {
+  const moved: Name[] = [];
   for (const name of ORDER) {
-    if (moved.length === MOST_A_REDRAW) break
-    const wait = waiting.get(name)
-    if (wait === undefined || (wait.firstAt !== undefined && now - wait.firstAt < SECOND_STEP_MS)) continue
-    given[name] = wait.steps.shift() ?? given[name]
-    moved.push(name)
-    if (wait.steps.length === 0) waiting.delete(name)
-    else wait.firstAt = now
+    if (moved.length === MOST_A_REDRAW) break;
+    const wait = waiting.get(name);
+    if (wait === undefined || (wait.firstAt !== undefined && now - wait.firstAt < SECOND_STEP_MS))
+      continue;
+    given[name] = wait.steps.shift() ?? given[name];
+    moved.push(name);
+    if (wait.steps.length === 0) waiting.delete(name);
+    else wait.firstAt = now;
   }
-  return { values: { ...given }, moved, waits: waiting.size > 0 }
+  return { values: { ...given }, moved, waits: waiting.size > 0 };
 }
 
-export type Screen = { hurry: number; hall: number; tape: number; tapeSeq: number; console: number; consoleSeq: number }
-let screen: Screen = { hurry: 0, hall: 0, tape: 0, tapeSeq: 0, console: 0, consoleSeq: 0 }
-export type ScreenChange = { field: 'hurry' } | { field: 'hall' | 'tape' | 'console'; value: number }
-const screenQueue: ScreenChange[] = []
-let screenAt = -Infinity
-let hurryAt = -Infinity
-let takenBy = -Infinity
-let flipTakenBy = -Infinity
-const screenSent = new Set<ScreenSwitch>()
-const unsure = new Map<ScreenSwitch, { value: number; clickedAt: number; sends: number }>()
-export const SCREEN_RESTS_MS = [10_000, 32_000] as const
-const restedFor = (entry: { clickedAt: number }, now: number): number => now - Math.max(screenAt, entry.clickedAt)
+export type Screen = {
+  hurry: number;
+  hall: number;
+  tape: number;
+  tapeSeq: number;
+  console: number;
+  consoleSeq: number;
+};
+let screen: Screen = { hurry: 0, hall: 0, tape: 0, tapeSeq: 0, console: 0, consoleSeq: 0 };
+export type ScreenChange =
+  { field: "hurry" } | { field: "hall" | "tape" | "console"; value: number };
+const screenQueue: ScreenChange[] = [];
+let screenAt = -Infinity;
+let hurryAt = -Infinity;
+let takenBy = -Infinity;
+let flipTakenBy = -Infinity;
+const screenSent = new Set<ScreenSwitch>();
+const unsure = new Map<ScreenSwitch, { value: number; clickedAt: number; sends: number }>();
+export const SCREEN_RESTS_MS = [10_000, 32_000] as const;
+const restedFor = (entry: { clickedAt: number }, now: number): number =>
+  now - Math.max(screenAt, entry.clickedAt);
 
 export const encodeScreen = (s: Screen): number =>
-  s.hurry * SCREEN.hurry + s.hall * SCREEN.hall + (s.tape + 2 * s.tapeSeq) * SCREEN.tape + (s.console + 2 * s.consoleSeq) * SCREEN.console
-export const encodeWorld = (f: Fields): number => f.sun + WORLD.sun * (f.weather + WORLD.weather * (f.work + WORLD.work * f.zone))
+  s.hurry * SCREEN.hurry +
+  s.hall * SCREEN.hall +
+  (s.tape + 2 * s.tapeSeq) * SCREEN.tape +
+  (s.console + 2 * s.consoleSeq) * SCREEN.console;
+export const encodeWorld = (f: Fields): number =>
+  f.sun + WORLD.sun * (f.weather + WORLD.weather * (f.work + WORLD.work * f.zone));
 
 function applyChange(s: Screen, change: ScreenChange): Screen {
-  if (change.field === 'hurry') return { ...s, hurry: 1 - s.hurry }
-  if (change.field === 'hall') return { ...s, hall: change.value }
-  if (change.field === 'tape') return { ...s, tape: change.value, tapeSeq: 1 - s.tapeSeq }
-  return { ...s, console: change.value, consoleSeq: 1 - s.consoleSeq }
+  if (change.field === "hurry") return { ...s, hurry: 1 - s.hurry };
+  if (change.field === "hall") return { ...s, hall: change.value };
+  if (change.field === "tape") return { ...s, tape: change.value, tapeSeq: 1 - s.tapeSeq };
+  return { ...s, console: change.value, consoleSeq: 1 - s.consoleSeq };
 }
 
 export function queueScreen(change: ScreenChange): void {
-  if (change.field === 'hall') {
-    const ahead = screenQueue.reduce(applyChange, screen)
-    if (ahead.hall === change.value) return
+  if (change.field === "hall") {
+    const ahead = screenQueue.reduce(applyChange, screen);
+    if (ahead.hall === change.value) return;
   }
-  screenQueue.push(change)
+  screenQueue.push(change);
 }
 
 export function pumpScreen(now: number): number | undefined {
-  const held = now < flipTakenBy
-  const next = screenQueue.findIndex(change => change.field !== 'hurry' || !held)
-  if (next === -1) return screenQueue.length > 0 ? flipTakenBy - now : undefined
-  if (now - screenAt < SCREEN_GAP_MS) return SCREEN_GAP_MS - (now - screenAt)
-  const [change] = screenQueue.splice(next, 1) as [ScreenChange]
-  screen = applyChange(screen, change)
-  if (change.field === 'tape' || change.field === 'console') screenSent.add(change.field)
-  const lone = change.field === 'hurry' && now >= takenBy
-  takenBy = now + SCREEN_RESTS_MS[lone ? 0 : 1]
-  if (change.field === 'hurry') hurryAt = now
-  if (change.field === 'hurry' || held) flipTakenBy = takenBy
-  screenAt = now
-  want('screen', encodeScreen(screen))
-  return screenQueue.length > 0 ? SCREEN_GAP_MS : undefined
+  const held = now < flipTakenBy;
+  const next = screenQueue.findIndex((change) => change.field !== "hurry" || !held);
+  if (next === -1) return screenQueue.length > 0 ? flipTakenBy - now : undefined;
+  if (now - screenAt < SCREEN_GAP_MS) return SCREEN_GAP_MS - (now - screenAt);
+  const [change] = screenQueue.splice(next, 1) as [ScreenChange];
+  screen = applyChange(screen, change);
+  if (change.field === "tape" || change.field === "console") screenSent.add(change.field);
+  const lone = change.field === "hurry" && now >= takenBy;
+  takenBy = now + SCREEN_RESTS_MS[lone ? 0 : 1];
+  if (change.field === "hurry") hurryAt = now;
+  if (change.field === "hurry" || held) flipTakenBy = takenBy;
+  screenAt = now;
+  want("screen", encodeScreen(screen));
+  return screenQueue.length > 0 ? SCREEN_GAP_MS : undefined;
 }
 
-let worldSent = 0
-let worldAt = -Infinity
-let worldWaiting: number | undefined
-let sunSent = 0
+let worldSent = 0;
+let worldAt = -Infinity;
+let worldWaiting: number | undefined;
+let sunSent = 0;
 
-export const CUE_HOLD_MS = 12_000
-let cueUntil = -Infinity
-let cueWaiting: number | undefined
+export const CUE_HOLD_MS = 12_000;
+let cueUntil = -Infinity;
+let cueWaiting: number | undefined;
 
 function sendWorld(code: number, now: number): void {
-  worldSent = code
-  worldAt = now
-  want('world', code)
+  worldSent = code;
+  worldAt = now;
+  want("world", code);
 }
 
 export function offerCue(id: number, now: number): number {
-  const free = Math.max(cueUntil, worldAt + WORLD_GAP_MS)
-  cueWaiting = id
-  if (now < free) return free - now
-  const atmosphere = worldWaiting ?? worldSent
+  const free = Math.max(cueUntil, worldAt + WORLD_GAP_MS);
+  cueWaiting = id;
+  if (now < free) return free - now;
+  const atmosphere = worldWaiting ?? worldSent;
   if (worldSent === WORLD.top + id) {
-    sendWorld(atmosphere, now)
-    worldWaiting = undefined
-    return WORLD_GAP_MS
+    sendWorld(atmosphere, now);
+    worldWaiting = undefined;
+    return WORLD_GAP_MS;
   }
-  sendWorld(WORLD.top + id, now)
-  cueUntil = now + CUE_HOLD_MS
-  worldWaiting = atmosphere
-  cueWaiting = undefined
-  return CUE_HOLD_MS
+  sendWorld(WORLD.top + id, now);
+  cueUntil = now + CUE_HOLD_MS;
+  worldWaiting = atmosphere;
+  cueWaiting = undefined;
+  return CUE_HOLD_MS;
 }
 
 export function cueFree(now: number): boolean {
-  return cueWaiting === undefined && worldWaiting === undefined && now >= Math.max(cueUntil, worldAt + WORLD_GAP_MS)
+  return (
+    cueWaiting === undefined &&
+    worldWaiting === undefined &&
+    now >= Math.max(cueUntil, worldAt + WORLD_GAP_MS)
+  );
 }
 
 function offerWorld(code: number, now: number): number | undefined {
   if (cueWaiting !== undefined) {
-    worldWaiting = code
-    return offerCue(cueWaiting, now)
+    worldWaiting = code;
+    return offerCue(cueWaiting, now);
   }
   if (now < cueUntil) {
-    worldWaiting = code
-    return cueUntil - now
+    worldWaiting = code;
+    return cueUntil - now;
   }
   if (code === worldSent) {
-    worldWaiting = undefined
-    return undefined
+    worldWaiting = undefined;
+    return undefined;
   }
   if (now - worldAt >= WORLD_GAP_MS) {
-    sendWorld(code, now)
-    worldWaiting = undefined
-    return undefined
+    sendWorld(code, now);
+    worldWaiting = undefined;
+    return undefined;
   }
-  worldWaiting = code
-  return WORLD_GAP_MS - (now - worldAt)
+  worldWaiting = code;
+  return WORLD_GAP_MS - (now - worldAt);
 }
 
-let sent: Record<Direction, number> = { tv: 0, lava: 0, pc: 0, lamp: 0, light: 0 }
+let sent: Record<Direction, number> = { tv: 0, lava: 0, pc: 0, lamp: 0, light: 0 };
 
-export function commandSwitch(name: Direction, target: number, belief: boolean): 'already' | 'sent' | 'turned' {
-  if ((belief ? 1 : 0) === target) return 'already'
-  const isTurned = sent[name] === target
-  want(name, isTurned ? [0.5, target] : target)
-  sent[name] = target
-  return isTurned ? 'turned' : 'sent'
+export function commandSwitch(
+  name: Direction,
+  target: number,
+  belief: boolean,
+): "already" | "sent" | "turned" {
+  if ((belief ? 1 : 0) === target) return "already";
+  const isTurned = sent[name] === target;
+  want(name, isTurned ? [0.5, target] : target);
+  sent[name] = target;
+  return isTurned ? "turned" : "sent";
 }
 
 export function startShader(state: State, fields: Fields, minute: number, now: number): void {
-  sent = { tv: state.tv ? 1 : 0, lava: state.lava ? 1 : 0, pc: state.pc ? 1 : 0, lamp: state.lamp ? 1 : 0, light: state.light ? 1 : 0 }
-  screen = { hurry: 0, hall: fields.hall, tape: state.tape ? 1 : 0, tapeSeq: 0, console: state.console ? 1 : 0, consoleSeq: 0 }
-  screenQueue.length = 0
-  screenSent.clear()
-  unsure.clear()
-  screenAt = now
-  hurryAt = -Infinity
-  takenBy = now + SCREEN_RESTS_MS[1]
-  flipTakenBy = -Infinity
-  worldSent = encodeWorld(fields)
-  worldWaiting = undefined
-  worldAt = now
-  cueUntil = -Infinity
-  cueWaiting = undefined
-  sunSent = fields.sun
-  given = { ...sent, clock: minute, screen: encodeScreen(screen), world: worldSent }
-  waiting.clear()
+  sent = {
+    tv: state.tv ? 1 : 0,
+    lava: state.lava ? 1 : 0,
+    pc: state.pc ? 1 : 0,
+    lamp: state.lamp ? 1 : 0,
+    light: state.light ? 1 : 0,
+  };
+  screen = {
+    hurry: 0,
+    hall: fields.hall,
+    tape: state.tape ? 1 : 0,
+    tapeSeq: 0,
+    console: state.console ? 1 : 0,
+    consoleSeq: 0,
+  };
+  screenQueue.length = 0;
+  screenSent.clear();
+  unsure.clear();
+  screenAt = now;
+  hurryAt = -Infinity;
+  takenBy = now + SCREEN_RESTS_MS[1];
+  flipTakenBy = -Infinity;
+  worldSent = encodeWorld(fields);
+  worldWaiting = undefined;
+  worldAt = now;
+  cueUntil = -Infinity;
+  cueWaiting = undefined;
+  sunSent = fields.sun;
+  given = { ...sent, clock: minute, screen: encodeScreen(screen), world: worldSent };
+  waiting.clear();
 }
 
-let cause = 'load'
-let screenTimer: { at: number; timer: Timer } | undefined
-let worldTimer = false
+let cause = "load";
+let screenTimer: { at: number; timer: Timer } | undefined;
+let worldTimer = false;
 
 export function lastCause(): string {
-  return cause
+  return cause;
 }
 
 export async function ask($: EngineInterface, why: string): Promise<void> {
-  cause = why
-  await readNow($)
-  $.ui.invalidate('ui.render')
+  cause = why;
+  await readNow($);
+  $.ui.invalidate("ui.render");
 }
 
-export function rebuild(fields: Fields, now: number, options: { hurry?: boolean; stalled?: boolean } = {}): { world?: number; screen?: number } {
-  queueScreen({ field: 'hall', value: fields.hall })
-  let hurries = Boolean(options.stalled)
-  const code = encodeWorld(fields)
+export function rebuild(
+  fields: Fields,
+  now: number,
+  options: { hurry?: boolean; stalled?: boolean } = {},
+): { world?: number; screen?: number } {
+  queueScreen({ field: "hall", value: fields.hall });
+  let hurries = Boolean(options.stalled);
+  const code = encodeWorld(fields);
   if (code !== (worldWaiting ?? worldSent)) {
-    const jumps = fields.sun !== sunSent && fields.sun !== (sunSent + 1) % WORLD.sun
-    hurries ||= Boolean(options.hurry) || jumps
-    sunSent = fields.sun
+    const jumps = fields.sun !== sunSent && fields.sun !== (sunSent + 1) % WORLD.sun;
+    hurries ||= Boolean(options.hurry) || jumps;
+    sunSent = fields.sun;
   }
-  if (hurries && !screenQueue.some(change => change.field === 'hurry') && now - hurryAt >= HURRY_GAP_MS) queueScreen({ field: 'hurry' })
-  return { world: offerWorld(code, now), screen: pumpScreen(now) }
+  if (
+    hurries &&
+    !screenQueue.some((change) => change.field === "hurry") &&
+    now - hurryAt >= HURRY_GAP_MS
+  )
+    queueScreen({ field: "hurry" });
+  return { world: offerWorld(code, now), screen: pumpScreen(now) };
 }
 
-export const STALL_MS = 5 * 60_000
+export const STALL_MS = 5 * 60_000;
 
 export function slept(ms: number): void {
-  takenBy += ms
-  flipTakenBy += ms
-  screenAt += ms
-  for (const entry of unsure.values()) entry.clickedAt += ms
-  hurryAt = -Infinity
+  takenBy += ms;
+  flipTakenBy += ms;
+  screenAt += ms;
+  for (const entry of unsure.values()) entry.clickedAt += ms;
+  hurryAt = -Infinity;
 }
 
 export function sendMinute($: EngineInterface, fields: Fields, gap: number): Promise<void> {
-  const stalled = gap > STALL_MS
-  if (stalled) slept(gap)
-  return send($, 'the minute turning', fields, { stalled })
+  const stalled = gap > STALL_MS;
+  if (stalled) slept(gap);
+  return send($, "the minute turning", fields, { stalled });
 }
 
-export async function send($: EngineInterface, why: string, fields: Fields, options: { hurry?: boolean; stalled?: boolean } = {}): Promise<void> {
-  const now = await readNow($)
-  const delay = rebuild(fields, now, options)
-  if (delay.world !== undefined && !worldTimer) armWorld($, delay.world)
-  if (delay.screen !== undefined) armScreen($, now, delay.screen)
-  await ask($, why)
+export async function send(
+  $: EngineInterface,
+  why: string,
+  fields: Fields,
+  options: { hurry?: boolean; stalled?: boolean } = {},
+): Promise<void> {
+  const now = await readNow($);
+  const delay = rebuild(fields, now, options);
+  if (delay.world !== undefined && !worldTimer) armWorld($, delay.world);
+  if (delay.screen !== undefined) armScreen($, now, delay.screen);
+  await ask($, why);
 }
 
 export async function sendCue($: EngineInterface, id: number, why: string): Promise<number> {
-  const delay = offerCue(id, await readNow($))
-  const sentNow = cueWaiting === undefined
-  if (!worldTimer) armWorld($, delay)
-  await ask($, why)
-  if (sentNow) return 0
-  return worldSent === WORLD.top + id ? delay + WORLD_GAP_MS : delay
+  const delay = offerCue(id, await readNow($));
+  const sentNow = cueWaiting === undefined;
+  if (!worldTimer) armWorld($, delay);
+  await ask($, why);
+  if (sentNow) return 0;
+  return worldSent === WORLD.top + id ? delay + WORLD_GAP_MS : delay;
 }
 
 function armWorld($: EngineInterface, delay: number): void {
-  worldTimer = true
+  worldTimer = true;
   $.clock.after(delay, () => {
-    worldTimer = false
-    void readNow($).then(later => {
-      const before = worldSent
-      const again = worldWaiting === undefined && cueWaiting === undefined ? undefined : offerWorld(worldWaiting ?? worldSent, later)
-      if (again === undefined) return ask($, 'world waited its 6 s')
-      armWorld($, again)
-      return worldSent === before ? undefined : ask($, 'a cue waited its turn')
-    })
-  })
+    worldTimer = false;
+    void readNow($).then((later) => {
+      const before = worldSent;
+      const again =
+        worldWaiting === undefined && cueWaiting === undefined
+          ? undefined
+          : offerWorld(worldWaiting ?? worldSent, later);
+      if (again === undefined) return ask($, "world waited its 6 s");
+      armWorld($, again);
+      return worldSent === before ? undefined : ask($, "a cue waited its turn");
+    });
+  });
 }
 
 function pumpAndArm($: EngineInterface, now: number): number | undefined {
-  const delay = pumpScreen(now)
-  if (delay !== undefined) armScreen($, now, delay)
-  return delay
+  const delay = pumpScreen(now);
+  if (delay !== undefined) armScreen($, now, delay);
+  return delay;
 }
 
 function armScreen($: EngineInterface, now: number, delay: number): void {
-  const at = now + delay
-  if (screenTimer !== undefined && screenTimer.at <= at) return
-  screenTimer?.timer.cancel()
+  const at = now + delay;
+  if (screenTimer !== undefined && screenTimer.at <= at) return;
+  screenTimer?.timer.cancel();
   const timer = $.clock.after(delay, () => {
-    screenTimer = undefined
-    void readNow($).then(later => {
-      pumpAndArm($, later)
-      return ask($, 'a screen change waited its turn')
-    })
-  })
-  screenTimer = { at, timer }
+    screenTimer = undefined;
+    void readNow($).then((later) => {
+      pumpAndArm($, later);
+      return ask($, "a screen change waited its turn");
+    });
+  });
+  screenTimer = { at, timer };
 }
 
 export function noteScreenClick(name: ScreenSwitch, isOn: boolean, now: number): void {
-  const value = isOn ? 1 : 0
-  const queued = screenQueue.find(change => change.field === name)
-  if (queued !== undefined && queued.field !== 'hurry') queued.value = value
-  const moving = screenSent.has(name) && now - screenAt < SCREEN_RESTS_MS[1]
-  if (queued !== undefined || unsure.has(name) || moving) unsure.set(name, { value, clickedAt: now, sends: 0 })
+  const value = isOn ? 1 : 0;
+  const queued = screenQueue.find((change) => change.field === name);
+  if (queued !== undefined && queued.field !== "hurry") queued.value = value;
+  const moving = screenSent.has(name) && now - screenAt < SCREEN_RESTS_MS[1];
+  if (queued !== undefined || unsure.has(name) || moving)
+    unsure.set(name, { value, clickedAt: now, sends: 0 });
 }
 
 export function restLeft(now: number): number | undefined {
-  let left: number | undefined
+  let left: number | undefined;
   for (const entry of unsure.values()) {
-    const due = SCREEN_RESTS_MS[entry.sends]! - restedFor(entry, now)
-    left = Math.min(left ?? due, due)
+    const due = SCREEN_RESTS_MS[entry.sends]! - restedFor(entry, now);
+    left = Math.min(left ?? due, due);
   }
-  return left
+  return left;
 }
 
 export function confirmScreen(now: number): void {
   for (const [field, entry] of unsure) {
-    if (SCREEN_RESTS_MS[entry.sends]! > restedFor(entry, now)) continue
-    screenQueue.push({ field, value: entry.value })
-    entry.sends += 1
-    if (entry.sends === SCREEN_RESTS_MS.length) unsure.delete(field)
+    if (SCREEN_RESTS_MS[entry.sends]! > restedFor(entry, now)) continue;
+    screenQueue.push({ field, value: entry.value });
+    entry.sends += 1;
+    if (entry.sends === SCREEN_RESTS_MS.length) unsure.delete(field);
   }
 }
 
-let confirmTimer: { at: number; timer: Timer } | undefined
+let confirmTimer: { at: number; timer: Timer } | undefined;
 function armConfirm($: EngineInterface, now: number): void {
-  const left = restLeft(now)
-  if (left === undefined) return
-  const at = now + Math.max(0, left)
-  if (confirmTimer !== undefined && confirmTimer.at <= at) return
-  confirmTimer?.timer.cancel()
+  const left = restLeft(now);
+  if (left === undefined) return;
+  const at = now + Math.max(0, left);
+  if (confirmTimer !== undefined && confirmTimer.at <= at) return;
+  confirmTimer?.timer.cancel();
   const timer = $.clock.after(at - now, () => {
-    confirmTimer = undefined
-    void readNow($).then(later => {
-      confirmScreen(later)
-      const queued = screenQueue.length
-      pumpAndArm($, later)
-      armConfirm($, later)
-      if (screenQueue.length < queued) return ask($, 'a clicked switch sent once more')
-      return undefined
-    })
-  })
-  confirmTimer = { at, timer }
+    confirmTimer = undefined;
+    void readNow($).then((later) => {
+      confirmScreen(later);
+      const queued = screenQueue.length;
+      pumpAndArm($, later);
+      armConfirm($, later);
+      if (screenQueue.length < queued) return ask($, "a clicked switch sent once more");
+      return undefined;
+    });
+  });
+  confirmTimer = { at, timer };
 }
 
-export function clickScreen($: EngineInterface, name: ScreenSwitch, isOn: boolean, now: number): void {
-  noteScreenClick(name, isOn, now)
-  armConfirm($, now)
+export function clickScreen(
+  $: EngineInterface,
+  name: ScreenSwitch,
+  isOn: boolean,
+  now: number,
+): void {
+  noteScreenClick(name, isOn, now);
+  armConfirm($, now);
 }
 
-export async function commandScreen($: EngineInterface, name: ScreenSwitch, target: number, why: string): Promise<number> {
-  const noted = unsure.get(name)
-  if (noted !== undefined) noted.value = target
-  queueScreen({ field: name, value: target })
-  const now = await readNow($)
-  const waitsBefore = screenQueue.length
-  const delay = pumpAndArm($, now)
-  await ask($, why)
-  return screenQueue.length < waitsBefore ? 0 : (delay ?? 0)
+export async function commandScreen(
+  $: EngineInterface,
+  name: ScreenSwitch,
+  target: number,
+  why: string,
+): Promise<number> {
+  const noted = unsure.get(name);
+  if (noted !== undefined) noted.value = target;
+  queueScreen({ field: name, value: target });
+  const now = await readNow($);
+  const waitsBefore = screenQueue.length;
+  const delay = pumpAndArm($, now);
+  await ask($, why);
+  return screenQueue.length < waitsBefore ? 0 : (delay ?? 0);
 }
 
 export function worldMove(): { code: number; at: number; hurryAt: number; hurryWaits: boolean } {
-  return { code: worldSent, at: worldAt, hurryAt, hurryWaits: screenQueue.some(change => change.field === 'hurry') }
+  return {
+    code: worldSent,
+    at: worldAt,
+    hurryAt,
+    hurryWaits: screenQueue.some((change) => change.field === "hurry"),
+  };
 }

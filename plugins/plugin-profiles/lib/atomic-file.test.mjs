@@ -3,9 +3,10 @@ import fs, { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
+
+import { tempDir } from "../tests/temp.mjs";
 import { replaceFile } from "./atomic-file.mjs";
 import { readSettings, writeSettings } from "./settings-io.mjs";
-import { tempDir } from "../tests/temp.mjs";
 
 const WINDOWS = process.platform === "win32";
 const RETRIES = 5;
@@ -17,7 +18,8 @@ function withRefusedRename(code, refusals, fn) {
   let calls = 0;
   fs.renameSync = (from, to) => {
     calls++;
-    if (calls <= refusals) throw Object.assign(new Error(`${code}: refused rename '${from}' -> '${to}'`), { code });
+    if (calls <= refusals)
+      throw Object.assign(new Error(`${code}: refused rename '${from}' -> '${to}'`), { code });
     return realRename(from, to);
   };
   syncBuiltinESMExports();

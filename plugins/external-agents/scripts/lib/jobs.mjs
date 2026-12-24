@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+
 import { pluginRoot } from "./config.mjs";
 import { readState, writeState } from "./state-file.mjs";
 
@@ -21,17 +22,27 @@ const jobsDir = (dataDir, key) => {
 export function repoKey(cwd) {
   let common;
   try {
-    common = execFileSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], cwd: pluginRoot }).trim();
+    common = execFileSync(
+      "git",
+      ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], cwd: pluginRoot },
+    ).trim();
   } catch {
     return "no-repo";
   }
   const absolute = isAbsolute(common) ? common : join(cwd, common);
   const real = realpathSync.native(absolute);
-  return createHash("sha256").update(process.platform === "win32" ? real.toLowerCase() : real).digest("hex").slice(0, 16);
+  return createHash("sha256")
+    .update(process.platform === "win32" ? real.toLowerCase() : real)
+    .digest("hex")
+    .slice(0, 16);
 }
 
 export const newJobId = (now = Date.now()) =>
-  `${new Date(now).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${randomBytes(3).toString("hex")}`;
+  `${new Date(now)
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d+Z$/, "Z")}-${randomBytes(3).toString("hex")}`;
 
 export function writeJob(dataDir, key, job) {
   checkId(job.id);
@@ -63,16 +74,23 @@ export function listJobs(dataDir, key) {
   return names
     .map((n) => readJob(dataDir, key, n.slice(0, -5)))
     .filter(Boolean)
-    .sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)) || String(b.id).localeCompare(String(a.id)));
+    .sort(
+      (a, b) =>
+        String(b.started_at).localeCompare(String(a.started_at)) ||
+        String(b.id).localeCompare(String(a.id)),
+    );
 }
 
 export function pruneJobs(dataDir, key, keep) {
   const dir = jobsDir(dataDir, key);
-  const old = listJobs(dataDir, key).filter((job) => job.status !== "running").slice(keep);
+  const old = listJobs(dataDir, key)
+    .filter((job) => job.status !== "running")
+    .slice(keep);
   if (!old.length) return [];
   const files = readdirSync(dir);
   for (const job of old) {
-    for (const name of files.filter((f) => f === job.id || f.startsWith(`${job.id}.`))) rmSync(join(dir, name), { recursive: true, force: true });
+    for (const name of files.filter((f) => f === job.id || f.startsWith(`${job.id}.`)))
+      rmSync(join(dir, name), { recursive: true, force: true });
   }
   return old.map((job) => job.id);
 }

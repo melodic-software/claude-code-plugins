@@ -98,9 +98,7 @@ function ipv6Groups(address) {
   const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
   const missing = 8 - head.length - tail.length;
   if (halves.length === 2 ? missing < 0 : missing !== 0) return null;
-  const groups = [...head, ...Array(missing).fill("0"), ...tail].map(
-    (g) => Number.parseInt(g, 16),
-  );
+  const groups = [...head, ...Array(missing).fill("0"), ...tail].map((g) => Number.parseInt(g, 16));
   return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
 }
 
@@ -217,7 +215,12 @@ export function httpsTransport(url, address, timeoutMs = REQUEST_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const request = https.request(
       new URL(url),
-      { method: "GET", headers: REQUEST_HEADERS, timeout: timeoutMs, ...(address ? { lookup: pinnedLookup(address) } : {}) },
+      {
+        method: "GET",
+        headers: REQUEST_HEADERS,
+        timeout: timeoutMs,
+        ...(address ? { lookup: pinnedLookup(address) } : {}),
+      },
       (res) => {
         const headers = new Headers();
         for (const [name, value] of Object.entries(res.headers)) {
@@ -304,7 +307,12 @@ function claimDestPath(destPath, url, claimed) {
  */
 export async function fetchDeckAttachments(
   sliceDir,
-  { dryRun = false, maxBytes = MAX_ATTACHMENT_BYTES, lookup = defaultLookup, transport = httpsTransport } = {},
+  {
+    dryRun = false,
+    maxBytes = MAX_ATTACHMENT_BYTES,
+    lookup = defaultLookup,
+    transport = httpsTransport,
+  } = {},
 ) {
   const absSlice = path.resolve(sliceDir);
   const linksPath = lanePath(absSlice, LANES.source, "harvested-links.json");

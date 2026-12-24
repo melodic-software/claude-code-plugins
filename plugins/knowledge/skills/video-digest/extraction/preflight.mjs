@@ -3,10 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import {
-  parseYtDlpEjsProbe,
-  YT_DLP_EJS_LOCAL_REMEDIATION,
-} from "./acquisition/yt-dlp-ejs.js";
+import { parseYtDlpEjsProbe, YT_DLP_EJS_LOCAL_REMEDIATION } from "./acquisition/yt-dlp-ejs.js";
 import { parseRunArgs, resolvePluginData } from "./lib/run-args.js";
 
 function probe(command, args) {

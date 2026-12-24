@@ -123,7 +123,9 @@ test("a complete read across pages exits 0 with every PR and issue", () => {
 
 test("a bot author keeps the REST login and type the trust test matches", () => {
   const fixtures = complete();
-  fixtures.issues = pages("issues", 1, [issue(12, { author: { __typename: "Bot", login: "melodic-lane-bot" } })]);
+  fixtures.issues = pages("issues", 1, [
+    issue(12, { author: { __typename: "Bot", login: "melodic-lane-bot" } }),
+  ]);
   const result = run(fixtures);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).issues[0].author, {
@@ -204,7 +206,9 @@ test("a pull-request list incomplete on both reads exits 4 and prints no snapsho
 
 test("an item with more labels than one read returns exits 3", () => {
   const fixtures = complete();
-  fixtures.issues = pages("issues", 1, [issue(10, { labels: { totalCount: 101, nodes: [{ name: "bug" }] } })]);
+  fixtures.issues = pages("issues", 1, [
+    issue(10, { labels: { totalCount: 101, nodes: [{ name: "bug" }] } }),
+  ]);
   const result = run(fixtures);
   assert.equal(result.status, 3);
 });
@@ -228,7 +232,11 @@ test("a repository with issues disabled reads pull requests alone", () => {
 
 test("a deleted fork head or author leaves the provenance fields null", () => {
   const fixtures = complete();
-  fixtures.pullRequests = pages("pullRequests", 3, [pr(1), pr(2), pr(3, { headRepositoryOwner: null, author: null })]);
+  fixtures.pullRequests = pages("pullRequests", 3, [
+    pr(1),
+    pr(2),
+    pr(3, { headRepositoryOwner: null, author: null }),
+  ]);
   const result = run(fixtures);
   assert.equal(result.status, 0, result.stderr);
   const forked = JSON.parse(result.stdout).prs[2];

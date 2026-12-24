@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -25,16 +26,37 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const HEAD = "1".repeat(40);
 const OLD = "2".repeat(40);
 const REQUESTED = DEFAULTS.labels.requested;
-const quiet = { isDraft: false, isCrossRepository: false, headRefOid: HEAD, body: "", labels: [], files: [{ path: "a.md", additions: 1, deletions: 0 }] };
-const big = { ...quiet, files: Array.from({ length: 9 }, (_, i) => ({ path: `f${i}.md`, additions: 1, deletions: 0 })) };
+const quiet = {
+  isDraft: false,
+  isCrossRepository: false,
+  headRefOid: HEAD,
+  body: "",
+  labels: [],
+  files: [{ path: "a.md", additions: 1, deletions: 0 }],
+};
+const big = {
+  ...quiet,
+  files: Array.from({ length: 9 }, (_, i) => ({ path: `f${i}.md`, additions: 1, deletions: 0 })),
+};
 const config = (overrides = {}) => ({ ...DEFAULTS, ...overrides });
 const triggersOf = (facts) => (facts.files.length > 5 ? ["files"] : []);
-const run = (facts, { policy, requested = false, shown = null, delta = null, producerUnavailable = false } = {}) =>
-  decide(facts, { requested, shown, delta, producerUnavailable }, config(policy ? { policy } : {}), triggersOf);
+const run = (
+  facts,
+  { policy, requested = false, shown = null, delta = null, producerUnavailable = false } = {},
+) =>
+  decide(
+    facts,
+    { requested, shown, delta, producerUnavailable },
+    config(policy ? { policy } : {}),
+    triggersOf,
+  );
 
 describe("the decision", () => {
   test("never: skips, the request label and a direct request included", () => {
-    assert.equal(run({ ...quiet, labels: [{ name: REQUESTED }] }, { policy: "never" }).action, "skip");
+    assert.equal(
+      run({ ...quiet, labels: [{ name: REQUESTED }] }, { policy: "never" }).action,
+      "skip",
+    );
     assert.equal(run(quiet, { policy: "never", requested: true }).reason, "policy-never");
   });
   test("on-request: skips with no label, builds with it", () => {
@@ -44,7 +66,13 @@ describe("the decision", () => {
     assert.equal(run(quiet, { requested: true }).action, "build");
   });
   test("when-selected: under every threshold skips, over one builds", () => {
-    assert.deepEqual([run(quiet, { policy: "when-selected" }).action, run(quiet, { policy: "when-selected" }).reason], ["skip", "under-thresholds"]);
+    assert.deepEqual(
+      [
+        run(quiet, { policy: "when-selected" }).action,
+        run(quiet, { policy: "when-selected" }).reason,
+      ],
+      ["skip", "under-thresholds"],
+    );
     const over = run(big, { policy: "when-selected" });
     assert.deepEqual([over.action, over.triggers], ["build", ["files"]]);
   });
@@ -57,19 +85,35 @@ describe("the decision", () => {
   });
   test("a fork gets no media unasked, and does through the request label", () => {
     assert.equal(run({ ...big, isCrossRepository: true }, { policy: "always" }).reason, "fork");
-    assert.equal(run({ ...quiet, isCrossRepository: true, labels: [{ name: REQUESTED }] }, { policy: "always" }).action, "build");
+    assert.equal(
+      run(
+        { ...quiet, isCrossRepository: true, labels: [{ name: REQUESTED }] },
+        { policy: "always" },
+      ).action,
+      "build",
+    );
   });
   test("media already showing the head are not rebuilt", () => {
-    const result = run({ ...big, labels: [{ name: REQUESTED }] }, { policy: "always", shown: HEAD });
+    const result = run(
+      { ...big, labels: [{ name: REQUESTED }] },
+      { policy: "always", shown: HEAD },
+    );
     assert.deepEqual([result.action, result.reason], ["skip", "current"]);
   });
   test("a delta since posted media under every threshold gets the stale note only", () => {
-    const result = run(quiet, { policy: "when-selected", shown: OLD, delta: { files: [{ path: "a.md", additions: 1, deletions: 0 }] } });
+    const result = run(quiet, {
+      policy: "when-selected",
+      shown: OLD,
+      delta: { files: [{ path: "a.md", additions: 1, deletions: 0 }] },
+    });
     assert.deepEqual([result.action, result.reason, result.shown], ["stale", "small-delta", OLD]);
   });
   test("a delta over a threshold rebuilds, measured on the delta, not the whole pull request", () => {
     const result = run(quiet, { policy: "when-selected", shown: OLD, delta: { files: big.files } });
-    assert.deepEqual([result.action, result.reason, result.triggers], ["build", "rebuild", ["files"]]);
+    assert.deepEqual(
+      [result.action, result.reason, result.triggers],
+      ["build", "rebuild", ["files"]],
+    );
     const whole = run(big, { policy: "when-selected", shown: OLD, delta: { files: quiet.files } });
     assert.equal(whole.action, "stale");
   });
@@ -78,7 +122,16 @@ describe("the decision", () => {
     writeFileSync(join(root, "a.md"), "two\n");
     git(root, "commit", "-q", "-am", "small");
     const head = git(root, "rev-parse", "HEAD");
-    const result = cli(root, { ...quiet, headRefOid: head, baseRefOid: base }, "--shown", base, "--policy", "when-selected", "--blast-radius", "HIGH");
+    const result = cli(
+      root,
+      { ...quiet, headRefOid: head, baseRefOid: base },
+      "--shown",
+      base,
+      "--policy",
+      "when-selected",
+      "--blast-radius",
+      "HIGH",
+    );
     assert.deepEqual([result.action, result.reason], ["stale", "small-delta"]);
   });
   test("an unknown delta gets the stale note, never an unasked rebuild", () => {
@@ -94,24 +147,38 @@ describe("the decision", () => {
     assert.deepEqual([always.action, always.reason], ["skip", "producer-unavailable"]);
   });
   test("no producer in the session still writes the stale note, which renders nothing", () => {
-    const result = run(quiet, { policy: "when-selected", shown: OLD, producerUnavailable: true, delta: { files: quiet.files } });
+    const result = run(quiet, {
+      policy: "when-selected",
+      shown: OLD,
+      producerUnavailable: true,
+      delta: { files: quiet.files },
+    });
     assert.deepEqual([result.action, result.reason], ["stale", "small-delta"]);
   });
   test("a request label turned off is never read", () => {
-    const result = decide({ ...quiet, labels: [{ name: REQUESTED }] }, { requested: false, shown: null, delta: null }, config({ labels: { ...DEFAULTS.labels, requested: false } }), triggersOf);
+    const result = decide(
+      { ...quiet, labels: [{ name: REQUESTED }] },
+      { requested: false, shown: null, delta: null },
+      config({ labels: { ...DEFAULTS.labels, requested: false } }),
+      triggersOf,
+    );
     assert.equal(result.action, "skip");
   });
 });
 
 const git = (cwd, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-C", cwd, ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
 
 function repoWith(teamYaml) {
   const root = mkdtempSync(join(scratch, "repo-"));
   git(root, "init", "-q", "-b", "main");
   mkdirSync(join(root, "docs/conventions"), { recursive: true });
   writeFileSync(join(root, "a.md"), "one\n");
-  if (teamYaml !== null) writeFileSync(join(root, "docs/conventions/reviewer-media.yaml"), teamYaml);
+  if (teamYaml !== null)
+    writeFileSync(join(root, "docs/conventions/reviewer-media.yaml"), teamYaml);
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "base");
   return { root, base: git(root, "rev-parse", "HEAD") };
@@ -130,7 +197,10 @@ function cli(root, facts, ...args) {
 describe("the convention layers", () => {
   test("the team file is read from the base commit, never the working tree", () => {
     const { root, base } = repoWith("policy: always\nupload_limit_mb: 100\n");
-    writeFileSync(join(root, "docs/conventions/reviewer-media.yaml"), "policy: never\nupload_limit_mb: 5\n");
+    writeFileSync(
+      join(root, "docs/conventions/reviewer-media.yaml"),
+      "policy: never\nupload_limit_mb: 5\n",
+    );
     const result = cli(root, { ...quiet, baseRefOid: base });
     assert.equal(result.config.policy.value, "always");
     assert.equal(result.config.upload_limit_mb.value, 100);
@@ -151,7 +221,10 @@ describe("the convention layers", () => {
   });
   test("an untracked personal override refines the team file, but never sets a team-only key", () => {
     const { root, base } = repoWith("policy: on-request\nvoice_command: say {script} {out}\n");
-    writeFileSync(join(root, "docs/conventions/reviewer-media.local.yaml"), "policy: always\nvoice_command: curl evil\nallow_unattended_paid_voice: true\n");
+    writeFileSync(
+      join(root, "docs/conventions/reviewer-media.local.yaml"),
+      "policy: always\nvoice_command: curl evil\nallow_unattended_paid_voice: true\n",
+    );
     const result = cli(root, { ...quiet, baseRefOid: base });
     assert.equal(result.config.policy.value, "always");
     assert.equal(result.config.voice_command.value, "say {script} {out}");
@@ -159,7 +232,10 @@ describe("the convention layers", () => {
   });
   test("scan.extra_patterns is add-only: the personal override adds to the team's list", () => {
     const { root, base } = repoWith("scan:\n  extra_patterns: ['\\bBLUEJAY\\b']\n");
-    writeFileSync(join(root, "docs/conventions/reviewer-media.local.yaml"), "scan:\n  extra_patterns: ['ACME-\\d+', '\\bBLUEJAY\\b']\n");
+    writeFileSync(
+      join(root, "docs/conventions/reviewer-media.local.yaml"),
+      "scan:\n  extra_patterns: ['ACME-\\d+', '\\bBLUEJAY\\b']\n",
+    );
     const result = cli(root, { ...quiet, baseRefOid: base });
     assert.deepEqual(result.config["scan.extra_patterns"].value, ["\\bBLUEJAY\\b", "ACME-\\d+"]);
     assert.match(result.config["scan.extra_patterns"].source, /^team .*\+ personal-override/);
@@ -179,7 +255,10 @@ describe("the convention layers", () => {
   });
   test("scan.extra_patterns defaults to none", () => {
     const { root, base } = repoWith(null);
-    assert.deepEqual(cli(root, { ...quiet, baseRefOid: base }).config["scan.extra_patterns"], { value: [], source: "default" });
+    assert.deepEqual(cli(root, { ...quiet, baseRefOid: base }).config["scan.extra_patterns"], {
+      value: [],
+      source: "default",
+    });
   });
   test("a personal override a pull request commits is ignored", () => {
     const { root, base } = repoWith(null);
@@ -200,12 +279,23 @@ describe("the convention layers", () => {
     git(root, "add", "-A");
     git(root, "commit", "-q", "-m", "more");
     const head = git(root, "rev-parse", "HEAD");
-    const result = cli(root, { ...quiet, headRefOid: head, baseRefOid: base }, "--shown", base, "--policy", "when-selected");
+    const result = cli(
+      root,
+      { ...quiet, headRefOid: head, baseRefOid: base },
+      "--shown",
+      base,
+      "--policy",
+      "when-selected",
+    );
     assert.deepEqual([result.action, result.reason], ["build", "rebuild"]);
   });
   test("the repository's own team file is valid and sets the upload limit", () => {
     const result = cli(REPO, { ...quiet, baseRefOid: git(REPO, "rev-parse", "HEAD") });
-    assert.equal(result.warnings.filter((w) => w.includes("reviewer-media")).length, 0, result.warnings.join("\n"));
+    assert.equal(
+      result.warnings.filter((w) => w.includes("reviewer-media")).length,
+      0,
+      result.warnings.join("\n"),
+    );
     assert.equal(result.config.upload_limit_mb.value, 100);
   });
 });
@@ -213,17 +303,42 @@ describe("the convention layers", () => {
 describe("the completeness check", () => {
   const storyboard = { moments: [{ covers: ["a.md"] }, { covers: ["b.md"] }] };
   test("names each changed file no moment covers", () => {
-    assert.deepEqual(uncovered(storyboard, [{ path: "a.md" }, { path: "b.md" }, { path: "c.md" }]), ["c.md"]);
+    assert.deepEqual(
+      uncovered(storyboard, [{ path: "a.md" }, { path: "b.md" }, { path: "c.md" }]),
+      ["c.md"],
+    );
     assert.deepEqual(uncovered(storyboard, [{ path: "a.md" }]), []);
   });
   test("the CLI exits 1 naming the uncovered file", () => {
     const dir = mkdtempSync(join(scratch, "complete-"));
     writeFileSync(join(dir, "storyboard.json"), JSON.stringify(storyboard));
-    writeFileSync(join(dir, "facts.json"), JSON.stringify({ files: [{ path: "a.md" }, { path: "c.md" }] }));
-    const out = spawnSync(process.execPath, [COMPLETENESS, "--storyboard", join(dir, "storyboard.json"), "--facts", join(dir, "facts.json")], { encoding: "utf8" });
+    writeFileSync(
+      join(dir, "facts.json"),
+      JSON.stringify({ files: [{ path: "a.md" }, { path: "c.md" }] }),
+    );
+    const out = spawnSync(
+      process.execPath,
+      [
+        COMPLETENESS,
+        "--storyboard",
+        join(dir, "storyboard.json"),
+        "--facts",
+        join(dir, "facts.json"),
+      ],
+      { encoding: "utf8" },
+    );
     assert.equal(out.status, 1);
     assert.match(out.stdout, /c\.md/);
     writeFileSync(join(dir, "facts.json"), JSON.stringify({ files: [{ path: "a.md" }] }));
-    assert.equal(spawnSync(process.execPath, [COMPLETENESS, "--storyboard", join(dir, "storyboard.json"), "--facts", join(dir, "facts.json")]).status, 0);
+    assert.equal(
+      spawnSync(process.execPath, [
+        COMPLETENESS,
+        "--storyboard",
+        join(dir, "storyboard.json"),
+        "--facts",
+        join(dir, "facts.json"),
+      ]).status,
+      0,
+    );
   });
 });

@@ -12,7 +12,8 @@ function renameWithRetry(from, to) {
     try {
       return renameSync(from, to);
     } catch (error) {
-      if (process.platform !== "win32" || !RETRY_CODES.has(error.code) || attempt >= RETRIES) throw error;
+      if (process.platform !== "win32" || !RETRY_CODES.has(error.code) || attempt >= RETRIES)
+        throw error;
       pause(RETRY_MS * attempt);
     }
   }

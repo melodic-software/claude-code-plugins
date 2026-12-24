@@ -8,8 +8,7 @@ import { test } from "node:test";
 
 import { hashScanOutput, main } from "./hash-scan-output.ts";
 
-const sha256 = (text: string): string =>
-  createHash("sha256").update(text).digest("hex");
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 test("hashScanOutput hashes plan.json", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "uac-hash-"));

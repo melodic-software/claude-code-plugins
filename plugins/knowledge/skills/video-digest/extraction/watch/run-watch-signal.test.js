@@ -62,7 +62,9 @@ describe.skipIf(process.platform === "win32")("run-watch interrupted by a signal
       },
       stdio: "ignore",
     });
-    const exited = new Promise((resolve) => child.on("exit", (code, sig) => resolve({ code, sig })));
+    const exited = new Promise((resolve) =>
+      child.on("exit", (code, sig) => resolve({ code, sig })),
+    );
 
     await waitFor(() => existsSync(started));
     expect(await watchTempDirs()).toHaveLength(3);
@@ -77,43 +79,49 @@ describe.skipIf(process.platform === "win32")("run-watch interrupted by a signal
   it.each([
     ["SIGTERM", 143],
     ["SIGHUP", 129],
-  ])("%s also ends a grandchild the yt-dlp child started", async (signal, exitCode) => {
-    const grandPid = path.join(sandbox, "grandchild.pid");
-    await fs.writeFile(
-      path.join(sandbox, "bin", "yt-dlp"),
-      `#!/bin/sh\n${ANSWER_FREE_SPACE_PROBE_WITH_SMALL_SIZE}( while :; do\n  for d in "$TMPDIR"/video-extraction-*; do\n    [ -d "$d" ] && echo x >> "$d/merge.part"\n  done\n  sleep 0.05\ndone ) &\necho $! > "${grandPid}"\ntouch "${started}"\nwait\n`,
-      { mode: 0o755 },
-    );
-    const child = spawn(process.execPath, [RUN_WATCH, URL_UNDER_TEST], {
-      env: {
-        ...process.env,
-        PATH: `${path.join(sandbox, "bin")}${path.delimiter}${process.env.PATH}`,
-        TMPDIR: fakeTmp,
-        VIDEO_DIGEST_WORK_ROOT: path.join(sandbox, "work"),
-      },
-      stdio: "ignore",
-    });
-    const exited = new Promise((resolve) => child.on("exit", (code, sig) => resolve({ code, sig })));
+  ])(
+    "%s also ends a grandchild the yt-dlp child started",
+    async (signal, exitCode) => {
+      const grandPid = path.join(sandbox, "grandchild.pid");
+      await fs.writeFile(
+        path.join(sandbox, "bin", "yt-dlp"),
+        `#!/bin/sh\n${ANSWER_FREE_SPACE_PROBE_WITH_SMALL_SIZE}( while :; do\n  for d in "$TMPDIR"/video-extraction-*; do\n    [ -d "$d" ] && echo x >> "$d/merge.part"\n  done\n  sleep 0.05\ndone ) &\necho $! > "${grandPid}"\ntouch "${started}"\nwait\n`,
+        { mode: 0o755 },
+      );
+      const child = spawn(process.execPath, [RUN_WATCH, URL_UNDER_TEST], {
+        env: {
+          ...process.env,
+          PATH: `${path.join(sandbox, "bin")}${path.delimiter}${process.env.PATH}`,
+          TMPDIR: fakeTmp,
+          VIDEO_DIGEST_WORK_ROOT: path.join(sandbox, "work"),
+        },
+        stdio: "ignore",
+      });
+      const exited = new Promise((resolve) =>
+        child.on("exit", (code, sig) => resolve({ code, sig })),
+      );
 
-    await waitFor(() => existsSync(started));
-    const pid = Number(await fs.readFile(grandPid, "utf8"));
-    const alive = () => {
+      await waitFor(() => existsSync(started));
+      const pid = Number(await fs.readFile(grandPid, "utf8"));
+      const alive = () => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
       try {
-        process.kill(pid, 0);
-        return true;
-      } catch {
-        return false;
+        child.kill(signal);
+        expect(await exited).toEqual({ code: exitCode, sig: null });
+        await waitFor(() => !alive(), 2_000).catch(() => {});
+        expect(alive()).toBe(false);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(await watchTempDirs()).toEqual([]);
+      } finally {
+        if (alive()) process.kill(pid, "SIGKILL");
       }
-    };
-    try {
-      child.kill(signal);
-      expect(await exited).toEqual({ code: exitCode, sig: null });
-      await waitFor(() => !alive(), 2_000).catch(() => {});
-      expect(alive()).toBe(false);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(await watchTempDirs()).toEqual([]);
-    } finally {
-      if (alive()) process.kill(pid, "SIGKILL");
-    }
-  }, 30_000);
+    },
+    30_000,
+  );
 });

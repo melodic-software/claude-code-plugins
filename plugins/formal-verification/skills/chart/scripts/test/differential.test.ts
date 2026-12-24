@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import type FastCheck from "fast-check";
+
 import { skip, toolArgs } from "./tlc.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -116,7 +118,9 @@ const models = (fc: typeof FastCheck) => {
         }),
         steps: fc.option(fc.array(fc.option(fc.constantFrom(...STEPS)), { maxLength: 6 })),
         title: fc.option(fc.constantFrom("A b c", "constructor")),
-        groups: fc.option(fc.uniqueArray(fc.constantFrom(...GROUPS), { minLength: 1, maxLength: 3 })),
+        groups: fc.option(
+          fc.uniqueArray(fc.constantFrom(...GROUPS), { minLength: 1, maxLength: 3 }),
+        ),
       }),
     ),
   });
@@ -408,26 +412,22 @@ async function answer(c: Case) {
   }
 }
 
-test(
-  "the compiler answers each rule as plain TLC does for generated models",
-  skipOpt,
-  async () => {
-    const { default: fc } = await import("fast-check");
-    const MODEL = models(fc);
-    await fc.assert(
-      fc.asyncProperty(MODEL.map(caseOf), async (c) => {
-        await answer(c);
-      }),
-      {
-        numRuns: Number(process.env.STATECHART_DIFFERENTIAL_RUNS ?? 20),
-        seed: process.env.STATECHART_DIFFERENTIAL_SEED
-          ? Number(process.env.STATECHART_DIFFERENTIAL_SEED)
-          : undefined,
-        includeErrorInReport: true,
-      },
-    );
-  },
-);
+test("the compiler answers each rule as plain TLC does for generated models", skipOpt, async () => {
+  const { default: fc } = await import("fast-check");
+  const MODEL = models(fc);
+  await fc.assert(
+    fc.asyncProperty(MODEL.map(caseOf), async (c) => {
+      await answer(c);
+    }),
+    {
+      numRuns: Number(process.env.STATECHART_DIFFERENTIAL_RUNS ?? 20),
+      seed: process.env.STATECHART_DIFFERENTIAL_SEED
+        ? Number(process.env.STATECHART_DIFFERENTIAL_SEED)
+        : undefined,
+      includeErrorInReport: true,
+    },
+  );
+});
 
 const moduleText = (name: string, ...lines: string[]) =>
   [`---- MODULE ${name} ----`, ...lines, "====", ""].join("\n");

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { parse } from "./yaml-subset.mjs";
 
 export class ProfileError extends Error {}
@@ -9,10 +10,21 @@ export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*
 export const nameOf = (id) => id.slice(0, id.lastIndexOf("@"));
 export const marketplaceOf = (id) => id.slice(id.lastIndexOf("@") + 1);
 export const installCommand = (id) => `claude plugin install ${id}`;
-export const LISTS = { plugins: "plugins", optional: "optional", remove: "remove", exclude: "exclude", hide_skills: "hideSkills" };
+export const LISTS = {
+  plugins: "plugins",
+  optional: "optional",
+  remove: "remove",
+  exclude: "exclude",
+  hide_skills: "hideSkills",
+};
 export const ID_LISTS = ["plugins", "optional", "remove", "exclude"];
 
-export function profileLevels({ pluginRoot, configDir, projectDir, conventionHome = "docs/conventions" }) {
+export function profileLevels({
+  pluginRoot,
+  configDir,
+  projectDir,
+  conventionHome = "docs/conventions",
+}) {
   return [
     { level: "shipped", dir: join(pluginRoot, "profiles") },
     { level: "user", dir: join(configDir, "plugin-profiles") },
@@ -24,23 +36,29 @@ function validateProfile(doc, where) {
   const fail = (why) => {
     throw new ProfileError(`${where}: ${why}`);
   };
-  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) fail("the file is not a mapping of profile keys");
+  if (doc === null || typeof doc !== "object" || Array.isArray(doc))
+    fail("the file is not a mapping of profile keys");
   const out = { description: null, alwaysOn: null };
   for (const key of Object.values(LISTS)) out[key] = [];
   for (const [key, value] of Object.entries(doc)) {
     if (key === "description") {
-      if (typeof value !== "string" || !value || value.includes("\n")) fail("description must be one line of text");
+      if (typeof value !== "string" || !value || value.includes("\n"))
+        fail("description must be one line of text");
       out.description = value;
     } else if (key === "always_on") {
       if (typeof value !== "boolean") fail("always_on must be true or false");
       out.alwaysOn = value;
     } else if (key in LISTS) {
-      if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && v)) fail(`${key} must be a list of names`);
+      if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && v))
+        fail(`${key} must be a list of names`);
       const bad = ID_LISTS.includes(key) ? value.filter((v) => !PLUGIN_ID.test(v)) : [];
-      if (bad.length) fail(`${key} names ${bad.join(", ")}; write every plugin as name@marketplace`);
+      if (bad.length)
+        fail(`${key} names ${bad.join(", ")}; write every plugin as name@marketplace`);
       out[LISTS[key]] = value;
     } else {
-      fail(`unknown key ${JSON.stringify(key)}; a profile takes description, always_on, ${Object.keys(LISTS).join(", ")}`);
+      fail(
+        `unknown key ${JSON.stringify(key)}; a profile takes description, always_on, ${Object.keys(LISTS).join(", ")}`,
+      );
     }
   }
   return out;
@@ -72,7 +90,8 @@ export function profileText(def) {
   const lines = def.description ? [`description: ${JSON.stringify(def.description)}`] : [];
   if (typeof def.alwaysOn === "boolean") lines.push(`always_on: ${def.alwaysOn}`);
   for (const [key, field] of Object.entries(LISTS)) {
-    if (def[field]?.length) lines.push(`${key}:`, ...alphabetical(def[field]).map((v) => `  - ${JSON.stringify(v)}`));
+    if (def[field]?.length)
+      lines.push(`${key}:`, ...alphabetical(def[field]).map((v) => `  - ${JSON.stringify(v)}`));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -107,8 +126,14 @@ function extend(lower, file, name, { repository = false, ignored = [] } = {}) {
     exclude: new Set([...base.exclude, ...file.exclude]),
     hideSkills: new Set([...base.hideSkills, ...file.hideSkills]),
     fromRepository: {
-      plugins: new Set([...base.fromRepository.plugins, ...added([...file.plugins, ...file.optional], new Set([...base.plugins, ...base.optional]))]),
-      hideSkills: new Set([...base.fromRepository.hideSkills, ...added(file.hideSkills, base.hideSkills)]),
+      plugins: new Set([
+        ...base.fromRepository.plugins,
+        ...added([...file.plugins, ...file.optional], new Set([...base.plugins, ...base.optional])),
+      ]),
+      hideSkills: new Set([
+        ...base.fromRepository.hideSkills,
+        ...added(file.hideSkills, base.hideSkills),
+      ]),
     },
     ignored: [...base.ignored, ...ignored],
   };
@@ -131,20 +156,37 @@ function yamlFiles(dir) {
 
 export function readProfileFiles(levels) {
   return levels.flatMap(({ level, dir }) =>
-    yamlFiles(dir).map((file) => ({ level, name: file.slice(0, -".yaml".length), path: join(dir, file), def: readProfileFile(join(dir, file)) })),
+    yamlFiles(dir).map((file) => ({
+      level,
+      name: file.slice(0, -".yaml".length),
+      path: join(dir, file),
+      def: readProfileFile(join(dir, file)),
+    })),
   );
 }
 
 export function resolveCatalog(files) {
-  const own = files.filter((f) => f.name === ALWAYS_ON && f.level !== "repository").reduce((p, f) => extend(p, f.def, ALWAYS_ON), null);
+  const own = files
+    .filter((f) => f.name === ALWAYS_ON && f.level !== "repository")
+    .reduce((p, f) => extend(p, f.def, ALWAYS_ON), null);
   const guarded = new Set(own ? [...own.plugins, ...own.optional] : []);
   const resolved = new Map();
   for (const { level, name, path, def } of files) {
     const repository = level === "repository";
-    const ignored = repository ? ["remove", "exclude"].flatMap((list) => def[list].filter((id) => guarded.has(id)).map((id) => ({ file: path, list, id }))) : [];
-    if (repository && !(def.alwaysOn ?? true)) ignored.push({ file: path, key: "always_on", value: false });
+    const ignored = repository
+      ? ["remove", "exclude"].flatMap((list) =>
+          def[list].filter((id) => guarded.has(id)).map((id) => ({ file: path, list, id })),
+        )
+      : [];
+    if (repository && !(def.alwaysOn ?? true))
+      ignored.push({ file: path, key: "always_on", value: false });
     const kept = ignored.length
-      ? { ...def, alwaysOn: def.alwaysOn || null, remove: def.remove.filter((id) => !guarded.has(id)), exclude: def.exclude.filter((id) => !guarded.has(id)) }
+      ? {
+          ...def,
+          alwaysOn: def.alwaysOn || null,
+          remove: def.remove.filter((id) => !guarded.has(id)),
+          exclude: def.exclude.filter((id) => !guarded.has(id)),
+        }
       : def;
     resolved.set(name, extend(resolved.get(name), kept, name, { repository, ignored }));
   }
@@ -153,20 +195,23 @@ export function resolveCatalog(files) {
   return { alwaysOn, profiles: resolved };
 }
 
-export const sourcesOf = (catalog, profile) => (profile.keepsAlwaysOn && profile !== catalog.alwaysOn ? [catalog.alwaysOn, profile] : [profile]);
+export const sourcesOf = (catalog, profile) =>
+  profile.keepsAlwaysOn && profile !== catalog.alwaysOn ? [catalog.alwaysOn, profile] : [profile];
 
 export function mergeOf(catalog, profile) {
   const { alwaysOn } = catalog;
   const sources = sourcesOf(catalog, profile);
   const all = (field) => sources.flatMap((p) => [...p[field]]);
   const leftOut = sources.includes(alwaysOn) ? [] : [...alwaysOn.plugins, ...alwaysOn.optional];
-  const governed = new Set([...all("plugins"), ...all("optional"), ...all("exclude"), ...leftOut].map(marketplaceOf));
+  const governed = new Set(
+    [...all("plugins"), ...all("optional"), ...all("exclude"), ...leftOut].map(marketplaceOf),
+  );
   return { sources, all, leftOut, governed };
 }
 
 export const everyProfile = (catalog) => [catalog.alwaysOn, ...catalog.profiles.values()];
 
-export const profileNamed = (catalog, name) => (name === catalog.alwaysOn.name ? catalog.alwaysOn : catalog.profiles.get(name));
+export const profileNamed = (catalog, name) =>
+  name === catalog.alwaysOn.name ? catalog.alwaysOn : catalog.profiles.get(name);
 
 export const readCatalog = (levels) => resolveCatalog(readProfileFiles(levels));
-

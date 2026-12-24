@@ -8,7 +8,15 @@ import { fileURLToPath } from "node:url";
 
 import { REPO_ROOT as REPO } from "./github-repo-root.mjs";
 import { tempDir } from "./github-test-helpers.mjs";
-import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelRoute, readPostMerge, readRedMain } from "./lane-config.mjs";
+import {
+  CONFIG_PATH,
+  readIssueStatus,
+  readLaneBlock,
+  readLaneConfig,
+  readModelRoute,
+  readPostMerge,
+  readRedMain,
+} from "./lane-config.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./lane-config.mjs", import.meta.url));
 
@@ -26,10 +34,27 @@ test("the shipped .github/automation-lanes.json holds valid issueStatus, postMer
   assert.equal(redMain.redMain["dry-run"], true);
   assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
   assert.throws(() => readModelRoute(REPO, "verify-pr"), /has no modelRoutes\.verify-pr block/);
-  assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "90" });
-  assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), { profile: "summary", model: "sonnet", effort: "medium", "max-turns": "6" });
-  assert.deepEqual(Object.keys(config.modelRoutes).sort((a, b) => a.localeCompare(b)), ["apply-changelog", "verify-env-scrub"]);
-  for (const lane of ["on-claude-code-release", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
+  assert.deepEqual(readModelRoute(REPO, "apply-changelog"), {
+    profile: "apply-changelog",
+    model: "opus",
+    effort: "high",
+    "max-turns": "90",
+  });
+  assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), {
+    profile: "summary",
+    model: "sonnet",
+    effort: "medium",
+    "max-turns": "6",
+  });
+  assert.deepEqual(
+    Object.keys(config.modelRoutes).sort((a, b) => a.localeCompare(b)),
+    ["apply-changelog", "verify-env-scrub"],
+  );
+  for (const lane of [
+    "on-claude-code-release",
+    "pr-run-plugin-evals",
+    "upstream-apply-changelog",
+  ]) {
     assert.equal(readLaneBlock(REPO, lane).enabled, true, lane);
   }
   assert.equal(readLaneBlock(REPO, "upstream-apply-changelog")["daily-cap"], 3);
@@ -53,7 +78,11 @@ test("the CLI runs when it is started through a symlinked path", () => {
   const dir = tempDir("lane-config-link-");
   try {
     symlinkSync(REPO, path.join(dir, "base"));
-    const run = spawnSync(process.execPath, [path.join(dir, "base", path.relative(REPO, SCRIPT)), "model-route"], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    const run = spawnSync(
+      process.execPath,
+      [path.join(dir, "base", path.relative(REPO, SCRIPT)), "model-route"],
+      { env: { PATH: process.env.PATH }, encoding: "utf8" },
+    );
     assert.equal(run.status, 1);
     assert.match(run.stdout, /usage: lane-config\.mjs model-route <route>/);
   } finally {
@@ -71,8 +100,18 @@ test("readModelRoute validates model, effort and max-turns, and CLI writes GITHU
       encoding: "utf8",
     });
     assert.equal(res.status, 0, res.stderr);
-    const written = Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").map((line) => line.split("=")));
-    assert.deepEqual(written, { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "90" });
+    const written = Object.fromEntries(
+      readFileSync(out, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("=")),
+    );
+    assert.deepEqual(written, {
+      profile: "apply-changelog",
+      model: "opus",
+      effort: "high",
+      "max-turns": "90",
+    });
     mkdirSync(path.join(dir, ".github"), { recursive: true });
     for (const [invalid, message] of [
       [{ model: "Bad Model" }, /not a valid model name/],

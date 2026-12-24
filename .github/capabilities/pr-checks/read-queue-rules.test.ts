@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 
 import { readQueueRules } from "./read-queue-rules.ts";
 
-const MERGE_HOLDS = fileURLToPath(new URL("../../scripts/pr-merge/merge-holds.mjs", import.meta.url));
+const MERGE_HOLDS = fileURLToPath(
+  new URL("../../scripts/pr-merge/merge-holds.mjs", import.meta.url),
+);
 const HOLD_PATH_CLASSES = fileURLToPath(
   new URL("../../scripts/pr-merge/hold-path-classes.json", import.meta.url),
 );
@@ -69,10 +71,7 @@ test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hol
       join(seed, "docs/conventions/work-items.yaml"),
       "tracker:\n  config:\n    role_labels:\n      human-gated: hitl\n",
     );
-    writeFileSync(
-      join(seed, "docs/conventions/pr-pipeline.yaml"),
-      "merge:\n  pin-hold: true\n",
-    );
+    writeFileSync(join(seed, "docs/conventions/pr-pipeline.yaml"), "merge:\n  pin-hold: true\n");
     execFileSync("git", ["init", "-q", "-b", "main", seed], { env: gitEnv });
     execFileSync("git", ["-C", seed, "add", "-A"], { env: gitEnv });
     execFileSync("git", ["-C", seed, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], {
@@ -113,7 +112,12 @@ test("readQueueRules gives the same warning when the base commit cannot be fetch
   withTempDir((dir) => {
     const logs: string[] = [];
     const baseSha = "0".repeat(40);
-    const res = readQueueRules({ baseSha, runnerTemp: dir, cwd: dir, log: (line) => logs.push(line) });
+    const res = readQueueRules({
+      baseSha,
+      runnerTemp: dir,
+      cwd: dir,
+      log: (line) => logs.push(line),
+    });
     assert.deepEqual(res, { ok: false, dir: join(dir, "queue-rules") });
     assert.deepEqual(logs, [
       `::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`,

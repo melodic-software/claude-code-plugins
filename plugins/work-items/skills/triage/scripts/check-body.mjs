@@ -84,7 +84,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const typeKey = flag("--type");
   const bodyFile = flag("--body-file");
   if (!typeKey || !bodyFile) {
-    process.stderr.write("usage: check-body.mjs --type <type> --body-file <path> [--contract <path>]\n");
+    process.stderr.write(
+      "usage: check-body.mjs --type <type> --body-file <path> [--contract <path>]\n",
+    );
     process.exit(2);
   }
   const contract = JSON.parse(await readFile(flag("--contract") ?? DEFAULT_CONTRACT, "utf8"));

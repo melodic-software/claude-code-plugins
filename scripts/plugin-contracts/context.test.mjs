@@ -94,7 +94,10 @@ describe("compareShrinkOnlyBaseline", () => {
     });
     assert.deepEqual(res.failures, []);
     assert.equal(res.notices.length, 1);
-    assert.match(res.notices[0], /no base commit to read; scripts\/sample\.txt's shrink-only check/);
+    assert.match(
+      res.notices[0],
+      /no base commit to read; scripts\/sample\.txt's shrink-only check/,
+    );
   });
 
   it("emits skip notice when base has no copy of the baseline", () => {

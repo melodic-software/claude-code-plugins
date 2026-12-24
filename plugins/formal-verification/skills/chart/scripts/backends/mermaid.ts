@@ -3,8 +3,7 @@ import { append, byText, type Chart, type ChartState, type Region, tupleKey } fr
 
 const BLANK = /\p{White_Space}/u;
 const SAFE = /^[\p{L}\p{N} !'()+,\-./=?[\]"_|@{}:\\^%<>]$/u;
-const HAZARD =
-  /:(?=:|$)|\\(?=n)|%(?=%)|<(?=[\p{L}/!?])|_(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_/giu;
+const HAZARD = /:(?=:|$)|\\(?=n)|%(?=%)|<(?=[\p{L}/!?])|_(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_/giu;
 const DIRECTION = /(direction)\s+(?=LR|RL|TB|BT)/gi;
 const DOUBLE_BRACKET = /\[(?=\[)/g;
 const C4 = /C4(?=Container|Component|Dynamic|Deployment)/g;
@@ -47,7 +46,7 @@ const encode = (s: string, ref: (n: number) => string) => {
   let out = "";
   let run = 0;
   let last = -1;
-  for (let i = 0; i < s.length;) {
+  for (let i = 0; i < s.length; ) {
     let n = s.charCodeAt(i);
     let width = 1;
     if (n >= 0xd800 && n <= 0xdfff) {

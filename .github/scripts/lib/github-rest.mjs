@@ -5,7 +5,10 @@ const guardedFetch = (url, init) => rateLimitLatch.guard(globalThis.fetch)(url, 
 
 export class BudgetSpent extends Error {}
 
-export function budgetedClient(env, { budget = Number.POSITIVE_INFINITY, pace = async () => {} } = {}) {
+export function budgetedClient(
+  env,
+  { budget = Number.POSITIVE_INFINITY, pace = async () => {} } = {},
+) {
   let used = 0;
   const call = async (method, path, body) => {
     if (used >= budget) throw new BudgetSpent(`call budget of ${budget} spent`);

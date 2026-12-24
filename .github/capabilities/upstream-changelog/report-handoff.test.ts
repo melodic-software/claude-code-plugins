@@ -8,13 +8,10 @@ import { test } from "node:test";
 import { formatHandoffNotice, main } from "./report-handoff.ts";
 
 test("formatHandoffNotice formats key auth, key credit-stop, and subscription handoffs", () => {
-  assert.deepEqual(
-    formatHandoffNotice({ LEG: "key", RELEASE: "2.1.318", LANE_CLASS: "auth" }),
-    {
-      level: "warning",
-      line: "the API refused ISSUE_LANE_CLAUDE_API_KEY (class auth); the owner must replace the secret, and apply-changelog-subscription runs release 2.1.318 on the subscription token",
-    },
-  );
+  assert.deepEqual(formatHandoffNotice({ LEG: "key", RELEASE: "2.1.318", LANE_CLASS: "auth" }), {
+    level: "warning",
+    line: "the API refused ISSUE_LANE_CLAUDE_API_KEY (class auth); the owner must replace the secret, and apply-changelog-subscription runs release 2.1.318 on the subscription token",
+  });
   assert.deepEqual(
     formatHandoffNotice({
       LEG: "key",

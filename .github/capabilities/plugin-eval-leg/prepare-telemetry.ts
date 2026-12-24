@@ -6,9 +6,9 @@ import { pathToFileURL } from "node:url";
 import {
   type EvalLegOptions,
   type EvalLegVerdict,
-  VERDICT_FILE_NAME,
   readJsonFile,
   readLegOptions,
+  VERDICT_FILE_NAME,
   writeGithubOutputs,
 } from "./shared.ts";
 
@@ -99,10 +99,7 @@ function resolveCoreFields(
   };
 }
 
-function resolveEffortField(
-  env: PrepareTelemetryEnv,
-  options: EvalLegOptions | null,
-): string {
+function resolveEffortField(env: PrepareTelemetryEnv, options: EvalLegOptions | null): string {
   const fromEnv = (env.CLAUDE_CODE_EFFORT_LEVEL ?? "").trim();
   if (fromEnv) return fromEnv;
   if (options?.eventName === "workflow_run") return "unset";
@@ -132,9 +129,7 @@ export function resolveTelemetryFields(params: {
     handoff: formatHandoffFlag(verdict),
     handoffReason: core.handoffReason,
     fallbackReason: core.isSubLeg ? (env.FALLBACK_REASON ?? "") : "",
-    credential: core.isKeyLeg
-      ? "EVALS_CLAUDE_API_KEY"
-      : "EVALS_CLAUDE_CODE_OAUTH_TOKEN",
+    credential: core.isKeyLeg ? "EVALS_CLAUDE_API_KEY" : "EVALS_CLAUDE_CODE_OAUTH_TOKEN",
     writeCreditMarker,
     jobId: options?.jobId || defaultJobId,
     pass: core.pass,
@@ -145,9 +140,7 @@ export function resolveTelemetryFields(params: {
   };
 }
 
-export function runPrepareTelemetry(
-  env: PrepareTelemetryEnv = process.env,
-): PreparedTelemetry {
+export function runPrepareTelemetry(env: PrepareTelemetryEnv = process.env): PreparedTelemetry {
   const options = readLegOptions(env.RUNNER_TEMP);
   const verdict = env.RUNNER_TEMP
     ? readJsonFile<EvalLegVerdict>(path.join(env.RUNNER_TEMP, VERDICT_FILE_NAME))

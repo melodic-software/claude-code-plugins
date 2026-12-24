@@ -29,9 +29,7 @@ export function formatHandoffNotice(
   return null;
 }
 
-export function main(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): number {
+export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
   const notice = formatHandoffNotice(env);
   if (!notice) return 0;
   process.stdout.write(`::${notice.level}::${notice.line}\n`);

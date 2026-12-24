@@ -7,11 +7,23 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { repoPath } from "#lib/repo-root.mjs";
-import { measureRepoActivity, parseArgs, rankRepositories, UsageError } from "./target-scope-activity.mjs";
+
+import {
+  measureRepoActivity,
+  parseArgs,
+  rankRepositories,
+  UsageError,
+} from "./target-scope-activity.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]) {
+for (const name of [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+]) {
   delete process.env[name];
 }
 
@@ -20,7 +32,17 @@ const TARGET_SCOPE_DOC = repoPath("plugins/improvement/reference/target-scope.md
 function git(cwd, args, extraEnv = {}) {
   const res = spawnSync(
     "git",
-    ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args],
+    [
+      "-C",
+      cwd,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
     {
       encoding: "utf8",
       env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", ...extraEnv },
@@ -129,7 +151,9 @@ test("shallow clone and unreadable origin/HEAD fall back cleanly after ranked re
     mkdirSync(bareDir);
     const missingDir = join(dir, "does-not-exist");
 
-    const res = rankRepositories([shallowRepo, bareDir, missingDir, fullRepo], { sortBy: "activity" });
+    const res = rankRepositories([shallowRepo, bareDir, missingDir, fullRepo], {
+      sortBy: "activity",
+    });
     assert.deepEqual(
       res.ordered.map((r) => r.repo),
       [fullRepo, shallowRepo, bareDir, missingDir],
@@ -173,7 +197,9 @@ test("synced target-scope reference documents --top-active, --sort-by activity, 
   assert.match(doc, /repo-path-missing/);
 });
 
-test("the script runs when it is started through a symlink", { skip: process.platform === "win32" }, () => {
+test("the script runs when it is started through a symlink", {
+  skip: process.platform === "win32",
+}, () => {
   const dir = mkdtempSync(join(tmpdir(), "target-scope-link-"));
   try {
     const link = join(dir, "link.mjs");

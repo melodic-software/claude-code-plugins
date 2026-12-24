@@ -113,8 +113,11 @@ async function upsertStickyComment(
   const existing = comments
     .filter(
       (comment) =>
-        ctx.botLoginSet.has(String(comment.user?.login ?? "").trim().toLowerCase()) &&
-        firstTrimmedLine(comment.body) === marker,
+        ctx.botLoginSet.has(
+          String(comment.user?.login ?? "")
+            .trim()
+            .toLowerCase(),
+        ) && firstTrimmedLine(comment.body) === marker,
     )
     .at(-1);
 
@@ -143,9 +146,7 @@ async function upsertStickyComment(
   };
 }
 
-export function createPrEscalationPublisher(
-  config: PrEscalationPublisherConfig,
-): PrEscalationPort {
+export function createPrEscalationPublisher(config: PrEscalationPublisherConfig): PrEscalationPort {
   const [owner, repo] = splitRepository(config.repository);
   const ownerRepo = `${owner}/${repo}`;
   const github = resolveGitHubClient(config);

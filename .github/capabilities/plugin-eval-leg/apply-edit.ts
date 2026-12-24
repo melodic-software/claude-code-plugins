@@ -34,15 +34,11 @@ export function applyVerifiedEdit(
   }
 
   const want = env.WANT ?? "";
-  const actual = crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(patchPath))
-    .digest("hex");
+  const actual = crypto.createHash("sha256").update(fs.readFileSync(patchPath)).digest("hex");
   if (!SHA256_HEX_RE.test(want) || actual !== want) {
     return {
       ok: false,
-      message:
-        "::error::edit.patch does not match the SHA-256 the scan job recorded",
+      message: "::error::edit.patch does not match the SHA-256 the scan job recorded",
     };
   }
 

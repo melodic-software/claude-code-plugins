@@ -6,7 +6,12 @@ import { cleanAutoCaptions, dropCarriedCaptionLines } from "./auto-caption-clean
 describe("dropCarriedCaptionLines", () => {
   it("keeps the lines after a carried first line and drops a cue with none", () => {
     const cues = dropCarriedCaptionLines([
-      { startSec: 0, endSec: 2, text: "we load the data okay.", lines: ["we load the data", "okay."] },
+      {
+        startSec: 0,
+        endSec: 2,
+        text: "we load the data okay.",
+        lines: ["we load the data", "okay."],
+      },
       { startSec: 2, endSec: 2.01, text: "okay.", lines: ["okay."] },
       { startSec: 2.01, endSec: 4, text: "okay. then", lines: ["okay.", "then"] },
     ]);

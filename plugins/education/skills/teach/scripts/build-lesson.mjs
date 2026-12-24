@@ -16,7 +16,9 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
-const { asText, codeBlocks, e, pageShell, paragraphs, rows, runCli, textList } = await import(_pluginUrl("lib/page-kit.mjs").href);
+const { asText, codeBlocks, e, pageShell, paragraphs, rows, runCli, textList } = await import(
+  _pluginUrl("lib/page-kit.mjs").href
+);
 
 function quizBlock(questions) {
   const items = rows(questions).filter((row) => asText(row.question) !== "");
@@ -25,7 +27,9 @@ function quizBlock(questions) {
     .map((row) => {
       const choices = textList(row.choices);
       const choiceList =
-        choices.length === 0 ? "" : `<ol class="choices">${choices.map((item) => `<li>${e(item)}</li>`).join("")}</ol>`;
+        choices.length === 0
+          ? ""
+          : `<ol class="choices">${choices.map((item) => `<li>${e(item)}</li>`).join("")}</ol>`;
       return `<li><p>${e(row.question)}</p>${choiceList}</li>`;
     })
     .join("\n");
@@ -55,7 +59,9 @@ ${quizBlock(source.practiceQuiz)}
 <h2 id="go-deeper">Go deeper</h2>
 ${paragraphs(source.goDeeper)}
 ${citationList(source.citations)}`;
-  return pageShell(concept, body, `<meta name="concept" content="${e(concept)}">`, { brandingOption });
+  return pageShell(concept, body, `<meta name="concept" content="${e(concept)}">`, {
+    brandingOption,
+  });
 }
 
 runCli(import.meta.url, "build-lesson", buildLessonPage);

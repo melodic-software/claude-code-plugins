@@ -8,17 +8,35 @@ const finite = (value) => typeof value === "number" && Number.isFinite(value);
 function check(stops, direction) {
   if (!Array.isArray(stops)) throw new TypeError("stops must be an array");
   const quote = (value) => JSON.stringify(value) ?? String(value);
-  if (direction !== "ltr" && direction !== "rtl") throw new RangeError(`direction must be ltr or rtl, got ${quote(direction)}`);
+  if (direction !== "ltr" && direction !== "rtl")
+    throw new RangeError(`direction must be ltr or rtl, got ${quote(direction)}`);
   const seen = new Set();
   for (const stop of stops) {
     const { name, tabIndex, domIndex, rect } = stop ?? {};
-    if (typeof name !== "string" || name === "") throw new TypeError("every stop needs a non-empty name");
-    if (!Number.isInteger(tabIndex)) throw new RangeError(`${quote(name)}: tabIndex must be a whole number, got ${quote(tabIndex)}`);
-    if (!Number.isInteger(domIndex) || domIndex < 0) throw new RangeError(`${quote(name)}: domIndex must be a whole number of at least 0, got ${quote(domIndex)}`);
+    if (typeof name !== "string" || name === "")
+      throw new TypeError("every stop needs a non-empty name");
+    if (!Number.isInteger(tabIndex))
+      throw new RangeError(
+        `${quote(name)}: tabIndex must be a whole number, got ${quote(tabIndex)}`,
+      );
+    if (!Number.isInteger(domIndex) || domIndex < 0)
+      throw new RangeError(
+        `${quote(name)}: domIndex must be a whole number of at least 0, got ${quote(domIndex)}`,
+      );
     if (seen.has(domIndex)) throw new RangeError(`domIndex ${domIndex} appears twice`);
     seen.add(domIndex);
-    const ok = rect && finite(rect.x) && finite(rect.y) && finite(rect.width) && finite(rect.height) && rect.width >= 0 && rect.height >= 0;
-    if (!ok) throw new RangeError(`${quote(name)}: rect needs finite x and y and a width and height of at least 0`);
+    const ok =
+      rect &&
+      finite(rect.x) &&
+      finite(rect.y) &&
+      finite(rect.width) &&
+      finite(rect.height) &&
+      rect.width >= 0 &&
+      rect.height >= 0;
+    if (!ok)
+      throw new RangeError(
+        `${quote(name)}: rect needs finite x and y and a width and height of at least 0`,
+      );
   }
 }
 
@@ -37,8 +55,10 @@ export function focusPath(stops, { direction = "ltr" } = {}) {
   const issues = [];
   path.forEach((stop, i) => {
     const step = i + 1;
-    if (stop.tabIndex > 0) issues.push({ kind: "positive-tabindex", step, name: stop.name, tabIndex: stop.tabIndex });
-    if (i > 0 && isBackward(path[i - 1].rect, stop.rect, direction)) issues.push({ kind: "backward", step, from: path[i - 1].name, to: stop.name });
+    if (stop.tabIndex > 0)
+      issues.push({ kind: "positive-tabindex", step, name: stop.name, tabIndex: stop.tabIndex });
+    if (i > 0 && isBackward(path[i - 1].rect, stop.rect, direction))
+      issues.push({ kind: "backward", step, from: path[i - 1].name, to: stop.name });
   });
   return { order: path.map((s) => s.name), issues };
 }
@@ -64,7 +84,10 @@ function main() {
   return result.issues.length === 0 ? 0 : 1;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   try {
     process.exitCode = main();
   } catch (error) {

@@ -1,4 +1,8 @@
-import { AGGREGATE_JOBS, GATE_ALIAS, GATE_CHECK } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
+import {
+  AGGREGATE_JOBS,
+  GATE_ALIAS,
+  GATE_CHECK,
+} from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 
 export const RED_MAIN_DEFAULTS = Object.freeze({
   "dry-run": true,
@@ -18,7 +22,10 @@ const VALID = {
 
 export const resolveRedMain = (leaf) =>
   Object.fromEntries(
-    Object.entries(RED_MAIN_DEFAULTS).map(([key, value]) => [key, VALID[key](leaf?.[key]) ? leaf[key] : value]),
+    Object.entries(RED_MAIN_DEFAULTS).map(([key, value]) => [
+      key,
+      VALID[key](leaf?.[key]) ? leaf[key] : value,
+    ]),
   );
 
 const AGGREGATOR_STEP = "Aggregate hygiene results";
@@ -41,10 +48,18 @@ export const RENAMED_JOBS = Object.freeze({
 const JOB_NAME = /^([a-z-]+)( \(.*\))?$/;
 export const checkName = (name) => {
   const match = JOB_NAME.exec(String(name));
-  return match !== null && Object.hasOwn(RENAMED_JOBS, match[1]) ? `${RENAMED_JOBS[match[1]]}${match[2] ?? ""}` : name;
+  return match !== null && Object.hasOwn(RENAMED_JOBS, match[1])
+    ? `${RENAMED_JOBS[match[1]]}${match[2] ?? ""}`
+    : name;
 };
 
-export const ALERT_FAILED = Object.freeze(["failure", "timed_out", "cancelled", "startup_failure", "action_required"]);
+export const ALERT_FAILED = Object.freeze([
+  "failure",
+  "timed_out",
+  "cancelled",
+  "startup_failure",
+  "action_required",
+]);
 
 function checksForFailedJob(job, annotations, baseline) {
   const gates = (annotations[job.id] ?? [])
@@ -56,7 +71,11 @@ function checksForFailedJob(job, annotations, baseline) {
   const unknownSteps = gates.length > 0 && failedSteps.length === 0;
   const name = checkName(job.name);
   const out = [];
-  if (gates.length === 0 || failedSteps.some((step) => step.name !== AGGREGATOR_STEP) || (unknownSteps && !baseline)) {
+  if (
+    gates.length === 0 ||
+    failedSteps.some((step) => step.name !== AGGREGATOR_STEP) ||
+    (unknownSteps && !baseline)
+  ) {
     out.push(name);
   }
   for (const gate of gates) {
@@ -65,10 +84,17 @@ function checksForFailedJob(job, annotations, baseline) {
   return out;
 }
 
-export function failingChecks(jobs, annotations = {}, { failed: conclusions = ["failure"], baseline = false, noFailedJobs = false } = {}) {
+export function failingChecks(
+  jobs,
+  annotations = {},
+  { failed: conclusions = ["failure"], baseline = false, noFailedJobs = false } = {},
+) {
   const listed = jobs.filter((job) => conclusions.includes(job.conclusion));
-  const failed = listed.some((job) => job.name === GATE_CHECK) ? listed.filter((job) => job.name !== GATE_ALIAS) : listed;
-  const checks = noFailedJobs && failed.length === 0 ? ["pr-require-checks.yml: no failed jobs"] : [];
+  const failed = listed.some((job) => job.name === GATE_CHECK)
+    ? listed.filter((job) => job.name !== GATE_ALIAS)
+    : listed;
+  const checks =
+    noFailedJobs && failed.length === 0 ? ["pr-require-checks.yml: no failed jobs"] : [];
   for (const job of failed) {
     if (AGGREGATE_JOBS.has(job.name) && failed.length > 1) continue;
     checks.push(...checksForFailedJob(job, annotations, baseline));
@@ -83,7 +109,11 @@ export function confirm(first, latest) {
     return { confirmed: false, reason: "no re-run of the failed jobs finished", checks: [] };
   }
   if (first.conclusion !== "failure") {
-    return { confirmed: false, reason: `attempt 1 concluded ${first.conclusion}, not failure`, checks: [] };
+    return {
+      confirmed: false,
+      reason: `attempt 1 concluded ${first.conclusion}, not failure`,
+      checks: [],
+    };
   }
   if (latest.conclusion !== "failure") {
     return {
@@ -94,7 +124,11 @@ export function confirm(first, latest) {
   }
   const checks = intersect(first.checks, latest.checks);
   if (checks.length === 0) {
-    return { confirmed: false, reason: "the re-run failed, but in no check attempt 1 failed", checks: [] };
+    return {
+      confirmed: false,
+      reason: "the re-run failed, but in no check attempt 1 failed",
+      checks: [],
+    };
   }
   return { confirmed: true, reason: `attempts 1 and ${latest.attempt} both failed`, checks };
 }
@@ -114,14 +148,19 @@ export function commitStatus(run, headChecks) {
   if (run.conclusion === "success") return "green";
   if (run.conclusion !== "failure") return "untested";
   const verdict = confirm(run.first, run.latest);
-  return verdict.confirmed && intersect(verdict.checks, headChecks).length > 0 ? "red" : "red-unconfirmed";
+  return verdict.confirmed && intersect(verdict.checks, headChecks).length > 0
+    ? "red"
+    : "red-unconfirmed";
 }
 
 export function attribute(base, range, statuses) {
   const status = (sha) => (sha === base ? "green" : (statuses[sha] ?? "untested"));
-  const transitions = range.filter((sha, i) => status(sha) === "red" && status(i === 0 ? base : range[i - 1]) === "green");
+  const transitions = range.filter(
+    (sha, i) => status(sha) === "red" && status(i === 0 ? base : range[i - 1]) === "green",
+  );
   const untested = range.filter((sha) => status(sha) === "untested");
-  if (transitions.length === 1) return { culprit: transitions[0], transitions, untested, reason: "" };
+  if (transitions.length === 1)
+    return { culprit: transitions[0], transitions, untested, reason: "" };
   return {
     culprit: null,
     transitions,
@@ -134,30 +173,52 @@ export function attribute(base, range, statuses) {
 }
 
 export const isRevert = (message, labels = []) =>
-  /^revert\b/i.test(message) || /This reverts commit [0-9a-f]{7,40}/.test(message) || labels.includes("auto-revert");
+  /^revert\b/i.test(message) ||
+  /This reverts commit [0-9a-f]{7,40}/.test(message) ||
+  labels.includes("auto-revert");
 
-export function decide({ culprit, agentIdentity, config, now, revertsToday, culpritDecided, platformFault, revertApplies }) {
+export function decide({
+  culprit,
+  agentIdentity,
+  config,
+  now,
+  revertsToday,
+  culpritDecided,
+  platformFault,
+  revertApplies,
+}) {
   if (config.remedy === "fail-forward") {
-    return { decision: "fix-forward", reasons: ["the remedy is fail-forward: the fix issues repair main"] };
+    return {
+      decision: "fix-forward",
+      reasons: ["the remedy is fail-forward: the fix issues repair main"],
+    };
   }
   const reasons = [];
   if (!agentIdentity || (culprit.enqueuer ?? "").toLowerCase() !== agentIdentity.toLowerCase()) {
-    reasons.push(`put in the merge queue by ${culprit.enqueuer || "an unknown actor"}, not the lanes App`);
+    reasons.push(
+      `put in the merge queue by ${culprit.enqueuer || "an unknown actor"}, not the lanes App`,
+    );
   }
   const ageHours = (Date.parse(now) - Date.parse(culprit.mergedAt)) / 3_600_000;
   if (!Number.isFinite(ageHours)) {
     reasons.push("its merge time could not be read");
   } else if (ageHours >= config["max-culprit-age-hours"]) {
-    reasons.push(`merged ${Math.floor(ageHours)} h ago, at or past max-culprit-age-hours (${config["max-culprit-age-hours"]})`);
+    reasons.push(
+      `merged ${Math.floor(ageHours)} h ago, at or past max-culprit-age-hours (${config["max-culprit-age-hours"]})`,
+    );
   }
   if (isRevert(culprit.message, culprit.labels)) reasons.push("it is itself a revert");
   if (culpritDecided) reasons.push("an auto-revert of this merge was already decided");
   if (revertsToday >= config["daily-cap"]) {
-    reasons.push(`${revertsToday} auto-reverts in the last 24 h reach daily-cap (${config["daily-cap"]})`);
+    reasons.push(
+      `${revertsToday} auto-reverts in the last 24 h reach daily-cap (${config["daily-cap"]})`,
+    );
   }
   if (platformFault) reasons.push(`a platform fault is suspected: ${platformFault}`);
-  if (Object.is(revertApplies, false)) reasons.push("the revert does not apply cleanly to main's tip");
-  if (revertApplies === null) reasons.push("whether the revert applies to main's tip could not be read");
+  if (Object.is(revertApplies, false))
+    reasons.push("the revert does not apply cleanly to main's tip");
+  if (revertApplies === null)
+    reasons.push("whether the revert applies to main's tip could not be read");
   return { decision: reasons.length === 0 ? "auto-revert" : "fix-forward", reasons };
 }
 
@@ -172,11 +233,18 @@ export const revertNoticeMarker = (sha) => `<!-- red-main-revert-notice culprit=
 export const reinstateMarker = (sha) => `<!-- red-main-reinstate culprit=${sha} -->`;
 export const revertBranch = (sha) => `red-main-revert/${sha.slice(0, 12)}`;
 const CULPRIT_MARKER_PATTERN = /<!-- red-main-revert culprit=([0-9a-f]{40}) -->/;
-export const extractRevertCulprit = (body) => CULPRIT_MARKER_PATTERN.exec(String(body ?? ""))?.[1] ?? null;
+export const extractRevertCulprit = (body) =>
+  CULPRIT_MARKER_PATTERN.exec(String(body ?? ""))?.[1] ?? null;
 
 export async function ownAutoReverts(call, repo, agentIdentity) {
-  const listed = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
-  return listed.filter((i) => i.pull_request && (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase());
+  const listed =
+    (await call(
+      "GET",
+      `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`,
+    )) ?? [];
+  return listed.filter(
+    (i) => i.pull_request && (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase(),
+  );
 }
 
 export function countRevertsToday({ ownReverts = [], decided = [], since }) {
@@ -194,8 +262,10 @@ export function countRevertsToday({ ownReverts = [], decided = [], since }) {
   return keys.size;
 }
 
-export const noteMarker = ({ runId, attempt }) => `<!-- red-main-unreported-note run=${runId} attempt=${attempt} -->`;
-const unreportedList = (unreported) => unreported.map((r) => `${r.url} at \`${r.sha.slice(0, 12)}\``).join(", ");
+export const noteMarker = ({ runId, attempt }) =>
+  `<!-- red-main-unreported-note run=${runId} attempt=${attempt} -->`;
+const unreportedList = (unreported) =>
+  unreported.map((r) => `${r.url} at \`${r.sha.slice(0, 12)}\``).join(", ");
 export const renderUnreportedNote = ({ run, unreported }) =>
   [
     noteMarker({ runId: run.id, attempt: run.attempt }),
@@ -203,7 +273,10 @@ export const renderUnreportedNote = ({ run, unreported }) =>
     `${run.url}/attempts/${run.attempt} posts no report, so this note names the red full runs since the last green one with no report on this log (dropped, unconfirmed or skipped): ${unreportedList(unreported)}. The next confirmed report names them again and decides over their merges.`,
   ].join("\n");
 
-const inert = (text) => String(text ?? "").replaceAll("`", "'").split("\n")[0];
+const inert = (text) =>
+  String(text ?? "")
+    .replaceAll("`", "'")
+    .split("\n")[0];
 const oneLine = (text, limit = 300) =>
   String(text ?? "")
     .replace(/[\r\n]+/g, " ")
@@ -225,13 +298,17 @@ export function plannedRevert(culprit, decision, runUrl) {
     labels: ["auto-revert"],
     bodyMarker: revertMarker(culprit.sha),
     reinstate: reinstateTitle(culprit),
-    notify: culprit.number ? `a comment on #${culprit.number} linking ${runUrl}` : "none: the merge names no pull request",
-    merge: "On Pull Request Merge arms auto-merge into the merge queue once CI Status and Review Pull Request pass",
+    notify: culprit.number
+      ? `a comment on #${culprit.number} linking ${runUrl}`
+      : "none: the merge names no pull request",
+    merge:
+      "On Pull Request Merge arms auto-merge into the merge queue once CI Status and Review Pull Request pass",
   };
 }
 
 export function renderRevertCommitMessage({ culprit, runUrl, checks = [] }) {
-  const checkList = checks.length > 0 ? checks.map((c) => inert(c)).join(", ") : "confirmed failure";
+  const checkList =
+    checks.length > 0 ? checks.map((c) => inert(c)).join(", ") : "confirmed failure";
   return [
     revertTitle(culprit),
     "",
@@ -245,8 +322,11 @@ export function renderRevertCommitMessage({ culprit, runUrl, checks = [] }) {
 
 export function renderRevertPrBody({ culprit, run, verdict, record, log }) {
   const refIssue = record || log;
-  const culpritRef = culprit.number ? `#${culprit.number} (\`${culprit.sha.slice(0, 12)}\`)` : `\`${culprit.sha}\``;
-  const checks = (verdict?.checks ?? []).map((c) => `\`${inert(c)}\``).join(", ") || "confirmed failure";
+  const culpritRef = culprit.number
+    ? `#${culprit.number} (\`${culprit.sha.slice(0, 12)}\`)`
+    : `\`${culprit.sha}\``;
+  const checks =
+    (verdict?.checks ?? []).map((c) => `\`${inert(c)}\``).join(", ") || "confirmed failure";
   const lines = [
     revertMarker(culprit.sha),
     "",
@@ -316,12 +396,17 @@ function reportHeading(decision, config) {
 
 function reportModeLine(decision, config) {
   if (config["dry-run"]) return "Mode: dry-run; nothing was pushed, opened or merged.";
-  if (decision?.decision === "auto-revert") return "Mode: live auto-revert; queued for split push and publish jobs.";
+  if (decision?.decision === "auto-revert")
+    return "Mode: live auto-revert; queued for split push and publish jobs.";
   return "Mode: live auto-revert; no revert opened.";
 }
 
 function renderRangeLines(range) {
-  if (!range) return ["", "No culprit: the merges since the last green full run could not be read, or number more than 25."];
+  if (!range)
+    return [
+      "",
+      "No culprit: the merges since the last green full run could not be read, or number more than 25.",
+    ];
   return [
     "",
     "| Merge | Pull request | Queued by | Evidence | Status |",
@@ -345,9 +430,18 @@ function renderAttributionLines(attribution, culprit, decision) {
     lines.push("No revert pull request: the fix issues fix main forward.");
   }
   if (culprit && decision) {
-    lines.push("", `Culprit: \`${culprit.sha}\`${culprit.number ? ` (#${culprit.number})` : ""}, merged ${culprit.mergedAt}, fails where its parent passes.`);
+    lines.push(
+      "",
+      `Culprit: \`${culprit.sha}\`${culprit.number ? ` (#${culprit.number})` : ""}, merged ${culprit.mergedAt}, fails where its parent passes.`,
+    );
     if (decision.reasons.length > 0) {
-      lines.push("", "No revert, because:", ...decision.reasons.map((r) => `- ${r}`), "", "The fix issues fix main forward.");
+      lines.push(
+        "",
+        "No revert, because:",
+        ...decision.reasons.map((r) => `- ${r}`),
+        "",
+        "The fix issues fix main forward.",
+      );
     }
   }
   return lines;
@@ -372,7 +466,19 @@ function renderRevertBlock(revert, config) {
   ];
 }
 
-export function renderReport({ run, verdict, base, range, attribution, culprit, decision, revert, config, record, unreported = [] }) {
+export function renderReport({
+  run,
+  verdict,
+  base,
+  range,
+  attribution,
+  culprit,
+  decision,
+  revert,
+  config,
+  record,
+  unreported = [],
+}) {
   const lines = [
     reportMarker({
       runId: run.id,
@@ -391,9 +497,17 @@ export function renderReport({ run, verdict, base, range, attribution, culprit, 
   ];
   if (record) lines.push(`- Post-merge record: #${record}`);
   if (unreported.length > 0) {
-    const coverage = range ? "Their merges are in this report's range, so this decision covers them." : "The range could not be read, so the fix issues cover their merges.";
-    lines.push(`- Red full runs since the last green one with no report on this log (dropped, unconfirmed or skipped): ${unreportedList(unreported)}. ${coverage}`);
+    const coverage = range
+      ? "Their merges are in this report's range, so this decision covers them."
+      : "The range could not be read, so the fix issues cover their merges.";
+    lines.push(
+      `- Red full runs since the last green one with no report on this log (dropped, unconfirmed or skipped): ${unreportedList(unreported)}. ${coverage}`,
+    );
   }
-  lines.push(...renderRangeLines(range), ...renderAttributionLines(attribution, culprit, decision), ...renderRevertBlock(revert, config));
+  lines.push(
+    ...renderRangeLines(range),
+    ...renderAttributionLines(attribution, culprit, decision),
+    ...renderRevertBlock(revert, config),
+  );
   return lines.join("\n");
 }

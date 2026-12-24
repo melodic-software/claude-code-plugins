@@ -170,9 +170,7 @@ async function main() {
   }
   const authCheckUrl = adapter.buildLessonUrl(course, firstVideoLesson, platformCfg);
   if (!(await openAndCheckPlayer(page, authCheckUrl, videoSelector))) {
-    log.error(
-      "  ✗ Not authenticated. Run extract-course.js first to establish the auth session.",
-    );
+    log.error("  ✗ Not authenticated. Run extract-course.js first to establish the auth session.");
     await closeBrowser(context, browser);
     process.exit(1);
   }

@@ -206,8 +206,7 @@ function trackChildren(temp) {
       try {
         process.kill(-child.pid, "SIGKILL");
         return;
-      } catch {
-      }
+      } catch {}
     }
     child.kill("SIGKILL");
   };
@@ -477,9 +476,7 @@ async function watchUrl({
 
   const cues =
     primaryWritten?.cues ??
-    (primary.caption
-      ? normalizeVttCues(await fs.readFile(primary.caption.path, "utf8"))
-      : []);
+    (primary.caption ? normalizeVttCues(await fs.readFile(primary.caption.path, "utf8")) : []);
 
   state.status = "watching";
   writeStderr("watch: watching start");

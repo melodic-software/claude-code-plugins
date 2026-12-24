@@ -110,9 +110,9 @@ describe("createAcquisitionEnvelope", () => {
         workDir: "/w",
       }),
     ).toThrow(/mediaPath/);
-    expect(() =>
-      createAcquisitionEnvelope({ entries: [], metadata: null, workDir: "/w" }),
-    ).toThrow(/metadata/);
+    expect(() => createAcquisitionEnvelope({ entries: [], metadata: null, workDir: "/w" })).toThrow(
+      /metadata/,
+    );
   });
 });
 

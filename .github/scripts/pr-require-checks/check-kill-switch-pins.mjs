@@ -11,12 +11,7 @@ const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 function defaultReadComments(repo, prNumber) {
   const raw = execFileSync(
     "gh",
-    [
-      "api",
-      `repos/${repo}/issues/${prNumber}/comments?per_page=100`,
-      "--paginate",
-      "--slurp",
-    ],
+    ["api", `repos/${repo}/issues/${prNumber}/comments?per_page=100`, "--paginate", "--slurp"],
     { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
   );
   const pages = JSON.parse(raw);
@@ -59,13 +54,7 @@ function validateKillSwitchEnv(env) {
 }
 
 async function loadMergeHoldsModule(baseConfig, baseSha) {
-  const mergeHoldsPath = path.join(
-    baseConfig,
-    ".github",
-    "scripts",
-    "pr-merge",
-    "merge-holds.mjs",
-  );
+  const mergeHoldsPath = path.join(baseConfig, ".github", "scripts", "pr-merge", "merge-holds.mjs");
   if (!baseConfig || !existsSync(mergeHoldsPath) || statSync(mergeHoldsPath).size === 0) {
     throw new Error(`cannot read merge-holds.mjs at ${baseSha}; re-run this run.`);
   }
@@ -142,9 +131,6 @@ async function main() {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await main();
 }

@@ -16,7 +16,13 @@ function buildAllArgv(adapter, url, env = {}) {
   return [
     ...MODES.map((mode) => ({
       label: `acquisition ${mode}`,
-      args: buildYtDlpArgs(url, { mode, outputTemplate: "/w/%(id)s.%(ext)s", workDir: "/w", env, source }),
+      args: buildYtDlpArgs(url, {
+        mode,
+        outputTemplate: "/w/%(id)s.%(ext)s",
+        workDir: "/w",
+        env,
+        source,
+      }),
     })),
     { label: "preflight", args: buildPreflightArgs(url, { env, source }) },
   ];

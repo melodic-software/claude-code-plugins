@@ -2,13 +2,28 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "./operator-options.mjs";
+
+import {
+  managedSettingsFiles,
+  OptionsError,
+  readOperatorOptions,
+  resolveInstall,
+} from "./operator-options.mjs";
 
 export const OPTION_KEYS = [
   "promotion_evidence_binding",
@@ -24,7 +39,8 @@ const CLOCK_SKEW_MS = 300_000;
 
 const PROMOTABLE_CELLS = ["C2-auto-merge", "C3-auto-merge", "C3-ai-review-blocking"];
 const BLOCK_HEADER = "Effective promotion state (evaluation mode):";
-const CELL_LINE = /^- ([A-Za-z0-9][A-Za-z0-9-]*): bound (\S+) -> effective (promoted|unpromoted)(?=$|[\s(])/;
+const CELL_LINE =
+  /^- ([A-Za-z0-9][A-Za-z0-9-]*): bound (\S+) -> effective (promoted|unpromoted)(?=$|[\s(])/;
 const TIMEOUT_MS = 60_000;
 const CHECKER_ENV_KEYS = ["PATH", "SystemRoot"];
 
@@ -33,8 +49,11 @@ let source = null;
 
 function emit(failClosedReason, printed = {}) {
   const cells = failClosedReason === null ? { ...printed } : {};
-  for (const cell of PROMOTABLE_CELLS) cells[cell] ??= { bound: null, effective: "unpromoted", line: null };
-  process.stdout.write(`${JSON.stringify({ source, failClosedReason, options, cells }, null, 2)}\n`);
+  for (const cell of PROMOTABLE_CELLS)
+    cells[cell] ??= { bound: null, effective: "unpromoted", line: null };
+  process.stdout.write(
+    `${JSON.stringify({ source, failClosedReason, options, cells }, null, 2)}\n`,
+  );
   process.exit(0);
 }
 
@@ -52,7 +71,10 @@ function canWrite(path) {
   }
 }
 
-export function laneWritable(path, { access = canWrite, stat = statSync, uid = process.getuid?.() } = {}) {
+export function laneWritable(
+  path,
+  { access = canWrite, stat = statSync, uid = process.getuid?.() } = {},
+) {
   const given = isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`;
   for (const candidate of new Set([given, resolve(path), realpathSync.native(path)])) {
     for (let node = candidate; ; node = dirname(node)) {
@@ -65,7 +87,8 @@ export function laneWritable(path, { access = canWrite, stat = statSync, uid = p
 }
 
 function resolveInput(label, value, roots) {
-  if (!value) emit(`${label} not set${label.startsWith("--") ? "" : " in managed or user settings"}`);
+  if (!value)
+    emit(`${label} not set${label.startsWith("--") ? "" : " in managed or user settings"}`);
   if (!isAbsolute(value)) emit(`${label} ${value} is not an absolute path`);
   let real;
   try {
@@ -107,7 +130,8 @@ function canonical(path) {
   }
 }
 
-const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 function isStrictIso(value) {
   const match = ISO_DATE_TIME.exec(value);
   if (!match) return false;
@@ -123,19 +147,25 @@ function isStrictIso(value) {
   );
 }
 
-const restartEvents = (events, at) => [...events, ...PROMOTABLE_CELLS.map((cell) => ({ cell, event: "gate-failure", at }))];
+const restartEvents = (events, at) => [
+  ...events,
+  ...PROMOTABLE_CELLS.map((cell) => ({ cell, event: "gate-failure", at })),
+];
 
 function requireFresh(path, text, judge) {
   const bound = options[MAX_AGE]?.value?.trim();
   if (!bound) emit(`${MAX_AGE} not set in managed or user settings, so a re-earn cannot be read`);
-  if (!/^[1-9]\d{0,5}$/.test(bound)) emit(`${MAX_AGE} ${JSON.stringify(bound)} is not a whole number of hours from 1 to 999999`);
+  if (!/^[1-9]\d{0,5}$/.test(bound))
+    emit(`${MAX_AGE} ${JSON.stringify(bound)} is not a whole number of hours from 1 to 999999`);
   refuseLaneWritable(options[MAX_AGE].file, options[MAX_AGE].file, judge);
   const sidecar = `${path.replace(/\.json$/, "")}.meta.json`;
   let meta;
   try {
     meta = JSON.parse(readFileSync(sidecar, "utf8"));
   } catch (error) {
-    emit(`promotion_evidence_source ${path} has no readable sidecar ${sidecar} (${error.code ?? error.message})`);
+    emit(
+      `promotion_evidence_source ${path} has no readable sidecar ${sidecar} (${error.code ?? error.message})`,
+    );
   }
   refuseLaneWritable(sidecar, sidecar, judge);
   if (meta?.sha256 !== createHash("sha256").update(text).digest("hex")) {
@@ -146,9 +176,12 @@ function requireFresh(path, text, judge) {
     emit(`the sidecar ${sidecar} has no ISO 8601 generated_at: ${JSON.stringify(generatedAt)}`);
   }
   const age = Date.now() - Date.parse(generatedAt);
-  if (age < -CLOCK_SKEW_MS) emit(`the sidecar ${sidecar} has a generated_at ${generatedAt} in the future`);
+  if (age < -CLOCK_SKEW_MS)
+    emit(`the sidecar ${sidecar} has a generated_at ${generatedAt} in the future`);
   if (age > Number(bound) * HOUR_MS) {
-    emit(`promotion_evidence_source ${path} is stale: generated_at ${generatedAt} is older than ${MAX_AGE} ${bound}`);
+    emit(
+      `promotion_evidence_source ${path} is stale: generated_at ${generatedAt} is older than ${MAX_AGE} ${bound}`,
+    );
   }
 }
 
@@ -161,25 +194,30 @@ function requireFreshReEarn(path, judge) {
   } catch {
     return;
   }
-  if (Array.isArray(events) && events.some((event) => event?.event === "re-earned")) requireFresh(path, text, judge);
+  if (Array.isArray(events) && events.some((event) => event?.event === "re-earned"))
+    requireFresh(path, text, judge);
 }
 
 function restartedCopy(path, at, roots, judge) {
-  if (!isStrictIso(at)) emit(`--window-start ${JSON.stringify(at)} is not an ISO 8601 date-time with an offset`);
+  if (!isStrictIso(at))
+    emit(`--window-start ${JSON.stringify(at)} is not an ISO 8601 date-time with an offset`);
   let text;
   let events;
   try {
     text = readFileSync(path, "utf8");
     events = JSON.parse(text);
   } catch (error) {
-    emit(`promotion_evidence_source ${path} cannot be read as JSON (${error.code ?? error.message})`);
+    emit(
+      `promotion_evidence_source ${path} cannot be read as JSON (${error.code ?? error.message})`,
+    );
   }
   if (!Array.isArray(events)) emit(`promotion_evidence_source ${path} is not a JSON array`);
   requireFresh(path, text, judge);
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "promotion-evidence-")));
   process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
   for (const root of roots) {
-    if (isInside(dir, root) || isInside(root, dir)) emit(`the --window-start copy ${dir} would sit inside or contain ${root}`);
+    if (isInside(dir, root) || isInside(root, dir))
+      emit(`the --window-start copy ${dir} would sit inside or contain ${root}`);
   }
   const copy = join(dir, "evidence.json");
   writeFileSync(copy, JSON.stringify(restartEvents(events, at)));
@@ -190,8 +228,13 @@ function hostPath(value) {
   const slashed = value.replaceAll("\\", "/");
   const drive = /^[A-Za-z]:\//.test(slashed);
   if (slashed.startsWith("//") || (!drive && !slashed.startsWith("/"))) return null;
-  const segments = slashed.slice(drive ? 3 : 1).split("/").filter((s) => s !== "" && s !== ".");
-  return drive ? { anchor: slashed.slice(0, 2).toLowerCase(), segments: segments.map((s) => s.toLowerCase()) } : { anchor: "", segments };
+  const segments = slashed
+    .slice(drive ? 3 : 1)
+    .split("/")
+    .filter((s) => s !== "" && s !== ".");
+  return drive
+    ? { anchor: slashed.slice(0, 2).toLowerCase(), segments: segments.map((s) => s.toLowerCase()) }
+    : { anchor: "", segments };
 }
 
 const EPHEMERAL_SEGMENTS = new Set(["tmp", "temp", "shm"]);
@@ -235,7 +278,12 @@ export function main({ platform = process.platform, ...judge } = {}) {
     emit(`usage: ${error.message}`);
   }
 
-  const pluginRoot = resolve(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..", "..", "..");
+  const pluginRoot = resolve(
+    dirname(realpathSync.native(fileURLToPath(import.meta.url))),
+    "..",
+    "..",
+    "..",
+  );
   try {
     options = readOperatorOptions(resolveInstall(pluginRoot), managedSettingsFiles(), OPTION_KEYS);
   } catch (error) {
@@ -269,7 +317,16 @@ export function main({ platform = process.platform, ...judge } = {}) {
   const credentialSetting = options.promotion_evidence_credential_roots;
   if (credentialSetting) refuseLaneWritable(credentialSetting.file, credentialSetting.file, judge);
   const credentialRoots = credentialRootsArgs(credentialSetting?.value, roots);
-  emitVerdict(runChecker(checker, [binding, "--evidence", evidence, "--probe-evidence-root", probeRoot, ...credentialRoots]));
+  emitVerdict(
+    runChecker(checker, [
+      binding,
+      "--evidence",
+      evidence,
+      "--probe-evidence-root",
+      probeRoot,
+      ...credentialRoots,
+    ]),
+  );
 }
 
 function runChecker(checker, args) {
@@ -311,7 +368,9 @@ function emitVerdict(run) {
 
 function isEntry() {
   try {
-    return realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url));
+    return (
+      realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url))
+    );
   } catch {
     return false;
   }

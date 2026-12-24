@@ -91,7 +91,9 @@ function questionItems(questions) {
     .map((row) => {
       const choices = choicesOf(row);
       const choiceList =
-        choices.length === 0 ? "" : `<ol>${choices.map((item) => `<li>${e(item)}</li>`).join("")}</ol>`;
+        choices.length === 0
+          ? ""
+          : `<ol>${choices.map((item) => `<li>${e(item)}</li>`).join("")}</ol>`;
       return `<li><p>${e(row.question)}</p>${choiceList}</li>`;
     })
     .join("\n");

@@ -4,7 +4,14 @@ import path from "node:path";
 
 import type { FileStat, FsPort, GitPort, GitTreeEntry } from "./ports.ts";
 
-const SKIPPED_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache"]);
+const SKIPPED_DIRS = new Set([
+  ".git",
+  "node_modules",
+  "__pycache__",
+  ".venv",
+  "venv",
+  ".pytest_cache",
+]);
 
 function toPosix(relPath: string): string {
   return relPath.split(path.sep).join("/");
@@ -190,11 +197,7 @@ interface GitExecResult {
   readonly stderr: string;
 }
 
-function execGit(
-  rootDir: string,
-  args: readonly string[],
-  input?: string,
-): GitExecResult {
+function execGit(rootDir: string, args: readonly string[], input?: string): GitExecResult {
   const result = spawnSync("git", [...args], {
     cwd: rootDir,
     input,

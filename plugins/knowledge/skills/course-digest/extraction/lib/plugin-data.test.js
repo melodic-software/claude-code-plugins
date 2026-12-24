@@ -14,13 +14,18 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { describe, expect, it } from "vitest";
 
-const { resolvePluginData, takeDataDirFlag } = await import(_pluginUrl("vendor/node-launcher/run.mjs").href);
+const { resolvePluginData, takeDataDirFlag } = await import(
+  _pluginUrl("vendor/node-launcher/run.mjs").href
+);
 
 describe("takeDataDirFlag", () => {
   it("splits a leading --data-dir off the script and its args", () => {
-    expect(takeDataDirFlag(["--data-dir", "/d/knowledge-m", "extract-course.js", "--course-dir", "/c"])).toEqual({
+    expect(
+      takeDataDirFlag(["--data-dir", "/d/knowledge-m", "extract-course.js", "--course-dir", "/c"]),
+    ).toEqual({
       dataDir: "/d/knowledge-m",
       rest: ["extract-course.js", "--course-dir", "/c"],
     });
@@ -34,7 +39,9 @@ describe("takeDataDirFlag", () => {
   });
 
   it("throws when --data-dir has no value", () => {
-    expect(() => takeDataDirFlag(["--data-dir"])).toThrow(/`--data-dir` requires a directory value/);
+    expect(() => takeDataDirFlag(["--data-dir"])).toThrow(
+      /`--data-dir` requires a directory value/,
+    );
   });
 });
 
@@ -62,7 +69,9 @@ describe("resolvePluginData", () => {
   });
 
   it("throws on a placeholder that reached the script unsubstituted", () => {
-    expect(() => resolvePluginData("${CLAUDE_PLUGIN_DATA}", {})).toThrow(/unsubstituted placeholder/);
+    expect(() => resolvePluginData("${CLAUDE_PLUGIN_DATA}", {})).toThrow(
+      /unsubstituted placeholder/,
+    );
     expect(() => resolvePluginData("<plugin-data>", {})).toThrow(/unsubstituted placeholder/);
   });
 });

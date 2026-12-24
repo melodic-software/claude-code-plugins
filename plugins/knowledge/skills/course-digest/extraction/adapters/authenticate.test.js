@@ -42,17 +42,26 @@ describe("authenticate on an already signed-in page", () => {
       "https://school.example/courses/foo/lectures/welcome-1",
       ".hotmart_video_player",
     ],
-  ])("%s opens the first lesson, settles, then looks for the player", async (_name, authenticate, url, lessonUrl, selector) => {
-    const page = makeAuthenticatedPage();
-    const course = { url, modules: [{ lessons: [lesson] }] };
+  ])(
+    "%s opens the first lesson, settles, then looks for the player",
+    async (_name, authenticate, url, lessonUrl, selector) => {
+      const page = makeAuthenticatedPage();
+      const course = { url, modules: [{ lessons: [lesson] }] };
 
-    await authenticate({ context: {}, page, course, storageStatePath: "unused", platformCfg: {} });
+      await authenticate({
+        context: {},
+        page,
+        course,
+        storageStatePath: "unused",
+        platformCfg: {},
+      });
 
-    expect(page.calls).toEqual([
-      ["goto", lessonUrl, { waitUntil: "domcontentloaded", timeout: 15000 }],
-      ["waitForLoadState", "networkidle", { timeout: 15000 }],
-      ["waitForTimeout", 2000],
-      ["evaluate", selector],
-    ]);
-  });
+      expect(page.calls).toEqual([
+        ["goto", lessonUrl, { waitUntil: "domcontentloaded", timeout: 15000 }],
+        ["waitForLoadState", "networkidle", { timeout: 15000 }],
+        ["waitForTimeout", 2000],
+        ["evaluate", selector],
+      ]);
+    },
+  );
 });

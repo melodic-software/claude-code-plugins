@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { tempDir, writeTree } from "../tests/temp.mjs";
 import { ProfileError, parseProfile, profileText, readCatalog } from "./profile-files.mjs";
 
@@ -56,7 +57,10 @@ test("AC24: always-on members add up across levels and a remove line takes one o
 });
 
 test("a profile only a user file defines is a profile of its own", () => {
-  assert.deepEqual([...catalogOf({ "user/notes.yaml": "plugins: [writing@m]\n" }).profiles.get("notes").plugins], ["writing@m"]);
+  assert.deepEqual(
+    [...catalogOf({ "user/notes.yaml": "plugins: [writing@m]\n" }).profiles.get("notes").plugins],
+    ["writing@m"],
+  );
 });
 
 test("#17038: always_on false holds at the level that sets it and above, and a repository file setting it is ignored and listed", () => {
@@ -68,12 +72,17 @@ test("#17038: always_on false holds at the level that sets it and above, and a r
   const catalog = readCatalog(levels(root));
   assert.equal(catalog.profiles.get("native").keepsAlwaysOn, false);
   assert.equal(catalog.profiles.get("notes").keepsAlwaysOn, true);
-  assert.deepEqual(catalog.profiles.get("notes").ignored, [{ file: join(root, "repo", "notes.yaml"), key: "always_on", value: false }]);
+  assert.deepEqual(catalog.profiles.get("notes").ignored, [
+    { file: join(root, "repo", "notes.yaml"), key: "always_on", value: false },
+  ]);
   assert.equal(catalog.alwaysOn.keepsAlwaysOn, true);
 });
 
 test("#17038: profileText writes always_on and parseProfile reads it back", () => {
-  const def = parseProfile("description: Bare.\nalways_on: false\nplugins: [switch@m]\n", "native.yaml");
+  const def = parseProfile(
+    "description: Bare.\nalways_on: false\nplugins: [switch@m]\n",
+    "native.yaml",
+  );
   assert.equal(def.alwaysOn, false);
   assert.deepEqual(parseProfile(profileText(def), "native.yaml"), def);
 });
@@ -86,6 +95,9 @@ for (const [why, text] of [
   ["text that is not the YAML subset", "plugins: {a: b}\n"],
 ]) {
   test(`a profile file with ${why} is refused, naming the file`, () => {
-    assert.throws(() => catalogOf({ "shipped/build.yaml": text }), (error) => error instanceof ProfileError && error.message.includes("build.yaml"));
+    assert.throws(
+      () => catalogOf({ "shipped/build.yaml": text }),
+      (error) => error instanceof ProfileError && error.message.includes("build.yaml"),
+    );
   });
 }

@@ -6,12 +6,12 @@ export async function openDeck(page, url, { zoom, onExternalRequest } = {}) {
   await page.goto(url, { waitUntil: "load" });
   await page.waitForSelector("main#deck");
   if (zoom !== undefined) {
-    await page.evaluate((z) => { document.documentElement.style.zoom = String(z); }, zoom);
+    await page.evaluate((z) => {
+      document.documentElement.style.zoom = String(z);
+    }, zoom);
   }
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    );
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
 }

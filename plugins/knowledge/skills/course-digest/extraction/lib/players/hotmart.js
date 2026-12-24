@@ -168,9 +168,10 @@ async function readVideoSrcHls(hotmartFrame) {
 async function readVjsHls(hotmartFrame, subtitleLang) {
   return hotmartFrame.evaluate((lang) => {
     const v = document.querySelector("video");
-    const vjsEl = /** @type {(Element & {__vjs_player__?: any, player?: any}) | null | undefined} */ (
-      v?.closest(".video-js")
-    );
+    const vjsEl =
+      /** @type {(Element & {__vjs_player__?: any, player?: any}) | null | undefined} */ (
+        v?.closest(".video-js")
+      );
     const vjsPlayer = vjsEl?.__vjs_player__ ?? vjsEl?.player;
     if (!vjsPlayer) return {};
 
@@ -193,8 +194,7 @@ async function readVjsHls(hotmartFrame, subtitleLang) {
           }
         }
       }
-    } catch {
-    }
+    } catch {}
     return result;
   }, subtitleLang);
 }
@@ -220,8 +220,7 @@ async function readHlsJsData(hotmartFrame, subtitleLang) {
           break;
         }
       }
-    } catch {
-    }
+    } catch {}
     return result;
   }, subtitleLang);
 }
@@ -240,8 +239,7 @@ async function scanWindowHls(hotmartFrame, subtitleLang) {
           }
         }
         return result;
-      } catch {
-      }
+      } catch {}
     }
     return {};
   }, subtitleLang);
@@ -321,8 +319,7 @@ export function installInterceptors(page, subtitleLang) {
         const body = await response.text();
         getOrCreateEntry(page).subtitleManifestBody = body;
       }
-    } catch {
-    }
+    } catch {}
   });
 
   pagesWithInterceptors.add(page);

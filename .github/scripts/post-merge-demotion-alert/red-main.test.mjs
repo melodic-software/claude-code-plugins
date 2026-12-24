@@ -32,23 +32,53 @@ const job = (id, name, conclusion, failedSteps = ["Run tests"]) => ({
 });
 
 test("the demotion alert's failing checks are the shared vectors' (babysit_postmerge.py failing_checks runs them too)", () => {
-  const { failing_checks: cases } = JSON.parse(readFileSync(new URL("./demotion-record.vectors.json", import.meta.url), "utf8"));
+  const { failing_checks: cases } = JSON.parse(
+    readFileSync(new URL("./demotion-record.vectors.json", import.meta.url), "utf8"),
+  );
   assert.ok(cases.length > 0);
   for (const { name, jobs, annotations, expect, expect_baseline: baseline } of cases) {
     const alert = { failed: ALERT_FAILED, noFailedJobs: true };
     assert.deepEqual(failingChecks(jobs, annotations, alert).sort(), expect, name);
-    assert.deepEqual(failingChecks(jobs, annotations, { ...alert, baseline: true }).sort(), baseline ?? expect, `${name} (baseline)`);
+    assert.deepEqual(
+      failingChecks(jobs, annotations, { ...alert, baseline: true }).sort(),
+      baseline ?? expect,
+      `${name} (baseline)`,
+    );
   }
 });
 
 test("a value outside the schema's range falls back to the default", () => {
   assert.deepEqual(
-    resolveRedMain({ "dry-run": "no", "daily-cap": 11, "max-culprit-age-hours": 0, "confirm-wait-minutes": 61, remedy: "revert" }),
-    { "dry-run": true, "daily-cap": 3, "max-culprit-age-hours": 24, "confirm-wait-minutes": 55, remedy: "rollback" },
+    resolveRedMain({
+      "dry-run": "no",
+      "daily-cap": 11,
+      "max-culprit-age-hours": 0,
+      "confirm-wait-minutes": 61,
+      remedy: "revert",
+    }),
+    {
+      "dry-run": true,
+      "daily-cap": 3,
+      "max-culprit-age-hours": 24,
+      "confirm-wait-minutes": 55,
+      remedy: "rollback",
+    },
   );
   assert.deepEqual(
-    resolveRedMain({ "dry-run": false, "daily-cap": 0, "max-culprit-age-hours": 6, "confirm-wait-minutes": 0, remedy: "fail-forward" }),
-    { "dry-run": false, "daily-cap": 0, "max-culprit-age-hours": 6, "confirm-wait-minutes": 0, remedy: "fail-forward" },
+    resolveRedMain({
+      "dry-run": false,
+      "daily-cap": 0,
+      "max-culprit-age-hours": 6,
+      "confirm-wait-minutes": 0,
+      remedy: "fail-forward",
+    }),
+    {
+      "dry-run": false,
+      "daily-cap": 0,
+      "max-culprit-age-hours": 6,
+      "confirm-wait-minutes": 0,
+      remedy: "fail-forward",
+    },
   );
 });
 
@@ -61,7 +91,11 @@ test("the remedy defaults to rollback and takes rollback or fail-forward", () =>
 
 test("a failed job is a check; a cancelled or timed-out job is not", () => {
   assert.deepEqual(
-    failingChecks([job(1, "Test Node", "failure"), job(2, "Test Bash", "cancelled"), job(3, "Test Python", "timed_out")]),
+    failingChecks([
+      job(1, "Test Node", "failure"),
+      job(2, "Test Bash", "cancelled"),
+      job(3, "Test Python", "timed_out"),
+    ]),
     ["Test Node"],
   );
 });
@@ -69,7 +103,14 @@ test("a failed job is a check; a cancelled or timed-out job is not", () => {
 test("a run tested before the rename names its checks as one tested after it does", () => {
   const titled = { 7: [{ annotation_level: "failure", title: "typos failed" }] };
   assert.deepEqual(
-    failingChecks([job(1, "test-node", "failure"), job(2, "test-bash (3)", "failure"), job(7, "lint-repo", "failure", ["Aggregate hygiene results"])], titled),
+    failingChecks(
+      [
+        job(1, "test-node", "failure"),
+        job(2, "test-bash (3)", "failure"),
+        job(7, "lint-repo", "failure", ["Aggregate hygiene results"]),
+      ],
+      titled,
+    ),
     ["Test Node", "Test Bash (3)", "Lint Repo: typos failed"],
   );
   assert.deepEqual(failingChecks([job(1, "other-job", "failure")]), ["other-job"]);
@@ -78,17 +119,29 @@ test("a run tested before the rename names its checks as one tested after it doe
 const RETIRED_RENAMED_JOBS = new Set(["lint-repo-tree"]);
 
 test("each renamed job maps to its pr-require-checks.yml display name", () => {
-  const yml = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
+  const yml = readFileSync(
+    new URL("../../workflows/pr-require-checks.yml", import.meta.url),
+    "utf8",
+  );
   for (const [id, name] of Object.entries(RENAMED_JOBS)) {
     if (RETIRED_RENAMED_JOBS.has(id)) {
       continue;
     }
-    assert.match(yml, new RegExp(`\\n  ${id}:\\n(?: {4}#.*\\n)* {4}name: ${name}(?: \\(\\$\\{\\{ matrix\\.partition \\}\\}\\))?\\n`), id);
+    assert.match(
+      yml,
+      new RegExp(
+        `\\n  ${id}:\\n(?: {4}#.*\\n)* {4}name: ${name}(?: \\(\\$\\{\\{ matrix\\.partition \\}\\}\\))?\\n`,
+      ),
+      id,
+    );
   }
 });
 
 test("ci-status beside another failed job adds nothing; alone it is the check", () => {
-  assert.deepEqual(failingChecks([job(1, "ci-status", "failure"), job(2, "Lint Repo", "failure")]), ["Lint Repo"]);
+  assert.deepEqual(
+    failingChecks([job(1, "ci-status", "failure"), job(2, "Lint Repo", "failure")]),
+    ["Lint Repo"],
+  );
   assert.deepEqual(failingChecks([job(1, "ci-status", "failure")]), ["ci-status"]);
 });
 
@@ -104,9 +157,10 @@ test("a hygiene gate is its own check, and the all-branches gitleaks gate counts
   const aggregatorOnly = job(7, "Lint Repo", "failure", ["Aggregate hygiene results"]);
   const titled = (title) => ({ annotation_level: "failure", title });
   assert.deepEqual(failingChecks([aggregatorOnly], { 7: [titled("gitleaks failed")] }), []);
-  assert.deepEqual(failingChecks([aggregatorOnly], { 7: [titled("typos failed"), titled("gitleaks failed")] }), [
-    "Lint Repo: typos failed",
-  ]);
+  assert.deepEqual(
+    failingChecks([aggregatorOnly], { 7: [titled("typos failed"), titled("gitleaks failed")] }),
+    ["Lint Repo: typos failed"],
+  );
 });
 
 const GITLEAKS = { 7: [{ annotation_level: "failure", title: "gitleaks failed" }] };
@@ -114,10 +168,23 @@ const GITLEAKS = { 7: [{ annotation_level: "failure", title: "gitleaks failed" }
 test("a failed job listing no failed step is a check of its own; the full list keeps the gitleaks excuse", () => {
   const withSteps = (steps) => ({ id: 7, name: "Lint Repo", conclusion: "failure", steps });
   assert.deepEqual(failingChecks([withSteps([])], GITLEAKS), ["Lint Repo"]);
-  assert.deepEqual(failingChecks([{ id: 7, name: "Lint Repo", conclusion: "failure" }], GITLEAKS), ["Lint Repo"]);
-  assert.deepEqual(failingChecks([withSteps([{ name: "Set up job", conclusion: "success" }])], GITLEAKS), ["Lint Repo"]);
+  assert.deepEqual(failingChecks([{ id: 7, name: "Lint Repo", conclusion: "failure" }], GITLEAKS), [
+    "Lint Repo",
+  ]);
   assert.deepEqual(
-    failingChecks([withSteps([{ name: "Set up job", conclusion: "success" }, { name: "Aggregate hygiene results", conclusion: "failure" }])], GITLEAKS),
+    failingChecks([withSteps([{ name: "Set up job", conclusion: "success" }])], GITLEAKS),
+    ["Lint Repo"],
+  );
+  assert.deepEqual(
+    failingChecks(
+      [
+        withSteps([
+          { name: "Set up job", conclusion: "success" },
+          { name: "Aggregate hygiene results", conclusion: "failure" },
+        ]),
+      ],
+      GITLEAKS,
+    ),
     [],
   );
   assert.deepEqual(
@@ -138,8 +205,14 @@ test("the alert's two modes: a judged run counts a job with unknown steps whole,
   const lint = (steps) => ({ id: 7, name: "Lint Repo", conclusion: "failure", steps });
   const lists = {
     empty: [],
-    cut: [{ name: "Set up job", conclusion: "success" }, { name: "Check out", conclusion: "success" }],
-    full: [{ name: "Set up job", conclusion: "success" }, { name: "Aggregate hygiene results", conclusion: "failure" }],
+    cut: [
+      { name: "Set up job", conclusion: "success" },
+      { name: "Check out", conclusion: "success" },
+    ],
+    full: [
+      { name: "Set up job", conclusion: "success" },
+      { name: "Aggregate hygiene results", conclusion: "failure" },
+    ],
   };
   const alert = { failed: ALERT_FAILED, noFailedJobs: true };
   for (const [label, judged, base] of [
@@ -148,7 +221,11 @@ test("the alert's two modes: a judged run counts a job with unknown steps whole,
     ["full", [], []],
   ]) {
     assert.deepEqual(failingChecks([lint(lists[label])], GITLEAKS, alert), judged, label);
-    assert.deepEqual(failingChecks([lint(lists[label])], GITLEAKS, { ...alert, baseline: true }), base, label);
+    assert.deepEqual(
+      failingChecks([lint(lists[label])], GITLEAKS, { ...alert, baseline: true }),
+      base,
+      label,
+    );
   }
   const real = lint([{ name: "Test hygiene result aggregation", conclusion: "failure" }]);
   assert.deepEqual(failingChecks([real], GITLEAKS, { ...alert, baseline: true }), ["Lint Repo"]);
@@ -166,11 +243,16 @@ test("failing-checks.mjs reads each red job's annotations and applies the mode",
   ];
   const api = (args) => {
     calls.push(args.find((a) => a.startsWith("repos/")));
-    return args.includes("--paginate") ? jobs : [{ annotation_level: "failure", title: "gitleaks failed" }];
+    return args.includes("--paginate")
+      ? jobs
+      : [{ annotation_level: "failure", title: "gitleaks failed" }];
   };
   assert.deepEqual(attemptFailingChecks("o/r", "42", "2", { api }), ["Lint Repo"]);
   assert.deepEqual(attemptFailingChecks("o/r", "42", "2", { api, baseline: true }), []);
-  assert.deepEqual(calls.slice(0, 2), ["repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100", "repos/o/r/check-runs/7/annotations?per_page=100"]);
+  assert.deepEqual(calls.slice(0, 2), [
+    "repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100",
+    "repos/o/r/check-runs/7/annotations?per_page=100",
+  ]);
 });
 
 test("failing-checks.mjs names an aggregate gate job only when no other job failed", () => {
@@ -178,7 +260,10 @@ test("failing-checks.mjs names an aggregate gate job only when no other job fail
   const alias = { id: 2, name: "ci-status", conclusion: "failure", steps: [] };
   const lane = { id: 3, name: "Lint Repo", conclusion: "failure", steps: [] };
   const checks = (jobs) => {
-    const api = (args) => (args.includes("--paginate") ? jobs : [{ annotation_level: "failure", title: "markdownlint failed" }]);
+    const api = (args) =>
+      args.includes("--paginate")
+        ? jobs
+        : [{ annotation_level: "failure", title: "markdownlint failed" }];
     return attemptFailingChecks("o/r", "42", "2", { api });
   };
   assert.deepEqual(checks([gate, alias, lane]), ["Lint Repo", "Lint Repo: markdownlint failed"]);
@@ -188,23 +273,38 @@ test("failing-checks.mjs names an aggregate gate job only when no other job fail
 const attempt = (n, conclusion, checks) => ({ attempt: n, conclusion, checks });
 
 test("confirmed red: the run fails and its one re-run fails again in the same job", () => {
-  const verdict = confirm(attempt(1, "failure", ["test-node", "lint-repo"]), attempt(2, "failure", ["test-node"]));
+  const verdict = confirm(
+    attempt(1, "failure", ["test-node", "lint-repo"]),
+    attempt(2, "failure", ["test-node"]),
+  );
   assert.equal(verdict.confirmed, true);
   assert.deepEqual(verdict.checks, ["test-node"]);
 });
 
 test("a re-run that passes, or one that never finished, is not a confirmed red", () => {
-  assert.equal(confirm(attempt(1, "failure", ["test-node"]), attempt(2, "success", [])).confirmed, false);
+  assert.equal(
+    confirm(attempt(1, "failure", ["test-node"]), attempt(2, "success", [])).confirmed,
+    false,
+  );
   assert.equal(confirm(attempt(1, "failure", ["test-node"]), null).confirmed, false);
 });
 
 test("a re-run that fails only in another job is not a confirmed red", () => {
-  assert.equal(confirm(attempt(1, "failure", ["test-node"]), attempt(2, "failure", ["test-bash"])).confirmed, false);
+  assert.equal(
+    confirm(attempt(1, "failure", ["test-node"]), attempt(2, "failure", ["test-bash"])).confirmed,
+    false,
+  );
 });
 
 test("a cancelled run or a cancelled re-run never triggers", () => {
-  assert.equal(confirm(attempt(1, "cancelled", ["test-node"]), attempt(2, "failure", ["test-node"])).confirmed, false);
-  assert.equal(confirm(attempt(1, "failure", ["test-node"]), attempt(2, "cancelled", ["test-node"])).confirmed, false);
+  assert.equal(
+    confirm(attempt(1, "cancelled", ["test-node"]), attempt(2, "failure", ["test-node"])).confirmed,
+    false,
+  );
+  assert.equal(
+    confirm(attempt(1, "failure", ["test-node"]), attempt(2, "cancelled", ["test-node"])).confirmed,
+    false,
+  );
 });
 
 const sha = (c) => c.repeat(40);
@@ -290,8 +390,14 @@ test("an owner merge never auto-reverts", () => {
 });
 
 test("a revert is never reverted", () => {
-  assert.equal(decideFor(laneMerge({ message: 'Revert "fix(x): y (#101)" (#102)' })).decision, "fix-forward");
-  assert.equal(decideFor(laneMerge({ message: "revert: y (#102)\n\nThis reverts commit abcdef1." })).decision, "fix-forward");
+  assert.equal(
+    decideFor(laneMerge({ message: 'Revert "fix(x): y (#101)" (#102)' })).decision,
+    "fix-forward",
+  );
+  assert.equal(
+    decideFor(laneMerge({ message: "revert: y (#102)\n\nThis reverts commit abcdef1." })).decision,
+    "fix-forward",
+  );
   assert.equal(decideFor(laneMerge({ labels: ["auto-revert"] })).decision, "fix-forward");
   assert.equal(isRevert("feat: reverse the list (#103)"), false);
 });
@@ -312,7 +418,10 @@ test("one auto-revert per culprit", () => {
 });
 
 test("a suspected platform fault or a revert that does not apply fixes forward", () => {
-  assert.equal(decideFor(laneMerge(), { platformFault: "canary record #9 is open" }).decision, "fix-forward");
+  assert.equal(
+    decideFor(laneMerge(), { platformFault: "canary record #9 is open" }).decision,
+    "fix-forward",
+  );
   assert.equal(decideFor(laneMerge(), { revertApplies: false }).decision, "fix-forward");
   assert.equal(decideFor(laneMerge(), { revertApplies: null }).decision, "fix-forward");
 });
@@ -367,7 +476,13 @@ test("renderRevertCommitMessage and renderRevertPrBody satisfy signing, linkage,
   assert.match(message, new RegExp(`This reverts commit ${A}\\.`));
   assert.match(message, new RegExp(revertMarker(A)));
 
-  const withRecord = renderRevertPrBody({ culprit, run: RUN, verdict: VERDICT, record: 42, log: 77 });
+  const withRecord = renderRevertPrBody({
+    culprit,
+    run: RUN,
+    verdict: VERDICT,
+    record: 42,
+    log: 77,
+  });
   for (const heading of ["## Summary", "## Fix", "## Verification", "## Related"]) {
     assert.ok(withRecord.includes(heading), `missing ${heading}`);
   }
@@ -376,7 +491,13 @@ test("renderRevertCommitMessage and renderRevertPrBody satisfy signing, linkage,
   assert.ok(withRecord.includes(revertMarker(A)));
   assert.doesNotMatch(withRecord, /^committer /m);
 
-  const withoutRecord = renderRevertPrBody({ culprit, run: RUN, verdict: VERDICT, record: null, log: 77 });
+  const withoutRecord = renderRevertPrBody({
+    culprit,
+    run: RUN,
+    verdict: VERDICT,
+    record: null,
+    log: 77,
+  });
   assert.match(withoutRecord, /^Refs: #77$/m);
 });
 
@@ -412,7 +533,11 @@ test("renderRevertFailureEscalation and live renderReport format live outcomes c
   assert.match(livePrepared, /Mode: live auto-revert; queued for split push and publish jobs\./);
   assert.doesNotMatch(livePrepared, /this version only reports/);
 
-  const liveFixForward = live("kyle-sexton", { decision: "fix-forward", reasons: ["the culprit was merged by kyle-sexton"] }, null);
+  const liveFixForward = live(
+    "kyle-sexton",
+    { decision: "fix-forward", reasons: ["the culprit was merged by kyle-sexton"] },
+    null,
+  );
   assert.match(liveFixForward, /fixed forward, no revert/);
   assert.match(liveFixForward, /Mode: live auto-revert; no revert opened\./);
 });

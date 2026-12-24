@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { isAllowedUrlScheme } from "./url-policy.js";
 
 const Url = z.string().url().refine(isAllowedUrlScheme, {
@@ -115,8 +116,16 @@ const SlideQA = z.object({
 });
 
 const Slide = z.discriminatedUnion("type", [
-  SlideTitle, SlideAgenda, SlideSection, SlideLevels, SlideOpen,
-  SlideNews, SlideCondensed, SlidePatterns, SlidePrompt, SlideBlank,
+  SlideTitle,
+  SlideAgenda,
+  SlideSection,
+  SlideLevels,
+  SlideOpen,
+  SlideNews,
+  SlideCondensed,
+  SlidePatterns,
+  SlidePrompt,
+  SlideBlank,
   SlideQA,
 ]);
 

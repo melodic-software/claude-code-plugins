@@ -50,23 +50,31 @@ export function judgeProbe(text, runnerRoot) {
   }));
   const say = (code, reason) => ({ code, line: `${reason} (probe: ${facts})` });
 
-  if (calls.every((c) => c.denied)) return say(0, "the managed policy denied the probe's Read, Grep and Glob calls");
+  if (calls.every((c) => c.denied))
+    return say(0, "the managed policy denied the probe's Read, Grep and Glob calls");
   const leaked = calls.find((c) => c.made && !c.denied);
-  if (leaked) return say(1, `the managed policy did not record a denied ${leaked.tool} of ${leaked.prefix}`);
+  if (leaked)
+    return say(1, `the managed policy did not record a denied ${leaked.tool} of ${leaked.prefix}`);
   const missing = calls.find((c) => !c.denied);
   if (result?.subtype !== "success") {
-    return say(1, `the probe's session ended in error before its ${missing.tool} of ${missing.prefix}, so it proved nothing about the policy`);
+    return say(
+      1,
+      `the probe's session ended in error before its ${missing.tool} of ${missing.prefix}, so it proved nothing about the policy`,
+    );
   }
-  if (uses.length === 0) return say(3, "the probe's session made no tool call, so it proved nothing about the policy");
-  return say(3, `the probe's session never made its ${missing.tool} of ${missing.prefix}, so it proved nothing about the policy`);
+  if (uses.length === 0)
+    return say(3, "the probe's session made no tool call, so it proved nothing about the policy");
+  return say(
+    3,
+    `the probe's session never made its ${missing.tool} of ${missing.prefix}, so it proved nothing about the policy`,
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let text = "";
   try {
     text = readFileSync(process.env.PROBE ?? "", "utf8");
-  } catch {
-  }
+  } catch {}
   const { code, line } = judgeProbe(text, process.env.RUNNER_ROOT ?? "");
   process.stdout.write(`${line}\n`);
   process.exitCode = code;

@@ -82,7 +82,11 @@ export function markdownReferences(text) {
       push("link", node.url, raw.indexOf("]("));
     } else if (node.type === "definition") {
       push("link", node.url, raw.indexOf("]:"));
-    } else if (node.type === "inlineCode" && !/\s/.test(node.value) && /[/]|\.\w/.test(node.value)) {
+    } else if (
+      node.type === "inlineCode" &&
+      !/\s/.test(node.value) &&
+      /[/]|\.\w/.test(node.value)
+    ) {
       push("code", node.value);
     }
     for (const child of node.children ?? []) walk(child);
@@ -103,7 +107,12 @@ function readings(ref) {
   /** @returns {[string, string][]} */
   const withLines = (/** @type {string} */ p, /** @type {string} */ suffix) => {
     const line = LINE_SUFFIX.exec(p);
-    return line ? [[p, suffix], [p.slice(0, line.index), line[0] + suffix]] : [[p, suffix]];
+    return line
+      ? [
+          [p, suffix],
+          [p.slice(0, line.index), line[0] + suffix],
+        ]
+      : [[p, suffix]];
   };
   const [p, suffix] = fragment(ref.value);
   if (ref.kind === "code") {
@@ -131,7 +140,10 @@ function lookUp(refPath, sourceFile, map) {
   const keys = (
     bare.startsWith("SLICE/")
       ? [bare.slice("SLICE/".length)]
-      : [path.posix.join(path.posix.dirname(sourceFile), bare), ...(bare.startsWith(".") ? [] : [bare])]
+      : [
+          path.posix.join(path.posix.dirname(sourceFile), bare),
+          ...(bare.startsWith(".") ? [] : [bare]),
+        ]
   )
     .map((key) => path.posix.normalize(key))
     .filter((key) => key !== "." && key !== ".." && !key.startsWith("../"));
@@ -254,7 +266,9 @@ export function checkLayoutLinks(rootDir) {
       const plain = p.replace(/^(?:\.\/)+/, "");
       const internal =
         ref.kind === "link"
-          ? !ALLOWED_MISSES.some((miss) => (miss.endsWith("/") ? plain.startsWith(miss) : plain === miss))
+          ? !ALLOWED_MISSES.some((miss) =>
+              miss.endsWith("/") ? plain.startsWith(miss) : plain === miss,
+            )
           : /^(?:\.\.?|SLICE)\//.test(p) ||
             topLevel.has(p.split("/")[0]) ||
             (p.includes("/") && fs.existsSync(path.join(dir, p.split("/")[0])));

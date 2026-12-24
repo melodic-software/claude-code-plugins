@@ -222,8 +222,7 @@ async function fetchJsonLd(page) {
             const course = data["@graph"].find(isCourse);
             if (course) return course;
           }
-        } catch {
-        }
+        } catch {}
       }
       return null;
     })

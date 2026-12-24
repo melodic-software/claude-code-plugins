@@ -639,8 +639,7 @@ function pushQualityAuditChecks(checks, slice) {
   const auditMdExists = fs.existsSync(qualityAuditPath);
   checks.push({
     id: "quality-audit",
-    pass:
-      manifestExists && (!auditJsonExists || (auditMdExists && qualityAuditValidation.valid)),
+    pass: manifestExists && (!auditJsonExists || (auditMdExists && qualityAuditValidation.valid)),
     actual: [
       manifestExists ? "manifest" : "no-manifest",
       auditMdExists ? "audit-md" : "no-audit-md",

@@ -167,9 +167,7 @@ describe("runTranscriptCli envelope consumption", () => {
     await expect(fs.readFile(path.join(sliceDir(), "README.md"), "utf8")).resolves.toContain(
       "Fixture Video",
     );
-    await expect(
-      fs.access(path.join(sliceDir(), "source", "transcript.txt")),
-    ).rejects.toThrow();
+    await expect(fs.access(path.join(sliceDir(), "source", "transcript.txt"))).rejects.toThrow();
   });
 
   it("consumes an N-entry envelope: primary owns transcript.txt and the legacy fields", async () => {
@@ -188,14 +186,7 @@ describe("runTranscriptCli envelope consumption", () => {
     expect(output.captionPath).toBe(second);
     expect(output.transcriptPath).toBe(path.join(sliceDir(), "source", "transcript.txt"));
     expect(output.videoDownloaded).toBe(true);
-    expect(
-      output.transcripts.map(
-        (t) => [
-          t.entryIndex,
-          path.basename(t.transcriptPath),
-        ],
-      ),
-    ).toEqual([
+    expect(output.transcripts.map((t) => [t.entryIndex, path.basename(t.transcriptPath)])).toEqual([
       [0, "transcript-1.txt"],
       [1, "transcript.txt"],
       [2, "transcript-3.txt"],

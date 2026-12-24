@@ -26,9 +26,7 @@ function seedSlice(densificationWindows, promotedMinutes) {
     JSON.stringify({ densificationWindows }),
   );
 
-  const rows = promotedMinutes.map(
-    (m) => `| ~${m}m | frame_${m}.png | promoted |`,
-  );
+  const rows = promotedMinutes.map((m) => `| ~${m}m | frame_${m}.png | promoted |`);
   fs.writeFileSync(
     path.join(keyFrames, "visual-frames.md"),
     `# Visual frames\n\n| Region | Frame | Status |\n| --- | --- | --- |\n${rows.join("\n")}\n`,
@@ -78,9 +76,7 @@ describe("expandVisualGaps", () => {
 
     expect(result.total).toBe(2);
     expect(result.gapCount).toBe(1);
-    expect(result.outPath).toBe(
-      path.join(sliceDir, "key-frames", "visual-gaps.md"),
-    );
+    expect(result.outPath).toBe(path.join(sliceDir, "key-frames", "visual-gaps.md"));
 
     const rows = gapRows(result.outPath);
     expect(rows).toHaveLength(1);
@@ -124,9 +120,10 @@ describe("expandVisualGaps", () => {
       ),
     );
 
-    expect(
-      gapRows(result.outPath).map((line) => line.split("|")[1].trim()),
-    ).toEqual(["~2m (90.0-100.0s)", "~1m (30.0-40.0s)"]);
+    expect(gapRows(result.outPath).map((line) => line.split("|")[1].trim())).toEqual([
+      "~2m (90.0-100.0s)",
+      "~1m (30.0-40.0s)",
+    ]);
   });
 
   it("counts a window covered by a promoted frame's exact time, not its minute label", () => {
@@ -153,10 +150,7 @@ describe("expandVisualGaps", () => {
   });
 
   it("writes a table with no rows when every window is covered", () => {
-    const sliceDir = seedSlice(
-      [{ startSec: 300, endSec: 360, reason: "covered" }],
-      [5],
-    );
+    const sliceDir = seedSlice([{ startSec: 300, endSec: 360, reason: "covered" }], [5]);
     const result = expandVisualGaps(sliceDir);
 
     expect(result).toEqual({
@@ -165,9 +159,7 @@ describe("expandVisualGaps", () => {
       total: 1,
     });
     expect(gapRows(result.outPath)).toHaveLength(0);
-    expect(fs.readFileSync(result.outPath, "utf8")).toContain(
-      "| Region | Trigger | Status |",
-    );
+    expect(fs.readFileSync(result.outPath, "utf8")).toContain("| Region | Trigger | Status |");
   });
 
   it("reports zero of zero when there are no densification windows", () => {

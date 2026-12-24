@@ -14,7 +14,10 @@ function check(planText) {
   const dir = tempDir("uac-check-plan-");
   if (planText !== undefined) writeFileSync(join(dir, "plan.json"), planText);
   const OUT = join(dir, "out");
-  const r = spawnSync("bash", [SCRIPT], { env: { PATH: process.env.PATH, IN: dir, OUT, RELEASE, BASE_SHA: BASE }, encoding: "utf8" });
+  const r = spawnSync("bash", [SCRIPT], {
+    env: { PATH: process.env.PATH, IN: dir, OUT, RELEASE, BASE_SHA: BASE },
+    encoding: "utf8",
+  });
   return { status: r.status, log: r.stdout + r.stderr, dir, OUT };
 }
 
@@ -24,7 +27,9 @@ const plan = (over = {}) =>
     status: "planned",
     range: `${RELEASE}..${RELEASE}`,
     base_sha: BASE,
-    handoffs: [{ key: `changelog:${RELEASE}..${RELEASE}:adopt:plugins/x/a.sh`, title: "adopt x", body: "b" }],
+    handoffs: [
+      { key: `changelog:${RELEASE}..${RELEASE}:adopt:plugins/x/a.sh`, title: "adopt x", body: "b" },
+    ],
     ...over,
   });
 
@@ -40,7 +45,10 @@ test("each broken input fails the step with its own error and writes no output",
   const cases = {
     "no plan": [undefined, "::error::the apply-changelog job left no ci-plan.json"],
     "a plan that is not JSON": ["{", "::error::ci-plan.json: not valid JSON"],
-    "a plan that names a branch": [plan({ branches: [{ plugin: "x", branch: "SECRET-NAME" }] }), "::error::ci-plan.json: branches is not empty; this lane opens no pull request"],
+    "a plan that names a branch": [
+      plan({ branches: [{ plugin: "x", branch: "SECRET-NAME" }] }),
+      "::error::ci-plan.json: branches is not empty; this lane opens no pull request",
+    ],
   };
   for (const [name, [text, error]] of Object.entries(cases)) {
     await t.test(name, () => {

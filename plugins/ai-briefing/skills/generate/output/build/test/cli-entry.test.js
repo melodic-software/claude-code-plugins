@@ -67,11 +67,14 @@ test("argv writes slides-data.js and formats an ASCII-arrow window", () => {
       "",
     ].join("\n"),
   );
-  const result = run(["--briefing", briefing, "--out", out, "--meeting-n", "7", "--date", "2026-05-08"], {
-    CLAUDE_PLUGIN_DATA: root,
-    CLAUDE_PROJECT_DIR: "",
-    AI_BRIEFING_PROFILE: "default",
-  });
+  const result = run(
+    ["--briefing", briefing, "--out", out, "--meeting-n", "7", "--date", "2026-05-08"],
+    {
+      CLAUDE_PLUGIN_DATA: root,
+      CLAUDE_PROJECT_DIR: "",
+      AI_BRIEFING_PROFILE: "default",
+    },
+  );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   const written = readFileSync(out, "utf8");
   assert.match(written, /export const slides/);
@@ -84,7 +87,13 @@ test("runs as the entrypoint through a symlinked build directory", () => {
   const missing = path.join(tmpdir(), "no-such-briefing.md");
   const result = spawnSync(
     process.execPath,
-    [path.join(link, "emit-slides-data.js"), "--briefing", missing, "--out", path.join(tmpdir(), "unused.js")],
+    [
+      path.join(link, "emit-slides-data.js"),
+      "--briefing",
+      missing,
+      "--out",
+      path.join(tmpdir(), "unused.js"),
+    ],
     { encoding: "utf8", cwd: buildDir, timeout: 20000 },
   );
   assert.equal(result.status, 1, "a symlinked entrypoint must still run main");

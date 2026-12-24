@@ -25,21 +25,14 @@ export function installToolchains(): void {
     "--requirement",
     "plugins/animation/requirements.txt",
   ]);
-  run("node", [
-    "node_modules/playwright/cli.js",
-    "install",
-    "--only-shell",
-    "chromium",
-  ]);
+  run("node", ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"]);
 }
 
 export function runRedReplay(
   runId: string,
   runnerTemp: string,
-  runner: (script: string, args: readonly string[]) => number = (
-    script,
-    args,
-  ) => runScript(script, [...args], { stdio: "inherit" }).status,
+  runner: (script: string, args: readonly string[]) => number = (script, args) =>
+    runScript(script, [...args], { stdio: "inherit" }).status,
 ): number {
   const outDir = path.join(runnerTemp, "red-replay");
   const rc = runner("scripts/selection-audit.sh", [
@@ -51,10 +44,7 @@ export function runRedReplay(
   ]);
   const reportFile = path.join(outDir, "report.md");
   if (fs.existsSync(reportFile)) {
-    fs.copyFileSync(
-      reportFile,
-      path.join(outDir, `selection-red-replay-${runId}.md`),
-    );
+    fs.copyFileSync(reportFile, path.join(outDir, `selection-red-replay-${runId}.md`));
   }
   return rc;
 }

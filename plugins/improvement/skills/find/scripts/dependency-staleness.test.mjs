@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EOL_TABLE_AS_OF, parseAuditJson } from "./dependency-staleness-parsers.mjs";
 import { checkRuntimeFiles } from "./dependency-staleness.mjs";
+import { EOL_TABLE_AS_OF, parseAuditJson } from "./dependency-staleness-parsers.mjs";
 import {
   assertValidCandidateHandoff,
   createFixtureDir,
@@ -40,18 +40,34 @@ test("dependency-staleness contract: valid candidate-handoff/v1, read-only, and 
   const fx = createFixtureDir("dep-stale-contract-");
   try {
     fx.write(".nvmrc", "18\n");
-    fx.write("package.json", JSON.stringify({ name: "contract-app", dependencies: { floatingPkg: "latest" } }));
+    fx.write(
+      "package.json",
+      JSON.stringify({ name: "contract-app", dependencies: { floatingPkg: "latest" } }),
+    );
     const before = snapshotTree(fx.dir);
     const startedMs = performance.now();
-    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    const res = runCli([
+      "--repo",
+      fx.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-07-01T00:00:00Z",
+    ]);
     const elapsedMs = performance.now() - startedMs;
     assert.equal(res.status, 0, res.stderr);
     const env = JSON.parse(res.stdout);
 
     assertValidCandidateHandoff(env);
-    assert.ok(env.candidates.length > 0, "fixture must yield candidates so schema validation covers them");
+    assert.ok(
+      env.candidates.length > 0,
+      "fixture must yield candidates so schema validation covers them",
+    );
     assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
-    assert.ok(elapsedMs < 5000, `dependency-staleness CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
+    assert.ok(
+      elapsedMs < 5000,
+      `dependency-staleness CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`,
+    );
   } finally {
     fx.cleanup();
   }
@@ -89,10 +105,7 @@ test("dependency-staleness emits zero noise for minor/patch version differences 
       ),
     );
     fx.write("npm-audit.json", JSON.stringify({ vulnerabilities: {} }));
-    fx.write(
-      "Dockerfile",
-      "FROM node:22-alpine\nWORKDIR /app\n",
-    );
+    fx.write("Dockerfile", "FROM node:22-alpine\nWORKDIR /app\n");
 
     const before = snapshotTree(fx.dir);
     const res = runCli([
@@ -107,7 +120,11 @@ test("dependency-staleness emits zero noise for minor/patch version differences 
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
     assert.equal(env.status, "ok");
-    assert.equal(env.candidates.length, 0, "minor/patch differences and 1-major lag below default threshold must emit zero noise");
+    assert.equal(
+      env.candidates.length,
+      0,
+      "minor/patch differences and 1-major lag below default threshold must emit zero noise",
+    );
     assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
   } finally {
     fx.cleanup();
@@ -200,20 +217,32 @@ test("dependency-staleness emits candidates for EOL runtimes, unpinned tags, act
     ]);
     const elapsedMs = performance.now() - startedMs;
     assert.equal(res.status, 0, res.stderr);
-    assert.ok(elapsedMs < 5000, `dependency-staleness CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
+    assert.ok(
+      elapsedMs < 5000,
+      `dependency-staleness CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`,
+    );
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
-    assert.ok(env.elapsed_ms < 5000, `dependency-staleness envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`);
+    assert.ok(
+      env.elapsed_ms < 5000,
+      `dependency-staleness envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`,
+    );
     assert.equal(env.status, "ok");
 
     const ids = new Set(env.candidates.map((c) => c.id));
     assert.ok(ids.has("dependency-staleness:eol-runtime:node-18:.nvmrc"));
-    const nodeEolCand = env.candidates.find((c) => c.id === "dependency-staleness:eol-runtime:node-18:.nvmrc");
+    const nodeEolCand = env.candidates.find(
+      (c) => c.id === "dependency-staleness:eol-runtime:node-18:.nvmrc",
+    );
     assert.equal(nodeEolCand.metrics.eol_table_as_of, EOL_TABLE_AS_OF);
     assert.ok(ids.has("dependency-staleness:eol-runtime:go-1.20:go.mod"));
     assert.ok(ids.has("dependency-staleness:eol-runtime:python-3.8:pyproject.toml"));
     assert.ok(ids.has("dependency-staleness:eol-runtime:ubuntu:20.04-20.04:Dockerfile"));
-    assert.ok(ids.has("dependency-staleness:eol-runtime:runner:ubuntu-20.04-ubuntu-20.04:.github/workflows/ci.yml"));
+    assert.ok(
+      ids.has(
+        "dependency-staleness:eol-runtime:runner:ubuntu-20.04-ubuntu-20.04:.github/workflows/ci.yml",
+      ),
+    );
 
     assert.ok(ids.has("dependency-staleness:unpinned:package.json"));
     assert.ok(ids.has("dependency-staleness:unpinned:.github/workflows/ci.yml"));
@@ -258,7 +287,9 @@ test("dependency-staleness emits audit-file-invalid gap and status=partial on ma
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
     assert.equal(env.status, "partial");
-    assert.ok(env.gaps.some((g) => g.code === "audit-file-invalid" && g.surface === "npm-audit.json"));
+    assert.ok(
+      env.gaps.some((g) => g.code === "audit-file-invalid" && g.surface === "npm-audit.json"),
+    );
   } finally {
     fx.cleanup();
   }
@@ -320,7 +351,14 @@ test("dependency-staleness ignores open semver range specs vs higher lockfile ma
       "name: C\non: [push]\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n",
     );
 
-    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    const res = runCli([
+      "--repo",
+      fx.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-07-01T00:00:00Z",
+    ]);
     assert.equal(res.status, 0, res.stderr);
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
@@ -328,7 +366,9 @@ test("dependency-staleness ignores open semver range specs vs higher lockfile ma
     assert.ok(!env.candidates.some((c) => c.id === "dependency-staleness:major-lag:openRange"));
     assert.ok(!env.candidates.some((c) => c.id === "dependency-staleness:major-lag:unionRange"));
 
-    const checkoutCands = env.candidates.filter((c) => c.id === "dependency-staleness:major-lag:actions/checkout");
+    const checkoutCands = env.candidates.filter(
+      (c) => c.id === "dependency-staleness:major-lag:actions/checkout",
+    );
     assert.equal(checkoutCands.length, 1, "must emit exactly one candidate per lagging package");
     const locPaths = checkoutCands[0].locations.map((l) => l.path).sort();
     assert.deepEqual(locPaths, [".github/workflows/a.yml", ".github/workflows/b.yml"]);
@@ -342,20 +382,41 @@ test("dependency-staleness ignores open semver range specs vs higher lockfile ma
 test("dependency-staleness reflects .NET 9.0 extended 2026-11-10 EOL date", () => {
   const fx = createFixtureDir("dep-stale-dotnet9-");
   try {
-    fx.write("App.csproj", "<Project><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>\n");
+    fx.write(
+      "App.csproj",
+      "<Project><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>\n",
+    );
     fx.write("npm-audit.json", JSON.stringify({ vulnerabilities: {} }));
 
-    const beforeEol = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    const beforeEol = runCli([
+      "--repo",
+      fx.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-07-01T00:00:00Z",
+    ]);
     assert.equal(beforeEol.status, 0, beforeEol.stderr);
     const beforeEnv = JSON.parse(beforeEol.stdout);
     assertValidCandidateHandoff(beforeEnv);
     assert.equal(beforeEnv.candidates.length, 0, "net9.0 must not be EOL in July 2026");
 
-    const afterEol = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-11-15T00:00:00Z"]);
+    const afterEol = runCli([
+      "--repo",
+      fx.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-11-15T00:00:00Z",
+    ]);
     assert.equal(afterEol.status, 0, afterEol.stderr);
     const afterEnv = JSON.parse(afterEol.stdout);
     assertValidCandidateHandoff(afterEnv);
-    assert.ok(afterEnv.candidates.some((c) => c.id === "dependency-staleness:eol-runtime:dotnet-9.0:App.csproj"));
+    assert.ok(
+      afterEnv.candidates.some(
+        (c) => c.id === "dependency-staleness:eol-runtime:dotnet-9.0:App.csproj",
+      ),
+    );
   } finally {
     fx.cleanup();
   }
@@ -387,7 +448,7 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
       "audit-report.json",
       JSON.stringify({
         advisories: {
-          "1001": {
+          1001: {
             id: 1001,
             module_name: "legacy-pnpm-pkg",
             severity: "high",
@@ -397,7 +458,14 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
       }),
     );
 
-    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    const res = runCli([
+      "--repo",
+      fx.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-07-01T00:00:00Z",
+    ]);
     assert.equal(res.status, 0, res.stderr);
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
@@ -409,7 +477,9 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
     assert.ok(ids.has("dependency-staleness:eol-runtime:python-3.5:pyproject.toml"));
     assert.ok(ids.has("dependency-staleness:advisory:nth-check:GHSA-first"));
     assert.ok(ids.has("dependency-staleness:advisory:nth-check:GHSA-second"));
-    assert.ok(!env.candidates.some((c) => c.id.startsWith("dependency-staleness:advisory:css-select:")));
+    assert.ok(
+      !env.candidates.some((c) => c.id.startsWith("dependency-staleness:advisory:css-select:")),
+    );
     assert.ok(!env.candidates.some((c) => c.id.startsWith("dependency-staleness:advisory:svgo:")));
     assert.ok(ids.has("dependency-staleness:advisory:legacy-pnpm-pkg:1001"));
   } finally {
@@ -425,7 +495,9 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
     assert.equal(env.status, "partial");
-    assert.ok(env.gaps.some((g) => g.code === "audit-file-invalid" && g.surface === "npm-audit.json"));
+    assert.ok(
+      env.gaps.some((g) => g.code === "audit-file-invalid" && g.surface === "npm-audit.json"),
+    );
   } finally {
     fxBad.cleanup();
   }
@@ -450,12 +522,25 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
       ].join("\n") + "\n",
     );
     fxFloatingMajor.write("Dockerfile", "FROM alpine:3\nRUN true\n");
-    const res = runCli(["--repo", fxFloatingMajor.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    const res = runCli([
+      "--repo",
+      fxFloatingMajor.dir,
+      "--json",
+      "--unattended",
+      "--now",
+      "2026-07-01T00:00:00Z",
+    ]);
     assert.equal(res.status, 0, res.stderr);
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
-    const eolIds = env.candidates.filter((c) => c.id.startsWith("dependency-staleness:eol-runtime:")).map((c) => c.id);
-    assert.deepEqual(eolIds, [], `major-only floating pins must not emit eol-runtime candidates: ${eolIds.join(", ")}`);
+    const eolIds = env.candidates
+      .filter((c) => c.id.startsWith("dependency-staleness:eol-runtime:"))
+      .map((c) => c.id);
+    assert.deepEqual(
+      eolIds,
+      [],
+      `major-only floating pins must not emit eol-runtime candidates: ${eolIds.join(", ")}`,
+    );
   } finally {
     fxFloatingMajor.cleanup();
   }
@@ -472,7 +557,10 @@ test("dependency-staleness reads each known base image runtime and keeps its opt
     assert.equal(res.status, 0, res.stderr);
     const eol = JSON.parse(res.stdout)
       .candidates.filter((c) => c.metrics.kind === "eol-runtime")
-      .map((c) => `${c.locations[0].path}:${c.locations[0].line} ${c.metrics.runtime} ${c.metrics.version} ${c.metrics.eol_date}`)
+      .map(
+        (c) =>
+          `${c.locations[0].path}:${c.locations[0].line} ${c.metrics.runtime} ${c.metrics.version} ${c.metrics.eol_date}`,
+      )
       .sort();
     assert.deepEqual(eol, [
       "Dockerfile:1 node 12 2022-04-30",
@@ -498,7 +586,13 @@ test("dependency-staleness reads each known base image runtime and keeps its opt
 });
 
 test("a cargo-audit advisory with a CVSS vector gets a severity word", () => {
-  const report = { vulnerabilities: { list: [{ advisory: { id: "RUSTSEC-1", package: "crate", title: "t", cvss: "CVSS:3.1/AV:N/AC:L" } }] } };
+  const report = {
+    vulnerabilities: {
+      list: [
+        { advisory: { id: "RUSTSEC-1", package: "crate", title: "t", cvss: "CVSS:3.1/AV:N/AC:L" } },
+      ],
+    },
+  };
   assert.deepEqual(parseAuditJson(JSON.stringify(report), "cargo-audit.json").advisories, [
     { id: "RUSTSEC-1", pkg: "crate", severity: "high", title: "t", path: "cargo-audit.json" },
   ]);
@@ -508,10 +602,19 @@ test("an exclusive engines.node limit above a major version still allows that ma
   const fx = createFixtureDir("dep-stale-engines-");
   try {
     const at = Date.parse("2026-12-01T00:00:00Z");
-    for (const [range, major] of [["<20.5", "20"], ["<20.0.0", "19"], [">=16 <20", "19"], ["<=20", "20"]]) {
+    for (const [range, major] of [
+      ["<20.5", "20"],
+      ["<20.0.0", "19"],
+      [">=16 <20", "19"],
+      ["<=20", "20"],
+    ]) {
       fx.write("package.json", JSON.stringify({ engines: { node: range } }));
       const manifest = { full: `${fx.dir}/package.json`, rel: "package.json" };
-      assert.deepEqual(checkRuntimeFiles([], [manifest], at).map((f) => f.version), [major], range);
+      assert.deepEqual(
+        checkRuntimeFiles([], [manifest], at).map((f) => f.version),
+        [major],
+        range,
+      );
     }
   } finally {
     fx.cleanup();

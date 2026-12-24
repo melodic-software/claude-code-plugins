@@ -7,8 +7,7 @@ import { appendGithubKeyValues } from "./github-io.ts";
 const SEMVER_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const TRACKED_VERSION_RE =
   /Last audited upstream state:\*\*\s+changelog through `([0-9]+\.[0-9]+\.[0-9]+)`/;
-export const NPM_LATEST_URL =
-  "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
+export const NPM_LATEST_URL = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
 const FETCH_TIMEOUT_MS = 15_000;
 
 export interface PreflightResult {
@@ -45,8 +44,7 @@ export async function evaluatePreflight(
   }
 
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
-  const readFile =
-    deps.readFile ?? ((filePath: string) => readFileSync(filePath, "utf8"));
+  const readFile = deps.readFile ?? ((filePath: string) => readFileSync(filePath, "utf8"));
   const ledgerPath = env.LEDGER_FILE || "docs/upstream/claude-code.md";
 
   let ledgerText = "";
@@ -55,8 +53,7 @@ export async function evaluatePreflight(
   } catch {
     return {
       proceed: true,
-      message:
-        "::notice::preflight ledger read failed; proceeding to select-release",
+      message: "::notice::preflight ledger read failed; proceeding to select-release",
     };
   }
 
@@ -76,8 +73,7 @@ export async function evaluatePreflight(
   } catch {
     return {
       proceed: true,
-      message:
-        "::notice::preflight fetch failed (npm=error); proceeding to select-release",
+      message: "::notice::preflight fetch failed (npm=error); proceeding to select-release",
     };
   }
 

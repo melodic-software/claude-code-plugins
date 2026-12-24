@@ -1,7 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { type TrustedActorsDoc, isListedHuman, readJsonFile } from "./shared.ts";
+import { isListedHuman, readJsonFile, type TrustedActorsDoc } from "./shared.ts";
 
 export interface TrustedDispatcherEnv {
   readonly GITHUB_RUN_ATTEMPT?: string | undefined;

@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { keySwitch, value } from "./model-credential.mjs";
 import { workflowText } from "./workflow-text.mjs";
 
-const read = (name) => workflowText(readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8"));
+const read = (name) =>
+  workflowText(readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8"));
 const RELEASE_CHECKS = read("on-claude-code-release.yml");
 const APPLY_SELECT = read("_upstream-apply-changelog-select.yml");
 const APPLY_LEG = read("_upstream-apply-changelog-leg.yml");
@@ -20,9 +21,18 @@ const KEY_STEPS = [
   [EVALS, "compare-prepare", "key"],
   [EVAL_LEG, "run-eval", "credential-key"],
 ];
-const jobsUsing = (wf, text) => wf.ids.filter((id) => wf.job(id).includes(text)).map((id) => [wf, id]);
-const MODEL_JOBS = [APPLY_LEG, SCRUB_LEG, EVALS, EVAL_LEG].flatMap((wf) => jobsUsing(wf, "/actions/run-claude-cli@"));
-const KILL_STEPS = [[RELEASE_CHECKS, "select-release"], [APPLY_SELECT, "select-release"], [EVALS, "compare-prepare"], [EVAL_LEG, "run-eval"], ...MODEL_JOBS];
+const jobsUsing = (wf, text) =>
+  wf.ids.filter((id) => wf.job(id).includes(text)).map((id) => [wf, id]);
+const MODEL_JOBS = [APPLY_LEG, SCRUB_LEG, EVALS, EVAL_LEG].flatMap((wf) =>
+  jobsUsing(wf, "/actions/run-claude-cli@"),
+);
+const KILL_STEPS = [
+  [RELEASE_CHECKS, "select-release"],
+  [APPLY_SELECT, "select-release"],
+  [EVALS, "compare-prepare"],
+  [EVAL_LEG, "run-eval"],
+  ...MODEL_JOBS,
+];
 
 test("the jobs that start a model are found", () => {
   assert.equal(MODEL_JOBS.length, 2);
@@ -34,7 +44,8 @@ for (const [wf, job, id] of KEY_STEPS) {
     assert.equal(step.env.METERED_ON, "${{ vars.METERED_API_KEYS_ENABLED }}");
     const keyOff = wf.step(job, id).inputs["key-off"];
     const off = (output) => value(keyOff, { "steps.key-switch.outputs.key-off": output });
-    for (const set of ["", "false", "True", "TRUE", "true ", "1"]) assert.equal(off(keySwitch(step, set)), "true", `"${set}"`);
+    for (const set of ["", "false", "True", "TRUE", "true ", "1"])
+      assert.equal(off(keySwitch(step, set)), "true", `"${set}"`);
     assert.equal(off(keySwitch(step, "true")), "false");
     assert.equal(off(""), "true", "a switch step that did not run");
   });
@@ -50,9 +61,18 @@ for (const [wf, job, id] of KEY_STEPS) {
 for (const [wf, job] of KILL_STEPS) {
   test(`${job} stops while the provider is switched off`, () => {
     const input = wf.step(job, "kill").inputs.value;
-    const lanes = (disabled, enabled) => value(input, { "vars.ANTHROPIC_PROVIDER_DISABLED": disabled, "vars.AUTOMATION_LANES_ENABLED": enabled });
+    const lanes = (disabled, enabled) =>
+      value(input, {
+        "vars.ANTHROPIC_PROVIDER_DISABLED": disabled,
+        "vars.AUTOMATION_LANES_ENABLED": enabled,
+      });
     for (const enabled of ["true", "false", "", "True"]) {
-      for (const disabled of ["", "false"]) assert.equal(lanes(disabled, enabled), enabled, `provider "${disabled}", lanes "${enabled}"`);
+      for (const disabled of ["", "false"])
+        assert.equal(
+          lanes(disabled, enabled),
+          enabled,
+          `provider "${disabled}", lanes "${enabled}"`,
+        );
       assert.equal(lanes("true", enabled), "", `provider off, lanes "${enabled}"`);
     }
   });

@@ -14,25 +14,46 @@ const NOT_COMPARABLE = "NOT COMPARABLE";
 const list = (value) => (Array.isArray(value) ? value : []);
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const fixed = (value) => (num(value) === null ? "–" : value.toFixed(2));
-const signed = (value) => (num(value) === null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`);
-const cell = (text) => String(text).replaceAll(/[\r\n]+/g, " ").replaceAll("|", "\\|").replaceAll("@", "@\u200b");
+const signed = (value) =>
+  num(value) === null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
+const cell = (text) =>
+  String(text)
+    .replaceAll(/[\r\n]+/g, " ")
+    .replaceAll("|", "\\|")
+    .replaceAll("@", "@\u200b");
 
-const ownSkill = (plugin) => (name) => typeof name === "string" && (plugin ? name.startsWith(`${plugin}:`) : true);
+const ownSkill = (plugin) => (name) =>
+  typeof name === "string" && (plugin ? name.startsWith(`${plugin}:`) : true);
 
-export const slashSkill = (prompt) => (typeof prompt === "string" ? (/^\s*\/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)/.exec(prompt)?.[1] ?? null) : null);
+export const slashSkill = (prompt) =>
+  typeof prompt === "string"
+    ? (/^\s*\/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)/.exec(prompt)?.[1] ?? null)
+    : null;
 
 export const LOAD_COMMAND_FAILED = /Shell command (?:permission check )?failed for pattern/;
 
 function hasUserLoadFailure(line, content, blocks) {
   if (line.type !== "user") return false;
-  const texts = typeof content === "string" ? [content] : blocks.filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
-  return texts.some((text) => text.includes("local-command-stderr") && LOAD_COMMAND_FAILED.test(text));
+  const texts =
+    typeof content === "string"
+      ? [content]
+      : blocks
+          .filter((part) => part?.type === "text" && typeof part.text === "string")
+          .map((part) => part.text);
+  return texts.some(
+    (text) => text.includes("local-command-stderr") && LOAD_COMMAND_FAILED.test(text),
+  );
 }
 
 function hasSkillLoadFailure(blocks, skillCalls) {
   for (const part of blocks) {
     if (part?.type === "tool_use" && part.name === "Skill") skillCalls.add(part.id);
-    else if (part?.type === "tool_result" && skillCalls.has(part.tool_use_id) && LOAD_COMMAND_FAILED.test(JSON.stringify(part.content))) return true;
+    else if (
+      part?.type === "tool_result" &&
+      skillCalls.has(part.tool_use_id) &&
+      LOAD_COMMAND_FAILED.test(JSON.stringify(part.content))
+    )
+      return true;
   }
   return false;
 }
@@ -42,16 +63,22 @@ export function loadFailed(trace, turns) {
   for (const line of trace) {
     const content = line.message?.content;
     const blocks = list(content);
-    if (hasUserLoadFailure(line, content, blocks) || hasSkillLoadFailure(blocks, skillCalls)) return true;
+    if (hasUserLoadFailure(line, content, blocks) || hasSkillLoadFailure(blocks, skillCalls))
+      return true;
   }
   return turns === 0 && (lastMessage(trace) ?? "").trimStart().search(LOAD_COMMAND_FAILED) === 0;
 }
 
 function traceFiredOwnSkill(trace, skills, own, invoked) {
-  const slashed = invoked !== null && own(invoked) && Array.isArray(skills) && skills.includes(invoked);
+  const slashed =
+    invoked !== null && own(invoked) && Array.isArray(skills) && skills.includes(invoked);
   if (slashed) return true;
   const calls = trace.flatMap(blocks).filter((part) => part?.type === "tool_use");
-  return calls.some((part) => (part.name === "Skill" ? own(part.input?.skill) : part.name === "Agent" && own(part.input?.subagent_type)));
+  return calls.some((part) =>
+    part.name === "Skill"
+      ? own(part.input?.skill)
+      : part.name === "Agent" && own(part.input?.subagent_type),
+  );
 }
 
 export function health(runs, { plugin, base, invoked = null }) {
@@ -80,7 +107,9 @@ const scalar = (text) => {
 };
 const indent = (line) => line.length - line.trimStart().length;
 const continues = (lines, index) => {
-  const next = lines.slice(index + 1).find((line) => line.trim() && !line.trimStart().startsWith("#"));
+  const next = lines
+    .slice(index + 1)
+    .find((line) => line.trim() && !line.trimStart().startsWith("#"));
   return next !== undefined && indent(next) > indent(lines[index]);
 };
 
@@ -120,7 +149,13 @@ export function contextValue(text, key) {
 
 const caseFileReader = (file) => (result, base) => (dir) => {
   const root = result?.suite?.root;
-  if (typeof root !== "string" || !root || typeof dir !== "string" || !dir || (!isAbsolute(root) && !base)) {
+  if (
+    typeof root !== "string" ||
+    !root ||
+    typeof dir !== "string" ||
+    !dir ||
+    (!isAbsolute(root) && !base)
+  ) {
     return null;
   }
   try {
@@ -132,18 +167,25 @@ const caseFileReader = (file) => (result, base) => (dir) => {
 export const caseYamlReader = caseFileReader("case.yaml");
 const promptReader = caseFileReader("prompt.md");
 
-const PROBE = /^description: invocation probe ([A-Za-z0-9:_-]+) \S+ \((train|validation), expect_trigger=(true|false)\)$/m;
-const RUN_CAP = /^(?:exit \d+: )?(?:Reached maximum number of turns \(\d+\)|timed out after \d+s)\.?$/;
+const PROBE =
+  /^description: invocation probe ([A-Za-z0-9:_-]+) \S+ \((train|validation), expect_trigger=(true|false)\)$/m;
+const RUN_CAP =
+  /^(?:exit \d+: )?(?:Reached maximum number of turns \(\d+\)|timed out after \d+s)\.?$/;
 
 function probeFired(run, expected) {
-  const cut = run?.error !== null && run?.error !== undefined && !RUN_CAP.test(String(run.error).trim());
-  const passed = list(run?.graders).find((g) => g?.name === (expected ? "skill-fired" : "skill-quiet"))?.passed;
+  const cut =
+    run?.error !== null && run?.error !== undefined && !RUN_CAP.test(String(run.error).trim());
+  const passed = list(run?.graders).find(
+    (g) => g?.name === (expected ? "skill-fired" : "skill-quiet"),
+  )?.passed;
   return cut || typeof passed !== "boolean" ? null : passed === expected;
 }
 
 const rate = (runs) => {
   const fired = runs.filter(Boolean).length;
-  return runs.length === 0 ? "–" : `${fired}/${runs.length} (${((100 * fired) / runs.length).toFixed(0)}%)`;
+  return runs.length === 0
+    ? "–"
+    : `${fired}/${runs.length} (${((100 * fired) / runs.length).toFixed(0)}%)`;
 };
 
 function probeRates(result, { base, redact }) {
@@ -169,20 +211,26 @@ function probeRates(result, { base, redact }) {
     "",
     "| Skill | Split | Fired when it should | Fired when it should not | Unread runs |",
     "|---|---|---|---|---|",
-    ...[...rows].sort(([x], [y]) => x.localeCompare(y)).map(([label, r]) => `| ${label} | ${rate(r.should)} | ${rate(r.shouldNot)} | ${r.unread} |`),
+    ...[...rows]
+      .sort(([x], [y]) => x.localeCompare(y))
+      .map(([label, r]) => `| ${label} | ${rate(r.should)} | ${rate(r.shouldNot)} | ${r.unread} |`),
     "",
-    ...(result.partial ? ["The suite did not finish, so these rates leave out the cases that did not run.", ""] : []),
+    ...(result.partial
+      ? ["The suite did not finish, so these rates leave out the cases that did not run.", ""]
+      : []),
   ];
 }
 
 function caseNotComparableReason({ result, c, row, runs, twoArm, singleArm, said }) {
-  if (result.partial) return `the suite did not finish (partial: ${said(result.partialReason ?? "no reason given")})`;
+  if (result.partial)
+    return `the suite did not finish (partial: ${said(result.partialReason ?? "no reason given")})`;
   const errored = runs.find(({ run }) => run?.error !== null && run?.error !== undefined);
   if (errored) return `${errored.arm}-arm run ${errored.n} errored: ${said(errored.run.error)}`;
   const skipped = runs.find(({ run }) => run?.skippedPaidGraders);
   if (skipped) return `${skipped.arm}-arm run ${skipped.n} skipped its paid graders`;
   if (runs.length === 0) return "the case holds no runs";
-  if (twoArm && !singleArm && row.delta === null) return "the arms are not comparable: the case carries no delta";
+  if (twoArm && !singleArm && row.delta === null)
+    return "the arms are not comparable: the case carries no delta";
   if (row.score === null) return "the case carries no score";
   return null;
 }
@@ -190,36 +238,87 @@ function caseNotComparableReason({ result, c, row, runs, twoArm, singleArm, said
 function verdictForCase({ c, index, result, twoArm, threshold, redact, caseYaml, said }) {
   const name = redact ? `case ${index + 1}` : (c?.name ?? c?.dir ?? `case ${index + 1}`);
   const aggregates = c?.aggregates ?? {};
-  const row = { name, score: num(aggregates.score), without: num(aggregates.scoreWithout), delta: num(aggregates.delta) };
-  const runs = Object.entries(c?.arms ?? {}).flatMap(([arm, rows]) => list(rows).map((run, i) => ({ arm, n: i + 1, run })));
-  const singleArm = twoArm && !Object.hasOwn(c?.arms ?? {}, "without") && contextValue(caseYaml(c?.dir), "history_file") !== null;
+  const row = {
+    name,
+    score: num(aggregates.score),
+    without: num(aggregates.scoreWithout),
+    delta: num(aggregates.delta),
+  };
+  const runs = Object.entries(c?.arms ?? {}).flatMap(([arm, rows]) =>
+    list(rows).map((run, i) => ({ arm, n: i + 1, run })),
+  );
+  const singleArm =
+    twoArm &&
+    !Object.hasOwn(c?.arms ?? {}, "without") &&
+    contextValue(caseYaml(c?.dir), "history_file") !== null;
   const nonComparable = caseNotComparableReason({ result, c, row, runs, twoArm, singleArm, said });
-  if (nonComparable !== null) return { ...row, verdict: NOT_COMPARABLE, reason: nonComparable, score: null, without: null, delta: null };
+  if (nonComparable !== null)
+    return {
+      ...row,
+      verdict: NOT_COMPARABLE,
+      reason: nonComparable,
+      score: null,
+      without: null,
+      delta: null,
+    };
   const scored = `score ${fixed(row.score)} against threshold ${fixed(threshold)}`;
-  const indicators = list(c?.arms?.with).flatMap((run) => list(run?.graders).filter((g) => Object.is(g?.scored, false)));
-  const shown = indicators.length ? indicators.filter((g) => Object.is(g?.passed, true)).length / indicators.length : 1;
+  const indicators = list(c?.arms?.with).flatMap((run) =>
+    list(run?.graders).filter((g) => Object.is(g?.scored, false)),
+  );
+  const shown = indicators.length
+    ? indicators.filter((g) => Object.is(g?.passed, true)).length / indicators.length
+    : 1;
   if (row.score >= threshold && shown < threshold) {
-    const missed = [...new Set(indicators.filter((g) => !Object.is(g?.passed, true)).map((g) => String(g?.name)))].join(", ");
-    return { ...row, verdict: FAIL, reason: `${scored}, but its unscored with-arm graders passed ${fixed(shown)} (${said(missed)})` };
+    const missed = [
+      ...new Set(indicators.filter((g) => !Object.is(g?.passed, true)).map((g) => String(g?.name))),
+    ].join(", ");
+    return {
+      ...row,
+      verdict: FAIL,
+      reason: `${scored}, but its unscored with-arm graders passed ${fixed(shown)} (${said(missed)})`,
+    };
   }
-  return { ...row, verdict: row.score >= threshold ? PASS : FAIL, reason: singleArm ? `ran single-arm by design (context.history_file), so no delta: ${scored}` : scored };
+  return {
+    ...row,
+    verdict: row.score >= threshold ? PASS : FAIL,
+    reason: singleArm
+      ? `ran single-arm by design (context.history_file), so no delta: ${scored}`
+      : scored,
+  };
 }
 
 export function verdicts(result, { redact = false, caseYaml = () => null } = {}) {
   const said = (text) => (redact ? "(redacted)" : text);
   const twoArm = result.suite?.ablation !== "none";
   const threshold = num(result.suite?.threshold) ?? 1;
-  return list(result.cases).map((c, index) => verdictForCase({ c, index, result, twoArm, threshold, redact, caseYaml, said }));
+  return list(result.cases).map((c, index) =>
+    verdictForCase({ c, index, result, twoArm, threshold, redact, caseYaml, said }),
+  );
 }
 
 function formatHealthBullet({ c, rowName, owner, base, redact }) {
   const runs = list(c?.arms?.with);
   const invoked = slashSkill(c?.promptMarkdown);
   const h = health(runs, { plugin: owner, base, invoked });
-  const loaded = h.loaded === null ? "unknown (no kept trace lists skills)" : h.loaded ? (h.failed ? "failed" : "yes") : "no";
-  const aborted = h.failed ? `; its pre-computed command failed in ${h.failed} of ${h.kept} runs with a kept trace` : "";
-  const how = invoked && ownSkill(owner)(invoked) ? `; the prompt slash-invokes ${redact ? "a plugin skill" : cell(invoked)}` : "";
-  const fired = h.kept === 0 ? `no kept trace of ${runs.length} runs` : `fired in ${h.fired} of ${h.kept} runs with a kept trace (${runs.length} runs${how})`;
+  const loaded =
+    h.loaded === null
+      ? "unknown (no kept trace lists skills)"
+      : h.loaded
+        ? h.failed
+          ? "failed"
+          : "yes"
+        : "no";
+  const aborted = h.failed
+    ? `; its pre-computed command failed in ${h.failed} of ${h.kept} runs with a kept trace`
+    : "";
+  const how =
+    invoked && ownSkill(owner)(invoked)
+      ? `; the prompt slash-invokes ${redact ? "a plugin skill" : cell(invoked)}`
+      : "";
+  const fired =
+    h.kept === 0
+      ? `no kept trace of ${runs.length} runs`
+      : `fired in ${h.fired} of ${h.kept} runs with a kept trace (${runs.length} runs${how})`;
   return `- ${cell(rowName)}: skill loaded: ${loaded}${aborted}; ${fired}`;
 }
 
@@ -241,7 +340,10 @@ function resolveEffort(result, effort, base) {
 }
 
 function formatSummaryMeta(result, effort, base) {
-  const costText = num(result.costUsd) === null ? "unknown" : `${result.costUsd.toFixed(2)} USD (list-price estimate)`;
+  const costText =
+    num(result.costUsd) === null
+      ? "unknown"
+      : `${result.costUsd.toFixed(2)} USD (list-price estimate)`;
   const resolvedEffort = resolveEffort(result, effort, base);
   const effortText = resolvedEffort ? `, effort ${cell(resolvedEffort)}` : "";
   return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, model ${cell(result.suite?.modelOverride ?? "unknown")}, judge ${cell(result.suite?.judgeModel ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
@@ -252,9 +354,13 @@ function resolveOverallVerdict(rows) {
   return rows.some((r) => r.verdict === FAIL) ? FAIL : PASS;
 }
 
-export function summarize(result, { plugin, base, effort, redact = false, caseYaml = caseYamlReader(result, base) }) {
+export function summarize(
+  result,
+  { plugin, base, effort, redact = false, caseYaml = caseYamlReader(result, base) },
+) {
   const rows = verdicts(result, { redact, caseYaml });
-  const owner = plugin || (typeof result.suite?.root === "string" ? basename(result.suite.root) : "");
+  const owner =
+    plugin || (typeof result.suite?.root === "string" ? basename(result.suite.root) : "");
   const lines = [
     `### Plugin eval: ${cell(owner || "unknown plugin")}`,
     "",
@@ -262,24 +368,35 @@ export function summarize(result, { plugin, base, effort, redact = false, caseYa
     "",
     "| Case | With | Without | Delta | Verdict |",
     "|---|---|---|---|---|",
-    ...rows.map((r) => `| ${cell(r.name)} | ${fixed(r.score)} | ${fixed(r.without)} | ${signed(r.delta)} | ${r.verdict}: ${cell(r.reason)} |`),
+    ...rows.map(
+      (r) =>
+        `| ${cell(r.name)} | ${fixed(r.score)} | ${fixed(r.without)} | ${signed(r.delta)} | ${r.verdict}: ${cell(r.reason)} |`,
+    ),
     "",
     "Health, with-arm runs:",
     "",
-    ...list(result.cases).map((c, index) => formatHealthBullet({ c, rowName: rows[index].name, owner, base, redact })),
+    ...list(result.cases).map((c, index) =>
+      formatHealthBullet({ c, rowName: rows[index].name, owner, base, redact }),
+    ),
     "",
     ...probeRates(result, { base, redact }),
   ];
   const overall = resolveOverallVerdict(rows);
   if (rows.length === 0) lines.push("The result holds no case.", "");
   lines.push(`Result: ${overall}`);
-  const failing = rows.filter((r) => r.verdict !== PASS).map((r) => `${r.verdict}: ${r.name} (${r.reason})`);
+  const failing = rows
+    .filter((r) => r.verdict !== PASS)
+    .map((r) => `${r.verdict}: ${r.name} (${r.reason})`);
   const message = rows.length === 0 ? "the result holds no case" : failing.join("; ");
-  const annotation = overall === PASS ? "" : `::error title=${property(`Plugin eval verdict: ${owner || "unknown plugin"}`)}::${data(`${overall}. ${message}`)}`;
+  const annotation =
+    overall === PASS
+      ? ""
+      : `::error title=${property(`Plugin eval verdict: ${owner || "unknown plugin"}`)}::${data(`${overall}. ${message}`)}`;
   return { text: lines.join("\n"), result: overall, annotation };
 }
 
-const data = (text) => String(text).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const data = (text) =>
+  String(text).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 const property = (text) => data(text).replace(/:/g, "%3A").replace(/,/g, "%2C");
 
 function parseSummarizeArgs(args) {
@@ -289,7 +406,12 @@ function parseSummarizeArgs(args) {
   const annotationFile = at === -1 ? null : argv[at + 1];
   if (at !== -1) argv = [...argv.slice(0, at), ...argv.slice(at + 2)];
   const [file, flag, plugin] = argv;
-  if (!file || (flag !== undefined && (flag !== "--plugin" || !plugin)) || argv.length > 3 || (at !== -1 && !annotationFile)) {
+  if (
+    !file ||
+    (flag !== undefined && (flag !== "--plugin" || !plugin)) ||
+    argv.length > 3 ||
+    (at !== -1 && !annotationFile)
+  ) {
     return null;
   }
   return { file, plugin, redact, annotationFile };
@@ -298,7 +420,9 @@ function parseSummarizeArgs(args) {
 export function main(args = process.argv.slice(2)) {
   const parsed = parseSummarizeArgs(args);
   if (!parsed) {
-    console.error("usage: summarize.mjs <results.json> [--plugin <name>] [--redact] [--annotation <file>]");
+    console.error(
+      "usage: summarize.mjs <results.json> [--plugin <name>] [--redact] [--annotation <file>]",
+    );
     return 2;
   }
   const { file, plugin, redact, annotationFile } = parsed;
@@ -313,7 +437,11 @@ export function main(args = process.argv.slice(2)) {
     console.error(`summarize: ${file} is not a result document`);
     return 2;
   }
-  const { text, result: verdict, annotation } = summarize(result, { plugin, base: dirname(resolve(file)), redact });
+  const {
+    text,
+    result: verdict,
+    annotation,
+  } = summarize(result, { plugin, base: dirname(resolve(file)), redact });
   console.log(text);
   if (annotationFile) writeFileSync(annotationFile, annotation ? `${annotation}\n` : "");
   return verdict === PASS ? 0 : 1;

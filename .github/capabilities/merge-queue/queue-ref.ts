@@ -5,7 +5,8 @@ export interface ParsedMergeQueueRef {
   readonly baseSha: string;
 }
 
-const QUEUE_REF_RE = /^(?:refs\/heads\/)?gh-readonly-queue\/(.+)\/pr-([1-9][0-9]*)-([0-9a-f]{40})$/u;
+const QUEUE_REF_RE =
+  /^(?:refs\/heads\/)?gh-readonly-queue\/(.+)\/pr-([1-9][0-9]*)-([0-9a-f]{40})$/u;
 const INVALID_BASE_RE = /(?:^\/|\/$|\/\/|\.\.|\s)/u;
 
 function hasControlChar(value: string): boolean {

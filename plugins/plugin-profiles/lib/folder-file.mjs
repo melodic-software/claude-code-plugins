@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+
 import { realPath } from "./record.mjs";
 
 const LOCAL = [".claude", "settings.local.json"];
@@ -38,15 +39,35 @@ export function gitRepository(dir) {
 const defaultHome = () => process.env.HOME || process.env.USERPROFILE || homedir();
 
 // Which settings.local.json Claude Code reads: https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository
-export function folderLevel(projectDir, { platform = process.platform, home = defaultHome(), uid = process.getuid?.() } = {}) {
-  const own = { file: join(projectDir, ...LOCAL), root: null, commonDir: null, recordInGit: false, worktrees: false };
+export function folderLevel(
+  projectDir,
+  { platform = process.platform, home = defaultHome(), uid = process.getuid?.() } = {},
+) {
+  const own = {
+    file: join(projectDir, ...LOCAL),
+    root: null,
+    commonDir: null,
+    recordInGit: false,
+    worktrees: false,
+  };
   if (platform === "win32") return own;
   const repo = gitRepository(projectDir);
   if (!repo) return own;
   const kept = { ...own, ...repo };
   if (realPath(repo.root) === realPath(home)) return kept;
-  if (uid !== undefined && [repo.root, join(repo.root, ".git"), join(repo.root, ".claude")].some((p) => (statOf(p)?.uid ?? uid) !== uid)) return kept;
-  return { file: join(repo.root, ...LOCAL), ...repo, recordInGit: true, worktrees: hasLinkedWorktrees(repo) };
+  if (
+    uid !== undefined &&
+    [repo.root, join(repo.root, ".git"), join(repo.root, ".claude")].some(
+      (p) => (statOf(p)?.uid ?? uid) !== uid,
+    )
+  )
+    return kept;
+  return {
+    file: join(repo.root, ...LOCAL),
+    ...repo,
+    recordInGit: true,
+    worktrees: hasLinkedWorktrees(repo),
+  };
 }
 
 function hasLinkedWorktrees({ root, commonDir }) {

@@ -21,7 +21,10 @@ function withTempDir(fn: (dir: string) => void): void {
 }
 
 test("resolvePartitionNeeds reads string value for partition and rejects missing partition", () => {
-  assert.equal(resolvePartitionNeeds('{"media-and-video":"animation"}', "media-and-video"), "animation");
+  assert.equal(
+    resolvePartitionNeeds('{"media-and-video":"animation"}', "media-and-video"),
+    "animation",
+  );
   assert.equal(resolvePartitionNeeds('{"media-and-video":"animation"}', "guardrails"), null);
   assert.equal(resolvePartitionNeeds("not json", "guardrails"), null);
 });

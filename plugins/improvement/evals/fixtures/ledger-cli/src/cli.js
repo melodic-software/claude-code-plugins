@@ -1,6 +1,6 @@
 import config from "../config/ledger.json" with { type: "json" };
-import { printReport } from "./report.js";
 import { writeExport } from "./export.js";
+import { printReport } from "./report.js";
 
 const [command] = process.argv.slice(2);
 

@@ -44,7 +44,9 @@ function parseRawDiffZ(raw) {
     if (!meta || !filePath) continue;
     const [srcMode, dstMode, , dstSha] = meta.slice(1).split(" ");
     if (!ALLOWED_MODES.has(srcMode) || !ALLOWED_MODES.has(dstMode)) {
-      throw new Error(`revert touches unsupported git mode (${srcMode} -> ${dstMode}) at ${filePath}`);
+      throw new Error(
+        `revert touches unsupported git mode (${srcMode} -> ${dstMode}) at ${filePath}`,
+      );
     }
     changes.push({ path: filePath, srcMode, dstMode, dstSha });
   }
@@ -59,7 +61,13 @@ export function computeRevertTree(basePath, culpritSha) {
   const baseTree = gitText(basePath, ["rev-parse", "HEAD^{tree}"]).trim();
   let mergeOut;
   try {
-    mergeOut = gitText(basePath, ["merge-tree", "--write-tree", `--merge-base=${culpritSha}`, "HEAD", `${culpritSha}^`]);
+    mergeOut = gitText(basePath, [
+      "merge-tree",
+      "--write-tree",
+      `--merge-base=${culpritSha}`,
+      "HEAD",
+      `${culpritSha}^`,
+    ]);
   } catch (error) {
     if (error.status === 1) {
       return { ok: false, reason: "the revert conflicts with main's tip" };
@@ -70,16 +78,30 @@ export function computeRevertTree(basePath, culpritSha) {
   if (!SHA.test(revertTree)) {
     throw new Error("git merge-tree did not return a tree SHA");
   }
-  const raw = gitText(basePath, ["diff-tree", "-r", "--no-renames", "--raw", "--no-abbrev", "-z", "HEAD", revertTree]);
+  const raw = gitText(basePath, [
+    "diff-tree",
+    "-r",
+    "--no-renames",
+    "--raw",
+    "--no-abbrev",
+    "-z",
+    "HEAD",
+    revertTree,
+  ]);
   const changes = parseRawDiffZ(raw).map(({ path, srcMode, dstMode, dstSha }) => {
     if (dstMode === "000000") return { path, mode: srcMode, content: null };
-    const content = execFileSync("git", ["-C", basePath, "cat-file", "blob", dstSha], { maxBuffer: MAX_BLOB });
+    const content = execFileSync("git", ["-C", basePath, "cat-file", "blob", dstSha], {
+      maxBuffer: MAX_BLOB,
+    });
     return { path, mode: dstMode, content };
   });
   return { ok: true, baseSha, baseTree, revertTree, changes };
 }
 
-export async function commitRevertTree(changes, { message, baseSha, baseTree, revertTree, gitApi }) {
+export async function commitRevertTree(
+  changes,
+  { message, baseSha, baseTree, revertTree, gitApi },
+) {
   if (!changes.length) {
     throw new Error("revert produced no tree changes against main's tip");
   }
@@ -89,7 +111,8 @@ export async function commitRevertTree(changes, { message, baseSha, baseTree, re
       path,
       mode,
       type: "blob",
-      sha: content === null ? null : await gitApi.createBlob(Buffer.from(content).toString("base64")),
+      sha:
+        content === null ? null : await gitApi.createBlob(Buffer.from(content).toString("base64")),
     });
   }
   const createdTree = await gitApi.createTree(baseTree, entries);
@@ -109,7 +132,8 @@ function assertRevertRef({ culpritSha, branch }) {
   }
 }
 
-const isActiveOrMerged = (pr) => pr?.state === "open" || Boolean(pr?.merged_at || pr?.pull_request?.merged_at);
+const isActiveOrMerged = (pr) =>
+  pr?.state === "open" || Boolean(pr?.merged_at || pr?.pull_request?.merged_at);
 
 export async function pushRevertBranch({ branch, culpritSha, basePath, message, gitApi }) {
   assertRevertRef({ culpritSha, branch });
@@ -126,9 +150,17 @@ export async function pushRevertBranch({ branch, culpritSha, basePath, message, 
   if (existingSha) {
     const existingCommit = await gitApi.getCommit(existingSha);
     if (existingCommit?.tree?.sha === computed.revertTree) {
-      return { status: "reused", branch, headSha: existingSha, baseSha: computed.baseSha, revertTree: computed.revertTree };
+      return {
+        status: "reused",
+        branch,
+        headSha: existingSha,
+        baseSha: computed.baseSha,
+        revertTree: computed.revertTree,
+      };
     }
-    throw new Error(`branch ${branch} already exists with a different tree; refusing to force-push`);
+    throw new Error(
+      `branch ${branch} already exists with a different tree; refusing to force-push`,
+    );
   }
   const headSha = await commitRevertTree(computed.changes, {
     message,
@@ -138,18 +170,30 @@ export async function pushRevertBranch({ branch, culpritSha, basePath, message, 
     gitApi,
   });
   await gitApi.createRef(`refs/heads/${branch}`, headSha);
-  return { status: "pushed", branch, headSha, baseSha: computed.baseSha, revertTree: computed.revertTree };
+  return {
+    status: "pushed",
+    branch,
+    headSha,
+    baseSha: computed.baseSha,
+    revertTree: computed.revertTree,
+  };
 }
 
 export async function findExistingRevertPr(call, repo, { culpritSha, branch, agentIdentity = "" }) {
   const owner = String(repo).split("/")[0];
-  const byBranch = (await call("GET", `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=20`)) ?? [];
+  const byBranch =
+    (await call(
+      "GET",
+      `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=20`,
+    )) ?? [];
   const branchMatches = byBranch.filter((pr) => pr?.head?.ref === branch);
   const activeBranchMatch = branchMatches.find(isActiveOrMerged);
   if (activeBranchMatch) return activeBranchMatch;
   let closedMatch = branchMatches[0] ?? null;
   if (agentIdentity) {
-    const labelMatches = (await ownAutoReverts(call, repo, agentIdentity)).filter((i) => extractRevertCulprit(i.body) === culpritSha);
+    const labelMatches = (await ownAutoReverts(call, repo, agentIdentity)).filter(
+      (i) => extractRevertCulprit(i.body) === culpritSha,
+    );
     const activeLabelMatch = labelMatches.find(isActiveOrMerged);
     if (activeLabelMatch) return activeLabelMatch;
     closedMatch ??= labelMatches[0] ?? null;
@@ -159,7 +203,9 @@ export async function findExistingRevertPr(call, repo, { culpritSha, branch, age
 
 async function ensureLabels({ call, repo, prNumber, existingLabels = [], labels = [] }) {
   if (labels.length === 0) return;
-  const present = new Set(existingLabels.map((l) => (typeof l === "string" ? l : l?.name)).filter(Boolean));
+  const present = new Set(
+    existingLabels.map((l) => (typeof l === "string" ? l : l?.name)).filter(Boolean),
+  );
   const missing = labels.filter((name) => !present.has(name));
   if (missing.length > 0) {
     await call("POST", `/repos/${repo}/issues/${prNumber}/labels`, { labels: missing });
@@ -169,17 +215,45 @@ async function ensureLabels({ call, repo, prNumber, existingLabels = [], labels 
 const matchesAuthor = (user, agentIdentity) =>
   !agentIdentity || (user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase();
 
-async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, agentIdentity }) {
+async function notifyCulpritPr({
+  call,
+  repo,
+  culpritSha,
+  culpritNumber,
+  revertPrUrl,
+  runUrl,
+  agentIdentity,
+}) {
   if (!culpritNumber) return;
   const marker = revertNoticeMarker(culpritSha);
-  const comments = await paginate(call, `/repos/${repo}/issues/${culpritNumber}/comments`, { max: 10 });
-  if (comments.some((c) => matchesAuthor(c?.user, agentIdentity) && String(c?.body ?? "").includes(marker))) return;
+  const comments = await paginate(call, `/repos/${repo}/issues/${culpritNumber}/comments`, {
+    max: 10,
+  });
+  if (
+    comments.some(
+      (c) => matchesAuthor(c?.user, agentIdentity) && String(c?.body ?? "").includes(marker),
+    )
+  )
+    return;
   await call("POST", `/repos/${repo}/issues/${culpritNumber}/comments`, {
-    body: renderCulpritNotification({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl }),
+    body: renderCulpritNotification({
+      culprit: { sha: culpritSha, number: culpritNumber },
+      revertPrUrl,
+      runUrl,
+    }),
   });
 }
 
-async function ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, reinstateTitle, agentIdentity }) {
+async function ensureReinstateIssue({
+  call,
+  repo,
+  culpritSha,
+  culpritNumber,
+  revertPrUrl,
+  runUrl,
+  reinstateTitle,
+  agentIdentity,
+}) {
   if (!reinstateTitle) return;
   const marker = reinstateMarker(culpritSha);
   const authorFilter = agentIdentity
@@ -190,8 +264,20 @@ async function ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, rev
   const q = encodeURIComponent(`repo:${repo} is:issue${authorFilter} in:body "${culpritSha}"`);
   const found = await call("GET", `/search/issues?q=${q}&per_page=100`);
   const issues = found?.items ?? [];
-  if (issues.some((i) => !i.pull_request && matchesAuthor(i?.user, agentIdentity) && String(i?.body ?? "").includes(marker))) return;
-  const { body } = renderReinstateIssue({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl });
+  if (
+    issues.some(
+      (i) =>
+        !i.pull_request &&
+        matchesAuthor(i?.user, agentIdentity) &&
+        String(i?.body ?? "").includes(marker),
+    )
+  )
+    return;
+  const { body } = renderReinstateIssue({
+    culprit: { sha: culpritSha, number: culpritNumber },
+    revertPrUrl,
+    runUrl,
+  });
   await call("POST", `/repos/${repo}/issues`, { title: reinstateTitle, body });
 }
 
@@ -211,14 +297,45 @@ export async function openRevertPr({
   assertRevertRef({ culpritSha, branch });
   const existing = await findExistingRevertPr(call, repo, { culpritSha, branch, agentIdentity });
   if (existing && !isActiveOrMerged(existing)) {
-    throw new Error(`previous revert PR #${existing.number} was closed without merging; escalating instead of reusing`);
+    throw new Error(
+      `previous revert PR #${existing.number} was closed without merging; escalating instead of reusing`,
+    );
   }
   const pr =
     existing ??
-    (await call("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: "main", draft: false }));
-  await ensureLabels({ call, repo, prNumber: pr.number, existingLabels: existing ? (pr.labels ?? []) : [], labels });
-  await notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl, agentIdentity });
-  await ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl: pr.html_url, runUrl, reinstateTitle, agentIdentity });
+    (await call("POST", `/repos/${repo}/pulls`, {
+      title,
+      body,
+      head: branch,
+      base: "main",
+      draft: false,
+    }));
+  await ensureLabels({
+    call,
+    repo,
+    prNumber: pr.number,
+    existingLabels: existing ? (pr.labels ?? []) : [],
+    labels,
+  });
+  await notifyCulpritPr({
+    call,
+    repo,
+    culpritSha,
+    culpritNumber,
+    revertPrUrl: pr.html_url,
+    runUrl,
+    agentIdentity,
+  });
+  await ensureReinstateIssue({
+    call,
+    repo,
+    culpritSha,
+    culpritNumber,
+    revertPrUrl: pr.html_url,
+    runUrl,
+    reinstateTitle,
+    agentIdentity,
+  });
   return {
     status: existing ? "existing" : "opened",
     prNumber: pr.number,
@@ -229,7 +346,16 @@ export async function openRevertPr({
   };
 }
 
-export async function escalateRevertFailure({ call, repo, logNumber, culprit, revert, run, stage, error }) {
+export async function escalateRevertFailure({
+  call,
+  repo,
+  logNumber,
+  culprit,
+  revert,
+  run,
+  stage,
+  error,
+}) {
   if (!logNumber) return { escalated: false };
   const body = renderRevertFailureEscalation({ culprit, revert, run, stage, error });
   await call("POST", `/repos/${repo}/issues/${logNumber}/comments`, { body });
@@ -274,7 +400,11 @@ async function runPush(env) {
     message,
     gitApi,
   });
-  emitOutput(env, { "push-status": result.status, "head-sha": result.headSha, branch: result.branch });
+  emitOutput(env, {
+    "push-status": result.status,
+    "head-sha": result.headSha,
+    branch: result.branch,
+  });
   console.log(`red-main revert push: ${result.status} ${result.branch} at ${result.headSha}`);
 }
 
@@ -290,8 +420,15 @@ async function runPublish(env) {
     : env.REVERT_BODY ||
       renderRevertPrBody({
         culprit: { sha: env.CULPRIT_SHA, number: culpritNumber },
-        run: { id: env.RUN_ID || "", attempt: Number(env.RUN_ATTEMPT) || 2, url: env.RUN_URL || "" },
-        verdict: { reason: env.VERDICT_REASON || "confirmed red", checks: splitChecks(env.FAILING_CHECKS) },
+        run: {
+          id: env.RUN_ID || "",
+          attempt: Number(env.RUN_ATTEMPT) || 2,
+          url: env.RUN_URL || "",
+        },
+        verdict: {
+          reason: env.VERDICT_REASON || "confirmed red",
+          checks: splitChecks(env.FAILING_CHECKS),
+        },
         record: Number(env.RECORD_NUMBER) || null,
         log: Number(env.LOG_NUMBER) || null,
       });
@@ -307,22 +444,40 @@ async function runPublish(env) {
     reinstateTitle: env.REINSTATE_TITLE || "",
     agentIdentity,
   });
-  emitOutput(env, { "pr-status": result.status, "pr-number": result.prNumber, "pr-url": result.prUrl });
+  emitOutput(env, {
+    "pr-status": result.status,
+    "pr-number": result.prNumber,
+    "pr-url": result.prUrl,
+  });
   console.log(`red-main revert publish: ${result.status} #${result.prNumber} (${result.prUrl})`);
 }
 
 function describeRevertFailure(env) {
-  if (env.PUSH_SKIP_REASON) return { stage: "push", error: `push-red-main-revert skipped (${env.PUSH_SKIP_REASON})` };
+  if (env.PUSH_SKIP_REASON)
+    return { stage: "push", error: `push-red-main-revert skipped (${env.PUSH_SKIP_REASON})` };
   if (env.PUSH_RESULT === "failure") return { stage: "push", error: "push-red-main-revert failed" };
-  if (!env.PUSH_HEAD_SHA) return { stage: "push", error: "push-red-main-revert produced no head SHA (kill switch or disabled grant)" };
-  if (env.PUBLISH_SKIP_REASON) return { stage: "publish", error: `open-red-main-revert-pr skipped (${env.PUBLISH_SKIP_REASON})` };
-  if (env.PUBLISH_RESULT === "failure") return { stage: "publish", error: "open-red-main-revert-pr failed" };
+  if (!env.PUSH_HEAD_SHA)
+    return {
+      stage: "push",
+      error: "push-red-main-revert produced no head SHA (kill switch or disabled grant)",
+    };
+  if (env.PUBLISH_SKIP_REASON)
+    return {
+      stage: "publish",
+      error: `open-red-main-revert-pr skipped (${env.PUBLISH_SKIP_REASON})`,
+    };
+  if (env.PUBLISH_RESULT === "failure")
+    return { stage: "publish", error: "open-red-main-revert-pr failed" };
   return null;
 }
 
 export function resolveRevertEscalation(env) {
   if (env.STAGE || env.ERROR_MESSAGE) {
-    return { shouldEscalate: true, stage: env.STAGE || "revert", error: env.ERROR_MESSAGE || "rollback failed" };
+    return {
+      shouldEscalate: true,
+      stage: env.STAGE || "revert",
+      error: env.ERROR_MESSAGE || "rollback failed",
+    };
   }
   const failure = describeRevertFailure(env);
   if (!failure) return { shouldEscalate: false, stage: "", error: "" };
@@ -335,7 +490,10 @@ async function runEscalate(env) {
     console.log("red-main revert succeeded; no escalation needed");
     return;
   }
-  const call = budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 20), pace: () => delay(300) });
+  const call = budgetedClient(env, {
+    budget: Number(env.CALL_BUDGET ?? 20),
+    pace: () => delay(300),
+  });
   await escalateRevertFailure({
     call,
     repo: env.REPOSITORY || env.GITHUB_REPOSITORY,

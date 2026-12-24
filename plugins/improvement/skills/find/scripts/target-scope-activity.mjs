@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+
 import { isMainModule } from "./stage1-lib.mjs";
 
 const DEFAULT_SINCE = "30 days ago";
@@ -93,7 +94,10 @@ export function measureRepoActivity(repoPath, options = {}) {
     return unranked("origin-head-unreadable", (shallow.stderr || "not a git repository").trim());
   }
   if (shallow.stdout.trim() === "true") {
-    return unranked("history-shallow", `${repoPath} is a shallow clone; kept in input order after ranked repositories`);
+    return unranked(
+      "history-shallow",
+      `${repoPath} is a shallow clone; kept in input order after ranked repositories`,
+    );
   }
 
   const count = runGit(absRoot, [
@@ -105,7 +109,10 @@ export function measureRepoActivity(repoPath, options = {}) {
     ref,
   ]);
   if (count.status !== 0 || !/^[0-9]+$/.test(count.stdout.trim())) {
-    return unranked("origin-head-unreadable", `could not count commits on ${ref}: ${(count.stderr || "unreadable ref").trim()}`);
+    return unranked(
+      "origin-head-unreadable",
+      `could not count commits on ${ref}: ${(count.stderr || "unreadable ref").trim()}`,
+    );
   }
 
   return {

@@ -2,25 +2,38 @@
 // test-scope: plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { repoPath } from "../lib/github-repo-root.mjs";
 
+import { repoPath } from "../lib/github-repo-root.mjs";
 import { LOAD_COMMAND_FAILED, loadFailed, summarize, verdicts } from "./summarize.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => join(HERE, "fixtures", name);
 const scoredDoc = () => JSON.parse(readFileSync(fixture("scored.json"), "utf8"));
-const summaryText = (doc, options) => summarize(doc, { ...options, base: join(HERE, "fixtures") }).text;
-const run = (...args) => spawnSync(process.execPath, [join(HERE, "summarize.mjs"), ...args], { encoding: "utf8" });
+const summaryText = (doc, options) =>
+  summarize(doc, { ...options, base: join(HERE, "fixtures") }).text;
+const run = (...args) =>
+  spawnSync(process.execPath, [join(HERE, "summarize.mjs"), ...args], { encoding: "utf8" });
 
 test("a scored case prints its with, without and delta and PASS", () => {
   const out = run(fixture("scored.json"));
   assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stdout, /\| writes-a-test \| 1\.00 \| 0\.50 \| \+0\.50 \| PASS: score 1\.00 against threshold 0\.80 \|/);
+  assert.match(
+    out.stdout,
+    /\| writes-a-test \| 1\.00 \| 0\.50 \| \+0\.50 \| PASS: score 1\.00 against threshold 0\.80 \|/,
+  );
   assert.doesNotMatch(out.stdout, /NOT COMPARABLE/);
   assert.match(out.stdout, /Result: PASS$/m);
 });
@@ -44,9 +57,15 @@ test("the summary names the model and the judge from the result", () => {
   const work = mkdtempSync(join(tmpdir(), "summarize-models-"));
   try {
     const result = scoredDoc();
-    Object.assign(result.suite, { modelOverride: "claude-sonnet-5-6", judgeModel: "claude-opus-5-6" });
+    Object.assign(result.suite, {
+      modelOverride: "claude-sonnet-5-6",
+      judgeModel: "claude-opus-5-6",
+    });
     writeFileSync(join(work, "results.json"), JSON.stringify(result));
-    assert.match(run(join(work, "results.json")).stdout, /Claude Code 2\.1\.310, model claude-sonnet-5-6, judge claude-opus-5-6, /);
+    assert.match(
+      run(join(work, "results.json")).stdout,
+      /Claude Code 2\.1\.310, model claude-sonnet-5-6, judge claude-opus-5-6, /,
+    );
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -55,7 +74,10 @@ test("the summary names the model and the judge from the result", () => {
 
 test("the health line reads whether the skill loaded and how many with-arm runs fired it", () => {
   const out = run(fixture("scored.json"));
-  assert.match(out.stdout, /- writes-a-test: skill loaded: yes; fired in 1 of 2 runs with a kept trace \(2 runs\)/);
+  assert.match(
+    out.stdout,
+    /- writes-a-test: skill loaded: yes; fired in 1 of 2 runs with a kept trace \(2 runs\)/,
+  );
 });
 
 test("a prompt that slash-invokes a loaded plugin skill counts as fired with no Skill call", () => {
@@ -63,30 +85,60 @@ test("a prompt that slash-invokes a loaded plugin skill counts as fired with no 
   doc.cases[0].promptMarkdown = "/testing:write add a test for add()";
   doc.cases[0].arms.with = [doc.cases[0].arms.with[1]];
   const text = (plugin) => summaryText(doc, { plugin });
-  assert.match(text("testing"), /- writes-a-test: skill loaded: yes; fired in 1 of 1 runs with a kept trace \(1 runs; the prompt slash-invokes testing:write\)/);
-  assert.match(text("other"), /- writes-a-test: skill loaded: no; fired in 0 of 1 runs with a kept trace \(1 runs\)$/m);
+  assert.match(
+    text("testing"),
+    /- writes-a-test: skill loaded: yes; fired in 1 of 1 runs with a kept trace \(1 runs; the prompt slash-invokes testing:write\)/,
+  );
+  assert.match(
+    text("other"),
+    /- writes-a-test: skill loaded: no; fired in 0 of 1 runs with a kept trace \(1 runs\)$/m,
+  );
 });
 
 test("a run that dispatches one of the plugin's agents counts as fired", () => {
   const doc = scoredDoc();
   doc.cases[0].arms.with = [{ ...doc.cases[0].arms.with[1], tracePath: "traces/with-agent.jsonl" }];
-  assert.match(summaryText(doc, { plugin: "testing" }), /- writes-a-test: skill loaded: yes; fired in 1 of 1 runs with a kept trace \(1 runs\)$/m);
+  assert.match(
+    summaryText(doc, { plugin: "testing" }),
+    /- writes-a-test: skill loaded: yes; fired in 1 of 1 runs with a kept trace \(1 runs\)$/m,
+  );
 });
 
 test("with no kept trace the health line says so rather than reporting zero", () => {
   const doc = scoredDoc();
   for (const r of doc.cases[0].arms.with) r.tracePath = "traces/deleted-by-the-runner.jsonl";
-  assert.match(summaryText(doc), /skill loaded: unknown \(no kept trace lists skills\); no kept trace of 2 runs/);
+  assert.match(
+    summaryText(doc),
+    /skill loaded: unknown \(no kept trace lists skills\); no kept trace of 2 runs/,
+  );
 });
 
 const INIT = { type: "system", subtype: "init", skills: ["testing:write"] };
-const CALL = { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Skill", input: { skill: "testing:write" } }] } };
-const READ = { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: {} }] } };
-const answer = (content) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content }] } });
-const REFUSED = 'Shell command permission check failed for pattern "!`date -u`": Permission to use Bash has been denied.';
+const CALL = {
+  type: "assistant",
+  message: {
+    content: [{ type: "tool_use", id: "t1", name: "Skill", input: { skill: "testing:write" } }],
+  },
+};
+const READ = {
+  type: "assistant",
+  message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: {} }] },
+};
+const answer = (content) => ({
+  type: "user",
+  message: { content: [{ type: "tool_result", tool_use_id: "t1", content }] },
+});
+const REFUSED =
+  'Shell command permission check failed for pattern "!`date -u`": Permission to use Bash has been denied.';
 const FAILED = 'Shell command failed for pattern "!`date -u`": [stderr]';
 const EVAL_SCRIPTS = repoPath("plugins/evals/skills/plugin-eval/scripts");
-const RECORDED = readFileSync(join(EVAL_SCRIPTS, "fixtures/run-validity/traces/IF6xuu.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+const RECORDED = readFileSync(
+  join(EVAL_SCRIPTS, "fixtures/run-validity/traces/IF6xuu.jsonl"),
+  "utf8",
+)
+  .split("\n")
+  .filter(Boolean)
+  .map((line) => JSON.parse(line));
 const python = (script, body, data) => {
   const load = `
 import importlib.util, json, sys
@@ -95,25 +147,101 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 data = json.load(sys.stdin)
 `;
-  const out = spawnSync("python3", ["-I", "-c", load + body, join(EVAL_SCRIPTS, script)], { input: JSON.stringify(data), encoding: "utf8" });
+  const out = spawnSync("python3", ["-I", "-c", load + body, join(EVAL_SCRIPTS, script)], {
+    input: JSON.stringify(data),
+    encoding: "utf8",
+  });
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(out.stdout);
 };
 const LOADS = [
   ["a recorded run whose Skill call was refused", true, 3, RECORDED],
-  ["a refused command in a Skill call's result", true, 3, [INIT, CALL, answer(`<tool_use_error>${REFUSED}</tool_use_error>`)]],
-  ["a failed command in a Skill call's block result", true, 3, [INIT, CALL, answer([{ type: "text", text: FAILED }])]],
-  ["a slash-invoked skill's refused command", true, 2, [INIT, { type: "user", message: { content: `<local-command-stderr>${REFUSED}</local-command-stderr>` } }]],
-  ["a slash-invoked skill's failed command in a text block", true, 2, [INIT, { type: "user", message: { content: [{ type: "text", text: `<local-command-stderr>${FAILED}</local-command-stderr>` }] } }]],
+  [
+    "a refused command in a Skill call's result",
+    true,
+    3,
+    [INIT, CALL, answer(`<tool_use_error>${REFUSED}</tool_use_error>`)],
+  ],
+  [
+    "a failed command in a Skill call's block result",
+    true,
+    3,
+    [INIT, CALL, answer([{ type: "text", text: FAILED }])],
+  ],
+  [
+    "a slash-invoked skill's refused command",
+    true,
+    2,
+    [
+      INIT,
+      {
+        type: "user",
+        message: { content: `<local-command-stderr>${REFUSED}</local-command-stderr>` },
+      },
+    ],
+  ],
+  [
+    "a slash-invoked skill's failed command in a text block",
+    true,
+    2,
+    [
+      INIT,
+      {
+        type: "user",
+        message: {
+          content: [
+            { type: "text", text: `<local-command-stderr>${FAILED}</local-command-stderr>` },
+          ],
+        },
+      },
+    ],
+  ],
   ["a 0-turn run whose result is the abort", true, 0, [INIT, { type: "result", result: REFUSED }]],
-  ["a 0-turn run whose last assistant text is the abort", true, 0, [INIT, { type: "assistant", message: { content: [{ type: "text", text: `\n${FAILED}` }] } }]],
-  ["a 0-turn run whose abort precedes a text block that is not a string", true, 0, [INIT, { type: "assistant", message: { content: [{ type: "text", text: FAILED }] } }, { type: "assistant", message: { content: [{ type: "text", text: {} }] } }]],
-  ["a user text block that is not a string", false, 2, [INIT, { type: "user", message: { content: [{ type: "text", text: { toString: 1, valueOf: 1 } }] } }]],
+  [
+    "a 0-turn run whose last assistant text is the abort",
+    true,
+    0,
+    [INIT, { type: "assistant", message: { content: [{ type: "text", text: `\n${FAILED}` }] } }],
+  ],
+  [
+    "a 0-turn run whose abort precedes a text block that is not a string",
+    true,
+    0,
+    [
+      INIT,
+      { type: "assistant", message: { content: [{ type: "text", text: FAILED }] } },
+      { type: "assistant", message: { content: [{ type: "text", text: {} }] } },
+    ],
+  ],
+  [
+    "a user text block that is not a string",
+    false,
+    2,
+    [
+      INIT,
+      { type: "user", message: { content: [{ type: "text", text: { toString: 1, valueOf: 1 } }] } },
+    ],
+  ],
   ["a Skill call that loaded", false, 3, [INIT, CALL, answer("Launching skill: testing:write")]],
   ["a Read result that quotes the text", false, 3, [INIT, READ, answer(REFUSED)]],
-  ["a run with turns whose reply quotes the text", false, 2, [INIT, { type: "result", result: REFUSED }]],
-  ["a 0-turn run whose reply only mentions the text", false, 0, [INIT, { type: "result", result: `It said: ${REFUSED}` }]],
-  ["a user line that quotes the text with no command stderr", false, 2, [INIT, { type: "user", message: { content: REFUSED } }]],
+  [
+    "a run with turns whose reply quotes the text",
+    false,
+    2,
+    [INIT, { type: "result", result: REFUSED }],
+  ],
+  [
+    "a 0-turn run whose reply only mentions the text",
+    false,
+    0,
+    [INIT, { type: "result", result: `It said: ${REFUSED}` }],
+  ],
+  [
+    "a user line that quotes the text with no command stderr",
+    false,
+    2,
+    [INIT, { type: "user", message: { content: REFUSED } }],
+  ],
 ];
 
 const LOAD_FAILURE_SCRIPT = `
@@ -140,29 +268,54 @@ test("loadFailed reads each trace as run-validity.py's load_failure does", () =>
 test("a with-arm run whose load-time command was refused reads failed on the health line, and no verdict moves", () => {
   const dir = mkdtempSync(join(tmpdir(), "summarize-"));
   try {
-    const write = (name, trace) => writeFileSync(join(dir, name), trace.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    const write = (name, trace) =>
+      writeFileSync(join(dir, name), trace.map((line) => `${JSON.stringify(line)}\n`).join(""));
     const refusedTrace = [INIT, CALL, answer(REFUSED)];
     write("refused.jsonl", refusedTrace);
     write("loaded.jsonl", [INIT, CALL, answer("Launching skill: testing:write")]);
     write("unlisted.jsonl", [{ ...INIT, skills: [] }, ...refusedTrace.slice(1)]);
     const doc = scoredDoc();
     const summary = (...traces) => {
-      doc.cases[0].arms.with = traces.map((tracePath) => ({ ...doc.cases[0].arms.with[0], tracePath, turns: 3 }));
+      doc.cases[0].arms.with = traces.map((tracePath) => ({
+        ...doc.cases[0].arms.with[0],
+        tracePath,
+        turns: 3,
+      }));
       return summarize(doc, { plugin: "testing", base: dir });
     };
     const refused = summary("refused.jsonl", "refused.jsonl");
-    assert.match(refused.text, /^- writes-a-test: skill loaded: failed; its pre-computed command failed in 2 of 2 runs with a kept trace; fired in 2 of 2 runs with a kept trace \(2 runs\)$/m);
-    assert.match(summary("refused.jsonl", "loaded.jsonl").text, /skill loaded: failed; its pre-computed command failed in 1 of 2 runs/);
-    assert.match(summary("unlisted.jsonl").text, /skill loaded: no; its pre-computed command failed in 1 of 1 runs/);
+    assert.match(
+      refused.text,
+      /^- writes-a-test: skill loaded: failed; its pre-computed command failed in 2 of 2 runs with a kept trace; fired in 2 of 2 runs with a kept trace \(2 runs\)$/m,
+    );
+    assert.match(
+      summary("refused.jsonl", "loaded.jsonl").text,
+      /skill loaded: failed; its pre-computed command failed in 1 of 2 runs/,
+    );
+    assert.match(
+      summary("unlisted.jsonl").text,
+      /skill loaded: no; its pre-computed command failed in 1 of 1 runs/,
+    );
     const loaded = summary("loaded.jsonl", "loaded.jsonl");
-    assert.match(loaded.text, /^- writes-a-test: skill loaded: yes; fired in 2 of 2 runs with a kept trace \(2 runs\)$/m);
+    assert.match(
+      loaded.text,
+      /^- writes-a-test: skill loaded: yes; fired in 2 of 2 runs with a kept trace \(2 runs\)$/m,
+    );
     assert.deepEqual([refused.result, refused.annotation], [loaded.result, loaded.annotation]);
     const excluded = (text) => {
       writeFileSync(join(dir, "summary.md"), text);
-      return python("win-test.py", "print(json.dumps(module.excluded_cells(data)))", [join(dir, "summary.md")]);
+      return python("win-test.py", "print(json.dumps(module.excluded_cells(data)))", [
+        join(dir, "summary.md"),
+      ]);
     };
-    assert.deepEqual(excluded(refused.text), {}, "win-test.py keeps a failed case, as it keeps a yes");
-    assert.deepEqual(excluded(summary("unlisted.jsonl").text), { "writes-a-test": "skill loaded: no" });
+    assert.deepEqual(
+      excluded(refused.text),
+      {},
+      "win-test.py keeps a failed case, as it keeps a yes",
+    );
+    assert.deepEqual(excluded(summary("unlisted.jsonl").text), {
+      "writes-a-test": "skill loaded: no",
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -189,15 +342,22 @@ test("a case whose unscored with-arm graders miss the threshold fails, though it
   doc.cases[0].arms.with[0].graders[0].passed = false;
   assert.deepEqual(
     [verdicts(doc)[0].verdict, verdicts(doc)[0].reason],
-    ["FAIL", "score 1.00 against threshold 0.80, but its unscored with-arm graders passed 0.50 (fires)"],
+    [
+      "FAIL",
+      "score 1.00 against threshold 0.80, but its unscored with-arm graders passed 0.50 (fires)",
+    ],
   );
   assert.match(verdicts(doc, { redact: true })[0].reason, /\(\(redacted\)\)$/);
   doc.cases[0].arms.with[0].graders[0].passed = true;
-  doc.cases[0].arms.without = doc.cases[0].arms.without.map((run) => ({ ...run, graders: [{ name: "fires", passed: false, scored: false }] }));
+  doc.cases[0].arms.without = doc.cases[0].arms.without.map((run) => ({
+    ...run,
+    graders: [{ name: "fires", passed: false, scored: false }],
+  }));
   assert.equal(verdicts(doc)[0].verdict, "PASS", "a without-arm indicator never gates");
 });
 
-const HISTORY_YAML ="name: writes-a-test\ncontext:\n  scaffold_script: scaffold.sh\n  history_file: secret-history.jsonl\n";
+const HISTORY_YAML =
+  "name: writes-a-test\ncontext:\n  scaffold_script: scaffold.sh\n  history_file: secret-history.jsonl\n";
 const singleArmDoc = (score) => {
   const doc = scoredDoc();
   delete doc.cases[0].arms.without;
@@ -212,8 +372,16 @@ const judged = (doc, yaml) => {
 };
 
 test("a history_file case with no without-arm key is scored alone against the threshold", () => {
-  assert.deepEqual(judged(singleArmDoc(1), HISTORY_YAML), ["PASS", 1, "ran single-arm by design (context.history_file), so no delta: score 1.00 against threshold 0.80"]);
-  assert.deepEqual(judged(singleArmDoc(0.5), HISTORY_YAML), ["FAIL", 0.5, "ran single-arm by design (context.history_file), so no delta: score 0.50 against threshold 0.80"]);
+  assert.deepEqual(judged(singleArmDoc(1), HISTORY_YAML), [
+    "PASS",
+    1,
+    "ran single-arm by design (context.history_file), so no delta: score 1.00 against threshold 0.80",
+  ]);
+  assert.deepEqual(judged(singleArmDoc(0.5), HISTORY_YAML), [
+    "FAIL",
+    0.5,
+    "ran single-arm by design (context.history_file), so no delta: score 0.50 against threshold 0.80",
+  ]);
   assert.equal(judged(singleArmDoc(1), "context: { history_file: h.jsonl }  # flow\n")[0], "PASS");
 });
 
@@ -224,11 +392,23 @@ test("a case not single-arm by design keeps the no-delta NOT COMPARABLE", () => 
     [emptyWithout, HISTORY_YAML, "an empty without-arm"],
     [singleArmDoc(1), "context:\n  scaffold_script: scaffold.sh\n", "no history_file"],
     [singleArmDoc(1), null, "no case.yaml"],
-    [singleArmDoc(1), "context:\n  history_file:\n    nested: x\n", "an empty value continued below"],
-    [singleArmDoc(1), "# history_file: h.jsonl\ncontext:\n  scaffold_script: s.sh\n", "a commented mention"],
+    [
+      singleArmDoc(1),
+      "context:\n  history_file:\n    nested: x\n",
+      "an empty value continued below",
+    ],
+    [
+      singleArmDoc(1),
+      "# history_file: h.jsonl\ncontext:\n  scaffold_script: s.sh\n",
+      "a commented mention",
+    ],
     [singleArmDoc(1), "history_file: h.jsonl\n", "the key outside context"],
   ]) {
-    assert.deepEqual(judged(doc, yaml), ["NOT COMPARABLE", null, "the arms are not comparable: the case carries no delta"], why);
+    assert.deepEqual(
+      judged(doc, yaml),
+      ["NOT COMPARABLE", null, "the arms are not comparable: the case carries no delta"],
+      why,
+    );
   }
 });
 
@@ -251,7 +431,10 @@ test("summarize reads case.yaml at <suite.root>/<dir>, a relative root against t
       return summarize(doc, { plugin: "testing", base: dir }).text;
     };
     assert.match(text("evals/with-history"), /\| PASS: ran single-arm by design/);
-    assert.match(text("evals/no-yaml"), /\| NOT COMPARABLE: the arms are not comparable: the case carries no delta \|/);
+    assert.match(
+      text("evals/no-yaml"),
+      /\| NOT COMPARABLE: the arms are not comparable: the case carries no delta \|/,
+    );
     assert.match(text("evals/absent-dir"), /Result: NOT COMPARABLE$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -259,7 +442,12 @@ test("summarize reads case.yaml at <suite.root>/<dir>, a relative root against t
 });
 
 test("--redact keeps a single-arm-by-design case's name and history_file out of the summary", () => {
-  const { text, result } = summarize(singleArmDoc(1), { plugin: "testing", base: join(HERE, "fixtures"), redact: true, caseYaml: () => HISTORY_YAML });
+  const { text, result } = summarize(singleArmDoc(1), {
+    plugin: "testing",
+    base: join(HERE, "fixtures"),
+    redact: true,
+    caseYaml: () => HISTORY_YAML,
+  });
   assert.equal(result, "PASS");
   assert.match(text, /\| case 1 \| 1\.00 \| – \| – \| PASS: ran single-arm by design/);
   assert.doesNotMatch(text, /writes-a-test|secret-history/);
@@ -298,10 +486,16 @@ test("--annotation writes one escaped ::error naming each case that is not PASS"
     assert.equal(errored.status, 1, errored.stderr);
     const text = readFileSync(file, "utf8");
     assert.equal(text.split("\n").filter(Boolean).length, 1);
-    assert.match(text, /^::error title=Plugin eval verdict%3A x%2Cy%3Az::NOT COMPARABLE\. NOT COMPARABLE: writes-a-test \(with-arm run 1 errored: timeout\)\n$/);
+    assert.match(
+      text,
+      /^::error title=Plugin eval verdict%3A x%2Cy%3Az::NOT COMPARABLE\. NOT COMPARABLE: writes-a-test \(with-arm run 1 errored: timeout\)\n$/,
+    );
     const redacted = run(fixture("errored.json"), "--redact", "--annotation", file);
     assert.equal(redacted.status, 1);
-    assert.match(readFileSync(file, "utf8"), /NOT COMPARABLE: case 1 \(with-arm run 1 errored: \(redacted\)\)/);
+    assert.match(
+      readFileSync(file, "utf8"),
+      /NOT COMPARABLE: case 1 \(with-arm run 1 errored: \(redacted\)\)/,
+    );
     const scored = run(fixture("scored.json"), "--annotation", file);
     assert.equal(scored.status, 0, scored.stderr);
     assert.equal(readFileSync(file, "utf8"), "");
@@ -315,7 +509,12 @@ test("--annotation writes one escaped ::error naming each case that is not PASS"
 });
 
 test("an annotation's line breaks and percent signs are escaped", () => {
-  const { annotation } = summarize({ cases: [{ name: "a\nb", aggregates: {}, arms: { with: [{ error: "50%\r\n::warning::x" }] } }] }, { plugin: "p" });
+  const { annotation } = summarize(
+    {
+      cases: [{ name: "a\nb", aggregates: {}, arms: { with: [{ error: "50%\r\n::warning::x" }] } }],
+    },
+    { plugin: "p" },
+  );
   assert.equal(annotation.split("\n").length, 1);
   assert.match(annotation, /a%0Ab \(with-arm run 1 errored: 50%25%0D%0A::warning::x\)$/);
 });
@@ -330,39 +529,97 @@ test("a run of emitted invocation probes prints its fire rate per skill and spli
   const root = mkdtempSync(join(tmpdir(), "probe-rates-"));
   try {
     const query = (id, split, expect_trigger) => ({ id, split, expect_trigger, request: "do it" });
-    const queries = [query("a", "train", true), query("b", "train", true), query("e", "train", true), query("c", "validation", true), query("d", "validation", false)];
+    const queries = [
+      query("a", "train", true),
+      query("b", "train", true),
+      query("e", "train", true),
+      query("c", "validation", true),
+      query("d", "validation", false),
+    ];
     mkdirSync(join(root, "probes"));
-    writeFileSync(join(root, "probes/s.json"), JSON.stringify({ skill: "p:s", plugin: "p", skill_dir: "plugins/p/skills/s", queries }));
-    const emitted = spawnSync("bash", [MEASURE, "emit-plugin-eval", "--runs", "3", join(root, "probes"), join(root, "p/probe-evals")], {
-      encoding: "utf8",
-      env: { ...process.env, MEASURE_INVOCATION_REPO_ROOT: root },
-    });
+    writeFileSync(
+      join(root, "probes/s.json"),
+      JSON.stringify({ skill: "p:s", plugin: "p", skill_dir: "plugins/p/skills/s", queries }),
+    );
+    const emitted = spawnSync(
+      "bash",
+      [
+        MEASURE,
+        "emit-plugin-eval",
+        "--runs",
+        "3",
+        join(root, "probes"),
+        join(root, "p/probe-evals"),
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, MEASURE_INVOCATION_REPO_ROOT: root },
+      },
+    );
     assert.equal(emitted.status, 0, emitted.stderr);
-    const grader = (name) => (passed) => ({ score: 1, error: null, graders: passed === null ? [] : [{ name, passed, scored: false }] });
+    const grader = (name) => (passed) => ({
+      score: 1,
+      error: null,
+      graders: passed === null ? [] : [{ name, passed, scored: false }],
+    });
     const fired = grader("skill-fired");
     const quiet = grader("skill-quiet");
-    const entry = (id, runs) => ({ name: `p-s-${id}`, dir: `p/probe-evals/p-s-${id}`, aggregates: { score: 1 }, arms: { with: runs } });
+    const entry = (id, runs) => ({
+      name: `p-s-${id}`,
+      dir: `p/probe-evals/p-s-${id}`,
+      aggregates: { score: 1 },
+      arms: { with: runs },
+    });
     const doc = {
       suite: { root, ablation: "none", threshold: 1 },
       cases: [
-        entry("a", [fired(true), fired(false), { ...fired(false), error: "Reached maximum number of turns (8)" }]),
-        entry("b", [fired(true), { ...fired(false), error: "API error" }, { ...fired(null), error: "timed out after 300s" }]),
-        entry("e", [{ ...fired(true), error: "timed out after 300s" }, { ...fired(false), error: "timed out after 300s" }]),
+        entry("a", [
+          fired(true),
+          fired(false),
+          { ...fired(false), error: "Reached maximum number of turns (8)" },
+        ]),
+        entry("b", [
+          fired(true),
+          { ...fired(false), error: "API error" },
+          { ...fired(null), error: "timed out after 300s" },
+        ]),
+        entry("e", [
+          { ...fired(true), error: "timed out after 300s" },
+          { ...fired(false), error: "timed out after 300s" },
+        ]),
         entry("c", [fired(false), fired(false), fired(false)]),
         entry("d", [quiet(true), quiet(false), quiet(true)]),
       ],
     };
     const { text } = summarize(doc, { plugin: "p" });
-    assert.ok(text.includes("\n\nInvocation probe fire rates, with-arm runs:\n\n| Skill | Split |"), text);
-    assert.ok(text.includes("\n| p:s | train | 3/6 (50%) | – | 2 |\n| p:s | validation | 0/3 (0%) | 1/3 (33%) | 0 |\n"), text);
+    assert.ok(
+      text.includes("\n\nInvocation probe fire rates, with-arm runs:\n\n| Skill | Split |"),
+      text,
+    );
+    assert.ok(
+      text.includes(
+        "\n| p:s | train | 3/6 (50%) | – | 2 |\n| p:s | validation | 0/3 (0%) | 1/3 (33%) | 0 |\n",
+      ),
+      text,
+    );
     assert.doesNotMatch(text, /The suite did not finish/);
-    const partial = summarize({ ...doc, partial: true, partialReason: "cost_ceiling" }, { plugin: "p" }).text;
-    assert.match(partial, /The suite did not finish, so these rates leave out the cases that did not run\./);
+    const partial = summarize(
+      { ...doc, partial: true, partialReason: "cost_ceiling" },
+      { plugin: "p" },
+    ).text;
+    assert.match(
+      partial,
+      /The suite did not finish, so these rates leave out the cases that did not run\./,
+    );
     assert.doesNotMatch(summarize(doc, { plugin: "p", redact: true }).text, /fire rates/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-  assert.doesNotMatch(run(fixture("scored.json")).stdout, /fire rates/, "a suite with no probe case prints no table");
+  assert.doesNotMatch(
+    run(fixture("scored.json")).stdout,
+    /fire rates/,
+    "a suite with no probe case prints no table",
+  );
 });
 
 test("summarize includes the effort file recorded by run-plugin-eval.sh and ignores unsafe values", () => {
@@ -408,7 +665,10 @@ exit 0
     };
 
     const produce = (EFFORT) => {
-      const produced = spawnSync("bash", [join(HERE, "run-plugin-eval.sh")], { env: { ...envBase, EFFORT }, encoding: "utf8" });
+      const produced = spawnSync("bash", [join(HERE, "run-plugin-eval.sh")], {
+        env: { ...envBase, EFFORT },
+        encoding: "utf8",
+      });
       assert.equal(produced.status, 0, produced.stderr);
     };
     const summary = () => {

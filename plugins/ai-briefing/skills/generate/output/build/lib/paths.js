@@ -41,7 +41,11 @@ export function configDir(profile = activeProfile()) {
 
 function pluginDataDir() {
   const data = envDir("CLAUDE_PLUGIN_DATA");
-  const lastSegment = data?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const lastSegment =
+    data
+      ?.replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() ?? "";
   return /^ai-briefing(-|$)/.test(lastSegment) ? data : null;
 }
 

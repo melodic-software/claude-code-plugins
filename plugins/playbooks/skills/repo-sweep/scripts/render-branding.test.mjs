@@ -5,26 +5,33 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { resolveBranding } from "#plugins/playbooks/lib/view-settings.mjs";
+
 import { applyBrandingToHtml, readConfiguredBranding } from "./apply-branding.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RENDER_SH = join(HERE, "render.sh");
 const CATALOG = join(HERE, "testdata/fixture.md");
-const TEMPLATE_PATH = fileURLToPath(import.meta.resolve("#plugins/playbooks/reference/repo-sweep-plan-page.html"));
-const TOKENS_PATH = fileURLToPath(import.meta.resolve("#plugins/playbooks/reference/html-tokens.css"));
+const TEMPLATE_PATH = fileURLToPath(
+  import.meta.resolve("#plugins/playbooks/reference/repo-sweep-plan-page.html"),
+);
+const TOKENS_PATH = fileURLToPath(
+  import.meta.resolve("#plugins/playbooks/reference/html-tokens.css"),
+);
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 );
 
-const RECS_TSV = [
-  "dead-code\trun\tnever ran: a:x",
-  "residue-dissolve\trerun\tversion changed: c:x 1.0 -> 1.1",
-  "testing-audit\tnot-applicable\trepo has no tests",
-  "tidy\trun\tnever ran: c:t",
-  "prompt-audit\trerun-optional\tsame version ran: claude-api@builtin-2.1.283",
-].join("\n") + "\n";
+const RECS_TSV =
+  [
+    "dead-code\trun\tnever ran: a:x",
+    "residue-dissolve\trerun\tversion changed: c:x 1.0 -> 1.1",
+    "testing-audit\tnot-applicable\trepo has no tests",
+    "tidy\trun\tnever ran: c:t",
+    "prompt-audit\trerun-optional\tsame version ran: claude-api@builtin-2.1.283",
+  ].join("\n") + "\n";
 
 function withTempRepo(fn) {
   const root = mkdtempSync(join(tmpdir(), "playbooks-branding-"));
@@ -37,7 +44,10 @@ function withTempRepo(fn) {
   }
 }
 
-function renderPage(root, { brandingOption = "", configDir = join(root, "empty-claude-config"), pathOverride = null } = {}) {
+function renderPage(
+  root,
+  { brandingOption = "", configDir = join(root, "empty-claude-config"), pathOverride = null } = {},
+) {
   const recs = join(root, "recs.tsv");
   writeFileSync(recs, RECS_TSV);
   const env = {
@@ -73,9 +83,18 @@ test("default render inlines html-tokens.css, keeps unbranded look, omits .rv-br
     assert.match(html, /li\.row\s*\{[^}]*background:\s*var\(--bg\);/);
     assert.match(html, /li\.row \.meta\s*\{[^}]*opacity:\s*\.85;/);
     assert.doesNotMatch(html, /class="rv-brand"/);
-    assert.match(html, /<button type="button" data-rv-theme="system" aria-pressed="true">System<\/button>/);
-    assert.match(html, /<button type="button" data-rv-theme="light" aria-pressed="false">Light<\/button>/);
-    assert.match(html, /<button type="button" data-rv-theme="dark" aria-pressed="false">Dark<\/button>/);
+    assert.match(
+      html,
+      /<button type="button" data-rv-theme="system" aria-pressed="true">System<\/button>/,
+    );
+    assert.match(
+      html,
+      /<button type="button" data-rv-theme="light" aria-pressed="false">Light<\/button>/,
+    );
+    assert.match(
+      html,
+      /<button type="button" data-rv-theme="dark" aria-pressed="false">Dark<\/button>/,
+    );
     assert.match(html, /<textarea id="rv-comment-text" data-rv-note="comment"/);
     assert.match(html, /prefers-reduced-motion:\s*reduce/);
     assert.match(html, /:focus-visible[\s\S]*outline:\s*3px solid var\(--focus\)/);
@@ -106,9 +125,15 @@ test("branding override applies palette, type, and inline SVG logo in .rv-bar wh
       ].join("\n"),
     );
     const html = renderPage(root);
-    assert.match(html, /:root \{ --bg: #FFFFFF; --fg: #111111; --muted: #595959; --sans: Inter, system-ui, sans-serif; \}/);
+    assert.match(
+      html,
+      /:root \{ --bg: #FFFFFF; --fg: #111111; --muted: #595959; --sans: Inter, system-ui, sans-serif; \}/,
+    );
     assert.match(html, /:root\[data-theme=dark\] \{ --bg: #0F172A; --fg: #F8FAFC; \}/);
-    assert.match(html, /<div class="rv-bar"><div class="rv-brand"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"\/><\/svg><span class="rv-brand-label">Acme &amp; Co<\/span><\/div><div class="rv-theme"/);
+    assert.match(
+      html,
+      /<div class="rv-bar"><div class="rv-brand"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"\/><\/svg><span class="rv-brand-label">Acme &amp; Co<\/span><\/div><div class="rv-theme"/,
+    );
     assert.match(html, /\.rv-brand \{ display: inline-flex;/);
     assert.match(html, /data-rv-theme="system"/);
     assert.match(html, /data-rv-note="comment"/);
@@ -121,10 +146,19 @@ test("raster PNG logo renders .rv-brand-mark.rv-logo with base64 background-imag
     writeFileSync(join(root, "docs/conventions/assets/logo.png"), PNG_1X1);
     writeFileSync(
       join(root, "docs/conventions/rendered-views.yaml"),
-      ["branding:", "  logo:", '    file: "docs/conventions/assets/logo.png"', '    label: "Brand Mark"', ""].join("\n"),
+      [
+        "branding:",
+        "  logo:",
+        '    file: "docs/conventions/assets/logo.png"',
+        '    label: "Brand Mark"',
+        "",
+      ].join("\n"),
     );
     const html = renderPage(root);
-    assert.match(html, /<span class="rv-brand-mark rv-logo" role="img" aria-label="Brand Mark"><\/span>/);
+    assert.match(
+      html,
+      /<span class="rv-brand-mark rv-logo" role="img" aria-label="Brand Mark"><\/span>/,
+    );
     assert.match(html, /\.rv-logo \{ background-image: url\(data:image\/png;base64,/);
   });
 });
@@ -134,12 +168,21 @@ test("below-floor contrast override is dropped back to shipped value with a noti
     mkdirSync(join(root, "docs/conventions"), { recursive: true });
     writeFileSync(
       join(root, "docs/conventions/rendered-views.yaml"),
-      ["branding:", "  palette:", "    light:", '      bg: "#FAF9F5"', '      fg: "#F5F4F0"', ""].join("\n"),
+      [
+        "branding:",
+        "  palette:",
+        "    light:",
+        '      bg: "#FAF9F5"',
+        '      fg: "#F5F4F0"',
+        "",
+      ].join("\n"),
     );
     const branding = resolveBranding({ projectRoot: root });
     assert.equal(branding.palette.light.fg, "#141413");
     assert.ok(
-      branding.notices.some((n) => n.text.includes("fg") && n.text.includes("light") && n.text.includes("4.5")),
+      branding.notices.some(
+        (n) => n.text.includes("fg") && n.text.includes("light") && n.text.includes("4.5"),
+      ),
       `expected contrast-floor notice, got: ${JSON.stringify(branding.notices)}`,
     );
     const html = applyBrandingToHtml(readFileSync(TEMPLATE_PATH, "utf8"), {
@@ -164,7 +207,10 @@ test("theme toggle handler pins data-theme on light/dark and removes it on syste
   const listeners = [];
   const attrs = new Map();
   const makeBtn = (choice) => {
-    const bAttrs = new Map([["data-rv-theme", choice], ["aria-pressed", String(choice === "system")]]);
+    const bAttrs = new Map([
+      ["data-rv-theme", choice],
+      ["aria-pressed", String(choice === "system")],
+    ]);
     const btn = {
       getAttribute: (k) => bAttrs.get(k) ?? null,
       setAttribute: (k, v) => bAttrs.set(k, String(v)),
@@ -173,12 +219,20 @@ test("theme toggle handler pins data-theme on light/dark and removes it on syste
     return btn;
   };
   const buttons = [makeBtn("system"), makeBtn("light"), makeBtn("dark")];
-  const elStub = () => ({ textContent: "", value: "", addEventListener: () => {}, appendChild: () => {}, select: () => {} });
+  const elStub = () => ({
+    textContent: "",
+    value: "",
+    addEventListener: () => {},
+    appendChild: () => {},
+    select: () => {},
+  });
   const copyHandlers = [];
   const copied = [];
   const copyBtn = {
     ...elStub(),
-    addEventListener: (ev, fn) => { if (ev === "click") copyHandlers.push(fn); },
+    addEventListener: (ev, fn) => {
+      if (ev === "click") copyHandlers.push(fn);
+    },
   };
   const noteBox = elStub();
   const elements = {
@@ -197,9 +251,18 @@ test("theme toggle handler pins data-theme on light/dark and removes it on syste
     getElementById: (id) => elements[id],
     createElement: () => elStub(),
     querySelectorAll: (sel) => (sel === "button[data-rv-theme]" ? buttons : []),
-    addEventListener: (ev, fn) => { if (ev === "click") listeners.push(fn); },
+    addEventListener: (ev, fn) => {
+      if (ev === "click") listeners.push(fn);
+    },
   };
-  const navigator = { clipboard: { writeText: (text) => { copied.push(text); return Promise.resolve(); } } };
+  const navigator = {
+    clipboard: {
+      writeText: (text) => {
+        copied.push(text);
+        return Promise.resolve();
+      },
+    },
+  };
   new Function("document", "navigator", scripts[0][1])(document, navigator);
   assert.equal(listeners.length, 1);
   assert.equal(copyHandlers.length, 1);
@@ -235,14 +298,23 @@ test("reads userConfig.branding from Claude settings without CLAUDE_PLUGIN_OPTIO
     });
     writeFileSync(
       join(configDir, "settings.json"),
-      JSON.stringify({ pluginConfigs: { "playbooks@test-mkt": { options: { branding: configured } } } }),
+      JSON.stringify({
+        pluginConfigs: { "playbooks@test-mkt": { options: { branding: configured } } },
+      }),
     );
-    const cached = readConfiguredBranding({ pluginRoot: cachedPluginRoot, env: {}, managedFiles: [] });
+    const cached = readConfiguredBranding({
+      pluginRoot: cachedPluginRoot,
+      env: {},
+      managedFiles: [],
+    });
     assert.equal(cached.value, configured);
     assert.deepEqual(cached.notices, []);
 
     const html = renderPage(root, { configDir });
-    assert.match(html, /:root \{ --bg: #FFFFFF; --fg: #101828; --muted: #595959; --sans: IBM Plex Sans, system-ui, sans-serif; \}/);
+    assert.match(
+      html,
+      /:root \{ --bg: #FFFFFF; --fg: #101828; --muted: #595959; --sans: IBM Plex Sans, system-ui, sans-serif; \}/,
+    );
   });
 });
 
@@ -250,8 +322,22 @@ test("render.sh without node on PATH still inlines stripped html-tokens.css", ()
   withTempRepo((root) => {
     const binDir = join(root, "bin-no-node");
     mkdirSync(binDir, { recursive: true });
-    for (const tool of ["bash", "awk", "jq", "sed", "tr", "mktemp", "basename", "dirname", "grep", "rm", "cat"]) {
-      const resolved = execFileSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
+    for (const tool of [
+      "bash",
+      "awk",
+      "jq",
+      "sed",
+      "tr",
+      "mktemp",
+      "basename",
+      "dirname",
+      "grep",
+      "rm",
+      "cat",
+    ]) {
+      const resolved = execFileSync("bash", ["-c", `command -v ${tool}`], {
+        encoding: "utf8",
+      }).trim();
       symlinkSync(resolved, join(binDir, tool));
     }
     const html = renderPage(root, { pathOverride: binDir });

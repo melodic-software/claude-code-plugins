@@ -1,13 +1,17 @@
 // test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/**/*.sh scripts/ci-deps/package.json
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { REPO_ROOT_URL as ROOT, ciDepsRequire } from "./github-test-helpers.mjs";
+
+import { ciDepsRequire, REPO_ROOT_URL as ROOT } from "./github-test-helpers.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
 
-const LAUNCHER = /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;
-const runsModel = (step) => LAUNCHER.test(String(step.uses ?? "")) || /\bclaude\s+(-p|--print|plugin eval)\b/.test(String(step.run ?? ""));
+const LAUNCHER =
+  /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;
+const runsModel = (step) =>
+  LAUNCHER.test(String(step.uses ?? "")) ||
+  /\bclaude\s+(-p|--print|plugin eval)\b/.test(String(step.run ?? ""));
 const MODEL_SECRET = /claude[-_](api[-_]key|code[-_]oauth[-_]token)$/i;
 const OFF = [undefined, "", false, "false"];
 
@@ -34,7 +38,11 @@ function checkJobSecrets(text, callerSecrets, bad) {
   if (/toJSON\(\s*secrets\s*\)/.test(text)) bad("write credential", "toJSON(secrets)");
   for (const [, dotted, bracketed] of text.matchAll(/secrets(?:\.([\w-]+)|\[\s*'([^']+)'\s*\])/g)) {
     const name = dotted ?? bracketed;
-    if (!MODEL_SECRET.test(name) && name !== "GITHUB_TOKEN" && !isCallerModelSecret(name, callerSecrets)) {
+    if (
+      !MODEL_SECRET.test(name) &&
+      name !== "GITHUB_TOKEN" &&
+      !isCallerModelSecret(name, callerSecrets)
+    ) {
       bad("write credential", `secrets.${name}`);
     }
   }
@@ -44,11 +52,15 @@ function checkSingleStepViolations(step, bad) {
   const uses = String(step.uses ?? "");
   const input = step.with ?? {};
   if (/create-github-app-token/.test(uses)) bad("write credential", uses);
-  if (/\/request-lane-token$/.test(uses.split("@")[0])) bad("write credential", "request-lane-token");
-  if (runsModel(step) && ("github_token" in input || "github-token" in input)) bad("write credential", "a GitHub token input to the model");
+  if (/\/request-lane-token$/.test(uses.split("@")[0]))
+    bad("write credential", "request-lane-token");
+  if (runsModel(step) && ("github_token" in input || "github-token" in input))
+    bad("write credential", "a GitHub token input to the model");
   if (/^actions\/cache(\/(restore|save))?@/.test(uses)) bad("dependency cache", uses);
-  if (/\/setup-[\w-]+(@|$)/.test(uses) && !OFF.includes(input.cache)) bad("dependency cache", `${uses} cache: ${input.cache}`);
-  if (/^actions\/setup-node@/.test(uses) && String(input["package-manager-cache"]) !== "false") bad("dependency cache", `${uses} package-manager-cache on`);
+  if (/\/setup-[\w-]+(@|$)/.test(uses) && !OFF.includes(input.cache))
+    bad("dependency cache", `${uses} cache: ${input.cache}`);
+  if (/^actions\/setup-node@/.test(uses) && String(input["package-manager-cache"]) !== "false")
+    bad("dependency cache", `${uses} package-manager-cache on`);
 }
 
 function modelJobViolations(workflow, expand = (step) => [step], callerSecrets = null) {
@@ -66,35 +78,97 @@ function modelJobViolations(workflow, expand = (step) => [step], callerSecrets =
 
 const rulesOf = (violations) => violations.map((v) => v.split(": ")[1]);
 
-const LAUNCH = { uses: "melodic-software/ci-workflows/.github/actions/run-claude-cli@abc", with: { "api-key": "${{ secrets.X_CLAUDE_API_KEY }}" } };
+const LAUNCH = {
+  uses: "melodic-software/ci-workflows/.github/actions/run-claude-cli@abc",
+  with: { "api-key": "${{ secrets.X_CLAUDE_API_KEY }}" },
+};
 const NODE = { uses: "actions/setup-node@abc", with: { "package-manager-cache": false } };
-const flow = (job = {}, top = {}) => ({ permissions: { contents: "read" }, ...top, jobs: { j: { steps: [NODE, LAUNCH], ...job } } });
+const flow = (job = {}, top = {}) => ({
+  permissions: { contents: "read" },
+  ...top,
+  jobs: { j: { steps: [NODE, LAUNCH], ...job } },
+});
 const withStep = (step, model = LAUNCH) => flow({ steps: [step, model] });
 
 const CASES = {
   "a read-only model job": [flow(), []],
-  "a write job that runs no model": [flow({ permissions: { contents: "write" }, steps: [NODE] }), []],
-  "a job read-all overriding workflow write-all": [flow({ permissions: "read-all" }, { permissions: "write-all" }), []],
-  "a lane token request with a stale mode input": [withStep({ uses: "./.base/.github/actions/request-lane-token", with: { mode: "check" } }), ["write credential"]],
-  "a quoted package-manager-cache false": [withStep({ uses: "actions/setup-node@abc", with: { "package-manager-cache": "false" } }), []],
-  "a job write scope": [flow({ permissions: { contents: "read", "pull-requests": "write" } }), ["write scope"]],
-  "a claude -p step with a write scope": [flow({ permissions: { issues: "write" }, steps: [{ run: "claude -p hi" }] }), ["write scope"]],
-  "a claude-code-action step with a write scope": [flow({ permissions: { contents: "write" }, steps: [{ uses: "anthropics/claude-code-action@abc" }] }), ["write scope"]],
+  "a write job that runs no model": [
+    flow({ permissions: { contents: "write" }, steps: [NODE] }),
+    [],
+  ],
+  "a job read-all overriding workflow write-all": [
+    flow({ permissions: "read-all" }, { permissions: "write-all" }),
+    [],
+  ],
+  "a lane token request with a stale mode input": [
+    withStep({ uses: "./.base/.github/actions/request-lane-token", with: { mode: "check" } }),
+    ["write credential"],
+  ],
+  "a quoted package-manager-cache false": [
+    withStep({ uses: "actions/setup-node@abc", with: { "package-manager-cache": "false" } }),
+    [],
+  ],
+  "a job write scope": [
+    flow({ permissions: { contents: "read", "pull-requests": "write" } }),
+    ["write scope"],
+  ],
+  "a claude -p step with a write scope": [
+    flow({ permissions: { issues: "write" }, steps: [{ run: "claude -p hi" }] }),
+    ["write scope"],
+  ],
+  "a claude-code-action step with a write scope": [
+    flow({
+      permissions: { contents: "write" },
+      steps: [{ uses: "anthropics/claude-code-action@abc" }],
+    }),
+    ["write scope"],
+  ],
   "workflow write-all": [flow({}, { permissions: "write-all" }), ["write scope"]],
   "no permissions anywhere": [flow({}, { permissions: undefined }), ["write scope"]],
-  "an App token step": [withStep({ uses: "actions/create-github-app-token@abc" }), ["write credential"]],
-  "a lane-token mint": [withStep({ uses: "./.base/.github/actions/request-lane-token", with: { lane: "x" } }), ["write credential"]],
-  "a PAT in step env": [withStep({ run: "true", env: { GH_TOKEN: "${{ secrets.LANE_PAT }}" } }), ["write credential"]],
-  "a PAT in workflow env": [flow({}, { env: { GH_TOKEN: "${{ secrets['LANE_PAT'] }}" } }), ["write credential"]],
-  "every secret at once": [withStep({ run: "true", env: { ALL: "${{ toJSON(secrets) }}" } }), ["write credential"]],
-  "a github_token input to the model": [flow({ steps: [{ ...LAUNCH, with: { github_token: "${{ github.token }}" } }] }), ["write credential"]],
-  "a github-token input to the model": [flow({ steps: [{ ...LAUNCH, with: { "github-token": "${{ github.token }}" } }] }), ["write credential"]],
+  "an App token step": [
+    withStep({ uses: "actions/create-github-app-token@abc" }),
+    ["write credential"],
+  ],
+  "a lane-token mint": [
+    withStep({ uses: "./.base/.github/actions/request-lane-token", with: { lane: "x" } }),
+    ["write credential"],
+  ],
+  "a PAT in step env": [
+    withStep({ run: "true", env: { GH_TOKEN: "${{ secrets.LANE_PAT }}" } }),
+    ["write credential"],
+  ],
+  "a PAT in workflow env": [
+    flow({}, { env: { GH_TOKEN: "${{ secrets['LANE_PAT'] }}" } }),
+    ["write credential"],
+  ],
+  "every secret at once": [
+    withStep({ run: "true", env: { ALL: "${{ toJSON(secrets) }}" } }),
+    ["write credential"],
+  ],
+  "a github_token input to the model": [
+    flow({ steps: [{ ...LAUNCH, with: { github_token: "${{ github.token }}" } }] }),
+    ["write credential"],
+  ],
+  "a github-token input to the model": [
+    flow({ steps: [{ ...LAUNCH, with: { "github-token": "${{ github.token }}" } }] }),
+    ["write credential"],
+  ],
   "actions/cache": [withStep({ uses: "actions/cache@abc" }), ["dependency cache"]],
   "actions/cache/restore": [withStep({ uses: "actions/cache/restore@abc" }), ["dependency cache"]],
   "actions/cache/save": [withStep({ uses: "actions/cache/save@abc" }), ["dependency cache"]],
-  "a setup action with cache set": [withStep({ uses: "actions/setup-python@abc", with: { cache: "pip" } }), ["dependency cache"]],
-  "setup-node with its default cache": [flow({ steps: [{ uses: "actions/setup-node@abc" }, LAUNCH] }), ["dependency cache"]],
-  "a cache inside a composite": [flow({ steps: [{ uses: "./x" }, LAUNCH] }), ["dependency cache"], (s) => (s.uses === "./x" ? [s, { uses: "actions/cache@abc" }] : [s])],
+  "a setup action with cache set": [
+    withStep({ uses: "actions/setup-python@abc", with: { cache: "pip" } }),
+    ["dependency cache"],
+  ],
+  "setup-node with its default cache": [
+    flow({ steps: [{ uses: "actions/setup-node@abc" }, LAUNCH] }),
+    ["dependency cache"],
+  ],
+  "a cache inside a composite": [
+    flow({ steps: [{ uses: "./x" }, LAUNCH] }),
+    ["dependency cache"],
+    (s) => (s.uses === "./x" ? [s, { uses: "actions/cache@abc" }] : [s]),
+  ],
 };
 
 for (const [name, [workflow, rules, expand]] of Object.entries(CASES)) {
@@ -104,11 +178,44 @@ for (const [name, [workflow, rules, expand]] of Object.entries(CASES)) {
 }
 
 test("model job rules: workflow_call secret passes only when every caller passes a Claude model secret", () => {
-  const leg = flow({ steps: [NODE, { uses: LAUNCH.uses, with: { "api-key": "${{ secrets.credential }}" } }] });
-  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"]]])), []);
-  assert.deepEqual(rulesOf(modelJobViolations(leg, undefined, new Map([["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.LANE_PAT }}"]]]))), ["write credential"]);
-  assert.deepEqual(rulesOf(modelJobViolations(leg, undefined, new Map([["credential", ["inherit"]]]))), ["write credential"]);
-  assert.deepEqual(rulesOf(modelJobViolations(leg, undefined, new Map([["credential", []]]))), ["write credential"]);
+  const leg = flow({
+    steps: [NODE, { uses: LAUNCH.uses, with: { "api-key": "${{ secrets.credential }}" } }],
+  });
+  assert.deepEqual(
+    modelJobViolations(
+      leg,
+      undefined,
+      new Map([
+        [
+          "credential",
+          [
+            "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
+            "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          ],
+        ],
+      ]),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    rulesOf(
+      modelJobViolations(
+        leg,
+        undefined,
+        new Map([
+          ["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.LANE_PAT }}"]],
+        ]),
+      ),
+    ),
+    ["write credential"],
+  );
+  assert.deepEqual(
+    rulesOf(modelJobViolations(leg, undefined, new Map([["credential", ["inherit"]]]))),
+    ["write credential"],
+  );
+  assert.deepEqual(rulesOf(modelJobViolations(leg, undefined, new Map([["credential", []]]))), [
+    "write credential",
+  ]);
 });
 
 const LOCAL_SCRIPT = /(?:^|[\s;&|])(?:bash\s+)?(?:\.base\/)?(\.github\/scripts\/[\w./-]+\.sh)\b/gm;
@@ -116,7 +223,10 @@ const LOCAL_SCRIPT = /(?:^|[\s;&|])(?:bash\s+)?(?:\.base\/)?(\.github\/scripts\/
 const localSteps = new Map();
 const stepsOfLocalAction = (file) => {
   if (!localSteps.has(file.href)) {
-    localSteps.set(file.href, existsSync(file) ? (parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand) : []);
+    localSteps.set(
+      file.href,
+      existsSync(file) ? (parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand) : [],
+    );
   }
   return localSteps.get(file.href);
 };
@@ -177,9 +287,14 @@ test("every model job in this repository's workflows holds no write scope, crede
       files.add(file);
     }
     const callerSecrets = callerSecretsFor(file, workflow, allWorkflows);
-    violations.push(...modelJobViolations(workflow, expand, callerSecrets).map((v) => `${file}#${v}`));
+    violations.push(
+      ...modelJobViolations(workflow, expand, callerSecrets).map((v) => `${file}#${v}`),
+    );
   }
   t.diagnostic(`${jobs} model jobs in ${files.size} workflow files`);
   assert.deepEqual(violations, []);
-  assert.ok(jobs >= 3 && files.size >= 3, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
+  assert.ok(
+    jobs >= 3 && files.size >= 3,
+    `only ${jobs} model jobs in ${files.size} files: the detector lost them`,
+  );
 });

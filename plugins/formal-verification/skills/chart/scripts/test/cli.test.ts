@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+
 import { copyCase, corpus, expectedExit, here, named, read, run, tempDir } from "./cli-helpers.ts";
 
 for (const name of fs.readdirSync(corpus)) {
@@ -146,19 +147,20 @@ for (const [what, bin] of [
   test(`the launcher stops with exit 127 and names only the runtimes when PATH ${what}`, () => {
     const r = run(path.join(corpus, "Login"), { command: [launcher], env: { PATH: bin() } });
     assert.equal(r.status, 127);
-    assert.equal(
-      r.stderr,
-      `${runtimesLine}\n`,
-    );
+    assert.equal(r.stderr, `${runtimesLine}\n`);
     assert.deepEqual(r.files, []);
   });
 }
 
 const fakeRuntime = (name: string, version: string) => {
   const file = path.join(tempDir("runtime"), name);
-  fs.writeFileSync(file, `#!/bin/sh\n[ "$1" = --version ] && echo '${version}' && exit\necho ran\n`, {
-    mode: 0o755,
-  });
+  fs.writeFileSync(
+    file,
+    `#!/bin/sh\n[ "$1" = --version ] && echo '${version}' && exit\necho ran\n`,
+    {
+      mode: 0o755,
+    },
+  );
   return file;
 };
 
@@ -245,7 +247,6 @@ test("the order of TLC's dump and its state IDs do not change the chart or the r
     );
   }
 });
-
 
 test("a spec that SANY cannot read stops the command with exit 2", () => {
   const dir = copyCase("MediaPlayer", (d) => fs.writeFileSync(path.join(d, "sany.exit"), "150\n"));
@@ -350,4 +351,3 @@ syncBuiltinESMExports();
   assert.equal(r.status, 2);
   assert.equal(fs.existsSync(r.out), false);
 });
-

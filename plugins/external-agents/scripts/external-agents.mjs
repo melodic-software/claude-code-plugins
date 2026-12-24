@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { cancel, EXIT, oneLine, result, review, run, status } from "./lib/runner.mjs";
+
 import { models } from "./lib/models.mjs";
 import { PRODUCT } from "./lib/provider.mjs";
+import { cancel, EXIT, oneLine, result, review, run, status } from "./lib/runner.mjs";
 import { update } from "./lib/update.mjs";
 import { usage } from "./lib/usage.mjs";
 
@@ -24,8 +25,24 @@ exit codes: 0 ok, 1 failed, 2 usage, 3 blocked by the mode, 4 CLI unavailable or
 `;
 
 const OPTIONS = {
-  run: { "--use": "use", "--mode": "mode", "--model": "model", "--effort": "effort", "--resume": "resume", "--last": null, "--prompt-file": "promptFile", "--add-dir": "addDirs", "--unsandboxed": "unsandboxed" },
-  review: { "--base": "base", "--model": "model", "--effort": "effort", "--brief-file": "briefFile", "--council": null },
+  run: {
+    "--use": "use",
+    "--mode": "mode",
+    "--model": "model",
+    "--effort": "effort",
+    "--resume": "resume",
+    "--last": null,
+    "--prompt-file": "promptFile",
+    "--add-dir": "addDirs",
+    "--unsandboxed": "unsandboxed",
+  },
+  review: {
+    "--base": "base",
+    "--model": "model",
+    "--effort": "effort",
+    "--brief-file": "briefFile",
+    "--council": null,
+  },
   status: {},
   result: {},
   cancel: {},
@@ -62,7 +79,9 @@ function parse(command, rest) {
       if (i + 1 >= rest.length) throw new Error(`${command}: ${arg} needs a value`);
       i += 1;
       const value = rest[i];
-      parsed[known[arg]] = REPEATED.has(known[arg]) ? [...(parsed[known[arg]] ?? []), value] : value;
+      parsed[known[arg]] = REPEATED.has(known[arg])
+        ? [...(parsed[known[arg]] ?? []), value]
+        : value;
     }
   }
   return parsed;
@@ -85,7 +104,11 @@ export async function main(argv) {
   try {
     options = parse(command, rest);
     const file = options.promptFile ?? options.briefFile;
-    text = file ? readFileSync(file, "utf8") : command === "run" ? readFileSync(0, "utf8") : undefined;
+    text = file
+      ? readFileSync(file, "utf8")
+      : command === "run"
+        ? readFileSync(0, "utf8")
+        : undefined;
   } catch (error) {
     if (command === "review") {
       const product = PRODUCT.test(rest[0] ?? "") ? rest[0] : "external-agents";

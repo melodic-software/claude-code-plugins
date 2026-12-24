@@ -158,8 +158,10 @@ export const STAGE_COMMANDS = [
     skill: "verification/confirm",
     runs: [
       {
-        claim: "runs the build, test and lint checks through `/toolchain:check` and `/toolchain:lint`",
-        basis: "invoke `/toolchain:check` (if enabled) and `/toolchain:lint` (if enabled) cross-cutting via the Skill tool",
+        claim:
+          "runs the build, test and lint checks through `/toolchain:check` and `/toolchain:lint`",
+        basis:
+          "invoke `/toolchain:check` (if enabled) and `/toolchain:lint` (if enabled) cross-cutting via the Skill tool",
       },
       {
         claim: "finds the touched features with `/app-control:drive affected`",
@@ -176,7 +178,8 @@ export const STAGE_COMMANDS = [
     skill: "source-control/pull-request",
     runs: [
       {
-        claim: "`ready` runs the code and security reviews in fresh-context subagents and the verify gate before marking the PR ready",
+        claim:
+          "`ready` runs the code and security reviews in fresh-context subagents and the verify gate before marking the PR ready",
         basis: "run the code and security reviews over the PR diff in fresh-context subagents",
       },
     ],
@@ -184,8 +187,24 @@ export const STAGE_COMMANDS = [
 ];
 
 const YAML_UNSAFE_LEAD = new Set([
-  "[", "]", "{", "}", ">", "|", "*", "&", "!", "%", "@", "`", '"', "'", "#", "-",
-  ",", "?",
+  "[",
+  "]",
+  "{",
+  "}",
+  ">",
+  "|",
+  "*",
+  "&",
+  "!",
+  "%",
+  "@",
+  "`",
+  '"',
+  "'",
+  "#",
+  "-",
+  ",",
+  "?",
 ]);
 
 function controlCharError(summary) {

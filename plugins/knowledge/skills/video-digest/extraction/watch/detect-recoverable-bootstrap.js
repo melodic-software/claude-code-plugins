@@ -95,7 +95,10 @@ export function formatRecoverCommand(sliceDir, detection = detectRecoverableBoot
     return "";
   }
   const { workDir, framesDir, contactSheetsDir } = detection.tempSession;
-  const launcher = path.join(import.meta.dirname, "..", "run.mjs").split(path.sep).join("/");
+  const launcher = path
+    .join(import.meta.dirname, "..", "run.mjs")
+    .split(path.sep)
+    .join("/");
   const dataDir = resolvePluginData(undefined, process.env);
   const dataFlag = dataDir ? ` --data-dir "${dataDir}"` : "";
   return `node "${launcher}"${dataFlag} watch/recover-watch-bootstrap.js "${sliceDir}" "${workDir}" "${framesDir}" "${contactSheetsDir}"`;

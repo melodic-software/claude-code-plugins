@@ -3,6 +3,11 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+import { budgetedClient, pages } from "../lib/github-rest.mjs";
+import { readRedMain } from "../lib/lane-config.mjs";
+import { ACTIONS_BOT_ID as BOT_ID } from "../lib/lane-vocabulary.mjs";
+import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
+import { KINDS, parseRecordMarker, recordPrefix } from "./demotion-record.mjs";
 import {
   attribute,
   commitStatus,
@@ -20,23 +25,22 @@ import {
   resolveRedMain,
   revertMarker,
 } from "./red-main.mjs";
-import { budgetedClient, pages } from "../lib/github-rest.mjs";
-import { readRedMain } from "../lib/lane-config.mjs";
-import { ACTIONS_BOT_ID as BOT_ID } from "../lib/lane-vocabulary.mjs";
-import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
-import { KINDS, parseRecordMarker, recordPrefix } from "./demotion-record.mjs";
 
 const DAY_MS = 86_400_000;
 const FULL_EVENTS = new Set(["schedule", "workflow_dispatch"]);
 const BOT = "github-actions[bot]";
 
-export const client = (env, { pace = () => delay(300) } = {}) => budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 200), pace });
+export const client = (env, { pace = () => delay(300) } = {}) =>
+  budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 200), pace });
 
 async function attemptChecks(call, repo, runId, attempt) {
-  const jobs = await pages(call, `/repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs`, { key: "jobs" });
+  const jobs = await pages(call, `/repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs`, {
+    key: "jobs",
+  });
   const annotations = {};
   for (const job of jobs.filter((j) => j.conclusion === "failure")) {
-    annotations[job.id] = (await call("GET", `/repos/${repo}/check-runs/${job.id}/annotations?per_page=100`)) ?? [];
+    annotations[job.id] =
+      (await call("GET", `/repos/${repo}/check-runs/${job.id}/annotations?per_page=100`)) ?? [];
   }
   return failingChecks(jobs, annotations);
 }
@@ -44,7 +48,11 @@ async function attemptChecks(call, repo, runId, attempt) {
 async function attempts(call, repo, run) {
   const first = await call("GET", `/repos/${repo}/actions/runs/${run.id}/attempts/1`);
   const result = {
-    first: { attempt: 1, conclusion: first?.conclusion, checks: await attemptChecks(call, repo, run.id, 1) },
+    first: {
+      attempt: 1,
+      conclusion: first?.conclusion,
+      checks: await attemptChecks(call, repo, run.id, 1),
+    },
     latest: null,
   };
   if (run.run_attempt >= 2 && run.status === "completed") {
@@ -59,7 +67,11 @@ async function attempts(call, repo, run) {
 
 async function awaitRerun(call, repo, runId, minutes, sleep) {
   let run = await call("GET", `/repos/${repo}/actions/runs/${runId}`);
-  for (let waited = 0; waited < minutes && !(run.run_attempt >= 2 && run.status === "completed"); waited += 1) {
+  for (
+    let waited = 0;
+    waited < minutes && !(run.run_attempt >= 2 && run.status === "completed");
+    waited += 1
+  ) {
     await sleep(60_000);
     run = await call("GET", `/repos/${repo}/actions/runs/${runId}`);
   }
@@ -76,9 +88,13 @@ const firstLine = (body) => (body ?? "").trimStart().split("\n")[0].trimEnd();
 export function revertAppliesWithGit(basePath) {
   return (sha) => {
     try {
-      execFileSync("git", ["-C", basePath, "merge-tree", "--write-tree", `--merge-base=${sha}`, "HEAD", `${sha}^`], {
-        stdio: "ignore",
-      });
+      execFileSync(
+        "git",
+        ["-C", basePath, "merge-tree", "--write-tree", `--merge-base=${sha}`, "HEAD", `${sha}^`],
+        {
+          stdio: "ignore",
+        },
+      );
       return true;
     } catch (error) {
       return error.status === 1 ? false : null;
@@ -98,15 +114,17 @@ async function fullRuns(call, repo, env) {
 
 const newest = (runs) => [...runs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 
-const lastGreen = (runs, sha) => newest(runs.filter((r) => r.conclusion === "success" && r.head_sha !== sha));
+const lastGreen = (runs, sha) =>
+  newest(runs.filter((r) => r.conclusion === "success" && r.head_sha !== sha));
 
 async function botIssues(call, repo) {
-  return (await pages(call, `/repos/${repo}/issues?state=all&creator=${encodeURIComponent(BOT)}`)).filter(
-    (i) => !i.pull_request && i.user?.id === BOT_ID,
-  );
+  return (
+    await pages(call, `/repos/${repo}/issues?state=all&creator=${encodeURIComponent(BOT)}`)
+  ).filter((i) => !i.pull_request && i.user?.id === BOT_ID);
 }
 
-const logIssue = (issues) => issues.filter((i) => firstLine(i.body) === LOG_MARKER).sort((a, b) => a.number - b.number)[0];
+const logIssue = (issues) =>
+  issues.filter((i) => firstLine(i.body) === LOG_MARKER).sort((a, b) => a.number - b.number)[0];
 
 async function logMarkers(call, repo, log) {
   if (!log) return [];
@@ -134,10 +152,18 @@ const unreportedReds = (runs, green, runId, markers) =>
 async function noteUnreported(call, repo, { log, run, unreported, summary }) {
   if (unreported.length === 0) return { posted: false, summary };
   if (!log) {
-    return { posted: false, summary: `${summary} No log issue yet, so no note names these unreported reds: ${unreported.map((r) => r.url).join(", ")}.` };
+    return {
+      posted: false,
+      summary: `${summary} No log issue yet, so no note names these unreported reds: ${unreported.map((r) => r.url).join(", ")}.`,
+    };
   }
-  await call("POST", `/repos/${repo}/issues/${log.number}/comments`, { body: renderUnreportedNote({ run, unreported }) });
-  return { posted: false, summary: `${summary} Noted ${unreported.length} unreported red ${unreported.length === 1 ? "run" : "runs"} on #${log.number}.` };
+  await call("POST", `/repos/${repo}/issues/${log.number}/comments`, {
+    body: renderUnreportedNote({ run, unreported }),
+  });
+  return {
+    posted: false,
+    summary: `${summary} Noted ${unreported.length} unreported red ${unreported.length === 1 ? "run" : "runs"} on #${log.number}.`,
+  };
 }
 
 async function buildRangeRows({ call, repo, env, run, runUrl, runs, base, verdict }) {
@@ -160,20 +186,39 @@ async function buildRangeRows({ call, repo, env, run, runUrl, runs, base, verdic
     const number = Number(/\(#(\d+)\)$/.exec(firstLine(commit.message))?.[1]) || null;
     const own = newest(runs.filter((r) => r.head_sha === sha));
     if (sha !== env.RUN_SHA) {
-      statuses[sha] = commitStatus(own && { conclusion: own.conclusion, ...(await attempts(call, repo, own)) }, verdict.checks);
+      statuses[sha] = commitStatus(
+        own && { conclusion: own.conclusion, ...(await attempts(call, repo, own)) },
+        verdict.checks,
+      );
     }
     rows.push({
       sha,
       number,
       enqueuer: number ? await enqueuer(call, repo, number) : "",
       status: statuses[sha],
-      evidence: sha === env.RUN_SHA ? `${runUrl}/attempts/${run.run_attempt}` : own && `${own.html_url} (${own.conclusion})`,
+      evidence:
+        sha === env.RUN_SHA
+          ? `${runUrl}/attempts/${run.run_attempt}`
+          : own && `${own.html_url} (${own.conclusion})`,
     });
   }
   return { range, commits, statuses, rows };
 }
 
-async function decideCulpritRevert({ call, repo, attribution, rows, commits, agentIdentity, config, now, markers, canary, revertApplies, runUrl }) {
+async function decideCulpritRevert({
+  call,
+  repo,
+  attribution,
+  rows,
+  commits,
+  agentIdentity,
+  config,
+  now,
+  markers,
+  canary,
+  revertApplies,
+  runUrl,
+}) {
   if (!attribution?.culprit) return { culprit: null, decision: null, revert: null };
   const row = rows.find((r) => r.sha === attribution.culprit);
   const commit = commits.find((c) => c.sha === attribution.culprit);
@@ -196,18 +241,25 @@ async function decideCulpritRevert({ call, repo, attribution, rows, commits, age
     config,
     now,
     revertsToday: countRevertsToday({ ownReverts, decided, since }),
-    culpritDecided: decided.some((m) => m.match[3] === culprit.sha) || ownReverts.some((i) => (i.body ?? "").includes(culpritTag)),
-    platformFault: canary ? `canary record #${canary.number} is open on a merge in the range` : null,
+    culpritDecided:
+      decided.some((m) => m.match[3] === culprit.sha) ||
+      ownReverts.some((i) => (i.body ?? "").includes(culpritTag)),
+    platformFault: canary
+      ? `canary record #${canary.number} is open on a merge in the range`
+      : null,
     revertApplies: revertApplies(culprit.sha),
   });
-  const revert = config.remedy === "rollback" ? plannedRevert(culprit, decision.decision, runUrl) : null;
+  const revert =
+    config.remedy === "rollback" ? plannedRevert(culprit, decision.decision, runUrl) : null;
   return { culprit, decision, revert };
 }
 
 async function ensureLogIssueNumber(call, repo, log, config) {
   if (log?.number) return log.number;
   const created = await call("POST", `/repos/${repo}/issues`, {
-    title: config["dry-run"] ? "Red-main revert decisions (dry-run log)" : "Red-main revert decisions",
+    title: config["dry-run"]
+      ? "Red-main revert decisions (dry-run log)"
+      : "Red-main revert decisions",
     type: "Task",
     body: `${LOG_MARKER}\n\nOne comment per confirmed red full run on main: the culprit file-demotion-issues.yml's report job pinned, the evidence runs, and the revert it opens (or would open in dry-run). A run that reports nothing notes any unreported reds here. docs/conventions/pr-pipeline/README.md, "Red main", states the rule.`,
   });
@@ -216,8 +268,14 @@ async function ensureLogIssueNumber(call, repo, log, config) {
 
 export async function report(env, { call, sleep, clock, loadConfig, revertApplies }) {
   const repo = env.REPOSITORY;
-  if (!/^[0-9a-f]{40}$/.test(env.RUN_SHA ?? "") || !/^[1-9][0-9]*$/.test(env.RUN_ID ?? "") || !Number.isFinite(Date.parse(env.RUN_CREATED))) {
-    throw new Error("RUN_SHA, RUN_ID and RUN_CREATED must be a full commit SHA, a run id and a time");
+  if (
+    !/^[0-9a-f]{40}$/.test(env.RUN_SHA ?? "") ||
+    !/^[1-9][0-9]*$/.test(env.RUN_ID ?? "") ||
+    !Number.isFinite(Date.parse(env.RUN_CREATED))
+  ) {
+    throw new Error(
+      "RUN_SHA, RUN_ID and RUN_CREATED must be a full commit SHA, a run id and a time",
+    );
   }
   const { redMain, agentIdentity } = loadConfig();
   const config = resolveRedMain(redMain);
@@ -239,11 +297,22 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
   }
 
   const base = green ? { sha: green.head_sha, url: green.html_url } : null;
-  const { range, commits, statuses, rows } = await buildRangeRows({ call, repo, env, run, runUrl, runs, base, verdict });
+  const { range, commits, statuses, rows } = await buildRangeRows({
+    call,
+    repo,
+    env,
+    run,
+    runUrl,
+    runs,
+    base,
+    verdict,
+  });
 
   const issues = await botIssues(call, repo);
   const log = logIssue(issues);
-  const record = issues.find((i) => KINDS.some((kind) => firstLine(i.body).startsWith(recordPrefix(kind, env.RUN_SHA))))?.number;
+  const record = issues.find((i) =>
+    KINDS.some((kind) => firstLine(i.body).startsWith(recordPrefix(kind, env.RUN_SHA))),
+  )?.number;
   const canary = issues.find((i) => {
     const marker = parseRecordMarker(firstLine(i.body));
     return marker?.signal === "canary" && i.state === "open" && (range ?? []).includes(marker.sha);
@@ -251,7 +320,9 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
 
   const markers = await logMarkers(call, repo, log);
   const unreported = unreportedReds(runs, green, run.id, markers);
-  if (markers.some((m) => m.match[1] === String(run.id) && m.match[2] === String(run.run_attempt))) {
+  if (
+    markers.some((m) => m.match[1] === String(run.id) && m.match[2] === String(run.run_attempt))
+  ) {
     const summary = `#${log.number} already reports ${runUrl}/attempts/${run.run_attempt}.`;
     return noteUnreported(call, repo, { log, run: runInfo, unreported, summary });
   }
@@ -327,7 +398,10 @@ export function writeReportOutputs(result, env = process.env) {
     pairs["record-number"] = plan.recordNumber;
   }
   const clean = Object.fromEntries(
-    Object.entries(pairs).map(([key, value]) => [key, String(value ?? "").replace(/[\r\n]+/g, " ")]),
+    Object.entries(pairs).map(([key, value]) => [
+      key,
+      String(value ?? "").replace(/[\r\n]+/g, " "),
+    ]),
   );
   setOutputs(clean, env.GITHUB_OUTPUT);
 }

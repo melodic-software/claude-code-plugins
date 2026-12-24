@@ -184,10 +184,9 @@ export function watchingInVideoTime(watching, { offsetSec, offsetErrorSec }) {
     densificationWindows: cuesInVideoTime(watching.densificationWindows, offsetSec),
     interleavedTimeline: watching.interleavedTimeline.map((entry) => ({
       ...entry,
-      timestampSec:
-        isFiniteNumber(entry.timestampSec)
-          ? entry.timestampSec + offsetSec
-          : entry.timestampSec,
+      timestampSec: isFiniteNumber(entry.timestampSec)
+        ? entry.timestampSec + offsetSec
+        : entry.timestampSec,
       ...(entry.frame ? { frame: shift(entry.frame) } : {}),
     })),
   };

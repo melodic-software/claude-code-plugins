@@ -51,9 +51,7 @@ export function lockDirPath(env = process.env) {
  * @returns {boolean}
  */
 function isAlreadyExists(error) {
-  return Boolean(
-    error && typeof error === "object" && "code" in error && error.code === "EEXIST",
-  );
+  return Boolean(error && typeof error === "object" && "code" in error && error.code === "EEXIST");
 }
 
 /**

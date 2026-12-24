@@ -28,10 +28,7 @@ describe("computeDHashFromGray9x8", () => {
     assert.equal(computeDHashFromGray9x8(increasing), "0000000000000000");
     assert.equal(computeDHashFromGray9x8(decreasing), "ffffffffffffffff");
     assert.equal(
-      hammingDistanceHex(
-        computeDHashFromGray9x8(increasing),
-        computeDHashFromGray9x8(decreasing),
-      ),
+      hammingDistanceHex(computeDHashFromGray9x8(increasing), computeDHashFromGray9x8(decreasing)),
       64,
     );
   });
@@ -42,21 +39,39 @@ describe("computeDHashFromGray9x8", () => {
 });
 
 describe("hashImageFile (ffmpeg 9x8 grayscale dHash)", () => {
-  it("hashes identical frames identically and separates distinct frames", { skip: !hasFfmpeg }, async () => {
+  it("hashes identical frames identically and separates distinct frames", {
+    skip: !hasFfmpeg,
+  }, async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "dhash-ffmpeg-"));
     try {
       const a = path.join(dir, "scene_0001.png");
       const b = path.join(dir, "scene_0002.png");
       const c = path.join(dir, "scene_0003.png");
-      execFileSync(
-        "ffmpeg",
-        ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x90:duration=1", "-frames:v", "1", a],
-      );
+      execFileSync("ffmpeg", [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=160x90:duration=1",
+        "-frames:v",
+        "1",
+        a,
+      ]);
       await fs.copyFile(a, b);
-      execFileSync(
-        "ffmpeg",
-        ["-v", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=size=160x90", "-frames:v", "1", c],
-      );
+      execFileSync("ffmpeg", [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "mandelbrot=size=160x90",
+        "-frames:v",
+        "1",
+        c,
+      ]);
 
       const hashA = await hashImageFile(a);
       const hashB = await hashImageFile(b);

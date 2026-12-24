@@ -20,33 +20,33 @@ export const EOL_RUNTIMES = {
     24: "2028-04-30",
   },
   python: {
-    "2.7": "2020-01-01",
-    "3.6": "2021-12-23",
-    "3.7": "2023-06-27",
-    "3.8": "2024-10-07",
-    "3.9": "2025-10-31",
+    2.7: "2020-01-01",
+    3.6: "2021-12-23",
+    3.7: "2023-06-27",
+    3.8: "2024-10-07",
+    3.9: "2025-10-31",
     "3.10": "2026-10-31",
-    "3.11": "2027-10-31",
-    "3.12": "2028-10-31",
-    "3.13": "2029-10-31",
+    3.11: "2027-10-31",
+    3.12: "2028-10-31",
+    3.13: "2029-10-31",
   },
   go: {
-    "1.17": "2022-08-02",
-    "1.18": "2023-02-01",
-    "1.19": "2023-08-08",
+    1.17: "2022-08-02",
+    1.18: "2023-02-01",
+    1.19: "2023-08-08",
     "1.20": "2024-02-06",
-    "1.21": "2024-08-13",
-    "1.22": "2025-02-11",
-    "1.23": "2025-08-12",
-    "1.24": "2026-02-10",
-    "1.25": "2026-08-11",
+    1.21: "2024-08-13",
+    1.22: "2025-02-11",
+    1.23: "2025-08-12",
+    1.24: "2026-02-10",
+    1.25: "2026-08-11",
   },
   ruby: {
-    "2.7": "2023-03-31",
+    2.7: "2023-03-31",
     "3.0": "2024-04-23",
-    "3.1": "2025-03-31",
-    "3.2": "2026-03-31",
-    "3.3": "2027-03-31",
+    3.1: "2025-03-31",
+    3.2: "2026-03-31",
+    3.3: "2027-03-31",
   },
   dotnet: {
     "5.0": "2022-05-10",
@@ -178,14 +178,24 @@ export function parseOutdatedJson(rawText, sourceRelPath) {
       const current = item?.version ?? item?.current;
       const latest = item?.latest_version ?? item?.latest;
       if (pkg && current && latest) {
-        entries.push({ pkg: String(pkg), current: String(current), latest: String(latest), path: sourceRelPath });
+        entries.push({
+          pkg: String(pkg),
+          current: String(current),
+          latest: String(latest),
+          path: sourceRelPath,
+        });
       }
     }
   } else {
     for (const [pkg, info] of Object.entries(parsed)) {
       if (!info || typeof info !== "object") continue;
       if (info.current && info.latest) {
-        entries.push({ pkg, current: String(info.current), latest: String(info.latest), path: sourceRelPath });
+        entries.push({
+          pkg,
+          current: String(info.current),
+          latest: String(info.latest),
+          path: sourceRelPath,
+        });
       }
     }
   }
@@ -208,16 +218,31 @@ export function parseAuditJson(rawText, sourceRelPath) {
   const advisories = [];
   let recognized = false;
   const add = (id, pkg, severity, title) => {
-    advisories.push({ id: String(id), pkg: String(pkg), severity, title: String(title), path: sourceRelPath });
+    advisories.push({
+      id: String(id),
+      pkg: String(pkg),
+      severity,
+      title: String(title),
+      path: sourceRelPath,
+    });
   };
 
-  if (parsed.vulnerabilities && typeof parsed.vulnerabilities === "object" && !Array.isArray(parsed.vulnerabilities)) {
+  if (
+    parsed.vulnerabilities &&
+    typeof parsed.vulnerabilities === "object" &&
+    !Array.isArray(parsed.vulnerabilities)
+  ) {
     recognized = true;
     if (Array.isArray(parsed.vulnerabilities.list)) {
       for (const item of parsed.vulnerabilities.list) {
         const adv = item?.advisory;
         if (!adv) continue;
-        add(adv.id ?? "advisory", adv.package ?? item.package?.name ?? "unknown", "high", adv.title ?? adv.id ?? "security advisory");
+        add(
+          adv.id ?? "advisory",
+          adv.package ?? item.package?.name ?? "unknown",
+          "high",
+          adv.title ?? adv.id ?? "security advisory",
+        );
       }
     } else {
       for (const [pkg, info] of Object.entries(parsed.vulnerabilities)) {
@@ -225,20 +250,34 @@ export function parseAuditJson(rawText, sourceRelPath) {
           if (!adv || typeof adv !== "object") continue;
           const sev = String(adv.severity ?? info.severity ?? "").toLowerCase();
           if (!NPM_SEVERITIES.has(sev)) continue;
-          add(adv.source ?? adv.url ?? adv.name ?? `${pkg}-${sev}`, pkg, sev, adv.title ?? `${sev} vulnerability in ${pkg}`);
+          add(
+            adv.source ?? adv.url ?? adv.name ?? `${pkg}-${sev}`,
+            pkg,
+            sev,
+            adv.title ?? `${sev} vulnerability in ${pkg}`,
+          );
         }
       }
     }
   }
 
-  if (parsed.advisories && typeof parsed.advisories === "object" && !Array.isArray(parsed.advisories)) {
+  if (
+    parsed.advisories &&
+    typeof parsed.advisories === "object" &&
+    !Array.isArray(parsed.advisories)
+  ) {
     recognized = true;
     for (const [advKey, adv] of Object.entries(parsed.advisories)) {
       if (!adv || typeof adv !== "object") continue;
       const sev = String(adv.severity ?? "").toLowerCase();
       if (!NPM_SEVERITIES.has(sev)) continue;
       const pkg = String(adv.module_name ?? adv.package ?? "unknown");
-      add(adv.github_advisory_id ?? adv.id ?? adv.url ?? advKey, pkg, sev, adv.title ?? `${sev} vulnerability in ${pkg}`);
+      add(
+        adv.github_advisory_id ?? adv.id ?? adv.url ?? advKey,
+        pkg,
+        sev,
+        adv.title ?? `${sev} vulnerability in ${pkg}`,
+      );
     }
   }
 
@@ -247,7 +286,12 @@ export function parseAuditJson(rawText, sourceRelPath) {
     for (const dep of parsed.dependencies) {
       if (!Array.isArray(dep?.vulns)) continue;
       for (const v of dep.vulns) {
-        add(v.id ?? "advisory", dep.name ?? "unknown", "high", String(v.description ?? v.id ?? "vulnerability").slice(0, 120));
+        add(
+          v.id ?? "advisory",
+          dep.name ?? "unknown",
+          "high",
+          String(v.description ?? v.id ?? "vulnerability").slice(0, 120),
+        );
       }
     }
   }
@@ -257,7 +301,12 @@ export function parseAuditJson(rawText, sourceRelPath) {
     for (const res of parsed.results) {
       for (const p of res?.packages ?? []) {
         for (const v of p?.vulnerabilities ?? []) {
-          add(v.id ?? "OSV", p.package?.name ?? "unknown", "high", v.summary ?? v.id ?? "OSV advisory");
+          add(
+            v.id ?? "OSV",
+            p.package?.name ?? "unknown",
+            "high",
+            v.summary ?? v.id ?? "OSV advisory",
+          );
         }
       }
     }
@@ -269,7 +318,12 @@ export function parseAuditJson(rawText, sourceRelPath) {
       for (const v of res?.Vulnerabilities ?? []) {
         const sev = String(v?.Severity ?? "").toLowerCase();
         if (!SCANNER_SEVERITIES.has(sev)) continue;
-        add(v.VulnerabilityID ?? "CVE", v.PkgName ?? "unknown", sev, v.Title ?? v.VulnerabilityID ?? "vulnerability");
+        add(
+          v.VulnerabilityID ?? "CVE",
+          v.PkgName ?? "unknown",
+          sev,
+          v.Title ?? v.VulnerabilityID ?? "vulnerability",
+        );
       }
     }
   }
@@ -280,7 +334,12 @@ export function parseAuditJson(rawText, sourceRelPath) {
       const v = m?.vulnerability;
       const sev = String(v?.severity ?? "").toLowerCase();
       if (!SCANNER_SEVERITIES.has(sev)) continue;
-      add(v.id ?? "advisory", m.artifact?.name ?? "unknown", sev, String(v.description ?? v.id ?? "vulnerability").slice(0, 120));
+      add(
+        v.id ?? "advisory",
+        m.artifact?.name ?? "unknown",
+        sev,
+        String(v.description ?? v.id ?? "vulnerability").slice(0, 120),
+      );
     }
   }
 

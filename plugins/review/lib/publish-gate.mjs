@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url";
 // https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats
 // https://github.blog/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/
 export const CREDENTIAL_SHAPES = Object.freeze([
-  ["GitHub token", /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/],
+  [
+    "GitHub token",
+    /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/,
+  ],
   ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{20,}/],
 ]);
 const entropy = (text) => {
@@ -88,14 +91,18 @@ const GATE_JOINABLE = SECRET_PATTERNS.filter(([label]) => !UNJOINABLE.includes(l
 const JOINABLE = GATE_JOINABLE.filter(([label]) => label !== WARN_ONLY);
 
 export const MACHINE_PATTERNS = Object.freeze([
-  ["home path", /\/home\/[a-z_][\w.-]*\/|\/Users\/[^/\s"'<>]+\/|\b[A-Za-z]:\\+Users\\+|\/mnt\/[a-z]\/Users\/|(?<![\w.~-])\/root\//i],
+  [
+    "home path",
+    /\/home\/[a-z_][\w.-]*\/|\/Users\/[^/\s"'<>]+\/|\b[A-Za-z]:\\+Users\\+|\/mnt\/[a-z]\/Users\/|(?<![\w.~-])\/root\//i,
+  ],
   ["WSL path", /\\\\wsl(?:\$|\.localhost)/i],
   ["scratchpad slug", /(?<![\w-])-home-[a-z_][\w.]*-/i],
   ["fleet hostname", /\bmelo-(?:desk|lap|phone)-\d{3}\b/i],
   ["private hostname", /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|internal|lan)\b(?![.-])/i],
 ]);
 
-const STAMP = /<!-- rv-gen:(?:escape-helper-v\d+|view-builder-interactive) sha256:[0-9a-f]{64} -->/g;
+const STAMP =
+  /<!-- rv-gen:(?:escape-helper-v\d+|view-builder-interactive) sha256:[0-9a-f]{64} -->/g;
 
 const ENTITIES = Object.freeze({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " });
 const codePoint = (n) => (Number.isFinite(n) && n <= 0x10ffff ? String.fromCodePoint(n) : "");
@@ -109,7 +116,9 @@ const unescapeOnce = (text) =>
     .replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)))
     .replace(/<[^<>]*>/g, "")
     .replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos|nbsp));/gi, (_, hex, dec, name) =>
-      name ? ENTITIES[name.toLowerCase()] : codePoint(hex ? Number.parseInt(hex, 16) : Number.parseInt(dec, 10)),
+      name
+        ? ENTITIES[name.toLowerCase()]
+        : codePoint(hex ? Number.parseInt(hex, 16) : Number.parseInt(dec, 10)),
     );
 
 export const normalize = (text) => {
@@ -122,10 +131,15 @@ export const normalize = (text) => {
   return folded.replace(/\\([^\sA-Za-z0-9/."'])/g, "$1");
 };
 
-const linesOf = (text) => String(text ?? "").split(/\r?\n/).map((line) => line.replace(STAMP, ""));
+const linesOf = (text) =>
+  String(text ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(STAMP, ""));
 const firstIn = (patterns, lines, normalized) => {
   for (let i = 0; i < lines.length; i += 1) {
-    for (const [label, re] of patterns) if (re.test(lines[i]) || (normalized[i] !== lines[i] && re.test(normalized[i]))) return [label, i + 1];
+    for (const [label, re] of patterns)
+      if (re.test(lines[i]) || (normalized[i] !== lines[i] && re.test(normalized[i])))
+        return [label, i + 1];
   }
   return null;
 };
@@ -139,7 +153,10 @@ export const firstHit = (patterns, text, fold = normalize) => {
 export const findSecret = (text) => {
   const lines = linesOf(text);
   const normalized = lines.map(normalize);
-  return firstIn(SECRET_PATTERNS, lines, normalized) ?? firstIn(GATE_JOINABLE, pairs(lines), pairs(normalized));
+  return (
+    firstIn(SECRET_PATTERNS, lines, normalized) ??
+    firstIn(GATE_JOINABLE, pairs(lines), pairs(normalized))
+  );
 };
 
 export const findMachine = (text) => firstHit(MACHINE_PATTERNS, text);
@@ -147,8 +164,12 @@ export const findMachine = (text) => firstHit(MACHINE_PATTERNS, text);
 export const HIDDEN = "assignment hidden by markup or escapes";
 const BLOCKING = SECRET_PATTERNS.filter(([label]) => label !== WARN_ONLY);
 const WARN_PATTERN = SECRET_PATTERNS.find(([label]) => label === WARN_ONLY)?.[1];
-const WARN_ONE = WARN_PATTERN && new WARN_PATTERN.constructor(WARN_PATTERN.source, WARN_PATTERN.flags.replace("g", ""));
-const WARN_ALL = WARN_PATTERN && new WARN_PATTERN.constructor(WARN_PATTERN.source, `${WARN_PATTERN.flags.replace("g", "")}g`);
+const WARN_ONE =
+  WARN_PATTERN &&
+  new WARN_PATTERN.constructor(WARN_PATTERN.source, WARN_PATTERN.flags.replace("g", ""));
+const WARN_ALL =
+  WARN_PATTERN &&
+  new WARN_PATTERN.constructor(WARN_PATTERN.source, `${WARN_PATTERN.flags.replace("g", "")}g`);
 const folds = (line) => /<[^<>]*>|&#?\w+;|\\u[0-9a-f]{4}|\\[^\sA-Za-z0-9/."']/i.test(line);
 const credential = (label) => ({ block: label, credential: true });
 const blockingIn = (line) => BLOCKING.find(([, re]) => re.test(line))?.[0];
@@ -183,7 +204,11 @@ const classify = (text) => {
   return hidden ?? { warn };
 };
 
-const JOINABLE_ALL = JOINABLE.map(([label, re]) => [label, re, new re.constructor(re.source, `${re.flags.replace("g", "")}g`)]);
+const JOINABLE_ALL = JOINABLE.map(([label, re]) => [
+  label,
+  re,
+  new re.constructor(re.source, `${re.flags.replace("g", "")}g`),
+]);
 const straddles = (left, right) => {
   const joined = left + right;
   for (const [label, re, all] of JOINABLE_ALL) {
@@ -231,7 +256,8 @@ const ENCODED_PROBE = 88;
 export const ENCODED_DEPTH = 2;
 export const ENCODED_CAP = 1 << 22;
 const ALPHABET = new Uint8Array(128);
-for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_") ALPHABET[c.charCodeAt(0)] = 1;
+for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_")
+  ALPHABET[c.charCodeAt(0)] = 1;
 function* encodedRuns(text) {
   let start = 0;
   for (let i = 0; i <= text.length; i += 1) {
@@ -240,7 +266,8 @@ function* encodedRuns(text) {
     start = i + 1;
   }
 }
-const textual = (code) => (code >= 0x20 && code < 0x7f) || code > 0x9f || code === 9 || code === 10 || code === 13;
+const textual = (code) =>
+  (code >= 0x20 && code < 0x7f) || code > 0x9f || code === 9 || code === 10 || code === 13;
 const printable = (bytes) => {
   let text;
   try {
@@ -321,7 +348,8 @@ export function scanLeak(bytes, { diff = false } = {}) {
 
 export function locateHit(bytes, block, { diff = false } = {}) {
   const patterns = SECRET_PATTERNS.filter(([label]) => label === block).map(([, re]) => re);
-  const hits = (...candidates) => candidates.some((candidate) => patterns.some((re) => re.test(candidate)));
+  const hits = (...candidates) =>
+    candidates.some((candidate) => patterns.some((re) => re.test(candidate)));
   const buffer = Buffer.from(bytes);
   const text = buffer.toString("latin1");
   const at = text.split(/\r?\n/).findIndex((line) => classifyLine(line).block === block);
@@ -332,10 +360,15 @@ export function locateHit(bytes, block, { diff = false } = {}) {
     const index = linesOf(view).findIndex((line) => hits(line, normalize(line)));
     if (index >= 0) return { line: index + 1 };
   }
-  const escaped = linesOf(decoded).findIndex((line) => linesOf(unescapeBreaks(line)).some((part) => hits(part, normalize(part))));
+  const escaped = linesOf(decoded).findIndex((line) =>
+    linesOf(unescapeBreaks(line)).some((part) => hits(part, normalize(part))),
+  );
   if (escaped >= 0) return { line: escaped + 1 };
   let numbered = plain.split(/\r?\n/).map((line, index) => [line, index]);
-  if (diff) numbered = numbered.filter(([line]) => isHunkLine(line)).map(([line, index]) => [line.slice(1), index]);
+  if (diff)
+    numbered = numbered
+      .filter(([line]) => isHunkLine(line))
+      .map(([line, index]) => [line.slice(1), index]);
   for (let i = 0; i + 1 < numbered.length; i += 1) {
     if (hits(numbered[i][0] + numbered[i + 1][0])) return { line: numbered[i][1] + 1 };
   }
@@ -349,7 +382,9 @@ const summaryText = (value) =>
     .split("")
     .map((c) => {
       const code = c.charCodeAt(0);
-      return code < 0x20 || code > 0x7e || MARKUP.has(c) ? `\\u${code.toString(16).padStart(4, "0")}` : c;
+      return code < 0x20 || code > 0x7e || MARKUP.has(c)
+        ? `\\u${code.toString(16).padStart(4, "0")}`
+        : c;
     })
     .join("");
 
@@ -360,13 +395,18 @@ const summaryText = (value) =>
 export function hitFingerprint(bytes, block, path, { diff = false, unshown = "a file name" } = {}) {
   const { line } = locateHit(bytes, block, { diff });
   const { block: pathBlock, warn } = scanLeak(Buffer.from(String(path), "utf8"));
-  const parts = [`rule \`${summaryText(block)}\``, `path \`${summaryText(pathBlock || warn ? unshown : path)}\``];
+  const parts = [
+    `rule \`${summaryText(block)}\``,
+    `path \`${summaryText(pathBlock || warn ? unshown : path)}\``,
+  ];
   if (line) parts.push(`line ${line}`);
   return `- ${parts.join(", ")}\n`;
 }
 
 export function* changedBytes(git, from, to) {
-  const fields = git(["diff-tree", "-r", "-z", "--no-renames", from, to]).toString("latin1").split("\0");
+  const fields = git(["diff-tree", "-r", "-z", "--no-renames", from, to])
+    .toString("latin1")
+    .split("\0");
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [, mode, , sha] = fields[i].replace(/^:/, "").split(" ");
     yield Buffer.from(fields[i + 1], "latin1");
@@ -378,42 +418,92 @@ export const DESTINATION = "a private Artifact on claude.ai";
 export const OPT_IN = "set medium: artifact in the plugin's medium option to publish anyway";
 export const VISIBILITIES = Object.freeze(["PUBLIC", "PRIVATE", "INTERNAL", "UNKNOWN", "NONE"]);
 
-export function publishGate({ explicit, visibility, text, subject = "content", medium = "artifact", requested = "public" }) {
+export function publishGate({
+  explicit,
+  visibility,
+  text,
+  subject = "content",
+  medium = "artifact",
+  requested = "public",
+}) {
   if (medium === "hosted") return hostedGate({ visibility, text, subject, requested });
-  if (explicit) return { medium: "artifact", destination: DESTINATION, reason: "a layer sets medium: artifact" };
+  if (explicit)
+    return {
+      medium: "artifact",
+      destination: DESTINATION,
+      reason: "a layer sets medium: artifact",
+    };
   const closed = notPublic(visibility);
   if (closed) return { medium: "file", reason: closed, opt_in: OPT_IN };
   const secret = findSecret(text);
-  if (secret) return { medium: "file", reason: `${subject} line ${secret[1]} looks like a ${secret[0]}`, opt_in: OPT_IN };
-  return { medium: "artifact", destination: DESTINATION, reason: `${sourceOf(visibility)} and nothing credential-shaped in the ${subject}` };
+  if (secret)
+    return {
+      medium: "file",
+      reason: `${subject} line ${secret[1]} looks like a ${secret[0]}`,
+      opt_in: OPT_IN,
+    };
+  return {
+    medium: "artifact",
+    destination: DESTINATION,
+    reason: `${sourceOf(visibility)} and nothing credential-shaped in the ${subject}`,
+  };
 }
 
 const notPublic = (visibility) =>
-  visibility === "PUBLIC" || visibility === "NONE" ? null : `repository visibility is ${visibility || "unknown"}, not PUBLIC`;
-const sourceOf = (visibility) => (visibility === "NONE" ? "no repository source" : "public repository");
+  visibility === "PUBLIC" || visibility === "NONE"
+    ? null
+    : `repository visibility is ${visibility || "unknown"}, not PUBLIC`;
+const sourceOf = (visibility) =>
+  visibility === "NONE" ? "no repository source" : "public repository";
 
 function hostedGate({ visibility, text, subject, requested }) {
   const secret = findSecret(text);
-  if (secret) return { medium: "file", reason: `${subject} line ${secret[1]} looks like a ${secret[0]}; a hosted page is refused` };
+  if (secret)
+    return {
+      medium: "file",
+      reason: `${subject} line ${secret[1]} looks like a ${secret[0]}; a hosted page is refused`,
+    };
   const to = (destination, reason) => ({ medium: "hosted", destination, reason });
   if (requested !== "public") return to("private", "the private host was requested");
   const closed = notPublic(visibility);
   if (closed) return to("private", closed);
   const machine = findMachine(text);
   if (machine) return to("private", `${subject} line ${machine[1]} names a ${machine[0]}`);
-  return to("public", `${sourceOf(visibility)} and nothing credential-, path- or host-shaped in the ${subject}`);
+  return to(
+    "public",
+    `${sourceOf(visibility)} and nothing credential-, path- or host-shaped in the ${subject}`,
+  );
 }
 
 function applyGateCliFlag(flag, next, opts) {
-  if (flag === "--explicit") { opts.explicit = true; return 0; }
-  if (flag === "--subject" && /^[a-z]{1,20}$/.test(next)) { opts.subject = next; return 1; }
-  if (flag === "--medium" && next === "hosted") { opts.medium = next; return 1; }
-  if (flag === "--visibility" && ["public", "private"].includes(next)) { opts.requested = next; opts.sawVisibility = true; return 1; }
+  if (flag === "--explicit") {
+    opts.explicit = true;
+    return 0;
+  }
+  if (flag === "--subject" && /^[a-z]{1,20}$/.test(next)) {
+    opts.subject = next;
+    return 1;
+  }
+  if (flag === "--medium" && next === "hosted") {
+    opts.medium = next;
+    return 1;
+  }
+  if (flag === "--visibility" && ["public", "private"].includes(next)) {
+    opts.requested = next;
+    opts.sawVisibility = true;
+    return 1;
+  }
   return -1;
 }
 
 function parseGateCliOptions(rest) {
-  const opts = { explicit: false, subject: "content", medium: "artifact", requested: "public", sawVisibility: false };
+  const opts = {
+    explicit: false,
+    subject: "content",
+    medium: "artifact",
+    requested: "public",
+    sawVisibility: false,
+  };
   for (let i = 0; i < rest.length; i += 1) {
     const step = applyGateCliFlag(rest[i], rest[i + 1] ?? "", opts);
     if (step < 0) return null;

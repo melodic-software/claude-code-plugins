@@ -70,17 +70,11 @@ describe("overlapWordCount", () => {
 
 describe("stripVttInlineTags", () => {
   it("removes normal WebVTT formatting tags", () => {
-    assert.equal(
-      stripVttInlineTags("<c>Hello</c> <b>world</b>"),
-      "Hello world",
-    );
+    assert.equal(stripVttInlineTags("<c>Hello</c> <b>world</b>"), "Hello world");
   });
 
   it("does not create a tag when nested malformed markup is removed", () => {
-    assert.equal(
-      stripVttInlineTags("before <scr<script>ipt> after"),
-      "before ipt> after",
-    );
+    assert.equal(stripVttInlineTags("before <scr<script>ipt> after"), "before ipt> after");
   });
 
   for (const caption of ["if (x < y)", "count < limit"]) {

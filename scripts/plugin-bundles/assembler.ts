@@ -84,7 +84,9 @@ export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): strin
     throw new Error("outDir must not be empty");
   }
   if (trimmed.startsWith("/") || /^[A-Za-z]:/u.test(trimmed) || trimmed.includes("\\")) {
-    throw new Error(`outDir must be a relative POSIX directory inside the repository: "${rawOutDir}"`);
+    throw new Error(
+      `outDir must be a relative POSIX directory inside the repository: "${rawOutDir}"`,
+    );
   }
   const normalized = path.posix.normalize(trimmed).replace(/\/+$/u, "");
   if (
@@ -93,7 +95,9 @@ export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): strin
     normalized === ".." ||
     normalized.startsWith("../")
   ) {
-    throw new Error(`outDir "${rawOutDir}" must point to a dedicated subdirectory inside the repository`);
+    throw new Error(
+      `outDir "${rawOutDir}" must point to a dedicated subdirectory inside the repository`,
+    );
   }
   if (normalized === "plugins" || normalized.startsWith("plugins/")) {
     throw new Error(`outDir "${rawOutDir}" overlaps source tree "plugins/"`);
@@ -154,11 +158,7 @@ export function loadBundleManifest(
   return { manifestPath, partsPath, manifest };
 }
 
-function checkCanonicalSources(
-  fs: FsPort,
-  canonicals: readonly string[],
-  errors: string[],
-): void {
+function checkCanonicalSources(fs: FsPort, canonicals: readonly string[], errors: string[]): void {
   for (const canonical of canonicals) {
     const stat = fs.lstat(canonical);
     if (stat === null) {
@@ -183,17 +183,18 @@ function checkTargetPluginManifests(
   for (const plugin of plugins) {
     const pluginManifest = `plugins/${plugin}/.claude-plugin/plugin.json`;
     const stat = fs.lstat(pluginManifest);
-    if (stat === null || !stat.isFile || stat.isSymbolicLink || hasSymlinkSegment(fs, pluginManifest)) {
+    if (
+      stat === null ||
+      !stat.isFile ||
+      stat.isSymbolicLink ||
+      hasSymlinkSegment(fs, pluginManifest)
+    ) {
       errors.push(`target plugin "${plugin}" is missing ${pluginManifest}`);
     }
   }
 }
 
-function checkNoCommittedCopies(
-  fs: FsPort,
-  manifest: BundleManifest,
-  errors: string[],
-): void {
+function checkNoCommittedCopies(fs: FsPort, manifest: BundleManifest, errors: string[]): void {
   for (const entry of manifest.entries) {
     if (fs.lstat(entry.destination) !== null) {
       errors.push(
@@ -256,7 +257,9 @@ function resolveTargetPlugins(fs: FsPort, requested?: readonly string[]): readon
   const unique = [...new Set(requested)].sort(compareCodePoints);
   for (const plugin of unique) {
     if (!PLUGIN_NAME_RE.test(plugin)) {
-      throw new Error(`invalid plugin name "${plugin}": expected lowercase alphanumeric and hyphens`);
+      throw new Error(
+        `invalid plugin name "${plugin}": expected lowercase alphanumeric and hyphens`,
+      );
     }
     const manifestRel = `plugins/${plugin}/.claude-plugin/plugin.json`;
     if (hasSymlinkSegment(fs, `plugins/${plugin}`)) {
@@ -278,12 +281,7 @@ function listPluginSourceFiles(fs: FsPort, plugin: string, git?: GitPort): reado
   return fs.listFiles(pluginDir);
 }
 
-function copyPluginSourceTree(
-  fs: FsPort,
-  plugin: string,
-  outPath: string,
-  git?: GitPort,
-): number {
+function copyPluginSourceTree(fs: FsPort, plugin: string, outPath: string, git?: GitPort): number {
   const pluginPrefix = `plugins/${plugin}/`;
   let copied = 0;
   for (const srcRel of listPluginSourceFiles(fs, plugin, git)) {
@@ -335,7 +333,11 @@ export function assemblePlugins(
   options: AssemblePluginsOptions = {},
 ): AssemblePluginsResult {
   const outDir = normalizeAndValidateOutDir(options.outDir ?? DEFAULT_OUT_DIR, fs);
-  const { manifestPath, manifest } = loadBundleManifest(fs, options.manifestPath, options.partsPath);
+  const { manifestPath, manifest } = loadBundleManifest(
+    fs,
+    options.manifestPath,
+    options.partsPath,
+  );
   const isFullAssembly = !options.plugins?.length;
   const targetPlugins = resolveTargetPlugins(fs, options.plugins);
 

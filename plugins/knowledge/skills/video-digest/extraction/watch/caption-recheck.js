@@ -31,7 +31,11 @@ import { runMain } from "../lib/run-main.js";
 export async function recheckCaptions(url, { deadline, acquire = acquireMedia, now = Date.now }) {
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "video-caption-recheck-"));
   try {
-    const outcome = await acquire(url, { workDir, mode: "transcript", captionWaitDeadline: deadline });
+    const outcome = await acquire(url, {
+      workDir,
+      mode: "transcript",
+      captionWaitDeadline: deadline,
+    });
     if (outcome.success) {
       return { result: "captions-ready" };
     }
@@ -54,7 +58,9 @@ export async function recheckCaptions(url, { deadline, acquire = acquireMedia, n
     return {
       result: "failed",
       error,
-      nextCheckAt: new Date(Math.min(nowMs + CAPTION_WAIT_CHECK_INTERVAL_MS, deadlineMs)).toISOString(),
+      nextCheckAt: new Date(
+        Math.min(nowMs + CAPTION_WAIT_CHECK_INTERVAL_MS, deadlineMs),
+      ).toISOString(),
       deadline,
     };
   } finally {

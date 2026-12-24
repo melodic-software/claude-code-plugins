@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { laneBranch, laneBranchPattern, laneBranchPrefix, parseLaneBranch, WORK_RESOLVE_ISSUE } from "./lane-branch.mjs";
+import {
+  laneBranch,
+  laneBranchPattern,
+  laneBranchPrefix,
+  parseLaneBranch,
+  WORK_RESOLVE_ISSUE,
+} from "./lane-branch.mjs";
 
 const ANY_LANE = "[a-z][a-z0-9-]{0,63}";
 const MALFORMED = [
@@ -19,13 +25,27 @@ const MALFORMED = [
 test("a formatted lane branch parses back to its lane, issue, run id and attempt", () => {
   const name = laneBranch(WORK_RESOLVE_ISSUE, 12, 345, 1);
   assert.equal(name, "work-resolve-issue/issue-12-345-1");
-  assert.deepEqual(parseLaneBranch(name), { lane: "work-resolve-issue", issue: "12", run: "345", attempt: "1" });
+  assert.deepEqual(parseLaneBranch(name), {
+    lane: "work-resolve-issue",
+    issue: "12",
+    run: "345",
+    attempt: "1",
+  });
 });
 
 test("parse takes only work-resolve-issue unless the caller widens the lane", () => {
   assert.equal(parseLaneBranch("work-unblock/issue-12-345-1"), null);
-  assert.deepEqual(parseLaneBranch("work-unblock/issue-12-345-1", { lanePattern: ANY_LANE }), { lane: "work-unblock", issue: "12", run: "345", attempt: "1" });
-  assert.equal(parseLaneBranch("Work-unblock/issue-12-345-1", { lanePattern: ANY_LANE }), null, "a lane name starts with a lowercase letter");
+  assert.deepEqual(parseLaneBranch("work-unblock/issue-12-345-1", { lanePattern: ANY_LANE }), {
+    lane: "work-unblock",
+    issue: "12",
+    run: "345",
+    attempt: "1",
+  });
+  assert.equal(
+    parseLaneBranch("Work-unblock/issue-12-345-1", { lanePattern: ANY_LANE }),
+    null,
+    "a lane name starts with a lowercase letter",
+  );
 });
 
 test("parse refuses a zero, a leading zero, a missing or extra part, and a ref path", () => {
@@ -35,14 +55,25 @@ test("parse refuses a zero, a leading zero, a missing or extra part, and a ref p
 
 test("a narrowed run id caps its digits", () => {
   const runPattern = "[1-9][0-9]{0,19}";
-  assert.equal(parseLaneBranch(`work-resolve-issue/issue-12-${"9".repeat(20)}-1`, { runPattern })?.run, "9".repeat(20));
-  assert.equal(parseLaneBranch(`work-resolve-issue/issue-12-${"9".repeat(21)}-1`, { runPattern }), null);
+  assert.equal(
+    parseLaneBranch(`work-resolve-issue/issue-12-${"9".repeat(20)}-1`, { runPattern })?.run,
+    "9".repeat(20),
+  );
+  assert.equal(
+    parseLaneBranch(`work-resolve-issue/issue-12-${"9".repeat(21)}-1`, { runPattern }),
+    null,
+  );
 });
 
 test("the issue pattern matches any run and attempt of that issue's branch only", () => {
   const shape = laneBranchPattern(WORK_RESOLVE_ISSUE, 12);
   assert.deepEqual([...shape.exec("work-resolve-issue/issue-12-345-2").slice(1)], ["345", "2"]);
-  for (const name of ["work-resolve-issue/issue-123-345-2", "work-resolve-issue/issue-1-345-2", "work-unblock/issue-12-345-2", ...MALFORMED]) {
+  for (const name of [
+    "work-resolve-issue/issue-123-345-2",
+    "work-resolve-issue/issue-1-345-2",
+    "work-unblock/issue-12-345-2",
+    ...MALFORMED,
+  ]) {
     assert.equal(shape.test(name), false, name);
   }
   assert.equal(laneBranchPattern("work-unblock", 12).test("work-unblock/issue-12-345-2"), true);
@@ -50,5 +81,8 @@ test("the issue pattern matches any run and attempt of that issue's branch only"
 
 test("the issue prefix does not prefix a longer issue number", () => {
   assert.equal(laneBranchPrefix(WORK_RESOLVE_ISSUE, 12), "work-resolve-issue/issue-12-");
-  assert.equal("work-resolve-issue/issue-123-345-1".startsWith(laneBranchPrefix(WORK_RESOLVE_ISSUE, 12)), false);
+  assert.equal(
+    "work-resolve-issue/issue-123-345-1".startsWith(laneBranchPrefix(WORK_RESOLVE_ISSUE, 12)),
+    false,
+  );
 });

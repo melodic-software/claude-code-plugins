@@ -54,14 +54,8 @@ test("runReleasePlugins emits notice when nothing released and nothing skipped, 
     { writeStdout: (c) => outChunks.push(c), writeStderr: () => {} },
   );
   assert.equal(okRc, 0);
-  assert.match(
-    outChunks.join(""),
-    /::notice::No fragment on main asks for a release/u,
-  );
-  assert.match(
-    fs.readFileSync(emptySummary, "utf8"),
-    /No actionable fragments pending on `main`/u,
-  );
+  assert.match(outChunks.join(""), /::notice::No fragment on main asks for a release/u);
+  assert.match(fs.readFileSync(emptySummary, "utf8"), /No actionable fragments pending on `main`/u);
 
   const failRc = runReleasePlugins(
     { RUNNER_TEMP: temp, GITHUB_OUTPUT: ghOut, GITHUB_STEP_SUMMARY: failSummary },
@@ -194,6 +188,9 @@ test("runReleasePlugins falls back when dist is absent or unpinned, emits dist-s
   assert.equal(throwRc, 1);
   assert.equal(errChunks.join("").includes(secretToken), false);
   assert.match(errChunks.join(""), /\[REDACTED\]/u);
-  assert.equal(fs.readFileSync(path.join(temp, "release-errors.txt"), "utf8").includes(secretToken), false);
+  assert.equal(
+    fs.readFileSync(path.join(temp, "release-errors.txt"), "utf8").includes(secretToken),
+    false,
+  );
   assert.match(fs.readFileSync(throwSummary, "utf8"), /dist-release-pipeline.*exited 1/u);
 });

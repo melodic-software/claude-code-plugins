@@ -1,4 +1,10 @@
-import { basenameLower, escapeRegExp, isComposeFileName, isContainerFileName, jsonKeyLine } from "./stage1-lib.mjs";
+import {
+  basenameLower,
+  escapeRegExp,
+  isComposeFileName,
+  isContainerFileName,
+  jsonKeyLine,
+} from "./stage1-lib.mjs";
 
 export const KILL_SWITCH_COMMENT_RE =
   /\b(kill[-_ ]?switch|ops[-_ ]?switch|ops[-_ ]?kill[-_ ]?switch|circuit[-_ ]?breaker|emergency[-_ ]?(off|disable)|safety[-_ ]?switch|keep[-_ ]?flag|do[-_ ]?not[-_ ]?remove|permanent[-_ ]?ops)\b/i;
@@ -51,7 +57,12 @@ export const IMPLICIT_APPSETTINGS_KEYS = new Set([
 export function isSecretEnvFile(relPath) {
   const base = basenameLower(relPath);
   if (!base.startsWith(".env")) return false;
-  return base !== ".env.example" && base !== ".env.sample" && base !== ".env.template" && base !== ".env.schema";
+  return (
+    base !== ".env.example" &&
+    base !== ".env.sample" &&
+    base !== ".env.template" &&
+    base !== ".env.schema"
+  );
 }
 
 export function isExampleEnvFile(relPath) {
@@ -117,10 +128,11 @@ function commentPartOf(line) {
 }
 
 export function classifyFlagEntry(name, value, line, rawLines) {
-  const prevLine = line >= 2 ? rawLines[line - 2] ?? "" : "";
+  const prevLine = line >= 2 ? (rawLines[line - 2] ?? "") : "";
   const currLine = rawLines[line - 1] ?? "";
   const hasKillSwitchComment =
-    KILL_SWITCH_COMMENT_RE.test(commentPartOf(prevLine)) || KILL_SWITCH_COMMENT_RE.test(commentPartOf(currLine));
+    KILL_SWITCH_COMMENT_RE.test(commentPartOf(prevLine)) ||
+    KILL_SWITCH_COMMENT_RE.test(commentPartOf(currLine));
   const hasKillSwitchName = KILL_SWITCH_NAME_RE.test(name);
 
   if (typeof value === "boolean") {
@@ -156,7 +168,9 @@ export function classifyFlagEntry(name, value, line, rawLines) {
       Object.is(value.opsKillSwitch, true) ||
       Object.is(value.permanent, true) ||
       Object.is(value.keep, true) ||
-      /^(kill[-_]?switch|ops|operational|circuit[-_]?breaker|safety)$/i.test(String(value.type ?? "")) ||
+      /^(kill[-_]?switch|ops|operational|circuit[-_]?breaker|safety)$/i.test(
+        String(value.type ?? ""),
+      ) ||
       /^(ops|operational|safety)$/i.test(String(value.category ?? "")) ||
       KILL_SWITCH_COMMENT_RE.test(String(value.description ?? "")) ||
       KILL_SWITCH_COMMENT_RE.test(String(value.notes ?? ""));
@@ -174,7 +188,11 @@ export function classifyFlagEntry(name, value, line, rawLines) {
         name,
         state: "off",
         isKillSwitch,
-        detailState: isDisabled ? "enabled=false" : rollout === 0 ? "rollout=0%" : `status=${status}`,
+        detailState: isDisabled
+          ? "enabled=false"
+          : rollout === 0
+            ? "rollout=0%"
+            : `status=${status}`,
         line,
       };
     }
@@ -183,7 +201,8 @@ export function classifyFlagEntry(name, value, line, rawLines) {
         name,
         state: "on",
         isKillSwitch,
-        detailState: rollout === 100 ? "rollout=100%" : isEnabled ? "enabled=true" : `status=${status}`,
+        detailState:
+          rollout === 100 ? "rollout=100%" : isEnabled ? "enabled=true" : `status=${status}`,
         line,
       };
     }
@@ -313,9 +332,16 @@ export function extractFlagsFromFile(relPath, content) {
       if (eq === -1) continue;
       inQuote = nextEnvQuoteState(raw, eq, null);
       if (inQuote !== null) continue;
-      const key = raw.slice(0, eq).trim().replace(/^export\s+/, "");
+      const key = raw
+        .slice(0, eq)
+        .trim()
+        .replace(/^export\s+/, "");
       if (!FLAG_ENV_KEY_RE.test(key)) continue;
-      const rawVal = raw.slice(eq + 1).replace(/#.*$/, "").trim().replace(/^["']|["']$/g, "");
+      const rawVal = raw
+        .slice(eq + 1)
+        .replace(/#.*$/, "")
+        .trim()
+        .replace(/^["']|["']$/g, "");
       const classified = classifyFlagEntry(key, rawVal, i + 1, rawLines);
       if (classified) flags.push({ ...classified, path: relPath });
     }
@@ -372,7 +398,10 @@ export function extractConfigKeysOnly(relPath, content) {
       }
       const eq = line.indexOf("=");
       if (eq === -1) continue;
-      const keyPart = line.slice(0, eq).trim().replace(/^export\s+/, "");
+      const keyPart = line
+        .slice(0, eq)
+        .trim()
+        .replace(/^export\s+/, "");
       if (!keyPart || keyPart.startsWith("#")) continue;
       inQuote = nextEnvQuoteState(line, eq, null);
       if (/^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(keyPart)) {
@@ -414,7 +443,8 @@ export function extractConfigKeysOnly(relPath, content) {
     }
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       for (const key of Object.keys(parsed)) {
-        if (key.length < 3 || key.startsWith("$") || key === "flags" || key === "features") continue;
+        if (key.length < 3 || key.startsWith("$") || key === "flags" || key === "features")
+          continue;
         if (isAppSettings && IMPLICIT_APPSETTINGS_KEYS.has(key)) continue;
         keys.push({
           key,
@@ -488,12 +518,22 @@ export function extractConfigKeysOnly(relPath, content) {
 
       const listKey = /^\s*-\s*([A-Za-z_][A-Za-z0-9_]{2,})(?:=|$)/.exec(noComment);
       if (listKey) {
-        serviceEnvKeys.push({ key: listKey[1], path: relPath, line: i + 1, sourceKind: "compose-env" });
+        serviceEnvKeys.push({
+          key: listKey[1],
+          path: relPath,
+          line: i + 1,
+          sourceKind: "compose-env",
+        });
         continue;
       }
       const mapKey = /^\s*([A-Za-z_][A-Za-z0-9_]{2,}):/.exec(noComment);
       if (mapKey) {
-        serviceEnvKeys.push({ key: mapKey[1], path: relPath, line: i + 1, sourceKind: "compose-env" });
+        serviceEnvKeys.push({
+          key: mapKey[1],
+          path: relPath,
+          line: i + 1,
+          sourceKind: "compose-env",
+        });
       }
     }
     flushService();

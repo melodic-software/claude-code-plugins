@@ -14,10 +14,7 @@ const NO_RESULT_CLASSES: ReadonlySet<string> = new Set([
 ]);
 
 export interface CheckProbeDeps {
-  readonly runReadsCheck?: (
-    executionFile: string,
-    promptFile: string,
-  ) => number;
+  readonly runReadsCheck?: (executionFile: string, promptFile: string) => number;
 }
 
 export interface CheckProbeOutcome {
@@ -32,10 +29,7 @@ interface ProbeResultPayload {
   readonly hits?: unknown;
 }
 
-function defaultRunReadsCheck(
-  executionFile: string,
-  promptFile: string,
-): number {
+function defaultRunReadsCheck(executionFile: string, promptFile: string): number {
   const run = spawnSync(
     process.execPath,
     [
@@ -101,10 +95,7 @@ function checkReadsFence(readsStatus: number): string | null {
   return null;
 }
 
-function validateProbePayload(
-  resultPath: string,
-  keyName: string,
-): string | null {
+function validateProbePayload(resultPath: string, keyName: string): string | null {
   if (!isRegularFile(resultPath)) {
     return "the probe left no result";
   }

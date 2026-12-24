@@ -1,5 +1,6 @@
 import { inspect } from "node:util";
-import { drawnEdges, mermaid as chartText } from "../backends/mermaid.ts";
+
+import { mermaid as chartText, drawnEdges } from "../backends/mermaid.ts";
 import { checkView } from "../frontends/view.ts";
 import { append, type Chart, type ChartState, type State, type Step, type View } from "../ir.ts";
 import { walk } from "../passes/reach.ts";
@@ -355,11 +356,7 @@ const fromMermaid = (s: string) =>
   s.replace(/ﬂ°°(\d+)¶ß|ﬂ°(\w+)¶ß/g, (_, d, n) =>
     d ? fromRef(Number(d)) : (NAMED[n] ?? `&${n};`),
   );
-const decoded = (s: string) =>
-  s
-    .replace(/ﬂ°°/g, "&#")
-    .replace(/ﬂ°/g, "&")
-    .replace(/¶ß/g, ";");
+const decoded = (s: string) => s.replace(/ﬂ°°/g, "&#").replace(/ﬂ°/g, "&").replace(/¶ß/g, ";");
 const MARKER_END = /marker-end="url\([\d+./:=?A-Za-z-]*?#/g;
 const rewritten = (s: string) =>
   /ﬂ°|¶ß/.test(s) || s.replace(MARKER_END, 'marker-end="url(#') !== s;

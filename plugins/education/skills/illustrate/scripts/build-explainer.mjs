@@ -20,8 +20,12 @@ import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "no
 import { basename, dirname, join, resolve } from "node:path";
 
 const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
-const { asText, invokedDirectly, loadBranding, rows, textList } = await import(_pluginUrl("lib/page-kit.mjs").href);
-const { buildView, pruneViews, validateView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { asText, invokedDirectly, loadBranding, rows, textList } = await import(
+  _pluginUrl("lib/page-kit.mjs").href
+);
+const { buildView, pruneViews, validateView, ViewBuildError } = await import(
+  _pluginUrl("lib/view-builder.mjs").href
+);
 
 const TEMPLATE = new URL("../templates/explainer.html", import.meta.url);
 const BRAND_CSS = [
@@ -38,7 +42,9 @@ function applyBranding(template, brandingOption = null) {
   if (logo?.kind === "svg" && logo.svg) {
     parts.push(logo.svg);
   } else if (logo?.kind === "image") {
-    parts.push(`<span class="rv-brand-mark rv-logo" role="img" aria-label="${escapeHtml(logo.label || "Brand logo")}"></span>`);
+    parts.push(
+      `<span class="rv-brand-mark rv-logo" role="img" aria-label="${escapeHtml(logo.label || "Brand logo")}"></span>`,
+    );
   }
   if (logo?.label) {
     parts.push(`<span class="rv-brand-label">${escapeHtml(logo.label)}</span>`);
@@ -67,13 +73,25 @@ function capLabel(label) {
   return `${kept.join("").trimEnd()}…`;
 }
 
-const EMPTY = { flow: [], flowcol: [], stack: [], center: "", branches: [], points: [], columns: [], before: [], after: [] };
+const EMPTY = {
+  flow: [],
+  flowcol: [],
+  stack: [],
+  center: "",
+  branches: [],
+  points: [],
+  columns: [],
+  before: [],
+  after: [],
+};
 
 function shape(diagram, d, warnings) {
   const name = `diagram ${d + 1}`;
   const kind = [undefined, null, ""].includes(diagram.kind) ? "flow" : diagram.kind;
   if (!KINDS.includes(kind)) {
-    throw new Error(`${name}: unknown kind ${JSON.stringify(kind)}; use one of ${KINDS.join(", ")}`);
+    throw new Error(
+      `${name}: unknown kind ${JSON.stringify(kind)}; use one of ${KINDS.join(", ")}`,
+    );
   }
   const cut = (text, where) => {
     const label = capLabel(text);
@@ -92,7 +110,11 @@ function shape(diagram, d, warnings) {
   }
   if (kind === "hub") {
     const center = asText(diagram.center);
-    return { ...EMPTY, center: cut(center, "center"), branches: labels(diagram.branches, "branch") };
+    return {
+      ...EMPTY,
+      center: cut(center, "center"),
+      branches: labels(diagram.branches, "branch"),
+    };
   }
   if (kind === "timeline") {
     const points = rows(diagram.points)
@@ -110,11 +132,17 @@ function shape(diagram, d, warnings) {
         items: column.items.map((item, n) => cut(item, `column ${c + 1} item ${n + 1}`)),
       }));
     if (columns.length < COMPARE_MIN || columns.length > COMPARE_MAX) {
-      throw new Error(`${name}: compare needs ${COMPARE_MIN} to ${COMPARE_MAX} columns, got ${columns.length}`);
+      throw new Error(
+        `${name}: compare needs ${COMPARE_MIN} to ${COMPARE_MAX} columns, got ${columns.length}`,
+      );
     }
     return { ...EMPTY, columns };
   }
-  return { ...EMPTY, before: labels(diagram.before, "before"), after: labels(diagram.after, "after") };
+  return {
+    ...EMPTY,
+    before: labels(diagram.before, "before"),
+    after: labels(diagram.after, "after"),
+  };
 }
 
 function normalize(model, warnings = []) {
@@ -169,11 +197,20 @@ function table(columns) {
   return [
     line(columns.map((column) => cell(column.heading))),
     line(columns.map(() => "---")),
-    ...Array.from({ length: depth }, (_, n) => line(columns.map((column) => cell(column.items[n] ?? "")))),
+    ...Array.from({ length: depth }, (_, n) =>
+      line(columns.map((column) => cell(column.items[n] ?? ""))),
+    ),
   ];
 }
 
-const MERMAID_ENTITIES = { "#": "#35;", '"': "#quot;", "%": "#37;", "&": "#amp;", "<": "#lt;", ">": "#gt;" };
+const MERMAID_ENTITIES = {
+  "#": "#35;",
+  '"': "#quot;",
+  "%": "#37;",
+  "&": "#amp;",
+  "<": "#lt;",
+  ">": "#gt;",
+};
 const mermaidLabel = (value) =>
   asText(value)
     .replace(/\s+/g, " ")
@@ -221,7 +258,8 @@ function mermaid(diagram) {
       "-->",
     );
   }
-  for (const [c, column] of diagram.columns.entries()) group(`s${c + 1}`, column.heading, column.items);
+  for (const [c, column] of diagram.columns.entries())
+    group(`s${c + 1}`, column.heading, column.items);
   if (diagram.before.length) group("s1", "Before", diagram.before);
   if (diagram.after.length) group("s2", "After", diagram.after);
   if (diagram.before.length && diagram.after.length) lines.push("    s1 --> s2");
@@ -239,7 +277,12 @@ function explainerRecord(view) {
     if (diagram.center) out.push(md(diagram.center), "");
     if (diagram.branches.length) out.push(...bullets(diagram.branches), "");
     if (diagram.points.length) {
-      out.push(...diagram.points.map((point) => `- ${[point.when, point.label].filter(Boolean).map(md).join(": ")}`), "");
+      out.push(
+        ...diagram.points.map(
+          (point) => `- ${[point.when, point.label].filter(Boolean).map(md).join(": ")}`,
+        ),
+        "",
+      );
     }
     if (diagram.columns.length) out.push(...table(diagram.columns), "");
     if (diagram.before.length) out.push("Before:", "", ...bullets(diagram.before), "");
@@ -250,7 +293,12 @@ function explainerRecord(view) {
     for (const line of diagram.text) out.push(md(line), "");
   }
   if (view.terms.length) {
-    out.push("## Words used here", "", ...view.terms.map((row) => `- **${md(row.term)}**: ${md(row.plain)}`), "");
+    out.push(
+      "## Words used here",
+      "",
+      ...view.terms.map((row) => `- **${md(row.term)}**: ${md(row.plain)}`),
+      "",
+    );
   }
   if (view.sources.length) {
     out.push("## Where this came from", "", ...bullets(view.sources), "");
@@ -289,7 +337,20 @@ function main(args) {
   for (let i = 0; i < args.length; i += 2) {
     const flag = args[i];
     const value = args[i + 1];
-    if (!["--record", "--page", "--check", "--model", "--out-dir", "--format", "--branding-option"].includes(flag) || value === undefined || (value === "" && flag !== "--branding-option")) return [2, "", usage];
+    if (
+      ![
+        "--record",
+        "--page",
+        "--check",
+        "--model",
+        "--out-dir",
+        "--format",
+        "--branding-option",
+      ].includes(flag) ||
+      value === undefined ||
+      (value === "" && flag !== "--branding-option")
+    )
+      return [2, "", usage];
     opts[flag.slice(2)] = value;
   }
   if (opts.check) {
@@ -310,7 +371,11 @@ function main(args) {
   try {
     model = JSON.parse(readFileSync(opts.model ?? 0, "utf8"));
   } catch (error) {
-    return [2, "", error.code ? `cannot read the model (${error.message})` : `invalid JSON (${error.message})`];
+    return [
+      2,
+      "",
+      error.code ? `cannot read the model (${error.message})` : `invalid JSON (${error.message})`,
+    ];
   }
   if (!model || typeof model !== "object" || Array.isArray(model)) {
     return [2, "", "JSON root must be an object"];
@@ -319,7 +384,11 @@ function main(args) {
   if (opts["out-dir"]) {
     const slug = model.slug;
     if (typeof slug !== "string" || !SLUG.test(slug)) {
-      return [2, "", "the model's slug must match ^[a-z0-9-]+$ (lowercase letters, digits and hyphens)"];
+      return [
+        2,
+        "",
+        "the model's slug must match ^[a-z0-9-]+$ (lowercase letters, digits and hyphens)",
+      ];
     }
     opts.record = join(opts["out-dir"], "records", `${slug}.md`);
     if (opts.format !== "markdown") {
@@ -328,12 +397,18 @@ function main(args) {
     }
   }
   if (opts.page && dirname(realTarget(opts.record)) === dirname(realTarget(opts.page))) {
-    return [2, "", "--page and --record must not share a directory; keep HTML views away from the markdown record"];
+    return [
+      2,
+      "",
+      "--page and --record must not share a directory; keep HTML views away from the markdown record",
+    ];
   }
   try {
     const warnings = [];
     const view = normalize(model, warnings);
-    const page = opts.page ? explainerPage(view, { brandingOption: opts["branding-option"] ?? null }) : null;
+    const page = opts.page
+      ? explainerPage(view, { brandingOption: opts["branding-option"] ?? null })
+      : null;
     let out = write(opts.record, explainerRecord(view));
     if (page !== null) {
       try {

@@ -10,7 +10,11 @@ export function markerForms(name, instruction) {
       start: `<!-- BEGIN GENERATED: ${name}. ${instruction} -->`,
       end: `<!-- END GENERATED: ${name} -->`,
     },
-    { prefix: `<!-- ${name}:start -->`, start: `<!-- ${name}:start -->`, end: `<!-- ${name}:end -->` },
+    {
+      prefix: `<!-- ${name}:start -->`,
+      start: `<!-- ${name}:start -->`,
+      end: `<!-- ${name}:end -->`,
+    },
   ];
 }
 
@@ -35,13 +39,17 @@ export function findMarkerBlock(content, forms) {
     .filter((f) => f.starts.length > 0 || f.ends.length > 0);
   if (present.length === 0) return { error: "missing" };
   if (present.length > 1) {
-    const found = present.map((f) => [...new Set([...f.starts, ...f.ends].map((m) => m.text))].join(", "));
+    const found = present.map((f) =>
+      [...new Set([...f.starts, ...f.ends].map((m) => m.text))].join(", "),
+    );
     return { error: `carries markers of more than one form (${found.join("; ")}); keep one form` };
   }
   const [{ form, starts, ends }] = present;
   const odd = starts.find((m) => m.text !== form.start);
   if (odd) {
-    return { error: `has the start marker line ${odd.text}, which differs from the expected line ${form.start}` };
+    return {
+      error: `has the start marker line ${odd.text}, which differs from the expected line ${form.start}`,
+    };
   }
   if (starts.length !== 1 || ends.length !== 1 || ends[0].at < starts[0].at) {
     return {
@@ -70,6 +78,9 @@ export function syncMarkerBlock({ path, content, existing, expected, check, mess
     reportFirstDifference(expected, existing);
     process.exit(1);
   }
-  writeFileSync(path, content.replace(existing, () => expected));
+  writeFileSync(
+    path,
+    content.replace(existing, () => expected),
+  );
   console.log(messages.regenerated);
 }

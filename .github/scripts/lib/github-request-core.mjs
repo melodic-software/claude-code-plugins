@@ -5,7 +5,10 @@ const GITHUB_API_VERSION = "2022-11-28";
 const GITHUB_ACCEPT_JSON = "application/vnd.github+json";
 
 export const CREDENTIAL_SHAPES = Object.freeze([
-  ["GitHub token", /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/],
+  [
+    "GitHub token",
+    /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/,
+  ],
   ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{20,}/],
 ]);
 
@@ -52,7 +55,9 @@ function redactText(text, token = "") {
 
 async function readResponseText(response) {
   try {
-    return typeof response.clone === "function" ? await response.clone().text() : await response.text();
+    return typeof response.clone === "function"
+      ? await response.clone().text()
+      : await response.text();
   } catch {
     return "";
   }
@@ -74,14 +79,17 @@ export async function responseDetail(response, { token = "" } = {}) {
   const text = redactText(await readResponseText(response), token);
   const fields = [
     `status=${response.status}`,
-    ...["remaining", "reset", "resource"].map((key) => `x-ratelimit-${key}=${header(`x-ratelimit-${key}`) ?? "none"}`),
+    ...["remaining", "reset", "resource"].map(
+      (key) => `x-ratelimit-${key}=${header(`x-ratelimit-${key}`) ?? "none"}`,
+    ),
     ...(header("retry-after") === null ? [] : [`retry-after=${header("retry-after")}`]),
     `body=${JSON.stringify(text.slice(0, MAX_DETAIL_BODY))}`,
   ];
   return fields.join(" ").replaceAll("%", "%25");
 }
 
-export const detailSuffix = (error) => (typeof error?.detail === "string" && error.detail ? ` [${error.detail}]` : "");
+export const detailSuffix = (error) =>
+  typeof error?.detail === "string" && error.detail ? ` [${error.detail}]` : "";
 
 export const isFault = (error) =>
   (error?.name === "GitHubError" && (error.status >= 500 || error.status === 429)) ||

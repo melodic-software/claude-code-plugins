@@ -1,146 +1,160 @@
-import type { EngineInterface, PromptOrigin, Register, SessionRateLimit, Timer } from 'claude-code'
+import type { EngineInterface, PromptOrigin, Register, SessionRateLimit, Timer } from "claude-code";
 
-import { desktopNotice, type DesktopChange } from './desktop-notice.js'
-import { contractFile, readTiers } from './levels.js'
+import { type DesktopChange, desktopNotice } from "./desktop-notice.js";
+import { contractFile, readTiers } from "./levels.js";
 
-const SNAPSHOT_FILE = 'rate-limits.json'
-const HELPER = 'lib/write-snapshot.mjs'
-const PAUSE_EDGE = 95
-const FLOOR_MS = 300_000
-const WRITE_TIMER_MS = 60_000
-const REOFFER_MS = 5_000
-const RESET_SLACK_MS = 60_000
+const SNAPSHOT_FILE = "rate-limits.json";
+const HELPER = "lib/write-snapshot.mjs";
+const PAUSE_EDGE = 95;
+const FLOOR_MS = 300_000;
+const WRITE_TIMER_MS = 60_000;
+const REOFFER_MS = 5_000;
+const RESET_SLACK_MS = 60_000;
 const WINDOWS = [
-  { kind: 'five_hour', name: '5-hour', short: '5h' },
-  { kind: 'seven_day', name: '7-day', short: '7d' },
-] as const
-const DATA_ITEMS = ['verdict', 'percent', 'window', 'reset']
-const RANK = { quiet: 0, approach: 1, edge: 2 } as const
-const PERSON_ORIGINS = ['composer', 'bridge']
-const COMMAND = 'rate-limits'
-const USAGE = `Usage: /${COMMAND} [band [on|off]]`
-const README = 'https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/rate-limits/README.md'
+  { kind: "five_hour", name: "5-hour", short: "5h" },
+  { kind: "seven_day", name: "7-day", short: "7d" },
+] as const;
+const DATA_ITEMS = ["verdict", "percent", "window", "reset"];
+const RANK = { quiet: 0, approach: 1, edge: 2 } as const;
+const PERSON_ORIGINS = ["composer", "bridge"];
+const COMMAND = "rate-limits";
+const USAGE = `Usage: /${COMMAND} [band [on|off]]`;
+const README =
+  "https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/rate-limits/README.md";
 
-type Level = 'quiet' | 'approach' | 'edge'
-type Event = Level | 'reset'
-type Crossing = Exclude<Event, 'quiet'>
-type Reading = Map<string, SessionRateLimit>
-type Due = { event: Event; limit: SessionRateLimit | undefined }
-type Identity = { uuid?: string; email?: string }
-type Voided = { cause: 'account' | 'reset'; kinds: string[] }
+type Level = "quiet" | "approach" | "edge";
+type Event = Level | "reset";
+type Crossing = Exclude<Event, "quiet">;
+type Reading = Map<string, SessionRateLimit>;
+type Due = { event: Event; limit: SessionRateLimit | undefined };
+type Identity = { uuid?: string; email?: string };
+type Voided = { cause: "account" | "reset"; kinds: string[] };
 type Config = {
-  bad: string[]
-  writes: boolean
-  lines: boolean
-  operator: boolean
-  threshold: number
-  approach: number
-  data: Set<string>
-  band: boolean
-  toast: boolean
-  switchUrl: string | undefined
-}
-type Notice = { text: string; kind: 'crossing' | 'operator'; changes?: DesktopChange[] }
+  bad: string[];
+  writes: boolean;
+  lines: boolean;
+  operator: boolean;
+  threshold: number;
+  approach: number;
+  data: Set<string>;
+  band: boolean;
+  toast: boolean;
+  switchUrl: string | undefined;
+};
+type Notice = { text: string; kind: "crossing" | "operator"; changes?: DesktopChange[] };
 type Body = {
-  captured_at: string
-  session_id: string
-  rate_limits?: Record<string, { used_percentage: number; resets_at?: number }>
-  account?: { email: string }
-}
+  captured_at: string;
+  session_id: string;
+  rate_limits?: Record<string, { used_percentage: number; resets_at?: number }>;
+  account?: { email: string };
+};
 type State = {
-  reading: Reading | undefined
-  levels: Map<string, { level: Level; resetsMs: number }>
-  limits: readonly SessionRateLimit[]
-  pending: Map<string, Due>
-  toastQueue: [string, Crossing][]
-  heldToasts: [string, Crossing][]
-  rowSeen: boolean
-  handoff: Map<string, Due>
-  handoffVoided: Voided | undefined
-  account: Identity | undefined
-  staleSig: string | undefined
-  voided: Voided | undefined
-  refreshSeq: number
-  appliedSeq: number
-  restate: boolean
-  restateIfLoud: boolean
-  branched: boolean
-  forceAutomatic: boolean
-  origin: PromptOrigin | undefined
-  notice: Notice | undefined
-  bandShown: boolean
-  lastResponseAtMs: number | undefined
-  responseEmail: string | undefined
-  identityCache: { key: string; identity: Identity } | undefined
-  lastAttempt: { sig: string; at: number } | undefined
-  loggedOnce: Set<string>
-  writing: Promise<void>
-  writeTimer: Timer | undefined
-  reofferTimer: Timer | undefined
-}
+  reading: Reading | undefined;
+  levels: Map<string, { level: Level; resetsMs: number }>;
+  limits: readonly SessionRateLimit[];
+  pending: Map<string, Due>;
+  toastQueue: [string, Crossing][];
+  heldToasts: [string, Crossing][];
+  rowSeen: boolean;
+  handoff: Map<string, Due>;
+  handoffVoided: Voided | undefined;
+  account: Identity | undefined;
+  staleSig: string | undefined;
+  voided: Voided | undefined;
+  refreshSeq: number;
+  appliedSeq: number;
+  restate: boolean;
+  restateIfLoud: boolean;
+  branched: boolean;
+  forceAutomatic: boolean;
+  origin: PromptOrigin | undefined;
+  notice: Notice | undefined;
+  bandShown: boolean;
+  lastResponseAtMs: number | undefined;
+  responseEmail: string | undefined;
+  identityCache: { key: string; identity: Identity } | undefined;
+  lastAttempt: { sig: string; at: number } | undefined;
+  loggedOnce: Set<string>;
+  writing: Promise<void>;
+  writeTimer: Timer | undefined;
+  reofferTimer: Timer | undefined;
+};
 
 export const parseConfig = (options: Record<string, unknown>): Config => {
-  const bad: string[] = []
+  const bad: string[] = [];
   const reject = (key: string, kind: string, fallback: string) =>
-    bad.push(`option ${key} is ${kind}; using the default, ${fallback}`)
+    bad.push(`option ${key} is ${kind}; using the default, ${fallback}`);
   const number = (key: string, fallback: number) => {
-    const value = options[key]
-    if (value === undefined) return fallback
-    if (typeof value === 'number' && value >= 1 && value <= 100) return value
-    reject(key, typeof value === 'number' ? `${value}, outside 1 to 100` : `a ${typeof value}, not a number`, String(fallback))
-    return fallback
+    const value = options[key];
+    if (value === undefined) return fallback;
+    if (typeof value === "number" && value >= 1 && value <= 100) return value;
+    reject(
+      key,
+      typeof value === "number" ? `${value}, outside 1 to 100` : `a ${typeof value}, not a number`,
+      String(fallback),
+    );
+    return fallback;
+  };
+  const raw = options.rate_limit_line_data;
+  const items = String(raw ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s !== "");
+  const known = items.length > 0 && items.every((s) => DATA_ITEMS.includes(s));
+  if (raw !== undefined && String(raw).trim() !== "" && !known) {
+    const shown = typeof raw === "string" ? JSON.stringify(raw.slice(0, 40)) : `a ${typeof raw}`;
+    reject(
+      "rate_limit_line_data",
+      `${shown}, not a list of ${DATA_ITEMS.join(", ")}`,
+      DATA_ITEMS.join(","),
+    );
   }
-  const raw = options.rate_limit_line_data
-  const items = String(raw ?? '')
-    .split(',')
-    .map(s => s.trim().toLowerCase())
-    .filter(s => s !== '')
-  const known = items.length > 0 && items.every(s => DATA_ITEMS.includes(s))
-  if (raw !== undefined && String(raw).trim() !== '' && !known) {
-    const shown = typeof raw === 'string' ? JSON.stringify(raw.slice(0, 40)) : `a ${typeof raw}`
-    reject('rate_limit_line_data', `${shown}, not a list of ${DATA_ITEMS.join(', ')}`, DATA_ITEMS.join(','))
-  }
-  const data = new Set(known ? items : DATA_ITEMS)
-  const url = typeof options.account_switch_url === 'string' ? options.account_switch_url.trim() : ''
-  const switchUrl = /^https?:\/\/\S+$/.test(url) ? url : undefined
-  if (url !== '' && switchUrl === undefined) reject('account_switch_url', 'not one http(s) URL', 'no link')
+  const data = new Set(known ? items : DATA_ITEMS);
+  const url =
+    typeof options.account_switch_url === "string" ? options.account_switch_url.trim() : "";
+  const switchUrl = /^https?:\/\/\S+$/.test(url) ? url : undefined;
+  if (url !== "" && switchUrl === undefined)
+    reject("account_switch_url", "not one http(s) URL", "no link");
   return {
     bad,
     writes: !Object.is(options.rate_limits_enabled, false),
     lines: Object.is(options.model_notices, true),
-    operator: options.rate_limit_report_mode === 'operator',
-    threshold: number('rate_limit_line_threshold', PAUSE_EDGE),
-    approach: number('rate_limit_approach_pct', 90),
+    operator: options.rate_limit_report_mode === "operator",
+    threshold: number("rate_limit_line_threshold", PAUSE_EDGE),
+    approach: number("rate_limit_approach_pct", 90),
     data,
     band: Object.is(options.rate_limits_band, true),
     toast: !Object.is(options.rate_limits_toast, false),
     switchUrl,
-  }
-}
+  };
+};
 
-const resetsMsOf = (limit: SessionRateLimit) => (limit.resetsAt === undefined ? NaN : Date.parse(limit.resetsAt))
+const resetsMsOf = (limit: SessionRateLimit) =>
+  limit.resetsAt === undefined ? NaN : Date.parse(limit.resetsAt);
 
 export const liveWindows = (limits: readonly SessionRateLimit[], nowMs: number): Reading => {
-  const reading: Reading = new Map()
+  const reading: Reading = new Map();
   for (const { kind } of WINDOWS) {
-    const limit = limits.find(l => l.kind === kind)
-    if (limit === undefined) continue
-    const resetsMs = resetsMsOf(limit)
-    if (Number.isFinite(resetsMs) && resetsMs <= nowMs) continue
-    reading.set(kind, limit)
+    const limit = limits.find((l) => l.kind === kind);
+    if (limit === undefined) continue;
+    const resetsMs = resetsMsOf(limit);
+    if (Number.isFinite(resetsMs) && resetsMs <= nowMs) continue;
+    reading.set(kind, limit);
   }
-  return reading
-}
+  return reading;
+};
 
 const levelOf = (percent: number, cfg: Config): Level =>
-  percent >= cfg.threshold ? 'edge' : percent >= cfg.approach ? 'approach' : 'quiet'
+  percent >= cfg.threshold ? "edge" : percent >= cfg.approach ? "approach" : "quiet";
 
-const edgeName = (cfg: Config) => `${cfg.threshold}% line threshold`
+const edgeName = (cfg: Config) => `${cfg.threshold}% line threshold`;
 
 const resetLabel = (iso: string) => {
-  const at = new Date(iso)
-  return Number.isNaN(at.getTime()) ? iso : `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-}
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime())
+    ? iso
+    : `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+};
 
 const modelVerdict = (event: Event, cfg: Config) =>
   ({
@@ -148,151 +162,187 @@ const modelVerdict = (event: Event, cfg: Config) =>
     approach: `at or above ${cfg.approach}%`,
     quiet: `below ${cfg.threshold}%`,
     reset: `reset, now below ${cfg.threshold}%`,
-  })[event]
+  })[event];
 
-const spendOf = (st: State) => st.limits.find(l => l.kind === 'spend_limit')
+const spendOf = (st: State) => st.limits.find((l) => l.kind === "spend_limit");
 
-const windowOf = (kind: string) => WINDOWS.find(w => w.kind === kind)
+const windowOf = (kind: string) => WINDOWS.find((w) => w.kind === kind);
 
 const clause = (kind: string, event: Event, limit: SessionRateLimit | undefined, cfg: Config) => {
-  const subject = cfg.data.has('window') ? `${windowOf(kind)?.name ?? kind} window` : 'a rate-limit window'
-  const percent = limit !== undefined && cfg.data.has('percent') ? `${limit.percentUsed}% used` : undefined
-  let text = `${subject} ${modelVerdict(event, cfg)}${percent ? ` (${percent})` : ''}`
-  if (event !== 'reset' && cfg.data.has('reset') && limit?.resetsAt !== undefined) {
-    text += `, resets at ${resetLabel(limit.resetsAt)}`
+  const subject = cfg.data.has("window")
+    ? `${windowOf(kind)?.name ?? kind} window`
+    : "a rate-limit window";
+  const percent =
+    limit !== undefined && cfg.data.has("percent") ? `${limit.percentUsed}% used` : undefined;
+  let text = `${subject} ${modelVerdict(event, cfg)}${percent ? ` (${percent})` : ""}`;
+  if (event !== "reset" && cfg.data.has("reset") && limit?.resetsAt !== undefined) {
+    text += `, resets at ${resetLabel(limit.resetsAt)}`;
   }
-  return text
-}
+  return text;
+};
 
-const toastBody = (kind: string, event: Crossing, limit: SessionRateLimit | undefined, cfg: Config) => {
-  const short = windowOf(kind)?.short ?? kind
-  if (event === 'reset') return `${short} reset, below the ${edgeName(cfg)}`
-  const text = `${short} ${event === 'edge' ? 'at' : 'nearing'} the ${edgeName(cfg)}`
-  if (limit?.resetsAt === undefined) return text
-  const label = resetLabel(limit.resetsAt)
-  return `${text} · resets ${kind === 'five_hour' ? label.replace(/^\d{4}-\d{2}-\d{2} /, '') : label}`
-}
+const toastBody = (
+  kind: string,
+  event: Crossing,
+  limit: SessionRateLimit | undefined,
+  cfg: Config,
+) => {
+  const short = windowOf(kind)?.short ?? kind;
+  if (event === "reset") return `${short} reset, below the ${edgeName(cfg)}`;
+  const text = `${short} ${event === "edge" ? "at" : "nearing"} the ${edgeName(cfg)}`;
+  if (limit?.resetsAt === undefined) return text;
+  const label = resetLabel(limit.resetsAt);
+  return `${text} · resets ${kind === "five_hour" ? label.replace(/^\d{4}-\d{2}-\d{2} /, "") : label}`;
+};
 
-const order = (kind: string) => WINDOWS.findIndex(w => w.kind === kind)
+const order = (kind: string) => WINDOWS.findIndex((w) => w.kind === kind);
 
 export const recordCrossings = (st: State, reading: Reading, cfg: Config, nowMs: number) => {
-  const changes: [string, Crossing][] = []
-  const moved: string[] = []
+  const changes: [string, Crossing][] = [];
+  const moved: string[] = [];
   for (const { kind } of WINDOWS) {
-    const limit = reading.get(kind)
-    let prev = st.levels.get(kind)
+    const limit = reading.get(kind);
+    let prev = st.levels.get(kind);
     if (prev !== undefined && (limit === undefined || prev.resetsMs <= nowMs)) {
-      if (prev.level === 'edge') {
-        st.pending.set(kind, { event: 'reset', limit })
-        changes.push([kind, 'reset'])
-      } else st.pending.delete(kind)
-      st.levels.delete(kind)
-      prev = undefined
+      if (prev.level === "edge") {
+        st.pending.set(kind, { event: "reset", limit });
+        changes.push([kind, "reset"]);
+      } else st.pending.delete(kind);
+      st.levels.delete(kind);
+      prev = undefined;
     }
-    if (limit === undefined) continue
-    const level = levelOf(limit.percentUsed, cfg)
-    const resetsMs = resetsMsOf(limit)
-    if (prev !== undefined && Number.isFinite(prev.resetsMs) && resetsMs < prev.resetsMs - RESET_SLACK_MS) {
-      if (prev.level !== 'quiet' || st.pending.has(kind) || st.handoff.has(kind)) moved.push(kind)
-      dropWindows(st, [kind])
-      prev = undefined
+    if (limit === undefined) continue;
+    const level = levelOf(limit.percentUsed, cfg);
+    const resetsMs = resetsMsOf(limit);
+    if (
+      prev !== undefined &&
+      Number.isFinite(prev.resetsMs) &&
+      resetsMs < prev.resetsMs - RESET_SLACK_MS
+    ) {
+      if (prev.level !== "quiet" || st.pending.has(kind) || st.handoff.has(kind)) moved.push(kind);
+      dropWindows(st, [kind]);
+      prev = undefined;
     }
-    if (prev !== undefined && RANK[level] <= RANK[prev.level]) continue
-    st.levels.set(kind, { level, resetsMs: Number.isFinite(resetsMs) ? resetsMs : Infinity })
-    if (level === 'quiet') continue
-    st.pending.set(kind, { event: level, limit })
-    if (prev !== undefined) changes.push([kind, level])
+    if (prev !== undefined && RANK[level] <= RANK[prev.level]) continue;
+    st.levels.set(kind, { level, resetsMs: Number.isFinite(resetsMs) ? resetsMs : Infinity });
+    if (level === "quiet") continue;
+    st.pending.set(kind, { event: level, limit });
+    if (prev !== undefined) changes.push([kind, level]);
   }
-  if (moved.length > 0) st.voided = mergeVoided(st.voided, { cause: 'reset', kinds: moved })
-  return changes
-}
+  if (moved.length > 0) st.voided = mergeVoided(st.voided, { cause: "reset", kinds: moved });
+  return changes;
+};
 
 const mergeVoided = (a: Voided | undefined, b: Voided | undefined): Voided | undefined => {
-  if (a === undefined || b === undefined) return a ?? b
-  if (a.cause === 'account') return a
-  if (b.cause === 'account') return b
-  return { cause: 'reset', kinds: [...new Set([...a.kinds, ...b.kinds])] }
-}
+  if (a === undefined || b === undefined) return a ?? b;
+  if (a.cause === "account") return a;
+  if (b.cause === "account") return b;
+  return { cause: "reset", kinds: [...new Set([...a.kinds, ...b.kinds])] };
+};
 
 const dropWindows = (st: State, kinds: readonly string[]) => {
   for (const kind of kinds) {
-    st.levels.delete(kind)
-    st.pending.delete(kind)
-    st.handoff.delete(kind)
+    st.levels.delete(kind);
+    st.pending.delete(kind);
+    st.handoff.delete(kind);
   }
-  st.toastQueue = st.toastQueue.filter(([kind]) => !kinds.includes(kind))
-  st.heldToasts = st.heldToasts.filter(([kind]) => !kinds.includes(kind))
-}
+  st.toastQueue = st.toastQueue.filter(([kind]) => !kinds.includes(kind));
+  st.heldToasts = st.heldToasts.filter(([kind]) => !kinds.includes(kind));
+};
 
 const windowSig = (limits: readonly SessionRateLimit[]) =>
-  JSON.stringify(WINDOWS.map(({ kind }) => limits.find(l => l.kind === kind)).map(l => l && [l.percentUsed, l.resetsAt ?? null]))
+  JSON.stringify(
+    WINDOWS.map(({ kind }) => limits.find((l) => l.kind === kind)).map(
+      (l) => l && [l.percentUsed, l.resetsAt ?? null],
+    ),
+  );
 
 const dueEvents = (st: State, cfg: Config): [string, Due][] => {
   const restated = (edgeOnly: boolean): [string, Due][] =>
     [...st.levels].flatMap(([kind, w]): [string, Due][] => {
-      const limit = st.reading?.get(kind)
-      if (w.level === 'quiet' || (edgeOnly && w.level !== 'edge') || limit === undefined) return []
-      return RANK[levelOf(limit.percentUsed, cfg)] < RANK[w.level] ? [] : [[kind, { event: w.level, limit }]]
-    })
-  const due = st.restate ? restated(false) : [...new Map<string, Due>([...st.pending.entries(), ...(st.restateIfLoud ? restated(true) : [])])]
-  return due.filter(([kind]) => !st.voided?.kinds.includes(kind))
-}
+      const limit = st.reading?.get(kind);
+      if (w.level === "quiet" || (edgeOnly && w.level !== "edge") || limit === undefined) return [];
+      return RANK[levelOf(limit.percentUsed, cfg)] < RANK[w.level]
+        ? []
+        : [[kind, { event: w.level, limit }]];
+    });
+  const due = st.restate
+    ? restated(false)
+    : [
+        ...new Map<string, Due>([
+          ...st.pending.entries(),
+          ...(st.restateIfLoud ? restated(true) : []),
+        ]),
+      ];
+  return due.filter(([kind]) => !st.voided?.kinds.includes(kind));
+};
 
 const voidedLine = (st: State, cfg: Config): { line: string; levels: Level[] } | undefined => {
-  if (st.voided === undefined) return undefined
-  const { cause, kinds } = st.voided
+  if (st.voided === undefined) return undefined;
+  const { cause, kinds } = st.voided;
   const current = WINDOWS.flatMap(({ kind }): [string, SessionRateLimit, Level][] => {
-    const limit = st.staleSig === undefined && kinds.includes(kind) ? st.reading?.get(kind) : undefined
-    return limit === undefined ? [] : [[kind, limit, levelOf(limit.percentUsed, cfg)]]
-  })
+    const limit =
+      st.staleSig === undefined && kinds.includes(kind) ? st.reading?.get(kind) : undefined;
+    return limit === undefined ? [] : [[kind, limit, levelOf(limit.percentUsed, cfg)]];
+  });
   const head =
-    cause === 'account'
-      ? 'the signed-in account changed, so earlier rate-limit lines in this session no longer apply.'
-      : "a window's reset time moved earlier than recorded, so earlier rate-limit lines for that window no longer apply."
+    cause === "account"
+      ? "the signed-in account changed, so earlier rate-limit lines in this session no longer apply."
+      : "a window's reset time moved earlier than recorded, so earlier rate-limit lines for that window no longer apply.";
   const tail =
     current.length > 0
-      ? `Current reading: ${current.map(([kind, limit, level]) => clause(kind, level, limit, cfg)).join('; ')}.`
-      : `No reading yet for this ${cause === 'account' ? 'account' : 'window'}.`
-  return { line: `${head} ${tail}`, levels: current.map(([, , level]) => level) }
-}
+      ? `Current reading: ${current.map(([kind, limit, level]) => clause(kind, level, limit, cfg)).join("; ")}.`
+      : `No reading yet for this ${cause === "account" ? "account" : "window"}.`;
+  return { line: `${head} ${tail}`, levels: current.map(([, , level]) => level) };
+};
 
 const optionsLine = (cfg: Config) =>
-  `options: continue at the same model, effort and review depth; the user can switch accounts${cfg.switchUrl ? ` (${cfg.switchUrl})` : ''}; or schedule work for after the reset. /usage shows what is using the plan (https://code.claude.com/docs/en/costs#track-your-costs). Usage never calls for lowering model, effort or review depth; whether to stop or pause is the user's call, or an opted-in loop lane's floor.`
+  `options: continue at the same model, effort and review depth; the user can switch accounts${cfg.switchUrl ? ` (${cfg.switchUrl})` : ""}; or schedule work for after the reset. /usage shows what is using the plan (https://code.claude.com/docs/en/costs#track-your-costs). Usage never calls for lowering model, effort or review depth; whether to stop or pause is the user's call, or an opted-in loop lane's floor.`;
 
 const dueLines = (st: State, cfg: Config): string[] => {
-  const due = dueEvents(st, cfg).sort(([a], [b]) => order(a) - order(b))
-  const voided = voidedLine(st, cfg)
-  const lines = [...(voided ? [voided.line] : []), ...due.map(([kind, d]) => `${clause(kind, d.event, d.limit, cfg)}.`)]
-  const events: Event[] = [...(voided?.levels ?? []), ...due.map(([, d]) => d.event)]
-  return events.some(e => e === 'approach' || e === 'edge') ? [...lines, optionsLine(cfg)] : lines
-}
+  const due = dueEvents(st, cfg).sort(([a], [b]) => order(a) - order(b));
+  const voided = voidedLine(st, cfg);
+  const lines = [
+    ...(voided ? [voided.line] : []),
+    ...due.map(([kind, d]) => `${clause(kind, d.event, d.limit, cfg)}.`),
+  ];
+  const events: Event[] = [...(voided?.levels ?? []), ...due.map(([, d]) => d.event)];
+  return events.some((e) => e === "approach" || e === "edge")
+    ? [...lines, optionsLine(cfg)]
+    : lines;
+};
 
-const withLines = <T extends { context?: readonly string[] }>($: EngineInterface, e: T, lines: readonly string[]): T => {
-  if (lines.length === 0) return e
-  const prefixed = lines.map(line => `rate-limits: ${line}`)
-  for (const line of prefixed) $.ui.log(line, { to: 'debug' })
-  return { ...e, context: [...(e.context ?? []), ...prefixed] }
-}
+const withLines = <T extends { context?: readonly string[] }>(
+  $: EngineInterface,
+  e: T,
+  lines: readonly string[],
+): T => {
+  if (lines.length === 0) return e;
+  const prefixed = lines.map((line) => `rate-limits: ${line}`);
+  for (const line of prefixed) $.ui.log(line, { to: "debug" });
+  return { ...e, context: [...(e.context ?? []), ...prefixed] };
+};
 
 const consume = (st: State) => {
-  st.pending.clear()
-  st.voided = undefined
-  st.restate = false
-  st.restateIfLoud = false
-  st.forceAutomatic = false
-}
+  st.pending.clear();
+  st.voided = undefined;
+  st.restate = false;
+  st.restateIfLoud = false;
+  st.forceAutomatic = false;
+};
 
-const isPersonTurn = (st: State) => st.origin !== undefined && PERSON_ORIGINS.includes(st.origin.kind)
+const isPersonTurn = (st: State) =>
+  st.origin !== undefined && PERSON_ORIGINS.includes(st.origin.kind);
 
 async function operatorHolds($: EngineInterface, st: State, cfg: Config) {
-  if (!cfg.lines || !cfg.operator || st.forceAutomatic || !isPersonTurn(st)) return false
-  return (await $.session.surfaces()).length > 0
+  if (!cfg.lines || !cfg.operator || st.forceAutomatic || !isPersonTurn(st)) return false;
+  return (await $.session.surfaces()).length > 0;
 }
 
 const isOtherAccount = (a: Identity, b: Identity) =>
   a.uuid !== undefined && b.uuid !== undefined
     ? a.uuid !== b.uuid
-    : a.email !== undefined && b.email !== undefined && a.email !== b.email
+    : a.email !== undefined && b.email !== undefined && a.email !== b.email;
 
 function switchAccount($: EngineInterface, st: State) {
   const told =
@@ -300,322 +350,417 @@ function switchAccount($: EngineInterface, st: State) {
     st.handoffVoided !== undefined ||
     st.pending.size > 0 ||
     st.handoff.size > 0 ||
-    [...st.levels.values()].some(w => w.level !== 'quiet')
-  dropWindows(st, WINDOWS.map(w => w.kind))
-  st.handoffVoided = undefined
-  st.voided = told ? { cause: 'account', kinds: WINDOWS.map(w => w.kind) } : undefined
-  st.staleSig = windowSig(st.limits)
-  clearNotice($, st)
+    [...st.levels.values()].some((w) => w.level !== "quiet");
+  dropWindows(
+    st,
+    WINDOWS.map((w) => w.kind),
+  );
+  st.handoffVoided = undefined;
+  st.voided = told ? { cause: "account", kinds: WINDOWS.map((w) => w.kind) } : undefined;
+  st.staleSig = windowSig(st.limits);
+  clearNotice($, st);
 }
 
 async function currentIdentity($: EngineInterface, st: State) {
-  const home = await homeDir($)
-  const identity = home ? await readIdentity($, st, home) : undefined
-  return identity?.uuid === undefined && identity?.email === undefined ? undefined : identity
+  const home = await homeDir($);
+  const identity = home ? await readIdentity($, st, home) : undefined;
+  return identity?.uuid === undefined && identity?.email === undefined ? undefined : identity;
 }
 
-async function refresh($: EngineInterface, st: State, cfg: Config, limits?: readonly SessionRateLimit[]) {
-  const seq = ++st.refreshSeq
+async function refresh(
+  $: EngineInterface,
+  st: State,
+  cfg: Config,
+  limits?: readonly SessionRateLimit[],
+) {
+  const seq = ++st.refreshSeq;
   const [now, rateLimits, identity] = await Promise.all([
     $.clock.now(),
-    limits ?? $.session.usage().then(u => u.rateLimits),
+    limits ?? $.session.usage().then((u) => u.rateLimits),
     currentIdentity($, st).catch(() => undefined),
-  ])
-  if (seq < st.appliedSeq) return
-  st.appliedSeq = seq
+  ]);
+  if (seq < st.appliedSeq) return;
+  st.appliedSeq = seq;
   if (identity !== undefined) {
-    const switched = st.account !== undefined && isOtherAccount(st.account, identity)
-    if (switched) switchAccount($, st)
-    st.account = switched ? identity : { ...st.account, ...identity }
+    const switched = st.account !== undefined && isOtherAccount(st.account, identity);
+    if (switched) switchAccount($, st);
+    st.account = switched ? identity : { ...st.account, ...identity };
   }
-  const hasWindows = rateLimits.some(l => WINDOWS.some(w => w.kind === l.kind))
-  if (hasWindows && st.staleSig !== undefined && windowSig(rateLimits) !== st.staleSig) st.staleSig = undefined
-  const reading = liveWindows(rateLimits, now)
-  const changed = bandText(reading) !== bandText(st.reading)
-  st.reading = reading
-  st.limits = rateLimits
-  if (changed) $.ui.invalidate('ui.render')
-  if (hasWindows && st.staleSig === undefined) st.toastQueue.push(...recordCrossings(st, reading, cfg, now))
+  const hasWindows = rateLimits.some((l) => WINDOWS.some((w) => w.kind === l.kind));
+  if (hasWindows && st.staleSig !== undefined && windowSig(rateLimits) !== st.staleSig)
+    st.staleSig = undefined;
+  const reading = liveWindows(rateLimits, now);
+  const changed = bandText(reading) !== bandText(st.reading);
+  st.reading = reading;
+  st.limits = rateLimits;
+  if (changed) $.ui.invalidate("ui.render");
+  if (hasWindows && st.staleSig === undefined)
+    st.toastQueue.push(...recordCrossings(st, reading, cfg, now));
 }
 
-function clearNotice($: EngineInterface, st: State, kind?: Notice['kind']) {
-  if (st.notice === undefined || (kind !== undefined && st.notice.kind !== kind)) return
-  st.notice = undefined
-  st.reofferTimer = stopTimer(st.reofferTimer)
-  $.ui.invalidate('ui.render')
+function clearNotice($: EngineInterface, st: State, kind?: Notice["kind"]) {
+  if (st.notice === undefined || (kind !== undefined && st.notice.kind !== kind)) return;
+  st.notice = undefined;
+  st.reofferTimer = stopTimer(st.reofferTimer);
+  $.ui.invalidate("ui.render");
 }
 
 async function takeLines($: EngineInterface, st: State, cfg: Config): Promise<string[]> {
   if (!cfg.lines) {
-    consume(st)
-    return []
+    consume(st);
+    return [];
   }
-  if (await operatorHolds($, st, cfg)) return []
-  const lines = dueLines(st, cfg)
-  if ((st.restate || st.restateIfLoud) && (st.reading?.size ?? 0) === 0) return []
-  consume(st)
-  if (lines.length > 0 && st.notice?.kind === 'operator') {
-    releaseHeld(st, st.rowSeen)
-    clearNotice($, st)
+  if (await operatorHolds($, st, cfg)) return [];
+  const lines = dueLines(st, cfg);
+  if ((st.restate || st.restateIfLoud) && (st.reading?.size ?? 0) === 0) return [];
+  consume(st);
+  if (lines.length > 0 && st.notice?.kind === "operator") {
+    releaseHeld(st, st.rowSeen);
+    clearNotice($, st);
   }
-  return lines
+  return lines;
 }
 
 function releaseHeld(st: State, seen: boolean) {
-  if (!seen) st.toastQueue.unshift(...st.heldToasts)
-  st.heldToasts = []
+  if (!seen) st.toastQueue.unshift(...st.heldToasts);
+  st.heldToasts = [];
 }
 
 async function flushToasts($: EngineInterface, st: State, cfg: Config, held?: boolean) {
   try {
-    if (st.toastQueue.length === 0) return
-    if (held ?? (await operatorHolds($, st, cfg))) return
-    const changes = st.toastQueue.splice(0).sort(([a], [b]) => order(a) - order(b))
-    const tiers = await readTiers($, await homeDir($))
-    const bodies: string[] = []
-    const desktop: DesktopChange[] = []
+    if (st.toastQueue.length === 0) return;
+    if (held ?? (await operatorHolds($, st, cfg))) return;
+    const changes = st.toastQueue.splice(0).sort(([a], [b]) => order(a) - order(b));
+    const tiers = await readTiers($, await homeDir($));
+    const bodies: string[] = [];
+    const desktop: DesktopChange[] = [];
     for (const [kind, event] of changes) {
-      const limit = st.reading?.get(kind)
-      const body = toastBody(kind, event, limit, cfg)
-      bodies.push(body)
-      desktop.push({ window: windowOf(kind)?.name ?? kind, event, percent: limit?.percentUsed, resetsAt: limit?.resetsAt, threshold: cfg.threshold, tiers })
-      $.ui.log(`rate-limits: ${body} · more: /${COMMAND}`, { to: 'transcript' })
-      if (cfg.toast) $.ui.toast(body)
+      const limit = st.reading?.get(kind);
+      const body = toastBody(kind, event, limit, cfg);
+      bodies.push(body);
+      desktop.push({
+        window: windowOf(kind)?.name ?? kind,
+        event,
+        percent: limit?.percentUsed,
+        resetsAt: limit?.resetsAt,
+        threshold: cfg.threshold,
+        tiers,
+      });
+      $.ui.log(`rate-limits: ${body} · more: /${COMMAND}`, { to: "transcript" });
+      if (cfg.toast) $.ui.toast(body);
     }
-    if (st.notice?.kind !== 'operator') {
-      st.notice = { text: `rate-limits: ${bodies.join('; ')} · more: /${COMMAND}`, kind: 'crossing', changes: desktop }
-      $.ui.invalidate('ui.render')
+    if (st.notice?.kind !== "operator") {
+      st.notice = {
+        text: `rate-limits: ${bodies.join("; ")} · more: /${COMMAND}`,
+        kind: "crossing",
+        changes: desktop,
+      };
+      $.ui.invalidate("ui.render");
     }
   } catch (error) {
-    logOnce($, st, 'flush-failed', `window change not shown: ${errorText(error)}`)
+    logOnce($, st, "flush-failed", `window change not shown: ${errorText(error)}`);
   }
 }
 
-async function deliver<T extends { context?: readonly string[] }>($: EngineInterface, st: State, cfg: Config, target: T): Promise<T> {
-  const held = await operatorHolds($, st, cfg)
-  const lines = await takeLines($, st, cfg)
-  await flushToasts($, st, cfg, held)
-  return withLines($, target, lines)
+async function deliver<T extends { context?: readonly string[] }>(
+  $: EngineInterface,
+  st: State,
+  cfg: Config,
+  target: T,
+): Promise<T> {
+  const held = await operatorHolds($, st, cfg);
+  const lines = await takeLines($, st, cfg);
+  await flushToasts($, st, cfg, held);
+  return withLines($, target, lines);
 }
 
 const noticeShows = (st: State, surface: string) =>
-  st.notice !== undefined && (st.notice.kind === 'operator' || surface !== 'terminal')
+  st.notice !== undefined && (st.notice.kind === "operator" || surface !== "terminal");
 
 export const bandText = (reading: Reading | undefined) =>
   `rate-limits: ${WINDOWS.filter(({ kind }) => !reading?.size || reading.has(kind))
     .map(({ kind, short }) => {
-      const limit = reading?.get(kind)
-      return `${short} ${limit === undefined ? '-' : `${limit.percentUsed}%`}`
+      const limit = reading?.get(kind);
+      return `${short} ${limit === undefined ? "-" : `${limit.percentUsed}%`}`;
     })
-    .join(' | ')}`
+    .join(" | ")}`;
 
 async function statusText($: EngineInterface, st: State, cfg: Config) {
-  await refresh($, st, cfg)
+  await refresh($, st, cfg);
   const windows = WINDOWS.map(({ kind, name }) => {
-    const limit = st.reading?.get(kind)
-    if (limit === undefined) return `${name} window: ${st.reading?.size ? 'not in the last response' : 'no reading'}`
-    const reset = limit.resetsAt === undefined ? '' : `, resets at ${resetLabel(limit.resetsAt)}`
-    return `${name} window: ${limit.percentUsed}% used, ${modelVerdict(levelOf(limit.percentUsed, cfg), cfg)}${reset}`
-  })
-  const home = await homeDir($)
+    const limit = st.reading?.get(kind);
+    if (limit === undefined)
+      return `${name} window: ${st.reading?.size ? "not in the last response" : "no reading"}`;
+    const reset = limit.resetsAt === undefined ? "" : `, resets at ${resetLabel(limit.resetsAt)}`;
+    return `${name} window: ${limit.percentUsed}% used, ${modelVerdict(levelOf(limit.percentUsed, cfg), cfg)}${reset}`;
+  });
+  const home = await homeDir($);
   const snapshot = !cfg.writes
-    ? 'off (rate_limits_enabled is false)'
+    ? "off (rate_limits_enabled is false)"
     : home
       ? contractFile(home, SNAPSHOT_FILE)
-      : 'no home directory to write under'
-  const spend = spendOf(st)
+      : "no home directory to write under";
+  const spend = spendOf(st);
   return [
-    'From the last API response:',
+    "From the last API response:",
     ...windows,
     ...(spend ? [`Spend limit: ${spend.percentUsed}% used`] : []),
     `Line threshold ${cfg.threshold}%, approach mark ${cfg.approach}%.`,
-    `Band row ${st.bandShown ? 'on' : 'off'}, window-change toast ${cfg.toast ? 'on' : 'off'}. Set the row with /${COMMAND} band [on|off].`,
+    `Band row ${st.bandShown ? "on" : "off"}, window-change toast ${cfg.toast ? "on" : "off"}. Set the row with /${COMMAND} band [on|off].`,
     `Snapshot: ${snapshot}`,
     `README: ${README}`,
-  ].join('\n')
+  ].join("\n");
 }
 
-const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 export const isEmailShaped = (value: unknown): value is string => {
-  if (typeof value !== 'string') return false
-  const points = [...value].map(c => c.codePointAt(0) ?? 0)
-  return points.length >= 3 && points.length <= 254 && value.includes('@') && !points.some(p => p < 32 || p === 34 || p === 92 || p === 127)
-}
+  if (typeof value !== "string") return false;
+  const points = [...value].map((c) => c.codePointAt(0) ?? 0);
+  return (
+    points.length >= 3 &&
+    points.length <= 254 &&
+    value.includes("@") &&
+    !points.some((p) => p < 32 || p === 34 || p === 92 || p === 127)
+  );
+};
 
-const homeDir = async ($: EngineInterface) => (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
+const homeDir = async ($: EngineInterface) =>
+  (await $.env.get("HOME")) || (await $.env.get("USERPROFILE"));
 
-const isIdShaped = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9-]{1,128}$/.test(value)
+const isIdShaped = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z0-9-]{1,128}$/.test(value);
 
-async function readIdentity($: EngineInterface, st: State, home: string): Promise<Identity | undefined> {
-  const path = `${(await $.env.get('CLAUDE_CONFIG_DIR')) || home}/.claude.json`
-  const stat = await $.fs.stat(path).catch(() => undefined)
-  if (stat === undefined || stat.kind !== 'file') return undefined
-  const key = `${path}|${stat.mtimeMs}|${stat.size}`
-  if (st.identityCache?.key === key) return st.identityCache.identity
-  const text = await $.fs.read(path).catch(() => undefined)
-  if (typeof text !== 'string') return undefined
-  const identity: Identity = {}
+async function readIdentity(
+  $: EngineInterface,
+  st: State,
+  home: string,
+): Promise<Identity | undefined> {
+  const path = `${(await $.env.get("CLAUDE_CONFIG_DIR")) || home}/.claude.json`;
+  const stat = await $.fs.stat(path).catch(() => undefined);
+  if (stat === undefined || stat.kind !== "file") return undefined;
+  const key = `${path}|${stat.mtimeMs}|${stat.size}`;
+  if (st.identityCache?.key === key) return st.identityCache.identity;
+  const text = await $.fs.read(path).catch(() => undefined);
+  if (typeof text !== "string") return undefined;
+  const identity: Identity = {};
   try {
-    const account = JSON.parse(text)?.oauthAccount
-    if (isIdShaped(account?.accountUuid)) identity.uuid = account.accountUuid
-    if (isEmailShaped(account?.emailAddress)) identity.email = account.emailAddress
+    const account = JSON.parse(text)?.oauthAccount;
+    if (isIdShaped(account?.accountUuid)) identity.uuid = account.accountUuid;
+    if (isEmailShaped(account?.emailAddress)) identity.email = account.emailAddress;
   } catch {}
-  st.identityCache = { key, identity }
-  return identity
+  st.identityCache = { key, identity };
+  return identity;
 }
 
 async function recordResponse($: EngineInterface, st: State, cfg: Config) {
-  st.lastResponseAtMs = await $.clock.now()
-  st.responseEmail = undefined
-  const home = await homeDir($)
-  if (cfg.writes && home) st.responseEmail = (await readIdentity($, st, home))?.email
+  st.lastResponseAtMs = await $.clock.now();
+  st.responseEmail = undefined;
+  const home = await homeDir($);
+  if (cfg.writes && home) st.responseEmail = (await readIdentity($, st, home))?.email;
 }
 
 async function accountEmail($: EngineInterface, st: State, home: string) {
-  if (st.responseEmail === undefined) return undefined
-  const email = (await readIdentity($, st, home))?.email
-  return email !== undefined && email === st.responseEmail ? email : undefined
+  if (st.responseEmail === undefined) return undefined;
+  const email = (await readIdentity($, st, home))?.email;
+  return email !== undefined && email === st.responseEmail ? email : undefined;
 }
 
-export const snapshotBody = (capturedAt: string, sessionId: string, reading: Reading, email?: string): Body => {
+export const snapshotBody = (
+  capturedAt: string,
+  sessionId: string,
+  reading: Reading,
+  email?: string,
+): Body => {
   const windows = [...reading.entries()].map(([kind, l]) => {
-    const resetsMs = resetsMsOf(l)
-    const resets = Number.isFinite(resetsMs) ? { resets_at: Math.floor(resetsMs / 1000) } : {}
-    return [kind, { used_percentage: l.percentUsed, ...resets }] as const
-  })
+    const resetsMs = resetsMsOf(l);
+    const resets = Number.isFinite(resetsMs) ? { resets_at: Math.floor(resetsMs / 1000) } : {};
+    return [kind, { used_percentage: l.percentUsed, ...resets }] as const;
+  });
   return {
     captured_at: capturedAt,
     session_id: sessionId,
     ...(windows.length > 0 ? { rate_limits: Object.fromEntries(windows) } : {}),
     ...(email ? { account: { email } } : {}),
-  }
-}
+  };
+};
 
 const wholePoints = (body: Partial<Body> | undefined) =>
   JSON.stringify(
     Object.entries(body?.rate_limits ?? {})
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([kind, w]) => [kind, Math.floor(Number(w?.used_percentage)), w?.resets_at ?? null]),
-  )
+  );
 
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-const logOnce = ($: EngineInterface, st: State, key: string, text: string, to: 'debug' | 'transcript' = 'debug') => {
-  if (st.loggedOnce.has(key)) return
-  st.loggedOnce.add(key)
-  $.ui.log(`rate-limits: ${text}`, { to })
-}
+const logOnce = (
+  $: EngineInterface,
+  st: State,
+  key: string,
+  text: string,
+  to: "debug" | "transcript" = "debug",
+) => {
+  if (st.loggedOnce.has(key)) return;
+  st.loggedOnce.add(key);
+  $.ui.log(`rate-limits: ${text}`, { to });
+};
 
 const reportOptions = ($: EngineInterface, st: State, cfg: Config) => {
-  for (const line of cfg.bad) logOnce($, st, line, line, 'transcript')
-}
+  for (const line of cfg.bad) logOnce($, st, line, line, "transcript");
+};
 
-async function writeSnapshot($: EngineInterface, st: State, cfg: Config, trigger: 'event' | 'timer') {
-  if (!cfg.writes || st.origin?.kind === 'task-notification' || st.reading === undefined) return
-  const home = await homeDir($)
-  if (!home) return
-  const target = contractFile(home, SNAPSHOT_FILE)
-  const [now, sessionId] = await Promise.all([$.clock.now(), $.session.id()])
-  const email = await accountEmail($, st, home)
-  const body = snapshotBody(isoSeconds(now), sessionId, st.reading, email)
-  const sig = JSON.stringify({ ...body, captured_at: undefined })
-  if (st.lastAttempt !== undefined && st.lastAttempt.sig === sig && now - st.lastAttempt.at < FLOOR_MS) return
+async function writeSnapshot(
+  $: EngineInterface,
+  st: State,
+  cfg: Config,
+  trigger: "event" | "timer",
+) {
+  if (!cfg.writes || st.origin?.kind === "task-notification" || st.reading === undefined) return;
+  const home = await homeDir($);
+  if (!home) return;
+  const target = contractFile(home, SNAPSHOT_FILE);
+  const [now, sessionId] = await Promise.all([$.clock.now(), $.session.id()]);
+  const email = await accountEmail($, st, home);
+  const body = snapshotBody(isoSeconds(now), sessionId, st.reading, email);
+  const sig = JSON.stringify({ ...body, captured_at: undefined });
+  if (
+    st.lastAttempt !== undefined &&
+    st.lastAttempt.sig === sig &&
+    now - st.lastAttempt.at < FLOOR_MS
+  )
+    return;
   const onDisk = await $.fs
     .read(target)
-    .then(text => JSON.parse(String(text)) as Partial<Body>)
-    .catch(() => undefined)
-  const diskAt = onDisk?.captured_at === undefined ? NaN : Date.parse(onDisk.captured_at)
-  if (trigger === 'timer' && onDisk !== undefined && onDisk.session_id !== sessionId && !(diskAt < (st.lastResponseAtMs ?? 0))) {
-    return
+    .then((text) => JSON.parse(String(text)) as Partial<Body>)
+    .catch(() => undefined);
+  const diskAt = onDisk?.captured_at === undefined ? NaN : Date.parse(onDisk.captured_at);
+  if (
+    trigger === "timer" &&
+    onDisk !== undefined &&
+    onDisk.session_id !== sessionId &&
+    !(diskAt < (st.lastResponseAtMs ?? 0))
+  ) {
+    return;
   }
   const moved =
-    onDisk === undefined || wholePoints(onDisk) !== wholePoints(body) || (st.branched && onDisk.session_id !== sessionId)
-  if (!moved && Number.isFinite(diskAt) && now - diskAt < FLOOR_MS) return
-  const argv = ['node', `${$.plugin.root}/${HELPER}`, target, '--preserve-key', 'rate_limits', ...(moved ? [] : ['--floor', '300'])]
+    onDisk === undefined ||
+    wholePoints(onDisk) !== wholePoints(body) ||
+    (st.branched && onDisk.session_id !== sessionId);
+  if (!moved && Number.isFinite(diskAt) && now - diskAt < FLOOR_MS) return;
+  const argv = [
+    "node",
+    `${$.plugin.root}/${HELPER}`,
+    target,
+    "--preserve-key",
+    "rate_limits",
+    ...(moved ? [] : ["--floor", "300"]),
+  ];
   try {
-    const run = await $.process.run(argv, { stdin: JSON.stringify(body), timeoutMs: 10_000 })
+    const run = await $.process.run(argv, { stdin: JSON.stringify(body), timeoutMs: 10_000 });
     if (run.exitCode === 0 || run.exitCode === 3) {
-      st.lastAttempt = { sig, at: now }
-      st.branched = false
-    } else logOnce($, st, 'write-failed', `snapshot write failed (exit ${run.exitCode}): ${run.stderr.trim()}`)
+      st.lastAttempt = { sig, at: now };
+      st.branched = false;
+    } else
+      logOnce(
+        $,
+        st,
+        "write-failed",
+        `snapshot write failed (exit ${run.exitCode}): ${run.stderr.trim()}`,
+      );
   } catch (error) {
-    logOnce($, st, 'write-threw', `snapshot write did not run: ${errorText(error)}`)
+    logOnce($, st, "write-threw", `snapshot write did not run: ${errorText(error)}`);
   }
 }
 
-function queueWrite($: EngineInterface, st: State, cfg: Config, trigger: 'event' | 'timer') {
-  st.writing = st.writing.then(() => writeSnapshot($, st, cfg, trigger)).catch(() => undefined)
-  return st.writing
+function queueWrite($: EngineInterface, st: State, cfg: Config, trigger: "event" | "timer") {
+  st.writing = st.writing.then(() => writeSnapshot($, st, cfg, trigger)).catch(() => undefined);
+  return st.writing;
 }
 
 async function statusJson($: EngineInterface, st: State, cfg: Config) {
-  await refresh($, st, cfg)
-  const now = await $.clock.now()
-  const live = st.limits.filter(l => l.kind !== 'spend_limit' && !(resetsMsOf(l) <= now))
+  await refresh($, st, cfg);
+  const now = await $.clock.now();
+  const live = st.limits.filter((l) => l.kind !== "spend_limit" && !(resetsMsOf(l) <= now));
   const windows = Object.fromEntries(
-    live.map(l => [l.kind, { used_percentage: l.percentUsed, resets_at: l.resetsAt ?? null, verdict: levelOf(l.percentUsed, cfg) }]),
-  )
-  const spend = spendOf(st)
-  const levels = live.map(l => levelOf(l.percentUsed, cfg))
+    live.map((l) => [
+      l.kind,
+      {
+        used_percentage: l.percentUsed,
+        resets_at: l.resetsAt ?? null,
+        verdict: levelOf(l.percentUsed, cfg),
+      },
+    ]),
+  );
+  const spend = spendOf(st);
+  const levels = live.map((l) => levelOf(l.percentUsed, cfg));
   return JSON.stringify({
-    source: 'the last API response',
+    source: "the last API response",
     windows,
-    verdict: levels.length === 0 ? 'unknown' : levels.includes('edge') ? 'edge' : levels.includes('approach') ? 'approach' : 'quiet',
+    verdict:
+      levels.length === 0
+        ? "unknown"
+        : levels.includes("edge")
+          ? "edge"
+          : levels.includes("approach")
+            ? "approach"
+            : "quiet",
     line_threshold: cfg.threshold,
     approach_pct: cfg.approach,
     lanes_pause_edge: PAUSE_EDGE,
-    ...(spend ? { spend_limit: { used_percentage: spend.percentUsed, resets_at: spend.resetsAt ?? null } } : {}),
-  })
+    ...(spend
+      ? { spend_limit: { used_percentage: spend.percentUsed, resets_at: spend.resetsAt ?? null } }
+      : {}),
+  });
 }
 
 async function offer($: EngineInterface, st: State, cfg: Config, first = false) {
-  if (st.notice?.kind !== 'operator') return true
-  const { text } = st.notice
-  const box = await $.prompt.read()
-  if (box.text.trim() !== '') return false
-  const { isShown } = await $.prompt.suggest({ text })
+  if (st.notice?.kind !== "operator") return true;
+  const { text } = st.notice;
+  const box = await $.prompt.read();
+  if (box.text.trim() !== "") return false;
+  const { isShown } = await $.prompt.suggest({ text });
   if (isShown) {
-    st.handoff = new Map([...st.handoff, ...dueEvents(st, cfg)])
-    st.handoffVoided = mergeVoided(st.handoffVoided, st.voided)
-    consume(st)
-    releaseHeld(st, true)
+    st.handoff = new Map([...st.handoff, ...dueEvents(st, cfg)]);
+    st.handoffVoided = mergeVoided(st.handoffVoided, st.voided);
+    consume(st);
+    releaseHeld(st, true);
   } else {
-    releaseHeld(st, !first && st.rowSeen)
-    st.notice = undefined
-    st.forceAutomatic = true
+    releaseHeld(st, !first && st.rowSeen);
+    st.notice = undefined;
+    st.forceAutomatic = true;
   }
-  $.ui.invalidate('ui.render')
-  return true
+  $.ui.invalidate("ui.render");
+  return true;
 }
 
 async function offerNotice($: EngineInterface, st: State, cfg: Config) {
-  if (!(await operatorHolds($, st, cfg))) return
-  await refresh($, st, cfg)
-  await flushToasts($, st, cfg)
-  const lines = dueLines(st, cfg)
-  if (lines.length === 0) return
-  st.notice = { text: `FYI, rate-limits: ${lines.join(' ')}`, kind: 'operator' }
-  st.heldToasts.push(...st.toastQueue.splice(0))
-  st.rowSeen = false
-  $.ui.invalidate('ui.render')
-  if (await offer($, st, cfg, true)) return
+  if (!(await operatorHolds($, st, cfg))) return;
+  await refresh($, st, cfg);
+  await flushToasts($, st, cfg);
+  const lines = dueLines(st, cfg);
+  if (lines.length === 0) return;
+  st.notice = { text: `FYI, rate-limits: ${lines.join(" ")}`, kind: "operator" };
+  st.heldToasts.push(...st.toastQueue.splice(0));
+  st.rowSeen = false;
+  $.ui.invalidate("ui.render");
+  if (await offer($, st, cfg, true)) return;
   st.reofferTimer ??= $.clock.every(REOFFER_MS, () => {
     void offer($, st, cfg)
-      .then(done => {
-        if (done) st.reofferTimer = stopTimer(st.reofferTimer)
+      .then((done) => {
+        if (done) st.reofferTimer = stopTimer(st.reofferTimer);
       })
-      .catch(() => undefined)
-  })
+      .catch(() => undefined);
+  });
 }
 
 function stopTimer(timer: Timer | undefined) {
-  timer?.cancel()
-  return undefined
+  timer?.cancel();
+  return undefined;
 }
 
 export const register: Register = (on, options) => {
-  const cfg = parseConfig(options)
+  const cfg = parseConfig(options);
   const st: State = {
     reading: undefined,
     levels: new Map(),
@@ -646,140 +791,154 @@ export const register: Register = (on, options) => {
     writing: Promise.resolve(),
     writeTimer: undefined,
     reofferTimer: undefined,
-  }
+  };
 
-  on('session.start', async ($, e, next) => {
-    reportOptions($, st, cfg)
+  on("session.start", async ($, e, next) => {
+    reportOptions($, st, cfg);
     const [tool] = await Promise.allSettled([
       $.tool.register({
-        name: 'status',
+        name: "status",
         description:
           "Returns this session's plan rate-limit usage as JSON, from the last API response: `windows` keyed by kind (five_hour, seven_day, and any other window reported except the spend limit), each with `used_percentage`, `resets_at` and `verdict`; an overall `verdict`, the worst window's (`quiet`, `approach` at or above `approach_pct`, `edge` at or above `line_threshold`, or `unknown` when no window is reported); those two thresholds and `lanes_pause_edge`, where a loop lane that opted in to pausing pauses; and `spend_limit` when a gateway reports one. A window whose reset time has passed is left out. The figures change only when an API response arrives. With the model_notices option on (off by default), rate-limits also adds a line to the next prompt or tool result when the 5-hour or 7-day window rises to approach or edge, or resets from edge; restates a window still at approach or edge after a compaction or a resume, or at edge after a /clear or a mid-session reload; and adds one line saying earlier lines no longer apply when the signed-in account changes or a window's reset time moves earlier than recorded. Read-only.",
-        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
       }),
       $.command.register({
-        name: 'rate-limits',
-        description: 'Rate-limit windows and verdicts; band on or off sets the band row for this session',
-        argumentHint: '[band [on|off]]',
+        name: "rate-limits",
+        description:
+          "Rate-limit windows and verdicts; band on or off sets the band row for this session",
+        argumentHint: "[band [on|off]]",
       }),
-    ])
-    if (tool.status === 'rejected') {
-      logOnce($, st, 'tool-register', `the status pull tool could not register: ${errorText(tool.reason)}`)
+    ]);
+    if (tool.status === "rejected") {
+      logOnce(
+        $,
+        st,
+        "tool-register",
+        `the status pull tool could not register: ${errorText(tool.reason)}`,
+      );
     }
-    await refresh($, st, cfg)
+    await refresh($, st, cfg);
     if ((await $.session.turns()) > 0) {
-      st.pending.clear()
-      st.restateIfLoud = true
+      st.pending.clear();
+      st.restateIfLoud = true;
     }
-    return next(e)
-  }).catch(($, e, next) => next(e))
+    return next(e);
+  }).catch(($, e, next) => next(e));
 
-  on('session.end', async ($, e, next) => {
-    st.writeTimer = stopTimer(st.writeTimer)
-    st.reofferTimer = stopTimer(st.reofferTimer)
-    await queueWrite($, st, cfg, 'event')
-    if (e.reason === 'resume') st.restate = st.branched = true
-    if (e.reason === 'clear') st.restateIfLoud = true
-    st.origin = undefined
-    return next(e)
-  }).catch(($, e, next) => next(e))
+  on("session.end", async ($, e, next) => {
+    st.writeTimer = stopTimer(st.writeTimer);
+    st.reofferTimer = stopTimer(st.reofferTimer);
+    await queueWrite($, st, cfg, "event");
+    if (e.reason === "resume") st.restate = st.branched = true;
+    if (e.reason === "clear") st.restateIfLoud = true;
+    st.origin = undefined;
+    return next(e);
+  }).catch(($, e, next) => next(e));
 
-  on('session.compact', async ($, e, next) => {
-    const result = await next(e)
-    if (e.agentId === undefined && e.trigger !== 'precompute' && !('skip' in result && result.skip)) st.restate = true
-    return result
-  }).catch(($, e, next) => next(e))
+  on("session.compact", async ($, e, next) => {
+    const result = await next(e);
+    if (e.agentId === undefined && e.trigger !== "precompute" && !("skip" in result && result.skip))
+      st.restate = true;
+    return result;
+  }).catch(($, e, next) => next(e));
 
-  on('session.measure', async ($, e, next) => {
-    reportOptions($, st, cfg)
-    await recordResponse($, st, cfg).catch(() => undefined)
-    await refresh($, st, cfg, e.rateLimits)
-    await queueWrite($, st, cfg, 'event')
-    await flushToasts($, st, cfg)
-    return next(e)
-  }).catch(($, e, next) => next(e))
+  on("session.measure", async ($, e, next) => {
+    reportOptions($, st, cfg);
+    await recordResponse($, st, cfg).catch(() => undefined);
+    await refresh($, st, cfg, e.rateLimits);
+    await queueWrite($, st, cfg, "event");
+    await flushToasts($, st, cfg);
+    return next(e);
+  }).catch(($, e, next) => next(e));
 
-  on('turn.step', async function* ($, e, next) {
-    const result = yield* next(e)
-    await recordResponse($, st, cfg).catch(() => undefined)
-    return result
+  on("turn.step", async function* ($, e, next) {
+    const result = yield* next(e);
+    await recordResponse($, st, cfg).catch(() => undefined);
+    return result;
   }).catch(async function* ($, e, next) {
-    return yield* next(e)
-  })
+    return yield* next(e);
+  });
 
-  on('prompt.submit', async ($, e, next) => {
-    reportOptions($, st, cfg)
+  on("prompt.submit", async ($, e, next) => {
+    reportOptions($, st, cfg);
     if (e.turnId === undefined) {
-      st.origin = e.origin
-      const handingOff = !isPersonTurn(st) && (st.handoff.size > 0 || st.handoffVoided !== undefined)
+      st.origin = e.origin;
+      const handingOff =
+        !isPersonTurn(st) && (st.handoff.size > 0 || st.handoffVoided !== undefined);
       if (handingOff) {
         for (const [kind, due] of st.handoff) {
-          if (!st.pending.has(kind) && (due.event === 'reset' || st.levels.has(kind))) st.pending.set(kind, due)
+          if (!st.pending.has(kind) && (due.event === "reset" || st.levels.has(kind)))
+            st.pending.set(kind, due);
         }
-        st.voided = mergeVoided(st.voided, st.handoffVoided)
+        st.voided = mergeVoided(st.voided, st.handoffVoided);
       }
-      st.handoff.clear()
-      st.handoffVoided = undefined
-      if (isPersonTurn(st) && st.notice?.kind === 'operator') releaseHeld(st, st.rowSeen)
-      if (isPersonTurn(st) || handingOff) clearNotice($, st)
+      st.handoff.clear();
+      st.handoffVoided = undefined;
+      if (isPersonTurn(st) && st.notice?.kind === "operator") releaseHeld(st, st.rowSeen);
+      if (isPersonTurn(st) || handingOff) clearNotice($, st);
     }
-    await refresh($, st, cfg)
-    return next(await deliver($, st, cfg, e))
-  }).catch(($, e, next) => next(e))
+    await refresh($, st, cfg);
+    return next(await deliver($, st, cfg, e));
+  }).catch(($, e, next) => next(e));
 
-  on('turn.start', async ($, e, next) => {
-    st.reofferTimer = stopTimer(st.reofferTimer)
+  on("turn.start", async ($, e, next) => {
+    st.reofferTimer = stopTimer(st.reofferTimer);
     st.writeTimer ??= $.clock.every(WRITE_TIMER_MS, () => {
-      void queueWrite($, st, cfg, 'timer')
-    })
-    return next(e)
-  }).catch(($, e, next) => next(e))
+      void queueWrite($, st, cfg, "timer");
+    });
+    return next(e);
+  }).catch(($, e, next) => next(e));
 
-  on('turn.complete', async ($, e, next) => {
-    if (e.agentId !== undefined) return next(e)
-    st.writeTimer = stopTimer(st.writeTimer)
-    await offerNotice($, st, cfg)
-    return next(e)
-  }).catch(($, e, next) => next(e))
+  on("turn.complete", async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e);
+    st.writeTimer = stopTimer(st.writeTimer);
+    await offerNotice($, st, cfg);
+    return next(e);
+  }).catch(($, e, next) => next(e));
 
-  on('tool.call', async ($, e, next) => {
+  on("tool.call", async ($, e, next) => {
     if (e.tool === `mcp__${$.plugin.name}__status`) {
-      const json = await statusJson($, st, cfg)
-      await flushToasts($, st, cfg)
-      return { result: json }
+      const json = await statusJson($, st, cfg);
+      await flushToasts($, st, cfg);
+      return { result: json };
     }
-    reportOptions($, st, cfg)
-    const result = await next(e)
-    if (e.agentId !== undefined) return result
-    await refresh($, st, cfg)
-    await queueWrite($, st, cfg, 'event')
-    if (result.deny !== undefined || result.isError) return result
-    return await deliver($, st, cfg, result)
-  }).catch(($, e, next) => next(e))
+    reportOptions($, st, cfg);
+    const result = await next(e);
+    if (e.agentId !== undefined) return result;
+    await refresh($, st, cfg);
+    await queueWrite($, st, cfg, "event");
+    if (result.deny !== undefined || result.isError) return result;
+    return await deliver($, st, cfg, result);
+  }).catch(($, e, next) => next(e));
 
-  on('command.run', { command: 'rate-limits' }, async ($, e, next) => {
-    const words = (e.args ?? '').trim().toLowerCase().split(/\s+/).filter(w => w !== '')
+  on("command.run", { command: "rate-limits" }, async ($, e, next) => {
+    const words = (e.args ?? "")
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w !== "");
     if (words.length === 0) {
-      const text = await statusText($, st, cfg)
-      await flushToasts($, st, cfg)
-      return { text }
+      const text = await statusText($, st, cfg);
+      await flushToasts($, st, cfg);
+      return { text };
     }
-    const [word, arg, ...rest] = words
-    if (word !== 'band' || rest.length > 0 || (arg !== undefined && arg !== 'on' && arg !== 'off')) return { text: USAGE }
-    st.bandShown = arg === undefined ? !st.bandShown : arg === 'on'
-    $.ui.invalidate('ui.render')
-    return { text: `Band row ${st.bandShown ? 'on' : 'off'} for this session` }
-  }).catch(($, e, next) => next(e))
+    const [word, arg, ...rest] = words;
+    if (word !== "band" || rest.length > 0 || (arg !== undefined && arg !== "on" && arg !== "off"))
+      return { text: USAGE };
+    st.bandShown = arg === undefined ? !st.bandShown : arg === "on";
+    $.ui.invalidate("ui.render");
+    return { text: `Band row ${st.bandShown ? "on" : "off"} for this session` };
+  }).catch(($, e, next) => next(e));
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const theirs = await next(e)
-    const notice = noticeShows(st, e.surface) ? st.notice : undefined
-    if (e.props.hasSurvey || (!st.bandShown && notice === undefined)) return theirs
-    if (notice?.kind === 'operator') st.rowSeen = true
-    const ui = $.ui.resolve(e)
-    const { Box, Text } = ui
-    const changes = e.surface === 'desktop' ? notice?.changes : undefined
-    const nowMs = changes === undefined ? 0 : await $.clock.now()
+  on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+    const theirs = await next(e);
+    const notice = noticeShows(st, e.surface) ? st.notice : undefined;
+    if (e.props.hasSurvey || (!st.bandShown && notice === undefined)) return theirs;
+    if (notice?.kind === "operator") st.rowSeen = true;
+    const ui = $.ui.resolve(e);
+    const { Box, Text } = ui;
+    const changes = e.surface === "desktop" ? notice?.changes : undefined;
+    const nowMs = changes === undefined ? 0 : await $.clock.now();
     return (
       <Box flexDirection="column">
         {st.bandShown ? (
@@ -788,12 +947,12 @@ export const register: Register = (on, options) => {
           </Text>
         ) : null}
         {changes !== undefined ? (
-          desktopNotice($, ui, changes, nowMs, () => clearNotice($, st, 'crossing'))
+          desktopNotice($, ui, changes, nowMs, () => clearNotice($, st, "crossing"))
         ) : notice !== undefined ? (
           <Text wrap="wrap">{notice.text}</Text>
         ) : null}
         {theirs}
       </Box>
-    )
-  }).catch(($, e, next) => next(e))
-}
+    );
+  }).catch(($, e, next) => next(e));
+};

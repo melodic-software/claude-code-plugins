@@ -14,9 +14,7 @@ export function hashScanOutput(outDir: string): Record<string, string> {
   return { plan: sha256File(path.join(outDir, "plan.json")) };
 }
 
-export function main(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): number {
+export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
   const outDir = env.OUT;
   if (!outDir) {
     process.stderr.write("OUT is required\n");

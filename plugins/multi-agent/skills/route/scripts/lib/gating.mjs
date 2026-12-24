@@ -7,65 +7,73 @@ export function applyHarnessGating({
   contextTokens,
   notes,
 }) {
-  const gatedVendors = new Set()
-  const readOnly = use === 'investigate'
+  const gatedVendors = new Set();
+  const readOnly = use === "investigate";
 
   for (const [vName, vInfo] of modelsByVendor.entries()) {
-    if (skippedSilentVendors.has(vName) || unavailableInUseVendors.has(vName)) continue
+    if (skippedSilentVendors.has(vName) || unavailableInUseVendors.has(vName)) continue;
 
     if (vInfo.breaker.open) {
-      gatedVendors.add(vName)
-      const reasonPart = vInfo.breaker.reason ? `, ${vInfo.breaker.reason}` : ''
-      const resetPart = vInfo.breaker.reset_at ? `reset_at ${vInfo.breaker.reset_at}` : 'reset_at unknown'
-      notes.push(`${vName}: skipped (breaker open${reasonPart}; ${resetPart})`)
-      continue
+      gatedVendors.add(vName);
+      const reasonPart = vInfo.breaker.reason ? `, ${vInfo.breaker.reason}` : "";
+      const resetPart = vInfo.breaker.reset_at
+        ? `reset_at ${vInfo.breaker.reset_at}`
+        : "reset_at unknown";
+      notes.push(`${vName}: skipped (breaker open${reasonPart}; ${resetPart})`);
+      continue;
     }
 
-    if (vInfo.status !== 'ok') continue
+    if (vInfo.status !== "ok") continue;
 
-    const toolSet = readOnly ? vInfo.readOnlyToolSet : vInfo.toolSet
+    const toolSet = readOnly ? vInfo.readOnlyToolSet : vInfo.toolSet;
     if (needsTools.length > 0 && toolSet != null) {
-      const missing = needsTools.filter((t) => !toolSet.has(t))
+      const missing = needsTools.filter((t) => !toolSet.has(t));
       if (missing.length > 0) {
-        gatedVendors.add(vName)
-        const where = readOnly ? 'harness lacks needed tool(s) in read-only mode' : 'harness lacks needed tool(s)'
-        notes.push(`${vName}: skipped (${where}: ${missing.join(', ')})`)
-        continue
+        gatedVendors.add(vName);
+        const where = readOnly
+          ? "harness lacks needed tool(s) in read-only mode"
+          : "harness lacks needed tool(s)";
+        notes.push(`${vName}: skipped (${where}: ${missing.join(", ")})`);
+        continue;
       }
     }
 
     if (contextTokens !== null) {
       if (vInfo.ids.length === 0) {
         if (vInfo.topContextWindow !== null && vInfo.topContextWindow < contextTokens) {
-          gatedVendors.add(vName)
-          notes.push(`${vName}: skipped (context_window ${vInfo.topContextWindow} below required ${contextTokens})`)
+          gatedVendors.add(vName);
+          notes.push(
+            `${vName}: skipped (context_window ${vInfo.topContextWindow} below required ${contextTokens})`,
+          );
         }
-        continue
+        continue;
       }
 
-      const keptIds = []
+      const keptIds = [];
       for (const id of vInfo.ids) {
-        const lower = id.toLowerCase()
-        const cw = vInfo.contextWindowByModel.get(lower) ?? vInfo.topContextWindow ?? null
+        const lower = id.toLowerCase();
+        const cw = vInfo.contextWindowByModel.get(lower) ?? vInfo.topContextWindow ?? null;
         if (cw !== null && cw < contextTokens) {
-          vInfo.skippedModels.add(lower)
-          notes.push(`${vName} ${id}: skipped (context_window ${cw} below required ${contextTokens})`)
+          vInfo.skippedModels.add(lower);
+          notes.push(
+            `${vName} ${id}: skipped (context_window ${cw} below required ${contextTokens})`,
+          );
         } else {
-          keptIds.push(id)
+          keptIds.push(id);
         }
       }
       if (keptIds.length < vInfo.ids.length) {
-        vInfo.ids = keptIds
-        vInfo.idCanonical = new Map(keptIds.map((s) => [s.toLowerCase(), s]))
+        vInfo.ids = keptIds;
+        vInfo.idCanonical = new Map(keptIds.map((s) => [s.toLowerCase(), s]));
         if (vInfo.defaultModel && vInfo.skippedModels.has(vInfo.defaultModel.toLowerCase())) {
-          vInfo.defaultModel = keptIds[0] || null
+          vInfo.defaultModel = keptIds[0] || null;
         }
         if (keptIds.length === 0) {
-          gatedVendors.add(vName)
+          gatedVendors.add(vName);
         }
       }
     }
   }
 
-  return { gatedVendors, claudeGated: gatedVendors.has('claude') }
+  return { gatedVendors, claudeGated: gatedVendors.has("claude") };
 }

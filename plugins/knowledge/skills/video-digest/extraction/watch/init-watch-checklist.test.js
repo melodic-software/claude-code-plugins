@@ -120,7 +120,10 @@ describe("initWatchChecklist", () => {
   });
 
   it("renders no unsubstituted {{ tokens, with or without vision-plan.md", () => {
-    const withoutPlan = fs.readFileSync(initWatchChecklist(makeSliceDir(), { force: true }), "utf8");
+    const withoutPlan = fs.readFileSync(
+      initWatchChecklist(makeSliceDir(), { force: true }),
+      "utf8",
+    );
     expect(withoutPlan).not.toContain("{{");
     expect(withoutPlan).toContain("≥ the deferred floor before phase 6 complete");
 
@@ -194,7 +197,9 @@ describe("initWatchChecklist", () => {
       .join("\n");
     fs.writeFileSync(outPath, withEvidence);
 
-    const lines = fs.readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8").split("\n");
+    const lines = fs
+      .readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8")
+      .split("\n");
     const row = lines.findIndex((line) => line.startsWith("- [x] **0.1**"));
 
     expect(row).toBeGreaterThan(-1);
@@ -272,7 +277,9 @@ describe("initWatchChecklist", () => {
     fs.writeFileSync(outPath, ticked);
     stderr.length = 0;
 
-    const lines = fs.readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8").split("\n");
+    const lines = fs
+      .readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8")
+      .split("\n");
     const row = lines.findIndex((line) => line.startsWith("- [x] **0.1**"));
 
     expect(row).toBeGreaterThan(-1);
@@ -297,7 +304,9 @@ describe("initWatchChecklist", () => {
     fs.writeFileSync(outPath, legacy);
     stderr.length = 0;
 
-    const lines = fs.readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8").split("\n");
+    const lines = fs
+      .readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8")
+      .split("\n");
     const row = lines.findIndex((line) => line.startsWith("- [x] **0.1**"));
 
     expect(row).toBeGreaterThan(-1);
@@ -383,7 +392,10 @@ describe("initWatchChecklist", () => {
     it("ticks 1.4 only when the tempSession directories exist on disk", () => {
       expect(row(readLines(makeBootstrappedSlice()), "1.4").ticked).toBe(true);
 
-      const { ticked, next } = row(readLines(makeBootstrappedSlice({ withTempDirs: false })), "1.4");
+      const { ticked, next } = row(
+        readLines(makeBootstrappedSlice({ withTempDirs: false })),
+        "1.4",
+      );
       expect(ticked).toBe(false);
       expect(next).not.toMatch(/evidence/);
     });
@@ -438,7 +450,9 @@ describe("initWatchChecklist", () => {
       const lines = readLines(sliceDir);
 
       expect(row(lines, "1.1").ticked).toBe(true);
-      expect(lines.filter((line) => line.includes("`run-state/watch.json` present"))).toHaveLength(1);
+      expect(lines.filter((line) => line.includes("`run-state/watch.json` present"))).toHaveLength(
+        1,
+      );
       expect(lines.filter((line) => line.includes("evidence (generated): n/a"))).toHaveLength(5);
     });
 

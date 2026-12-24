@@ -3,15 +3,23 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
 import { apiBudgetEnv } from "../lib/api-budget-library.mjs";
-import { tempDir } from "../lib/github-test-helpers.mjs";
 import { REPO_ROOT } from "../lib/github-repo-root.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const root = REPO_ROOT;
 const NOW = 2000000000;
 const API_BUDGET = await apiBudgetEnv();
 
-const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadableStop, jumpAt }) => {
+const run = ({
+  args,
+  failures,
+  failure = "HTTP 502: Bad Gateway",
+  stop,
+  unreadableStop,
+  jumpAt,
+}) => {
   const dir = tempDir("retry-call-");
   try {
     const bin = join(dir, "bin");
@@ -25,10 +33,15 @@ const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadab
       "date",
       `if [ "$1" != +%s ]; then exec /usr/bin/date "$@"; fi\n` +
         `n=$(($(cat "${dir}/dates" 2>/dev/null || echo 0) + 1))\necho "$n" >"${dir}/dates"\n` +
-        (jumpAt ? `[ "$n" -lt ${jumpAt} ] || echo $(($(cat "${dir}/clock") + 10)) >"${dir}/clock"\n` : "") +
+        (jumpAt
+          ? `[ "$n" -lt ${jumpAt} ] || echo $(($(cat "${dir}/clock") + 10)) >"${dir}/clock"\n`
+          : "") +
         `cat "${dir}/clock"`,
     );
-    stub("sleep", `echo "$1" >>"${dir}/sleeps"\necho $(($(cat "${dir}/clock") + $1)) >"${dir}/clock"`);
+    stub(
+      "sleep",
+      `echo "$1" >>"${dir}/sleeps"\necho $(($(cat "${dir}/clock") + $1)) >"${dir}/clock"`,
+    );
     stub(
       "call",
       `n=$(($(cat "${dir}/calls" 2>/dev/null || echo 0) + 1))\necho "$n" >"${dir}/calls"\n` +
@@ -48,7 +61,8 @@ const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadab
       encoding: "utf8",
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, ...API_BUDGET },
     });
-    const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+    const read = (name) =>
+      existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "";
     return {
       status: result.status,
       stdout: result.stdout,
@@ -105,7 +119,11 @@ test("a recorded stop inside the budget is waited out to the second, not backed 
 });
 
 test("a stop gh's message names, with no headers, is recorded and waited out when it fits", () => {
-  const out = run({ args: "--read 60", failures: 1, failure: "You have exceeded a secondary rate limit" });
+  const out = run({
+    args: "--read 60",
+    failures: 1,
+    failure: "You have exceeded a secondary rate limit",
+  });
   assert.match(out.stdout, /^rc=0$/m);
   assert.deepEqual(out.sleeps, [60]);
 });
@@ -127,11 +145,20 @@ test("a stop that passes between the two clock reads is waited out as zero, then
 });
 
 test("retry_call_waited is the seconds it slept, summed, and 0 when it slept nothing", () => {
-  assert.match(run({ args: "--read 60", failures: 1, stop: `core ${NOW + 40}\n` }).stdout, /^waited=40$/m);
+  assert.match(
+    run({ args: "--read 60", failures: 1, stop: `core ${NOW + 40}\n` }).stdout,
+    /^waited=40$/m,
+  );
   const backedOff = run({ args: "--read 60", failures: 2 });
-  assert.match(backedOff.stdout, new RegExp(`^waited=${backedOff.sleeps[0] + backedOff.sleeps[1]}$`, "m"));
+  assert.match(
+    backedOff.stdout,
+    new RegExp(`^waited=${backedOff.sleeps[0] + backedOff.sleeps[1]}$`, "m"),
+  );
   assert.match(run({ args: "--read 60", failures: 0 }).stdout, /^waited=0$/m);
-  assert.match(run({ args: "--read 60", failures: -1, stop: `core ${NOW + 3600}\n` }).stdout, /^waited=0$/m);
+  assert.match(
+    run({ args: "--read 60", failures: -1, stop: `core ${NOW + 3600}\n` }).stdout,
+    /^waited=0$/m,
+  );
   assert.match(run({ args: "60", failures: -1 }).stdout, /^waited=0$/m);
 });
 

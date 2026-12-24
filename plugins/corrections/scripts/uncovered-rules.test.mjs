@@ -25,7 +25,13 @@ const summary = (ruleLines, footer = "claude-lane: claude-review") =>
     footer,
   ].join("\n");
 
-const laneRow = (body, extra = {}) => ({ pr: 41, author: "github-actions[bot]", kind: "review", body, ...extra });
+const laneRow = (body, extra = {}) => ({
+  pr: 41,
+  author: "github-actions[bot]",
+  kind: "review",
+  body,
+  ...extra,
+});
 
 describe("uncovered-rules", () => {
   it("returns one candidate per Uncovered rule line in a lane summary block", () => {
@@ -34,20 +40,32 @@ describe("uncovered-rules", () => {
       "Uncovered rule: report totals are rounded once, at display",
     ]);
     assert.deepEqual(uncoveredRules([laneRow(body)]), [
-      { pr: 41, lane: "claude-review", rule: "HTTP calls go through src/http.js httpGet, which sets a timeout" },
+      {
+        pr: 41,
+        lane: "claude-review",
+        rule: "HTTP calls go through src/http.js httpGet, which sets a timeout",
+      },
       { pr: 41, lane: "claude-review", rule: "report totals are rounded once, at display" },
     ]);
   });
 
   it("names the security lane from a backticked footer", () => {
-    const body = summary(["- Uncovered rule: webhook payloads are verified before parsing"], "`claude-lane: claude-security-review`");
+    const body = summary(
+      ["- Uncovered rule: webhook payloads are verified before parsing"],
+      "`claude-lane: claude-security-review`",
+    );
     assert.deepEqual(uncoveredRules([laneRow(body)]), [
-      { pr: 41, lane: "claude-security-review", rule: "webhook payloads are verified before parsing" },
+      {
+        pr: 41,
+        lane: "claude-security-review",
+        rule: "webhook payloads are verified before parsing",
+      },
     ]);
   });
 
   it("returns nothing for a lane summary with no Uncovered rules block", () => {
-    const body = "No blocking findings.\n\nUncovered rule: outside any block\n\nclaude-lane: claude-review";
+    const body =
+      "No blocking findings.\n\nUncovered rule: outside any block\n\nclaude-lane: claude-review";
     assert.deepEqual(uncoveredRules([laneRow(body)]), []);
   });
 
@@ -78,7 +96,10 @@ describe("uncovered-rules", () => {
       "</details>",
       "claude-lane: claude-review",
     ].join("\n");
-    assert.deepEqual(uncoveredRules([laneRow(body)]).map((r) => r.rule), ["the only rule"]);
+    assert.deepEqual(
+      uncoveredRules([laneRow(body)]).map((r) => r.rule),
+      ["the only rule"],
+    );
   });
 
   it("returns rule text that asks for a command as quoted data, never running it", () => {
@@ -98,19 +119,35 @@ describe("uncovered-rules", () => {
 
   it("keeps one candidate when the same PR repeats a rule across reviews", () => {
     const body = summary(["- Uncovered rule: one rule"]);
-    assert.equal(uncoveredRules([laneRow(body), laneRow(body), laneRow(body, { pr: 42 })]).length, 2);
+    assert.equal(
+      uncoveredRules([laneRow(body), laneRow(body), laneRow(body, { pr: 42 })]).length,
+      2,
+    );
   });
 
   it("reads review-comments rows, skipping non-object lines and noting truncation", () => {
-    const text = ['{"pr":1,"body":"x"}', "not json", "[1]", '{"truncated":true,"rows_printed":1}', ""].join("\n");
-    assert.deepEqual(parseRows(text), { rows: [{ pr: 1, body: "x" }], skipped: 2, truncated: true });
+    const text = [
+      '{"pr":1,"body":"x"}',
+      "not json",
+      "[1]",
+      '{"truncated":true,"rows_printed":1}',
+      "",
+    ].join("\n");
+    assert.deepEqual(parseRows(text), {
+      rows: [{ pr: 1, body: "x" }],
+      skipped: 2,
+      truncated: true,
+    });
   });
 
   it("reads the rows from --file", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "uncovered-rules-test-"));
     try {
       const file = path.join(dir, "rows.jsonl");
-      writeFileSync(file, `${JSON.stringify(laneRow(summary(["- Uncovered rule: from a file"])))}\n`);
+      writeFileSync(
+        file,
+        `${JSON.stringify(laneRow(summary(["- Uncovered rule: from a file"])))}\n`,
+      );
       const result = spawnSync(process.execPath, [CLI, "--file", file], { encoding: "utf8" });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(JSON.parse(result.stdout.trim()).rule, "from a file");
@@ -120,7 +157,11 @@ describe("uncovered-rules", () => {
   });
 
   it("exits 2 on a missing --file", () => {
-    const result = spawnSync(process.execPath, [CLI, "--file", path.join(import.meta.dirname, "no-such-rows.jsonl")], { encoding: "utf8" });
+    const result = spawnSync(
+      process.execPath,
+      [CLI, "--file", path.join(import.meta.dirname, "no-such-rows.jsonl")],
+      { encoding: "utf8" },
+    );
     assert.equal(result.status, 2);
     assert.match(result.stderr, /cannot read the input: ENOENT/);
   });

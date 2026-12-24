@@ -10,9 +10,7 @@ import { buildProbePrompt, main } from "./write-probe-prompt.ts";
 test("buildProbePrompt includes capture-probe.mjs, /proc/self/environ, and prompt path", () => {
   const prompt = buildProbePrompt("/tmp/probe.md");
   assert.ok(
-    prompt.includes(
-      "    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs\n",
-    ),
+    prompt.includes("    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs\n"),
   );
   assert.ok(prompt.includes("    /proc/self/environ\n"));
   assert.ok(prompt.includes("    /tmp/probe.md\n"));

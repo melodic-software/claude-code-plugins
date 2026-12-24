@@ -119,7 +119,10 @@ function checkAiBriefingBuild(ctx, aiBriefingRoot, fail) {
         ctx.read(filePath),
       )
     ) {
-      fail(filePath, "deterministic local rendering must not depend on remote assets or networkidle");
+      fail(
+        filePath,
+        "deterministic local rendering must not depend on remote assets or networkidle",
+      );
     }
   }
 

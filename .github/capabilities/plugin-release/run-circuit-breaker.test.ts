@@ -32,8 +32,18 @@ const MERGE_GROUP_OID_2 = "4c46c12fcc0afde795976b7305b1f520a7ae2d23";
 const REPO = "melodic-software/claude-code-plugins";
 const LIVE_ENV = { GITHUB_REPOSITORY: REPO, BLOCKER_READ_TOKEN: "test-token" };
 const MERGE_GROUP_EJECTIONS = [
-  { reason: "failed_checks", beforeCommitOid: MERGE_GROUP_OID_1, createdAt: "2026-12-17T17:31:46Z", onCurrentHead: true },
-  { reason: "failed_checks", beforeCommitOid: MERGE_GROUP_OID_2, createdAt: "2026-12-17T18:35:17Z", onCurrentHead: true },
+  {
+    reason: "failed_checks",
+    beforeCommitOid: MERGE_GROUP_OID_1,
+    createdAt: "2026-12-17T17:31:46Z",
+    onCurrentHead: true,
+  },
+  {
+    reason: "failed_checks",
+    beforeCommitOid: MERGE_GROUP_OID_2,
+    createdAt: "2026-12-17T18:35:17Z",
+    onCurrentHead: true,
+  },
 ];
 
 function snapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -186,18 +196,14 @@ test("evaluate trips on 2 ejections, locates open bot blocker via state marker, 
   assert.equal(held.reason, "blocker-active-for-base");
   assert.equal(held.blockerIssueNumber, 777);
 
-  const resumedRes = runCircuitBreakerCli(
-    "evaluate",
-    snapshot({ currentMainSha: NEW_MAIN_SHA }),
-    {
-      PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
-      ACTIVE_BLOCKER_JSON: JSON.stringify({
-        issueNumber: 777,
-        trippedBaseSha: BASE_SHA,
-        trippedHeadSha: HEAD_SHA,
-      }),
-    },
-  );
+  const resumedRes = runCircuitBreakerCli("evaluate", snapshot({ currentMainSha: NEW_MAIN_SHA }), {
+    PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
+    ACTIVE_BLOCKER_JSON: JSON.stringify({
+      issueNumber: 777,
+      trippedBaseSha: BASE_SHA,
+      trippedHeadSha: HEAD_SHA,
+    }),
+  });
   assert.equal(resumedRes.status, 0, resumedRes.stderr);
   const resumed = JSON.parse(resumedRes.stdout) as { action: string; reason: string };
   assert.equal(resumed.action, "resume");
@@ -285,13 +291,27 @@ merge-queue:
           [MERGE_GROUP_OID_1]: {
             body: {
               total_count: 1,
-              check_runs: [{ name: "CI Status", status: "completed", conclusion: "failure", details_url: null }],
+              check_runs: [
+                {
+                  name: "CI Status",
+                  status: "completed",
+                  conclusion: "failure",
+                  details_url: null,
+                },
+              ],
             },
           },
           [MERGE_GROUP_OID_2]: {
             body: {
               total_count: 1,
-              check_runs: [{ name: "CI Status", status: "completed", conclusion: "failure", details_url: null }],
+              check_runs: [
+                {
+                  name: "CI Status",
+                  status: "completed",
+                  conclusion: "failure",
+                  details_url: null,
+                },
+              ],
             },
           },
         },
@@ -313,8 +333,14 @@ merge-queue:
       { ...LIVE_ENV, PIPELINE_CONFIG_FILE: configPath },
       {
         checkRunsByOid: {
-          [MERGE_GROUP_OID_1]: { status: 403, body: { message: "Resource not accessible by integration" } },
-          [MERGE_GROUP_OID_2]: { status: 403, body: { message: "Resource not accessible by integration" } },
+          [MERGE_GROUP_OID_1]: {
+            status: 403,
+            body: { message: "Resource not accessible by integration" },
+          },
+          [MERGE_GROUP_OID_2]: {
+            status: 403,
+            body: { message: "Resource not accessible by integration" },
+          },
         },
       },
     );
@@ -454,7 +480,11 @@ test("check-queue-head counts only actionable ejections that belong to the curre
 });
 
 test("evaluate decides queue, hold-label and resume cases without a check-run read", () => {
-  const ejection = { reason: "failed_checks", beforeCommitOid: MERGE_GROUP_OID_1, onCurrentHead: true };
+  const ejection = {
+    reason: "failed_checks",
+    beforeCommitOid: MERGE_GROUP_OID_1,
+    onCurrentHead: true,
+  };
   const base = {
     prNumber: 22430,
     headSha: HEAD_SHA,
@@ -471,11 +501,7 @@ test("evaluate decides queue, hold-label and resume cases without a check-run re
     [{ hasHoldLabel: true, activeBlocker: null }, "hold-label-present"],
     [{ currentMainSha: NEW_MAIN_SHA, activeBlocker }, "main-advanced"],
   ] as const) {
-    const res = runCircuitBreakerCli(
-      "evaluate",
-      { ...base, ...overrides },
-      LIVE_ENV,
-    );
+    const res = runCircuitBreakerCli("evaluate", { ...base, ...overrides }, LIVE_ENV);
     assert.equal(res.status, 0, res.stderr);
     assert.equal(JSON.parse(res.stdout).reason, reason);
     assert.deepEqual(res.calls, []);

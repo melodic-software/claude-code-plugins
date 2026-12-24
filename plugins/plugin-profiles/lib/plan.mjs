@@ -25,7 +25,8 @@ export function profileMembers(wanted, inventory, exclude) {
 function pinsFor(target, layers) {
   const pins = new Map();
   const take = (level, by) => {
-    for (const [id, value] of Object.entries(entriesOf(layers, level))) if (!pins.has(id)) pins.set(id, { id, by, value });
+    for (const [id, value] of Object.entries(entriesOf(layers, level)))
+      if (!pins.has(id)) pins.set(id, { id, by, value });
   };
   take("managed", "managed");
   if (target === "initial") {
@@ -40,16 +41,31 @@ function pinsFor(target, layers) {
 }
 
 export const excludedAlwaysOn = (catalog, profile) =>
-  profile.keepsAlwaysOn ? [...profile.exclude].filter((id) => catalog.alwaysOn.plugins.has(id) || catalog.alwaysOn.optional.has(id)) : [];
+  profile.keepsAlwaysOn
+    ? [...profile.exclude].filter(
+        (id) => catalog.alwaysOn.plugins.has(id) || catalog.alwaysOn.optional.has(id),
+      )
+    : [];
 
-export const effective = (layers, id) => PRECEDENCE.map((level) => entriesOf(layers, level)[id]).find((v) => v !== undefined);
+export const effective = (layers, id) =>
+  PRECEDENCE.map((level) => entriesOf(layers, level)[id]).find((v) => v !== undefined);
 
-export function plan({ catalog, profile: name, inventory, layers, current = layers, target, add = [] }) {
-  if (!(target in TARGET_LEVEL)) throw new PlanError(`unknown target ${JSON.stringify(target)}: use session, folder or initial`);
+export function plan({
+  catalog,
+  profile: name,
+  inventory,
+  layers,
+  current = layers,
+  target,
+  add = [],
+}) {
+  if (!(target in TARGET_LEVEL))
+    throw new PlanError(`unknown target ${JSON.stringify(target)}: use session, folder or initial`);
   const chosen = profileNamed(catalog, name);
   if (!chosen) throw new PlanError(`no profile named ${JSON.stringify(name)}`);
   const blocked = excludedAlwaysOn(catalog, chosen);
-  if (blocked.length) throw new PlanError(`profile ${name} excludes always-on members: ${blocked.join(", ")}`);
+  if (blocked.length)
+    throw new PlanError(`profile ${name} excludes always-on members: ${blocked.join(", ")}`);
 
   const { sources, all, leftOut, governed } = mergeOf(catalog, chosen);
   const members = new Set(all("plugins"));
@@ -82,32 +98,52 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
     const id = queue.pop();
     for (const dep of inventory.get(id).dependsOn ?? []) {
       if (!leftAlone.has(dep)) continue;
-      if (!Object.is(effective(layers, dep), true)) neededBy.set(dep, [...new Set([...(neededBy.get(dep) ?? []), id])]);
+      if (!Object.is(effective(layers, dep), true))
+        neededBy.set(dep, [...new Set([...(neededBy.get(dep) ?? []), id])]);
       if (!walked.has(dep)) {
         walked.add(dep);
         queue.push(dep);
       }
     }
   }
-  const offAt = (id) => PRECEDENCE.find((level) => entriesOf(layers, level)[id] !== undefined) ?? null;
-  const dependenciesOff = [...neededBy].map(([id, by]) => ({ id, neededBy: by.sort(), offAt: offAt(id) }));
+  const offAt = (id) =>
+    PRECEDENCE.find((level) => entriesOf(layers, level)[id] !== undefined) ?? null;
+  const dependenciesOff = [...neededBy].map(([id, by]) => ({
+    id,
+    neededBy: by.sort(),
+    offAt: offAt(id),
+  }));
 
   const missing = [
-    ...[...desired].filter((id) => !inventory.has(id) && !optional.has(id)).map((id) => ({ id, optional: false, install: installCommand(id) })),
-    ...[...optional].filter((id) => !inventory.has(id)).map((id) => ({ id, optional: true, install: installCommand(id) })),
+    ...[...desired]
+      .filter((id) => !inventory.has(id) && !optional.has(id))
+      .map((id) => ({ id, optional: false, install: installCommand(id) })),
+    ...[...optional]
+      .filter((id) => !inventory.has(id))
+      .map((id) => ({ id, optional: true, install: installCommand(id) })),
   ];
 
-  const enabled = Object.keys(writes).filter((id) => writes[id] && !Object.is(effective(current, id), true));
-  const disabled = Object.keys(writes).filter((id) => !writes[id] && Object.is(effective(current, id), true));
+  const enabled = Object.keys(writes).filter(
+    (id) => writes[id] && !Object.is(effective(current, id), true),
+  );
+  const disabled = Object.keys(writes).filter(
+    (id) => !writes[id] && Object.is(effective(current, id), true),
+  );
   const ships = (id) => inventory.get(id).ships;
   const managedSkills = layers.managed?.skillOverrides ?? {};
   const skillWrites = Object.fromEntries(
-    all("hideSkills").filter((skill) => !(skill in managedSkills)).map((skill) => [skill, "off"]),
+    all("hideSkills")
+      .filter((skill) => !(skill in managedSkills))
+      .map((skill) => [skill, "off"]),
   );
 
   const onlyRepository = (field, id) =>
     sources.some((p) => p.fromRepository?.[field].has(id)) &&
-    !sources.some((p) => !p.fromRepository?.[field].has(id) && (field === "plugins" ? p.plugins.has(id) || p.optional.has(id) : p.hideSkills.has(id)));
+    !sources.some(
+      (p) =>
+        !p.fromRepository?.[field].has(id) &&
+        (field === "plugins" ? p.plugins.has(id) || p.optional.has(id) : p.hideSkills.has(id)),
+    );
 
   return {
     target,
@@ -118,7 +154,9 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
     disabled,
     ignored: sources.flatMap((p) => p.ignored ?? []),
     repositoryOn: enabled.filter((id) => onlyRepository("plugins", id)),
-    repositorySkills: Object.keys(skillWrites).filter((skill) => onlyRepository("hideSkills", skill)),
+    repositorySkills: Object.keys(skillWrites).filter((skill) =>
+      onlyRepository("hideSkills", skill),
+    ),
     pinned,
     missing,
     untouched,
@@ -126,10 +164,14 @@ export function plan({ catalog, profile: name, inventory, layers, current = laye
     mcpOrLspOn: enabled.filter((id) => ships(id).mcp || ships(id).lsp),
     hookPluginsOff: disabled.filter((id) => ships(id).hooks || ships(id).mod),
     alwaysOnOff: leftOut.filter((id) => !(writes[id] ?? true)),
-    alwaysOnKept: leftOut.filter((id) => inventory.has(id)).flatMap((id) => {
-      if (writes[id]) return [{ id, by: "profile" }];
-      if (Object.is(pins.get(id)?.value, true)) return [{ id, by: pins.get(id).by }];
-      return !(id in writes) && !pins.has(id) && Object.is(repository[id], true) ? [{ id, by: "repository" }] : [];
-    }),
+    alwaysOnKept: leftOut
+      .filter((id) => inventory.has(id))
+      .flatMap((id) => {
+        if (writes[id]) return [{ id, by: "profile" }];
+        if (Object.is(pins.get(id)?.value, true)) return [{ id, by: pins.get(id).by }];
+        return !(id in writes) && !pins.has(id) && Object.is(repository[id], true)
+          ? [{ id, by: "repository" }]
+          : [];
+      }),
   };
 }

@@ -7,7 +7,9 @@ function fail(code, message) {
 
 const args = process.argv.slice(2);
 if (args.includes("-h") || args.includes("--help")) {
-  process.stdout.write('Usage: node record-result.mjs --skill check|lint --overall "<Overall line>" [--dir <path>]\n');
+  process.stdout.write(
+    'Usage: node record-result.mjs --skill check|lint --overall "<Overall line>" [--dir <path>]\n',
+  );
   process.exit(0);
 }
 const values = { "--skill": null, "--overall": null, "--dir": process.cwd() };

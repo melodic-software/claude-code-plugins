@@ -22,11 +22,18 @@ export function spanOf(row) {
 }
 
 export function windowDays(rows) {
-  const dates = rows.map((row) => row.date).filter((date) => typeof date === "string").sort();
+  const dates = rows
+    .map((row) => row.date)
+    .filter((date) => typeof date === "string")
+    .sort();
   if (dates.length === 0) return { first_date: null, last_date: null, days: 0 };
   const [first] = dates;
   const last = dates.at(-1);
-  return { first_date: first, last_date: last, days: Math.round((Date.parse(last) - Date.parse(first)) / DAY) + 1 };
+  return {
+    first_date: first,
+    last_date: last,
+    days: Math.round((Date.parse(last) - Date.parse(first)) / DAY) + 1,
+  };
 }
 
 const hourOf = (ms) => `${new Date(ms).toISOString().slice(0, 13)}:00Z`;
@@ -78,7 +85,9 @@ export function peakOverlap(spans) {
     peak,
     peak_at: peakAt === null ? null : new Date(peakAt).toISOString(),
     peak_hour: peakAt === null ? null : hourOf(peakAt),
-    peak_lanes: Object.fromEntries(Object.entries(peakLanes).sort(([a], [b]) => a.localeCompare(b))),
+    peak_lanes: Object.fromEntries(
+      Object.entries(peakLanes).sort(([a], [b]) => a.localeCompare(b)),
+    ),
     peak_occurrences: occurrences,
     peak_hours: [...hours].sort(),
   };
@@ -90,10 +99,20 @@ export function overlapReport(rows, { since, until } = {}) {
   const window = { since: since ?? null, until: until ?? null, ...windowDays(counted) };
   if (!(window.days >= MIN_DAYS)) return { refused: true, window };
   const spans = counted.map(spanOf);
-  return { window, runs: spans.length, uncounted_rows: inWindow.length - spans.length, ...peakOverlap(spans), limits: LIMITS };
+  return {
+    window,
+    runs: spans.length,
+    uncounted_rows: inWindow.length - spans.length,
+    ...peakOverlap(spans),
+    limits: LIMITS,
+  };
 }
 
-export function main(argv = process.argv.slice(2), env = process.env, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }) {
+export function main(
+  argv = process.argv.slice(2),
+  env = process.env,
+  io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
+) {
   let report;
   try {
     const flags = parseArgs(argv);
@@ -104,7 +123,9 @@ export function main(argv = process.argv.slice(2), env = process.env, io = { out
   }
   if (report.refused) {
     const { days, first_date: first, last_date: last } = report.window;
-    io.err(`refused: the window holds ${days} day${days === 1 ? "" : "s"} of rows${first ? ` (${first} to ${last})` : ""}; the count needs at least ${MIN_DAYS}\n`);
+    io.err(
+      `refused: the window holds ${days} day${days === 1 ? "" : "s"} of rows${first ? ` (${first} to ${last})` : ""}; the count needs at least ${MIN_DAYS}\n`,
+    );
     return 1;
   }
   io.out(`${JSON.stringify(report)}\n`);

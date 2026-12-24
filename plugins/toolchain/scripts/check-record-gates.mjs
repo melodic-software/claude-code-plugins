@@ -1,7 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isEmptyDocument, parsesAsMapping, readItemNames } from "../skills/check/scripts/yaml-mapping.mjs";
+import {
+  isEmptyDocument,
+  parsesAsMapping,
+  readItemNames,
+} from "../skills/check/scripts/yaml-mapping.mjs";
 
 const CURRENT_FOLDER = "docs/conventions/ecosystems";
 const RECORD_FOLDERS = [CURRENT_FOLDER, ".claude/ecosystems"];
@@ -10,10 +14,13 @@ const LINT_ONLY_RECORD = /^(?:yaml|cross-cutting)(?<layer>(?:\.org|\.local)?\.ya
 const RECORD_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const hasRecord = (root, id) =>
-  RECORD_FOLDERS.some((folder) => LAYERS.some((layer) => existsSync(join(root, folder, `${id}${layer}`))));
+  RECORD_FOLDERS.some((folder) =>
+    LAYERS.some((layer) => existsSync(join(root, folder, `${id}${layer}`))),
+  );
 
 function suggestRecord(root, gate, layer) {
-  const isFreeId = RECORD_ID.test(gate) && !LINT_ONLY_RECORD.test(`${gate}.yaml`) && !hasRecord(root, gate);
+  const isFreeId =
+    RECORD_ID.test(gate) && !LINT_ONLY_RECORD.test(`${gate}.yaml`) && !hasRecord(root, gate);
   return isFreeId
     ? `${CURRENT_FOLDER}/${gate}${layer}`
     : `${CURRENT_FOLDER}/<name>${layer} (a name that no record has)`;
@@ -37,7 +44,10 @@ function listLintOnlyRecords(root) {
   return RECORD_FOLDERS.filter((folder) => existsSync(join(root, folder))).flatMap((folder) =>
     readdirSync(join(root, folder))
       .sort()
-      .map((name) => ({ file: `${folder}/${name}`, layer: LINT_ONLY_RECORD.exec(name)?.groups.layer }))
+      .map((name) => ({
+        file: `${folder}/${name}`,
+        layer: LINT_ONLY_RECORD.exec(name)?.groups.layer,
+      }))
       .filter(({ layer }) => layer),
   );
 }

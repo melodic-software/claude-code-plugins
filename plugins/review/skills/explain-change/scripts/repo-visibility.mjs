@@ -1,14 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-const HOST = /^(?=.{1,253}$)(?![\d.]+$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i;
-const PR_URL = /^https:\/\/([^/]+)\/([A-Za-z0-9-]+\/(?!\.\.?\/)[A-Za-z0-9_.-]+)\/pull\/([1-9]\d{0,8})$/;
-const REPO_URL = /^https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/(?:issues|pull)\/[1-9]\d*(?:[/?#].*)?$/i;
+const HOST =
+  /^(?=.{1,253}$)(?![\d.]+$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+const PR_URL =
+  /^https:\/\/([^/]+)\/([A-Za-z0-9-]+\/(?!\.\.?\/)[A-Za-z0-9_.-]+)\/pull\/([1-9]\d{0,8})$/;
+const REPO_URL =
+  /^https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/(?:issues|pull)\/[1-9]\d*(?:[/?#].*)?$/i;
 const SAFE_REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const ISSUE_FILE_REPO = /^issue-([A-Za-z0-9._-]+)--([A-Za-z0-9._-]+)-[1-9]\d*\.json$/i;
-const CLOSING_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#[1-9]\d*/gi;
-const URL_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/issues\/[1-9]\d*/gi;
+const CLOSING_CROSS_REPO =
+  /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#[1-9]\d*/gi;
+const URL_CROSS_REPO =
+  /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/issues\/[1-9]\d*/gi;
 const VISIBILITY_RANK = Object.freeze({ PRIVATE: 3, INTERNAL: 2, UNKNOWN: 1, NONE: 0, PUBLIC: 0 });
 export const rankOf = (visibility) => VISIBILITY_RANK[visibility] ?? VISIBILITY_RANK.UNKNOWN;
 
@@ -29,7 +34,11 @@ function collectFromObject(obj, out, defaultHost) {
   if (!obj || typeof obj !== "object") return false;
   let unresolved = Boolean(obj.unresolved || obj.failed || obj.visibilityUnverified);
   if (typeof obj.url === "string") addRepoUrl(obj.url, out);
-  const direct = obj.repository?.nameWithOwner ?? obj.repository?.full_name ?? (typeof obj.repository === "string" ? obj.repository : null) ?? obj.repo;
+  const direct =
+    obj.repository?.nameWithOwner ??
+    obj.repository?.full_name ??
+    (typeof obj.repository === "string" ? obj.repository : null) ??
+    obj.repo;
   if (typeof direct === "string" && direct.trim()) {
     if (isSafeRepo(direct.trim())) out.push({ host: defaultHost, repo: direct.trim() });
     else unresolved = true;
@@ -54,7 +63,16 @@ export function collectSourceRepos(target, factsPath, extraRepos = []) {
   if (!factsPath) return { sources: out, unresolved };
   try {
     const facts = JSON.parse(readFileSync(factsPath, "utf8"));
-    if (collectFromObject({ closingIssuesReferences: facts?.closingIssuesReferences, linkedIssues: facts?.linkedIssues }, out, defaultHost)) {
+    if (
+      collectFromObject(
+        {
+          closingIssuesReferences: facts?.closingIssuesReferences,
+          linkedIssues: facts?.linkedIssues,
+        },
+        out,
+        defaultHost,
+      )
+    ) {
       unresolved = true;
     }
     if (typeof facts?.body === "string") {
@@ -68,14 +86,12 @@ export function collectSourceRepos(target, factsPath, extraRepos = []) {
         else unresolved = true;
       }
     }
-  } catch {
-  }
+  } catch {}
   const dir = dirname(factsPath);
   let entries = [];
   try {
     entries = readdirSync(dir);
-  } catch {
-  }
+  } catch {}
   for (const name of entries) {
     const match = ISSUE_FILE_REPO.exec(name);
     if (!match) continue;
@@ -101,7 +117,11 @@ export function collectSourceRepos(target, factsPath, extraRepos = []) {
   return { sources: deduped, unresolved };
 }
 
-export function effectiveVisibility(target, factsPath, { extraRepos = [], lookup = lookupVisibility } = {}) {
+export function effectiveVisibility(
+  target,
+  factsPath,
+  { extraRepos = [], lookup = lookupVisibility } = {},
+) {
   if (!target) return "UNKNOWN";
   let worst = lookup(target.host, target.repo);
   const { sources, unresolved } = collectSourceRepos(target, factsPath, extraRepos);
@@ -122,17 +142,29 @@ export function prFromFacts(path) {
     return null;
   }
   const match = PR_URL.exec(typeof url === "string" ? url : "");
-  return match && HOST.test(match[1]) ? { host: match[1].toLowerCase(), repo: match[2], pr: match[3] } : null;
+  return match && HOST.test(match[1])
+    ? { host: match[1].toLowerCase(), repo: match[2], pr: match[3] }
+    : null;
 }
 
 function ghLoggedIn(host) {
   const { GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, ...env } = process.env;
-  return spawnSync("gh", ["auth", "status", "--hostname", host], { env, stdio: "ignore", timeout: 30000 }).status === 0;
+  return (
+    spawnSync("gh", ["auth", "status", "--hostname", host], {
+      env,
+      stdio: "ignore",
+      timeout: 30000,
+    }).status === 0
+  );
 }
 
 export function lookupVisibility(host, repo) {
   if (host !== "github.com" && !ghLoggedIn(host)) return "UNKNOWN";
-  const run = spawnSync("gh", ["api", "--hostname", host, `repos/${repo}`, "--jq", ".visibility"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 });
+  const run = spawnSync("gh", ["api", "--hostname", host, `repos/${repo}`, "--jq", ".visibility"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 30000,
+  });
   const answer = run.status === 0 && !run.error ? run.stdout.trim() : "";
   return ["public", "private", "internal"].includes(answer) ? answer.toUpperCase() : "UNKNOWN";
 }

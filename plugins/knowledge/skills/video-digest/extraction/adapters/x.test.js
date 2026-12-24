@@ -215,9 +215,7 @@ describe("x canonicalization (adapter-level)", () => {
   it("parses parts and rebuilds them", () => {
     const parts = parseXStatusUrl(`https://twitter.com/SomeUser/status/${TWID}/photo/3`);
     expect(parts).toEqual({ statusId: TWID, handle: "someuser", mediaIndex: 3 });
-    expect(canonicalXStatusUrl(parts)).toBe(
-      `${STATUS_URL}/video/3`,
-    );
+    expect(canonicalXStatusUrl(parts)).toBe(`${STATUS_URL}/video/3`);
   });
 });
 
@@ -231,9 +229,7 @@ describe("x slice identity (display_id canonical, id as media discriminator)", (
     ];
     for (const url of urls) {
       expect(adapter.extractSliceKey(url, null)).toBe(TWID);
-      expect(
-        adapter.extractSliceKey(url, { id: MEDIA_ID, title: "", description: "" }),
-      ).toBe(TWID);
+      expect(adapter.extractSliceKey(url, { id: MEDIA_ID, title: "", description: "" })).toBe(TWID);
     }
   });
 
@@ -247,9 +243,9 @@ describe("x slice identity (display_id canonical, id as media discriminator)", (
         "source:displayId": TWID,
       }),
     ).toBe(TWID);
-    expect(
-      adapter.extractSliceKey(noStatusUrl, { id: MEDIA_ID, title: "", description: "" }),
-    ).toBe(MEDIA_ID);
+    expect(adapter.extractSliceKey(noStatusUrl, { id: MEDIA_ID, title: "", description: "" })).toBe(
+      MEDIA_ID,
+    );
     expect(adapter.extractSliceKey(noStatusUrl, null)).toBeNull();
     expect(
       adapter.extractSliceKey(noStatusUrl, { id: "../evil", title: "", description: "" }),
@@ -405,10 +401,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
   const workDir = path.join("/fixture", "x-work");
 
   it("single video (full): 1 -> single-entry collection, never a bare object", async () => {
-    const { deps, spawn } = createFixtureDeps(workDir, [
-      SINGLE_VIDEO_PROBE_PASS,
-      MEDIA_PASS,
-    ]);
+    const { deps, spawn } = createFixtureDeps(workDir, [SINGLE_VIDEO_PROBE_PASS, MEDIA_PASS]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "full", deps });
 
     expect(result.success).toBe(true);
@@ -440,9 +433,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
   });
 
   it("transcript mode: single probe pass, no media download", async () => {
-    const { deps, spawn } = createFixtureDeps(workDir, [
-      SINGLE_VIDEO_PROBE_PASS,
-    ]);
+    const { deps, spawn } = createFixtureDeps(workDir, [SINGLE_VIDEO_PROBE_PASS]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "transcript", deps });
 
     expect(result.success).toBe(true);
@@ -643,7 +634,10 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
         expect(readme, testCase.name).toContain(TWID);
         expect(readme, testCase.name).toContain(STATUS_URL);
         const links = adapter.harvestLinks(result.data.metadata);
-        expect(links.map((link) => link.url), testCase.name).toContain(testCase.expectedLink);
+        expect(
+          links.map((link) => link.url),
+          testCase.name,
+        ).toContain(testCase.expectedLink);
       } finally {
         await fs.rm(sliceDir, { recursive: true, force: true });
       }
@@ -723,10 +717,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
   });
 
   it("a cleanup pass that SUCCEEDS but produces no .srt fails the acquisition too", async () => {
-    const { deps, files } = createFixtureDeps(workDir, [
-      TAGGED_PROBE_PASS,
-      { addFiles: {} },
-    ]);
+    const { deps, files } = createFixtureDeps(workDir, [TAGGED_PROBE_PASS, { addFiles: {} }]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "full", deps });
 
     expect(result.success).toBe(false);
@@ -818,19 +809,14 @@ describe("canonicalization reaches every entry path by construction", () => {
   }
 
   it("transcript entry: acquireMedia dispatches the adapter's canonical URL", async () => {
-    const { deps, spawn } = createFixtureDeps(workDir, [
-      SINGLE_VIDEO_PROBE_PASS,
-    ]);
+    const { deps, spawn } = createFixtureDeps(workDir, [SINGLE_VIDEO_PROBE_PASS]);
     const result = await acquireMedia(RAW_URL, { workDir, mode: "transcript" }, deps);
     expect(result.success).toBe(true);
     expect(spawn.mock.calls[0][1].at(-1)).toBe(STATUS_URL);
   });
 
   it("watch entry: acquireMedia (full) probes and downloads against the canonical URL", async () => {
-    const { deps, spawn } = createFixtureDeps(workDir, [
-      SINGLE_VIDEO_PROBE_PASS,
-      MEDIA_PASS,
-    ]);
+    const { deps, spawn } = createFixtureDeps(workDir, [SINGLE_VIDEO_PROBE_PASS, MEDIA_PASS]);
     const result = await acquireMedia(RAW_URL, { workDir, mode: "full" }, deps);
     expect(result.success).toBe(true);
     for (const call of spawn.mock.calls) {

@@ -1,7 +1,7 @@
 import { notFoundReason } from "./binary.mjs";
 import { isMap, parseEnvelope, parseObject } from "./outcome.mjs";
 import { killTree, query, start } from "./process.mjs";
-import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
+import { EXIT, guardValues, noticeLines, oneLine, pickBinary, Stop, setup } from "./runner.mjs";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const CLOSE_GRACE_MS = 500;
@@ -26,13 +26,22 @@ function parseJsonRpcReply(msg, source) {
     .filter(({ w }) => isMap(w) && Number.isFinite(w.usedPercent))
     .map(({ group, w }) => {
       const window = formatMinutes(w.windowDurationMins);
-      const resetsAt = Number.isFinite(w.resetsAt) && w.resetsAt > 0
-        ? new Date(w.resetsAt * 1000).toISOString()
-        : null;
-      return { group, remaining: clamp01(1 - w.usedPercent / 100), ...(window ? { window } : {}), ...(resetsAt ? { resets_at: resetsAt } : {}) };
+      const resetsAt =
+        Number.isFinite(w.resetsAt) && w.resetsAt > 0
+          ? new Date(w.resetsAt * 1000).toISOString()
+          : null;
+      return {
+        group,
+        remaining: clamp01(1 - w.usedPercent / 100),
+        ...(window ? { window } : {}),
+        ...(resetsAt ? { resets_at: resetsAt } : {}),
+      };
     });
-  if (!windows.length) return { ok: false, reason: "rateLimits.primary.usedPercent missing in reply" };
-  const { group: _group, ...lowest } = windows.reduce((min, cur) => (cur.remaining < min.remaining ? cur : min));
+  if (!windows.length)
+    return { ok: false, reason: "rateLimits.primary.usedPercent missing in reply" };
+  const { group: _group, ...lowest } = windows.reduce((min, cur) =>
+    cur.remaining < min.remaining ? cur : min,
+  );
   return {
     ok: true,
     reading: {
@@ -46,7 +55,11 @@ function parseJsonRpcReply(msg, source) {
 
 function readJsonRpcStdio(binary, spec, { ctx, source, timeoutMs }) {
   return new Promise((resolve) => {
-    const child = start(binary, spec.args, { cwd: ctx.cwd, env: ctx.env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = start(binary, spec.args, {
+      cwd: ctx.cwd,
+      env: ctx.env,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     const requestId = 1;
     let settled = false;
     let reply = null;
@@ -54,7 +67,9 @@ function readJsonRpcStdio(binary, spec, { ctx, source, timeoutMs }) {
     let graceTimer = null;
 
     const killChild = () => {
-      try { child.kill("SIGKILL"); } catch {}
+      try {
+        child.kill("SIGKILL");
+      } catch {}
       killTree(child.pid);
     };
 
@@ -67,7 +82,9 @@ function readJsonRpcStdio(binary, spec, { ctx, source, timeoutMs }) {
     };
 
     const timer = setTimeout(() => {
-      try { child.stdin.end(); } catch {}
+      try {
+        child.stdin.end();
+      } catch {}
       killChild();
       finish({ ok: false, reason: `timed out after ${timeoutMs} ms` });
     }, timeoutMs);
@@ -78,7 +95,9 @@ function readJsonRpcStdio(binary, spec, { ctx, source, timeoutMs }) {
       if (!msg || msg.id !== requestId) return;
       reply = parseJsonRpcReply(msg, source);
       clearTimeout(timer);
-      try { child.stdin.end(); } catch {}
+      try {
+        child.stdin.end();
+      } catch {}
       graceTimer = setTimeout(() => {
         killChild();
         finish(reply);
@@ -101,14 +120,22 @@ function readJsonRpcStdio(binary, spec, { ctx, source, timeoutMs }) {
         finish(reply);
         return;
       }
-      finish({ ok: false, reason: code === 0 ? "app-server closed before answering" : `app-server exited ${code}` });
+      finish({
+        ok: false,
+        reason: code === 0 ? "app-server closed before answering" : `app-server exited ${code}`,
+      });
     });
 
-    const payload = [
-      JSON.stringify({ method: "initialize", id: 0, params: { clientInfo: { name: "external-agents", version: "1.0.0" } } }),
-      JSON.stringify({ method: "initialized" }),
-      JSON.stringify({ method: spec.method, id: requestId }),
-    ].join("\n") + "\n";
+    const payload =
+      [
+        JSON.stringify({
+          method: "initialize",
+          id: 0,
+          params: { clientInfo: { name: "external-agents", version: "1.0.0" } },
+        }),
+        JSON.stringify({ method: "initialized" }),
+        JSON.stringify({ method: spec.method, id: requestId }),
+      ].join("\n") + "\n";
     try {
       child.stdin.write(payload);
     } catch {}
@@ -118,7 +145,10 @@ function readJsonRpcStdio(binary, spec, { ctx, source, timeoutMs }) {
 function readJsonEnvelopeLines(binary, spec, { ctx, record, source, timeoutMs }) {
   const got = query(binary, spec.args, { env: ctx.env, cwd: ctx.cwd, timeout: timeoutMs });
   if (got.error) {
-    const reason = got.error.code === "ETIMEDOUT" ? `timed out after ${timeoutMs} ms` : oneLine(got.error.message);
+    const reason =
+      got.error.code === "ETIMEDOUT"
+        ? `timed out after ${timeoutMs} ms`
+        : oneLine(got.error.message);
     return { ok: false, reason };
   }
   if (got.code !== 0) return { ok: false, reason: `exited ${got.code}` };
@@ -126,7 +156,12 @@ function readJsonEnvelopeLines(binary, spec, { ctx, record, source, timeoutMs })
   if (!envelope) return { ok: false, reason: "no JSON envelope on stdout" };
   const statusField = record.output?.status_field;
   const okValue = record.output?.success_value;
-  if (statusField && okValue && envelope[statusField] !== undefined && envelope[statusField] !== okValue) {
+  if (
+    statusField &&
+    okValue &&
+    envelope[statusField] !== undefined &&
+    envelope[statusField] !== okValue
+  ) {
     return { ok: false, reason: `CLI status ${JSON.stringify(envelope[statusField])}` };
   }
   const text = envelope[record.output?.message_field ?? "response"];
@@ -183,21 +218,42 @@ export async function usage(opts) {
     notices = state.notices;
     const spec = record.usage;
     if (!spec) {
-      return out(EXIT.unavailable, { status: "unavailable", source: record.binary.name, reason: `the ${record.product} record declares no usage readout` }, notices);
+      return out(
+        EXIT.unavailable,
+        {
+          status: "unavailable",
+          source: record.binary.name,
+          reason: `the ${record.product} record declares no usage readout`,
+        },
+        notices,
+      );
     }
     const command = [record.binary.name, ...spec.args].join(" ");
     source = spec.kind === "jsonrpc_stdio" ? `${command} (${spec.method})` : command;
     const { binary, missing } = pickBinary(ctx, record, settings);
     if (!binary) {
-      return out(EXIT.unavailable, { status: "unavailable", source, reason: notFoundReason(record, missing) }, notices);
+      return out(
+        EXIT.unavailable,
+        { status: "unavailable", source, reason: notFoundReason(record, missing) },
+        notices,
+      );
     }
     guardValues(record, binary, {}, false);
     const timeoutMs = opts.timeoutMs ?? spec.timeout_ms ?? DEFAULT_TIMEOUT_MS;
     const result = await READERS[spec.kind](binary, spec, { ctx, record, source, timeoutMs });
-    if (!result.ok) return out(EXIT.unavailable, { status: "unavailable", source, reason: result.reason }, notices);
+    if (!result.ok)
+      return out(
+        EXIT.unavailable,
+        { status: "unavailable", source, reason: result.reason },
+        notices,
+      );
     return out(EXIT.ok, result.reading, notices);
   } catch (error) {
     const code = error instanceof Stop && error.kind === "refused" ? EXIT.usage : EXIT.unavailable;
-    return out(code, { status: "unavailable", source, reason: oneLine(error?.message ?? error) }, notices);
+    return out(
+      code,
+      { status: "unavailable", source, reason: oneLine(error?.message ?? error) },
+      notices,
+    );
   }
 }

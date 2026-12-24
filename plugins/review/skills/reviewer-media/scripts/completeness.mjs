@@ -3,17 +3,26 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const norm = (p) => String(p).replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+const norm = (p) =>
+  String(p)
+    .replace(/\\/g, "/")
+    .replace(/^(\.\/)+/, "");
 
 export function uncovered(storyboard, files) {
-  const covered = new Set((storyboard?.moments ?? []).flatMap((m) => (Array.isArray(m?.covers) ? m.covers : [])).map(norm));
+  const covered = new Set(
+    (storyboard?.moments ?? [])
+      .flatMap((m) => (Array.isArray(m?.covers) ? m.covers : []))
+      .map(norm),
+  );
   return (files ?? []).map((f) => norm(f?.path ?? "")).filter((p) => p && !covered.has(p));
 }
 
 function main(argv) {
   const at = (flag) => argv[argv.indexOf(flag) + 1];
   if (argv.length !== 4 || !argv.includes("--storyboard") || !argv.includes("--facts")) {
-    process.stderr.write("usage: completeness.mjs --storyboard <storyboard.json> --facts <facts.json>\n");
+    process.stderr.write(
+      "usage: completeness.mjs --storyboard <storyboard.json> --facts <facts.json>\n",
+    );
     return 2;
   }
   let storyboard, facts;

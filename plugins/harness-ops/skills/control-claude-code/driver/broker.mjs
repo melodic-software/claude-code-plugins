@@ -1,25 +1,34 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
-import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
-import net from 'node:net';
-import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { StringDecoder } from 'node:string_decoder';
-import { parseArgs } from 'node:util';
+import { spawn } from "node:child_process";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import net from "node:net";
+import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
+import { StringDecoder } from "node:string_decoder";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const SELF_DIR = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const REQUEST_MAX = 64 * 1024;
 export const SESSION = /^[A-Za-z0-9_][\w-]{0,31}$/;
-const CREDENTIALS = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'];
-export const KEY_PREFIX = 'ccd-dummy-';
-const REAL_KEY = 'sk-ant-';
+const CREDENTIALS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
+export const KEY_PREFIX = "ccd-dummy-";
+const REAL_KEY = "sk-ant-";
 
 export class Refused extends Error {}
 
 const inside = (roots, path) => roots.some((root) => path === root || path.startsWith(root + sep));
 
 const absolute = (name, value) => {
-  if (!isAbsolute(value) || normalize(value) !== value || value.split(sep).includes('..')) {
+  if (!isAbsolute(value) || normalize(value) !== value || value.split(sep).includes("..")) {
     throw new Refused(`--${name} must be an absolute, normalized path`);
   }
   return value;
@@ -27,7 +36,8 @@ const absolute = (name, value) => {
 
 const KINDS = {
   session: (name, value) => {
-    if (!SESSION.test(value)) throw new Refused(`--${name} takes 1-32 letters, digits, _ or -, not starting with -`);
+    if (!SESSION.test(value))
+      throw new Refused(`--${name} takes 1-32 letters, digits, _ or -, not starting with -`);
     return value;
   },
   count: (name, value) => {
@@ -42,7 +52,8 @@ const KINDS = {
     } catch {
       throw new Refused(`--${name} ${value} does not exist`);
     }
-    if (!inside(roots, real) || !statSync(real).isDirectory()) throw new Refused(`--${name} must be a directory inside an allowed root`);
+    if (!inside(roots, real) || !statSync(real).isDirectory())
+      throw new Refused(`--${name} must be a directory inside an allowed root`);
     return real;
   },
   file: (name, value, roots) => {
@@ -55,30 +66,41 @@ const KINDS = {
     }
     if (!inside(roots, parent)) throw new Refused(`--${name} must be inside an allowed root`);
     const path = `${parent}${sep}${basename(value)}`;
-    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Refused(`--${name} may not be a symbolic link`);
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
+      throw new Refused(`--${name} may not be a symbolic link`);
     return path;
   },
   flag: () => undefined,
 };
 
 const verb = (options, { prompt = false, required = [] } = {}) => ({ options, prompt, required });
-const COMMON = { 'plugin-dir': 'dir', session: 'session', unattended: 'flag' };
+const COMMON = { "plugin-dir": "dir", session: "session", unattended: "flag" };
 
 export const VERBS = {
-  launch: verb({ ...COMMON, ttl: 'count' }, { required: ['plugin-dir'] }),
-  ready: verb({ ...COMMON, out: 'file', timeout: 'count' }, { required: ['plugin-dir', 'out'] }),
-  log: verb({ ...COMMON, out: 'file', timeout: 'count' }, { prompt: true, required: ['plugin-dir', 'out'] }),
+  launch: verb({ ...COMMON, ttl: "count" }, { required: ["plugin-dir"] }),
+  ready: verb({ ...COMMON, out: "file", timeout: "count" }, { required: ["plugin-dir", "out"] }),
+  log: verb(
+    { ...COMMON, out: "file", timeout: "count" },
+    { prompt: true, required: ["plugin-dir", "out"] },
+  ),
 };
 
 export function driverArgs(request, roots, depsDir, inSandbox = false) {
-  if (!request || typeof request !== 'object') throw new Refused('a request is one JSON object {verb, args}');
+  if (!request || typeof request !== "object")
+    throw new Refused("a request is one JSON object {verb, args}");
   const { verb: name, args } = request;
-  if (typeof name !== 'string' || !Object.hasOwn(VERBS, name)) throw new Refused(`the broker runs only ${Object.keys(VERBS).join(', ')}`);
-  if (!Array.isArray(args) || !args.every((a) => typeof a === 'string')) throw new Refused('args must be a list of strings');
-  if (args.some((a) => a.includes('\0'))) throw new Refused('an argument may not hold a NUL character');
+  if (typeof name !== "string" || !Object.hasOwn(VERBS, name))
+    throw new Refused(`the broker runs only ${Object.keys(VERBS).join(", ")}`);
+  if (!Array.isArray(args) || !args.every((a) => typeof a === "string"))
+    throw new Refused("args must be a list of strings");
+  if (args.some((a) => a.includes("\0")))
+    throw new Refused("an argument may not hold a NUL character");
   const spec = VERBS[name];
   const options = Object.fromEntries(
-    Object.entries(spec.options).map(([opt, kind]) => [opt, { type: kind === 'flag' ? 'boolean' : 'string' }]),
+    Object.entries(spec.options).map(([opt, kind]) => [
+      opt,
+      { type: kind === "flag" ? "boolean" : "string" },
+    ]),
   );
   let parsed;
   try {
@@ -87,32 +109,35 @@ export function driverArgs(request, roots, depsDir, inSandbox = false) {
     throw new Refused(err.message);
   }
   const out = [name];
-  if (spec.prompt && parsed.positionals.length !== 1) throw new Refused(`${name} takes exactly one prompt`);
-  for (const opt of spec.required) if (parsed.values[opt] === undefined) throw new Refused(`${name} needs --${opt}`);
+  if (spec.prompt && parsed.positionals.length !== 1)
+    throw new Refused(`${name} takes exactly one prompt`);
+  for (const opt of spec.required)
+    if (parsed.values[opt] === undefined) throw new Refused(`${name} needs --${opt}`);
   for (const [opt, value] of Object.entries(parsed.values)) {
     const passed = KINDS[spec.options[opt]](opt, value, roots);
     if (passed !== undefined) out.push(`--${opt}=${passed}`);
   }
-  out.push('--unattended');
-  if (inSandbox) out.push('--in-sandbox');
-  if (depsDir && name !== 'log') out.push(`--deps-dir=${depsDir}`);
+  out.push("--unattended");
+  if (inSandbox) out.push("--in-sandbox");
+  if (depsDir && name !== "log") out.push(`--deps-dir=${depsDir}`);
   if (spec.prompt) {
     const [prompt] = parsed.positionals;
-    if (!prompt || prompt.startsWith('-')) throw new Refused('the prompt must be non-empty and may not start with -');
-    out.push('--', prompt);
+    if (!prompt || prompt.startsWith("-"))
+      throw new Refused("the prompt must be non-empty and may not start with -");
+    out.push("--", prompt);
   }
   return out;
 }
 
 export function childEnv(env, key) {
   const child = { ...env };
-  for (const name of [...CREDENTIALS, 'CCD_BROKER_SOCK']) delete child[name];
+  for (const name of [...CREDENTIALS, "CCD_BROKER_SOCK"]) delete child[name];
   child.ANTHROPIC_API_KEY = key;
   return child;
 }
 
 function answer(conn, { driver, roots, depsDir, key, inSandbox }) {
-  let buf = '';
+  let buf = "";
   let started = false;
   let finished = false;
   const send = (reply) => {
@@ -123,22 +148,23 @@ function answer(conn, { driver, roots, depsDir, key, inSandbox }) {
     finished = true;
     conn.end();
   };
-  conn.setEncoding('utf8');
-  conn.on('error', () => {});
-  conn.on('data', (d) => {
+  conn.setEncoding("utf8");
+  conn.on("error", () => {});
+  conn.on("data", (d) => {
     if (started) return;
     buf += d;
-    const nl = buf.indexOf('\n');
+    const nl = buf.indexOf("\n");
     if (nl < 0 && buf.length <= REQUEST_MAX) return;
     started = true;
     let args;
     try {
-      if (nl < 0 || nl > REQUEST_MAX) throw new Refused(`a request is one line of at most ${REQUEST_MAX} bytes`);
+      if (nl < 0 || nl > REQUEST_MAX)
+        throw new Refused(`a request is one line of at most ${REQUEST_MAX} bytes`);
       let request;
       try {
         request = JSON.parse(buf.slice(0, nl));
       } catch {
-        throw new Refused('a request is one JSON object {verb, args}');
+        throw new Refused("a request is one JSON object {verb, args}");
       }
       args = driverArgs(request, roots, depsDir, inSandbox);
     } catch (err) {
@@ -151,29 +177,32 @@ function answer(conn, { driver, roots, depsDir, key, inSandbox }) {
     };
     let child;
     try {
-      child = spawn(process.execPath, [driver, ...args], { env: childEnv(process.env, key), stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(process.execPath, [driver, ...args], {
+        env: childEnv(process.env, key),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
     } catch (err) {
       return notStarted(err);
     }
-    for (const stream of ['stdout', 'stderr']) {
-      const decoder = new StringDecoder('utf8');
+    for (const stream of ["stdout", "stderr"]) {
+      const decoder = new StringDecoder("utf8");
       const relay = (text) => text && send({ [stream]: text });
-      child[stream].on('data', (chunk) => relay(decoder.write(chunk)));
-      child[stream].on('end', () => relay(decoder.end()));
+      child[stream].on("data", (chunk) => relay(decoder.write(chunk)));
+      child[stream].on("end", () => relay(decoder.end()));
     }
-    child.on('error', notStarted);
-    child.on('close', (code) => finish(Number.isInteger(code) ? code : 1));
+    child.on("error", notStarted);
+    child.on("close", (code) => finish(Number.isInteger(code) ? code : 1));
   });
 }
 
 const listening = (sock) =>
   new Promise((done) => {
     const conn = net.createConnection(sock);
-    conn.on('connect', () => {
+    conn.on("connect", () => {
       conn.destroy();
       done(true);
     });
-    conn.on('error', () => done(false));
+    conn.on("error", () => done(false));
   });
 
 class Usage extends Error {}
@@ -188,14 +217,25 @@ const writable = (dir) => {
 };
 
 export function startConfig(values, key, selfDir = SELF_DIR) {
-  const { socket, driver, root = [], 'deps-dir': depsDir, 'in-sandbox': inSandbox = false } = values;
-  if (!socket || !isAbsolute(socket)) throw new Usage('--socket takes an absolute path');
-  if (!driver || !isAbsolute(driver) || !existsSync(driver)) throw new Usage('--driver takes the absolute path of an existing driver.mjs');
-  if (!root.length) throw new Usage('--root takes at least one directory');
-  if (depsDir && !isAbsolute(depsDir)) throw new Usage('--deps-dir takes an absolute path');
-  if (!key) throw new Usage('the key for the driver child is read from stdin, which was empty');
-  if (key.startsWith(REAL_KEY)) throw new Usage(`the key on stdin looks like a real Anthropic key (${REAL_KEY}); the broker takes only a dummy`);
-  if (!key.startsWith(KEY_PREFIX) || key.length === KEY_PREFIX.length) throw new Usage(`the key on stdin must be a dummy starting with ${KEY_PREFIX}`);
+  const {
+    socket,
+    driver,
+    root = [],
+    "deps-dir": depsDir,
+    "in-sandbox": inSandbox = false,
+  } = values;
+  if (!socket || !isAbsolute(socket)) throw new Usage("--socket takes an absolute path");
+  if (!driver || !isAbsolute(driver) || !existsSync(driver))
+    throw new Usage("--driver takes the absolute path of an existing driver.mjs");
+  if (!root.length) throw new Usage("--root takes at least one directory");
+  if (depsDir && !isAbsolute(depsDir)) throw new Usage("--deps-dir takes an absolute path");
+  if (!key) throw new Usage("the key for the driver child is read from stdin, which was empty");
+  if (key.startsWith(REAL_KEY))
+    throw new Usage(
+      `the key on stdin looks like a real Anthropic key (${REAL_KEY}); the broker takes only a dummy`,
+    );
+  if (!key.startsWith(KEY_PREFIX) || key.length === KEY_PREFIX.length)
+    throw new Usage(`the key on stdin must be a dummy starting with ${KEY_PREFIX}`);
   const roots = root.map((r) => {
     if (!isAbsolute(r)) throw new Usage(`--root ${r} is not an absolute path`);
     try {
@@ -205,13 +245,26 @@ export function startConfig(values, key, selfDir = SELF_DIR) {
     }
   });
   const realDriver = realpathSync(driver);
-  if (inside(roots, realDriver)) throw new Usage('--driver may not sit inside a --root: the broker runs only a driver the roots cannot change');
-  if (dirname(realDriver) !== selfDir) throw new Usage(`--driver must sit in the broker's own directory ${selfDir}`);
-  if (depsDir && !existsSync(depsDir)) throw new Usage(`--deps-dir ${depsDir} does not exist; pre-fill it before the broker starts`);
+  if (inside(roots, realDriver))
+    throw new Usage(
+      "--driver may not sit inside a --root: the broker runs only a driver the roots cannot change",
+    );
+  if (dirname(realDriver) !== selfDir)
+    throw new Usage(`--driver must sit in the broker's own directory ${selfDir}`);
+  if (depsDir && !existsSync(depsDir))
+    throw new Usage(`--deps-dir ${depsDir} does not exist; pre-fill it before the broker starts`);
   const realDeps = depsDir && realpathSync(depsDir);
-  if (realDeps && inside(roots, realDeps)) throw new Usage('--deps-dir may not sit inside a --root');
-  for (const dir of [dirname(realDriver), join(dirname(realDriver), '..', 'config'), realDeps].filter(Boolean)) {
-    if (writable(dir)) throw new Usage(`${dir} is writable by the broker; mount it read-only so nothing beside the broker can change what it runs`);
+  if (realDeps && inside(roots, realDeps))
+    throw new Usage("--deps-dir may not sit inside a --root");
+  for (const dir of [
+    dirname(realDriver),
+    join(dirname(realDriver), "..", "config"),
+    realDeps,
+  ].filter(Boolean)) {
+    if (writable(dir))
+      throw new Usage(
+        `${dir} is writable by the broker; mount it read-only so nothing beside the broker can change what it runs`,
+      );
   }
   const dir = lstatSync(dirname(socket));
   if (!dir.isDirectory() || dir.uid !== process.getuid() || (dir.mode & 0o077) !== 0) {
@@ -223,11 +276,18 @@ export function startConfig(values, key, selfDir = SELF_DIR) {
 async function main(argv) {
   const { values } = parseArgs({
     args: argv,
-    options: { socket: { type: 'string' }, driver: { type: 'string' }, root: { type: 'string', multiple: true }, 'deps-dir': { type: 'string' }, 'in-sandbox': { type: 'boolean' } },
+    options: {
+      socket: { type: "string" },
+      driver: { type: "string" },
+      root: { type: "string", multiple: true },
+      "deps-dir": { type: "string" },
+      "in-sandbox": { type: "boolean" },
+    },
   });
-  const config = startConfig(values, readFileSync(0, 'utf8').trim());
+  const config = startConfig(values, readFileSync(0, "utf8").trim());
   if (existsSync(config.socket)) {
-    if (await listening(config.socket)) throw new Usage(`another process is serving ${config.socket}`);
+    if (await listening(config.socket))
+      throw new Usage(`another process is serving ${config.socket}`);
     rmSync(config.socket, { force: true });
   }
   const server = net.createServer((conn) => answer(conn, config));
@@ -236,8 +296,8 @@ async function main(argv) {
     rmSync(config.socket, { force: true });
     process.exit(0);
   };
-  process.on('SIGTERM', close);
-  process.on('SIGINT', close);
+  process.on("SIGTERM", close);
+  process.on("SIGINT", close);
   server.listen(config.socket, () => console.error(`launch broker: listening on ${config.socket}`));
 }
 

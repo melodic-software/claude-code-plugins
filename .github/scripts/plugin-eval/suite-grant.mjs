@@ -6,7 +6,8 @@ import process from "node:process";
 import { isMainModule } from "../lib/step-runtime.mjs";
 import { findCases, runValidator } from "./deterministic-suite.mjs";
 
-const USAGE = "usage: suite-grant.mjs [--case <glob>] [--tags <tags>] [--grant <tools>] [--env-scrub true|false] [--dispatcher <login>] < suites (<plugin-dir>\\t<eval-dir> lines)";
+const USAGE =
+  "usage: suite-grant.mjs [--case <glob>] [--tags <tags>] [--grant <tools>] [--env-scrub true|false] [--dispatcher <login>] < suites (<plugin-dir>\\t<eval-dir> lines)";
 const DECLARED = `
 def declared(case_dir):
     fields = {}
@@ -39,7 +40,10 @@ export function declaredCases(caseDirs) {
   return {
     readOnly: new Set(readOnly),
     cases: cases.map((fields, index) => ({
-      name: typeof fields.name === "string" && fields.name !== "" ? fields.name : basename(caseDirs[index]),
+      name:
+        typeof fields.name === "string" && fields.name !== ""
+          ? fields.name
+          : basename(caseDirs[index]),
       tags: strings(fields.tags),
       tools: strings(fields.allowed_tools),
     })),
@@ -82,7 +86,8 @@ function matchesCharClass(spec, char) {
 function matchesGlobToken(token, char) {
   if (token.kind === "any") return true;
   if (token.kind === "literal") return char === token.char;
-  if (token.kind === "class") return token.negate ? !matchesCharClass(token.spec, char) : matchesCharClass(token.spec, char);
+  if (token.kind === "class")
+    return token.negate ? !matchesCharClass(token.spec, char) : matchesCharClass(token.spec, char);
   return false;
 }
 
@@ -119,7 +124,11 @@ export function globRegex(glob) {
 export function selectCases(cases, { caseGlob = "", tags = [] } = {}) {
   const name = caseGlob ? globRegex(caseGlob) : null;
   const wanted = new Set(tags);
-  return cases.filter((item) => (!name || name.test(item.name)) && (wanted.size === 0 || item.tags.some((tag) => wanted.has(tag))));
+  return cases.filter(
+    (item) =>
+      (!name || name.test(item.name)) &&
+      (wanted.size === 0 || item.tags.some((tag) => wanted.has(tag))),
+  );
 }
 
 const bareName = (tool) => tool.replace(/\(.*$/s, "");
@@ -149,7 +158,12 @@ const shellsIn = (tools) => [...new Set(tools.map(bareName).filter((tool) => SHE
 export function shellConflicts(selected, grant) {
   const shells = shellsIn(grant);
   return selected
-    .map((item) => ({ case: item.name, tag: item.tags.find((tag) => tag.endsWith("-no-shell")), shells, own: shellsIn(item.tools) }))
+    .map((item) => ({
+      case: item.name,
+      tag: item.tags.find((tag) => tag.endsWith("-no-shell")),
+      shells,
+      own: shellsIn(item.tools),
+    }))
     .filter((item) => item.tag !== undefined && (item.shells.length > 0 || item.own.length > 0));
 }
 
@@ -161,7 +175,13 @@ export function parseGrant(raw) {
 }
 
 function parseGrantCliOptions(argv) {
-  const options = { "--case": "", "--tags": "", "--grant": "", "--env-scrub": "true", "--dispatcher": "" };
+  const options = {
+    "--case": "",
+    "--tags": "",
+    "--grant": "",
+    "--env-scrub": "true",
+    "--dispatcher": "",
+  };
   for (let i = 0; i < argv.length; i += 2) {
     if (!Object.hasOwn(options, argv[i]) || i + 1 >= argv.length) return null;
     options[argv[i]] = argv[i + 1];
@@ -170,21 +190,34 @@ function parseGrantCliOptions(argv) {
 }
 
 function reportGrantErrors({ missing, conflicts, error }) {
-  const contradictory = new Set(conflicts.filter((item) => item.own.length > 0).map((item) => item.case));
+  const contradictory = new Set(
+    conflicts.filter((item) => item.own.length > 0).map((item) => item.case),
+  );
   for (const item of missing.filter((entry) => !contradictory.has(entry.case))) {
-    error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
+    error(
+      `::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`,
+    );
   }
   for (const item of conflicts) {
     if (item.own.length > 0) {
-      error(`::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`);
+      error(
+        `::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`,
+      );
     } else {
-      error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`);
+      error(
+        `::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`,
+      );
     }
   }
   return missing.length > 0 || conflicts.length > 0;
 }
 
-export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0, "utf8"), log = console.log, error = console.error) {
+export function main(
+  argv = process.argv.slice(2),
+  stdin = () => readFileSync(0, "utf8"),
+  log = console.log,
+  error = console.error,
+) {
   const options = parseGrantCliOptions(argv);
   if (!options) {
     error(USAGE);
@@ -212,15 +245,21 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
   const { grant, missing } = suiteGrant(selected, declared.readOnly, given);
   if (options["--env-scrub"] !== "true") {
     if (given.length === 0 && grant.some((tool) => bareName(tool) === "Bash")) {
-      error("::error::env-scrub is off, so Bash subprocesses can read the Claude credentials; name the tools in allow-tools instead of granting the cases' declared Bash");
+      error(
+        "::error::env-scrub is off, so Bash subprocesses can read the Claude credentials; name the tools in allow-tools instead of granting the cases' declared Bash",
+      );
       return 1;
     }
-    error(`::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by ${options["--dispatcher"]}.`);
+    error(
+      `::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by ${options["--dispatcher"]}.`,
+    );
   }
   if (reportGrantErrors({ missing, conflicts: shellConflicts(selected, grant), error })) return 1;
   const bad = grant.find((tool) => /[,\n]/.test(tool) || tool.startsWith("-"));
   if (bad !== undefined) {
-    error(`::error::suite-grant: the tool ${JSON.stringify(bad)} holds a comma or newline or starts with -`);
+    error(
+      `::error::suite-grant: the tool ${JSON.stringify(bad)} holds a comma or newline or starts with -`,
+    );
     return 1;
   }
   log(grant.join(","));

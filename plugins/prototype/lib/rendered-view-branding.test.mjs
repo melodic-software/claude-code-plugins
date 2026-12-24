@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { resolveBranding } from "./view-settings.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -59,11 +60,17 @@ test("prototype view-settings.mjs resolves repo and userConfig branding override
         "",
       ].join("\n"),
     );
-    const userConfig = JSON.stringify({ palette: { light: { fg: "#000000" } }, type: { serif: "Georgia, serif" } });
+    const userConfig = JSON.stringify({
+      palette: { light: { fg: "#000000" } },
+      type: { serif: "Georgia, serif" },
+    });
     const branding = resolveBranding({ projectRoot: root, userConfig });
     assert.equal(branding.sources["palette.light.fg"], "team");
     assert.equal(branding.sources["type.serif"], "userConfig");
-    assert.match(branding.css, /:root \{ --bg: #FFFFFF; --fg: #141413; --muted: #595959; --serif: Georgia, serif; --sans: Plus Jakarta Sans, system-ui, sans-serif; \}/);
+    assert.match(
+      branding.css,
+      /:root \{ --bg: #FFFFFF; --fg: #141413; --muted: #595959; --serif: Georgia, serif; --sans: Plus Jakarta Sans, system-ui, sans-serif; \}/,
+    );
     assert.match(branding.css, /:root\[data-theme=dark\] \{ --bg: #111827; --fg: #F9FAFB; \}/);
     assert.equal(branding.logo.kind, "svg");
     assert.equal(branding.logo.label, "Proto Co");
@@ -75,11 +82,22 @@ test("below-floor contrast override is dropped back to shipped value with a noti
     mkdirSync(join(root, "docs/conventions"), { recursive: true });
     writeFileSync(
       join(root, "docs/conventions/rendered-views.yaml"),
-      ["branding:", "  palette:", "    dark:", '      bg: "#141413"', '      fg: "#222220"', ""].join("\n"),
+      [
+        "branding:",
+        "  palette:",
+        "    dark:",
+        '      bg: "#141413"',
+        '      fg: "#222220"',
+        "",
+      ].join("\n"),
     );
     const branding = resolveBranding({ projectRoot: root });
     assert.equal(branding.palette.dark.fg, "#FAF9F5");
-    assert.ok(branding.notices.some((n) => n.text.includes("fg") && n.text.includes("dark") && n.text.includes("4.5")));
+    assert.ok(
+      branding.notices.some(
+        (n) => n.text.includes("fg") && n.text.includes("dark") && n.text.includes("4.5"),
+      ),
+    );
     assert.doesNotMatch(branding.css, /#222220/i);
   });
 });

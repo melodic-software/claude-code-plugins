@@ -36,7 +36,8 @@ test("runEscalatePrCli publishes sticky escalation comment and defaults to needs
     {
       GITHUB_REPOSITORY: "melodic-software/claude-code-plugins",
       PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
-      WR_RUN_URL: "https://github.com/melodic-software/claude-code-plugins/actions/runs/50079927212",
+      WR_RUN_URL:
+        "https://github.com/melodic-software/claude-code-plugins/actions/runs/50079927212",
       ESCALATION_JSON: JSON.stringify({
         prNumber: 22431,
         headBranch: "feat/ci-tweak",

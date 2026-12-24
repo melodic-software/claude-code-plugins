@@ -221,8 +221,10 @@ Very good indeed, thanks.
     ["a curly apostrophe", "don’t"],
     ["a modifier-letter apostrophe", "donʼt"],
     ["no apostrophe", "dont"],
-  ])("matches don't against %s when dropping a 3-word repeat across overlapping cues", (_label, variant) => {
-    const autoVtt = `WEBVTT
+  ])(
+    "matches don't against %s when dropping a 3-word repeat across overlapping cues",
+    (_label, variant) => {
+      const autoVtt = `WEBVTT
 
 00:00:01.000 --> 00:00:03.000
 so we
@@ -233,9 +235,10 @@ really don't care.
 00:00:05.000 --> 00:00:07.000
 Really ${variant} care about it.
 `;
-    const result = buildTranscriptText(autoVtt, true);
-    expect(result.transcript).toBe("[0:01] so we really don't care.\n\n[0:05] about it.");
-  });
+      const result = buildTranscriptText(autoVtt, true);
+      expect(result.transcript).toBe("[0:01] so we really don't care.\n\n[0:05] about it.");
+    },
+  );
 
   it("keeps an overlapping cue whose words differ only by symbols, like C++ and C#", () => {
     const autoVtt = `WEBVTT
@@ -622,15 +625,18 @@ so I opened clawed code today
   it("caption-absent + capability absent degrades explicitly in the named provenance field", async () => {
     const result = await writeEnvelopeTranscriptArtifacts(
       asrCandidateOptions(),
-      fakeIo({}, {
-        readFile: async () => "",
-        detectAsr: async () => ({
-          available: false,
-          python: null,
-          version: null,
-          detail: "not installed",
-        }),
-      }),
+      fakeIo(
+        {},
+        {
+          readFile: async () => "",
+          detectAsr: async () => ({
+            available: false,
+            python: null,
+            version: null,
+            detail: "not installed",
+          }),
+        },
+      ),
     );
 
     expect(result.transcripts).toHaveLength(0);
@@ -714,14 +720,17 @@ so I opened clawed code today
           workDir: "/w",
         }),
       },
-      fakeIo({}, {
-        detectAsr: async () => ({
-          available: false,
-          python: null,
-          version: null,
-          detail: "not installed",
-        }),
-      }),
+      fakeIo(
+        {},
+        {
+          detectAsr: async () => ({
+            available: false,
+            python: null,
+            version: null,
+            detail: "not installed",
+          }),
+        },
+      ),
     );
 
     expect(result.transcriptDegradation).toContain("faster-whisper");
@@ -730,11 +739,14 @@ so I opened clawed code today
   it("an ASR failure degrades the entry explicitly instead of failing the digest", async () => {
     const result = await writeEnvelopeTranscriptArtifacts(
       asrCandidateOptions(),
-      fakeIo({}, {
-        readFile: async () => "",
-        detectAsr: asrDetected,
-        runAsr: async () => ({ success: false, error: "ASR transcription failed: boom" }),
-      }),
+      fakeIo(
+        {},
+        {
+          readFile: async () => "",
+          detectAsr: asrDetected,
+          runAsr: async () => ({ success: false, error: "ASR transcription failed: boom" }),
+        },
+      ),
     );
 
     expect(result.transcripts).toHaveLength(0);

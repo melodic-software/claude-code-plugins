@@ -343,7 +343,12 @@ describe("queue-claim CLI flags", () => {
     const script = path.join(import.meta.dirname, "queue-claim.js");
     return spawnSync(process.execPath, [script, ...args], {
       encoding: "utf8",
-      env: { ...process.env, VIDEO_DIGEST_WORK_ROOT: epicDir, YOUTUBE_WORK_ROOT: "", CLAUDE_PLUGIN_DATA: "" },
+      env: {
+        ...process.env,
+        VIDEO_DIGEST_WORK_ROOT: epicDir,
+        YOUTUBE_WORK_ROOT: "",
+        CLAUDE_PLUGIN_DATA: "",
+      },
       ...options,
     });
   }
@@ -371,7 +376,13 @@ describe("queue-claim CLI flags", () => {
 
   it("rejects a --max-age-days that is not a number", () => {
     const epicDir = makeEpicDir();
-    const result = runCli(epicDir, ["stale-check", "--epic-dir", epicDir, "--max-age-days", "week"]);
+    const result = runCli(epicDir, [
+      "stale-check",
+      "--epic-dir",
+      epicDir,
+      "--max-age-days",
+      "week",
+    ]);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("--max-age-days must be a number\n");

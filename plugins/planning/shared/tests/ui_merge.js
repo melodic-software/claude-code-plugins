@@ -2,17 +2,37 @@
 "use strict";
 const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
+const q = (id, text) => ({
+  id,
+  text,
+  alternatives: [],
+  dependsOn: [],
+  purpose: "decide",
+  format: { kind: "text" },
+});
 
 async function main() {
   const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_merge.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
+  if (!pw) {
+    console.log("SKIP: ui_merge.js needs playwright-core (npm ci, or playwright-cli on PATH)");
+    return 0;
+  }
   let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_merge"), { ok } = s, rec = recorder(browser);
+  try {
+    browser = await pw.chromium.launch();
+  } catch (e) {
+    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
+    return 0;
+  }
+  const s = suite("ui_merge"),
+    { ok } = s,
+    rec = recorder(browser);
   try {
     const A = await s.start("merge");
-    s.apply(A.dir, [{ op: "set-title", title: "Offsite" }, { op: "open-round", questions: [q("Q1", "Where should we go?")] }]);
+    s.apply(A.dir, [
+      { op: "set-title", title: "Offsite" },
+      { op: "open-round", questions: [q("Q1", "Where should we go?")] },
+    ]);
     const owner = await rec.open(A.ownerUrl);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     const twin = await rec.open(A.localUrl);
@@ -21,82 +41,215 @@ async function main() {
     const boPid = await joinAs(bo, "Bo");
     await twin.evaluate(() => window.Core.chat("Hi from my phone"));
     await owner.locator(".vf-seg .vf-seg-btn", { hasText: "Host" }).click();
-    ok("the owner's people list shows Admin 2 and Bo", await until(owner, ([a, b]) => [a, b].every(p => document.querySelector(`.vf-hperson:has([data-pid="${p}"])`)), [twinPid, boPid]));
+    ok(
+      "the owner's people list shows Admin 2 and Bo",
+      await until(
+        owner,
+        ([a, b]) =>
+          [a, b].every((p) => document.querySelector(`.vf-hperson:has([data-pid="${p}"])`)),
+        [twinPid, boPid],
+      ),
+    );
 
     const boEl = `.vf-hperson:has([data-pid="${boPid}"]) [data-pid="${boPid}"]`;
     await owner.click(boEl);
     await owner.click('.vf-pcard [data-k="pa-rename"]');
-    ok("the card's Rename opens the name form", await until(owner, () => !!document.querySelector('.vf-pcard [data-k="rnp"]')));
+    ok(
+      "the card's Rename opens the name form",
+      await until(owner, () => !!document.querySelector('.vf-pcard [data-k="rnp"]')),
+    );
     await owner.click('.vf-pcard [data-k="rpc"]');
-    ok("  and Cancel closes it", await until(owner, () => !document.querySelector('.vf-pcard [data-k="rnp"]')));
+    ok(
+      "  and Cancel closes it",
+      await until(owner, () => !document.querySelector('.vf-pcard [data-k="rnp"]')),
+    );
     await owner.click('.vf-pcard [data-k="pa-rename"]');
     await owner.fill('.vf-pcard [data-k="rnp"]', "Bobby");
     await owner.click('.vf-pcard [data-k="rps"]');
-    ok("  and Save renames the guest and closes the form", await until(owner, p => document.querySelector(".vf-toast")?.textContent === "Renamed to Bobby."
-      && !document.querySelector('.vf-pcard [data-k="rnp"]') && window.Core.snapshot().people.some(x => x.pid === p && x.name === "Bobby"), boPid));
+    ok(
+      "  and Save renames the guest and closes the form",
+      await until(
+        owner,
+        (p) =>
+          document.querySelector(".vf-toast")?.textContent === "Renamed to Bobby." &&
+          !document.querySelector('.vf-pcard [data-k="rnp"]') &&
+          window.Core.snapshot().people.some((x) => x.pid === p && x.name === "Bobby"),
+        boPid,
+      ),
+    );
     await owner.click('.vf-pcard [data-k="pa-rename"]');
     await owner.fill('.vf-pcard [data-k="rnp"]', "Half typed");
     await owner.locator(boEl).dispatchEvent("click");
     await until(owner, () => document.querySelector(".vf-pcard")?.hidden);
     await owner.locator(boEl).dispatchEvent("click");
     await owner.click('.vf-pcard [data-k="pa-rename"]');
-    ok("  and a draft left unsaved does not come back when the card opens again", await until(owner, () => document.querySelector('.vf-pcard [data-k="rnp"]')?.value === "Bobby"),
-      await owner.evaluate(() => document.querySelector('.vf-pcard [data-k="rnp"]')?.value));
+    ok(
+      "  and a draft left unsaved does not come back when the card opens again",
+      await until(
+        owner,
+        () => document.querySelector('.vf-pcard [data-k="rnp"]')?.value === "Bobby",
+      ),
+      await owner.evaluate(() => document.querySelector('.vf-pcard [data-k="rnp"]')?.value),
+    );
     await owner.locator(boEl).dispatchEvent("click");
     await until(owner, () => document.querySelector(".vf-pcard")?.hidden);
 
-    await owner.locator(`.vf-hperson:has([data-pid="${twinPid}"]) .vf-hp-acts button`, { hasText: "Merge…" }).click();
-    ok("the merge picker lists the owner first, as \"You\"", await until(owner, () => {
-      const items = [...document.querySelectorAll(".vf-pcard .vf-merge-item")];
-      return items[0]?.dataset.k === "m:host" && items[0].querySelector(".core-avatar + span")?.textContent === "You";
-    }), await owner.evaluate(() => [...document.querySelectorAll(".vf-pcard .vf-merge-item")].map(b => `${b.dataset.k}=${b.textContent}`).join(" | ")));
+    await owner
+      .locator(`.vf-hperson:has([data-pid="${twinPid}"]) .vf-hp-acts button`, { hasText: "Merge…" })
+      .click();
+    ok(
+      'the merge picker lists the owner first, as "You"',
+      await until(owner, () => {
+        const items = [...document.querySelectorAll(".vf-pcard .vf-merge-item")];
+        return (
+          items[0]?.dataset.k === "m:host" &&
+          items[0].querySelector(".core-avatar + span")?.textContent === "You"
+        );
+      }),
+      await owner.evaluate(() =>
+        [...document.querySelectorAll(".vf-pcard .vf-merge-item")]
+          .map((b) => `${b.dataset.k}=${b.textContent}`)
+          .join(" | "),
+      ),
+    );
 
     await owner.click(`.vf-pcard [data-k="m:${boPid}"]`);
     await until(owner, () => !!document.querySelector('.vf-pcard [data-k="mg"]'));
-    await owner.evaluate(p => window.Core.merge(p, "host"), boPid);
-    await until(owner, p => !(p in window.Core.state.people), boPid);
+    await owner.evaluate((p) => window.Core.merge(p, "host"), boPid);
+    await until(owner, (p) => !(p in window.Core.state.people), boPid);
     await owner.click('.vf-pcard [data-k="mg"]');
     await owner.click(".vf-cdlg .vf-btn-danger-solid");
-    ok("a refused merge shows the session's own sentence", await until(owner, () => document.querySelector(".vf-toast")?.textContent === "Not merged: No such person."),
-      await owner.evaluate(() => document.querySelector(".vf-toast")?.textContent));
+    ok(
+      "a refused merge shows the session's own sentence",
+      await until(
+        owner,
+        () => document.querySelector(".vf-toast")?.textContent === "Not merged: No such person.",
+      ),
+      await owner.evaluate(() => document.querySelector(".vf-toast")?.textContent),
+    );
 
     await owner.click('.vf-pcard [data-k="mc"]');
     await owner.click('.vf-pcard [data-k="m:host"]');
-    ok("the confirm button reads \"Merge into me (owner)\"", await until(owner, () => document.querySelector('.vf-pcard [data-k="mg"]')?.textContent === "Merge into me (owner)"));
+    ok(
+      'the confirm button reads "Merge into me (owner)"',
+      await until(
+        owner,
+        () =>
+          document.querySelector('.vf-pcard [data-k="mg"]')?.textContent ===
+          "Merge into me (owner)",
+      ),
+    );
     await owner.click('.vf-pcard [data-k="mg"]');
     const twinJoins = [];
-    twin.on("request", r => { if (new URL(r.url()).pathname === "/api/join") twinJoins.push(r.method()); });
+    twin.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/api/join") twinJoins.push(r.method());
+    });
     await owner.click(".vf-cdlg .vf-btn-danger-solid");
-    ok("the merge succeeds and says so", await until(owner, () => document.querySelector(".vf-toast")?.textContent === "Merged Admin 2 into me (owner)."),
-      await owner.evaluate(() => document.querySelector(".vf-toast")?.textContent));
-    ok("Admin 2 leaves the people list", await until(owner, p => !document.querySelector(`.vf-hperson:has([data-pid="${p}"])`) && !window.Core.snapshot().people.some(x => x.pid === p), twinPid));
-    ok("Admin 2's chat is the owner's now", await until(owner, () => window.Core.snapshot().chat.map(m => [m.pid, m.text]).join() === "host,Hi from my phone"));
-    ok("the owner is still the owner", await owner.evaluate(() => window.Core.snapshot().me.role === "owner"));
+    ok(
+      "the merge succeeds and says so",
+      await until(
+        owner,
+        () =>
+          document.querySelector(".vf-toast")?.textContent === "Merged Admin 2 into me (owner).",
+      ),
+      await owner.evaluate(() => document.querySelector(".vf-toast")?.textContent),
+    );
+    ok(
+      "Admin 2 leaves the people list",
+      await until(
+        owner,
+        (p) =>
+          !document.querySelector(`.vf-hperson:has([data-pid="${p}"])`) &&
+          !window.Core.snapshot().people.some((x) => x.pid === p),
+        twinPid,
+      ),
+    );
+    ok(
+      "Admin 2's chat is the owner's now",
+      await until(
+        owner,
+        () =>
+          window.Core.snapshot()
+            .chat.map((m) => [m.pid, m.text])
+            .join() === "host,Hi from my phone",
+      ),
+    );
+    ok(
+      "the owner is still the owner",
+      await owner.evaluate(() => window.Core.snapshot().me.role === "owner"),
+    );
 
     const NOTICE = "This browser was merged into the owner. Open your owner link here.";
     const banner = () => document.querySelector(".vf-banner:not([hidden])")?.textContent || "";
-    ok("the merged browser shows the merged-into-owner notice", await until(twin, n => (document.querySelector(".vf-banner:not([hidden])")?.textContent || "").includes(n), NOTICE, 10000),
-      await twin.evaluate(banner));
-    ok("  and forgot its guest secret", await twin.evaluate(() => !localStorage.getItem("secret") && !localStorage.getItem("pid")));
+    ok(
+      "the merged browser shows the merged-into-owner notice",
+      await until(
+        twin,
+        (n) => (document.querySelector(".vf-banner:not([hidden])")?.textContent || "").includes(n),
+        NOTICE,
+        10000,
+      ),
+      await twin.evaluate(banner),
+    );
+    ok(
+      "  and forgot its guest secret",
+      await twin.evaluate(() => !localStorage.getItem("secret") && !localStorage.getItem("pid")),
+    );
     await twin.evaluate(() => window.Core.chat("Still me?").catch(() => {}));
     await twin.waitForTimeout(3500);
-    ok("  and neither joined again nor asked for a name", twinJoins.length === 0 && !(await twin.evaluate(() => !!document.querySelector("dialog.core-name"))),
-      `${twinJoins.length} joins`);
+    ok(
+      "  and neither joined again nor asked for a name",
+      twinJoins.length === 0 &&
+        !(await twin.evaluate(() => !!document.querySelector("dialog.core-name"))),
+      `${twinJoins.length} joins`,
+    );
     await twin.reload();
-    const noticeAgain = await until(twin, n => (document.querySelector(".vf-banner:not([hidden])")?.textContent || "").includes(n), NOTICE, 10000);
+    const noticeAgain = await until(
+      twin,
+      (n) => (document.querySelector(".vf-banner:not([hidden])")?.textContent || "").includes(n),
+      NOTICE,
+      10000,
+    );
     await twin.waitForTimeout(2500);
-    ok("  reloaded, it still shows the notice and asks for no name", noticeAgain && !(await twin.evaluate(() => !!document.querySelector("dialog.core-name"))) && twinJoins.length === 0,
-      `${await twin.evaluate(banner)} | ${twinJoins.length} joins`);
-    ok("  and the owner's people list does not get Admin 2 back", await owner.evaluate(() => window.Core.snapshot().people.every(p => p.name !== "Admin 2")));
+    ok(
+      "  reloaded, it still shows the notice and asks for no name",
+      noticeAgain &&
+        !(await twin.evaluate(() => !!document.querySelector("dialog.core-name"))) &&
+        twinJoins.length === 0,
+      `${await twin.evaluate(banner)} | ${twinJoins.length} joins`,
+    );
+    ok(
+      "  and the owner's people list does not get Admin 2 back",
+      await owner.evaluate(() => window.Core.snapshot().people.every((p) => p.name !== "Admin 2")),
+    );
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
-    const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));
+    const errs = rec.errors.filter((m) => !/Failed to load resource/.test(m));
     ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));
-    ok("no request was answered 429 (slow down)", rec.too.length === 0, rec.too.slice(0, 5).join(", "));
+    ok(
+      "no request was answered 429 (slow down)",
+      rec.too.length === 0,
+      rec.too.slice(0, 5).join(", "),
+    );
   } catch (e) {
-    ok("the suite ran to the end", false, String(e.stack || e).split("\n").slice(0, 3).join(" "));
-  } finally { await browser.close(); }
+    ok(
+      "the suite ran to the end",
+      false,
+      String(e.stack || e)
+        .split("\n")
+        .slice(0, 3)
+        .join(" "),
+    );
+  } finally {
+    await browser.close();
+  }
   return s.finish();
 }
 
-main().then(code => process.exit(code), e => { console.error(e); process.exit(1); });
+main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

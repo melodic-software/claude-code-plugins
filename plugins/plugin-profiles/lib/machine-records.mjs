@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
 import { readText, replaceFile } from "./atomic-file.mjs";
 import { folderLevel } from "./folder-file.mjs";
 import { realPath } from "./record.mjs";
@@ -16,20 +17,27 @@ const parsed = (text) => {
 };
 const filesIn = (dir) => {
   try {
-    return readdirSync(dir).filter((name) => name.endsWith(".json") && !name.startsWith(".")).map((name) => join(dir, name));
+    return readdirSync(dir)
+      .filter((name) => name.endsWith(".json") && !name.startsWith("."))
+      .map((name) => join(dir, name));
   } catch {
     return [];
   }
 };
 
 export function writePointer(configDir, home) {
-  const file = join(pointersDir(configDir), `${createHash("sha256").update(realPath(home)).digest("hex")}.json`);
+  const file = join(
+    pointersDir(configDir),
+    `${createHash("sha256").update(realPath(home)).digest("hex")}.json`,
+  );
   const text = `${JSON.stringify({ home }, null, 2)}\n`;
   if (readText(file) !== text) replaceFile(file, text);
 }
 
 export const readPointers = (configDir) =>
-  filesIn(pointersDir(configDir)).map((path) => parsed(readText(path))?.home).filter((home) => typeof home === "string");
+  filesIn(pointersDir(configDir))
+    .map((path) => parsed(readText(path))?.home)
+    .filter((home) => typeof home === "string");
 
 export function repositoryHome(folder, levelOptions = {}) {
   try {
@@ -41,7 +49,11 @@ export function repositoryHome(folder, levelOptions = {}) {
 }
 
 export const sessionFolders = (dataDirs) =>
-  dataDirs.flatMap((dir) => filesIn(join(dir, "sessions", "by-id")).map((path) => parsed(readText(path))?.folder)).filter((f) => typeof f === "string");
+  dataDirs
+    .flatMap((dir) =>
+      filesIn(join(dir, "sessions", "by-id")).map((path) => parsed(readText(path))?.folder),
+    )
+    .filter((f) => typeof f === "string");
 
 export function listRecords(home) {
   return filesIn(join(home, "records")).flatMap((path) => {
@@ -75,7 +87,10 @@ function movedFile(home, settingsFile) {
 function entriesOf(file) {
   try {
     const { doc } = readSettings(file);
-    return [...Object.keys(doc.enabledPlugins ?? {}), ...Object.keys(doc.skillOverrides ?? {}).map((name) => `skill ${name}`)];
+    return [
+      ...Object.keys(doc.enabledPlugins ?? {}),
+      ...Object.keys(doc.skillOverrides ?? {}).map((name) => `skill ${name}`),
+    ];
   } catch {
     return [];
   }
@@ -94,7 +109,16 @@ export function machineSettingsFiles({ homes, homesOf, recordOf, knownFiles = []
       const { settingsFile } = copy.record;
       const held = homesOf(settingsFile).some((h) => realPath(h) === realPath(home));
       if (!held && !(isMissing(settingsFile) && basename(home) === "plugin-profiles")) {
-        out.push({ settingsFile, folder: dirname(dirname(settingsFile)), recordPath: copy.path, copies: [], record: null, adopted: false, missing: false, ignored: true });
+        out.push({
+          settingsFile,
+          folder: dirname(dirname(settingsFile)),
+          recordPath: copy.path,
+          copies: [],
+          record: null,
+          adopted: false,
+          missing: false,
+          ignored: true,
+        });
         continue;
       }
       const key = realPath(settingsFile);
@@ -115,18 +139,32 @@ export function machineSettingsFiles({ homes, homesOf, recordOf, knownFiles = []
       record: planned.record,
       adopted: false,
       missing,
-      movedTo: missing ? copies.filter((c) => !c.held).map((c) => movedFile(c.home, settingsFile)).find(Boolean) : undefined,
+      movedTo: missing
+        ? copies
+            .filter((c) => !c.held)
+            .map((c) => movedFile(c.home, settingsFile))
+            .find(Boolean)
+        : undefined,
     });
   }
   for (const { file, found } of knownFiles) {
     const key = realPath(file);
-    if (groups.has(key) || out.some((f) => !f.ignored && realPath(f.settingsFile) === key)) continue;
-    const base = { settingsFile: file, folder: dirname(dirname(file)), recordPath: null, copies: [], missing: false };
+    if (groups.has(key) || out.some((f) => !f.ignored && realPath(f.settingsFile) === key))
+      continue;
+    const base = {
+      settingsFile: file,
+      folder: dirname(dirname(file)),
+      recordPath: null,
+      copies: [],
+      missing: false,
+    };
     if (found?.record) out.push({ ...base, record: found.record, adopted: true });
     else {
       const entries = entriesOf(file);
       if (entries.length) out.push({ ...base, record: null, adopted: false, entries });
     }
   }
-  return out.sort((a, b) => Number(b.adopted) - Number(a.adopted) || a.settingsFile.localeCompare(b.settingsFile));
+  return out.sort(
+    (a, b) => Number(b.adopted) - Number(a.adopted) || a.settingsFile.localeCompare(b.settingsFile),
+  );
 }

@@ -19,7 +19,8 @@ function ghJson(args, label, ifNotFound) {
     timeout: TIMEOUT_MS,
     maxBuffer: 256 * 1024 * 1024,
   });
-  if (ifNotFound !== undefined && run.status !== 0 && run.stderr?.includes("HTTP 404")) return ifNotFound;
+  if (ifNotFound !== undefined && run.status !== 0 && run.stderr?.includes("HTTP 404"))
+    return ifNotFound;
   if (run.error || run.status !== 0) {
     const detail = (run.error?.message ?? run.stderr ?? "").trim().slice(0, 300);
     fail(3, `${label} read failed (exit ${run.status ?? "none"}): ${detail}`);
@@ -48,10 +49,22 @@ function listAll(connection, label) {
 }`;
   const [owner, name] = repo.split("/");
   const pages = ghJson(
-    ["graphql", "--paginate", "--slurp", "-F", `owner=${owner}`, "-F", `name=${name}`, "-f", `query=${query}`],
+    [
+      "graphql",
+      "--paginate",
+      "--slurp",
+      "-F",
+      `owner=${owner}`,
+      "-F",
+      `name=${name}`,
+      "-f",
+      `query=${query}`,
+    ],
     label,
   );
-  const conns = Array.isArray(pages) ? pages.map((page) => page?.data?.repository?.[connection]) : [];
+  const conns = Array.isArray(pages)
+    ? pages.map((page) => page?.data?.repository?.[connection])
+    : [];
   if (
     !conns.length ||
     !conns.every((c) => Array.isArray(c?.nodes) && Number.isInteger(c.totalCount)) ||
@@ -92,9 +105,14 @@ if (!REPO.test(repo) || repo.split("/").some((part) => /^\.+$/.test(part)))
 const meta = ghJson([`repos/${repo}`], "repository");
 if (typeof meta?.has_issues !== "boolean") fail(3, "repository read carried no has_issues");
 
-const rules = ghJson(["-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${RULES_PATH}`], "admission rules", {});
+const rules = ghJson(
+  ["-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${RULES_PATH}`],
+  "admission rules",
+  {},
+);
 const cordoned = rules?.["cordoned-milestones"] ?? [];
-if (!Array.isArray(cordoned)) fail(3, "admission rules carried a cordoned-milestones that is not a list");
+if (!Array.isArray(cordoned))
+  fail(3, "admission rules carried a cordoned-milestones that is not a list");
 
 function readLists() {
   const pulls = listAll("pullRequests", "open pull requests");

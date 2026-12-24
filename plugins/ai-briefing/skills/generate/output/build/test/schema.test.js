@@ -1,24 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import { validateDeck } from "../lib/schema.js";
 
 const HEX = "112233";
 const theme = {
-  bg: HEX, bgAccent: HEX, bgCard: HEX,
-  brandIndigo: HEX, brandRed: HEX,
-  accent: HEX, accent2: HEX, accent3: HEX,
-  text: HEX, textMuted: HEX, divider: HEX,
-  pptFontHead: "Arial", pptFontBody: "Arial",
-  htmlFontHead: "Arial", htmlFontBody: "Arial",
+  bg: HEX,
+  bgAccent: HEX,
+  bgCard: HEX,
+  brandIndigo: HEX,
+  brandRed: HEX,
+  accent: HEX,
+  accent2: HEX,
+  accent3: HEX,
+  text: HEX,
+  textMuted: HEX,
+  divider: HEX,
+  pptFontHead: "Arial",
+  pptFontBody: "Arial",
+  htmlFontHead: "Arial",
+  htmlFontBody: "Arial",
 };
 
 const meta = {
-  meetingNumber: 1, org: "Org", tagline: "t",
-  date: "2026-01-01", window: "w", logoColor: "", logoWhite: "",
+  meetingNumber: 1,
+  org: "Org",
+  tagline: "t",
+  date: "2026-01-01",
+  window: "w",
+  logoColor: "",
+  logoWhite: "",
 };
 
 const titleSlide = {
-  type: "title", eyebrow: "e", title: "t", subtitle: "s", footer: "f",
+  type: "title",
+  eyebrow: "e",
+  title: "t",
+  subtitle: "s",
+  footer: "f",
 };
 
 function makeDeck(url) {

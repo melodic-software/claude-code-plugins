@@ -73,9 +73,7 @@ export function evaluateKeyStop(env: KeyStopEnv): CredentialStopOutcome {
   };
 }
 
-export function evaluateSubscriptionStop(
-  env: SubscriptionStopEnv,
-): CredentialStopOutcome {
+export function evaluateSubscriptionStop(env: SubscriptionStopEnv): CredentialStopOutcome {
   const mode = env.MODE ?? "";
   const reason = env.REASON ?? "";
   const keyReason = env.KEY_REASON ?? "";

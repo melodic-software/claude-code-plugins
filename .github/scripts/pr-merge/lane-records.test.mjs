@@ -3,11 +3,10 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { main, nextRecords } from "./lane-records.mjs";
-
-import { forgetMainTip } from "./head-ref-map.mjs";
-import { mainCall } from "./on-main.fixture.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
+import { forgetMainTip } from "./head-ref-map.mjs";
+import { main, nextRecords } from "./lane-records.mjs";
+import { mainCall } from "./on-main.fixture.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const TEST_WORKFLOW = ".github/workflows/example-merge.yml";
@@ -33,7 +32,8 @@ const entry = (artifact, changes = {}) => ({
   sender: sender(),
   ...changes,
 });
-const fileOf = (records, extra = {}) => JSON.stringify({ version: 1, repo: REPO, records, ...extra });
+const fileOf = (records, extra = {}) =>
+  JSON.stringify({ version: 1, repo: REPO, records, ...extra });
 const wf = (id, event, branch = "main", path = TEST_WORKFLOW, head_sha = sha(id)) => ({
   id,
   event,
@@ -65,7 +65,9 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
   const actions = async (method, url) => {
     calls.push(url);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(
+      url,
+    )?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain });
     if (onMain !== undefined) return onMain;
@@ -78,7 +80,19 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
     downloads.push(id);
     return files[id];
   };
-  const lines = await captureLog(() => main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", LANE_RECORDS_PATH: path, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download }));
+  const lines = await captureLog(() =>
+    main({
+      mode: "read",
+      env: {
+        GITHUB_REPOSITORY: REPO,
+        GITHUB_RUN_ID: "999",
+        LANE_RECORDS_PATH: path,
+        CARRY_WORKFLOW_PATH: TEST_WORKFLOW,
+      },
+      actions,
+      download,
+    }),
+  );
   return {
     written: existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined,
     requests: calls.length + 2 * downloads.length,
@@ -88,9 +102,19 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
 }
 
 test("the newest trusted run's records are read in seven requests", async () => {
-  const records = { "pr-merge-dispatched-11": entry(9011), "pr-merge-rerun-11-attempt-2": entry(9012) };
+  const records = {
+    "pr-merge-dispatched-11": entry(9011),
+    "pr-merge-rerun-11-attempt-2": entry(9012),
+  };
   const result = await readRun({
-    pages: [[wf(999, "schedule"), wf(8, "pull_request_target"), wf(7, "schedule"), wf(6, "workflow_dispatch")]],
+    pages: [
+      [
+        wf(999, "schedule"),
+        wf(8, "pull_request_target"),
+        wf(7, "schedule"),
+        wf(6, "workflow_dispatch"),
+      ],
+    ],
     files: { 8: fileOf({ "pr-merge-dispatched-1": entry(1) }), 7: fileOf(records), 6: fileOf({}) },
   });
   assert.deepEqual(result.downloads, [7]);
@@ -100,7 +124,9 @@ test("the newest trusted run's records are read in seven requests", async () => 
 
 test("a run whose head commit is not on main is passed over", async () => {
   const result = await readRun({
-    pages: [[wf(9, "workflow_dispatch"), wf(8, "schedule", "main", undefined, "main"), wf(7, "schedule")]],
+    pages: [
+      [wf(9, "workflow_dispatch"), wf(8, "schedule", "main", undefined, "main"), wf(7, "schedule")],
+    ],
     files: {
       9: fileOf({ "pr-merge-dispatched-1": entry(1) }),
       8: fileOf({ "pr-merge-dispatched-1": entry(1) }),
@@ -124,13 +150,18 @@ test("an unreadable, foreign or misshapen file writes nothing and warns", async 
     fileOf({ "pr-merge-dispatched-11": entry("9011") }),
     fileOf({ "pr-merge-dispatched-11": entry(9011, { expires_at: "soon" }) }),
     fileOf({ "pr-merge-dispatched-11": entry(9011, { created_at: "2026-10-23T10:00:00" }) }),
-    fileOf({ "pr-merge-dispatched-11": entry(9011, { sender: sender({ status: "in_progress" }) }) }),
+    fileOf({
+      "pr-merge-dispatched-11": entry(9011, { sender: sender({ status: "in_progress" }) }),
+    }),
     fileOf({ "pr-merge-dispatched-11": entry(9011, { sender: null }) }),
     fileOf([]),
   ]) {
     const result = await readRun({ pages: [[wf(1, "schedule")]], files: { 1: records } });
     assert.equal(result.written, undefined, records);
-    assert.ok(result.lines.some((line) => line.startsWith("::warning title=lane records::")), records);
+    assert.ok(
+      result.lines.some((line) => line.startsWith("::warning title=lane records::")),
+      records,
+    );
   }
   const failed = await readRun({ fail: new Error("HTTP 502") });
   assert.equal(failed.written, undefined);
@@ -139,20 +170,33 @@ test("an unreadable, foreign or misshapen file writes nothing and warns", async 
 
 test("a file planted before the read never survives it", async () => {
   const planted = fileOf({ "pr-merge-dispatched-1": entry(1) });
-  for (const options of [{ pages: [[wf(5, "schedule")]] }, { fail: new Error("HTTP 502") }, { pages: [[wf(1, "schedule")]], files: { 1: "not json" } }]) {
+  for (const options of [
+    { pages: [[wf(5, "schedule")]] },
+    { fail: new Error("HTTP 502") },
+    { pages: [[wf(1, "schedule")]], files: { 1: "not json" } },
+  ]) {
     const result = await readRun({ ...options, planted });
     assert.equal(result.written, undefined);
   }
 });
 
 test("no trusted run with records writes nothing, quietly", async () => {
-  const result = await readRun({ pages: [[wf(5, "schedule"), wf(4, "workflow_dispatch", "feature")]], files: { 4: fileOf({}) } });
+  const result = await readRun({
+    pages: [[wf(5, "schedule"), wf(4, "workflow_dispatch", "feature")]],
+    files: { 4: fileOf({}) },
+  });
   assert.equal(result.written, undefined);
   assert.deepEqual(result.downloads, []);
   assert.ok(!result.lines.some((line) => line.startsWith("::warning")));
 });
 
-const item = (id, changes = {}) => ({ id, name: `pr-merge-dispatched-${id}`, expired: false, workflow_run: { id: 500 }, ...changes });
+const item = (id, changes = {}) => ({
+  id,
+  name: `pr-merge-dispatched-${id}`,
+  expired: false,
+  workflow_run: { id: 500 },
+  ...changes,
+});
 const listed = (...ids) => ({ fetchedAt: "t", artifacts: ids.map((id) => item(id)) });
 
 test("the next file keeps unexpired records the listing lists unexpired", () => {
@@ -163,53 +207,104 @@ test("the next file keeps unexpired records the listing lists unexpired", () => 
     "pr-merge-dispatched-14": entry(14, { expires_at: "2026-10-23T12:00:00Z" }),
   };
   const listing = { artifacts: [...listed(11, 14).artifacts, item(12, { expired: true })] };
-  assert.deepEqual(Object.keys(nextRecords({ records, listing, now: NOW })), ["pr-merge-dispatched-11"]);
+  assert.deepEqual(Object.keys(nextRecords({ records, listing, now: NOW })), [
+    "pr-merge-dispatched-11",
+  ]);
 });
 
 test("a listed artifact counts only under the record's name and sender run", () => {
-  const records = { "pr-merge-dispatched-11": entry(11), "pr-merge-dispatched-12": entry(12), "pr-merge-dispatched-13": entry(13) };
-  const listing = { artifacts: [item(11), item(12, { name: "pr-merge-dispatched-99" }), item(13, { workflow_run: { id: 501 } })] };
-  assert.deepEqual(Object.keys(nextRecords({ records, listing, now: NOW })), ["pr-merge-dispatched-11"]);
+  const records = {
+    "pr-merge-dispatched-11": entry(11),
+    "pr-merge-dispatched-12": entry(12),
+    "pr-merge-dispatched-13": entry(13),
+  };
+  const listing = {
+    artifacts: [
+      item(11),
+      item(12, { name: "pr-merge-dispatched-99" }),
+      item(13, { workflow_run: { id: 501 } }),
+    ],
+  };
+  assert.deepEqual(Object.keys(nextRecords({ records, listing, now: NOW })), [
+    "pr-merge-dispatched-11",
+  ]);
 });
 
 test("a record's artifact is found by its artifact id, not its name or run number", () => {
   const records = { "pr-merge-dispatched-11": entry(9011), "pr-merge-dispatched-12": entry(9012) };
-  const listing = { artifacts: [item(9011, { name: "pr-merge-dispatched-11" }), item(7777, { name: "pr-merge-dispatched-12" })] };
-  assert.deepEqual(Object.keys(nextRecords({ records, listing, now: NOW })), ["pr-merge-dispatched-11"]);
+  const listing = {
+    artifacts: [
+      item(9011, { name: "pr-merge-dispatched-11" }),
+      item(7777, { name: "pr-merge-dispatched-12" }),
+    ],
+  };
+  assert.deepEqual(Object.keys(nextRecords({ records, listing, now: NOW })), [
+    "pr-merge-dispatched-11",
+  ]);
 });
 
 async function writeRun({ records, listing }) {
   n += 1;
-  const paths = Object.fromEntries(["in", "listing", "out"].map((k) => [k, join(dir, `${k}-${n}.json`)]));
+  const paths = Object.fromEntries(
+    ["in", "listing", "out"].map((k) => [k, join(dir, `${k}-${n}.json`)]),
+  );
   if (records !== undefined) writeFileSync(paths.in, records);
-  if (listing !== undefined) writeFileSync(paths.listing, typeof listing === "string" ? listing : JSON.stringify(listing));
-  const lines = await captureLog(() => main({
-    mode: "write",
-    env: { GITHUB_REPOSITORY: REPO, LANE_RECORDS_PATH: paths.in, BABYSIT_VERIFY_LISTING: paths.listing, LANE_RECORDS_OUT: paths.out },
-    now: NOW,
-  }));
-  return { written: existsSync(paths.out) ? JSON.parse(readFileSync(paths.out, "utf8")) : undefined, lines };
+  if (listing !== undefined)
+    writeFileSync(paths.listing, typeof listing === "string" ? listing : JSON.stringify(listing));
+  const lines = await captureLog(() =>
+    main({
+      mode: "write",
+      env: {
+        GITHUB_REPOSITORY: REPO,
+        LANE_RECORDS_PATH: paths.in,
+        BABYSIT_VERIFY_LISTING: paths.listing,
+        LANE_RECORDS_OUT: paths.out,
+      },
+      now: NOW,
+    }),
+  );
+  return {
+    written: existsSync(paths.out) ? JSON.parse(readFileSync(paths.out, "utf8")) : undefined,
+    lines,
+  };
 }
 
 test("write keeps the checks' records the listing still lists", async () => {
   const records = { "pr-merge-dispatched-11": entry(11), "pr-merge-dispatched-12": entry(12) };
   const { written } = await writeRun({ records: fileOf(records), listing: listed(11) });
-  assert.deepEqual(written, { version: 1, repo: REPO, records: { "pr-merge-dispatched-11": records["pr-merge-dispatched-11"] } });
+  assert.deepEqual(written, {
+    version: 1,
+    repo: REPO,
+    records: { "pr-merge-dispatched-11": records["pr-merge-dispatched-11"] },
+  });
 });
 
 test("write with no listing keeps the unexpired records, quietly", async () => {
-  const records = { "pr-merge-dispatched-11": entry(11), "pr-merge-dispatched-12": entry(12, { expires_at: "2026-10-01T00:00:00Z" }) };
+  const records = {
+    "pr-merge-dispatched-11": entry(11),
+    "pr-merge-dispatched-12": entry(12, { expires_at: "2026-10-01T00:00:00Z" }),
+  };
   const { written, lines } = await writeRun({ records: fileOf(records) });
-  assert.deepEqual(written, { version: 1, repo: REPO, records: { "pr-merge-dispatched-11": records["pr-merge-dispatched-11"] } });
+  assert.deepEqual(written, {
+    version: 1,
+    repo: REPO,
+    records: { "pr-merge-dispatched-11": records["pr-merge-dispatched-11"] },
+  });
   assert.ok(!lines.some((line) => line.startsWith("::warning")));
 });
 
 test("write with an unreadable listing, or a bad file, writes nothing and warns", async () => {
-  const records = { "pr-merge-dispatched-11": entry(11), "pr-merge-dispatched-12": entry(12, { expires_at: "2026-10-01T00:00:00Z" }) };
+  const records = {
+    "pr-merge-dispatched-11": entry(11),
+    "pr-merge-dispatched-12": entry(12, { expires_at: "2026-10-01T00:00:00Z" }),
+  };
   for (const listing of ["{", { artifacts: "x" }]) {
     const { written, lines } = await writeRun({ records: fileOf(records), listing });
     assert.equal(written, undefined, String(listing));
-    assert.ok(lines.some((line) => line.startsWith("::warning title=lane records::")), String(listing));
+    assert.ok(
+      lines.some((line) => line.startsWith("::warning title=lane records::")),
+      String(listing),
+    );
   }
   const kept = await writeRun({ records: fileOf(records), listing: listed(11, 12) });
   assert.deepEqual(Object.keys(kept.written.records), ["pr-merge-dispatched-11"]);

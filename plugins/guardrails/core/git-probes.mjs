@@ -147,7 +147,13 @@ function readToplevelOrGitDir(locatingOpts, run) {
   return "";
 }
 
-export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts, run = spawnSync, sub = "") {
+export function defaultReadLocalSourceState(
+  chdirOpts,
+  sourcePath,
+  locatingOpts,
+  run = spawnSync,
+  sub = "",
+) {
   let baseOpts = chdirOpts;
   if (sub !== "clone" && !sourcePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(sourcePath)) {
     const top = readToplevelOrGitDir(locatingOpts, run);
@@ -160,7 +166,13 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts,
   const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
   const shallow = shallowRes.status === 0 && stdoutText(shallowRes) === "true";
   const configRes = defaultGitRun(
-    [...prefix, "config", "--local", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
+    [
+      ...prefix,
+      "config",
+      "--local",
+      "--get-regexp",
+      "^(extensions\\.partialclone|remote\\..*\\.promisor)$",
+    ],
     run,
   );
   let partial = false;
@@ -185,7 +197,10 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts,
 }
 
 export function defaultReadRemoteUrl(locatingOpts, name, run = spawnSync) {
-  const res = defaultGitRun([...locatingOpts, "ls-remote", "--get-url", ...(name ? ["--", name] : [])], run);
+  const res = defaultGitRun(
+    [...locatingOpts, "ls-remote", "--get-url", ...(name ? ["--", name] : [])],
+    run,
+  );
   if (res.status !== 0) return name || "";
   return stdoutText(res);
 }
@@ -422,14 +437,7 @@ function scanLocatingOpts(gi, subIdx, words, keepChdir) {
   return opts;
 }
 
-export function collectGitLocatingOpts({
-  gi,
-  subIdx,
-  words,
-  base,
-  wrapperDirs,
-  inheritedOpts,
-}) {
+export function collectGitLocatingOpts({ gi, subIdx, words, base, wrapperDirs, inheritedOpts }) {
   return [
     "-C",
     base,

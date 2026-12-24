@@ -7,16 +7,12 @@ import { readFrameTimes } from "@melodic/video-digestion/frames/scene-detect";
 import { probeVideoDuration } from "@melodic/video-digestion/media/ffprobe-duration";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
-import { resolveSourceAdapter } from "../adapters/registry.js";
 import { selectCaptionFile } from "../acquisition/select-caption.js";
 import { parseVideoMetadata } from "../acquisition/video-metadata.js";
+import { resolveSourceAdapter } from "../adapters/registry.js";
 import { listContactSheetFiles } from "../lib/contact-sheets.js";
 import { runMain } from "../lib/run-main.js";
-import {
-  cuesInMediaTime,
-  keyframeOffsetErrorSec,
-  watchingInVideoTime,
-} from "../lib/time-range.js";
+import { cuesInMediaTime, keyframeOffsetErrorSec, watchingInVideoTime } from "../lib/time-range.js";
 import { readJsonFile } from "../lib/watch-frame-index.js";
 import { planFrameCoverage } from "../watching/compute-coverage-plan.js";
 import { normalizeVttCues } from "../watching/cue-normalize.js";

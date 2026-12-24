@@ -60,7 +60,11 @@ export function parseRoutePayload(rawJson: string): RouteReleaseBlockerPayload {
   if (!parsed || typeof parsed !== "object") {
     throw new Error("ROUTE_JSON must be a JSON object");
   }
-  if (typeof parsed.prNumber !== "number" || !Number.isSafeInteger(parsed.prNumber) || parsed.prNumber < 1) {
+  if (
+    typeof parsed.prNumber !== "number" ||
+    !Number.isSafeInteger(parsed.prNumber) ||
+    parsed.prNumber < 1
+  ) {
     throw new Error("ROUTE_JSON.prNumber must be a positive integer");
   }
   return Object.freeze({
@@ -77,10 +81,7 @@ export function parseRoutePayload(rawJson: string): RouteReleaseBlockerPayload {
   });
 }
 
-function renderOwnedBranchBlockerBody(
-  payload: RouteReleaseBlockerPayload,
-  runUrl: string,
-): string {
+function renderOwnedBranchBlockerBody(payload: RouteReleaseBlockerPayload, runUrl: string): string {
   const lines = [
     `Owned branch PR #${payload.prNumber} (\`${payload.headBranch}\`) was ejected from the merge queue and routed away from \`unblock-pull-request\`.`,
     "",

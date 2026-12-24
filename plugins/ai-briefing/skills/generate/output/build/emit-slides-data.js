@@ -1,14 +1,15 @@
+import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseBriefing, ymdMatchToMs } from "./lib/parse-briefing.js";
-import { emitSlides } from "./lib/emit-slides.js";
-import { resolveProviderLogos } from "./lib/provider-logos.js";
-import { validateDeck } from "./lib/schema.js";
+
 import { brand as DEFAULT_BRAND, theme as DEFAULT_THEME } from "./brand.js";
 import { resolveBrand } from "./lib/brand-overlay.js";
+import { emitSlides } from "./lib/emit-slides.js";
+import { parseBriefing, ymdMatchToMs } from "./lib/parse-briefing.js";
 import { buildOutDir, configDir, meetingsDir, slidesDataPath, stateRoot } from "./lib/paths.js";
+import { resolveProviderLogos } from "./lib/provider-logos.js";
+import { validateDeck } from "./lib/schema.js";
 
 const ISO_INSTANT = "\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:?\\d{2})?)?";
 
@@ -167,7 +168,9 @@ async function main() {
   const SLIDE_BUDGET_WARN = 55;
   if (slides.length > SLIDE_BUDGET_WARN) {
     console.warn(`\n⚠ Slide count ${slides.length} > budget ${SLIDE_BUDGET_WARN}.`);
-    console.warn("  60-min meeting target ≈ 1.1 min/slide. Consider cutting LOW items or merging condensed slides.");
+    console.warn(
+      "  60-min meeting target ≈ 1.1 min/slide. Consider cutting LOW items or merging condensed slides.",
+    );
   }
 }
 
@@ -182,5 +185,8 @@ function invokedAsCli() {
 }
 
 if (invokedAsCli()) {
-  main().catch((e) => { console.error(e); process.exit(1); });
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
 }

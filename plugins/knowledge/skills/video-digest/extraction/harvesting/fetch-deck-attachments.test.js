@@ -87,13 +87,20 @@ describe("fetchDeckAttachments", () => {
 
     const result = await fetchDecks();
 
-    expect(result.fetched.map((file) => path.basename(file))).toEqual(["slides.pdf", "slides-2.pdf"]);
+    expect(result.fetched.map((file) => path.basename(file))).toEqual([
+      "slides.pdf",
+      "slides-2.pdf",
+    ]);
     expect(result.fetched.map((file) => fs.readFileSync(file, "utf8"))).toEqual(links);
   });
 
   it("skips a deck whose sessionSlug would escape the slice, without fetching", async () => {
     writeLinks([
-      { type: "deck", url: "https://example.com/x/.bashrc", sessionSlug: `${"../".repeat(4)}outside` },
+      {
+        type: "deck",
+        url: "https://example.com/x/.bashrc",
+        sessionSlug: `${"../".repeat(4)}outside`,
+      },
       { type: "deck", url: "https://example.com/x/deck.pdf", sessionSlug: ".." },
     ]);
     const fetchMock = stubFetch(async () => fakeResponse(Buffer.from("x"), { contentLength: "1" }));
@@ -107,7 +114,9 @@ describe("fetchDeckAttachments", () => {
   });
 
   it("files a deck under its sessionSlug", async () => {
-    writeLinks([{ type: "deck", url: "https://example.com/deck.pdf", sessionSlug: "keynote-2026" }]);
+    writeLinks([
+      { type: "deck", url: "https://example.com/deck.pdf", sessionSlug: "keynote-2026" },
+    ]);
     stubFetch(async () => fakeResponse(Buffer.from("deck"), { contentLength: "4" }));
 
     const result = await fetchDecks();
@@ -333,21 +342,25 @@ describe("fetchDeckAttachments", () => {
 describe("httpsTransport", () => {
   const stalledTimeout = { timeout: 5000 };
 
-  it("connects to the pinned address and gives up on a stalled server", stalledTimeout, async () => {
-    const sockets = [];
-    const server = net.createServer((socket) => sockets.push(socket));
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = server.address();
-    try {
-      await expect(httpsTransport(`https://deck.invalid:${port}/a.pdf`, "127.0.0.1", 100)).rejects.toThrow(
-        "request idle for 100 ms",
-      );
-      expect(sockets).toHaveLength(1);
-    } finally {
-      for (const socket of sockets) socket.destroy();
-      await new Promise((resolve) => server.close(resolve));
-    }
-  });
+  it(
+    "connects to the pinned address and gives up on a stalled server",
+    stalledTimeout,
+    async () => {
+      const sockets = [];
+      const server = net.createServer((socket) => sockets.push(socket));
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const { port } = server.address();
+      try {
+        await expect(
+          httpsTransport(`https://deck.invalid:${port}/a.pdf`, "127.0.0.1", 100),
+        ).rejects.toThrow("request idle for 100 ms");
+        expect(sockets).toHaveLength(1);
+      } finally {
+        for (const socket of sockets) socket.destroy();
+        await new Promise((resolve) => server.close(resolve));
+      }
+    },
+  );
 });
 
 describe("httpsTransport headers", () => {
@@ -362,7 +375,9 @@ describe("httpsTransport headers", () => {
       request.destroy = () => {};
       return request;
     });
-    await expect(httpsTransport("https://deck.example/a.pdf", "93.184.216.34")).rejects.toThrow("stop");
+    await expect(httpsTransport("https://deck.example/a.pdf", "93.184.216.34")).rejects.toThrow(
+      "stop",
+    );
     expect(options.headers).toEqual({ "user-agent": "node", accept: "*/*" });
   });
 });

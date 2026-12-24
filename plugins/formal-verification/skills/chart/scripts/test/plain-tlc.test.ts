@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { agrees, skip } from "./tlc.ts";
 
 const skipOpt = { skip };
@@ -166,13 +167,7 @@ test("a SPECIFICATION from an INSTANCE checks deadlock and finds none", skipOpt,
 test("a state at a CONSTRAINT bound is no deadlock", skipOpt, () => {
   const v = agreesAlone(
     "Bound",
-    [
-      "EXTENDS Naturals",
-      "VARIABLE x",
-      "Init == x = 0",
-      "Next == x' = x + 1",
-      "Small == x < 3",
-    ],
+    ["EXTENDS Naturals", "VARIABLE x", "Init == x = 0", "Next == x' = x + 1", "Small == x < 3"],
     "INIT Init\nNEXT Next\nCONSTRAINT Small\n",
   );
   assert.equal(v.status, 0);

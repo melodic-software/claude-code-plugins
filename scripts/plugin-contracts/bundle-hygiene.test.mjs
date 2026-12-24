@@ -68,7 +68,9 @@ describe("checkBundleHygiene", () => {
       const committedCopy = write("plugins/alpha/lib/shared.sh", "#!/usr/bin/env bash\n");
       const res = checkBundleHygiene(buildCtx(root, [committedCopy]));
       assert.equal(res.failures.length, 2);
-      assert.ok(res.failures.some((m) => m.includes("committed bundle copy exists under plugins/")));
+      assert.ok(
+        res.failures.some((m) => m.includes("committed bundle copy exists under plugins/")),
+      );
       assert.ok(res.failures.some((m) => m.includes('canonical source "lib/missing.sh"')));
     } finally {
       rmSync(root, { recursive: true, force: true });

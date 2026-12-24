@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { changedTree, lastSeen, remember, repository, results } from "../lib/tree-result.mjs";
 import { managedSettingsFiles, readOperatorOptions, resolveInstall } from "./plugin-options.mjs";
 
@@ -14,7 +15,11 @@ const hookDir = () => dirname(realpathSync.native(fileURLToPath(import.meta.url)
 
 function mode() {
   try {
-    const value = readOperatorOptions(resolveInstall(resolve(hookDir(), "..")), managedSettingsFiles(), [KEY])[KEY]?.value;
+    const value = readOperatorOptions(
+      resolveInstall(resolve(hookDir(), "..")),
+      managedSettingsFiles(),
+      [KEY],
+    )[KEY]?.value;
     return MODES.includes(value) ? value : DEFAULT_MODE;
   } catch {
     return DEFAULT_MODE;
@@ -79,7 +84,9 @@ async function main() {
   );
   const message = `toolchain: the recorded result for this tree (${short}) is not a pass. ${named.join("; ")}`;
   const block =
-    gate === "enforce" && notPassing.some((entry) => entry.verdict === "FAIL") && !Object.is(payload.stop_hook_active, true);
+    gate === "enforce" &&
+    notPassing.some((entry) => entry.verdict === "FAIL") &&
+    !Object.is(payload.stop_hook_active, true);
   emit({
     systemMessage: message,
     ...(block && {

@@ -23,10 +23,7 @@ test("parses the ASCII-arrow window header into the same full timestamps", () =>
 test("both separator spellings render an identical window string", () => {
   const unicode = parseWindowRange(`${OPEN} → ${CLOSE} (~11 days)`);
   const ascii = parseWindowRange(`${OPEN} -> ${CLOSE} (~11 days)`);
-  assert.equal(
-    formatWindow(ascii.open, ascii.close),
-    formatWindow(unicode.open, unicode.close),
-  );
+  assert.equal(formatWindow(ascii.open, ascii.close), formatWindow(unicode.open, unicode.close));
   assert.equal(formatWindow(ascii.open, ascii.close), "2026-04-24 to 2026-05-05 (~11 days)");
 });
 

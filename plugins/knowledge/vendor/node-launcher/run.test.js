@@ -60,21 +60,41 @@ describe("launch", () => {
 
   it("drops an inherited data directory naming another plugin when no flag is given", () => {
     const io = doubles();
-    launch({ packageDir, argv: ["a.js"], usage, env: { CLAUDE_PLUGIN_DATA: codex }, stderr: io.stderr, spawn: io.spawn });
+    launch({
+      packageDir,
+      argv: ["a.js"],
+      usage,
+      env: { CLAUDE_PLUGIN_DATA: codex },
+      stderr: io.stderr,
+      spawn: io.spawn,
+    });
     assert.deepEqual(io.calls[0].options.env, {});
   });
 
   it("refuses a script outside the package directory", () => {
     const io = doubles();
-    const code = launch({ packageDir, argv: ["../escape.js"], usage, env: {}, stderr: io.stderr, spawn: io.spawn });
+    const code = launch({
+      packageDir,
+      argv: ["../escape.js"],
+      usage,
+      env: {},
+      stderr: io.stderr,
+      spawn: io.spawn,
+    });
     assert.equal(code, 2);
     assert.equal(io.calls.length, 0);
-    assert.equal(io.errors, "Refusing to run a script outside the extraction directory: ../escape.js\n");
+    assert.equal(
+      io.errors,
+      "Refusing to run a script outside the extraction directory: ../escape.js\n",
+    );
   });
 
   it("prints the usage and runs nothing without a script", () => {
     const io = doubles();
-    assert.equal(launch({ packageDir, argv: [], usage, env: {}, stderr: io.stderr, spawn: io.spawn }), 2);
+    assert.equal(
+      launch({ packageDir, argv: [], usage, env: {}, stderr: io.stderr, spawn: io.spawn }),
+      2,
+    );
     assert.equal(io.errors, usage);
     assert.equal(io.calls.length, 0);
   });
@@ -129,7 +149,10 @@ describe("launch", () => {
 
   it("exits 1 when the child reports no status", () => {
     const io = doubles(null);
-    assert.equal(launch({ packageDir, argv: ["a.js"], usage, env: {}, stderr: io.stderr, spawn: io.spawn }), 1);
+    assert.equal(
+      launch({ packageDir, argv: ["a.js"], usage, env: {}, stderr: io.stderr, spawn: io.spawn }),
+      1,
+    );
   });
 
   it("lets the child resolve a bare specifier from the data directory's node_modules", () => {
@@ -137,7 +160,10 @@ describe("launch", () => {
     const pkg = sandbox();
     const moduleDir = path.join(data, "node_modules", "fixture-dep");
     fs.mkdirSync(moduleDir, { recursive: true });
-    fs.writeFileSync(path.join(moduleDir, "package.json"), JSON.stringify({ name: "fixture-dep", type: "module", exports: "./index.js" }));
+    fs.writeFileSync(
+      path.join(moduleDir, "package.json"),
+      JSON.stringify({ name: "fixture-dep", type: "module", exports: "./index.js" }),
+    );
     fs.writeFileSync(path.join(moduleDir, "index.js"), 'export const value = "from data dir";\n');
     const out = path.join(pkg, "out.txt");
     fs.writeFileSync(

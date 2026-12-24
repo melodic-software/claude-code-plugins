@@ -483,7 +483,11 @@ function collectProvenTopLevelStmts(ast, isPrimary) {
     if (!s || s.Background || s.Negated || (s.Redirs?.length ?? 0) > 0) continue;
     const cmd = s.Cmd;
     if (!cmd) continue;
-    if (cmd.Type === "CallExpr" && (cmd.Args?.length ?? 0) === 0 && (cmd.Assigns?.length ?? 0) > 0) {
+    if (
+      cmd.Type === "CallExpr" &&
+      (cmd.Args?.length ?? 0) === 0 &&
+      (cmd.Assigns?.length ?? 0) > 0
+    ) {
       proven.add(s);
     } else if (cmd.Type === "DeclClause" && String(cmd.Variant?.Value ?? "") !== "local") {
       proven.add(s);

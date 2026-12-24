@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 
 const fields = (block, indent) => {
   const map = {};
-  for (const [, name, value] of (block ?? "").matchAll(new RegExp(`^ {${indent}}([\\w-]+): (.*)$`, "gm"))) map[name] = value;
+  for (const [, name, value] of (block ?? "").matchAll(
+    new RegExp(`^ {${indent}}([\\w-]+): (.*)$`, "gm"),
+  ))
+    map[name] = value;
   return map;
 };
 
 export const ifOf = (block, indent) => {
-  const match = new RegExp(`^ {${indent}}if: (?:>-\\n((?: {${indent + 2}}.*(?:\\n|$))+)|(.*)$)`, "m").exec(block);
+  const match = new RegExp(
+    `^ {${indent}}if: (?:>-\\n((?: {${indent + 2}}.*(?:\\n|$))+)|(.*)$)`,
+    "m",
+  ).exec(block);
   return match?.[1]?.replace(/\s+/g, " ").trim() ?? match?.[2] ?? "";
 };
 
@@ -15,7 +21,10 @@ export const stepsOf = (jobBlock) =>
   jobBlock
     .split(/\n(?= {6}- name: )/)
     .slice(1)
-    .map((text) => ({ name: /^ {6}- name: (.*)$/m.exec(text)[1], text: text.replace(/\s*(?:\n {6}#.*)*\s*$/, "\n") }));
+    .map((text) => ({
+      name: /^ {6}- name: (.*)$/m.exec(text)[1],
+      text: text.replace(/\s*(?:\n {6}#.*)*\s*$/, "\n"),
+    }));
 
 const readToJsonArg = (raw, startIndex) => {
   let i = startIndex;
@@ -81,7 +90,9 @@ const expandOptionsField = (map, raw) => {
   const args = parseFormatArgs(fmt[2]);
   if (!args) return;
   const template = fmt[1].replace(/''/g, "'").replace(/\{\{/g, "{").replace(/\}\}/g, "}");
-  const materialized = template.replace(/\{(\d+)\}/g, (_, idx) => JSON.stringify(`__EXPR_${idx}__`));
+  const materialized = template.replace(/\{(\d+)\}/g, (_, idx) =>
+    JSON.stringify(`__EXPR_${idx}__`),
+  );
   mergeParsedEntries(map, parseJsonObject(materialized), (v) => {
     const placeholder = typeof v === "string" && /^__EXPR_(\d+)__$/.exec(v);
     return placeholder ? `\${{ ${args[Number(placeholder[1])]} }}` : String(v);
@@ -113,14 +124,23 @@ export function workflowText(text) {
     return match[0];
   };
   const jobIf = (id) => ifOf(job(id), 4) || "true";
-  const jobInputs = (id) => expandOptionsJson(fields(/^ {4}with:\n((?: {6}.*\n?)+)/m.exec(job(id))?.[1], 6));
+  const jobInputs = (id) =>
+    expandOptionsJson(fields(/^ {4}with:\n((?: {6}.*\n?)+)/m.exec(job(id))?.[1], 6));
   const outputs = (id) => fields(/^ {4}outputs:\n((?: {6}.*\n)+)/m.exec(job(id))?.[1], 6);
   const steps = (jobId) => stepsOf(job(jobId));
   const only = (found, what) => {
     assert.equal(found.length, 1, what);
     return stepFields(found[0]);
   };
-  const step = (jobId, stepId) => only(steps(jobId).filter((s) => new RegExp(`^ {8}id: ${stepId}$`, "m").test(s.text)), `${jobId} step ${stepId}`);
-  const stepNamed = (jobId, name) => only(steps(jobId).filter((s) => s.name === name), `${jobId} step ${name}`);
+  const step = (jobId, stepId) =>
+    only(
+      steps(jobId).filter((s) => new RegExp(`^ {8}id: ${stepId}$`, "m").test(s.text)),
+      `${jobId} step ${stepId}`,
+    );
+  const stepNamed = (jobId, name) =>
+    only(
+      steps(jobId).filter((s) => s.name === name),
+      `${jobId} step ${name}`,
+    );
   return { ids, job, jobIf, jobInputs, outputs, steps, step, stepNamed };
 }

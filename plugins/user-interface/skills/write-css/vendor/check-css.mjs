@@ -21,17 +21,33 @@ const modalLimit = 500;
 const modal = /dialog|modal|drawer/i;
 
 const moves = ["transform", "translate", "scale", "rotate"];
-const logicalSide = { top: "block-start", bottom: "block-end", left: "inline-start", right: "inline-end" };
+const logicalSide = {
+  top: "block-start",
+  bottom: "block-end",
+  left: "inline-start",
+  right: "inline-end",
+};
 const corner = { top: "start", bottom: "end", left: "start", right: "end" };
 
 /* Words in a transition that are not the name of a property. */
-const keywords = ["ease", "linear", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end", "allow-discrete", "normal"];
+const keywords = [
+  "ease",
+  "linear",
+  "ease-in",
+  "ease-out",
+  "ease-in-out",
+  "step-start",
+  "step-end",
+  "allow-discrete",
+  "normal",
+];
 const noTransition = ["none", "inherit", "initial", "unset", "revert", "revert-layer"];
 
 /* Comments, strings and url() become spaces, so nothing in them is read as
    CSS and every line number stays where it was. */
 const blank = (text, pattern) => text.replace(pattern, (match) => match.replace(/[^\n]/g, " "));
-const quiet = (css) => blank(css, /\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|url\([^)]*\)/g);
+const quiet = (css) =>
+  blank(css, /\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|url\([^)]*\)/g);
 
 /* Everything outside <style> becomes spaces. */
 const styleBlocks = (html) => {
@@ -67,7 +83,9 @@ const milliseconds = (word) => {
 function readTransition(item) {
   const words = split(item, /\s/);
   const lower = words.map((word) => word.toLowerCase());
-  const properties = lower.filter((word) => /^-{0,2}[a-z_][\w-]*$/.test(word) && !keywords.includes(word));
+  const properties = lower.filter(
+    (word) => /^-{0,2}[a-z_][\w-]*$/.test(word) && !keywords.includes(word),
+  );
   const off = lower.some((word) => noTransition.includes(word));
   const open = lower.some((word) => word.startsWith("var("));
   return {
@@ -117,8 +135,13 @@ function* read(css) {
 
 function logical(property) {
   let match;
-  if ((match = property.match(/^(top|right|bottom|left)$/))) return `inset-${logicalSide[match[1]]}`;
-  if ((match = property.match(/^(margin|padding|scroll-margin|scroll-padding)-(top|right|bottom|left)$/)))
+  if ((match = property.match(/^(top|right|bottom|left)$/)))
+    return `inset-${logicalSide[match[1]]}`;
+  if (
+    (match = property.match(
+      /^(margin|padding|scroll-margin|scroll-padding)-(top|right|bottom|left)$/,
+    ))
+  )
     return `${match[1]}-${logicalSide[match[2]]}`;
   if ((match = property.match(/^border-(top|bottom)-(left|right)-radius$/)))
     return `border-${corner[match[1]]}-${corner[match[2]]}-radius`;
@@ -127,14 +150,19 @@ function logical(property) {
   return null;
 }
 
-const reducedMotion = (blocks) => blocks.some((block) => /prefers-reduced-motion\s*:\s*no-preference/.test(block));
+const reducedMotion = (blocks) =>
+  blocks.some((block) => /prefers-reduced-motion\s*:\s*no-preference/.test(block));
 
 /* The elements a declaration styles: the last compound of each selector of
    its rule, without pseudo-classes. `.card:hover .icon` gives `.icon`. */
 function subjects(blocks) {
   const selector = blocks
     .filter((block) => !block.startsWith("@"))
-    .reduce((parent, block) => (block.includes("&") ? block.replaceAll("&", parent) : `${parent} ${block}`), "");
+    .reduce(
+      (parent, block) =>
+        block.includes("&") ? block.replaceAll("&", parent) : `${parent} ${block}`,
+      "",
+    );
 
   return split(selector, /,/)
     .map((part) => (split(part, /[\s>+~]/).at(-1) ?? "").replace(/(?<!:):[\w-]+(\([^)]*\))?/g, ""))
@@ -152,7 +180,10 @@ export function check(css) {
      the query. So a transition outside it counts only when the same element
      has the property set outside it too. */
   const setForEveryone = nodes
-    .filter((node) => node.type === "declaration" && moves.includes(node.property) && !reducedMotion(node.blocks))
+    .filter(
+      (node) =>
+        node.type === "declaration" && moves.includes(node.property) && !reducedMotion(node.blocks),
+    )
     .map((node) => ({ property: node.property, subjects: subjects(node.blocks) }));
 
   for (const node of nodes) {
@@ -161,9 +192,13 @@ export function check(css) {
     const selectors = node.blocks.filter((block) => !block.startsWith("@")).join(" ");
 
     if (node.type === "rule") {
-      const gated = /\(\s*hover\s*:\s*hover\s*\)/.test(queries) && /\(\s*pointer\s*:\s*fine\s*\)/.test(queries);
+      const gated =
+        /\(\s*hover\s*:\s*hover\s*\)/.test(queries) && /\(\s*pointer\s*:\s*fine\s*\)/.test(queries);
       if (!node.prelude.startsWith("@") && /:hover\b/.test(node.prelude) && !gated)
-        report("hover", "Put this `:hover` rule inside `@media (hover: hover) and (pointer: fine)`.");
+        report(
+          "hover",
+          "Put this `:hover` rule inside `@media (hover: hover) and (pointer: fine)`.",
+        );
       continue;
     }
 
@@ -173,18 +208,39 @@ export function check(css) {
     const replacement = logical(property);
     if (replacement) report("logical", `\`${property}\` is physical. Write \`${replacement}\`.`);
     if (property === "text-align" && /^(left|right)\b/.test(lower))
-      report("logical", `\`text-align: ${lower}\` is physical. Write \`${lower.startsWith("left") ? "start" : "end"}\`.`);
+      report(
+        "logical",
+        `\`text-align: ${lower}\` is physical. Write \`${lower.startsWith("left") ? "start" : "end"}\`.`,
+      );
 
-    if ((property === "outline" && /^(none|0)\b/.test(lower)) || (property === "outline-style" && lower.startsWith("none")))
-      report("outline", "Never remove the outline. Style focus with `:focus-visible` and `outline`.");
+    if (
+      (property === "outline" && /^(none|0)\b/.test(lower)) ||
+      (property === "outline-style" && lower.startsWith("none"))
+    )
+      report(
+        "outline",
+        "Never remove the outline. Style focus with `:focus-visible` and `outline`.",
+      );
 
-    if (/(?<![\w-])ease-in(?![\w-])/.test(lower)) report("ease-in", "Never use `ease-in`. Use an ease-out curve.");
+    if (/(?<![\w-])ease-in(?![\w-])/.test(lower))
+      report("ease-in", "Never use `ease-in`. Use an ease-out curve.");
 
     /* A mask reads only the alpha of its colors. */
-    if (!/^(-webkit-)?mask(-image)?$/.test(property) && /#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(rgba?|hsla?)\(/.test(lower))
-      report("color", "Write the color in `oklch()`, with `none` as the hue of a gray, white or black.");
+    if (
+      !/^(-webkit-)?mask(-image)?$/.test(property) &&
+      /#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(rgba?|hsla?)\(/.test(lower)
+    )
+      report(
+        "color",
+        "Write the color in `oklch()`, with `none` as the hue of a gray, white or black.",
+      );
 
-    if (property !== "transition" && property !== "transition-property" && property !== "transition-duration") continue;
+    if (
+      property !== "transition" &&
+      property !== "transition-property" &&
+      property !== "transition-duration"
+    )
+      continue;
 
     const ceiling = modal.test(selectors) ? modalLimit : limit;
     const items = property === "transition-duration" ? [] : split(value, /,/).map(readTransition);
@@ -195,20 +251,31 @@ export function check(css) {
           ? items.map((item) => item.duration)
           : [];
 
-    if (items.some((item) => item.everything)) report("transition-all", "Name the properties the transition changes, never `all`.");
+    if (items.some((item) => item.everything))
+      report("transition-all", "Name the properties the transition changes, never `all`.");
 
     const own = subjects(node.blocks);
     const moving = items
       .flatMap((item) => item.properties)
       .find((name) =>
-        setForEveryone.some((set) => set.property === name && set.subjects.some((subject) => own.some((mine) => sameElement(mine, subject)))),
+        setForEveryone.some(
+          (set) =>
+            set.property === name &&
+            set.subjects.some((subject) => own.some((mine) => sameElement(mine, subject))),
+        ),
       );
     if (moving && !reducedMotion(node.blocks))
-      report("motion", `Put the transition of \`${moving}\` inside \`@media (prefers-reduced-motion: no-preference)\`.`);
+      report(
+        "motion",
+        `Put the transition of \`${moving}\` inside \`@media (prefers-reduced-motion: no-preference)\`.`,
+      );
 
     const slow = durations.find((time) => time !== null && time > ceiling);
     if (slow !== undefined)
-      report("duration", `${slow}ms is over the limit. Keep a transition at ${limit}ms or less, or ${modalLimit}ms for a modal or drawer.`);
+      report(
+        "duration",
+        `${slow}ms is over the limit. Keep a transition at ${limit}ms or less, or ${modalLimit}ms for a modal or drawer.`,
+      );
   }
 
   return found;

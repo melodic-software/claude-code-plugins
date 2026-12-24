@@ -81,7 +81,12 @@ export function sanitizeSliceTempPaths(sliceDir) {
     touched.push("key-frames/sheet-frame-index.json");
   }
 
-  const snapshotMetaPath = lanePath(absSlice, LANES.keyFrames, "contact-sheets", "snapshot-meta.json");
+  const snapshotMetaPath = lanePath(
+    absSlice,
+    LANES.keyFrames,
+    "contact-sheets",
+    "snapshot-meta.json",
+  );
   if (fs.existsSync(snapshotMetaPath)) {
     const meta = readJsonFile(snapshotMetaPath);
     if (meta.sourceDir) {

@@ -10,16 +10,22 @@ export function trustedListPath(env, given) {
   if (given) {
     return given;
   }
-  throw new Error("no standards checkout (STANDARDS_DIR is unset), so the trusted-actor list cannot be read");
+  throw new Error(
+    "no standards checkout (STANDARDS_DIR is unset), so the trusted-actor list cannot be read",
+  );
 }
 
-export const listBlob = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+export const listBlob = (bytes) =>
+  createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 
 export async function listChangedAt(github, sha) {
   if (!/^[0-9a-f]{40}$/.test(sha ?? "")) {
     throw new Error("the standards commit is not a full SHA");
   }
-  const commits = await github("GET", `/repos/${STANDARDS_REPOSITORY}/commits?path=${STANDARDS_LIST_PATH}&sha=${sha}&per_page=1`);
+  const commits = await github(
+    "GET",
+    `/repos/${STANDARDS_REPOSITORY}/commits?path=${STANDARDS_LIST_PATH}&sha=${sha}&per_page=1`,
+  );
   if (!Array.isArray(commits)) {
     throw new Error("the standards list's commits are not a list");
   }
@@ -35,7 +41,8 @@ export async function listChangedAt(github, sha) {
 
 const ACTOR_KEYS = ["id", "kind", "login"];
 const KINDS = new Set(["human", "bot"]);
-const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isPlainObject = (value) =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 export const readRawTrustedActors = (path) => JSON.parse(readFileSync(path, "utf8"));
 

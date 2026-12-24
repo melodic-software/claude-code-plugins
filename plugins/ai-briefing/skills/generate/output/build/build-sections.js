@@ -40,7 +40,18 @@ const SECTION_LABELS = {
 };
 const labelFor = (key) => SECTION_LABELS[key] || key;
 
-const PRIMARY_NAV_ORDER = ["hero", "agenda", "welcome", "levels", "news", "tools", "tips", "problems", "taskforce", "qa"];
+const PRIMARY_NAV_ORDER = [
+  "hero",
+  "agenda",
+  "welcome",
+  "levels",
+  "news",
+  "tools",
+  "tips",
+  "problems",
+  "taskforce",
+  "qa",
+];
 
 function groupSections(allSlides) {
   const groups = [];
@@ -80,12 +91,16 @@ function renderAgenda(s) {
   return `
   <h2 class="section-h2">${escape(s.title)}</h2>
   <ol class="agenda-grid">
-    ${s.items.map((it, i) => `
+    ${s.items
+      .map(
+        (it, i) => `
       <li class="agenda-card">
         <span class="agenda-num">${String(i + 1).padStart(2, "0")}</span>
         <span class="agenda-text">${escape(it)}</span>
       </li>
-    `).join("")}
+    `,
+      )
+      .join("")}
   </ol>`;
 }
 
@@ -103,12 +118,16 @@ function renderLevels(s) {
   return `
   <h2 class="section-h2">${escape(s.title)}</h2>
   <ul class="levels-list">
-    ${s.levels.map((lvl, i) => `
+    ${s.levels
+      .map(
+        (lvl, i) => `
       <li class="level-row">
         <span class="level-badge${goldIdx.includes(i) ? " gold" : ""}" style="background:#${LEVEL_COLORS[i]}">L${lvl.n}</span>
         <span class="level-text">${escape(lvl.label)}</span>
       </li>
-    `).join("")}
+    `,
+      )
+      .join("")}
   </ul>`;
 }
 
@@ -161,7 +180,9 @@ function renderPatterns(s) {
   <h2 class="section-h2">${escape(s.title)}</h2>
   ${s.subtitle ? `<p class="section-sub">${escape(s.subtitle)}</p>` : ""}
   <ul class="patterns-list">
-    ${s.items.map((it) => `
+    ${s.items
+      .map(
+        (it) => `
       <li class="pattern-item">
         <span class="pattern-arrow">→</span>
         <div class="pattern-body">
@@ -169,7 +190,9 @@ function renderPatterns(s) {
           <span class="pattern-text"> — ${escape(it.body)}</span>
         </div>
       </li>
-    `).join("")}
+    `,
+      )
+      .join("")}
   </ul>`;
 }
 
@@ -193,10 +216,11 @@ function renderNewsSection(sectionKey, sectionSlides, providerLogoSvg) {
     <div class="tier tier-${tier}">
       <h3 class="tier-heading">${heading}</h3>
       <ul class="news-list ${tier === "high" ? "" : "compact"}">
-        ${bullets.map((b) => {
-          const urls = (b.urls || []).filter(isAllowedUrlScheme);
-          const dateStr = b.date ? new Date(b.date).toISOString().slice(0, 10) : "";
-          return `
+        ${bullets
+          .map((b) => {
+            const urls = (b.urls || []).filter(isAllowedUrlScheme);
+            const dateStr = b.date ? new Date(b.date).toISOString().slice(0, 10) : "";
+            return `
         <li class="news-item">
           <span class="news-dot"></span>
           <div class="news-body">
@@ -205,7 +229,8 @@ function renderNewsSection(sectionKey, sectionSlides, providerLogoSvg) {
             ${urls.length ? `<ul class="news-urls">${urls.map((u) => `<li><a class="news-url" href="${escape(u)}" target="_blank" rel="noreferrer">${escape(formatUrlDisplay(u))}</a></li>`).join("")}</ul>` : ""}
           </div>
         </li>`;
-        }).join("")}
+          })
+          .join("")}
       </ul>
     </div>`;
   };
@@ -230,26 +255,48 @@ function renderGroup(group, logoWhiteData, providerLogoSvg) {
 
   let inner;
   switch (lead.type) {
-    case "title":    inner = renderHero(lead, logoWhiteData); break;
-    case "agenda":   inner = renderAgenda(lead); break;
-    case "section":  inner = renderWelcome(lead); break;
-    case "levels":   inner = renderLevels(lead); break;
-    case "open":     inner = renderOpen(lead, logoWhiteData); break;
-    case "prompt":   inner = renderPrompt(lead); break;
-    case "blank":    inner = renderBlank(lead); break;
-    case "qa":       inner = renderQA(lead, logoWhiteData); break;
-    case "patterns": inner = renderPatterns(lead); break;
+    case "title":
+      inner = renderHero(lead, logoWhiteData);
+      break;
+    case "agenda":
+      inner = renderAgenda(lead);
+      break;
+    case "section":
+      inner = renderWelcome(lead);
+      break;
+    case "levels":
+      inner = renderLevels(lead);
+      break;
+    case "open":
+      inner = renderOpen(lead, logoWhiteData);
+      break;
+    case "prompt":
+      inner = renderPrompt(lead);
+      break;
+    case "blank":
+      inner = renderBlank(lead);
+      break;
+    case "qa":
+      inner = renderQA(lead, logoWhiteData);
+      break;
+    case "patterns":
+      inner = renderPatterns(lead);
+      break;
     case "news":
-    case "condensed": inner = renderNewsSection(sectionKey, group.slides, providerLogoSvg); break;
-    default: inner = `<h2>Unknown: ${escape(lead.type)}</h2>`;
+    case "condensed":
+      inner = renderNewsSection(sectionKey, group.slides, providerLogoSvg);
+      break;
+    default:
+      inner = `<h2>Unknown: ${escape(lead.type)}</h2>`;
   }
 
   const notesPieces = group.slides
     .map((s) => (s.speakerNotes || "").trim())
     .filter((n) => n.length > 0);
-  const notesAside = notesPieces.length > 0
-    ? `<aside class="speaker-notes" aria-hidden="true">${notesPieces.map(escape).join(" • ")}</aside>`
-    : "";
+  const notesAside =
+    notesPieces.length > 0
+      ? `<aside class="speaker-notes" aria-hidden="true">${notesPieces.map(escape).join(" • ")}</aside>`
+      : "";
 
   return `<section id="${escape(sectionKey)}" class="${cls}">${inner}${notesAside}</section>`;
 }
@@ -257,17 +304,20 @@ function renderGroup(group, logoWhiteData, providerLogoSvg) {
 function renderTopnav(groups, meta, logoWhiteData) {
   const groupKeys = new Set(groups.map((g) => g.key));
 
-  const primaryChips = PRIMARY_NAV_ORDER
-    .filter((k) => k === "news" || groupKeys.has(k))
+  const primaryChips = PRIMARY_NAV_ORDER.filter((k) => k === "news" || groupKeys.has(k))
     .map((k) => {
       const label = k === "news" ? "News" : labelFor(k);
       const chipClass = k === "news" ? "chip-news-parent" : "";
       return `<li><a href="#${escape(k)}" class="${chipClass}" data-key="${escape(k)}">${escape(label)}</a></li>`;
-    }).join("");
+    })
+    .join("");
 
   const subChips = groups
     .filter((g) => g.slides[0]?.parentSection === "news")
-    .map((g) => `<li><a href="#${escape(g.key)}" class="chip-news-sub" data-key="${escape(g.key)}">${escape(labelFor(g.key))}</a></li>`)
+    .map(
+      (g) =>
+        `<li><a href="#${escape(g.key)}" class="chip-news-sub" data-key="${escape(g.key)}">${escape(labelFor(g.key))}</a></li>`,
+    )
     .join("");
 
   return `

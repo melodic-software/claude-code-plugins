@@ -17,7 +17,10 @@ export interface InstallPartitionToolchainsOptions {
   readonly log?: (line: string) => void;
 }
 
-export function resolvePartitionNeeds(partitionNeedsJson: string, partition: string): string | null {
+export function resolvePartitionNeeds(
+  partitionNeedsJson: string,
+  partition: string,
+): string | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(partitionNeedsJson);

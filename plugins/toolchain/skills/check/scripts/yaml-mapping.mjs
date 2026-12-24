@@ -1,14 +1,17 @@
 class MalformedYaml extends Error {}
 
-const DOUBLE_QUOTED = /"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP\t\r\n]|x[\da-fA-F]{2}|u[\da-fA-F]{4}|U[\da-fA-F]{8}))*"/y;
+const DOUBLE_QUOTED =
+  /"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP\t\r\n]|x[\da-fA-F]{2}|u[\da-fA-F]{4}|U[\da-fA-F]{8}))*"/y;
 const SINGLE_QUOTED = /'(?:[^']|'')*'/y;
-const FLOW_PLAIN = /(?:[^\s,[\]{}"'#&*!|>%@`:?-]|[:?-](?=[^\s,[\]{}]))(?:(?!\s#|:(?:[\s,[\]{}]|$))[^,[\]{}])*/y;
+const FLOW_PLAIN =
+  /(?:[^\s,[\]{}"'#&*!|>%@`:?-]|[:?-](?=[^\s,[\]{}]))(?:(?!\s#|:(?:[\s,[\]{}]|$))[^,[\]{}])*/y;
 const FLOW_GAP = /(?:\s|(?<=\s)#[^\n]*)*/y;
 const FLOW_CLOSE = { "[": "]", "{": "}" };
 const QUOTED = { '"': DOUBLE_QUOTED, "'": SINGLE_QUOTED };
 
 const DASHES = /^ *(?:- +|-$)*/;
-const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|(?:[^\s"'#&*!|>%@`[\]{},:?-]|[:?-](?=\S))(?:(?!\s#|:(?:\s|$)).)*?) *:(?: +|$)/;
+const KEY =
+  /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|(?:[^\s"'#&*!|>%@`[\]{},:?-]|[:?-](?=\S))(?:(?!\s#|:(?:\s|$)).)*?) *:(?: +|$)/;
 const PROPERTIES = /^(?:[&!]\S*(?: +|$))+/;
 const BLOCK_SCALAR = /^[|>](?:[+-]?[1-9]?|[1-9][+-])$/;
 const PLAIN_START = /^(?:[^"'#&*!|>%@`[\]{},:?-]|[:?-]\S)/;
@@ -66,13 +69,20 @@ function continuationLines(value, following, parentIndent) {
     if (!/^\s*(?:$|(?<=\s)#)/.test(after)) throw new MalformedYaml("text after a value");
     return text.slice(0, end).split("\n").length - 1;
   }
-  if (!PLAIN_START.test(value) || KEY_MARK.test(uncommented)) throw new MalformedYaml("unreadable plain value");
+  if (!PLAIN_START.test(value) || KEY_MARK.test(uncommented))
+    throw new MalformedYaml("unreadable plain value");
   if (uncommented !== value.trimEnd()) return 0;
-  return countWhile(following, (line) => isDeeper(line) && !KEY_MARK.test(line) && !COMMENT.test(line));
+  return countWhile(
+    following,
+    (line) => isDeeper(line) && !KEY_MARK.test(line) && !COMMENT.test(line),
+  );
 }
 
 function readNodes(text) {
-  const lines = text.replace(/^\ufeff/, "").replace(DOCUMENT_END, "").split(/\r\n|\r|\n/);
+  const lines = text
+    .replace(/^\ufeff/, "")
+    .replace(DOCUMENT_END, "")
+    .split(/\r\n|\r|\n/);
   const opening = lines.findIndex((line) => !BLANK.test(line) && !line.startsWith("%"));
   const nodes = [];
   for (let i = DOCUMENT_START.test(lines[opening]) ? opening + 1 : 0; i < lines.length; i++) {
@@ -85,7 +95,8 @@ function readNodes(text) {
     const value = content.slice(entry?.[0].length ?? 0).replace(PROPERTIES, "");
     if (!value || value.startsWith("#")) continue;
     const parent = nodes.at(-1);
-    if (!entry && !dashes.includes("-")) throw new MalformedYaml("not a mapping entry or list item");
+    if (!entry && !dashes.includes("-"))
+      throw new MalformedYaml("not a mapping entry or list item");
     const continued = continuationLines(value, lines.slice(i + 1), parent.indent);
     parent.value = [value, ...lines.slice(i + 1, i + 1 + continued)].join("\n");
     i += continued;
@@ -104,7 +115,9 @@ function blockEnd(nodes, start) {
     keys.add(key);
     at++;
     const next = nodes[at];
-    const isNested = next && (next.indent > indent || (isMapping && next.indent === indent && next.key === undefined));
+    const isNested =
+      next &&
+      (next.indent > indent || (isMapping && next.indent === indent && next.key === undefined));
     if (isNested && value === undefined) at = blockEnd(nodes, at);
   }
   return at;
@@ -147,7 +160,8 @@ function namesInBlock(nodes) {
       continue;
     }
     keyIndent ??= indent;
-    if (key === "name" && indent === keyIndent && value) names[names.length - 1] = scalarText(value);
+    if (key === "name" && indent === keyIndent && value)
+      names[names.length - 1] = scalarText(value);
   }
   return names;
 }
@@ -160,5 +174,10 @@ export function readItemNames(text, listKey) {
   const { value } = nodes[at];
   if (value !== undefined) return isEmptyValue(value) ? [] : [undefined];
   const following = nodes.slice(at + 1);
-  return namesInBlock(following.slice(0, countWhile(following, (node) => !isTopLevel(node))));
+  return namesInBlock(
+    following.slice(
+      0,
+      countWhile(following, (node) => !isTopLevel(node)),
+    ),
+  );
 }

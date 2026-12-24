@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 
 import { errorMessage, runCli } from "../../scripts/lib/step-runtime.mjs";
-import { blockerDedupeMarker, listOpenMarkedIssues } from "../merge-queue/blocker-issue-publisher.ts";
+import {
+  blockerDedupeMarker,
+  listOpenMarkedIssues,
+} from "../merge-queue/blocker-issue-publisher.ts";
 import type { MergeQueuePolicy } from "../merge-queue/config.ts";
 import {
-  FAILURE_CONCLUSIONS,
   actionableReasonSet,
+  FAILURE_CONCLUSIONS,
   resolvePipelineMergeQueueConfig,
 } from "../merge-queue/config.ts";
 import type { GitHubClient, MergeQueueSnapshotReader } from "../merge-queue/github-queue-reader.ts";
@@ -153,7 +156,9 @@ function extractFailingCheckNames(
   const concrete: string[] = [];
   const rollups: string[] = [];
   for (const run of checkRuns) {
-    const conclusion = String(run.conclusion ?? "").trim().toLowerCase();
+    const conclusion = String(run.conclusion ?? "")
+      .trim()
+      .toLowerCase();
     if (!FAILURE_CONCLUSIONS.has(conclusion)) {
       continue;
     }
@@ -184,8 +189,7 @@ function isEligibleForCheckEnrichment(
     return false;
   }
   const matchesHead =
-    Boolean(record.onCurrentHead) ||
-    record.beforeCommitOid.trim().toLowerCase() === normalizedHead;
+    Boolean(record.onCurrentHead) || record.beforeCommitOid.trim().toLowerCase() === normalizedHead;
   return matchesHead && actionableReasons.has(record.reason.trim().toLowerCase());
 }
 
@@ -278,7 +282,10 @@ async function enrichEjectionsWithFailingChecks(
   const normalizedHead = snapshot.headSha.trim().toLowerCase();
   const maxLookups = Math.min(
     MAX_CHECK_RUN_LOOKUPS_CEILING,
-    Math.max(DEFAULT_MAX_CHECK_RUN_LOOKUPS, policy.releaseCircuitBreaker.tripAfterSameCheckFailures),
+    Math.max(
+      DEFAULT_MAX_CHECK_RUN_LOOKUPS,
+      policy.releaseCircuitBreaker.tripAfterSameCheckFailures,
+    ),
   );
   const lookupOids = collectCheckLookupOids(
     snapshot.ejectionsOnHead,
@@ -372,7 +379,9 @@ async function runCircuitBreakerCommand(
     writeStdout(`${JSON.stringify(result)}\n`);
     return;
   }
-  throw new Error(`Unknown run-circuit-breaker mode "${mode}": expected evaluate or check-queue-head`);
+  throw new Error(
+    `Unknown run-circuit-breaker mode "${mode}": expected evaluate or check-queue-head`,
+  );
 }
 
 runCli(import.meta.url, "run-circuit-breaker", async () =>

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+
 import { readJson, readText, removeFile, replaceFile } from "./atomic-file.mjs";
 
 export const SCHEMA = 1;
@@ -27,7 +28,9 @@ export function readRecord(path) {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     if (error.code === "ENOENT") return null;
-    throw new Error(`the applied-profile record ${path} cannot be read (${error.code ?? error.message})`);
+    throw new Error(
+      `the applied-profile record ${path} cannot be read (${error.code ?? error.message})`,
+    );
   }
 }
 
@@ -41,8 +44,16 @@ export function findRecord(homes, settingsFile) {
 }
 
 export const holdsEveryEntry = (record, doc) => {
-  const written = Object.entries(SECTIONS).flatMap(([key, section]) => Object.entries(record[section] ?? {}).map(([name, { after }]) => [key, name, after]));
-  return written.length > 0 && written.every(([key, name, after]) => record.pending?.[name] !== undefined || (doc[key]?.[name] ?? ABSENT) === after);
+  const written = Object.entries(SECTIONS).flatMap(([key, section]) =>
+    Object.entries(record[section] ?? {}).map(([name, { after }]) => [key, name, after]),
+  );
+  return (
+    written.length > 0 &&
+    written.every(
+      ([key, name, after]) =>
+        record.pending?.[name] !== undefined || (doc[key]?.[name] ?? ABSENT) === after,
+    )
+  );
 };
 
 export function stillWritten(record, doc) {
@@ -59,10 +70,16 @@ export function stillWritten(record, doc) {
 }
 
 export const recordText = (record) => `${JSON.stringify(record, null, 2)}\n`;
-export const restoringRecord = (record, { restoredHash, fromHash }) => ({ ...record, phase: "restoring", restoredHash, fromHash });
+export const restoringRecord = (record, { restoredHash, fromHash }) => ({
+  ...record,
+  phase: "restoring",
+  restoredHash,
+  fromHash,
+});
 export const deleteRecord = (path) => removeFile(path);
 
-const restoredPath = (home, settingsFile) => join(home, "restored", basename(recordPath(home, settingsFile)));
+const restoredPath = (home, settingsFile) =>
+  join(home, "restored", basename(recordPath(home, settingsFile)));
 
 export function restoredHashOf(homes, settingsFile) {
   for (const home of homes) {
@@ -72,7 +89,11 @@ export function restoredHashOf(homes, settingsFile) {
   return null;
 }
 
-export const noteRestored = (home, settingsFile, restoredHash) => replaceFile(restoredPath(home, settingsFile), recordText({ schema: SCHEMA, settingsFile, restoredHash }));
+export const noteRestored = (home, settingsFile, restoredHash) =>
+  replaceFile(
+    restoredPath(home, settingsFile),
+    recordText({ schema: SCHEMA, settingsFile, restoredHash }),
+  );
 
 export const forgetRestored = (homes, settingsFile) => {
   for (const home of homes) removeFile(restoredPath(home, settingsFile));
@@ -81,14 +102,20 @@ export const forgetRestored = (homes, settingsFile) => {
 export function forgetStaleRestored(home, hashOfFile) {
   let names;
   try {
-    names = readdirSync(join(home, "restored")).filter((name) => name.endsWith(".json") && !name.startsWith("."));
+    names = readdirSync(join(home, "restored")).filter(
+      (name) => name.endsWith(".json") && !name.startsWith("."),
+    );
   } catch {
     return;
   }
   for (const name of names) {
     const path = join(home, "restored", name);
     const note = readJson(path);
-    if (typeof note?.settingsFile !== "string" || hashOfFile(note.settingsFile) !== note.restoredHash) removeFile(path);
+    if (
+      typeof note?.settingsFile !== "string" ||
+      hashOfFile(note.settingsFile) !== note.restoredHash
+    )
+      removeFile(path);
   }
 }
 
@@ -140,13 +167,19 @@ export function nextRecord(previous, apply) {
     pending: apply.pending,
     createdFile: previous?.createdFile ?? !apply.exists,
     createdFolder: previous?.createdFolder ?? Boolean(apply.createdFolder),
-    containers: previous?.containers ?? Object.fromEntries(Object.keys(SECTIONS).map((key) => [key, key in apply.doc])),
+    containers:
+      previous?.containers ??
+      Object.fromEntries(Object.keys(SECTIONS).map((key) => [key, key in apply.doc])),
     installed: apply.installed,
   };
   for (const [key, section] of Object.entries(SECTIONS)) {
     const now = apply.doc[key] ?? {};
     const final = apply.final[key];
-    const names = new Set([...Object.keys(previous?.[section] ?? {}), ...Object.keys(now), ...Object.keys(final)]);
+    const names = new Set([
+      ...Object.keys(previous?.[section] ?? {}),
+      ...Object.keys(now),
+      ...Object.keys(final),
+    ]);
     const entries = {};
     for (const name of names) {
       const before = previous?.[section]?.[name]?.before ?? now[name] ?? ABSENT;
@@ -161,7 +194,12 @@ export function nextRecord(previous, apply) {
 export function restoreEdits(record) {
   const edits = {};
   for (const [key, section] of Object.entries(SECTIONS)) {
-    edits[key] = Object.fromEntries(Object.entries(record[section]).map(([name, { before }]) => [name, before === ABSENT ? null : before]));
+    edits[key] = Object.fromEntries(
+      Object.entries(record[section]).map(([name, { before }]) => [
+        name,
+        before === ABSENT ? null : before,
+      ]),
+    );
   }
   return { edits, dropEmpty: Object.keys(SECTIONS).filter((key) => !record.containers[key]) };
 }

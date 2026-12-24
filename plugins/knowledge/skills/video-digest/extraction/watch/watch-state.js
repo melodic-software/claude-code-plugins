@@ -9,7 +9,6 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 import { runCheckWatchOutcomes } from "../evals/check-watch-outcomes.js";
 import { CORPUS_ONLY_TARGET } from "../lib/portable-target.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
-import { describeTimeRange } from "../lib/time-range.js";
 import {
   normalizePortableTempPath,
   resolveTempSession,
@@ -17,6 +16,7 @@ import {
   serializeTempSession,
   TEMP_SESSION_DIR_KEYS,
 } from "../lib/temp-session-paths.js";
+import { describeTimeRange } from "../lib/time-range.js";
 import { readJsonObject } from "../lib/watch-frame-index.js";
 
 /**
@@ -177,9 +177,7 @@ export function markPhaseComplete(state, phase, metrics = {}) {
  * @returns {{ contactSheetsTriaged: number, cellsTriaged: number, promotedCount: number }}
  */
 export function computeVisionMetrics(sliceDir) {
-  const manifest = readJsonObject(
-    lanePath(sliceDir, LANES.keyFrames, "triage", "manifest.json"),
-  );
+  const manifest = readJsonObject(lanePath(sliceDir, LANES.keyFrames, "triage", "manifest.json"));
   let contactSheetsTriaged = 0;
   let cellsTriaged = 0;
   if (manifest && Array.isArray(manifest.sheets)) {
@@ -265,7 +263,11 @@ const LINE_BREAKING_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;
  */
 export function toDataLine(value) {
   const text = typeof value === "string" ? value : "";
-  const line = text.replace(LINE_BREAKING_CHARS, " ").replace(/`/g, "'").replace(/\s+/g, " ").trim();
+  const line = text
+    .replace(LINE_BREAKING_CHARS, " ")
+    .replace(/`/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
   return line || "(none)";
 }
 

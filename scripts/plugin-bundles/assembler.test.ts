@@ -253,15 +253,9 @@ describe("assemblePlugins", () => {
 
   it("rejects invalid plugin names such as trailing slash and symlinked outDir ancestors", () => {
     const fs = seedFixture();
-    assert.throws(
-      () => assemblePlugins(fs, { plugins: ["alpha/"] }),
-      /invalid plugin name/u,
-    );
+    assert.throws(() => assemblePlugins(fs, { plugins: ["alpha/"] }), /invalid plugin name/u);
     fs.addSymlink(".dist");
-    assert.throws(
-      () => assemblePlugins(fs),
-      /symbolic link segment/u,
-    );
+    assert.throws(() => assemblePlugins(fs), /symbolic link segment/u);
   });
 
   it("prunes removed plugins from .dist/plugins/ during --all while keeping --plugin selective", () => {
@@ -318,9 +312,7 @@ describe("assemblePlugins", () => {
     fs.addFile("plugins/beta/lib/util-schema.mjs", "stale committed part copy");
     const strictCheck = checkBundles(fs, { strictNoCommittedCopies: true });
     assert.equal(strictCheck.ok, false);
-    assert.ok(
-      strictCheck.errors.some((e) => e.includes("plugins/beta/lib/util-schema.mjs")),
-    );
+    assert.ok(strictCheck.errors.some((e) => e.includes("plugins/beta/lib/util-schema.mjs")));
   });
 
   it("prefers plugin-bundle-parts.txt over shared-copy-parts.txt and rejects symlinked or missing parts", () => {

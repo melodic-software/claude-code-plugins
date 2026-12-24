@@ -44,7 +44,10 @@ test("computePartitionFlags resolves ffmpeg, playwright, and lefthook per partit
 });
 
 test("formatPartitionFlagsOutput formats flat lines for GITHUB_OUTPUT without cache_scope", () => {
-  const flags = computePartitionFlags(JSON.stringify({ "media-and-video": "demovideo,lefthook" }), "media-and-video");
+  const flags = computePartitionFlags(
+    JSON.stringify({ "media-and-video": "demovideo,lefthook" }),
+    "media-and-video",
+  );
   const out = formatPartitionFlagsOutput(flags);
   assert.equal(out, "needs_ffmpeg=true\nneeds_playwright=false\nneeds_lefthook=true\n");
   assert.doesNotMatch(out, /cache_scope/);

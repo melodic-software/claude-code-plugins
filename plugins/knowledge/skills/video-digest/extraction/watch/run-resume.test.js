@@ -56,7 +56,10 @@ async function seedSlice({ completed, status = "watching", tempPresent }) {
     tempDirs.push(framesDir, contactSheetsDir);
   } else {
     framesDir = path.join(os.tmpdir(), `run-resume-gone-frames-${process.pid}-${Date.now()}`);
-    contactSheetsDir = path.join(os.tmpdir(), `run-resume-gone-sheets-${process.pid}-${Date.now()}`);
+    contactSheetsDir = path.join(
+      os.tmpdir(),
+      `run-resume-gone-sheets-${process.pid}-${Date.now()}`,
+    );
   }
   state = { ...state, status, tempSession: { framesDir, contactSheetsDir } };
   await writeWatchState(sliceDir, state);

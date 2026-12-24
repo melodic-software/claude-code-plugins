@@ -41,7 +41,9 @@ describe("preflight.mjs", () => {
 
   it("reports the node dependencies installed when the package is in the data directory", () => {
     const data = path.join(sandbox(), "knowledge-test");
-    fs.mkdirSync(path.join(data, "node_modules", "@melodic", "video-digestion"), { recursive: true });
+    fs.mkdirSync(path.join(data, "node_modules", "@melodic", "video-digestion"), {
+      recursive: true,
+    });
     const result = runPreflight(["--data-dir", data]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("video-extraction deps: installed");
@@ -103,7 +105,7 @@ describe("preflight.mjs", () => {
         "  exit 0",
         "fi",
         'while IFS= read -r line || [ -n "$line" ]; do',
-        '  printf \'%s\\n\' "$line" >&2',
+        "  printf '%s\\n' \"$line\" >&2",
         `done < "${fixturePath}"`,
         "exit 2",
         "",

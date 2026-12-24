@@ -3,7 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { type TrustedActorsDoc, isListedHuman, readJsonFile } from "../plugin-eval-leg/shared.ts";
+import { isListedHuman, readJsonFile, type TrustedActorsDoc } from "../plugin-eval-leg/shared.ts";
 
 export interface PrHumanAuthorEnv {
   readonly GITHUB_REPOSITORY?: string | undefined;

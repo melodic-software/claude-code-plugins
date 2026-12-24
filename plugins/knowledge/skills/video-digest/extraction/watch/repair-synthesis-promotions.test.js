@@ -70,7 +70,10 @@ describe("repairSynthesisPromotions", () => {
     repairSynthesisPromotions(sliceDir);
     const read = (name) =>
       JSON.parse(fs.readFileSync(path.join(sliceDir, "key-frames", name), "utf8"));
-    return { decisions: read("promotion-decisions.json").decisions, map: read("promotion-map.json") };
+    return {
+      decisions: read("promotion-decisions.json").decisions,
+      map: read("promotion-map.json"),
+    };
   }
 
   it("writes the promotion map when key-frames/frames does not exist", () => {

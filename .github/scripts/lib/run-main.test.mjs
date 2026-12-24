@@ -22,7 +22,11 @@ runAsScript(import.meta.url, "x", async () => {
 `,
 );
 
-const run = (env) => spawnSync(process.execPath, [fixture], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
+const run = (env) =>
+  spawnSync(process.execPath, [fixture], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, ...env },
+  });
 
 test("runAsScript passes a resolved run's code through as the exit code", () => {
   for (const code of [0, 3]) {

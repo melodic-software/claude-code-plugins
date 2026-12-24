@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
@@ -28,7 +36,8 @@ const SUITE = {
   "evals/regex-only/graders/says-hi.md": "---\ntype: regex\npattern: hi\n---\n",
   "evals/judged/prompt.md": "Explain.\n",
   "evals/judged/graders/clear.md": "---\ntype: llm\n---\nThe answer is clear.\n",
-  "evals/listed/case.yaml": 'schema_version: "1"\nname: listed\ngraders:\n  - {name: same, type: "baseline", baseline_file: b.md, criteria: x}\n',
+  "evals/listed/case.yaml":
+    'schema_version: "1"\nname: listed\ngraders:\n  - {name: same, type: "baseline", baseline_file: b.md, criteria: x}\n',
   "evals/group/nested/prompt.md": "Use the tool.\n",
   "evals/group/nested/graders/used.md": "---\ntype: tool_used\ntool: Skill\n---\n",
   "evals/mocks/server.json": "{}\n",
@@ -74,14 +83,18 @@ const MIXED_YAML = [
 ].join("\n");
 
 const MIXED = {
-  "evals/mixed/case.yaml": MIXED_YAML.replace("    criteria: >-\n      The reply is kind.", '    criteria: "The reply is kind."'),
+  "evals/mixed/case.yaml": MIXED_YAML.replace(
+    "    criteria: >-\n      The reply is kind.",
+    '    criteria: "The reply is kind."',
+  ),
   "evals/mixed/prompt.md": "Say hi.\n",
   "evals/mixed/samples/says-hi.json": "{}\n",
   "evals/mixed/samples/kind.json": "{}\n",
   "evals/md-mixed/prompt.md": "Use the tool.\n",
   "evals/md-mixed/graders/used.md": "---\ntype: tool_used\ntool: Skill\n---\n",
   "evals/md-mixed/graders/judged.md": "---\ntype: llm\n---\nThe answer is clear.\n",
-  "evals/yaml-judged-md-kept/case.yaml": 'schema_version: "1"\nname: yaml-judged-md-kept\ngraders:\n  - name: kind\n    type: llm\n    criteria: x\nruns: 1\n',
+  "evals/yaml-judged-md-kept/case.yaml":
+    'schema_version: "1"\nname: yaml-judged-md-kept\ngraders:\n  - name: kind\n    type: llm\n    criteria: x\nruns: 1\n',
   "evals/yaml-judged-md-kept/graders/used.md": "---\ntype: tool_used\ntool: Skill\n---\n",
   "evals/flow/case.yaml":
     'schema_version: "1"\nname: flow\ngraders: [{name: a, type: regex, pattern: x}, {name: b, type: llm, criteria: y}]\n',
@@ -93,7 +106,11 @@ test("a mixed case keeps its deterministic graders and loses the paid ones and t
     const result = deterministicSuite(dir, "evals-deterministic", (line) => warnings.push(line));
     assert.deepEqual(result.kept, ["md-mixed", "mixed", "yaml-judged-md-kept"]);
     assert.deepEqual(result.dropped, ["flow"]);
-    assert.deepEqual(result.stripped, { "md-mixed": ["judged"], mixed: ["kind"], "yaml-judged-md-kept": ["kind"] });
+    assert.deepEqual(result.stripped, {
+      "md-mixed": ["judged"],
+      mixed: ["kind"],
+      "yaml-judged-md-kept": ["kind"],
+    });
     const out = join(dir, "evals-deterministic");
     assert.equal(
       readFileSync(join(out, "mixed/case.yaml"), "utf8"),
@@ -115,7 +132,10 @@ test("a mixed case keeps its deterministic graders and loses the paid ones and t
 });
 
 test("a cut the parser cannot confirm drops the case", () => {
-  const anchored = MIXED_YAML.replace("    criteria: >-\n      The reply is kind.", "    criteria: &kind The reply is kind.");
+  const anchored = MIXED_YAML.replace(
+    "    criteria: >-\n      The reply is kind.",
+    "    criteria: &kind The reply is kind.",
+  );
   withPlugin({ "evals/anchor/case.yaml": anchored }, (dir) => {
     const warnings = [];
     const result = deterministicSuite(dir, "evals-deterministic", (line) => warnings.push(line));
@@ -131,8 +151,15 @@ test("a case.yaml the parser refuses drops that case alone, with its own reason"
     const result = deterministicSuite(dir, "evals-deterministic", (line) => warnings.push(line));
     assert.deepEqual(result.kept, ["md-mixed", "mixed", "yaml-judged-md-kept"]);
     assert.deepEqual(result.dropped, ["flow", "refused"]);
-    assert.deepEqual(result.stripped, { "md-mixed": ["judged"], mixed: ["kind"], "yaml-judged-md-kept": ["kind"] });
-    assert.deepEqual(warnings.map((line) => line.split(": ", 2)[1]), ["flow dropped", "refused dropped"]);
+    assert.deepEqual(result.stripped, {
+      "md-mixed": ["judged"],
+      mixed: ["kind"],
+      "yaml-judged-md-kept": ["kind"],
+    });
+    assert.deepEqual(
+      warnings.map((line) => line.split(": ", 2)[1]),
+      ["flow dropped", "refused dropped"],
+    );
     assert.match(warnings[1], /ParseError/);
   });
 });
@@ -140,7 +167,12 @@ test("a case.yaml the parser refuses drops that case alone, with its own reason"
 test("a cut through a block scalar the parser reads keeps the case without the paid grader", () => {
   withPlugin({ "evals/scalar/case.yaml": MIXED_YAML }, (dir) => {
     const result = deterministicSuite(dir, "evals-deterministic", () => {});
-    assert.deepEqual(result, { evalDir: "evals", kept: ["scalar"], dropped: [], stripped: { scalar: ["kind"] } });
+    assert.deepEqual(result, {
+      evalDir: "evals",
+      kept: ["scalar"],
+      dropped: [],
+      stripped: { scalar: ["kind"] },
+    });
     const copied = readFileSync(join(dir, "evals-deterministic/scalar/case.yaml"), "utf8");
     assert.ok(!copied.includes("The reply is kind."), copied);
     assert.ok(copied.includes("name: no-bash"), copied);
@@ -150,10 +182,10 @@ test("a cut through a block scalar the parser reads keeps the case without the p
 test("a paid grader named to leave the copy drops the case and deletes nothing outside it", () => {
   const escapeName = `${"../".repeat(3)}outside`;
   const files = {
-    "evals/escape/case.yaml": MIXED_YAML.replace("  - name: kind", `  - name: ${escapeName}`).replace(
-      "    criteria: >-\n      The reply is kind.",
-      '    criteria: "The reply is kind."',
-    ),
+    "evals/escape/case.yaml": MIXED_YAML.replace(
+      "  - name: kind",
+      `  - name: ${escapeName}`,
+    ).replace("    criteria: >-\n      The reply is kind.", '    criteria: "The reply is kind."'),
     "evals/escape/prompt.md": "Say hi.\n",
     "outside.json": "{}\n",
   };
@@ -187,19 +219,37 @@ test("the manifest's eval dir is read", () => {
       "suite/one/graders/g.md": "---\ntype: file_exists\npath: x\n---\n",
     },
     (dir) => {
-      assert.deepEqual(deterministicSuite(dir, "evals-deterministic"), { evalDir: "suite", kept: ["one"], dropped: [], stripped: {} });
+      assert.deepEqual(deterministicSuite(dir, "evals-deterministic"), {
+        evalDir: "suite",
+        kept: ["one"],
+        dropped: [],
+        stripped: {},
+      });
     },
   );
 });
 
 test("the command prints the split as JSON and refuses a missing eval dir or a bad name", () => {
   withPlugin(SUITE, (dir) => {
-    const ok = spawnSync(process.execPath, [SCRIPT, dir, "evals-deterministic"], { encoding: "utf8" });
+    const ok = spawnSync(process.execPath, [SCRIPT, dir, "evals-deterministic"], {
+      encoding: "utf8",
+    });
     assert.equal(ok.status, 0, ok.stderr);
     assert.deepEqual(JSON.parse(ok.stdout).kept, ["group/nested", "regex-only"]);
-    assert.equal(spawnSync(process.execPath, [SCRIPT, dir, "../x"], { encoding: "utf8" }).status, 2);
-    assert.equal(spawnSync(process.execPath, [SCRIPT, dir, "evals"], { encoding: "utf8" }).status, 2);
-    assert.equal(spawnSync(process.execPath, [SCRIPT, join(dir, "absent"), "evals-deterministic"], { encoding: "utf8" }).status, 2);
+    assert.equal(
+      spawnSync(process.execPath, [SCRIPT, dir, "../x"], { encoding: "utf8" }).status,
+      2,
+    );
+    assert.equal(
+      spawnSync(process.execPath, [SCRIPT, dir, "evals"], { encoding: "utf8" }).status,
+      2,
+    );
+    assert.equal(
+      spawnSync(process.execPath, [SCRIPT, join(dir, "absent"), "evals-deterministic"], {
+        encoding: "utf8",
+      }).status,
+      2,
+    );
     assert.equal(readFileSync(join(dir, "evals/judged/prompt.md"), "utf8"), "Explain.\n");
   });
 });
@@ -207,7 +257,9 @@ test("the command prints the split as JSON and refuses a missing eval dir or a b
 function snapshotTree(root) {
   const entries = {};
   const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
       const full = join(dir, entry.name);
       const rel = relative(root, full);
       if (entry.isDirectory()) {
@@ -270,22 +322,28 @@ test("a left-out case whose scaffold a kept case calls is staged without its cas
     ...SELECTION_SUITE,
     "evals/fork/prompt.md": "Reassess.\n",
     "evals/fork/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
-    "evals/fork/scaffold.sh": 'bash "$(dirname "${BASH_SOURCE[0]}")/../continue/scaffold.sh" --fork\n',
+    "evals/fork/scaffold.sh":
+      'bash "$(dirname "${BASH_SOURCE[0]}")/../continue/scaffold.sh" --fork\n',
     "evals/continue/prompt.md": "Continue.\n",
     "evals/continue/case.yaml": 'schema_version: "1"\nname: continue\n',
     "evals/continue/covers.txt": "## Steps\n",
     "evals/continue/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
     "evals/continue/samples/g.json": "{}\n",
-    "evals/continue/scaffold.sh": 'bash "$(dirname "$0")/../base/setup.sh"\nbash "$(dirname "$0")/../fixtures/sample.sh"\n',
+    "evals/continue/scaffold.sh":
+      'bash "$(dirname "$0")/../base/setup.sh"\nbash "$(dirname "$0")/../fixtures/sample.sh"\n',
     "evals/continue/data.txt": "seed\n",
     "evals/base/prompt.md": "Base.\n",
     "evals/base/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
     "evals/base/setup.sh": "true\n",
   };
   withPlugin(chained, (dir) => {
-    const run = spawnSync(process.execPath, [SCRIPT, dir, "evals-selected", "--cases", "fork alias-name", "--keep-judged"], {
-      encoding: "utf8",
-    });
+    const run = spawnSync(
+      process.execPath,
+      [SCRIPT, dir, "evals-selected", "--cases", "fork alias-name", "--keep-judged"],
+      {
+        encoding: "utf8",
+      },
+    );
     assert.equal(run.status, 0, run.stderr);
     const result = JSON.parse(run.stdout);
     assert.deepEqual(result.kept, ["fork", "renamed-dir"]);
@@ -307,7 +365,8 @@ test("a ../ path is resolved from the calling case, through groups and nesting, 
   const paths = {
     "evals/g/a/prompt.md": "A.\n",
     "evals/g/a/graders/g.md": regex,
-    "evals/g/a/scaffold.sh": 'bash "$here/../../b/scaffold.sh"\nbash "$here/../../group/sub/setup.sh"\n',
+    "evals/g/a/scaffold.sh":
+      'bash "$here/../../b/scaffold.sh"\nbash "$here/../../group/sub/setup.sh"\n',
     "evals/g/b/prompt.md": "Not this b.\n",
     "evals/g/b/graders/g.md": regex,
     "evals/b/prompt.md": "B.\n",
@@ -341,14 +400,20 @@ test("a support dir holding a nested case stops the staging instead of adding th
     "evals/p/sub/graders/judge.md": "---\ntype: llm\n---\nJudge it.\n",
   };
   withPlugin(paths, (dir) => {
-    assert.throws(() => deterministicSuite(dir, "evals-selected", { cases: "a", keepJudged: true }), /are not the kept ones/);
+    assert.throws(
+      () => deterministicSuite(dir, "evals-selected", { cases: "a", keepJudged: true }),
+      /are not the kept ones/,
+    );
     assert.ok(!existsSync(join(dir, "evals-selected")));
   });
 });
 
 test("a case list whose kept cases call no left-out case writes no support field", () => {
   withPlugin(SELECTION_SUITE, (dir) => {
-    const result = deterministicSuite(dir, "evals-selected", { cases: "alias-name", keepJudged: true });
+    const result = deterministicSuite(dir, "evals-selected", {
+      cases: "alias-name",
+      keepJudged: true,
+    });
     assert.equal(result.support, undefined);
   });
 });
@@ -361,9 +426,13 @@ test("a case.yaml opening with a --- document marker still yields its name for a
     "evals/marked-dir/prompt.md": "Say ok.\n",
   };
   withPlugin(marked, (dir) => {
-    const run = spawnSync(process.execPath, [SCRIPT, dir, "evals-deterministic", "--cases", "marked-name alias-name"], {
-      encoding: "utf8",
-    });
+    const run = spawnSync(
+      process.execPath,
+      [SCRIPT, dir, "evals-deterministic", "--cases", "marked-name alias-name"],
+      {
+        encoding: "utf8",
+      },
+    );
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(JSON.parse(run.stdout).selected, ["marked-name", "alias-name"]);
     assert.ok(existsSync(join(dir, "evals-deterministic/marked-dir/case.yaml")));
@@ -389,7 +458,9 @@ test("a listed case name that matches no case or violates NAME exits 2 and write
     assert.equal(badName.status, 2);
     assert.ok(!existsSync(join(dir, "evals-deterministic")));
 
-    const noArg = spawnSync(process.execPath, [SCRIPT, dir, "evals-deterministic", "--cases"], { encoding: "utf8" });
+    const noArg = spawnSync(process.execPath, [SCRIPT, dir, "evals-deterministic", "--cases"], {
+      encoding: "utf8",
+    });
     assert.equal(noArg.status, 2);
     assert.ok(!existsSync(join(dir, "evals-deterministic")));
   });
@@ -398,8 +469,12 @@ test("a listed case name that matches no case or violates NAME exits 2 and write
 test("an empty or absent case list leaves the output byte-for-byte identical to today", () => {
   withPlugin({ ...SELECTION_SUITE, ...MIXED }, (dir) => {
     const without = spawnSync(process.execPath, [SCRIPT, dir, "out-without"], { encoding: "utf8" });
-    const withEmpty = spawnSync(process.execPath, [SCRIPT, dir, "out-empty", "--cases", ""], { encoding: "utf8" });
-    const withSpaces = spawnSync(process.execPath, [SCRIPT, dir, "out-spaces", "--cases", "   "], { encoding: "utf8" });
+    const withEmpty = spawnSync(process.execPath, [SCRIPT, dir, "out-empty", "--cases", ""], {
+      encoding: "utf8",
+    });
+    const withSpaces = spawnSync(process.execPath, [SCRIPT, dir, "out-spaces", "--cases", "   "], {
+      encoding: "utf8",
+    });
     assert.equal(without.status, 0, without.stderr);
     assert.equal(withEmpty.status, 0, withEmpty.stderr);
     assert.equal(withSpaces.status, 0, withSpaces.stderr);
@@ -427,9 +502,18 @@ test("keep-judged mode copies the named cases with llm and baseline graders inta
       selected: ["judged", "listed", "mixed", "nested"],
     });
     const out = join(dir, "evals-selected");
-    assert.equal(readFileSync(join(out, "judged/graders/clear.md"), "utf8"), SUITE["evals/judged/graders/clear.md"]);
-    assert.equal(readFileSync(join(out, "listed/case.yaml"), "utf8"), SUITE["evals/listed/case.yaml"]);
-    assert.equal(readFileSync(join(out, "mixed/case.yaml"), "utf8"), MIXED["evals/mixed/case.yaml"]);
+    assert.equal(
+      readFileSync(join(out, "judged/graders/clear.md"), "utf8"),
+      SUITE["evals/judged/graders/clear.md"],
+    );
+    assert.equal(
+      readFileSync(join(out, "listed/case.yaml"), "utf8"),
+      SUITE["evals/listed/case.yaml"],
+    );
+    assert.equal(
+      readFileSync(join(out, "mixed/case.yaml"), "utf8"),
+      MIXED["evals/mixed/case.yaml"],
+    );
     assert.ok(existsSync(join(out, "mixed/samples/kind.json")));
     assert.ok(existsSync(join(out, "group/nested/graders/used.md")));
     assert.ok(existsSync(join(out, "mocks/server.json")));
@@ -454,7 +538,8 @@ const TOOL_SUITE = {
   "evals/needs-write/prompt.md": "Write the file.\n",
   "evals/needs-write/graders/wrote.md": "---\ntype: tool_used\ntool: Write\n---\n",
   "evals/needs-write/graders/says-done.md": "---\ntype: regex\npattern: done\n---\n",
-  "evals/forbids-bash/case.yaml": 'schema_version: "1.1"\nname: forbids-bash\ngraders:\n  - name: no-bash\n    type: tool_used\n    tool: Bash\n    min: 0\n    max: 0\n',
+  "evals/forbids-bash/case.yaml":
+    'schema_version: "1.1"\nname: forbids-bash\ngraders:\n  - name: no-bash\n    type: tool_used\n    tool: Bash\n    min: 0\n    max: 0\n',
   "evals/uses-skill/prompt.md": "Use the skill.\n",
   "evals/uses-skill/graders/used.md": "---\ntype: tool_used\ntool: Skill\n---\n",
   "evals/uses-mock/prompt.md": "Look it up.\n",
@@ -464,13 +549,26 @@ const TOOL_SUITE = {
 test("read-only mode drops each case a tool_used grader fails without a tool outside the read-only set, and names the tool", () => {
   withPlugin(TOOL_SUITE, (dir) => {
     const lines = [];
-    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
-    assert.deepEqual(result.kept, ["forbids-bash", "uses-mock", "uses-skill"], "a min: 0 max: 0 grader, a read-only tool and an MCP tool stay");
+    const result = deterministicSuite(dir, "evals-deterministic", {
+      readOnly: true,
+      warn: (line) => lines.push(line),
+    });
+    assert.deepEqual(
+      result.kept,
+      ["forbids-bash", "uses-mock", "uses-skill"],
+      "a min: 0 max: 0 grader, a read-only tool and an MCP tool stay",
+    );
     assert.deepEqual(result.dropped, ["needs-bash", "needs-write"]);
     assert.deepEqual(result.ungranted, { "needs-bash": ["Bash"], "needs-write": ["Write"] });
     assert.equal(lines.length, 2);
-    assert.match(lines[0], /^deterministic-suite: needs-bash dropped: a tool_used grader needs Bash, /);
-    assert.match(lines[1], /^deterministic-suite: needs-write dropped: a tool_used grader needs Write, /);
+    assert.match(
+      lines[0],
+      /^deterministic-suite: needs-bash dropped: a tool_used grader needs Bash, /,
+    );
+    assert.match(
+      lines[1],
+      /^deterministic-suite: needs-write dropped: a tool_used grader needs Write, /,
+    );
     assert.ok(!existsSync(join(dir, "evals-deterministic/needs-bash")));
     assert.ok(existsSync(join(dir, "evals-deterministic/uses-skill/graders/used.md")));
   });
@@ -478,20 +576,30 @@ test("read-only mode drops each case a tool_used grader fails without a tool out
 
 test("read-only mode drops a case whose named skill has a pre-computed line, and keeps one whose skill has none", () => {
   const suite = {
-    "skills/marked/SKILL.md": "---\nallowed-tools: Bash(date -u)\n---\n\nInvocation marker: !`date -u`\n",
-    "skills/plain/SKILL.md": "---\n---\n\nShow `!literal` text and a marker after a backtick: `x`!`date`.\n",
-    "evals/by-slash/prompt.md": "---\nallowed_tools: [Read, Skill, Bash]\n---\n\n/p:marked check my work.\n",
+    "skills/marked/SKILL.md":
+      "---\nallowed-tools: Bash(date -u)\n---\n\nInvocation marker: !`date -u`\n",
+    "skills/plain/SKILL.md":
+      "---\n---\n\nShow `!literal` text and a marker after a backtick: `x`!`date`.\n",
+    "evals/by-slash/prompt.md":
+      "---\nallowed_tools: [Read, Skill, Bash]\n---\n\n/p:marked check my work.\n",
     "evals/by-slash/graders/fired.md": "---\ntype: tool_used\ntool: Skill\n---\n",
-    "evals/by-tag/case.yaml": 'schema_version: "1.1"\nname: by-tag\ntags: [marked]\nexecution:\n  prompt: "Check my work."\ngraders:\n  - name: says-ok\n    type: regex\n    pattern: ok\n',
+    "evals/by-tag/case.yaml":
+      'schema_version: "1.1"\nname: by-tag\ntags: [marked]\nexecution:\n  prompt: "Check my work."\ngraders:\n  - name: says-ok\n    type: regex\n    pattern: ok\n',
     "evals/plain-skill/prompt.md": "/p:plain check my work.\n",
     "evals/plain-skill/graders/fired.md": "---\ntype: tool_used\ntool: Skill\n---\n",
   };
   withPlugin(suite, (dir) => {
     const lines = [];
-    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    const result = deterministicSuite(dir, "evals-deterministic", {
+      readOnly: true,
+      warn: (line) => lines.push(line),
+    });
     assert.deepEqual(result.kept, ["plain-skill"]);
     assert.deepEqual(result.ungranted, { "by-slash": ["Bash"], "by-tag": ["Bash"] });
-    assert.match(lines[0], /^deterministic-suite: by-slash dropped: skills\/marked\/SKILL\.md has a pre-computed line, which loads only with Bash, /);
+    assert.match(
+      lines[0],
+      /^deterministic-suite: by-slash dropped: skills\/marked\/SKILL\.md has a pre-computed line, which loads only with Bash, /,
+    );
     assert.equal(lines.length, 2);
   });
 });
@@ -506,11 +614,17 @@ test("read-only mode names both drop reasons and keeps a case whose tag names no
   };
   withPlugin(suite, (dir) => {
     const lines = [];
-    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    const result = deterministicSuite(dir, "evals-deterministic", {
+      readOnly: true,
+      warn: (line) => lines.push(line),
+    });
     assert.deepEqual(result.kept, ["no-such-skill"]);
     assert.deepEqual(result.ungranted, { "both-causes": ["Bash", "Write"] });
     assert.deepEqual(lines.length, 1);
-    assert.match(lines[0], /^deterministic-suite: both-causes dropped: skills\/marked\/SKILL\.md has a pre-computed line, which loads only with Bash, and a tool_used grader needs Write, /);
+    assert.match(
+      lines[0],
+      /^deterministic-suite: both-causes dropped: skills\/marked\/SKILL\.md has a pre-computed line, which loads only with Bash, and a tool_used grader needs Write, /,
+    );
   });
 });
 
@@ -527,7 +641,8 @@ test("read-only mode drops a case whose allowed_tools names a tool outside READ_
       "    max: 0",
       "",
     ].join("\n"),
-    "evals/declares-bash/prompt.md": "---\nallowed_tools: [Skill, Bash, Read, Glob, Grep]\n---\n\nCheck this.\n",
+    "evals/declares-bash/prompt.md":
+      "---\nallowed_tools: [Skill, Bash, Read, Glob, Grep]\n---\n\nCheck this.\n",
     "evals/exec-write/case.yaml": [
       'schema_version: "1.1"',
       "name: exec-write",
@@ -551,7 +666,8 @@ test("read-only mode drops a case whose allowed_tools names a tool outside READ_
       "    pattern: ok",
       "",
     ].join("\n"),
-    "evals/prompt-overrides/prompt.md": "---\nallowed_tools: [Read, Skill, \"Read(a.md)\", mcp__plugin_p_db__query]\n---\n\nCheck this.\n",
+    "evals/prompt-overrides/prompt.md":
+      '---\nallowed_tools: [Read, Skill, "Read(a.md)", mcp__plugin_p_db__query]\n---\n\nCheck this.\n',
     "evals/graded-and-declared/case.yaml": [
       'schema_version: "1.1"',
       "name: graded-and-declared",
@@ -561,11 +677,15 @@ test("read-only mode drops a case whose allowed_tools names a tool outside READ_
       "    tool: Write",
       "",
     ].join("\n"),
-    "evals/graded-and-declared/prompt.md": "---\nallowed_tools: [Read, Bash, Write, Edit]\n---\n\nDo both.\n",
+    "evals/graded-and-declared/prompt.md":
+      "---\nallowed_tools: [Read, Bash, Write, Edit]\n---\n\nDo both.\n",
   };
   withPlugin(suite, (dir) => {
     const lines = [];
-    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    const result = deterministicSuite(dir, "evals-deterministic", {
+      readOnly: true,
+      warn: (line) => lines.push(line),
+    });
     assert.deepEqual(result.kept, ["prompt-overrides"]);
     assert.deepEqual(result.dropped, ["declares-bash", "exec-write", "graded-and-declared"]);
     assert.deepEqual(result.ungranted, {
@@ -574,9 +694,18 @@ test("read-only mode drops a case whose allowed_tools names a tool outside READ_
       "graded-and-declared": ["Bash", "Edit", "Write"],
     });
     assert.equal(lines.length, 3);
-    assert.match(lines[0], /^deterministic-suite: declares-bash dropped: allowed_tools declares Bash, /);
-    assert.match(lines[1], /^deterministic-suite: exec-write dropped: allowed_tools declares Bash, Write, /);
-    assert.match(lines[2], /^deterministic-suite: graded-and-declared dropped: a tool_used grader needs Write, and allowed_tools declares Bash, Edit, /);
+    assert.match(
+      lines[0],
+      /^deterministic-suite: declares-bash dropped: allowed_tools declares Bash, /,
+    );
+    assert.match(
+      lines[1],
+      /^deterministic-suite: exec-write dropped: allowed_tools declares Bash, Write, /,
+    );
+    assert.match(
+      lines[2],
+      /^deterministic-suite: graded-and-declared dropped: a tool_used grader needs Write, and allowed_tools declares Bash, Edit, /,
+    );
     assert.ok(!existsSync(join(dir, "evals-deterministic/declares-bash")));
     assert.ok(existsSync(join(dir, "evals-deterministic/prompt-overrides/case.yaml")));
   });
@@ -585,14 +714,24 @@ test("read-only mode drops a case whose allowed_tools names a tool outside READ_
 test("without read-only mode the same cases are all kept and no ungranted field is written", () => {
   withPlugin(TOOL_SUITE, (dir) => {
     const result = deterministicSuite(dir, "evals-deterministic");
-    assert.deepEqual(result.kept, ["forbids-bash", "needs-bash", "needs-write", "uses-mock", "uses-skill"]);
+    assert.deepEqual(result.kept, [
+      "forbids-bash",
+      "needs-bash",
+      "needs-write",
+      "uses-mock",
+      "uses-skill",
+    ]);
     assert.ok(!("ungranted" in result));
   });
 });
 
 test("--read-only with a case list drops a named case that needs an ungranted tool without calling it unknown", () => {
   withPlugin(TOOL_SUITE, (dir) => {
-    const run = spawnSync(process.execPath, [SCRIPT, dir, "evals-deterministic", "--cases", "needs-bash uses-skill", "--read-only"], { encoding: "utf8" });
+    const run = spawnSync(
+      process.execPath,
+      [SCRIPT, dir, "evals-deterministic", "--cases", "needs-bash uses-skill", "--read-only"],
+      { encoding: "utf8" },
+    );
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(JSON.parse(run.stdout), {
       evalDir: "evals",
@@ -607,17 +746,32 @@ test("--read-only with a case list drops a named case that needs an ungranted to
 });
 
 test("--from stages the named directory instead of the manifest's eval dir, and takes only a plain name", () => {
-  const probe = { "probe-evals/p1/prompt.md": "Say hi.\n", "probe-evals/p1/graders/skill-fired.md": "---\ntype: tool_used\ntool: Skill\n---\n" };
+  const probe = {
+    "probe-evals/p1/prompt.md": "Say hi.\n",
+    "probe-evals/p1/graders/skill-fired.md": "---\ntype: tool_used\ntool: Skill\n---\n",
+  };
   withPlugin({ ...SUITE, ...probe }, (dir) => {
-    const cli = (...args) => spawnSync(process.execPath, [SCRIPT, dir, "evals-selected", ...args], { encoding: "utf8" });
+    const cli = (...args) =>
+      spawnSync(process.execPath, [SCRIPT, dir, "evals-selected", ...args], { encoding: "utf8" });
     const out = cli("--from", "probe-evals", "--read-only");
     assert.equal(out.status, 0, out.stderr);
     const result = JSON.parse(out.stdout);
     assert.equal(result.evalDir, "probe-evals");
     assert.deepEqual(result.kept, ["p1"]);
     assert.deepEqual(readdirSync(join(dir, "evals-selected")), ["p1"]);
-    assert.match(cli("--from", "probe-evals", "--cases", "regex-only").stderr, /unknown case: regex-only/);
-    for (const bad of [["--from", "../x"], ["--from", ".x"], ["--from", "a/b"], ["--from"], ["--from", "probe-evals", "--from", "evals"], ["--from", "evals-selected"], ["--from", "absent"]]) {
+    assert.match(
+      cli("--from", "probe-evals", "--cases", "regex-only").stderr,
+      /unknown case: regex-only/,
+    );
+    for (const bad of [
+      ["--from", "../x"],
+      ["--from", ".x"],
+      ["--from", "a/b"],
+      ["--from"],
+      ["--from", "probe-evals", "--from", "evals"],
+      ["--from", "evals-selected"],
+      ["--from", "absent"],
+    ]) {
       assert.equal(cli(...bad).status, 2, bad.join(" "));
     }
   });

@@ -9,7 +9,8 @@ const MODEL_NAME = /^[a-z][a-z0-9._-]*$/;
 const RETIRED_MODEL = /(^|[-_.])haiku($|[-_.])/i;
 const EFFORT_LEVELS = new Set(["", "low", "medium", "high", "xhigh", "max"]);
 
-export const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+export const isPlainObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 
 export function readJsonConfig(basePath, configPath) {
   const root = realpathSync(basePath);
@@ -37,7 +38,11 @@ export function readLaneBlock(basePath, lane) {
 
 export function readIssueStatus(basePath) {
   const status = readLaneConfig(basePath).issueStatus;
-  if (!isPlainObject(status) || !Number.isSafeInteger(status["field-id"]) || !isPlainObject(status.options)) {
+  if (
+    !isPlainObject(status) ||
+    !Number.isSafeInteger(status["field-id"]) ||
+    !isPlainObject(status.options)
+  ) {
     throw new Error(`${CONFIG_PATH} has no valid issueStatus block`);
   }
   return status;
@@ -91,7 +96,9 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   }
   const outputs = readModelRoute(basePath, arg);
   setOutputs(outputs, env.GITHUB_OUTPUT);
-  console.log(`lane-config: route=${arg} profile=${outputs.profile} model=${outputs.model} effort=${outputs.effort} max-turns=${outputs["max-turns"]}`);
+  console.log(
+    `lane-config: route=${arg} profile=${outputs.profile} model=${outputs.model} effort=${outputs.effort} max-turns=${outputs["max-turns"]}`,
+  );
   return 0;
 }
 
@@ -99,7 +106,9 @@ if (isMainModule(import.meta.url)) {
   try {
     process.exitCode = main();
   } catch (error) {
-    console.log(`::error title=lane-config::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);
+    console.log(
+      `::error title=lane-config::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`,
+    );
     process.exitCode = 1;
   }
 }

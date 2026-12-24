@@ -1,25 +1,40 @@
 const BUCKET_ORDER = [
-  { key: "anthropic",   label: "Anthropic",                provider: "anthropic" },
-  { key: "openai",      label: "OpenAI",                   provider: "openai" },
-  { key: "legal",       label: "Legal & regulatory",       provider: null, alias: /legal|lawsuit|regulatory|trial/ },
-  { key: "google",      label: "Google",                   provider: "google" },
-  { key: "cursor",      label: "Cursor",                   provider: "cursor" },
-  { key: "xai",         label: "xAI / Grok",               provider: "xai", alias: /grok/ },
-  { key: "meta",        label: "Meta / Llama",             provider: "meta", alias: /llama/ },
-  { key: "deepseek",    label: "DeepSeek",                 provider: "deepseek" },
-  { key: "microsoft",   label: "Microsoft",                provider: "microsoft" },
-  { key: "other",       label: "Other",                    provider: null },
-  { key: "compute",     label: "Compute & Infrastructure", provider: "nvidia", alias: /compute|infrastructure|nvidia|chip|gpu|datacenter/ },
-  { key: "real-world",  label: "Real-world AI",            provider: "tesla", alias: /real.world|robotics|autonomous/ },
-  { key: "extras",      label: "EXTRAS",                   provider: null },
+  { key: "anthropic", label: "Anthropic", provider: "anthropic" },
+  { key: "openai", label: "OpenAI", provider: "openai" },
+  {
+    key: "legal",
+    label: "Legal & regulatory",
+    provider: null,
+    alias: /legal|lawsuit|regulatory|trial/,
+  },
+  { key: "google", label: "Google", provider: "google" },
+  { key: "cursor", label: "Cursor", provider: "cursor" },
+  { key: "xai", label: "xAI / Grok", provider: "xai", alias: /grok/ },
+  { key: "meta", label: "Meta / Llama", provider: "meta", alias: /llama/ },
+  { key: "deepseek", label: "DeepSeek", provider: "deepseek" },
+  { key: "microsoft", label: "Microsoft", provider: "microsoft" },
+  { key: "other", label: "Other", provider: null },
+  {
+    key: "compute",
+    label: "Compute & Infrastructure",
+    provider: "nvidia",
+    alias: /compute|infrastructure|nvidia|chip|gpu|datacenter/,
+  },
+  {
+    key: "real-world",
+    label: "Real-world AI",
+    provider: "tesla",
+    alias: /real.world|robotics|autonomous/,
+  },
+  { key: "extras", label: "EXTRAS", provider: null },
 ];
 
 const SPECIAL_BUCKETS = {
   "dev-tools": /^dev tools|^dev-tools/i,
-  "patterns": /^patterns|^notable patterns/i,
-  "breaking":  /^breaking & deprecated|^breaking and deprecated|^breaking\/deprecated/i,
-  "pace":     /^pace|^velocity|^cadence/i,
-  "trends":   /^trends|^cross-meeting trends/i,
+  patterns: /^patterns|^notable patterns/i,
+  breaking: /^breaking & deprecated|^breaking and deprecated|^breaking\/deprecated/i,
+  pace: /^pace|^velocity|^cadence/i,
+  trends: /^trends|^cross-meeting trends/i,
 };
 
 function toBullet(item) {
@@ -90,24 +105,46 @@ function authoredPatternItems(bucket) {
 
 function synthesizedPatternItems(buckets) {
   const bucketKeys = Object.keys(buckets).filter(
-    (k) => !Object.hasOwn(SPECIAL_BUCKETS, k) && Object.values(buckets[k]).some((arr) => arr.length > 0),
+    (k) =>
+      !Object.hasOwn(SPECIAL_BUCKETS, k) && Object.values(buckets[k]).some((arr) => arr.length > 0),
   );
   if (bucketKeys.length < 3) return [];
 
   const items = [
-    { title: "Multi-bucket activity", body: `${bucketKeys.length} buckets had notable items this window — broad coverage cycle.` },
+    {
+      title: "Multi-bucket activity",
+      body: `${bucketKeys.length} buckets had notable items this window — broad coverage cycle.`,
+    },
   ];
-  if (buckets.compute) items.push({ title: "Compute as bottleneck", body: "Compute / Infrastructure activity present — chip + datacenter signals affect all model providers." });
-  if (buckets.legal) items.push({ title: "Legal pressure", body: "Legal & regulatory items in window — lawsuits / rulings / AGs reshape access + cost." });
-  if (buckets["real-world"]) items.push({ title: "Real-world deployment", body: "Real-world AI items — autonomous vehicles, humanoid robotics moving from research to production." });
-  if (buckets.microsoft && buckets.openai) items.push({ title: "Enterprise AI vertical", body: "Microsoft + OpenAI both shipping enterprise-vertical productization." });
+  if (buckets.compute)
+    items.push({
+      title: "Compute as bottleneck",
+      body: "Compute / Infrastructure activity present — chip + datacenter signals affect all model providers.",
+    });
+  if (buckets.legal)
+    items.push({
+      title: "Legal pressure",
+      body: "Legal & regulatory items in window — lawsuits / rulings / AGs reshape access + cost.",
+    });
+  if (buckets["real-world"])
+    items.push({
+      title: "Real-world deployment",
+      body: "Real-world AI items — autonomous vehicles, humanoid robotics moving from research to production.",
+    });
+  if (buckets.microsoft && buckets.openai)
+    items.push({
+      title: "Enterprise AI vertical",
+      body: "Microsoft + OpenAI both shipping enterprise-vertical productization.",
+    });
   return items.length < 3 ? [] : items;
 }
 
 function buildPatternsSlide(buckets) {
   const authored = authoredPatternItems(buckets.patterns);
   const items = authored.length > 0 ? authored : synthesizedPatternItems(buckets);
-  return items.length > 0 ? patternsSlide("Notable patterns this window", "Synthesis & themes", items) : null;
+  return items.length > 0
+    ? patternsSlide("Notable patterns this window", "Synthesis & themes", items)
+    : null;
 }
 
 function buildBreakingSlide(buckets) {
@@ -125,15 +162,22 @@ function buildBreakingSlide(buckets) {
 
 function buildPaceSlide(buckets) {
   const items = authoredPatternItems(buckets.pace);
-  return items.length > 0 ? patternsSlide("Pace this window", "Vendor cadence at a glance", items) : null;
+  return items.length > 0
+    ? patternsSlide("Pace this window", "Vendor cadence at a glance", items)
+    : null;
 }
 
 const DEV_TOOL_PRIORITY = [
-  { key: "claude-code",    re: /claude\s*code/i,                          label: "Claude Code",     provider: "anthropic" },
-  { key: "cursor",         re: /cursor/i,                                  label: "Cursor",          provider: "cursor" },
-  { key: "codex",          re: /codex/i,                                   label: "OpenAI Codex",    provider: "openai" },
-  { key: "github-copilot", re: /github\s*copilot|gh\s*copilot|copilot/i,   label: "GitHub Copilot",  provider: "microsoft" },
-  { key: "augment-code",   re: /augment(\s*code)?|auggie/i,                label: "Augment Code",    provider: null },
+  { key: "claude-code", re: /claude\s*code/i, label: "Claude Code", provider: "anthropic" },
+  { key: "cursor", re: /cursor/i, label: "Cursor", provider: "cursor" },
+  { key: "codex", re: /codex/i, label: "OpenAI Codex", provider: "openai" },
+  {
+    key: "github-copilot",
+    re: /github\s*copilot|gh\s*copilot|copilot/i,
+    label: "GitHub Copilot",
+    provider: "microsoft",
+  },
+  { key: "augment-code", re: /augment(\s*code)?|auggie/i, label: "Augment Code", provider: null },
 ];
 function buildDevToolSlides(buckets) {
   const dt = buckets["dev-tools"];
@@ -156,7 +200,9 @@ function buildDevToolSlides(buckets) {
       provider: tool.provider,
       tier: "high",
       title: `Dev Tools — ${tool.label}`,
-      subtitle: m.heading.replace(new RegExp(tool.label, "i"), "").replace(/^[\s—-]+|[\s—-]+$/g, "") || undefined,
+      subtitle:
+        m.heading.replace(new RegExp(tool.label, "i"), "").replace(/^[\s—-]+|[\s—-]+$/g, "") ||
+        undefined,
       bullets: m.items.map(toBullet),
     });
   }
@@ -202,7 +248,9 @@ export function emitSlides(briefing, ctx) {
     if (!key) continue;
     const bucket = (normalized[key] ??= {});
     for (const [tier, items] of Object.entries(tiers)) {
-      const append = (k) => { bucket[k] = (bucket[k] || []).concat(items); };
+      const append = (k) => {
+        bucket[k] = (bucket[k] || []).concat(items);
+      };
       const t = tier.toLowerCase();
       const rank = t.match(/^(?:robotics\W+)?(high|med|low)/)?.[1];
       if (t === "_items") append("_items");
@@ -286,8 +334,12 @@ export function emitSlides(briefing, ctx) {
   for (const b of BUCKET_ORDER) {
     const data = normalized[b.key];
     if (!data) continue;
-    pushNews(b.key, ...["high", "med", "low"].flatMap((tier) =>
-      tierSlides({ items: data[tier], tier, providerKey: b.provider, label: b.label })));
+    pushNews(
+      b.key,
+      ...["high", "med", "low"].flatMap((tier) =>
+        tierSlides({ items: data[tier], tier, providerKey: b.provider, label: b.label }),
+      ),
+    );
   }
 
   pushNews("devtools", ...buildDevToolSlides(normalized));

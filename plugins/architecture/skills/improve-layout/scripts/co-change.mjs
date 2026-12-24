@@ -15,9 +15,11 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
+
 const { resolve: resolveConfig } = await import(_pluginUrl("lib/config-cascade.mjs").href);
 
 const schema = JSON.parse(readFileSync(_pluginPath("schemas/architecture.schema.json"), "utf8"));
@@ -26,7 +28,10 @@ const KEYS = Object.keys(layoutSchema.properties);
 const CITED_COMMITS = 5;
 
 const NUMERIC_FLAGS = Object.fromEntries(
-  KEYS.filter((key) => layoutSchema.properties[key].type !== "array").map((key) => [`--${key.replaceAll("_", "-")}`, key]),
+  KEYS.filter((key) => layoutSchema.properties[key].type !== "array").map((key) => [
+    `--${key.replaceAll("_", "-")}`,
+    key,
+  ]),
 );
 
 function fail(message) {
@@ -55,9 +60,13 @@ function parseArgs(argv) {
       const node = layoutSchema.properties[key];
       const raw = value();
       const number = Number(raw);
-      const shaped = /^\d+(\.\d+)?$/.test(raw) && (node.type !== "integer" || Number.isInteger(number));
-      const inRange = (node.minimum === undefined || number >= node.minimum) && (node.maximum === undefined || number <= node.maximum);
-      if (!shaped || !inRange) fail(`${flag} ${JSON.stringify(raw)} is not a valid ${key} (${node.description})`);
+      const shaped =
+        /^\d+(\.\d+)?$/.test(raw) && (node.type !== "integer" || Number.isInteger(number));
+      const inRange =
+        (node.minimum === undefined || number >= node.minimum) &&
+        (node.maximum === undefined || number <= node.maximum);
+      if (!shaped || !inRange)
+        fail(`${flag} ${JSON.stringify(raw)} is not a valid ${key} (${node.description})`);
       opts.overrides[key] = number;
     } else fail(`unknown argument ${JSON.stringify(flag)}`);
   }
@@ -66,12 +75,21 @@ function parseArgs(argv) {
 }
 
 function settingsOf(opts, root) {
-  const defaults = { layout: Object.fromEntries(KEYS.map((key) => [key, layoutSchema.properties[key].default])) };
+  const defaults = {
+    layout: Object.fromEntries(KEYS.map((key) => [key, layoutSchema.properties[key].default])),
+  };
   const values = { ...defaults.layout };
   const source = Object.fromEntries(KEYS.map((key) => [key, "defaults"]));
   const errors = [];
   if (opts.config) {
-    const result = resolveConfig({ plugin: "architecture", projectRoot: root, home: opts.home, schema, defaults, userConfig: {} });
+    const result = resolveConfig({
+      plugin: "architecture",
+      projectRoot: root,
+      home: opts.home,
+      schema,
+      defaults,
+      userConfig: {},
+    });
     for (const key of KEYS) {
       if (result.values.layout && Object.hasOwn(result.values.layout, key)) {
         values[key] = result.values.layout[key];
@@ -89,7 +107,8 @@ function settingsOf(opts, root) {
     values[key] = value;
     source[key] = "argument";
   }
-  if (values.min_coupling > values.max_coupling) fail(`min_coupling ${values.min_coupling} is above max_coupling ${values.max_coupling}`);
+  if (values.min_coupling > values.max_coupling)
+    fail(`min_coupling ${values.min_coupling} is above max_coupling ${values.max_coupling}`);
   return { values, source, errors };
 }
 
@@ -102,7 +121,22 @@ const append = (map, key, value) => {
 };
 
 function readHistory(root, count, paths) {
-  const args = ["-C", root, "-c", "core.quotepath=off", "-c", "log.showSignature=false", "log", "--no-color", "--no-merges", "--no-renames", "--full-diff", "--name-only", `--max-count=${count}`, "--format=%x1e%H%x1f%an"];
+  const args = [
+    "-C",
+    root,
+    "-c",
+    "core.quotepath=off",
+    "-c",
+    "log.showSignature=false",
+    "log",
+    "--no-color",
+    "--no-merges",
+    "--no-renames",
+    "--full-diff",
+    "--name-only",
+    `--max-count=${count}`,
+    "--format=%x1e%H%x1f%an",
+  ];
   if (paths.length) args.push("--", ...paths);
   const run = spawnSync("git", args, { encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 });
   if (run.error) fail(`git did not run: ${run.error.message}`);
@@ -114,7 +148,11 @@ function readHistory(root, count, paths) {
     .map((record) => {
       const [head, ...lines] = record.split("\n");
       const [hash, author] = head.split("\x1f");
-      return { hash, author, files: [...new Set(lines.filter((line) => line !== "").map(unquote))].sort() };
+      return {
+        hash,
+        author,
+        files: [...new Set(lines.filter((line) => line !== "").map(unquote))].sort(),
+      };
     });
 }
 
@@ -139,8 +177,11 @@ function unquote(line) {
 }
 
 function analyze(commits, s, paths) {
-  const prefixes = paths.map((p) => p.replace(/^(\.\/)+/, "").replace(/\/+$/, "")).filter((p) => p !== "" && p !== ".");
-  const inScope = (file) => prefixes.length === 0 || prefixes.some((p) => file === p || file.startsWith(`${p}/`));
+  const prefixes = paths
+    .map((p) => p.replace(/^(\.\/)+/, "").replace(/\/+$/, ""))
+    .filter((p) => p !== "" && p !== ".");
+  const inScope = (file) =>
+    prefixes.length === 0 || prefixes.some((p) => file === p || file.startsWith(`${p}/`));
   const folderOf = (file) => {
     const parts = file.split("/").slice(0, -1);
     const kept = s.folder_depth > 0 ? parts.slice(0, s.folder_depth) : parts;
@@ -150,7 +191,8 @@ function analyze(commits, s, paths) {
   const dropped = { excluded_authors: 0, oversized: 0, no_files: 0 };
   const kept = [];
   for (const commit of commits) {
-    if (s.exclude_authors.some((text) => text !== "" && commit.author.includes(text))) dropped.excluded_authors += 1;
+    if (s.exclude_authors.some((text) => text !== "" && commit.author.includes(text)))
+      dropped.excluded_authors += 1;
     else if (commit.files.length > s.max_changeset_size) dropped.oversized += 1;
     else {
       const files = commit.files.filter(inScope);
@@ -183,7 +225,16 @@ function analyze(commits, s, paths) {
     const [a, b] = key.split("\0");
     const degree = Math.floor((200 * hashes.length) / (revs.get(a) + revs.get(b)));
     if (degree < s.min_coupling || degree > s.max_coupling) continue;
-    pairs.push({ a, b, shared: hashes.length, revs_a: revs.get(a), revs_b: revs.get(b), degree, commits: hashes.slice(0, CITED_COMMITS), cluster: null });
+    pairs.push({
+      a,
+      b,
+      shared: hashes.length,
+      revs_a: revs.get(a),
+      revs_b: revs.get(b),
+      degree,
+      commits: hashes.slice(0, CITED_COMMITS),
+      cluster: null,
+    });
   }
   pairs.sort((p, q) => cmp(p.a, q.a) || cmp(p.b, q.b));
 
@@ -193,7 +244,8 @@ function analyze(commits, s, paths) {
     while (parent.get(root) !== root) root = parent.get(root);
     return root;
   };
-  for (const pair of pairs) for (const file of [pair.a, pair.b]) if (!parent.has(file)) parent.set(file, file);
+  for (const pair of pairs)
+    for (const file of [pair.a, pair.b]) if (!parent.has(file)) parent.set(file, file);
   for (const pair of pairs) {
     const [ra, rb] = [find(pair.a), find(pair.b)].sort(cmp);
     if (ra !== rb) parent.set(rb, ra);
@@ -202,8 +254,10 @@ function analyze(commits, s, paths) {
   for (const file of [...parent.keys()].sort(cmp)) append(groups, find(file), file);
 
   const patternOf = (spread, focus) => {
-    if (spread === 1) return focus >= s.encapsulated_min_focus ? "well-encapsulated" : "well-confined";
-    if (spread >= s.crosscutting_min_spread && focus <= s.crosscutting_max_focus) return "crosscutting";
+    if (spread === 1)
+      return focus >= s.encapsulated_min_focus ? "well-encapsulated" : "well-confined";
+    if (spread >= s.crosscutting_min_spread && focus <= s.crosscutting_max_focus)
+      return "crosscutting";
     return "unclassified";
   };
   const clusters = [...groups.values()]
@@ -215,8 +269,21 @@ function analyze(commits, s, paths) {
       const folders = [...byFolder]
         .sort((x, y) => cmp(x[0], y[0]))
         .map(([folder, n]) => ({ folder, cluster_files: n, folder_files: folderSize.get(folder) }));
-      const focus = round2(folders.reduce((sum, f) => sum + (f.cluster_files / f.folder_files) * (f.cluster_files / files.length), 0));
-      return { id: `c${i + 1}`, files, folders, spread: folders.length, focus, pattern: patternOf(folders.length, focus), mixed_folders: [] };
+      const focus = round2(
+        folders.reduce(
+          (sum, f) => sum + (f.cluster_files / f.folder_files) * (f.cluster_files / files.length),
+          0,
+        ),
+      );
+      return {
+        id: `c${i + 1}`,
+        files,
+        folders,
+        spread: folders.length,
+        focus,
+        pattern: patternOf(folders.length, focus),
+        mixed_folders: [],
+      };
     });
 
   const clusterOf = new Map();
@@ -224,27 +291,41 @@ function analyze(commits, s, paths) {
   for (const pair of pairs) pair.cluster = clusterOf.get(pair.a) ?? null;
 
   const touchedBy = new Map();
-  for (const cluster of clusters) for (const { folder } of cluster.folders) append(touchedBy, folder, cluster.id);
+  for (const cluster of clusters)
+    for (const { folder } of cluster.folders) append(touchedBy, folder, cluster.id);
   const mixedFolders = [...touchedBy]
     .filter(([, ids]) => ids.length >= 2)
     .sort((x, y) => cmp(x[0], y[0]))
     .map(([folder, ids]) => ({ folder, clusters: ids }));
-  for (const { folder, clusters: ids } of mixedFolders) for (const cluster of clusters) if (ids.includes(cluster.id)) cluster.mixed_folders.push(folder);
+  for (const { folder, clusters: ids } of mixedFolders)
+    for (const cluster of clusters)
+      if (ids.includes(cluster.id)) cluster.mixed_folders.push(folder);
 
   const history = active.size === 0 || !sharedReached ? "too-little" : "enough";
   const window = `${kept.length} of ${commits.length} commits read (window ${s.history_commits}) survived the filters`;
   let message;
   if (history === "too-little") {
-    const short = active.size === 0 ? `no file reached ${s.min_revs} commits` : `no pair reached ${s.min_shared_revs} shared commits`;
+    const short =
+      active.size === 0
+        ? `no file reached ${s.min_revs} commits`
+        : `no pair reached ${s.min_shared_revs} shared commits`;
     message = `too little history: ${window}, and ${short}; no candidate`;
-  } else if (clusters.length === 0) message = `${window}; ${pairs.length} pair(s) passed, and no cluster reached ${s.min_cluster_size} files`;
+  } else if (clusters.length === 0)
+    message = `${window}; ${pairs.length} pair(s) passed, and no cluster reached ${s.min_cluster_size} files`;
   else message = `${window}; ${pairs.length} pair(s) passed, forming ${clusters.length} cluster(s)`;
 
   return {
-    window: { history_commits: s.history_commits, read: commits.length, kept: kept.length, dropped },
+    window: {
+      history_commits: s.history_commits,
+      read: commits.length,
+      kept: kept.length,
+      dropped,
+    },
     history,
     message,
-    files: [...active].sort(cmp).map((path) => ({ path, revs: revs.get(path), folder: folderOf(path) })),
+    files: [...active]
+      .sort(cmp)
+      .map((path) => ({ path, revs: revs.get(path), folder: folderOf(path) })),
     pairs,
     clusters,
     mixed_folders: mixedFolders,
@@ -255,5 +336,10 @@ const opts = parseArgs(process.argv.slice(2));
 const root = resolvePath(opts.repo);
 const settings = settingsOf(opts, root);
 const commits = readHistory(root, settings.values.history_commits, opts.paths);
-const report = { schema_version: 1, settings, scope: opts.paths, ...analyze(commits, settings.values, opts.paths) };
+const report = {
+  schema_version: 1,
+  settings,
+  scope: opts.paths,
+  ...analyze(commits, settings.values, opts.paths),
+};
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

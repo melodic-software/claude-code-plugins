@@ -7,7 +7,11 @@ const leg = (key, name, suffix, { needs, gate, credential, extra }) => {
   return {
     job: `${key}-${id}`,
     replace: [
-      [HEADER, `  ${key}-${id}:\n    name: ${name} ${suffix}\n    needs: [select-release, ${needs}]\n${IF}      && ${gate} }}\n`, 1],
+      [
+        HEADER,
+        `  ${key}-${id}:\n    name: ${name} ${suffix}\n    needs: [select-release, ${needs}]\n${IF}      && ${gate} }}\n`,
+        1,
+      ],
       ["      leg: key\n", `      leg: ${id}\n`, 1],
       [`      caller-job-id: ${key}\n`, `      caller-job-id: ${key}-${id}\n`, 1],
       extra,

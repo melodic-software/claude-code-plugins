@@ -26,7 +26,10 @@ function blockedResult(buf, what, sourcePath) {
   };
 }
 
-export function renderHarnessProblems(rawBytes, { sourcePath = "scan-only/harness-problems.json" } = {}) {
+export function renderHarnessProblems(
+  rawBytes,
+  { sourcePath = "scan-only/harness-problems.json" } = {},
+) {
   const rawBuf = Buffer.isBuffer(rawBytes) ? rawBytes : Buffer.from(String(rawBytes), "utf8");
   const rawBlocked = blockedResult(rawBuf, "payload", sourcePath);
   if (rawBlocked) return rawBlocked;
@@ -37,11 +40,18 @@ export function renderHarnessProblems(rawBytes, { sourcePath = "scan-only/harnes
     return { blocked: false, summary: "" };
   }
   const list = Array.isArray(parsed?.harnessProblems)
-    ? parsed.harnessProblems.filter((item) => typeof item === "string" && item.trim() !== "").slice(0, 10)
+    ? parsed.harnessProblems
+        .filter((item) => typeof item === "string" && item.trim() !== "")
+        .slice(0, 10)
     : [];
   if (list.length === 0) return { blocked: false, summary: "" };
   const rendered = `${HEADING}\n\n${list.map((p) => `- ${escapeMarkdown(p)}`).join("\n")}\n\n`;
-  return blockedResult(Buffer.from(rendered, "utf8"), "rendered summary", sourcePath) ?? { blocked: false, summary: rendered };
+  return (
+    blockedResult(Buffer.from(rendered, "utf8"), "rendered summary", sourcePath) ?? {
+      blocked: false,
+      summary: rendered,
+    }
+  );
 }
 
 export function main(env = process.env) {

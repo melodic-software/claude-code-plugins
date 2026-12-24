@@ -25,7 +25,12 @@ export async function shallowCloneGitHubRepo(
 ) {
   const run = { url, destDir, spawnFn, timeoutMs, onStderr };
   if (inheritGitEnvironment) {
-    return runClone({ ...run, gitArgs: [], env: env ? { ...process.env, ...env } : process.env, ownGroup: false });
+    return runClone({
+      ...run,
+      gitArgs: [],
+      env: env ? { ...process.env, ...env } : process.env,
+      ownGroup: false,
+    });
   }
   const isolatedHome = await fs
     .mkdtemp(path.join(os.tmpdir(), "harvest-clone-home-"))
@@ -34,8 +39,19 @@ export async function shallowCloneGitHubRepo(
   liveHomes.add(isolatedHome);
   try {
     const emptyConfig = path.join(isolatedHome, "gitconfig");
-    if (!(await fs.writeFile(emptyConfig, "").then(() => true, () => false))) return false;
-    return await runClone({ ...run, gitArgs: HARDENED_GIT_ARGS, env: hardenedEnv(isolatedHome, emptyConfig), ownGroup: true });
+    if (
+      !(await fs.writeFile(emptyConfig, "").then(
+        () => true,
+        () => false,
+      ))
+    )
+      return false;
+    return await runClone({
+      ...run,
+      gitArgs: HARDENED_GIT_ARGS,
+      env: hardenedEnv(isolatedHome, emptyConfig),
+      ownGroup: true,
+    });
   } finally {
     liveHomes.delete(isolatedHome);
     await fs.rm(isolatedHome, { recursive: true, force: true }).catch(() => {});
@@ -112,8 +128,7 @@ function killLiveCloneGroups() {
   for (const home of liveHomes) {
     try {
       rmSync(home, { recursive: true, force: true });
-    } catch {
-    }
+    } catch {}
   }
   liveHomes.clear();
 }

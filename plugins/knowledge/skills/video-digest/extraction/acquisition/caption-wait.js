@@ -36,7 +36,8 @@ export function liveStreamInfo(info) {
   const liveStatus = typeof record.live_status === "string" ? record.live_status : null;
   const startSec = finiteNumber(record.release_timestamp);
   const durationSec = finiteNumber(record.duration);
-  const endedAtMs = startSec !== null && durationSec !== null ? (startSec + durationSec) * 1000 : null;
+  const endedAtMs =
+    startSec !== null && durationSec !== null ? (startSec + durationSec) * 1000 : null;
   return { liveStatus, endedAtMs };
 }
 
@@ -45,7 +46,10 @@ export function liveStreamInfo(info) {
  * @param {{ deadline?: string|null, nowMs?: number }} [options]
  * @returns {CaptionWaitDecision}
  */
-export function decideCaptionWait({ liveStatus, endedAtMs }, { deadline = null, nowMs = Date.now() } = {}) {
+export function decideCaptionWait(
+  { liveStatus, endedAtMs },
+  { deadline = null, nowMs = Date.now() } = {},
+) {
   if (liveStatus === null || !LIVE_DERIVED_STATUSES.has(liveStatus)) {
     return { state: "none" };
   }
@@ -54,13 +58,17 @@ export function decideCaptionWait({ liveStatus, endedAtMs }, { deadline = null, 
   if (!held && endedAtMs === null && liveStatus === "was_live") {
     return { state: "none" };
   }
-  const deadlineMs = held ? heldDeadlineMs : (endedAtMs === null ? nowMs : endedAtMs) + CAPTION_WAIT_MAX_MS;
+  const deadlineMs = held
+    ? heldDeadlineMs
+    : (endedAtMs === null ? nowMs : endedAtMs) + CAPTION_WAIT_MAX_MS;
 
   if (nowMs < deadlineMs) {
     return {
       state: "wait",
       liveStatus,
-      nextCheckAt: new Date(Math.min(nowMs + CAPTION_WAIT_CHECK_INTERVAL_MS, deadlineMs)).toISOString(),
+      nextCheckAt: new Date(
+        Math.min(nowMs + CAPTION_WAIT_CHECK_INTERVAL_MS, deadlineMs),
+      ).toISOString(),
       deadline: new Date(deadlineMs).toISOString(),
     };
   }
@@ -82,7 +90,13 @@ export function captionsPendingMessage({ liveStatus, nextCheckAt, deadline }) {
  */
 export function captionsPendingReport(wait) {
   const { liveStatus, nextCheckAt, deadline } = wait;
-  return { captionsPending: true, liveStatus, nextCheckAt, deadline, message: captionsPendingMessage(wait) };
+  return {
+    captionsPending: true,
+    liveStatus,
+    nextCheckAt,
+    deadline,
+    message: captionsPendingMessage(wait),
+  };
 }
 
 /**

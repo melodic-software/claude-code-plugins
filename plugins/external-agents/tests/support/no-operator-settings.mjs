@@ -8,6 +8,8 @@ const real = import.meta.resolve("../../lib/plugin-options.mjs");
 registerHooks({
   resolve(specifier, context, next) {
     const resolved = next(specifier, context);
-    return resolved.url === real && context.parentURL !== import.meta.url ? { ...resolved, url: import.meta.url } : resolved;
+    return resolved.url === real && context.parentURL !== import.meta.url
+      ? { ...resolved, url: import.meta.url }
+      : resolved;
   },
 });

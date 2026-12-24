@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+
 import {
   capLine,
   colonsBeforeHash,
@@ -14,7 +15,16 @@ import {
 } from "../guard.ts";
 import { checkSpecName, childEnv, freshOut, stageSpec } from "../stage.ts";
 
-const ALLOWED = ["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "Bags", "TLC", "TLCExt"];
+const ALLOWED = [
+  "Naturals",
+  "Integers",
+  "Reals",
+  "Sequences",
+  "FiniteSets",
+  "Bags",
+  "TLC",
+  "TLCExt",
+];
 
 type Cleanup = { after: (fn: () => void) => void };
 
@@ -130,15 +140,47 @@ test("stageSpec copies only the regular .tla files of the spec folder", (t) => {
 });
 
 for (const [what, files, message] of [
-  ["a .class file", { "Spec.tla": spec("Spec", ""), "Spec.class": "" }, /Java code beside the spec/],
-  ["a .jar in a subfolder", { "Spec.tla": spec("Spec", ""), "lib/x.jar": "" }, /Java code beside the spec/],
-  ["a module that shadows TLC", { "Spec.tla": spec("Spec", ""), "TLC.tla": spec("TLC", "") }, /shadows a standard or generated module/],
-  ["a module named _Hidden", { "Spec.tla": spec("Spec", ""), "_Hidden.tla": spec("_Hidden", "") }, /shadows/],
-  ["a module named ChartRun", { "Spec.tla": spec("Spec", ""), "ChartRun.tla": spec("ChartRun", "") }, /shadows/],
-  ["a generated operator name", { "Spec.tla": spec("Spec", "ChartBudget == 1") }, /uses the name ChartBudget/],
-  ["a Json EXTENDS", { "Spec.tla": spec("Spec", "EXTENDS Json") }, /uses Json, which is not in the allowed modules.*read and write files/],
+  [
+    "a .class file",
+    { "Spec.tla": spec("Spec", ""), "Spec.class": "" },
+    /Java code beside the spec/,
+  ],
+  [
+    "a .jar in a subfolder",
+    { "Spec.tla": spec("Spec", ""), "lib/x.jar": "" },
+    /Java code beside the spec/,
+  ],
+  [
+    "a module that shadows TLC",
+    { "Spec.tla": spec("Spec", ""), "TLC.tla": spec("TLC", "") },
+    /shadows a standard or generated module/,
+  ],
+  [
+    "a module named _Hidden",
+    { "Spec.tla": spec("Spec", ""), "_Hidden.tla": spec("_Hidden", "") },
+    /shadows/,
+  ],
+  [
+    "a module named ChartRun",
+    { "Spec.tla": spec("Spec", ""), "ChartRun.tla": spec("ChartRun", "") },
+    /shadows/,
+  ],
+  [
+    "a generated operator name",
+    { "Spec.tla": spec("Spec", "ChartBudget == 1") },
+    /uses the name ChartBudget/,
+  ],
+  [
+    "a Json EXTENDS",
+    { "Spec.tla": spec("Spec", "EXTENDS Json") },
+    /uses Json, which is not in the allowed modules.*read and write files/,
+  ],
   ["an IOUtils INSTANCE", { "Spec.tla": spec("Spec", "I == INSTANCE IOUtils") }, /uses IOUtils/],
-  ["a file whose header names the module the spec uses", { "Spec.tla": spec("Spec", "EXTENDS IOUtils"), "Decoy.tla": spec("IOUtils", "") }, /uses IOUtils/],
+  [
+    "a file whose header names the module the spec uses",
+    { "Spec.tla": spec("Spec", "EXTENDS IOUtils"), "Decoy.tla": spec("IOUtils", "") },
+    /uses IOUtils/,
+  ],
 ] as [string, { [name: string]: string }, RegExp][]) {
   test(`stageSpec refuses a spec folder with ${what}`, (t) => {
     const dir = folder(t, files);

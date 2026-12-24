@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+
 import { shouldSkipLinkCheck } from "./url-policy.js";
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -6,8 +7,7 @@ const DEFAULT_CONCURRENCY = 6;
 const MAX_REDIRECTS = 5;
 const HEAD_FALLBACK_STATUSES = new Set([403, 405, 501]);
 const HREF_ATTR_RE = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-const HTML_ENTITY_RE =
-  /&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-f]+));/gi;
+const HTML_ENTITY_RE = /&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-f]+));/gi;
 const NAMED_ENTITIES = {
   amp: "&",
   lt: "<",

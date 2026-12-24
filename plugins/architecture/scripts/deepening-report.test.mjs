@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { escapeHtml } from "../lib/html-escape.mjs";
-import { CSP, edgeList, legendLines, mermaidSource, parseDeepening, renderDeepening, validateDeepeningPage } from "./deepening-report.mjs";
 
-const fixture = JSON.parse(readFileSync(new URL("./testdata/deepening-candidates.json", import.meta.url), "utf8"));
+import { escapeHtml } from "../lib/html-escape.mjs";
+import {
+  CSP,
+  edgeList,
+  legendLines,
+  mermaidSource,
+  parseDeepening,
+  renderDeepening,
+  validateDeepeningPage,
+} from "./deepening-report.mjs";
+
+const fixture = JSON.parse(
+  readFileSync(new URL("./testdata/deepening-candidates.json", import.meta.url), "utf8"),
+);
 
 const candidate = (overrides = {}) => ({
   id: "invoice-export",
@@ -55,16 +66,25 @@ const cardFailure = (overrides) => failure(record({}, [candidate(overrides)]));
 const renderPage = (data) => renderDeepening(parseDeepening(data));
 
 test("a win of six words is read and one of seven fails, naming the candidate and field", () => {
-  assert.equal(cardFailure({ wins: ["leverage: one two three four five six", "locality: one file"] }), null);
+  assert.equal(
+    cardFailure({ wins: ["leverage: one two three four five six", "locality: one file"] }),
+    null,
+  );
   const message = cardFailure({ wins: ["leverage: one two three four five six seven"] });
   assert.match(message, /invoice-export/);
   assert.match(message, /wins\[0\]/);
 });
 
 test("a card needs at least one leverage or locality win, and either one alone is enough", () => {
-  assert.equal(cardFailure({ wins: ["locality: one file", "interface: two reads become one"] }), null);
+  assert.equal(
+    cardFailure({ wins: ["locality: one file", "interface: two reads become one"] }),
+    null,
+  );
   assert.equal(cardFailure({ wins: ["leverage: three callers, one interface"] }), null);
-  assert.match(cardFailure({ wins: ["interface: two reads become one", "module: one owner"] }), /invoice-export: wins.*leverage or locality/);
+  assert.match(
+    cardFailure({ wins: ["interface: two reads become one", "module: one owner"] }),
+    /invoice-export: wins.*leverage or locality/,
+  );
 });
 
 test("a win whose term is not a vocabulary term fails", () => {
@@ -82,10 +102,21 @@ test("an empty solution, a missing problem and an unknown key each fail", () => 
 test("size is required: S, M or L with a basis of at most twelve words, and a failure names the candidate", () => {
   const { size, ...noSize } = candidate();
   assert.match(failure(record({}, [noSize])), /candidate invoice-export: size is missing/);
-  for (const ok of ["S: one module and its callers", "M: one PR across four modules", "L: one two three four five six seven eight nine ten eleven twelve"]) {
+  for (const ok of [
+    "S: one module and its callers",
+    "M: one PR across four modules",
+    "L: one two three four five six seven eight nine ten eleven twelve",
+  ]) {
     assert.equal(cardFailure({ size: ok }), null, ok);
   }
-  for (const bad of ["XL: a staged migration", "M", "M:", "M: ", "m: one module", "L: one two three four five six seven eight nine ten eleven twelve thirteen"]) {
+  for (const bad of [
+    "XL: a staged migration",
+    "M",
+    "M:",
+    "M: ",
+    "m: one module",
+    "L: one two three four five six seven eight nine ten eleven twelve thirteen",
+  ]) {
     assert.match(cardFailure({ size: bad }), /candidate invoice-export: size/, bad);
   }
 });
@@ -96,7 +127,10 @@ test("a schema_version 1 record, written before size existed, fails", () => {
 
 test("the card shows the size badge and its basis, and the sidebar item shows the size badge", () => {
   const page = renderPage(record({}, [candidate({ size: "M: one PR across four modules" })]));
-  assert.match(page, /<p class="badges" data-part="badges">[^\n]*<span class="badge">Size M<\/span>/);
+  assert.match(
+    page,
+    /<p class="badges" data-part="badges">[^\n]*<span class="badge">Size M<\/span>/,
+  );
   assert.match(page, /one PR across four modules/);
   const item = /<a class="reader-item"[^>]*>([\s\S]*?)<\/a>/.exec(page)[1];
   assert.match(item, /<span class="badge">Size M<\/span>/);
@@ -105,7 +139,11 @@ test("the card shows the size badge and its basis, and the sidebar item shows th
 });
 
 test("the legend defines each size the page uses and no other", () => {
-  const lines = new Map(legendLines(parseDeepening(record({}, [candidate({ size: "L: a staged migration over three PRs" })]))));
+  const lines = new Map(
+    legendLines(
+      parseDeepening(record({}, [candidate({ size: "L: a staged migration over three PRs" })])),
+    ),
+  );
   assert.equal(lines.get("Size L"), "more than one PR; a staged migration");
   assert.ok(!lines.has("Size S") && !lines.has("Size M"));
 });
@@ -114,14 +152,22 @@ test("verified takes reproduced, unverified or corrected with one clause, nothin
   for (const ok of ["reproduced", "unverified", "corrected: two call sites, not five"]) {
     assert.equal(cardFailure({ verified: ok }), null, ok);
   }
-  for (const bad of ["reproduced: the copy is stale", "corrected:", "corrected: one; two", "signal-verified: true"]) {
+  for (const bad of [
+    "reproduced: the copy is stale",
+    "corrected:",
+    "corrected: one; two",
+    "signal-verified: true",
+  ]) {
     assert.match(cardFailure({ verified: bad }), /invoice-export: verified/, bad);
   }
 });
 
 test("a mermaid label outside letters, digits, spaces and _ . / : - fails", () => {
   const diagram = candidate().diagram;
-  const bad = { ...diagram, before: { ...diagram.before, nodes: [{ id: "a", label: 'x"]; click a' }] , edges: [] } };
+  const bad = {
+    ...diagram,
+    before: { ...diagram.before, nodes: [{ id: "a", label: 'x"]; click a' }], edges: [] },
+  };
   assert.match(cardFailure({ diagram: bad }), /invoice-export: diagram.before.nodes\[0\].label/);
 });
 
@@ -160,21 +206,48 @@ test("the mermaid source quotes every label, styles leaks by edge position and m
 
 test("the page carries the pinned libraries, the policy, strict mermaid and the cards in their order", () => {
   const page = renderPage(record());
-  assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="${escapeHtml(CSP)}">`));
-  assert.ok(page.includes('<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js" integrity="sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"></script>'));
-  assert.ok(page.includes('<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha256-LQdTYZ03u0RSdhuHT/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"></script>'));
+  assert.ok(
+    page.includes(`<meta http-equiv="Content-Security-Policy" content="${escapeHtml(CSP)}">`),
+  );
+  assert.ok(
+    page.includes(
+      '<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js" integrity="sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"></script>',
+    ),
+  );
+  assert.ok(
+    page.includes(
+      '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha256-LQdTYZ03u0RSdhuHT/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"></script>',
+    ),
+  );
   assert.match(page, /securityLevel: "strict"/);
   assert.match(page, /htmlLabels: false/);
   const at = (needle) => page.indexOf(needle);
-  assert.ok(at('id="index"') < at('id="top-recommendation"') && at('id="top-recommendation"') < at('<article class="card"'));
-  const parts = ["title", "badges", "problem", "solution", "diagram", "wins", "verified", "files"].map((part) => at(`data-part="${part}"`));
-  assert.deepEqual([...parts].sort((x, y) => x - y), parts);
+  assert.ok(
+    at('id="index"') < at('id="top-recommendation"') &&
+      at('id="top-recommendation"') < at('<article class="card"'),
+  );
+  const parts = [
+    "title",
+    "badges",
+    "problem",
+    "solution",
+    "diagram",
+    "wins",
+    "verified",
+    "files",
+  ].map((part) => at(`data-part="${part}"`));
+  assert.deepEqual(
+    [...parts].sort((x, y) => x - y),
+    parts,
+  );
   assert.deepEqual(validateDeepeningPage(page), { ok: true, failures: [] });
 });
 
 test("hostile record text stays escaped text and the page still validates", () => {
   const hostile = "</script><img src=x onerror=alert(1)>";
-  const page = renderPage(record({ repo: hostile }, [candidate({ problem: hostile, files: [hostile] })]));
+  const page = renderPage(
+    record({ repo: hostile }, [candidate({ problem: hostile, files: [hostile] })]),
+  );
   assert.ok(!page.includes("<img src=x"));
   assert.ok(page.includes("&lt;img src=x onerror=alert(1)&gt;"));
   assert.deepEqual(validateDeepeningPage(page).ok, true);
@@ -182,10 +255,24 @@ test("hostile record text stays escaped text and the page still validates", () =
 
 test("the validator refuses an added script, an event handler or a widened policy", () => {
   const page = renderPage(record());
-  assert.equal(validateDeepeningPage(page.replace("</main>", "<script>alert(1)</script></main>")).ok, false);
+  assert.equal(
+    validateDeepeningPage(page.replace("</main>", "<script>alert(1)</script></main>")).ok,
+    false,
+  );
   assert.equal(validateDeepeningPage(page.replace("<main>", '<main onclick="x">')).ok, false);
-  assert.equal(validateDeepeningPage(page.replace("default-src &#x27;none&#x27;", "default-src *")).ok, false);
-  assert.equal(validateDeepeningPage(page.replace('<pre class="mermaid">', '<pre class="mermaid">%%{init: {"securityLevel": "loose"}}%%\n')).ok, false);
+  assert.equal(
+    validateDeepeningPage(page.replace("default-src &#x27;none&#x27;", "default-src *")).ok,
+    false,
+  );
+  assert.equal(
+    validateDeepeningPage(
+      page.replace(
+        '<pre class="mermaid">',
+        '<pre class="mermaid">%%{init: {"securityLevel": "loose"}}%%\n',
+      ),
+    ).ok,
+    false,
+  );
 });
 
 test("the validator takes the reader's attributes only with the values the reader writes", () => {
@@ -225,7 +312,10 @@ test("verification must start with a level, and the header says what that level 
 });
 
 test("the bars pattern is no longer a diagram pattern", () => {
-  const diagram = { ...candidate().diagram, after: { pattern: "bars", modules: [{ label: "x", interface: 1, implementation: 2 }] } };
+  const diagram = {
+    ...candidate().diagram,
+    after: { pattern: "bars", modules: [{ label: "x", interface: 1, implementation: 2 }] },
+  };
   assert.match(cardFailure({ diagram }), /diagram.after.pattern/);
 });
 
@@ -241,37 +331,80 @@ test("the text fallback lists each edge as from → to, with its label and its l
       { from: "b", to: "a", label: "reads store", dashed: true, leak: true },
     ],
   });
-  assert.deepEqual(lines, ["Deep module: InvoiceExport", "jobs/nightly.py → InvoiceExport", "InvoiceExport → jobs/nightly.py: reads store (leak, pointer)", "orphan.py"]);
+  assert.deepEqual(lines, [
+    "Deep module: InvoiceExport",
+    "jobs/nightly.py → InvoiceExport",
+    "InvoiceExport → jobs/nightly.py: reads store (leak, pointer)",
+    "orphan.py",
+  ]);
 });
 
 test("a graph with edges goes to Mermaid beside its text fallback; one with no edges is drawn as boxes", () => {
   const page = renderPage(record());
-  assert.match(page, /<pre class="mermaid">[^<]*<\/pre><ul class="edge-list"><li>jobs\/nightly.py → InvoiceLoader: reads store \(leak\)<\/li><\/ul>/);
-  const edgeless = { ...candidate().diagram, before: { pattern: "graph", nodes: [{ id: "a", label: "one.md" }, { id: "b", label: "two.md" }] } };
+  assert.match(
+    page,
+    /<pre class="mermaid">[^<]*<\/pre><ul class="edge-list"><li>jobs\/nightly.py → InvoiceLoader: reads store \(leak\)<\/li><\/ul>/,
+  );
+  const edgeless = {
+    ...candidate().diagram,
+    before: {
+      pattern: "graph",
+      nodes: [
+        { id: "a", label: "one.md" },
+        { id: "b", label: "two.md" },
+      ],
+    },
+  };
   const boxes = renderPage(record({}, [candidate({ diagram: edgeless })]));
   assert.doesNotMatch(boxes, /class="mermaid"/);
-  assert.match(boxes, /<div class="drawn boxes v"><div class="box">one.md<\/div><div class="box">two.md<\/div><\/div>/);
+  assert.match(
+    boxes,
+    /<div class="drawn boxes v"><div class="box">one.md<\/div><div class="box">two.md<\/div><\/div>/,
+  );
 });
 
-const sidebar = (page) => page.slice(page.indexOf('<nav id="index"'), page.indexOf("</nav>", page.indexOf('<nav id="index"')));
-const sidebarTargets = (page) => [...sidebar(page).matchAll(/href="#([a-z0-9-]+)"/g)].map((match) => match[1]);
-const shownCards = (page) => [...page.matchAll(/<article class="card" id="([a-z0-9-]+)"( hidden="until-found")?/g)].filter((match) => !match[2]).map((match) => match[1]);
+const sidebar = (page) =>
+  page.slice(
+    page.indexOf('<nav id="index"'),
+    page.indexOf("</nav>", page.indexOf('<nav id="index"')),
+  );
+const sidebarTargets = (page) =>
+  [...sidebar(page).matchAll(/href="#([a-z0-9-]+)"/g)].map((match) => match[1]);
+const shownCards = (page) =>
+  [...page.matchAll(/<article class="card" id="([a-z0-9-]+)"( hidden="until-found")?/g)]
+    .filter((match) => !match[2])
+    .map((match) => match[1]);
 
 test("the sidebar item carries the badge, the Verified word and the solution, and the card links the candidate it depends on", () => {
   const first = candidate({ verified: "corrected: two call sites, not five" });
-  const second = candidate({ id: "tax-rounding", title: "Move rounding into TaxCalculator", depends_on: "invoice-export" });
+  const second = candidate({
+    id: "tax-rounding",
+    title: "Move rounding into TaxCalculator",
+    depends_on: "invoice-export",
+  });
   const page = renderPage(record({}, [first, second]));
-  const item = /<a class="reader-item"[^>]*href="#c-invoice-export"[^>]*>([\s\S]*?)<\/a>/.exec(sidebar(page))[1];
+  const item = /<a class="reader-item"[^>]*href="#c-invoice-export"[^>]*>([\s\S]*?)<\/a>/.exec(
+    sidebar(page),
+  )[1];
   assert.match(item, /INVOICE-EXPORT/);
   assert.match(item, /Fold the invoice export steps into one module/);
   assert.match(item, /<span class="badge badge-strong">Strong<\/span>/);
   assert.match(item, /Verified: corrected/);
   assert.match(item, /2 files/);
   assert.match(item, /Problem:<\/span> Three call sites repeat the load, format, write sequence\./);
-  assert.match(item, /Solution:<\/span> One export module owns loading, formatting and writing an invoice\./);
+  assert.match(
+    item,
+    /Solution:<\/span> One export module owns loading, formatting and writing an invoice\./,
+  );
   assert.doesNotMatch(item, /Depends on/);
-  assert.match(/<a class="reader-item"[^>]*href="#c-tax-rounding"[^>]*>([\s\S]*?)<\/a>/.exec(sidebar(page))[1], /Depends on INVOICE-EXPORT/);
-  assert.match(page, /data-part="depends-on"><h4>Depends on<\/h4><p class="v"><a href="#c-invoice-export">Fold the invoice export steps into one module<\/a><\/p>/);
+  assert.match(
+    /<a class="reader-item"[^>]*href="#c-tax-rounding"[^>]*>([\s\S]*?)<\/a>/.exec(sidebar(page))[1],
+    /Depends on INVOICE-EXPORT/,
+  );
+  assert.match(
+    page,
+    /data-part="depends-on"><h4>Depends on<\/h4><p class="v"><a href="#c-invoice-export">Fold the invoice export steps into one module<\/a><\/p>/,
+  );
 });
 
 test("the sidebar lists every candidate under its badge, Strong first, with the top recommendation leading its badge", () => {
@@ -281,9 +414,16 @@ test("the sidebar lists every candidate under its badge, Strong first, with the 
     ["worth", "Worth exploring"],
     ["top-pick", "Strong"],
   ];
-  const page = renderPage(record({ top: "top-pick" }, ids.map(([id, recommendation]) => candidate({ id, recommendation }))));
+  const page = renderPage(
+    record(
+      { top: "top-pick" },
+      ids.map(([id, recommendation]) => candidate({ id, recommendation })),
+    ),
+  );
   assert.deepEqual(sidebarTargets(page), ["c-top-pick", "c-first-strong", "c-worth", "c-maybe"]);
-  const groups = [...sidebar(page).matchAll(/<li class="reader-band">([^<]*)<\/li>/g)].map((match) => match[1]);
+  const groups = [...sidebar(page).matchAll(/<li class="reader-band">([^<]*)<\/li>/g)].map(
+    (match) => match[1],
+  );
   assert.deepEqual(groups, ["Strong · 2", "Worth exploring · 1", "Speculative · 1"]);
   assert.match(sidebar(page), /href="#c-top-pick"[^>]*aria-current="true"/);
 });
@@ -292,8 +432,14 @@ test("the page opens on the top recommendation with its reason and shows one car
   const page = renderPage(fixture);
   assert.equal(page.split('<article class="card"').length - 1, 23);
   assert.deepEqual(shownCards(page), ["c-s1"]);
-  assert.match(page, /<section id="top-recommendation" class="top">\n<h2>Top recommendation: S1 [^<]+<\/h2>\n<p>Two parsers already read the same ledger differently/);
-  assert.match(page, /<article class="card" id="c-s1"[\s\S]*?<p class="badges" data-part="badges">[^\n]*<span class="top-chip">Top recommendation<\/span><\/p>/);
+  assert.match(
+    page,
+    /<section id="top-recommendation" class="top">\n<h2>Top recommendation: S1 [^<]+<\/h2>\n<p>Two parsers already read the same ledger differently/,
+  );
+  assert.match(
+    page,
+    /<article class="card" id="c-s1"[\s\S]*?<p class="badges" data-part="badges">[^\n]*<span class="top-chip">Top recommendation<\/span><\/p>/,
+  );
   assert.equal(page.split('<span class="top-chip">').length - 1, 2);
   assert.equal(sidebarTargets(page).filter((target) => target.startsWith("c-")).length, 23);
   assert.equal(sidebarTargets(page)[0], "c-s1");
@@ -312,59 +458,131 @@ test("before and after diagrams carry an enlarge button, and the page has one ov
   assert.equal(page.split('<button type="button" class="zoom-open"').length - 1, 46);
   assert.match(page, /aria-label="Enlarge the before diagram: S1 /);
   assert.equal(page.split("<dialog ").length - 1, 1);
-  assert.match(page, /<dialog id="zoom" class="zoom" aria-labelledby="zoom-title">[\s\S]*<button type="button" data-zoom-close>Close<\/button>/);
+  assert.match(
+    page,
+    /<dialog id="zoom" class="zoom" aria-labelledby="zoom-title">[\s\S]*<button type="button" data-zoom-close>Close<\/button>/,
+  );
   assert.ok(validateDeepeningPage(page).ok);
 });
 
 test("each CDN script carries crossorigin and the SRI hash of its pinned file, and a page without them fails validation", () => {
   const page = renderPage(record());
-  assert.match(page, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4\.3\.5\/dist\/index\.global\.js" integrity="sha256-LQdTYZ03u0RSdhuHT\/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"><\/script>/);
-  assert.match(page, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@12\.4\.1\/dist\/mermaid\.min\.js" integrity="sha256-m1KT\/UuT7oQQENEIkUfFhdKimn\+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"><\/script>/);
+  assert.match(
+    page,
+    /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4\.3\.5\/dist\/index\.global\.js" integrity="sha256-LQdTYZ03u0RSdhuHT\/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"><\/script>/,
+  );
+  assert.match(
+    page,
+    /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@12\.4\.1\/dist\/mermaid\.min\.js" integrity="sha256-m1KT\/UuT7oQQENEIkUfFhdKimn\+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"><\/script>/,
+  );
   assert.ok(validateDeepeningPage(page).ok);
   assert.ok(!validateDeepeningPage(page.replace(/ integrity="[^"]*"/, "")).ok);
 });
 
 test("a finding kept as it is gets its own section, reached from the sidebar, never a card, a sidebar item or a badge", () => {
-  const kept = [{ title: "Leave the export copies alone", reason: "Each copy has one reader and a drift check.", files: ["billing/a.md", "billing/b.md"] }];
+  const kept = [
+    {
+      title: "Leave the export copies alone",
+      reason: "Each copy has one reader and a drift check.",
+      files: ["billing/a.md", "billing/b.md"],
+    },
+  ];
   const page = renderPage({ ...record(), kept });
   assert.match(page, /<a href="#kept">looked at, no change: 1<\/a>/);
   assert.equal(sidebarTargets(page).at(-1), "kept");
   assert.match(sidebar(page), /<a class="reader-kept" href="#kept">Looked at, no change · 1<\/a>/);
-  assert.match(page, /<section id="kept" hidden="until-found" tabindex="-1">\n<h2>Looked at, no change<\/h2>/);
-  assert.match(page, /<div class="kept-item"><h3>Leave the export copies alone<\/h3><p>Each copy has one reader and a drift check.<\/p><ul class="files"><li>billing\/a.md<\/li><li>billing\/b.md<\/li><\/ul><\/div>/);
-  assert.equal(page.split("<article class=\"card\"").length - 1, record().candidates.length);
+  assert.match(
+    page,
+    /<section id="kept" hidden="until-found" tabindex="-1">\n<h2>Looked at, no change<\/h2>/,
+  );
+  assert.match(
+    page,
+    /<div class="kept-item"><h3>Leave the export copies alone<\/h3><p>Each copy has one reader and a drift check.<\/p><ul class="files"><li>billing\/a.md<\/li><li>billing\/b.md<\/li><\/ul><\/div>/,
+  );
+  assert.equal(page.split('<article class="card"').length - 1, record().candidates.length);
   assert.ok(!sidebar(page).includes("Leave the export copies alone"));
   assert.ok(validateDeepeningPage(page).ok);
   assert.doesNotMatch(renderPage(record()), /id="kept"|href="#kept"/);
-  assert.throws(() => parseDeepening({ ...record(), kept: [{ ...kept[0], reason: " " }] }), /kept\[0\]\.reason/);
-  assert.throws(() => parseDeepening({ ...record(), kept: [{ ...kept[0], badge: "Strong" }] }), /unknown key badge/);
+  assert.throws(
+    () => parseDeepening({ ...record(), kept: [{ ...kept[0], reason: " " }] }),
+    /kept\[0\]\.reason/,
+  );
+  assert.throws(
+    () => parseDeepening({ ...record(), kept: [{ ...kept[0], badge: "Strong" }] }),
+    /unknown key badge/,
+  );
 });
 
 test("the top recommendation lists every candidate built on it, directly or through another", () => {
   const top = candidate();
-  const direct = candidate({ id: "tax-rounding", title: "Move rounding into TaxCalculator", depends_on: "invoice-export" });
-  const indirect = candidate({ id: "tax-report", title: "Report tax from one place", depends_on: "tax-rounding" });
+  const direct = candidate({
+    id: "tax-rounding",
+    title: "Move rounding into TaxCalculator",
+    depends_on: "invoice-export",
+  });
+  const indirect = candidate({
+    id: "tax-report",
+    title: "Report tax from one place",
+    depends_on: "tax-rounding",
+  });
   const page = renderPage(record({}, [top, direct, indirect]));
-  assert.match(page, /<h4>Built on it<\/h4><ul class="built-on"><li><a href="#c-tax-rounding">TAX-ROUNDING [^<]+<\/a><\/li><li><a href="#c-tax-report">TAX-REPORT [^<]+<\/a>, through TAX-ROUNDING<\/li><\/ul>/);
+  assert.match(
+    page,
+    /<h4>Built on it<\/h4><ul class="built-on"><li><a href="#c-tax-rounding">TAX-ROUNDING [^<]+<\/a><\/li><li><a href="#c-tax-report">TAX-REPORT [^<]+<\/a>, through TAX-ROUNDING<\/li><\/ul>/,
+  );
   assert.equal(page.split('<p class="back"><a href="#index">').length, 4);
 });
 
 test("the legend names the drawing styles, badges and terms the page uses and no others", () => {
   const terms = (data) => legendLines(parseDeepening(data)).map(([term]) => term);
   const leakOnly = terms(record());
-  for (const term of ["Rust arrow, solid or dotted", "Dark, heavy-bordered box", "Strong", "in-process", "leverage", "locality", "reproduced"]) assert.ok(leakOnly.includes(term), term);
-  for (const term of ["Dotted gray arrow", "Solid gray arrow", "Worth exploring", "mock", "interface", "unverified"]) assert.ok(!leakOnly.includes(term), term);
-  const before = { pattern: "graph", nodes: [{ id: "a", label: "A" }, { id: "b", label: "B" }], edges: [{ from: "a", to: "b", dashed: true }] };
-  const dotted = terms(record({}, [candidate({ category: "mock", diagram: { ...candidate().diagram, before } })]));
-  assert.ok(dotted.includes("Dotted gray arrow") && dotted.includes("mock") && !dotted.includes("Rust arrow, solid or dotted"));
+  for (const term of [
+    "Rust arrow, solid or dotted",
+    "Dark, heavy-bordered box",
+    "Strong",
+    "in-process",
+    "leverage",
+    "locality",
+    "reproduced",
+  ])
+    assert.ok(leakOnly.includes(term), term);
+  for (const term of [
+    "Dotted gray arrow",
+    "Solid gray arrow",
+    "Worth exploring",
+    "mock",
+    "interface",
+    "unverified",
+  ])
+    assert.ok(!leakOnly.includes(term), term);
+  const before = {
+    pattern: "graph",
+    nodes: [
+      { id: "a", label: "A" },
+      { id: "b", label: "B" },
+    ],
+    edges: [{ from: "a", to: "b", dashed: true }],
+  };
+  const dotted = terms(
+    record({}, [candidate({ category: "mock", diagram: { ...candidate().diagram, before } })]),
+  );
+  assert.ok(
+    dotted.includes("Dotted gray arrow") &&
+      dotted.includes("mock") &&
+      !dotted.includes("Rust arrow, solid or dotted"),
+  );
 });
 
 test("the 23-candidate fixture renders every card with a solution, wins and a diagram and no empty part", () => {
   const page = renderPage(fixture);
-  const cards = page.split("<article ").slice(1).filter((card) => card.includes('class="card'));
+  const cards = page
+    .split("<article ")
+    .slice(1)
+    .filter((card) => card.includes('class="card'));
   assert.equal(cards.length, 23);
   for (const card of cards) {
-    for (const part of ["solution", "wins", "diagram"]) assert.ok(card.includes(`data-part="${part}"`), part);
+    for (const part of ["solution", "wins", "diagram"])
+      assert.ok(card.includes(`data-part="${part}"`), part);
   }
   assert.doesNotMatch(page, /class="v\b[^"]*"[^>]*>\s*<\//);
   assert.equal(validateDeepeningPage(page).ok, true);

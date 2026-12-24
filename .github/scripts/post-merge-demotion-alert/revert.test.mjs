@@ -21,7 +21,9 @@ const LANES = "melodic-automation-lanes[bot]";
 const SHA_A = "a".repeat(40);
 const SHA_H = "f".repeat(40);
 const BRANCH = `red-main-revert/${SHA_A.slice(0, 12)}`;
-const CAPTURED = JSON.parse(readFileSync(new URL("./fixtures/github-pr-and-issue.json", import.meta.url), "utf8"));
+const CAPTURED = JSON.parse(
+  readFileSync(new URL("./fixtures/github-pr-and-issue.json", import.meta.url), "utf8"),
+);
 
 const samplePr = (overrides = {}) => ({
   ...structuredClone(CAPTURED.pullRequest),
@@ -50,10 +52,14 @@ function makeRepo(t) {
     GIT_COMMITTER_EMAIL: "test@example.test",
   };
   const git = (...args) =>
-    execFileSync("git", ["-C", dir, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-      env,
-      encoding: "utf8",
-    }).trim();
+    execFileSync(
+      "git",
+      ["-C", dir, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args],
+      {
+        env,
+        encoding: "utf8",
+      },
+    ).trim();
   git("init", "-b", "main");
   writeFileSync(join(dir, "keep.txt"), "v1\n");
   writeFileSync(join(dir, "tool.sh"), "#!/bin/sh\necho v1\n");
@@ -117,7 +123,8 @@ test("pushRevertBranch creates a signed Git Data API commit and reuses an identi
   const makeGitApi = ({ existingSha = null, existingTree = null } = {}) => ({
     readBranch: async (branch) => {
       calls.push(["readBranch", branch]);
-      if (!existingSha) throw Object.assign(new Error("GET git/ref/heads/... returned 404"), { status: 404 });
+      if (!existingSha)
+        throw Object.assign(new Error("GET git/ref/heads/... returned 404"), { status: 404 });
       return existingSha;
     },
     getCommit: async (sha) => {
@@ -152,14 +159,29 @@ test("pushRevertBranch creates a signed Git Data API commit and reuses an identi
   const pushed = await push(makeGitApi());
   assert.equal(pushed.status, "pushed");
   assert.equal(pushed.headSha, "2".repeat(40));
-  assert.ok(calls.some((c) => c[0] === "createCommit" && c[2] === expected.revertTree && c[3][0] === expected.baseSha));
-  assert.ok(calls.some((c) => c[0] === "createRef" && c[1] === `refs/heads/red-main-revert/${culpritSha.slice(0, 12)}`));
+  assert.ok(
+    calls.some(
+      (c) =>
+        c[0] === "createCommit" && c[2] === expected.revertTree && c[3][0] === expected.baseSha,
+    ),
+  );
+  assert.ok(
+    calls.some(
+      (c) =>
+        c[0] === "createRef" && c[1] === `refs/heads/red-main-revert/${culpritSha.slice(0, 12)}`,
+    ),
+  );
 
   calls.length = 0;
-  const reused = await push(makeGitApi({ existingSha: "3".repeat(40), existingTree: expected.revertTree }));
+  const reused = await push(
+    makeGitApi({ existingSha: "3".repeat(40), existingTree: expected.revertTree }),
+  );
   assert.equal(reused.status, "reused");
   assert.equal(reused.headSha, "3".repeat(40));
-  assert.equal(calls.some((c) => c[0] === "createRef" || c[0] === "createCommit"), false);
+  assert.equal(
+    calls.some((c) => c[0] === "createRef" || c[0] === "createCommit"),
+    false,
+  );
 
   await assert.rejects(
     push(makeGitApi({ existingSha: "4".repeat(40), existingTree: "9".repeat(40) })),
@@ -174,7 +196,8 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
   const culpritComments = [];
   const handleGet = (path) => {
     if (path.includes("/pulls?state=all&head=")) return existingPrs;
-    if (path.includes("labels=auto-revert")) return existingPrs.map((p) => ({ ...p, pull_request: {} }));
+    if (path.includes("labels=auto-revert"))
+      return existingPrs.map((p) => ({ ...p, pull_request: {} }));
     if (path.includes("/issues/101/comments")) return culpritComments;
     if (path.startsWith("/search/issues?q=")) {
       const decoded = decodeURIComponent(path);
@@ -249,7 +272,11 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
   );
   assert.deepEqual(writes[1].body, { labels: ["auto-revert"] });
 
-  const found = await findExistingRevertPr(call, REPO, { culpritSha: SHA_A, branch: BRANCH, agentIdentity: LANES });
+  const found = await findExistingRevertPr(call, REPO, {
+    culpritSha: SHA_A,
+    branch: BRANCH,
+    agentIdentity: LANES,
+  });
   assert.equal(found?.number, 700);
 
   writes.length = 0;
@@ -260,9 +287,18 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
 
   existingPrs[0].labels = [];
   culpritComments.length = 0;
-  culpritComments.push({ user: { login: "outside-contributor" }, body: `<!-- red-main-revert-notice culprit=${SHA_A} -->` });
+  culpritComments.push({
+    user: { login: "outside-contributor" },
+    body: `<!-- red-main-revert-notice culprit=${SHA_A} -->`,
+  });
   existingIssues.length = 0;
-  existingIssues.push(sampleIssue({ number: 702, user: { login: "outside-contributor" }, body: `<!-- red-main-reinstate culprit=${SHA_A} -->` }));
+  existingIssues.push(
+    sampleIssue({
+      number: 702,
+      user: { login: "outside-contributor" },
+      body: `<!-- red-main-reinstate culprit=${SHA_A} -->`,
+    }),
+  );
   writes.length = 0;
   const repaired = await open();
   assert.equal(repaired.status, "existing");
@@ -289,7 +325,14 @@ test("findExistingRevertPr ignores spoofed non-bot auto-revert PRs and only matc
     if (path.includes("labels=auto-revert")) return prs;
     throw new Error(`unexpected ${method} ${path}`);
   };
-  assert.equal(await findExistingRevertPr(labeled([spoofed]), REPO, { culpritSha: SHA_A, branch: BRANCH, agentIdentity: LANES }), null);
+  assert.equal(
+    await findExistingRevertPr(labeled([spoofed]), REPO, {
+      culpritSha: SHA_A,
+      branch: BRANCH,
+      agentIdentity: LANES,
+    }),
+    null,
+  );
 
   const botPr = samplePr({
     number: 705,
@@ -298,7 +341,11 @@ test("findExistingRevertPr ignores spoofed non-bot auto-revert PRs and only matc
     body: `Bot revert\n${revertMarker(SHA_A)}`,
     pull_request: {},
   });
-  const matched = await findExistingRevertPr(labeled([spoofed, botPr]), REPO, { culpritSha: SHA_A, branch: BRANCH, agentIdentity: LANES });
+  const matched = await findExistingRevertPr(labeled([spoofed, botPr]), REPO, {
+    culpritSha: SHA_A,
+    branch: BRANCH,
+    agentIdentity: LANES,
+  });
   assert.equal(matched?.number, 705);
 });
 
@@ -312,11 +359,23 @@ test("pushRevertBranch and openRevertPr reject invalid culpritSha or non-canonic
     },
   };
   await assert.rejects(
-    pushRevertBranch({ branch: "main", culpritSha: SHA_A, basePath: dir, message: "revert", gitApi: failApi }),
+    pushRevertBranch({
+      branch: "main",
+      culpritSha: SHA_A,
+      basePath: dir,
+      message: "revert",
+      gitApi: failApi,
+    }),
     /must equal red-main-revert\//,
   );
   await assert.rejects(
-    pushRevertBranch({ branch: "red-main-revert/notasha", culpritSha: "notasha", basePath: dir, message: "revert", gitApi: failApi }),
+    pushRevertBranch({
+      branch: "red-main-revert/notasha",
+      culpritSha: "notasha",
+      basePath: dir,
+      message: "revert",
+      gitApi: failApi,
+    }),
     /40-hex/,
   );
   await assert.rejects(
@@ -378,9 +437,19 @@ test("openRevertPr escalates on a closed unmerged revert PR and reuses a merged 
     call: async (method, path) => {
       if (method !== "GET") writes.push({ method, path });
       if (path.includes("/pulls?state=all&head=")) return [closedUnmerged, closedMerged];
-      if (path.includes("/issues/101/comments")) return [{ user: { login: LANES }, body: `<!-- red-main-revert-notice culprit=${SHA_A} -->` }];
+      if (path.includes("/issues/101/comments"))
+        return [
+          { user: { login: LANES }, body: `<!-- red-main-revert-notice culprit=${SHA_A} -->` },
+        ];
       if (path.startsWith("/search/issues?q=")) {
-        return { items: [sampleIssue({ user: { login: LANES }, body: `<!-- red-main-reinstate culprit=${SHA_A} -->` })] };
+        return {
+          items: [
+            sampleIssue({
+              user: { login: LANES },
+              body: `<!-- red-main-reinstate culprit=${SHA_A} -->`,
+            }),
+          ],
+        };
       }
       throw new Error(`unexpected ${method} ${path}`);
     },
@@ -417,7 +486,10 @@ test("escalateRevertFailure posts a structured escalation comment on the log iss
   });
   assert.equal(writes.length, 1);
   assert.equal(writes[0].path, `/repos/${REPO}/issues/77/comments`);
-  assert.match(writes[0].body.body, new RegExp(`<!-- red-main-revert-failed culprit=${SHA_A} stage=publish -->`));
+  assert.match(
+    writes[0].body.body,
+    new RegExp(`<!-- red-main-revert-failed culprit=${SHA_A} stage=publish -->`),
+  );
   assert.match(writes[0].body.body, /HTTP 403 forbidden/);
 });
 

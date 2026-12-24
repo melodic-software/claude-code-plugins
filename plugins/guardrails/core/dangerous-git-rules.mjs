@@ -454,7 +454,13 @@ export function evaluateCheckout(ctx, words, subIdx) {
   for (let k = subIdx + 1; k < words.length; ) {
     const x = words[k];
     if (x === "--") {
-      scanTrailingPathspecs(ctx, words, k + 1, { form: "checkout-dot", msg: wideMsg, fix: wideFix }, counts);
+      scanTrailingPathspecs(
+        ctx,
+        words,
+        k + 1,
+        { form: "checkout-dot", msg: wideMsg, fix: wideFix },
+        counts,
+      );
       break;
     }
     const skip = checkPathspecFromFile(ctx, x, "checkout-dot", "checkout") || checkoutOptionStep(x);
@@ -470,8 +476,7 @@ export function evaluateCheckout(ctx, words, subIdx) {
         "Commit or stash first",
       );
     }
-    if (isTreeWidePathspec(x))
-      recordFinding(ctx, "checkout-dot", wideMsg, wideFix);
+    if (isTreeWidePathspec(x)) recordFinding(ctx, "checkout-dot", wideMsg, wideFix);
     recordCheckoutOperand(counts, x);
     k += 1;
   }
@@ -625,7 +630,8 @@ function percentDecodeFilePath(raw) {
 
 export function localSourcePath(src, home) {
   if (!src) return null;
-  if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//")) return null;
+  if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//"))
+    return null;
   let p;
   if (src.startsWith("file://")) {
     let raw = src.slice("file://".length);
@@ -679,7 +685,8 @@ export function evaluateClone(ctx, words, subIdx, locatingOpts) {
 
 function expandFetchTargets(ctx, sub, scan, locatingOpts) {
   const useAll =
-    scan.all === 1 || (scan.all === -1 && scan.operands.length === 0 && ctx.readFetchAll(locatingOpts));
+    scan.all === 1 ||
+    (scan.all === -1 && scan.operands.length === 0 && ctx.readFetchAll(locatingOpts));
   if (useAll) return ctx.listRemotes(locatingOpts);
   const rawNames =
     scan.multiple && scan.operands.length > 0 ? scan.operands : [scan.operands[0] ?? ""];
@@ -766,7 +773,13 @@ export function evaluateRestore(ctx, words, subIdx) {
   for (let k = subIdx + 1; k < words.length; ) {
     const x = words[k];
     if (x === "--") {
-      scanTrailingPathspecs(ctx, words, k + 1, { form: "restore-dot", msg: wideMsg, fix: wideFix }, counts);
+      scanTrailingPathspecs(
+        ctx,
+        words,
+        k + 1,
+        { form: "restore-dot", msg: wideMsg, fix: wideFix },
+        counts,
+      );
       break;
     }
     const skip = checkPathspecFromFile(ctx, x, "restore-dot", "restore") || restoreOptionStep(x);

@@ -99,8 +99,7 @@ function validateAgentModelLine(filePath, modelLines, fail) {
     return;
   }
   const rest = modelLines[0]?.slice("model:".length) ?? "";
-  const [, dq, sq, bare, comment = ""] =
-    /^[ \t]*(?:"([^"]*)"|'([^']*)'|(\S+))?(.*)$/.exec(rest);
+  const [, dq, sq, bare, comment = ""] = /^[ \t]*(?:"([^"]*)"|'([^']*)'|(\S+))?(.*)$/.exec(rest);
   const value = dq ?? sq ?? bare ?? "";
   const malformed =
     (rest !== "" && !/^[ \t]/.test(rest)) ||
@@ -122,7 +121,10 @@ function checkAgentModelFrontmatter(ctx, fail) {
   for (const filePath of ctx.pluginFiles) {
     const parts = ctx.pluginPathParts(filePath);
     if (parts.length < 3 || parts[1] !== "agents" || !filePath.endsWith(".md")) continue;
-    const lines = ctx.read(filePath).replace(/^\ufeff/, "").split(/\r?\n/);
+    const lines = ctx
+      .read(filePath)
+      .replace(/^\ufeff/, "")
+      .split(/\r?\n/);
     const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
     const frontmatter = close === -1 ? [] : lines.slice(1, close);
     const modelLines = frontmatter.filter((line) => line.startsWith("model:"));

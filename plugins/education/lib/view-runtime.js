@@ -5,7 +5,18 @@
 
   const KEY = /^[a-z0-9-]{1,32}$/;
   const ROW_ID = /^[a-z0-9-]{1,128}$/;
-  const UNBOUND = new Set(["input", "textarea", "select", "option", "html", "head", "title", "meta", "style", "script"]);
+  const UNBOUND = new Set([
+    "input",
+    "textarea",
+    "select",
+    "option",
+    "html",
+    "head",
+    "title",
+    "meta",
+    "style",
+    "script",
+  ]);
   const rowsByKey = new Map();
 
   const readData = () => {
@@ -39,9 +50,10 @@
   const bindTextElements = (root, scope, eachRoot) => {
     for (const el of scoped(root, "[data-rv-text]", eachRoot)) {
       if (UNBOUND.has(el.localName)) continue;
-      const text = scope !== null && typeof scope === "object"
-        ? asText(own(scope, el.getAttribute("data-rv-text")))
-        : asText(scope);
+      const text =
+        scope !== null && typeof scope === "object"
+          ? asText(own(scope, el.getAttribute("data-rv-text")))
+          : asText(scope);
       if (text !== null) el.textContent = text;
     }
   };
@@ -134,7 +146,13 @@
     const at = new Date().toISOString();
     const { choices, notes } = collect();
     const lines = [
-      ...Object.entries(choices).map(([choiceId, optionId]) => ({ kind: "lock", recordId, choiceId, optionId, at })),
+      ...Object.entries(choices).map(([choiceId, optionId]) => ({
+        kind: "lock",
+        recordId,
+        choiceId,
+        optionId,
+        at,
+      })),
       ...Object.values(notes).map((text) => ({ kind: "comment", recordId, text, at })),
     ].map((entry) => JSON.stringify(entry));
     return ["```page-input", ...lines, "```"].join("\n");
@@ -155,7 +173,10 @@
 
   const copy = (button) => {
     const record = button.getAttribute("data-rv-record");
-    const text = record !== null && KEY.test(record) ? inputBlock(record) : payload(button.getAttribute("data-rv-copy"));
+    const text =
+      record !== null && KEY.test(record)
+        ? inputBlock(record)
+        : payload(button.getAttribute("data-rv-copy"));
     showPayload(text);
     try {
       navigator.clipboard.writeText(text).then(
@@ -246,7 +267,11 @@
       const items = (Array.isArray(events) ? events : []).map((event) => {
         const item = document.createElement("li");
         const reply = asText(event?.reply);
-        const progress = event?.handled ? "handled" : event?.delivered ? "delivered, no reply yet" : "waiting for the session";
+        const progress = event?.handled
+          ? "handled"
+          : event?.delivered
+            ? "delivered, no reply yet"
+            : "waiting for the session";
         item.textContent = `${asText(event?.seq) ?? "?"} ${asText(event?.action) ?? ""}: ${reply ?? progress}`;
         return item;
       });
@@ -302,7 +327,11 @@
       headers: { "Content-Type": "application/json", "X-View-Token": session.token },
       body: JSON.stringify({ action, ...collect() }),
     })
-      .then((response) => status(response.ok ? "Sent to the session." : "The session refused it. Copy your reply instead."))
+      .then((response) =>
+        status(
+          response.ok ? "Sent to the session." : "The session refused it. Copy your reply instead.",
+        ),
+      )
       .catch(() => status("Could not reach the session. Copy your reply instead."));
   };
 

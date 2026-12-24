@@ -3,9 +3,15 @@ import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { createGitHub } from "../lib/github-client.mjs";
 import { readDefaultBranchTip, requireBehindTip } from "../lib/default-branch-tip.mjs";
-import { escapeCommand, ghDownload, newestTrustedRun, sharedReads, writeAtomic } from "./rotation.mjs";
+import { createGitHub } from "../lib/github-client.mjs";
+import {
+  escapeCommand,
+  ghDownload,
+  newestTrustedRun,
+  sharedReads,
+  writeAtomic,
+} from "./rotation.mjs";
 
 export { writeAtomic };
 
@@ -17,11 +23,17 @@ const ID = /^[1-9][0-9]{0,15}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const RECORD_SECTION = "fail-head-ref";
 
-export const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+export const isObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 
 export function parseMap(text, repo) {
   const data = JSON.parse(text);
-  if (!isObject(data) || data.version !== VERSION || data.repo !== repo || !isObject(data.head_refs)) {
+  if (
+    !isObject(data) ||
+    data.version !== VERSION ||
+    data.repo !== repo ||
+    !isObject(data.head_refs)
+  ) {
     throw new Error("the head-ref map has an unexpected shape");
   }
   for (const [id, ref] of Object.entries(data.head_refs)) {
@@ -42,7 +54,9 @@ export function forgetMainTip() {
 export async function onMain({ repo, actions, sha, env = process.env }) {
   if (!SHA.test(sha ?? "")) return false;
   const listed = env.PR_MERGE_MAIN_TIP ?? "";
-  mainTip ??= SHA.test(listed) ? Promise.resolve(listed) : readDefaultBranchTip(actions, repo, "main", "off-main");
+  mainTip ??= SHA.test(listed)
+    ? Promise.resolve(listed)
+    : readDefaultBranchTip(actions, repo, "main", "off-main");
   try {
     await requireBehindTip(actions, repo, sha, await mainTip, "off-main");
     return true;
@@ -55,14 +69,29 @@ export function carriedReader({ repo, env, actions, download, name, file }) {
   return {
     repo,
     runId: String(env.GITHUB_RUN_ID),
-    actions: actions ?? createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined }),
-    download: download ?? ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name, file, shared: env.PR_MERGE_READS_PATH }),
+    actions:
+      actions ??
+      createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined }),
+    download:
+      download ??
+      ghDownload({
+        repo,
+        token: env.ACTIONS_TOKEN,
+        dir: env.RUNNER_TEMP,
+        name,
+        file,
+        shared: env.PR_MERGE_READS_PATH,
+      }),
     shared: env.PR_MERGE_READS_PATH,
     workflow: env.CARRY_WORKFLOW_PATH ?? "",
   };
 }
 
-export async function readCarried({ repo, runId, actions: client, download, shared, workflow = "" }, name, parse) {
+export async function readCarried(
+  { repo, runId, actions: client, download, shared, workflow = "" },
+  name,
+  parse,
+) {
   const actions = sharedReads(client, shared);
   const accept = (run) => onMain({ repo, actions, sha: run.head_sha });
   const run = await newestTrustedRun({ repo, runId, actions, name, accept, workflow });
@@ -87,7 +116,8 @@ export function nextMap({ previous = {}, runCache, listing, repo }) {
   const downloaded = isObject(runCache?.[RECORD_SECTION]) ? runCache[RECORD_SECTION] : {};
   for (const [key, entry] of Object.entries(downloaded)) {
     const id = key.slice(repo.length + 1);
-    if (!key.startsWith(`${repo}|`) || !ID.test(id) || !listed.has(id) || !isObject(entry?.value)) continue;
+    if (!key.startsWith(`${repo}|`) || !ID.test(id) || !listed.has(id) || !isObject(entry?.value))
+      continue;
     const ref = entry.value.head_ref;
     refs[id] = typeof ref === "string" ? ref : "";
   }
@@ -95,7 +125,9 @@ export function nextMap({ previous = {}, runCache, listing, repo }) {
 }
 
 async function runReadMode({ repo, env, actions, download }) {
-  const found = await readMap(carriedReader({ repo, env, actions, download, name: MAP_ARTIFACT, file: MAP_FILE }));
+  const found = await readMap(
+    carriedReader({ repo, env, actions, download, name: MAP_ARTIFACT, file: MAP_FILE }),
+  );
   if (found === undefined) {
     console.log("no earlier head-ref map; the gate downloads each untied FAIL");
     return;
@@ -107,7 +139,8 @@ async function runReadMode({ repo, env, actions, download }) {
 export function readListing(path) {
   if (!existsSync(path ?? "")) return undefined;
   const listing = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(listing?.artifacts)) throw new Error("the saved artifact listing has an unexpected shape");
+  if (!Array.isArray(listing?.artifacts))
+    throw new Error("the saved artifact listing has an unexpected shape");
   return listing;
 }
 
@@ -116,7 +149,9 @@ function readPreviousMap(path, repo) {
   try {
     return parseMap(readFileSync(path, "utf8"), repo);
   } catch (error) {
-    console.log(`::warning title=head-ref map::the map read before the gate is dropped: ${escapeCommand(error?.message ?? error)}`);
+    console.log(
+      `::warning title=head-ref map::the map read before the gate is dropped: ${escapeCommand(error?.message ?? error)}`,
+    );
     return undefined;
   }
 }
@@ -130,10 +165,14 @@ function runWriteMode({ repo, env }) {
   }
   if (listing === undefined) {
     writeAtomic(env.HEAD_REFS_OUT, serialize(repo, previous));
-    console.log(`no saved artifact listing; the head-ref map is carried as it is: ${Object.keys(previous).length} artifacts`);
+    console.log(
+      `no saved artifact listing; the head-ref map is carried as it is: ${Object.keys(previous).length} artifacts`,
+    );
     return;
   }
-  const runCache = existsSync(env.BABYSIT_RUN_CACHE ?? "") ? JSON.parse(readFileSync(env.BABYSIT_RUN_CACHE, "utf8")) : {};
+  const runCache = existsSync(env.BABYSIT_RUN_CACHE ?? "")
+    ? JSON.parse(readFileSync(env.BABYSIT_RUN_CACHE, "utf8"))
+    : {};
   const refs = nextMap({ previous, runCache, listing, repo });
   writeAtomic(env.HEAD_REFS_OUT, serialize(repo, refs));
   console.log(`head-ref map for the next run: ${Object.keys(refs).length} artifacts`);
@@ -151,7 +190,9 @@ export async function main({ mode = process.argv[2], env = process.env, actions,
       throw new Error("the mode is read or write");
     }
   } catch (error) {
-    console.log(`::warning title=head-ref map::${escapeCommand(error?.message ?? error)}; the gate downloads each untied FAIL`);
+    console.log(
+      `::warning title=head-ref map::${escapeCommand(error?.message ?? error)}; the gate downloads each untied FAIL`,
+    );
   }
   return 0;
 }
