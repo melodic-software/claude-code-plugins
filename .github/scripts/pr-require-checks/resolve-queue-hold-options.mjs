@@ -4,6 +4,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { parseMergeGroupRef, provenMergeGroupExit } from "./merge-group-exit.mjs";
+
 const SHA40_RE = /^[0-9a-f]{40}$/u;
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 
@@ -240,6 +242,26 @@ export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
   };
 }
 
+export async function resolveQueueHoldOutputs(env = process.env, deps = {}) {
+  const mergeGroup = parseMergeGroupRef(env.GITHUB_REF);
+  const exit = mergeGroup
+    ? provenMergeGroupExit({
+        repo: String(env.GITHUB_REPOSITORY ?? ""),
+        prNumber: mergeGroup.prNumber,
+        log: deps.log ?? ((line) => process.stdout.write(`${line}\n`)),
+        queryPullRequestState: deps.queryPullRequestState,
+      })
+    : "";
+  if (exit) return { "merge-group-exit": exit };
+  const resolved = await resolveQueueHoldOptions(env, deps);
+  return {
+    "merge-group-exit": "",
+    "hold-labels": resolved.holdLabels,
+    "options-json": resolved.optionsJson,
+    "kill-switch-active": resolved.killSwitchActive,
+  };
+}
+
 export function writeGithubOutputs(outputFile, values) {
   if (!outputFile) return;
   const lines = Object.entries(values).map(([key, value]) => {
@@ -254,12 +276,7 @@ export function writeGithubOutputs(outputFile, values) {
 
 async function main() {
   try {
-    const resolved = await resolveQueueHoldOptions(process.env);
-    writeGithubOutputs(process.env.GITHUB_OUTPUT, {
-      "hold-labels": resolved.holdLabels,
-      "options-json": resolved.optionsJson,
-      "kill-switch-active": resolved.killSwitchActive,
-    });
+    writeGithubOutputs(process.env.GITHUB_OUTPUT, await resolveQueueHoldOutputs());
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     process.stdout.write(`::error::${msg.replaceAll("%", "%25")}\n`);
