@@ -75,7 +75,7 @@ no digest, call step 7 with reason `no-digest`.
 ## 4. The storyboard
 
 Write `<dir>/storyboard.json` (version 1, data only, the
-[storyboard contract](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/explainer-video/scripts/media_timeline.py)),
+[storyboard contract](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/explainer-video/reference/storyboard.md)),
 never inside the render folder: the renderer owns that folder and refuses one it did not start.
 The render folder `<out>` is `--out`, else `<dir>/render`, and does not exist yet. Each template's `data` fields are those
 of the producer's fixture,
