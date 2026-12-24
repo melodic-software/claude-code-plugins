@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 """The gate's risk hold enable-auto-merge reads (`lane_risk_refusal`).
 
 Expected values come from the gate's own scoring rules in diff_risk.py,
@@ -22,6 +23,7 @@ import json
 import pathlib
 import sys
 import unittest
+from collections.abc import Iterator
 from typing import Any
 from unittest import mock
 
@@ -341,6 +343,26 @@ class _CliSpec:
     whole: bool = False
 
 
+@contextlib.contextmanager
+def evidence_command(
+    evidence: ve.Evidence,
+    held: tuple[str, bool, bool] | None,
+    pr: dict[str, Any] = PR,
+) -> Iterator[tuple[io.StringIO, mock.Mock]]:
+    out = io.StringIO()
+    with (
+        mock.patch.object(policy_config_read, "read_config_at", return_value=CONFIG),
+        mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
+        mock.patch.object(policy, "pull_request", return_value=pr),
+        mock.patch.object(
+            ve.Reader, "evidence", lambda _self, _n, _h, _pr=None: evidence
+        ),
+        mock.patch.object(ve, "lane_risk_refusal", return_value=held) as read,
+        contextlib.redirect_stdout(out),
+    ):
+        yield out, read
+
+
 class EvidenceCommandReadsTheRisk(unittest.TestCase):
     def cli(
         self,
@@ -349,27 +371,13 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
         **kwargs: Any,
     ) -> dict[str, object]:
         spec = _CliSpec(**kwargs)
-        out = io.StringIO()
         argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
         argv += ["--rung", spec.rung] if spec.rung is not None else []
-        with (
-            mock.patch.object(
-                policy_config_read, "read_config_at", return_value=CONFIG
-            ),
-            mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
-            mock.patch.object(
-                policy, "pull_request", return_value=PR | {"head": {"sha": spec.head}}
-            ),
-            mock.patch.object(
-                ve.Reader, "evidence", lambda _self, _n, _h, _pr=None: evidence
-            ),
-            mock.patch.object(
-                ve,
-                "lane_risk_refusal",
-                return_value=risk and (risk, spec.person, spec.whole),
-            ) as read,
-            contextlib.redirect_stdout(out),
-        ):
+        with evidence_command(
+            evidence,
+            (risk, spec.person, spec.whole) if risk else None,
+            PR | {"head": {"sha": spec.head}},
+        ) as (out, read):
             ve.main([*argv, "41", HEAD])
         self.read = read
         return json.loads(out.getvalue())
@@ -452,28 +460,16 @@ class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
         risk: str | None = None,
         runs: list[str] | Exception | None = None,
     ) -> dict[str, object]:
-        out = io.StringIO()
         runs = [RUN] if runs is None else runs
         runs_effect = runs if isinstance(runs, Exception) else None
         argv = ["evidence", "--lane-reviews", "--lane-queue", "--repo", REPO]
         argv += ["--base-sha", BASE, "--rung", "C2", "41", HEAD]
         effect = queue if isinstance(queue, Exception) else None
         with (
-            mock.patch.object(
-                policy_config_read, "read_config_at", return_value=CONFIG
-            ),
-            mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
-            mock.patch.object(policy, "pull_request", return_value=PR),
-            mock.patch.object(
-                ve.Reader,
-                "evidence",
-                lambda _self, _n, _h, _pr=None: (
-                    evidence or ve.Evidence(None, HEAD, (), 0)
-                ),
-            ),
-            mock.patch.object(
-                ve, "lane_risk_refusal", return_value=risk and (risk, False, False)
-            ),
+            evidence_command(
+                evidence or ve.Evidence(None, HEAD, (), 0),
+                (risk, False, False) if risk else None,
+            ) as (out, _),
             mock.patch.object(
                 babysit_merge,
                 "read_merge_queue",
@@ -486,7 +482,6 @@ class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
                 side_effect=runs_effect,
                 return_value=None if runs_effect else runs,
             ),
-            contextlib.redirect_stdout(out),
         ):
             ve.main(argv)
         self.read = read

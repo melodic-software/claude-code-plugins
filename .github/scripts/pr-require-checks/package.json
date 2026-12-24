@@ -1,7 +1,11 @@
 {
   "name": "pr-require-checks",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "node \"$(git rev-parse --show-toplevel)/scripts/node-test.mjs\""
+  },
+  "dependencies": {
+    "ci-deps": "file:..\u002f..\u002f..\u002fscripts/ci-deps"
   }
 }

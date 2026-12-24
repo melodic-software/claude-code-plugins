@@ -104,15 +104,14 @@ test("ir.ts, the passes, pipeline.ts, the frontends, the backends, and every fil
 });
 
 test("no frontend or backend loads a node: module when imported, even through another file", () => {
-  for (const folder of ["frontends", "backends"]) {
-    const files = fs
-      .readdirSync(path.join(scripts, folder), { encoding: "utf8", recursive: true })
-      .filter((f) => f.endsWith(".ts"));
-    assert.ok(files.length > 0, folder);
-    for (const f of files)
-      for (const [, to] of loads(path.join(folder, f)))
-        assert.ok(!to.startsWith("node:"), `${folder}/${f} reaches ${to}`);
-  }
+  const folders = ["frontends", "backends"];
+  for (const folder of folders)
+    assert.ok(
+      sources(folder).some((file) => file.endsWith(".ts")),
+      folder,
+    );
+  for (const [from, to] of loads(...folders))
+    assert.ok(!to.startsWith("node:"), `${from} reaches ${to}`);
 });
 
 const small: Rule = { kind: "invariant", name: "Small" };

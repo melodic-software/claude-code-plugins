@@ -95,7 +95,7 @@ Our decisions; names, ranges and plan gating are read live.
   [pricing](https://suno.com/pricing) "Available models" row.
 - **Variety.** Keep-as-written end for any hand-built prompt; raise it only to explore. **Pointer**:
   [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?"; correlate
-  with [suno.com/v6](https://suno.com/v6).
+  with [suno.com/v6.1](https://suno.com/v6.1).
 - **Max Mode.** For long songs, covers that must stay close, steady vocals or style transfer, weighed
   against credits; report the choice and why. **Pointer**: v6 FAQ "What is Max Mode?".
 - **Route.** The Lyrics-field view when we wrote lyrics and tags; Simple for multi-input or
@@ -181,7 +181,7 @@ could spend credits twice. When a control the prompt depends on has no listed pa
 unset and say in the report which form control the user would set. When no listed tool performs the
 requested action (such as trashing or deleting a song, emptying the trash, deleting a Custom Model,
 remastering, publishing an album or making a Persona public), say so,
-point at the suno.com page or help article for that step, and change nothing; never approximate it
+point at the suno.com page or help article for it, and change nothing; never approximate it
 with another tool.
 
 ### When to act

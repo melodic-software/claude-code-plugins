@@ -11,7 +11,7 @@ source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 PYTHON="$(command -v python3)" || skip_suite "python3 not installed"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 STUBS="$TEST_TMPDIR/stubs"
 NO_TESSERACT="$TEST_TMPDIR/no-tesseract"

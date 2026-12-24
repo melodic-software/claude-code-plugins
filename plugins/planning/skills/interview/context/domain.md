@@ -25,7 +25,7 @@ resolving row's resolution. A session request ("don't touch the glossary") overr
 
 **Agree a term where it first appears.** Nothing is asked about terms before round 1. The question
 that first relies on a sourced term defines it in its Context with its source, and writing its
-round adds the term's `proposed` row to `## Terminology matrix` ([`loop.md`](loop.md) "Terminology
+round adds the term's `proposed` row to `## Terminology matrix` ([`loop-decision-tree.md`](loop-decision-tree.md) "Terminology
 matrix"). Once answers settle a term, restate it with its definition in one line atop the next
 message ("Term: billing account, the household that pays for several members (your answer to Q3, who
 pays). Confirm or correct it."): a question registered at ask-time
@@ -46,7 +46,7 @@ keeps it and the durable output carries it (the Brief's `### Constraints`, or th
 - **scenario comparison**. When two or more candidate terms or models compete for one question, or the user asks, put one in the question's Context: scenarios as rows, candidates as columns, the sentence each forces, then where each helps, where the choice makes no difference, and what each costs ([`scenario-comparison.md`](scenario-comparison.md))
 - **scenario walk**. When the user calls something unclear, or a question rests on a term the glossary lacks or uses two ways, offer (never force) numbered scenarios inside one question's Context, each ending with its recommendation and the term or rule it forces, answered per scenario ([`scenario-comparison.md`](scenario-comparison.md) "Scenario walk")
 - **inline vocabulary update** *(engineering, per `domain_docs`)*. When the user confirms a term's restatement, invoke `/domain-driven-design:ubiquitous-language curate` (if enabled); otherwise the matrix keeps the term. That skill owns placement, file shape, canonical terms and rejected synonyms; the interview resumes after it
-- **ADR** *(engineering, per `domain_docs`)*. Each round's Decision record step ([`loop.md`](loop.md) "Rounds", item 8) hands every resolved decision about the system that weighed a real alternative to `/architecture:adr` (if enabled) via the Skill tool, which owns the admission test, convention discovery and the write; the interview carries no copy of the test. Without that plugin it is an ADR candidate in its register row. Either way each answered decision gets its `## ADR outcomes` line, which the Step 4 cross-check requires
+- **ADR** *(engineering, per `domain_docs`)*. Each round's Decision record step ([`loop-decision-tree.md`](loop-decision-tree.md) "Rounds", item 8) hands every resolved decision about the system that weighed a real alternative to `/architecture:adr` (if enabled) via the Skill tool, which owns the admission test, convention discovery and the write; the interview carries no copy of the test. Without that plugin it is an ADR candidate in its register row. Either way each answered decision gets its `## ADR outcomes` line, which the Step 4 cross-check requires
 
 **A term that clashes with an existing concept.** When a term the interview asks about clashes with
 one the code or glossary already names, recommend a qualified name of your own, so the user never

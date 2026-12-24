@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .claude-plugin/marketplace.json
 # test-scope: plugins/*/retirements.yaml plugins/*/skills/*/evals/evals.json plugins/*/evals/*/case.yaml plugins/*/evals/*/prompt.md plugins/*/evals/*/graders/*.md plugins/*/reference/artifact-protocol.md
-# test-scope: scripts/docs-anchor-baselines/* scripts/lib/sharded-baseline.mjs scripts/plugin-contracts/*
+# test-scope: scripts/docs-anchor-baselines/* scripts/lib/sharded-baseline.mjs scripts/plugin-contracts/* scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/package.json
 # shellcheck disable=SC2016  # fixture rows are literal markdown; the backticks they carry are content, never expansion
 set -uo pipefail
 
@@ -330,8 +330,8 @@ R_BAD_PATH='"path" must be repo-relative'
 R_DUP_ID='duplicate id "'
 R_MIGRATE_NO_SUCCESSOR='action migrate requires "successor"'
 R_HELPER_MISSING='a plugin shipping retirements.yaml must carry the synced helper'
-R_HELPER_DRIFT='must remain byte-identical to plugins/harness-config/lib/check-retirements.sh'
-R_CANONICAL_MISSING='it is the canonical helper every plugin shipping retirements.yaml syncs'
+R_HELPER_DRIFT='must remain byte-identical to lib/check-retirements.sh'
+R_CANONICAL_MISSING='it is the canonical helper every plugin shipping retirements.yaml bundles'
 R_SETUP_NO_REF='must reference check-retirements.sh when the plugin ships retirements.yaml'
 R_REF_NO_MANIFEST='but the plugin ships no retirements.yaml'
 R_EVAL_UNCOVERED='no eval covers retirement record "'

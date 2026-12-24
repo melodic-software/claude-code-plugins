@@ -13,15 +13,15 @@ source "$SCRIPT_DIR/../lib/real-tool.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-TEST_TMPDIR="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR" "$UNRELATED"' EXIT
 
 unset CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID
 
 HELPER_REASON='worktree-create.sh: lane active on testhost since 2026-08-15T08:46:04Z; unlock when the owning lane is done'
 
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 EXT="$TEST_TMPDIR/external"
 mkdir -p "$EXT"
 EXT_PHYS="$(physical_dir "$EXT")"
@@ -542,7 +542,7 @@ assert_eq "stale --batch lists the worktrees once" 1 "$(grep -c '^git .*worktree
 assert_eq "stale --batch scans the transcripts once" 1 "$(grep -c '^find ' "$COUNT_LOG")"
 
 if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true 2>/dev/null; then
-  SPAWN_REPO="$(mkrepo)"
+  SPAWN_REPO="$(mkrepo)" || exit 2
   SPAWN_ROOT="$TEST_TMPDIR/spawn-root"
   mkdir -p "$SPAWN_ROOT"
   spawn_paths=()
@@ -916,7 +916,7 @@ assert_exit "session s1 does not own a session-s10 claim" 4 "$?"
 (cd "${CLAIM%/*}" && bash "${CLAIM##*/}" check-enter "$EXT/wt-s10" --repo-dir "$REPO" --session-id s1 2>/dev/null)
 assert_exit "bare-name invocation still stops on a foreign claim" 4 "$?"
 
-ROOT_REPO="$(mkrepo)"
+ROOT_REPO="$(mkrepo)" || exit 2
 ROOT_DIR="$TEST_TMPDIR/wt-root"
 OUTSIDE_DIR="$TEST_TMPDIR/outside-root"
 mkdir -p "$ROOT_DIR" "$OUTSIDE_DIR"
@@ -931,7 +931,7 @@ assert_not_contains "without --root no placement line is printed" "$ERR" "outsid
 run_claim claim --all-unclaimed --repo-dir "$ROOT_REPO" --root "$ROOT_DIR"
 assert_exit "--root is refused outside report" 2 "$?"
 
-LINK_REPO="$(mkrepo)"
+LINK_REPO="$(mkrepo)" || exit 2
 REAL_ROOT="$TEST_TMPDIR/real-root"
 LINK_ROOT="$TEST_TMPDIR/link-root"
 mkdir -p "$REAL_ROOT"
@@ -963,7 +963,7 @@ else
   echo "SKIP: ln -s made no symlink on this platform; symlinked-root sibling checks not run"
 fi
 
-W5_REPO="$(mkrepo)"
+W5_REPO="$(mkrepo)" || exit 2
 W5_ORIGIN="$TEST_TMPDIR/w5-origin.git"
 git init -q --bare -b main "$W5_ORIGIN"
 git -C "$W5_REPO" remote add origin "$W5_ORIGIN"

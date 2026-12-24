@@ -9,6 +9,7 @@ persistent error quarantine, and cross-cycle sweep counters.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -55,6 +56,17 @@ def resolve_state_dir(value: str | None) -> Path:
     return path
 
 
+def add_state_dir_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--state-dir",
+        required=True,
+        help=(
+            "Durable state directory. Required: state-dir resolution is "
+            "flag-only, with no environment fallback."
+        ),
+    )
+
+
 def state_path_for(state_dir: str | Path) -> Path:
     return Path(state_dir) / STATE_FILE_NAME
 
@@ -81,13 +93,11 @@ def load_state(path: Path) -> dict[str, Any]:
     foreign schema is intact data that a migration must handle deliberately.
     """
     try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return _cold_state()
-    try:
-        state = json.loads(text)
+        state = json.loads(path.read_text(encoding="utf-8"))
         if not is_json_object(state):
             raise ValueError("state root must be a JSON object")
+    except FileNotFoundError:
+        return _cold_state()
     except ValueError:
         quarantine_path = quarantine_corrupt_state(path)
         print(

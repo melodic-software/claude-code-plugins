@@ -11,38 +11,8 @@ if [[ -z "$WORK" || ! -d "$WORK" ]]; then
 fi
 trap 'rm -rf "$WORK"' EXIT
 
-# shellcheck source=../lib/test-helpers.sh
-source "$SCRIPT_DIR/../lib/test-helpers.sh"
-
-run() {
-  local expected="$1" label="$2" want_err=""
-  shift 2
-  if [[ "${1:-}" == --err ]]; then
-    want_err="$2"
-    shift 2
-  fi
-  local err actual
-  python3 "$SUT" "$@" >"$WORK/stdout" 2>"$WORK/stderr"
-  actual=$?
-  err="$(cat "$WORK/stderr")"
-  if [[ "$actual" -ne "$expected" ]]; then
-    fail "$label: expected exit $expected, got $actual: $err"
-  elif [[ -n "$want_err" && "$err" != *"$want_err"* ]]; then
-    fail "$label: stderr lacks '$want_err': $err"
-  else
-    pass "$label (exit $actual)"
-  fi
-}
-
-expect_out() {
-  local out
-  out="$(cat "$WORK/stdout")"
-  if [[ "$out" == "$2" ]]; then
-    pass "$1"
-  else
-    fail "$1: want '$2', got '$out'"
-  fi
-}
+# shellcheck source=../lib/checker-test-helpers.sh
+source "$SCRIPT_DIR/../lib/checker-test-helpers.sh"
 
 src() {
   printf '      - url: "https://example.com/%s"\n        tier: %s\n        pool: "%s"\n        role: %s\n        standing: %s\n' \
@@ -135,10 +105,4 @@ run 2 "unknown flag" "$WORK/none" --strict
 run 2 "two slice dirs" "$WORK/none" "$WORK/none"
 expect_out "ungradeable summary line" 'status=ungradeable'
 
-total=$((passes + fails))
-if [[ "$fails" -eq 0 ]]; then
-  printf '\nAll %d cases passed.\n' "$total"
-  exit 0
-fi
-printf '\n%d of %d case(s) failed.\n' "$fails" "$total" >&2
-exit 1
+finish_cases

@@ -337,10 +337,7 @@ fi
 default_case() {
   local label="$1" want="$2" base="$3" repo out rc needle
   shift 3
-  fixture_tree::build repo --sut "$SCRIPT" --git || {
-    fail "$label: fixture build failed"
-    return
-  }
+  fixture_tree::build repo --sut "$SCRIPT" --git
   mkdir -p "$repo/plugins/p"
   # shellcheck disable=SC2016  # literal fixture source; nothing here should expand
   printf '%s\n' 'grep -q x <<<"$v"' >"$repo/scripts/clean.sh"

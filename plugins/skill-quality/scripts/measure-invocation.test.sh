@@ -17,7 +17,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export MEASURE_INVOCATION_REPO_ROOT="$TMP"
 
@@ -301,7 +301,7 @@ else
   fail "emit-plugin-eval should exit 2 for a missing competitor plugin and write nothing (rc=$rc): $out"
 fi
 
-outside="$(mktemp -d)"
+outside="$(mktemp -d)" || exit 2
 out="$(run emit-plugin-eval "$TMP/probes-cross" "$outside/evals" 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -qF 'must sit inside' <<<"$out" && [[ ! -e "$outside/evals" ]]; then

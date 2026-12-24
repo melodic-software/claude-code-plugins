@@ -1014,7 +1014,7 @@ Diagnose form potency:
 
 | Symptom | Diagnosis | Repair |
 |---|---|---|
-| Chorus lands weaker on second occurrence | Repaint failure: chorus needs new context per visit | See [repetition](repetition.md) "repainting" |
+| Chorus lands weaker on second occurrence | Repaint failure: chorus needs new context per visit | See [repetition](repetition.md) "repaintable repetition" |
 | Verses feel interchangeable | Verse-development failure: verse 2 not advancing | See [verse development](verse-development.md) |
 | Bridge feels like a third verse | Bridge fails to differ where it counts | Change first line; change tense or POV |
 | Final chorus feels like more of the same | Form failed to earn its final arrival | Bridge or transitional bridge before final chorus |

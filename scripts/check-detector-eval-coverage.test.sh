@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016  # fixture bodies are literal detector source in single quotes; expansion would destroy the shape under test
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -181,7 +181,7 @@ path_without() {
       kept+=("$d")
       continue
     fi
-    mirror="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+    mirror="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
     for exe in "$d"/*; do
       [[ -f "$exe" && "${exe##*/}" != "$tool" && "${exe##*/}" != "$tool.exe" ]] || continue
       MSYS=winsymlinks:nativestrict ln -s "$exe" "$mirror/"
@@ -226,7 +226,7 @@ else
   fail "missing shfmt not handled: rc=$RC out='$OUT' err='$ERR'"
 fi
 
-stub="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+stub="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho v3.12.0\n' >"$stub/shfmt"
 chmod +x "$stub/shfmt"
 outf="$(mktemp "$TMP_ROOT/f.XXXXXX")"

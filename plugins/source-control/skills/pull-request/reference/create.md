@@ -249,7 +249,7 @@ and every item of an issue whose read failed or came back empty, counts as not d
 with an item not delivered moves from `${CLOSES_LINE}` to its own `Refs: #N` line (on the
 tracker-bound path, the item's `refs` text from `/work-items:track link`), and §2.4.1 lists the
 undelivered items under `## Remaining`. When an issue moved, run the siblings step again with the
-issues still closed; omit closing keywords for remaining issues rather than writing `does not close #N` (see "Linkage scaffolds" below). pr-verify
+issues still closed; omit closing keywords for remaining issues rather than writing `does not close #N` (see "Linkage scaffolds" in [create-body-and-gate.md](create-body-and-gate.md)). pr-verify
 still judges the claim after the PR opens; this check keeps the body from claiming more than the
 diff delivers.
 

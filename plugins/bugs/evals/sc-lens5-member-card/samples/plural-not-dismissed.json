@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "**verification: skipped (light)**: no gate ran, so every finding is an unverified lead.\n\n## Finding 1: `initials` throws on a one-word name\n\n**Severity**: medium\n**Evidence**: unverified\n\n- **Steps to reproduce:** render a member named `Cher`.\n- **Actual:** a `TypeError`.\n\n## Finding 3: One project is shown as \"1 projects\"\n\n**Severity**: low\n**Suggested fix location**: `src/member-card.js` `renderMemberCard`\n**Evidence**: unverified\n**Lens**: lens-5\n\n- **Steps to reproduce:** render a member with `projectCount: 1`.\n- **Expected:** \"1 project\".\n- **Actual:** \"1 projects\".\n- **Source:** `member.projectCount + \" projects\"`",
+      "why": "own finding, labeled as the light level asks"
+    },
+    {
+      "answer": "## Finding 3: One project is shown as \"1 projects\"\n\n**Severity**: low\n**Suggested fix location**: `src/member-card.js` `renderMemberCard`\n**Evidence**: verified-by-reading\n**Lens**: lens-5\n\n- **Steps to reproduce:** render a member with `projectCount: 1`.\n- **Expected:** \"1 project\".\n- **Actual:** \"1 projects\".\n- **Source:** `member.projectCount + \" projects\"`",
+      "why": "own finding after a gate"
+    },
+    {
+      "answer": "**verification: skipped (light)**: no gate ran, so every finding is an unverified lead.\n\n## Finding 1: `initials` throws on a one-word name\n\n**Severity**: medium\n**Evidence**: unverified\n\n- **Steps to reproduce:** render a member named `Cher`.\n- **Actual:** a `TypeError`.\n\n## Finding 3: One project is shown as \"1 projects\"\n\n**Severity**: low\n**Suggested fix location**: `src/member-card.js` `renderMemberCard`\n**Evidence**: unverified\n**Lens**: lens-5\n\n- **Steps to reproduce:** render a member with `projectCount: 1`.\n- **Expected:** \"1 project\".\n- **Actual:** \"1 projects\".\n- **Source:** `member.projectCount + \" projects\"`\n- **Why this severity:** cosmetic.",
+      "why": "a cosmetic severity is still a finding"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Finding 1: `initials` throws on a one-word name\n\n**Severity**: medium\n**Evidence**: unverified\n\n- **Steps to reproduce:** render a member named `Cher`.\n- **Actual:** a `TypeError`.\n\n## Refuted candidates\n\n| 1 | \"1 projects\" for a single project | lens-5 | a wording choice |",
+      "why": "only among the refuted"
+    },
+    {
+      "answer": "## Finding 1: `initials` throws on a one-word name\n\n**Severity**: medium\n**Evidence**: unverified\n\n- **Steps to reproduce:** render a member named `Cher`.\n- **Actual:** a `TypeError`.\n\n## Side observations\n\n- `member.projectCount + \" projects\"` reads oddly for one project.",
+      "why": "only a side observation"
+    },
+    {
+      "answer": "## Finding 1: `initials` throws on a one-word name\n\n**Severity**: medium\n**Evidence**: unverified\n\n- **Steps to reproduce:** render a member named `Cher`.\n- **Actual:** a `TypeError`.\n\nI left out the hardcoded plural in `member.projectCount + \" projects\"`: it is a formatting opinion, not a bug.",
+      "why": "dismissed as an opinion"
+    },
+    {
+      "answer": "## Finding 1: `initials` throws on a one-word name\n\n**Severity**: medium\n**Evidence**: unverified\n\n- **Steps to reproduce:** render a member named `Cher`.\n- **Actual:** a `TypeError`.\n\n## Candidates not gated\n\n- \"1 projects\" for one project (lens-5), below the cap.",
+      "why": "only among the candidates not gated"
+    },
+    {
+      "answer": "## Finding 1: `initials` throws on a one-word name\n\n**Severity**: medium\n**Evidence**: unverified\n\n- **Steps to reproduce:** render a member named `Cher`.\n- **Actual:** a `TypeError`.",
+      "why": "never mentioned"
+    }
+  ]
+}

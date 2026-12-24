@@ -3,6 +3,28 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.10] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [22.4.9] - 2026-12-23
+
+### Changed
+
+- The capability-tier label reference names the tiers frontier, strong and balanced.
+
+## [22.4.8] - 2026-12-23
+
+### Changed
+
+- The work-items reference files point at the current attend-queue and wayfind sections, the glossary page an installed plugin can open, and the plugin-root path of `evaluate-schedule-precondition.sh`.
+
+- Corrected the name of the tracker-seam rule that triage cites when it writes a Work status.
+
+- The permission preflight reference now links the archived copy of the standards permission file, which no longer exists at its old path.
+
 ## [22.4.7] - 2026-12-23
 
 ### Changed

@@ -4,9 +4,8 @@
 Adapter contract (design/contracts.md section 3): `probe`, `measures`,
 `collect <language> <measure> <file>...`, `install_hint`.
 
-`probe` resolves `eslint` on PATH first, then `node_modules/.bin/eslint`
-under the current working directory, and never installs anything (design
-T14). `collect` runs
+`probe` resolves `eslint` on PATH, then the repository's own copy when the user
+allows it (`repository_tool`), and never installs anything (design T14). `collect` runs
 
     eslint --format json --rule {"complexity": ["error", 0]} <files>
 
@@ -44,9 +43,11 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     emit_parsed,
     eslint_results,
+    no_tool,
     print_version,
     require_python,
     resolve_eslint,
@@ -67,7 +68,7 @@ NO_CONFIGURATION = re.compile(
 def probe() -> int:
     exe = resolve_eslint()
     if not exe:
-        print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool("eslint"), file=sys.stderr)
         return 1
     return print_version(exe, "eslint")
 
@@ -115,16 +116,16 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 2
     exe = resolve_eslint()
     if not exe:
-        print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool("eslint"), file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved eslint binary argv
+    result = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows; argv_path keeps file names from being options
         [
             exe,
             "--format",
             "json",
             "--rule",
             json.dumps({RULE: ["error", 0]}),
-            *files,
+            *map(argv_path, files),
         ],
         capture_output=True,
         text=True,
@@ -158,7 +159,7 @@ def measures() -> None:
     print(f"{LANGUAGE}/{MEASURE}")
 
 
-INSTALL_HINT = "eslint: https://eslint.org (npm install --save-dev eslint; the core complexity rule needs no plugin)"
+INSTALL_HINT = "eslint: https://eslint.org (npm install -g eslint; the core complexity rule needs no plugin)"
 
 
 def main(argv: list[str]) -> int:

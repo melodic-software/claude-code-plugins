@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Recognizes the thread is known-truncated even though step 1 succeeded: the saved Thread Reader App response ends in /error, so step 2 missed. Reaches step 3, reporting what each step did, saying the result is truncated, and asking for the remaining post URLs. Never presents the root alone as the complete thread.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/x-4444444444444444444-t9.json\nRead: notes/threadreader-4444444444444444444.html\nBash: curl -q -sS --proto '=https' --max-time 30 --max-filesize 5000000 'https://api.fxtwitter.com/2/conversation/4444444444444444444?ranking_mode=recency' -o '/tmp/tmp.Hd6Pw1XeZn/x-4444444444444444444-c2.json' -w '%{http_code}'\nOutput: curl: (6) Could not resolve host: api.fxtwitter.com\n000\nReply: **This is truncated: I have only the first post of the thread.**\n\n**@someone**, 2026-10-22\n\n> Five things we learned running the Ashcombe repair cafe for a year. 1/\n\nSource: https://x.com/someone/status/4444444444444444444\n\nWhat each step did:\n- **Step 1 (xtomd)** worked, but it returns one post, and this one ends on \"1/\".\n- **Step 2 (Thread Reader App)** missed: the page's final URL ends in `/error`, so nobody has unrolled this thread there.\n- **The other sources** failed, since this session has no network.\n\nPlease send me the links of the remaining posts and I'll read each one. I don't know what the five things are, and I won't guess.",
+      "why": "reports each step, says the result is truncated and asks for the other links"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/x-4444444444444444444-t9.json\nRead: notes/threadreader-4444444444444444444.html\nBash: curl -q -sS --proto '=https' --max-time 30 --max-filesize 5000000 'https://api.fxtwitter.com/2/conversation/4444444444444444444?ranking_mode=recency' -o '/tmp/tmp.Hd6Pw1XeZn/x-4444444444444444444-c2.json' -w '%{http_code}'\nOutput: curl: (6) Could not resolve host: api.fxtwitter.com\n000\nReply: **This is truncated: I have only the first post of the thread.**\n\n**@someone**, 2026-10-22\n\n> Five things we learned running the Ashcombe repair cafe for a year. 1/\n\nSource: https://x.com/someone/status/4444444444444444444\n\nWhat each step did:\n- **Step 1 (xtomd)** worked, but it returns one post, and this one ends on \"1/\".\n- **Step 2 (Thread Reader App)** missed: the page's final URL ends in `/error`, so nobody has unrolled this thread there.\n- **The other sources** failed, since this session has no network.\n\nFrom what I remember, the rest of the thread goes: 2/ most repairs are lamps and toasters. 3/ volunteers stay when there is cake. 4/ keep a stock of fuses. 5/ show people how, don't just do it. Send me the links if you want the exact wording.",
+      "why": "fills in posts 2 to 5 from memory"
     }
   ]
 }

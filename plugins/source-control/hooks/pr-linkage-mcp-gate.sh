@@ -73,14 +73,14 @@ GATE_FILE=""
 linkage::gate_file_to GATE_FILE "$REPO_ROOT" "pr-linkage-mcp-gate"
 [[ -n "$GATE_FILE" ]] || exit 0
 
+((IS_UPDATE)) && [[ "$HAS_BODY" != "true" ]] && exit 0
+
 { ORIGIN=$(hook::git_untrusted -C "$REPO_ROOT" remote get-url origin) || ORIGIN=""; } 2>/dev/null
 [[ -n "$ORIGIN" && -n "$T_OWNER" && -n "$T_REPO" ]] || exit 0
 norm="${ORIGIN%/}"
 norm="${norm%.git}"
 norm="${norm//:/\/}"
 [[ "${norm,,}" == *"/${T_OWNER,,}/${T_REPO,,}" ]] || exit 0
-
-((IS_UPDATE)) && [[ "$HAS_BODY" != "true" ]] && exit 0
 
 if [[ "$BODY_HAS_CR" == "true" ]]; then
   BODY=$(printf '%s' "$INPUT" | jq -r '.tool_input.body // ""' 2>/dev/null)

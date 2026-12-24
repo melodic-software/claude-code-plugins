@@ -152,13 +152,12 @@ Pat's frame is Goldilocks. Too hot, too cold, just right:
 >
 > *Essential Guide to Lyric Form and Structure* (1991), Chapter 3
 
-That passage scopes greed one-directionally because it is matching a lyric to a
-model lyric. This pass is the other case, and [meter.md](meter.md) states the
-difference: when the lyric is being matched to a *melody* rather than to another
-lyric, a mismatch in either direction is a greedy spot, a stressed syllable on a
-weak beat or an unstressed syllable riding a strong one, because either one
-fights the bar. Too cold is a third failure again, and only asking what each
-strong position is *carrying* catches it.
+That passage matches a lyric to a model lyric. This pass matches one to a
+*melody*, and [meter.md](meter.md) states the difference: a greedy spot is still
+a stressed syllable on a weak beat, and the reverse fault, an unstressed
+syllable riding a strong beat, is checked as well, because either one fights the
+bar. Too cold is a third failure again, and only asking what each strong
+position is *carrying* catches it.
 
 Mark the map before judging the candidate. The Sofía V1 template, measured off
 the demo, in meter.md's notation:
@@ -635,8 +634,8 @@ context; the pass-by-pass detail lives in the file.
 - [audit-checklist.md](audit-checklist.md): the pre-lock counterpart; its
   `## Per-line checklist` runs on a line the writer is already considering
   committing
-- [meter.md](meter.md): pass 1, greedy spots in the melody-setting frame, and
-  the method that builds the positional template
+- [meter.md](meter.md): pass 1, greedy spots and the reverse fault in the
+  melody-setting frame, and the method that builds the positional template
 - [rhyme-sonic-bonding.md](rhyme-sonic-bonding.md): pass 3, internal rhyme,
   assonance, alliteration, voice leading, sonic fabric
 - [rhyme-types.md](rhyme-types.md): pass 4, the stability tiers in full

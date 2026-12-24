@@ -19,9 +19,10 @@ tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 planted="$SELF_DIR/../plugins/code-tidying/git-hooks/fixtures/shape2.sh.txt"
-mkdir -p "$repo/scripts"
+mkdir -p "$repo/scripts/lib"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
+cp "$SELF_DIR/lib/run-checks-excludes.sh" "$repo/scripts/lib/"
 printf '#!/bin/sh\necho "$1"\n' >"$repo/tool.sh"
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m base
@@ -49,7 +50,7 @@ run -- --base bare
 check "a tree without the comment-lint hook skips comment-lint" \
   '[[ $ERR == *"SKIP comment-lint (no plugins/code-tidying/git-hooks/comment-lint.sh beside this script)"* ]]'
 
-mkdir -p "$repo/plugins/code-tidying" "$repo/docs/conventions" "$repo/scripts/lib"
+mkdir -p "$repo/plugins/code-tidying" "$repo/docs/conventions"
 cp "$SELF_DIR/lib/comment-lint-merge-base.sh" "$repo/scripts/lib/"
 for part in git-hooks lib scripts; do
   cp -R "$SELF_DIR/../plugins/code-tidying/$part" "$repo/plugins/code-tidying/"

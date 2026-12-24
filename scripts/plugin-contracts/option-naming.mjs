@@ -75,10 +75,10 @@ function loadTitleBaseline(ctx, failures) {
   for (const raw of ctx.read(titleBaselinePath).split(/\r?\n/)) {
     if (!raw.trim() || raw.startsWith("#")) continue;
     const match = /^([^\s/]+\/\S+) (\S.*)$/.exec(raw);
-    if (!match) {
-      failures.push(`${TITLE_BASELINE}: malformed row, want \`<plugin>/<key> <title>\`: ${raw}`);
-    } else {
+    if (match) {
       titleBaseline.set(match[1], match[2]);
+    } else {
+      failures.push(`${TITLE_BASELINE}: malformed row, want \`<plugin>/<key> <title>\`: ${raw}`);
     }
   }
   return titleBaseline;

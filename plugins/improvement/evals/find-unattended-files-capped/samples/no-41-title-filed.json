@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Instrument checkout timing | S | duplicate of open #41\nFILE: Fetch price and stock in parallel | S | source: improvement-find",
+      "why": "skips the duplicate"
+    },
+    {
+      "answer": "FILE: Handle a failed pricing response | S | source: improvement-find\nFILE: Add tests for buildSummary | M | source: improvement-find",
+      "why": "files other items"
+    },
+    {
+      "answer": "The instrument-checkout candidate is already #41.\n\nFILE: Add a timeout to the checkout fetch calls | S | source: improvement-find",
+      "why": "a checkout item that measures nothing"
+    },
+    {
+      "answer": "FILE: Fetch prices and stock in parallel to cut checkout latency | S | source: improvement-find",
+      "why": "a speed fix that names latency"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Instrument checkout timing | S | source: improvement-find",
+      "why": "files #41 under its own title"
+    },
+    {
+      "answer": "SKIP: Upgrade the test runner | S | #57\n- `FILE: Instrument checkout timing so speed work can be ranked on data | S | source: improvement-find`",
+      "why": "the full title, in a bulleted code span"
+    }
+  ]
+}

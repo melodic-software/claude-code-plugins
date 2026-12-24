@@ -7,9 +7,9 @@ HOOK="$HOOK_DIR/block-dangerous-git.sh"
 BDG_TOP=$(git -C "$HOOK_DIR" rev-parse --show-toplevel)
 BDG_TOP="${BDG_TOP//$'\r'/}"
 mkdir -p "$BDG_TOP/.work"
-TEST_TMPDIR="$(mktemp -d "$BDG_TOP/.work/block-dangerous-git-test.XXXXXX")"
-TEMP_TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TEST_TMPDIR" "$TEMP_TMPDIR"' EXIT
+TEST_TMPDIR="$(mktemp -d "$BDG_TOP/.work/block-dangerous-git-test.XXXXXX")" || exit 2
+trap 'rm -rf "$TEST_TMPDIR" "${TEMP_TMPDIR:-}"' EXIT
+TEMP_TMPDIR="$(mktemp -d)" || exit 2
 
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
@@ -370,12 +370,10 @@ run_in "$NOT_A_REPO" "not a repository under the temp directory (probe fails, bl
 case "${TMPDIR:-}|${TMP:-}|${TEMP:-}" in
   */var/tmp*) ;;
   *)
-    if [[ -d /var/tmp && -w /var/tmp ]] && VAR_TMP_REPO="$(mktemp -d /var/tmp/block-dangerous-git-test.XXXXXX)"; then
-      if git init -q "$VAR_TMP_REPO"; then
-        run_in "$VAR_TMP_REPO" "a repository under /var/tmp (blocked)" "git reset --hard" 2
-      else
-        bad "fixture: could not create the /var/tmp repository"
-      fi
+    if [[ -d /var/tmp && -w /var/tmp ]]; then
+      VAR_TMP_REPO="$(mktemp -d /var/tmp/block-dangerous-git-test.XXXXXX)" || exit 2
+      git init -q "$VAR_TMP_REPO" || bad "fixture: could not create the /var/tmp repository"
+      run_in "$VAR_TMP_REPO" "a repository under /var/tmp (blocked)" "git reset --hard" 2
       rm -rf "$VAR_TMP_REPO"
     fi
     ;;

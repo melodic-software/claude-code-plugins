@@ -182,7 +182,7 @@ UNMOVED_PROBES = ("unattributed", "reruns")
 
 
 @dataclass(frozen=True)
-class _SettleRequest:
+class SettleRequest:
     repo: str
     path: str
     code_sha: str
@@ -191,11 +191,10 @@ class _SettleRequest:
     unmoved: bool = False
 
 
-def _settle(*args: Any, **kwargs: Any) -> int:
+def _settle(req: SettleRequest) -> int:
     """`settle`: whether this run's post-merge report at `path`, its check
     run by the code at commit `code_sha`, stands for the check at the default
     branch head now."""
-    req = _SettleRequest(*args, **kwargs)
     ve = _ve()
     shared = ve.postmerge.read_shared(req.path)
     reason: str | None = "post-merge answer missing or unreadable"
@@ -205,12 +204,14 @@ def _settle(*args: Any, **kwargs: Any) -> int:
     elif shared is not None:
         try:
             reason = ve._settle_reason(
-                req.repo,
-                shared,
-                idle=req.idle,
-                fresh=req.fresh,
-                unmoved=req.unmoved,
-                outcome=outcome,
+                _SettleReasonRequest(
+                    req.repo,
+                    shared,
+                    idle=req.idle,
+                    fresh=req.fresh,
+                    unmoved=req.unmoved,
+                    outcome=outcome,
+                )
             )
         except (RuntimeError, ValueError, OSError) as exc:
             reason = f"unreadable: {exc}"
@@ -232,8 +233,7 @@ class _SettleReasonRequest:
     unmoved: bool = False
 
 
-def _settle_reason(*args: Any, **kwargs: Any) -> str | None:
-    req = _SettleReasonRequest(*args, **kwargs)
+def _settle_reason(req: _SettleReasonRequest) -> str | None:
     ve = _ve()
     mp = ve.merge_policy
     pm = ve.postmerge
@@ -246,7 +246,8 @@ def _settle_reason(*args: Any, **kwargs: Any) -> str | None:
             report = {**req.shared.gate.report, refused: []}
             cleared = replace(req.shared, gate=replace(req.shared.gate, report=report))
             with contextlib.suppress(RuntimeError, ValueError, OSError):
-                if ve._settle_reason(req.repo, cleared, idle=True, outcome={}) is None:
+                again = _SettleReasonRequest(req.repo, cleared, idle=True, outcome={})
+                if ve._settle_reason(again) is None:
                     return idle_tick(f"{refused}-unmoved")
         return idle_tick(refused)
     default = mp._default_branch(req.repo, shared=True)
@@ -290,6 +291,7 @@ def _settle_reason(*args: Any, **kwargs: Any) -> str | None:
 
 __all__ = [
     "UNMOVED_PROBES",
+    "SettleRequest",
     "_settle",
     "_settle_reason",
     "_when",

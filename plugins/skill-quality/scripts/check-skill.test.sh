@@ -12,7 +12,7 @@ fail() {
   fails=$((fails + 1))
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -2771,7 +2771,7 @@ else
   fail "CHECK_SKILL_REQUIRE_EVALS=1 should fail without evals (rc=$rc): $out"
 fi
 
-CACHE_TMP="$(mktemp -d)"
+CACHE_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP"' EXIT
 CACHE_SKILLS="$CACHE_TMP/marketplace/disk-hygiene/0.17.9/skills"
 mkdir -p "$CACHE_SKILLS/clean"
@@ -3890,7 +3890,7 @@ else
 fi
 rm -rf "${TMP:?}/plugins/p1/evals"
 
-WALK_TMP="$(mktemp -d)"
+WALK_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP"' EXIT
 mkdir -p "$WALK_TMP/plugins/p1/skills/walkroot"
 cat >"$WALK_TMP/plugins/p1/skills/walkroot/SKILL.md" <<'EOF'
@@ -4556,7 +4556,7 @@ else
   fail "R15: a relative root should ignore CDPATH (rc=$rc): $out"
 fi
 
-NOGIT_TMP="$(mktemp -d)"
+NOGIT_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP"' EXIT
 mkdir -p "$NOGIT_TMP/roots/x/nogit-skill"
 printf '%s' "$root_body" >"$NOGIT_TMP/roots/x/nogit-skill/SKILL.md"
@@ -4576,7 +4576,7 @@ else
   fail "R16: an explicit root should work with no env and no git (rc=$rc): $out"
 fi
 
-XREPO="$(mktemp -d)"
+XREPO="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP" "$XREPO"' EXIT
 mkdir -p "$XREPO/caller/skills/xskill/node_modules" "$XREPO/external/skills/xskill"
 printf 'module.exports = 1;\n' >"$XREPO/caller/skills/xskill/node_modules/dep.js"
@@ -4914,7 +4914,7 @@ else
   fail "root form should exit 3 for a skill that left script tests (rc=$rc): $out"
 fi
 
-SCOPE_TMP="$(mktemp -d)"
+SCOPE_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP" "$XREPO" "$SCOPE_TMP"' EXIT
 for scope_r in other nogit; do
   mkdir -p "$SCOPE_TMP/$scope_r/skills/good-skill/scripts"
@@ -5587,7 +5587,7 @@ else
   fail "check 31 should WARN in a consumer repo with no baseline (rc=$rc): $out"
 fi
 
-ST_PLAIN="$(mktemp -d)"
+ST_PLAIN="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP" "$XREPO" "$SCOPE_TMP" "$ST_PLAIN"' EXIT
 mkdir -p "$ST_PLAIN/skills"
 cp -R "$SKILLS/st-misread" "$ST_PLAIN/skills/"

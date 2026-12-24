@@ -13,7 +13,7 @@ data directory.
 
 Bot identity is detected structurally, never by hardcoding logins: on GraphQL surfaces a bot
 author has `author.__typename == "Bot"` (login without suffix); on REST surfaces the login
-carries the `[bot]` suffix. The `extra_bot_logins` configuration key, shipped empty, is the
+carries the `[bot]` suffix. The `babysit_extra_bot_logins` configuration key, shipped empty, is the
 only config-fed fallback, for automation accounts that post as ordinary users; it extends, never
 replaces, the structural check.
 

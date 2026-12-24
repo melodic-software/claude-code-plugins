@@ -237,8 +237,7 @@ asks a model for its reasoning in the reply, read the guide's refusals section.
 
 ## Caching and speed
 
-Our decision: the `fast` capability tier in this repository's loop-lane convention is a tier name,
-unrelated to Claude Code's fast mode. The playbook's prompt-caching chapter
+Our decision: the playbook's prompt-caching chapter
 (`${CLAUDE_PLUGIN_ROOT}/reference/prompt-caching.md`) owns caching mechanisms. `[CC: direct]`
 
 Trigger: before counting on cache hits in API code you author for this model, read the cache
@@ -246,12 +245,9 @@ limitations at the pointer; for which models fast mode supports, read the fast m
 `[CC: API-side]` `[CC: direct]`
 
 - **Pointer**: see
-  [Cache limitations](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations),
-  [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
-  model list sits in the page's opening, which has no section anchor), and, for
-  the
-  tier,
-  [Capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#3-capability-tiers).
+  [Cache limitations](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations)
+  and [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
+  model list sits in the page's opening, which has no section anchor).
 
 ## Disagreements between pages
 
@@ -268,7 +264,7 @@ docs on Claude Code delivery.
   and Claude Code's [Extended thinking](https://code.claude.com/docs/en/model-config#extended-thinking)
   section disagree.
 - **Which model to start with.** The models overview's
-  [Compare models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison)
+  [Latest models](https://platform.claude.com/docs/en/models/overview#latest-models-comparison)
   section and the launch post's model-choice table disagree
   (correlate with <https://claude.dev/blog/building-with-claude-sonnet-5-5#choosing-between-sonnet-55-and-opus-55>).
 

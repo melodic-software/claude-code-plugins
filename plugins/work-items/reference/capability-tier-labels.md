@@ -1,7 +1,7 @@
 # Capability-tier labels
 
 Canonical `capability-tier:` axis members for the work-loop frontier-tier quota guard and
-triage stamping. Dispatch model selection (frontier / strong / fast) is owned by the loop-lane
+triage stamping. Dispatch model selection (frontier / strong / balanced) is owned by the loop-lane
 convention and agent frontmatter bindings; this leaf owns the **label strings** triage stamps
 when an item needs the frontier tier's throughput bound.
 

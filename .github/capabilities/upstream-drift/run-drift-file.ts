@@ -79,5 +79,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     reportCheck(checkUnreachableUpstreams());
   } else if (mode === "check-contracts") {
     reportCheck(checkBrokenContracts());
+  } else {
+    throw new Error(`Unknown drift-file mode '${mode ?? ""}'`);
   }
 }

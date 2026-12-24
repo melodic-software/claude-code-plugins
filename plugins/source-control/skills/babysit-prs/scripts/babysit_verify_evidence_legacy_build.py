@@ -397,27 +397,14 @@ class _PerRunBuild:
         }
 
 
-@dataclass(frozen=True)
-class _BuildLegacyFailsRequest:
-    reader: Reader
-    since: datetime
-    cutover: datetime
-    now: datetime
-    checkpoint: Path
-    lookback: timedelta = RERUN_LOOKBACK
-
-
-def build_legacy_fails(*args: Any, **kwargs: Any) -> dict[str, Any]:
+def build_legacy_fails(build: _PerRunBuild, now: datetime) -> dict[str, Any]:
     """The legacy FAILs file (`Reader._legacy`), the union of per-run windows
     and one whole artifact listing."""
-    req = _BuildLegacyFailsRequest(*args, **kwargs)
-    if not req.since < req.cutover <= req.now:
+    if not build.since < build.cutover <= now:
         raise _UnreadableError(
             "the range must run from --since to a cutover in the past"
         )
-    return _PerRunBuild(
-        req.reader, req.since, req.cutover, req.checkpoint, req.lookback
-    ).build()
+    return build.build()
 
 
 def _legacy_fails_main(args: argparse.Namespace, now: datetime | None) -> int:
@@ -453,12 +440,14 @@ def _legacy_fails_main(args: argparse.Namespace, now: datetime | None) -> int:
                     )
                 cutover = asked
             built = ve.build_legacy_fails(
-                reader,
-                since,
-                cutover,
+                _PerRunBuild(
+                    reader,
+                    since,
+                    cutover,
+                    Path(args.checkpoint),
+                    timedelta(days=args.rerun_lookback_days),
+                ),
                 now or ve._wall_clock(),
-                Path(args.checkpoint),
-                timedelta(days=args.rerun_lookback_days),
             )
     except _BuildStoppedError as exc:
         pacer.report()

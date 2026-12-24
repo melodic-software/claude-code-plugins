@@ -133,9 +133,13 @@ A ranked table, highest evidence tier first:
 | Rank | Candidate | Tier | What is known | Counter that would settle it | Cheapest next instrument |
 |---|---|---|---|---|---|
 
+Keep every column, also when all candidates share one tier.
+
 Add a **Growing state** column when the candidate reads state whose size grows with use (transcripts,
 logs, histories, accumulating caches): `yes — /performance:goal will require scaling arms` or `no`.
 When `yes`, name what grows and the smallest realistic span of sizes to measure (not a single point).
+Add it also for a check whose input grows with the repository: write the counter that grows, and the
+hand-off to `/toolchain:ratchet` (if enabled).
 
 Then one line naming the recommended target and the tier it rests on. If that tier is E3 or E4, the
 recommendation is to instrument, not to optimize.
@@ -164,7 +168,7 @@ On a re-scan after a MET result, look first for the next slow spot in the same j
   on an E3 or E4 candidate, or one this ranking says to instrument, until the named instrument has
   run.
 - No candidates yet and a whole-process sweep wanted: /performance:go-faster.
-- A check count growing with the repository: /toolchain:ratchet `<the counter>`.
+- A check or file count growing with the repository: /toolchain:ratchet `<the counter>`.
 
 ## Related
 

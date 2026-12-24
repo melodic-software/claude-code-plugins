@@ -107,9 +107,9 @@ edit. If nothing is detected, note that a manually managed settings file needs n
 
 ## Step 4: Confirm effect
 
-- The `autoMemoryEnabled` change and `env` block take effect on the next session (env is read
-  at startup; `/memory` also reflects the toggle). Tell the user a restart or new session
-  applies it.
+- For when the `autoMemoryEnabled` change and `env` block take effect, see
+  <https://code.claude.com/docs/en/settings#when-edits-take-effect> (`/memory` also reflects the
+  toggle). Tell the user a restart or new session applies it.
 - Optionally re-run `status` to show the new posture.
 - Disabling stops future writes; it does **not** delete existing memory files. If the user
   also wants the saved notes gone, point to `purge`.

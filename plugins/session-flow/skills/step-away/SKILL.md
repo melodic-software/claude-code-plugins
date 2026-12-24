@@ -22,7 +22,7 @@ The away script is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/away.py"`, called `aw
 every call carries `--session ${CLAUDE_SESSION_ID} --data-root "${CLAUDE_PLUGIN_DATA}"`, the data
 root always passed as a literal argument in double quotes, so the script writes where the hooks
 read. Pointer: when checking which variables a Bash command gets, fetch
-<https://code.claude.com/docs/en/plugins-reference#where-each-variable-resolves>. Its `--help`
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>. Its `--help`
 lists the commands.
 
 ## Launch, while the person is still here
@@ -75,7 +75,7 @@ state has silent hooks: prompts would wait all night and no report would exist.
    unset. Before running it, check each filled-in value: one that holds a single quote is an
    invalid setting, so stop the launch and name the option instead of running the command.
    Pointer: when checking how plugin options are substituted, fetch
-   <https://code.claude.com/docs/en/plugins-reference#user-configuration>.
+   <https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration>.
 
    A non-zero exit stops the launch: tell the person it failed, quote the error, and say the
    session is not armed. Do not start the work. After every `start` that exits 0, run
@@ -186,7 +186,7 @@ evidence is checked.
   plugin's `hooks/hooks.json`, not in this skill's frontmatter, and each does nothing unless this
   session's absence is active. Pointers: when checking what skill hooks are limited to, fetch
   <https://code.claude.com/docs/en/hooks#limits-on-skill-hooks>; for which hooks get the plugin
-  data directory, <https://code.claude.com/docs/en/plugins-reference#where-each-variable-resolves>;
+  data directory, <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>;
   the live run behind the choice is in this skill's pull request, melodic-software/claude-code-plugins#17337.
 - Warn the person at launch that a sandboxed command's network prompt is not ours to refuse.
   Pointer: when checking which prompts reach the hook, fetch

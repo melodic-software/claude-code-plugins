@@ -57,6 +57,12 @@ empty_out=$(run '{"hook_event_name":"SubagentStart"}' CLAUDE_PLUGIN_OPTION_BLOCK
 assert_eq "an empty value leaves the cd-prefix clause off, as in the guard" "$off_context" \
   "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$empty_out")"
 
+disabled_out=$(run '{"hook_event_name":"SubagentStart","agent_type":"Explore"}' CLAUDE_PLUGIN_OPTION_SUBAGENT_START_ENABLED=false)
+assert_eq "subagent_start_enabled=false emits no output" "" "$disabled_out"
+enabled_out=$(run '{"hook_event_name":"SubagentStart","agent_type":"Explore"}' CLAUDE_PLUGIN_OPTION_SUBAGENT_START_ENABLED=true)
+assert_eq "subagent_start_enabled=true emits SubagentStart context" "SubagentStart" \
+  "$(jq -r '.hookSpecificOutput.hookEventName' <<<"$enabled_out")"
+
 jq -e '.hooks.SubagentStart[].hooks[] | select((.args // []) | any(endswith("/hooks/subagent-shell-context.mjs")))' \
   "$HOOK_DIR/hooks.json" >/dev/null
 assert_eq "hooks.json registers the hook on SubagentStart" "0" "$?"

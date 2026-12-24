@@ -10,6 +10,8 @@ SCRIPT="$SELF_DIR/check-changelog-fragments.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
+# shellcheck source=lib/api-budget-library.sh
+. "$SELF_DIR/lib/api-budget-library.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
 
@@ -768,6 +770,7 @@ base_fixture f alpha
 mkdir -p "$f/.git/stub" "$f/.github/actions/log-api-budget" "$f/.git/runner"
 cp "$SELF_DIR/../.github/actions/log-api-budget/api-budget.bash" "$f/.github/actions/log-api-budget/"
 commit "$f" "api-budget library"
+api_budget_library::export "$f/.git" || exit 1
 cat >"$f/.git/stub/gh" <<'EOF'
 #!/usr/bin/env bash
 [[ -z "${GH_DEBUG:-}" ]] || echo "* Request to https://api.github.com/repos/x" >&2

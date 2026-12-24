@@ -24,18 +24,11 @@ expect() {
 }
 
 CMD_BASH='(^|[;&|(){!`]|\$\()[[:space:]]*((then|do|else|if|elif|while|until|exec|env|time|xargs|nohup|command|feed|[[:alnum:]_]+=[^[:space:]]*)[[:space:]]+)*bash([[:space:]]|;|\)|$)'
-COMMENT='^[[:space:]]*#'
 
-bash_commands() {
-  local n=0 line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    n=$((n + 1))
-    ((n > 1)) || continue
-    [[ "$line" =~ $COMMENT ]] && continue
-    [[ "$line" =~ $CMD_BASH ]] && printf '%s: %s\n' "$n" "$line"
-  done <"$1"
-  return 0
+matching_lines() {
+  grep -naE -- "$1" "$2" | sed -E '/^1:/d; /^[0-9]+:[[:space:]]*#/d; s/^([0-9]+):/\1: /'
 }
+bash_commands() { matching_lines "$CMD_BASH" "$1"; }
 
 printf '%s\n' '#!/bin/sh' 'x=$(bash y)' '  feed bash "$f"' 'exec bash z' '  ROOT="$r" bash "$g" |' \
   '*) bash w ;;' 'if bash v; then :; fi' '# bash in a comment' 'echo "run: bash y"' \
@@ -75,16 +68,7 @@ done
 
 NEWER_THAN_BASH_3_2='(declare|local|typeset)[[:space:]]+-[[:alpha:]]*[An]|(^|[^[:alnum:]_])(mapfile|readarray|coproc)([[:space:]]|$)|\$\{[!#]?[[:alpha:]_][[:alnum:]_]*(\[[^]]*\])?(\^|,)|\$\{[[:alpha:]_][[:alnum:]_]*(\[[^]]*\])?@[QEPAaKkUuL]\}|\|&|&>>|;;&|;&[[:space:]]*$|\[\[[[:space:]]+-v[[:space:]]|wait[[:space:]]+-n|\$\{[[:alpha:]_][[:alnum:]_]*\[-[0-9]+\]\}|shopt[[:space:]]+-s[[:space:]]+(globstar|lastpipe|autocd|dirspell|checkjobs|direxpand|globasciiranges)|\$\{?(EPOCHSECONDS|EPOCHREALTIME|BASHPID)|%\([^)]*\)T|\{-?[0-9]+\.\.-?[0-9]+\.\.-?[0-9]+\}'
 
-bash4_syntax() {
-  local n=0 line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    n=$((n + 1))
-    ((n > 1)) || continue
-    [[ "$line" =~ $COMMENT ]] && continue
-    [[ "$line" =~ $NEWER_THAN_BASH_3_2 ]] && printf '%s: %s\n' "$n" "$line"
-  done <"$1"
-  return 0
-}
+bash4_syntax() { matching_lines "$NEWER_THAN_BASH_3_2" "$1"; }
 
 printf '%s\n' '#!/bin/sh' 'declare -A m' 'local -n ref=x' 'mapfile -t a <f' 'echo "${x,,}"' 'echo "${x^}"' \
   'echo "${x@Q}"' 'cmd |& tee' 'cmd &>>log' '  a) x ;;&' '[[ -v name ]]' 'wait -n' 'echo "${a[-1]}"' \
@@ -238,9 +222,7 @@ expect "checks.skipmissing names bash: SKIPPED, exit 0" "0||yes" \
 if TIMEOUT="$(command -v timeout)"; then
   mkdir -p "$WORK/notbash"
   ln -s "$DASH" "$WORK/notbash/bash"
-  RUN_OUT="$(cd "$WORK/outside" && env "PATH=$WORK/notbash:$WORK/tools" "$TIMEOUT" 20 "$DASH" "$WORK/probe/probe.sh" 2>"$WORK/err")"
-  RUN_EXIT=$?
-  RUN_ERR="$(cat "$WORK/err")"
+  probe_run "$WORK/notbash:$WORK/tools" "$TIMEOUT" 20
   expect "a bash that is not bash is rerun once, then bash counts as missing" "0||yes" \
     "$RUN_EXIT|$RUN_OUT|$(has_err '^NOTICE: bash missing')"
 else

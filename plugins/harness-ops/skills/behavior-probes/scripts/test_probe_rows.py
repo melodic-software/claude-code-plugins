@@ -6,10 +6,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
@@ -120,6 +122,30 @@ class SuiteSkipTests(unittest.TestCase):
             (row["verdict"], row["note"], row["attempts"]),
             ("skipped", "suite ceiling reached (0 runs, 0.00 USD)", 0),
         )
+
+
+class WindowsBashTests(unittest.TestCase):
+    def test_git_comes_from_absolute_path_entries_only(self) -> None:
+        exe = ".exe" if os.name == "nt" else ""
+        with tempfile.TemporaryDirectory() as tmp:
+            roots = {name: Path(tmp).resolve() / name for name in ("here", "installed")}
+            for root in roots.values():
+                for path in (root / "cmd" / f"git{exe}", root / "bin" / "bash.exe"):
+                    path.parent.mkdir(parents=True)
+                    path.write_text("", encoding="utf-8")
+                    path.chmod(0o755)
+            search = os.pathsep.join(["", ".", str(roots["installed"] / "cmd")])
+            back = Path.cwd()
+            os.chdir(roots["here"] / "cmd")
+            try:
+                with (
+                    mock.patch.dict(os.environ, {"PATH": search}),
+                    mock.patch.object(probe.git_bash, "os", SimpleNamespace(name="nt")),
+                ):
+                    found = probe.git_bash.bash_argv0()
+            finally:
+                os.chdir(back)
+            self.assertEqual(found, str(roots["installed"] / "bin" / "bash.exe"))
 
 
 if __name__ == "__main__":

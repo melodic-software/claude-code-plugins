@@ -27,6 +27,5 @@ SHIM="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
 write_blocking_network_shim "$SHIM"
 PATH="$SHIM:$PATH" bash "$RUNNER" --binding jira >/dev/null 2>&1
 assert_eq "conformance --binding jira exit 0 under gh/curl-blocking shim" "0" "$?"
-rm -rf "$SHIM"
 
 [[ $FAILED -eq 0 ]] || exit 1

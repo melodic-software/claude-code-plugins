@@ -6,11 +6,13 @@ Launch each lane with an explicit `--model`. It applies to that session
 only, so a global default is left undisturbed. Aliases, never dated model
 IDs. The alias tracks the current recommended model and a pinned ID rots.
 
-Each role below names a capability tier. The alias each tier binds, and the
-reason for each binding, live in the loop-lane convention's
-[tier table](../../docs/contracts/loop-lane/README.md#3-capability-tiers)
-and [Alias binding](../../docs/contracts/loop-lane/README.md#alias-binding);
-read them there rather than from this file.
+Each role below names a capability tier. The alias each tier binds is in
+[`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
+in `melodic-software/standards`. The loop-lane convention's
+[tier table](../../docs/contracts/loop-lane/README.md#3-capability-tiers) says
+what the lanes use each tier for, and
+[Alias binding](../../docs/contracts/loop-lane/README.md#alias-binding) what
+each binding means for a lane; read them there rather than from this file.
 
 - **Worker lane root: strong tier.** The orchestrator in the convention's
   coordinator shape: it plans and coordinates (snapshot, admission gate,

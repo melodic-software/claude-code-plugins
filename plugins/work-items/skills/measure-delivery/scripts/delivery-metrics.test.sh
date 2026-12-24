@@ -4,7 +4,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/delivery-metrics.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 
@@ -225,6 +225,32 @@ expect "handoff non-git: gap status and exit 0" \
   '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
   '["candidate-handoff/v1","gap",0,"not-a-repository"]'
 
+R_ODD="$TMP/repo-odd"
+git init -q -b main "$R_ODD"
+go() { git -C "$R_ODD" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+go config log.showSignature true
+export GIT_AUTHOR_DATE="$T0 +0000" GIT_COMMITTER_DATE="$T0 +0000"
+go commit -q --allow-empty -m root
+ROOT="$(go rev-parse HEAD)"
+go commit -q --allow-empty --allow-empty-message -m ''
+go commit -q --allow-empty -m $'fix: raw \x1e separator \x1f bytes'
+SIGNED="$(printf 'tree %s\nparent %s\nauthor Ada <ada@person.example>\ncommitter Grace <grace@person.example> %s +0000\ngpgsig -----BEGIN SSH SIGNATURE-----\n AAAA\n -----END SSH SIGNATURE-----\n\nfeat: signed, no author date\n' \
+  "$(go rev-parse 'HEAD^{tree}')" "$(go rev-parse HEAD)" "$T0" | go hash-object -t commit -w --literally --stdin)"
+MERGE="$(go commit-tree -p "$ROOT" -p "$SIGNED" -m "merge" "$ROOT^{tree}")"
+go update-ref refs/heads/main "$MERGE"
+unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+OUT="$(bash "$S" --repo "$R_ODD" --branch main --since 2026-01-05 --until 2026-01-06)" || fail "unusual merged commits exited non-zero"
+expect "empty, signed, undated and control-byte commits are measured" \
+  '[.totals.deployments, .totals.change_lead_time_hours_median]' '[2,0]'
+
+if OUT="$(TMPDIR="$TMP/missing" run 2>&1)"; then
+  fail "a failed mktemp exited 0"
+elif [[ "$OUT" == *"delivery-metrics: could not create temporary directory"* ]]; then
+  pass "a failed mktemp is named"
+else
+  fail "a failed mktemp printed: $OUT"
+fi
+
 R_DEC="$TMP/repo-decline"
 mkdir -p "$R_DEC"
 git init -q -b main "$R_DEC"
@@ -297,6 +323,7 @@ usage_error() {
 usage_error "unknown deploy signal" --repo "$R" --branch main --deploy-signal release-tag
 usage_error "unknown bucket" --repo "$R" --branch main --bucket day
 usage_error "malformed date" --repo "$R" --branch main --since 2026/01/05
+usage_error "impossible date" --repo "$R" --branch main --since 2026-02-31 --until 2026-04-01
 usage_error "since after until" --repo "$R" --branch main --since 2026-02-01 --until 2026-01-01
 usage_error "unknown branch" --repo "$R" --branch nope
 usage_error "no origin/HEAD and no --branch" --repo "$R"

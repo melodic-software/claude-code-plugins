@@ -8,10 +8,13 @@ field, claims, and the PR hold. No agent relays another agent's summary; each la
 comment is its report of record. The commands below take `R=<owner>/<repo>`.
 
 **Read a lane.** `/work-items:morning-brief` reads every lane's telemetry comment. To read one
-directly, find the `Lane telemetry: <lane>` issue and print its sentinel comments, one per instance:
+directly, find the open `recurring` issue whose first body line is that lane's marker (or the issue
+its launch config names) and print its sentinel comments, one per instance:
 
 ```bash
-gh issue list -R "$R" --state open --search '"Lane telemetry: work-loop" in:title' --json number,title
+gh issue list -R "$R" --state open --label recurring --search '"harness-ops:lane-telemetry" in:body' \
+  --limit 100 --json number,title,body \
+  --jq '.[] | select(.body | startswith("<!-- harness-ops:lane-telemetry marker=work-loop -->")) | "\(.number) \(.title)"'
 gh api "repos/$R/issues/<n>/comments" --paginate \
   --jq '.[] | select(.body | startswith("<!-- harness-ops:lane-telemetry marker=")) | .body'
 ```

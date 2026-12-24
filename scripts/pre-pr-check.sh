@@ -210,11 +210,11 @@ fi
 
 declare -a sh_files=() py_files=() js_files=() md_files=() go_files=() wf_files=() port_files=() code_files=() test_files=()
 need_code_comment=0
-need_rules_index=0
 need_docs_naming=0
 need_floor_drift=0
 need_fragments=0
 need_shared_copies_bump=0
+need_plugin_bundles=0
 need_parity=0
 need_options_docs=0
 need_contracts=0
@@ -284,7 +284,6 @@ done
 for p in "${all_paths[@]}"; do
   case "$p" in
     AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      need_rules_index=1
       need_bidi=1
       need_ctx_budget=1
       ;;
@@ -367,6 +366,19 @@ for p in "${all_paths[@]}"; do
   esac
 done
 
+if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" && -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+  if awk '
+    NR == FNR { changed[$0] = 1; next }
+    {
+      sub(/#.*/, "")
+      if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
+    }
+    END { exit((found || changed["scripts/plugin-bundles.txt"]) ? 0 : 1) }
+  ' <(printf '%s\n' "${all_paths[@]}") "$ROOT/scripts/plugin-bundles.txt"; then
+    need_plugin_bundles=1
+  fi
+fi
+
 if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scripts/shared-copies.txt" ]]; then
   if awk '
     NR == FNR { changed[$0] = 1; next }
@@ -381,6 +393,10 @@ if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scri
 fi
 
 std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null || true)"
+
+has_standard() {
+  standards_cache::has_path "$std_dir" "$1" || standards_cache::dir "$ROOT" "$1" >/dev/null 2>&1
+}
 
 resolve_cfg() {
   local name="$1"
@@ -441,10 +457,10 @@ if ((${#code_files[@]} && ! staged)); then
     register_check "dead-code-diff" "bash scripts/check-dead-code-diff.sh --base $mb"
   fi
 fi
-if ((${#existing_files[@]} && ! staged)) && standards_cache::dir "$ROOT" "components/policy-ratchets/check-policy-ratchets.mjs" >/dev/null 2>&1; then
+if ((${#existing_files[@]} && ! staged)) && has_standard "components/policy-ratchets/check-policy-ratchets.mjs"; then
   register_check "policy-ratchets" "node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref $mb --files ..."
 fi
-if ((! staged)) && ((need_max_lines || (${#existing_files[@]} > 0 && $(pre_pr_parity::any_file_at_least_lines 1000 "${existing_files[@]}" && echo 1 || echo 0)))) && standards_cache::dir "$ROOT" "components/max-file-lines/check-max-file-lines.mjs" >/dev/null 2>&1; then
+if ((! staged)) && { ((need_max_lines)) || pre_pr_parity::any_file_at_least_lines 1000 ${existing_files[@]+"${existing_files[@]}"}; } && has_standard "components/max-file-lines/check-max-file-lines.mjs"; then
   register_check "max-file-lines" "node <standards>/components/max-file-lines/check-max-file-lines.mjs --root . --config .github/max-file-lines.json --base-ref $mb"
 fi
 if ((${#md_files[@]})) && [[ -f "$ROOT/scripts/check-purged-em-dashes.sh" ]]; then
@@ -469,17 +485,14 @@ if ((need_hooks)); then
   [[ -f "$ROOT/scripts/check-hook-exec-form.sh" ]] && register_check "hook-exec-form" "bash scripts/check-hook-exec-form.sh"
   [[ -f "$ROOT/scripts/check-hooks-description.sh" ]] && register_check "hooks-description" "bash scripts/check-hooks-description.sh"
 fi
-if ((need_bidi)) && standards_cache::dir "$ROOT" "components/bidi-unicode/check-bidi-unicode.mjs" >/dev/null 2>&1; then
+if ((need_bidi)) && has_standard "components/bidi-unicode/check-bidi-unicode.mjs"; then
   register_check "bidi-unicode" "node <standards>/components/bidi-unicode/check-bidi-unicode.mjs --root ."
 fi
-if ((need_ctx_budget)) && standards_cache::dir "$ROOT" "components/context-budget/check-context-budget.mjs" >/dev/null 2>&1; then
+if ((need_ctx_budget)) && has_standard "components/context-budget/check-context-budget.mjs"; then
   register_check "context-budget" "node <standards>/components/context-budget/check-context-budget.mjs --root ."
 fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
-fi
-if ((need_rules_index)) && [[ -f "$ROOT/plugins/instruction-placement/scripts/render-index.sh" && -f "$ROOT/AGENTS.md" ]]; then
-  register_check "rules-index" "bash plugins/instruction-placement/scripts/render-index.sh write --file AGENTS.md"
 fi
 if ((need_docs_naming)) && [[ -f "$ROOT/scripts/check-docs-naming.sh" ]]; then
   register_check "docs-naming" "bash scripts/check-docs-naming.sh --check"
@@ -492,6 +505,9 @@ if ((need_fragments && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-fragme
 fi
 if ((need_shared_copies_bump && ! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" ]]; then
   register_check "shared-copies-bump" "scripts/sync-shared-copies.sh --check-bump $mb"
+fi
+if ((need_plugin_bundles && ! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" ]]; then
+  register_check "plugin-bundles" "scripts/assemble-plugins.sh --check --strict-no-committed-copies"
 fi
 if ((need_parity && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-parity.sh" ]]; then
   register_check "changelog-parity" "scripts/check-changelog-parity.sh --check"
@@ -591,12 +607,8 @@ run_cant_fail_scan() {
   local head_sha dirty p scan_out scan_rc worst=0
   head_sha="$(git rev-parse HEAD 2>/dev/null || true)"
   dirty="$(git status --porcelain -- "${test_files[@]}" 2>/dev/null || true)"
-  if [[ -n "$mb" && "$head_sha" != "$mb" && -z "$dirty" ]]; then
-    bash "$ROOT/scripts/check-cant-fail-scan.sh" "$mb"
-    return $?
-  fi
   local scanner="$ROOT/plugins/testing/skills/audit/scripts/cant-fail-scan.sh"
-  if [[ ! -f "$scanner" ]]; then
+  if [[ ! -f "$scanner" || (-n "$mb" && "$head_sha" != "$mb" && -z "$dirty") ]]; then
     bash "$ROOT/scripts/check-cant-fail-scan.sh" "$mb"
     return $?
   fi
@@ -649,28 +661,26 @@ run_js_lint() {
     git -C "$ROOT" worktree add --quiet --no-checkout --detach "$tree" "$mb" 2>/dev/null || exit 2
     git -C "$tree" read-tree "$mb" || exit 2
 
-    while IFS= read -r -d '' cfg_path; do
-      if [[ -f "$ROOT/$cfg_path" && ! -L "$ROOT/$cfg_path" ]]; then
-        [[ "$cfg_path" != */* ]] || mkdir -p "$tree/${cfg_path%/*}"
-        cp -- "$ROOT/$cfg_path" "$tree/$cfg_path"
-        git -C "$tree" add -f -- "$cfg_path"
+    mirror_path() {
+      local rel="$1"
+      if [[ -f "$ROOT/$rel" && ! -L "$ROOT/$rel" ]]; then
+        [[ "$rel" != */* ]] || mkdir -p "$tree/${rel%/*}"
+        cp -- "$ROOT/$rel" "$tree/$rel"
+        git -C "$tree" add -f -- "$rel"
       else
-        rm -f "$tree/$cfg_path"
-        git -C "$tree" rm -q --cached --ignore-unmatch -- "$cfg_path"
+        rm -f "$tree/$rel"
+        git -C "$tree" rm -q --cached --ignore-unmatch -- "$rel"
       fi
+    }
+
+    while IFS= read -r -d '' cfg_path; do
+      mirror_path "$cfg_path"
     done < <(git -C "$tree" ls-files -z -- ':(glob)**/biome.json' ':(glob)**/biome.jsonc' 2>/dev/null)
 
     for p in "${all_paths[@]}"; do
       case "$p" in
         *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc)
-          if [[ -f "$ROOT/$p" && ! -L "$ROOT/$p" ]]; then
-            [[ "$p" != */* ]] || mkdir -p "$tree/${p%/*}"
-            cp -- "$ROOT/$p" "$tree/$p"
-            git -C "$tree" add -f -- "$p"
-          else
-            rm -f "$tree/$p"
-            git -C "$tree" rm -q --cached --ignore-unmatch -- "$p"
-          fi
+          mirror_path "$p"
           ;;
         *) ;;
       esac
@@ -681,8 +691,15 @@ run_js_lint() {
   return "$rc"
 }
 
+require_tool() {
+  command -v "$1" >/dev/null 2>&1 && return 0
+  printf 'SKIP tool missing: %s\n' "$1" >"$2"
+  return 1
+}
+
 run_one() {
   local name="$1" out="$2" rc=0 cfg="" bin="" msg=""
+  local -a cfg_args=()
   case "$name" in
     exec-bit)
       run_exec_bit >"$out" 2>&1 || rc=$?
@@ -696,11 +713,8 @@ run_one() {
         return 3
       fi
       cfg="$(resolve_org_cfg lychee.toml)"
-      if [[ -n "$cfg" ]]; then
-        lychee --offline --no-progress --config "$cfg" "${md_files[@]}" >"$out" 2>&1 || rc=$?
-      else
-        lychee --offline --no-progress "${md_files[@]}" >"$out" 2>&1 || rc=$?
-      fi
+      [[ -z "$cfg" ]] || cfg_args=(--config "$cfg")
+      lychee --offline --no-progress ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     cant-fail-scan)
       run_cant_fail_scan >"$out" 2>&1 || rc=$?
@@ -715,23 +729,14 @@ run_one() {
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" >"$out" 2>&1 || rc=$?
       ;;
     shfmt)
-      if ! command -v shfmt >/dev/null 2>&1; then
-        printf 'SKIP tool missing: shfmt\n' >"$out"
-        return 3
-      fi
+      require_tool shfmt "$out" || return 3
       shfmt -d "${sh_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     shellcheck)
-      if ! command -v shellcheck >/dev/null 2>&1; then
-        printf 'SKIP tool missing: shellcheck\n' >"$out"
-        return 3
-      fi
+      require_tool shellcheck "$out" || return 3
       cfg="$(resolve_cfg .shellcheckrc)"
-      if [[ -n "$cfg" ]]; then
-        shellcheck -x -P SCRIPTDIR --rcfile "$cfg" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
-      else
-        shellcheck -x -P SCRIPTDIR "${sh_files[@]}" >"$out" 2>&1 || rc=$?
-      fi
+      [[ -z "$cfg" ]] || cfg_args=(--rcfile "$cfg")
+      shellcheck -x -P SCRIPTDIR ${cfg_args[@]+"${cfg_args[@]}"} "${sh_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then
@@ -773,17 +778,11 @@ run_one() {
         return 3
       fi
       cfg="$(resolve_org_cfg .markdownlint-cli2.jsonc)"
-      if [[ -n "$cfg" ]]; then
-        "$bin" --config "$cfg" "${md_files[@]}" >"$out" 2>&1 || rc=$?
-      else
-        "$bin" "${md_files[@]}" >"$out" 2>&1 || rc=$?
-      fi
+      [[ -z "$cfg" ]] || cfg_args=(--config "$cfg")
+      "$bin" ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     goimports)
-      if ! command -v goimports >/dev/null 2>&1; then
-        printf 'SKIP tool missing: goimports\n' >"$out"
-        return 3
-      fi
+      require_tool goimports "$out" || return 3
       msg="$(goimports -l "${go_files[@]}" 2>&1)" || rc=$?
       printf '%s\n' "$msg" >"$out"
       if ((rc == 0)) && [[ -n "${msg//[[:space:]]/}" ]]; then
@@ -791,23 +790,14 @@ run_one() {
       fi
       ;;
     actionlint)
-      if ! command -v actionlint >/dev/null 2>&1; then
-        printf 'SKIP tool missing: actionlint\n' >"$out"
-        return 3
-      fi
+      require_tool actionlint "$out" || return 3
       actionlint "${wf_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     typos)
-      if ! command -v typos >/dev/null 2>&1; then
-        printf 'SKIP tool missing: typos\n' >"$out"
-        return 3
-      fi
+      require_tool typos "$out" || return 3
       cfg="$(resolve_org_cfg _typos.toml)"
-      if [[ -n "$cfg" ]]; then
-        typos --config "$cfg" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
-      else
-        typos "${existing_files[@]}" >"$out" 2>&1 || rc=$?
-      fi
+      [[ -z "$cfg" ]] || cfg_args=(--config "$cfg")
+      typos ${cfg_args[@]+"${cfg_args[@]}"} "${existing_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     comment-lint)
       if ((staged)); then
@@ -820,9 +810,6 @@ run_one() {
             STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" --worktree
         } >"$out" 2>&1 || rc=$?
       fi
-      ;;
-    rules-index)
-      bash "$ROOT/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md >"$out" 2>&1 || rc=$?
       ;;
     docs-naming)
       bash "$ROOT/scripts/check-docs-naming.sh" --check >"$out" 2>&1 || rc=$?
@@ -847,6 +834,10 @@ run_one() {
     shared-copies-bump)
       bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" >"$out" 2>&1 || rc=$?
       ;;
+    plugin-bundles)
+      require_tool node "$out" || return 3
+      bash "$ROOT/scripts/assemble-plugins.sh" --check --strict-no-committed-copies >"$out" 2>&1 || rc=$?
+      ;;
     changelog-parity)
       {
         bash "$ROOT/scripts/check-changelog-parity.sh" --check &&
@@ -856,17 +847,11 @@ run_one() {
       } >"$out" 2>&1 || rc=$?
       ;;
     plugin-options-docs)
-      if ! command -v python3 >/dev/null 2>&1; then
-        printf 'SKIP tool missing: python3\n' >"$out"
-        return 3
-      fi
+      require_tool python3 "$out" || return 3
       python3 "$ROOT/scripts/sync-plugin-options-docs.py" --check >"$out" 2>&1 || rc=$?
       ;;
     plugin-contracts)
-      if ! command -v node >/dev/null 2>&1; then
-        printf 'SKIP tool missing: node\n' >"$out"
-        return 3
-      fi
+      require_tool node "$out" || return 3
       if [[ -n "$mb" ]]; then
         VALIDATE_CONTRACTS_BASE_REF="$mb" node "$ROOT/scripts/validate-plugin-contracts.mjs" >"$out" 2>&1 || rc=$?
       else
@@ -878,31 +863,19 @@ run_one() {
       fi
       ;;
     marketplace)
-      if ! command -v node >/dev/null 2>&1; then
-        printf 'SKIP tool missing: node\n' >"$out"
-        return 3
-      fi
+      require_tool node "$out" || return 3
       node "$ROOT/scripts/generate-marketplace.mjs" --check >"$out" 2>&1 || rc=$?
       ;;
     catalog)
-      if ! command -v node >/dev/null 2>&1; then
-        printf 'SKIP tool missing: node\n' >"$out"
-        return 3
-      fi
+      require_tool node "$out" || return 3
       node "$ROOT/scripts/generate-catalog.mjs" --check >"$out" 2>&1 || rc=$?
       ;;
     cheatsheet)
-      if ! command -v node >/dev/null 2>&1; then
-        printf 'SKIP tool missing: node\n' >"$out"
-        return 3
-      fi
+      require_tool node "$out" || return 3
       node "$ROOT/scripts/generate-cheatsheet.mjs" --check --root . >"$out" 2>&1 || rc=$?
       ;;
     lint-ratchets)
-      if ! command -v python3 >/dev/null 2>&1; then
-        printf 'SKIP tool missing: python3\n' >"$out"
-        return 3
-      fi
+      require_tool python3 "$out" || return 3
       python3 "$ROOT/lib/ratchet.py" check --file "$ROOT/.github/lint-ratchets.json" >"$out" 2>&1 || rc=$?
       ;;
     *)
@@ -921,14 +894,23 @@ run_worker() {
   printf '%s %s\n' "$rc" "$((t1 - t0))" >"$work/$idx.meta"
 }
 
+use_wait_n=$((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3)))
 declare -a active_pids=()
+running=0
+next_wait=0
 for i in "${!check_names[@]}"; do
-  while ((${#active_pids[@]} >= jobs)); do
-    wait "${active_pids[0]}" || true
-    active_pids=("${active_pids[@]:1}")
-  done
+  if ((running >= jobs)); then
+    if ((use_wait_n)); then
+      wait -n || true
+    else
+      wait "${active_pids[next_wait]}" || true
+      next_wait=$((next_wait + 1))
+    fi
+    running=$((running - 1))
+  fi
   run_worker "$i" "${check_names[i]}" &
   active_pids+=("$!")
+  running=$((running + 1))
 done
 for pid in "${active_pids[@]}"; do
   wait "$pid" || true

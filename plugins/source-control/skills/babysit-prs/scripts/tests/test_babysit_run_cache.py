@@ -80,6 +80,10 @@ class ParsesOncePerProcess(unittest.TestCase):
         self.path.unlink()
         self.assertIsNone(run_cache.get("s", "a", None))
 
+    def test_a_file_that_is_not_utf8_is_a_miss(self) -> None:
+        self.path.write_bytes(b"\xff\xfe")
+        self.assertIsNone(run_cache.get("s", "a", None))
+
     def test_a_failed_write_is_not_served(self) -> None:
         run_cache.put("s", "a", 1)
         with mock.patch.object(run_cache.os, "replace", side_effect=OSError):

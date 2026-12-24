@@ -164,10 +164,8 @@ check("a compare column's items are a list inside the column", at("data-rv-each=
 check("a compare column binds its heading", at("data-rv-text=heading").split(",").includes("diagrams>columns"), at("data-rv-text=heading"));
 
 const seven = ["one", "two", "three", "four", "five", "six", "seven"];
-const longFlow = JSON.parse(
-  /<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec( // portability-ok: embedded node JavaScript regex, not a shell tool pattern
-    buildExplainerPage({ diagrams: [{ kind: "flow", steps: seven }, { kind: "flow", steps: seven.slice(0, 4) }] }),
-  )[1],
+const longFlow = dataOf(
+  buildExplainerPage({ diagrams: [{ kind: "flow", steps: seven }, { kind: "flow", steps: seven.slice(0, 4) }] }),
 );
 check("a flow of 7 steps lands in the vertical list", longFlow.diagrams[0].flowcol?.length === 7 && longFlow.diagrams[0].flow.length === 0);
 check("a flow of 4 steps stays on the horizontal list", longFlow.diagrams[1].flow.length === 4 && longFlow.diagrams[1].flowcol?.length === 0);
@@ -256,7 +254,7 @@ check("the still-unclear toggle is named for screen readers", /<span class="sr">
 
 const wordy = "Gamma Ray (1996): first band name, dropped after a cease-and-desist";
 const capModel = { diagrams: [{ heading: "Albums", steps: ["short", wordy] }, { kind: "stack", steps: [wordy, "x".repeat(60)] }] };
-const capData = JSON.parse(/<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(buildExplainerPage(capModel))[1]); // portability-ok: embedded node JavaScript regex, not a shell tool pattern
+const capData = dataOf(buildExplainerPage(capModel));
 const cut = capData.diagrams[0].flow[1];
 check("a long step label is cut to the cap", [...cut].length <= 40 && cut.endsWith("…"), cut);
 check("a long step label is cut at a word boundary", wordy.startsWith(cut.slice(0, -1)) && wordy[[...cut].length - 1] === " ", cut);

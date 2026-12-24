@@ -224,6 +224,14 @@ class ResolveTests(unittest.TestCase):
     def setUp(self) -> None:
         rc.reset_cache()
 
+    def test_a_declared_userconfig_only_key_is_noted_and_ignored(self) -> None:
+        text = "babysit_review_trigger_phrase: go\nbabysit_review_settle_minutes: 1\n"
+        eff, noted = _resolve("o/r", {}, FakeGh({"o/r": _ok(text)}))
+        self.assertIsNone(eff.review_trigger_phrase)
+        self.assertIsNone(eff.review_settle_minutes)
+        self.assertIn(rc.TRIGGER_PHRASE, noted)
+        self.assertIn(rc.REVIEW_SETTLE, noted)
+
     def test_contents_call_has_no_ref_and_reads_no_local_file(self) -> None:
         gh = FakeGh({"o/r": _ok("babysit_merge_method: rebase\n")})
         with tempfile.TemporaryDirectory() as tmp:
