@@ -37,11 +37,11 @@ Use `$ARGUMENTS` mode (`feature`, `fix`, `refactor`, `replace`, `config`) if pas
 
 | Signal | Mode | Context file (read before editing) |
 |---|---|---|
-| Approved plan exists | **Feature** | [context/feature.md](context/feature.md) |
-| Bug report, error diagnosis, "fix" | **Bugfix** | [context/bugfix.md](context/bugfix.md) |
-| "refactor", "rename", "reorganize" | **Refactor** | [context/refactor.md](context/refactor.md) |
-| "rewrite", "migrate", "port", "replace X with Y" | **Replace** | [context/replace.md](context/replace.md) |
-| Docs, config, YAML, markdown | **Config** | None (still verify via `/verification:confirm` (if enabled), else project build/test/lint) |
+| Approved plan exists | Feature | [context/feature.md](context/feature.md) |
+| Bug report, error diagnosis, "fix" | Bugfix | [context/bugfix.md](context/bugfix.md) |
+| "refactor", "rename", "reorganize" | Refactor | [context/refactor.md](context/refactor.md) |
+| "rewrite", "migrate", "port", "replace X with Y" | Replace | [context/replace.md](context/replace.md) |
+| Docs, config, YAML, markdown | Config | None (still verify via `/verification:confirm` (if enabled), else project build/test/lint) |
 
 **Settings.** Resolve per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md) (default < `${user_config.<key>}`, unexpanded = unset < `docs/conventions/implementation.yaml` under git-root rule; an invalid value is named and its layer dropped, never falling to a lower layer). Report one line per key with supplying layer:
 
