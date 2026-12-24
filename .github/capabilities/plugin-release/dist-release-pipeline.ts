@@ -358,21 +358,27 @@ const bootstrapDistBranch = (
   options: DistReleasePipelineOptions,
   remote: string,
   pluginCount: number,
+  isRefresh: boolean,
 ): DistReleasePipelineResult => {
   const published = publishDistRelease(deps.publishPort, {
     distDir: options.distDir,
     date: options.date,
     remote,
     allowBootstrap: true,
+    allowBootstrapRefresh: isRefresh,
+    ...(isRefresh
+      ? { commitMessage: `chore(dist): refresh pre-cutover assembled plugins (${options.date})` }
+      : {}),
     releases: [],
     authorName: options.authorName ?? DEFAULT_DIST_AUTHOR_NAME,
     authorEmail: options.authorEmail ?? DEFAULT_DIST_AUTHOR_EMAIL,
   });
+  const verb = isRefresh ? "Refreshed" : "Bootstrapped";
   return {
     mode: "bootstrapped",
     distSha: published.distSha,
     releasedCount: 0,
-    stdout: `Bootstrapped refs/heads/dist at ${published.distSha} (${pluginCount} plugins).\n`,
+    stdout: `${verb} refs/heads/dist at ${published.distSha} (${pluginCount} plugins).\n`,
     stderr: "",
   };
 };
@@ -532,28 +538,32 @@ export const runDistReleasePipeline = (
     };
   }
 
-  if (priorDistSha !== null && options.bootstrapOnly) {
-    return {
-      mode: "no-changes",
-      distSha: priorDistSha,
-      releasedCount: 0,
-      stdout: `refs/heads/dist already exists at ${priorDistSha}; bootstrap-dist skipped while rebuild=false.\n`,
-      stderr: "",
-    };
-  }
-
   if (priorDistSha === null) {
     const assembled = assemblePlugins(deps.fsPort, { outDir: options.distDir, git: deps.gitPort });
-    return bootstrapDistBranch(deps, options, remote, assembled.plugins.length);
+    return bootstrapDistBranch(deps, options, remote, assembled.plugins.length, false);
   }
 
   const pinState = readCatalogPinState(deps.fsPort);
   if (pinState.hasUnpinnedEntries) {
+    if (options.bootstrapDist) {
+      const assembled = assemblePlugins(deps.fsPort, { outDir: options.distDir, git: deps.gitPort });
+      return bootstrapDistBranch(deps, options, remote, assembled.plugins.length, true);
+    }
     return {
       mode: "fallback-unpinned",
       distSha: null,
       releasedCount: 0,
       stdout: "",
+      stderr: "",
+    };
+  }
+
+  if (options.bootstrapOnly) {
+    return {
+      mode: "no-changes",
+      distSha: priorDistSha,
+      releasedCount: 0,
+      stdout: `refs/heads/dist already exists at ${priorDistSha}; bootstrap-dist skipped while rebuild=false.\n`,
       stderr: "",
     };
   }

@@ -183,23 +183,26 @@ function checkRetirementHelperProvisioning({
   fail,
 }) {
   const helperCopy = join(ctx.pluginRoot, plugin, "lib", RETIREMENTS_HELPER);
-  if (bundledRetirementPlugins !== null) {
-    if (!bundledRetirementPlugins.has(plugin)) {
-      fail(
-        join(ctx.root, "scripts", "plugin-bundles.txt"),
-        `missing bundle entry "lib/${RETIREMENTS_HELPER} plugins/${plugin}/lib/${RETIREMENTS_HELPER}" for plugin shipping retirements.yaml`,
-      );
+  if (bundledRetirementPlugins?.has(plugin)) {
+    return;
+  }
+  if (ctx.pluginFileSet.has(helperCopy)) {
+    if (
+      canonicalHelperContent !== null &&
+      normalizeRetirementsHelper(ctx.read(helperCopy)) !== canonicalHelperContent
+    ) {
+      fail(helperCopy, "must remain byte-identical to lib/check-retirements.sh");
     }
     return;
   }
-  if (!ctx.pluginFileSet.has(helperCopy)) {
-    fail(helperCopy, "missing; a plugin shipping retirements.yaml must carry the synced helper");
-  } else if (
-    canonicalHelperContent !== null &&
-    normalizeRetirementsHelper(ctx.read(helperCopy)) !== canonicalHelperContent
-  ) {
-    fail(helperCopy, "must remain byte-identical to lib/check-retirements.sh");
+  if (bundledRetirementPlugins !== null) {
+    fail(
+      join(ctx.root, "scripts", "plugin-bundles.txt"),
+      `missing bundle entry "lib/${RETIREMENTS_HELPER} plugins/${plugin}/lib/${RETIREMENTS_HELPER}" for plugin shipping retirements.yaml`,
+    );
+    return;
   }
+  fail(helperCopy, "missing; a plugin shipping retirements.yaml must carry the synced helper");
 }
 
 function checkSingleRetirementManifest({

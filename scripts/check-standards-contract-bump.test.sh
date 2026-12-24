@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -218,6 +219,41 @@ run_cases() {
     ok "the gate skips a plugin that did not exist at the base ref"
   else
     fail "the gate should skip a base-absent plugin, got: $out"
+  fi
+  rm -rf "$f"
+
+  new_fixture f
+  cp "$SELF_DIR/assemble-plugins.sh" "$f/scripts/assemble-plugins.sh"
+  mkdir -p "$f/scripts/plugin-bundles"
+  cp "$SELF_DIR/plugin-bundles/package.json" \
+    "$SELF_DIR/plugin-bundles/cli.ts" \
+    "$SELF_DIR/plugin-bundles/adapters.ts" \
+    "$SELF_DIR/plugin-bundles/assembler.ts" \
+    "$SELF_DIR/plugin-bundles/bundle-manifest.ts" \
+    "$SELF_DIR/plugin-bundles/ports.ts" \
+    "$f/scripts/plugin-bundles/"
+  canonical_v1 >"$f/$CANONICAL"
+  : >"$f/scripts/shared-copies.txt"
+  mkdir -p "$f/plugins/planning/.claude-plugin" "$f/plugins/review/.claude-plugin"
+  printf '{"name":"planning","version":"0.1.0"}\n' >"$f/plugins/planning/.claude-plugin/plugin.json"
+  printf '{"name":"review","version":"0.1.0"}\n' >"$f/plugins/review/.claude-plugin/plugin.json"
+  printf '%s plugins/planning/reference/standards-contract.md\n%s plugins/review/reference/standards-contract.md\n' \
+    "$CANONICAL" "$CANONICAL" >"$f/scripts/plugin-bundles.txt"
+  base="$(git_fixture "$f")"
+  canonical_v1_1 >"$f/$CANONICAL"
+  bump "$f" planning 0.2.0
+  if out="$(run_gate "$f" "$base" 2>&1)"; then
+    fail "the gate should fail an unbumped plugin-bundles.txt carrier, got success: $out"
+  elif [[ "$out" == *"STALE VERSION: $CANONICAL changed vs $base but plugins/review/.claude-plugin/plugin.json"* ]]; then
+    ok "the gate discovers carriers registered only in scripts/plugin-bundles.txt and flags unbumped ones"
+  else
+    fail "expected STALE VERSION for review via plugin-bundles.txt, got: $out"
+  fi
+  bump "$f" review 0.2.0
+  if out="$(run_gate "$f" "$base" 2>&1)"; then
+    ok "the gate passes when all plugin-bundles.txt-only carriers bump"
+  else
+    fail "the gate should pass when all plugin-bundles.txt-only carriers bump, got: $out"
   fi
   rm -rf "$f"
 }

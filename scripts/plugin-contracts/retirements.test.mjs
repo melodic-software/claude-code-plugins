@@ -228,4 +228,36 @@ describe("checkRetirements", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("accepts a byte-identical committed helper during dual-manifest migration when plugin-bundles.txt exists", () => {
+    const root = mkdtempSync(join(tmpdir(), "retirements-dual-"));
+    const write = (rel, content) => {
+      const full = join(root, ...rel.split("/"));
+      mkdirSync(join(full, ".."), { recursive: true });
+      writeFileSync(full, content, "utf8");
+      return full;
+    };
+    try {
+      const canonical = "#!/usr/bin/env bash\necho canonical\n";
+      write("lib/check-retirements.sh", canonical);
+      write("scripts/plugin-bundles.txt", "lib/hook-git.sh plugins/demo/hooks/hook-git.sh\n");
+      const files = [
+        write("plugins/demo/retirements.yaml", `${VALID_RECORD}\n`),
+        write("plugins/demo/lib/check-retirements.sh", canonical),
+        write("plugins/demo/skills/setup/SKILL.md", "---\n---\nRuns check-retirements.sh\n"),
+        write(
+          "plugins/demo/skills/setup/evals/evals.json",
+          JSON.stringify({ evals: [{ name: "retire", prompt: "covers demo-r001" }] }),
+        ),
+      ];
+      const okRes = checkRetirements(buildContext(root, files));
+      assert.deepEqual(okRes.failures, []);
+
+      write("plugins/demo/lib/check-retirements.sh", "#!/usr/bin/env bash\necho drifted\n");
+      const driftedRes = checkRetirements(buildContext(root, files));
+      assert.ok(driftedRes.failures.some((m) => m.includes("must remain byte-identical")));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
