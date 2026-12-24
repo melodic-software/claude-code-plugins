@@ -94,8 +94,8 @@ Exit codes, one per outcome, the same for every command:
   0  done
   1  refused: bad arguments, an input or state file that does not load, a refused write or op,
      or a doctor or validate check that found a defect; stderr names the cause
-  2  a prerequisite is missing: Python 3 (round.sh) or curl (ensure-running), the code watch.sh
-     also exits with when curl is missing
+  2  a prerequisite is missing: Python 3.10 or later (round.sh) or curl (ensure-running), the
+     code watch.sh also exits with when curl is missing
   5  ensure-running started the page server, but it did not answer within 3 s
   6  the page and a ledger disagree: export-ledger --diff finds a change or a conflict,
      ledger-check finds a row out of sync, or export-ledger --ledger, sync-ledger or

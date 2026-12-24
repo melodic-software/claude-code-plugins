@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-spoke-heading-cites.sh scripts/check-spoke-heading-cites.py scripts/lib/sharded_baseline.py scripts/spoke-heading-cites-baselines/*
+# test-scope: scripts/check-spoke-heading-cites.sh scripts/check-spoke-heading-cites.py scripts/lib/sharded_baseline.py scripts/spoke-heading-cites-baselines/* scripts/lib/python-probe.sh pyproject.toml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2

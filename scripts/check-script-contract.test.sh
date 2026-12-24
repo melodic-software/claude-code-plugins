@@ -75,8 +75,8 @@ REGISTRY=(
   "check-skill-leaf-names.sh|-|-|-"
   "check-skill-portability.sh|-|-|-"
   "check-skill-prose-rules.sh|python3|-|-"
-  "check-skill-size-ratchets.sh|python3|-|-"
-  "check-spoke-heading-cites.sh|python3|-|-"
+  "check-skill-size-ratchets.sh|python3,python|-|-"
+  "check-spoke-heading-cites.sh|python3,python|-|-"
   "check-spoke-plugin-root.sh|-|-|spoke_plugin_root"
   "check-stale-base-overlap.sh|-|-|-"
   "check-standards-contract-bump.sh|-|-|-"
@@ -111,25 +111,36 @@ capture() {
 declare -A HIDDEN_PATHS=()
 HIDDEN_PATH=""
 HIDDEN_ROOT=""
+has_any_tool() {
+  local dir="$1" tool
+  shift
+  for tool in "$@"; do
+    [[ -e "$dir/$tool" || -e "$dir/$tool.exe" ]] && return 0
+  done
+  return 1
+}
+
 hidden_path() {
-  local tool="$1" entry file mirror n=0 i
-  if [[ -n "${HIDDEN_PATHS[$tool]:-}" ]]; then
-    HIDDEN_PATH="${HIDDEN_PATHS[$tool]}"
+  local tools="$1" entry file mirror name n=0 i
+  if [[ -n "${HIDDEN_PATHS[$tools]:-}" ]]; then
+    HIDDEN_PATH="${HIDDEN_PATHS[$tools]}"
     return 0
   fi
   [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
-  local -a parts=() kept=() links=()
+  local -a parts=() kept=() links=() names=()
+  IFS=',' read -r -a names <<<"$tools"
   IFS=':' read -r -a parts <<<"$PATH"
   for entry in "${parts[@]}"; do
-    if [[ ! -e "$entry/$tool" && ! -e "$entry/$tool.exe" ]]; then
+    if ! has_any_tool "$entry" "${names[@]}"; then
       kept+=("$entry")
       continue
     fi
-    mirror="$HIDDEN_ROOT/$tool.$((n++))"
+    mirror="$HIDDEN_ROOT/$tools.$((n++))"
     mkdir "$mirror" || return 2
     links=()
     for file in "$entry"/*; do
-      [[ ! -f "$file" || "${file##*/}" == "$tool" || "${file##*/}" == "$tool.exe" ]] && continue
+      name="${file##*/}"
+      [[ ! -f "$file" || ",$tools," == *",${name%.exe},"* ]] && continue
       links+=("$file")
     done
     for ((i = 0; i < ${#links[@]}; i += 500)); do
@@ -138,7 +149,7 @@ hidden_path() {
     kept+=("$mirror")
   done
   HIDDEN_PATH="$(IFS=':' && printf '%s' "${kept[*]}")"
-  HIDDEN_PATHS["$tool"]="$HIDDEN_PATH"
+  HIDDEN_PATHS["$tools"]="$HIDDEN_PATH"
 }
 
 cleanup_hidden_paths() {
