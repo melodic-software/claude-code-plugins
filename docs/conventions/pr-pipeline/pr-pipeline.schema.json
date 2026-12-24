@@ -323,7 +323,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["fields", "sizes", "complexity", "uncertainty"],
-      "description": "The dimensions /work-items:triage assesses before it marks an issue autonomous-eligible: one key from each table, written to the Size, Complexity and Uncertainty org issue fields by option id. A size of split or an uncertainty mode other than run is not autonomous-eligible.",
+      "description": "The dimensions /work-items:triage assesses before it marks an issue autonomous-eligible: one key from each table, written to the Size, Complexity and Uncertainty org issue fields by option id. A size of split or an uncertainty mode other than run is not autonomous-eligible. The babysit gate also reads the Size field: it trusts an issue that one of our own agents filed as a spec only when a trusted person or the lanes App set Size to small or medium.",
       "properties": {
         "fields": {
           "type": "object",
@@ -584,7 +584,7 @@
         "verify-authors": {
           "enum": ["lane", "lane-or-owner", "any"],
           "default": "lane",
-          "description": "Whose pull requests the local merge guard holds for a pr-verify verdict, in a repository whose base has .github/workflows/pr-verify.yml. lane: only those the lanes App (agent-identity, a Bot account) opened; lane-or-owner: those and the owner account's (a User matched by account id), whose idle pull requests the pr-merge lane adopts; any: every author's."
+          "description": "Whose pull requests the local merge guard holds for a pr-verify verdict, in a repository whose base has .github/workflows/pr-verify.yml. lane: only those the lanes App (agent-identity, a Bot account) opened; lane-or-owner: those and the ones of any account that trusted-actors.json lists, matched by account id, bots included; any: every author's."
         },
         "pin-hold": {
           "type": "boolean",
