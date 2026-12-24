@@ -214,7 +214,7 @@ fi
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$compare_to" ||
   die "not a schema_version 1 record: $compare_to" 1
 
-layout_problem="$(record_layout_problem "$compare_to")"
+layout_problem="$(record_layout_problem "$compare_to" repositories:name edges:from)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout this script writes ($layout_problem); regenerate it: $compare_to" 1
 

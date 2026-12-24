@@ -65,35 +65,7 @@ grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
-layout_problem="$(
-  awk -f "$RECORD_OPEN_ARRAY_AWK" -f - "$record" <<'AWK'
-  BEGIN {
-    shape["containers"] = "^[[:space:]]*[{]\"id\":"
-    shape["modules"] = "^[[:space:]]*[{]\"container\":"
-    shape["edges"] = "^[[:space:]]*[{]\"from\":"
-    shape["findings"] = "^[[:space:]]*[{]\"kind\":"
-  }
-  open != "" {
-    if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-    if ($0 !~ shape[open]) { problem = "line " NR " is not one " open " object"; exit }
-    next
-  }
-  {
-    open_array("containers")
-    if (problem == "" && open == "") open_array("modules")
-    if (problem == "" && open == "") open_array("edges")
-    if (problem == "" && open == "") open_array("findings")
-    if (problem != "") exit
-  }
-  END {
-    if (problem == "" && open != "") problem = "the " open " array never closes"
-    if (problem == "" && !("containers" in seen)) problem = "no containers array was found"
-    if (problem == "" && !("modules" in seen)) problem = "no modules array was found"
-    if (problem == "" && !("edges" in seen)) problem = "no edges array was found"
-    print problem
-  }
-AWK
-)"
+layout_problem="$(record_layout_problem "$record" containers:id modules:container edges:from 'findings?:kind')"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout collect-containers.sh writes ($layout_problem); regenerate it: $record" 1
 
