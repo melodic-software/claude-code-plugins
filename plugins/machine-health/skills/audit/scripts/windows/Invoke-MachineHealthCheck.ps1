@@ -458,7 +458,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         $checkResults.Add((New-UnknownCheckResult `
                     -Entry ([pscustomobject]@{ id = 'state-location'; category = 'config'; needs_admin = $false }) `
                     -Summary ("State folder '$StateBase' is under a cloud sync root ($($stateLocation.Rule): " +
-                        "'$($stateLocation.Folder)'); no state was written and no remediation ran.") `
+                    "'$($stateLocation.Folder)'); no state was written and no remediation ran.") `
                     -ErrorReason 'state_under_sync_root'))
     }
     $muteState = Get-MuteState -StateDir $stateDir

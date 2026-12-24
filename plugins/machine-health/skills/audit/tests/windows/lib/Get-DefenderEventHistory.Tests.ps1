@@ -33,7 +33,7 @@ BeforeAll {
             "<Data Name='$name'>$([System.Security.SecurityElement]::Escape([string]$Data[$name]))</Data>"
         }
         $xml = "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><EventID>$Id</EventID></System>" +
-            "<EventData>$($fields -join '')</EventData></Event>"
+        "<EventData>$($fields -join '')</EventData></Event>"
         $record = [pscustomobject]@{ Id = $Id; TimeCreated = $TimeCreated }
         $record | Add-Member -MemberType ScriptMethod -Name ToXml -Value { $xml }.GetNewClosure()
         return $record

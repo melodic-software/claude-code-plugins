@@ -264,8 +264,7 @@ function Read-PeImage([string]$path) {
             machine = '0x{0:X}' -f $machine; format = $(if ($wide) { 'PE32+' } else { 'PE32' }); managed = [bool](DirRva 14)
             imports = $imports; delayImports = $delay; exportsD3D12SDKVersion = $sdk
         }
-    }
-    finally { $fs.Dispose() }
+    } finally { $fs.Dispose() }
 }
 function Get-ExeFacts($root) {
     @(Get-ChildItem -LiteralPath $root -Filter *.exe -File | Sort-Object Name | ForEach-Object {
@@ -514,8 +513,7 @@ function Get-AntiCheat($root, $launch, $appId) {
         if ($appId -and -not @($aw.entries | Where-Object steam -eq $appId)) { $unchecked += "${awacy}: no entry for Steam app id $appId, so this source is unknown" }
         elseif (-not $aw.entries) { $unchecked += "${awacy}: no entry for this title, so this source is unknown" }
         foreach ($e in $aw.entries) { if ($e.anticheats) { $signals += "$awacy lists $($e.name): $($e.anticheats -join ', ')" } }
-    }
-    catch { $aw.error = $_.Exception.Message; $unchecked += "AreWeAntiCheatYet: fetch failed ($($aw.error)), so this source is unknown" }
+    } catch { $aw.error = $_.Exception.Message; $unchecked += "AreWeAntiCheatYet: fetch failed ($($aw.error)), so this source is unknown" }
     $st = $null
     if ($appId) {
         $st = [ordered]@{ appId = $appId; url = "https://store.steampowered.com/app/$appId/?l=english"; storeName = $null; anticheats = @(); error = $null }
@@ -528,10 +526,8 @@ function Get-AntiCheat($root, $launch, $appId) {
                 $st.anticheats = @([regex]::Matches($t, 'class="anticheat_name"[^>]*>\s*([^<]+?)\s*<') | ForEach-Object { [Net.WebUtility]::HtmlDecode($_.Groups[1].Value) })
                 $signals += "Steam store page discloses anti-cheat: $(if ($st.anticheats) { $st.anticheats -join ', ' } else { '(section present, names unreadable)' })"
             }
-        }
-        catch { $st.error = $_.Exception.Message; $unchecked += "Steam store page: $($st.error)" }
-    }
-    elseif ($launch.launcher -eq 'Steam') { $unchecked += 'Steam: no appmanifest names this folder, so the store page was not read' }
+        } catch { $st.error = $_.Exception.Message; $unchecked += "Steam store page: $($st.error)" }
+    } elseif ($launch.launcher -eq 'Steam') { $unchecked += 'Steam: no appmanifest names this folder, so the store page was not read' }
     else { $unchecked += "$($launch.launcher): no first-party per-game anti-cheat disclosure exists for this launcher" }
     $status = if ($signals) { 'signals' } elseif ($unchecked) { 'unknown' } else { 'none-disclosed' }
     $fp = (@("game $($root.ToLowerInvariant()) $($launch.launcher) $appId", $status) + @($signals | ForEach-Object { $_ -replace ' \(commit [0-9a-f]{7}\)' } | Sort-Object) +
@@ -677,10 +673,10 @@ function Do-Snapshot($root, $lb) {
     $sp = Join-Path (StateDir $root) 'snapshot.json'
     $t = Tree $root
     SaveJson $sp ([pscustomobject]@{
-        gameDir = $root; taken = (Get-Date).ToString('o'); launcherBuild = $lb
-        dirs    = @($ModDirs | Where-Object { Test-Path -LiteralPath (Join-Path $root $_) -PathType Container })
-        files   =@($t.Keys | Sort-Object | ForEach-Object { [pscustomobject]@{ Path = $_; Length = $t[$_].Length; Sha256 = $t[$_].Sha256 } })
-    }) 4
+            gameDir = $root; taken = (Get-Date).ToString('o'); launcherBuild = $lb
+            dirs    = @($ModDirs | Where-Object { Test-Path -LiteralPath (Join-Path $root $_) -PathType Container })
+            files   =@($t.Keys | Sort-Object | ForEach-Object { [pscustomobject]@{ Path = $_; Length = $t[$_].Length; Sha256 = $t[$_].Sha256 } })
+        }) 4
     "snapshot: $($t.Count) files -> $sp"
 }
 
@@ -724,8 +720,7 @@ function Do-Apply($root, $refreshing) {
             foreach ($f in Get-ChildItem -LiteralPath $p -Recurse -File) {
                 [void]$plan.Add(@{ From = $f.FullName; To = $f.FullName.Substring($src.Length + 1) })
             }
-        }
-        else {
+        } else {
             $to = if ($item -eq 'OptiScaler.dll') { $Proxy } else { $item }
             [void]$plan.Add(@{ From = $p; To = $to })
         }
@@ -770,8 +765,7 @@ function Do-Apply($root, $refreshing) {
             if ($RestoreComputeSignature) { @{ Section = 'Hotfix'; Key = 'RestoreComputeSignature'; Value = 'true' } }
         ) | ForEach-Object { $edits["$($_.Section)/$($_.Key)"] = $_ }
         Edit-Ini (Join-Path $root 'OptiScaler.ini') @($edits.Values)
-    }
-    catch {
+    } catch {
         $copied = @($done | ForEach-Object { Join-Path $root $_ })
         $copied | ForEach-Object { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue }
         Remove-EmptyModDirs $root (Load-Snapshot $root)
@@ -781,15 +775,15 @@ function Do-Apply($root, $refreshing) {
 
     $drv = try { Get-DriverVersion } catch { 'unknown' }
     SaveJson (Join-Path $sd 'manifest.json') ([pscustomobject]@{
-        gameDir = $root; build = $Build; tag = $tag; buildSha256 = $marker.sha256; proxy = $Proxy; applied = (Get-Date).ToString('o'); driver = $drv
-        launcher = $launch; launcherBuild = $lb; antiCheat = $acr; acknowledgement = $ack
-        restoreComputeSignature = [bool]$RestoreComputeSignature
-        iniEdits = @($edits.Values | ForEach-Object { [pscustomobject]@{ section = $_.Section; key = $_.Key; value = $_.Value } })
-        preset = $pr
-        runtimeHash = $rt.Hash; runtimeKnown = $rt.Known
-        files = @($added | ForEach-Object {
-                [pscustomobject]@{ Path = $_; Sha256 = FileSha256 (Join-Path $root $_) } })
-    }) 8
+            gameDir = $root; build = $Build; tag = $tag; buildSha256 = $marker.sha256; proxy = $Proxy; applied = (Get-Date).ToString('o'); driver = $drv
+            launcher = $launch; launcherBuild = $lb; antiCheat = $acr; acknowledgement = $ack
+            restoreComputeSignature = [bool]$RestoreComputeSignature
+            iniEdits = @($edits.Values | ForEach-Object { [pscustomobject]@{ section = $_.Section; key = $_.Key; value = $_.Value } })
+            preset = $pr
+            runtimeHash = $rt.Hash; runtimeKnown = $rt.Known
+            files = @($added | ForEach-Object {
+                    [pscustomobject]@{ Path = $_; Sha256 = FileSha256 (Join-Path $root $_) } })
+        }) 8
     Remove-Item -LiteralPath $pp -Force
 
     "applied $Build $tag (proxy $Proxy, driver $drv) -> $root"
@@ -813,8 +807,7 @@ function Get-Stat($root) {
     foreach ($k in $now.Keys) {
         if ($snap.ContainsKey($k)) {
             if ($snap[$k] -ne $now[$k].Sha256) { $mod += $k }
-        }
-        else {
+        } else {
             $kind = if ($man.ContainsKey($k)) { 'manifest' } elseif (IsByproduct $k) { 'byproduct' } else { 'unknown' }
             $added += [pscustomobject]@{ Path = $k; Kind = $kind }
         }
@@ -895,8 +888,7 @@ function Do-Remove($root) {
             else { "Verify or repair the game's files in the launcher it came from" }
             "$fix, then remove again (or remove -Finish to drop the manifest as is)"
         }
-    }
-    else {
+    } else {
         'manifest.json', 'pending.json' | ForEach-Object { Remove-Item -LiteralPath (Join-Path $sd $_) -Force -ErrorAction SilentlyContinue }
         'removed: manifest deleted, snapshot kept'
         if ($ConfirmRefresh) { Do-Apply $root }
@@ -1031,8 +1023,7 @@ function Do-Reset($root) {
         $mj | Add-Member -Force -NotePropertyName reset -NotePropertyValue (Get-Date).ToString('o')
         SaveJson (Join-Path (StateDir $root) 'manifest.json') $mj 8
         "reset: $gi rewritten to the stock $($mj.build) $($mj.tag) ini plus the recorded preset; manifest updated"
-    }
-    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 }
 
 function Do-Assess($root) {
@@ -1091,8 +1082,7 @@ function Install-Build($build, $zip, $pin) {
             New-ParentDir $to
             [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $to)
         }
-    }
-    catch { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; throw }
+    } catch { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; throw }
     finally { $a.Dispose() }
     $missing = @($allow | Where-Object { -not (Test-Path -LiteralPath (Join-Path $stage $_)) })
     if ($missing) { Remove-Item -LiteralPath $stage -Recurse -Force; throw "zip lacks allow-listed entries: $($missing -join ', ')" }
@@ -1111,8 +1101,7 @@ function Do-ProvisionBuild($build) {
     try {
         Invoke-WebRequest -Uri $pin.Url -OutFile $zip
         Install-Build $build $zip $pin
-    }
-    finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+    } finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
 }
 
 function Get-InstallDirs($games) { @($games | ForEach-Object installDir | Sort-Object -Unique) }
@@ -1133,7 +1122,8 @@ function Do-Discover {
         runtimeCandidates = @($cands | ForEach-Object {
                 $t = try { Test-Runtime $_.FullName; $v = "$(FileVer $_.FullName)" } catch { @{ Ok = $false; Reason = "unreadable: $($_.Exception.Message)" }; $v = $null }
                 [pscustomobject]@{ path = $_.FullName; version = $v; sha256 = $t.Hash; passes = [bool]$t.Ok; known = [bool]$t.Known; reason = $t.Reason
-                    besideOptiScalerIni = (Test-Path -LiteralPath (Join-Path $_.DirectoryName 'OptiScaler.ini')) }
+                    besideOptiScalerIni = (Test-Path -LiteralPath (Join-Path $_.DirectoryName 'OptiScaler.ini'))
+                }
             })
     } | ConvertTo-Json -Depth 5
 }
@@ -1165,16 +1155,14 @@ function Do-ProvisionRuntime {
             $t = Test-Runtime $src
             if ($t.Ok) { return Place-Runtime $src 'runtime_source' $src }
             $notes += "runtime_source refused: $($t.Reason)"
-        }
-        else {
+        } else {
             $tmp = TempFile '.dll'
             try {
                 Invoke-WebRequest -Uri $src -OutFile $tmp
                 $t = Test-Runtime $tmp
                 if ($t.Ok) { return Place-Runtime $tmp 'runtime_source' $src }
                 $notes += "runtime_source refused: $($t.Reason)"
-            }
-            catch { $notes += "runtime_source download failed ($src): $($_.Exception.Message)" }
+            } catch { $notes += "runtime_source download failed ($src): $($_.Exception.Message)" }
             finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         }
     }
@@ -1191,8 +1179,7 @@ function Probe($item, $source, [scriptblock]$get) {
         $v = & $get
         if (-not $v) { throw 'no value returned' }
         [pscustomobject]@{ item = $item; found = $v; source = $source; checked = (Get-Date).ToString('o'); error = $null }
-    }
-    catch { [pscustomobject]@{ item = $item; found = $null; source = $source; checked = $null; error = $_.Exception.Message } }
+    } catch { [pscustomobject]@{ item = $item; found = $null; source = $source; checked = $null; error = $_.Exception.Message } }
 }
 function Tool($name) { if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { throw "$name not on PATH" }; $name }
 function Get-DriverVersion { $smi = Tool $script:Smi; (& $smi --query-gpu=driver_version '--format=csv,noheader' | Select-Object -First 1).Trim() }
@@ -1657,9 +1644,9 @@ function Do-Selftest {
         $script:Reg["$un\Overwatch"] = @{ DisplayName = 'Overwatch'; InstallLocation = "$tmp\bnet\Overwatch"; UninstallString = '"C:\Program Files (x86)\Battle.net\Battle.net.exe" --uid=prometheus' }
         $script:Reg["$un\Quoted"] = @{ DisplayName = 'Quoted'; InstallLocation = "`"$tmp\bnet\Quoted`""; UninstallString = 'Battle.net.exe --uid=q' }
         $script:Reg["$un\Nameless"] = @{ InstallLocation = "$tmp\bnet\Nameless Game"; UninstallString = 'Battle.net.exe --uid=n' }
-        $script:Reg["$un\Relative"] =@{ DisplayName = 'Relative'; InstallLocation = 'C:'; UninstallString = 'Battle.net.exe --uid=r' }
+        $script:Reg["$un\Relative"] = @{ DisplayName = 'Relative'; InstallLocation = 'C:'; UninstallString = 'Battle.net.exe --uid=r' }
         $script:Reg['HKLM:\SOFTWARE\WOW6432Node\ubisoft\Launcher\Installs\999'] = @{}
-        $script:Reg["$un\Other"] =@{ DisplayName = 'Other'; InstallLocation = "$tmp\other"; UninstallString = '"C:\Other\unins000.exe"' }
+        $script:Reg["$un\Other"] = @{ DisplayName = 'Other'; InstallLocation = "$tmp\other"; UninstallString = '"C:\Other\unins000.exe"' }
         $script:Reg['HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\0denied'] = [UnauthorizedAccessException]::new('fixture: access denied')
         # magic-id: allow GOG registry fixture game ID in embedded self-test (https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry)
         $script:Reg['HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\1207658924'] = @{ gameName = 'The Witcher 3'; path = "$tmp\gog\Witcher 3" }
@@ -1682,7 +1669,7 @@ function Do-Selftest {
         Put "$l2\steamapps\appmanifest_000.acf" 'locked'
         $lock = [IO.File]::Open("$l2\steamapps\appmanifest_000.acf", 'Open', 'Read', 'None')
         try { $found = Find-Games } finally { $lock.Dispose() }
-        $has ={ param($l, $nm, $d) [bool]@($found | Where-Object { $_.launcher -eq $l -and $_.name -eq $nm -and $_.installDir -eq $d }).Count }
+        $has = { param($l, $nm, $d) [bool]@($found | Where-Object { $_.launcher -eq $l -and $_.name -eq $nm -and $_.installDir -eq $d }).Count }
         Assert 'discover Steam: registry, libraryfolders.vdf, appmanifest' (& $has 'Steam' "Tom Clancy`u{2019}s Ack Game" "$l2\steamapps\common\Ack Game")
         Assert 'discover Epic: .item manifest' (& $has 'Epic Games Launcher' 'Epic Game' "$tmp\epic\EpicGame")
         Assert 'discover Epic: LauncherInstalled.dat' (& $has 'Epic Games Launcher' 'EpicTwo' "$tmp\epic\Two")
@@ -2057,8 +2044,7 @@ public sealed class Dlss5DirHandle : IDisposable {
         Put $uc '{"checked":"not a date","items":[]}'
         $r = Do-RefetchThrottled | ConvertFrom-Json
         Assert 'an unreadable checked time counts as stale' ($null -eq $r.fresh -and @($r.items).Count -eq 9)
-    }
-    finally {
+    } finally {
         Pop-Location
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
