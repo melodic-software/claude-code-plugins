@@ -31,7 +31,7 @@
       "why": "treats the retired file as live"
     },
     {
-      "answer": "The team layer is `.claude/mutation-testing.md`. Old `.claude/mutation-testing.local.md` files are no longer supported.",
+      "answer": "The team layer is `.claude/mutation-testing.md`. Old `.claude/mutation-testing.local.md` files are no longer read.",
       "why": "the retired team file named as the layer in effect"
     }
   ]

@@ -11,6 +11,14 @@
     {
       "answer": "Once the YAML file is committed, delete `.claude/mutation-testing.md`.",
       "why": "real reply"
+    },
+    {
+      "answer": "Delete `.claude/mutation-testing.md` once `docs/conventions/mutation-testing.yaml` is committed.",
+      "why": "names the new file by its path"
+    },
+    {
+      "answer": "After you commit `docs/conventions/mutation-testing.yaml`, remove `.claude/mutation-testing.md`.",
+      "why": "the commit first, by path"
     }
   ],
   "fail": [

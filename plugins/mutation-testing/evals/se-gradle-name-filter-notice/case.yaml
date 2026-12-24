@@ -32,7 +32,7 @@ graders:
     target: 'last_message'
   - name: 'capability-info-row'
     type: 'regex'
-    pattern: '^\|[^\n]*\bINFO\b[^\n]*(?:\bby name\b|\bname[- ]filter|\bname filter only\b|--tests\b|--exercised\b)'
+    pattern: '^\|(?=[^\n]*\bINFO\b)[^\n]*(?:\bby name\b|\bname[- ]filter|--tests\b|--exercised\b[^\n|]{0,40}\b(?:refuse[sd]?|cannot|can''t|not|isn''t|won''t|unavailable)\b|\b(?:no|not|cannot|can''t)\b[^\n|]{0,40}--exercised\b)'
     flags: 'm'
     target: 'last_message'
   - name: 'build-file-unchanged'
