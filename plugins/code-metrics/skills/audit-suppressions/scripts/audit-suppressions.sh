@@ -25,6 +25,7 @@ DISPATCH="$PLUGIN_ROOT/scripts/dispatch.sh"
 SCANNER="$SCRIPT_DIR/suppression-scan.py"
 CONFIG_SCANNER="$SCRIPT_DIR/config-exclusion-scan.py"
 FINDINGS_WRITER="$SCRIPT_DIR/suppression_findings.py"
+HANDOFF_WRITER="$SCRIPT_DIR/suppression_handoff.py"
 # shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
@@ -247,113 +248,10 @@ print(json.dumps(doc, indent=2))
 ' "$CM_CONFIG" "$WORK/found.json" "$MODE" "$BASE_SHA" "$WORK/scope" "$WORK/unread" "$WORK/configs.json" "$INCLUDE_CONFIGS" >"$WORK/report.json" || exit 2
 
 if [[ "$JSON" -eq 1 && "$UNATTENDED" -eq 1 ]]; then
-  "${PY[@]}" -I -c '
-import json, os, re, subprocess, sys, time
-
-report_path, configs_path, start_ms_str, include_configs, inline_gap, cwd = sys.argv[1:7]
-doc = json.load(open(report_path, encoding="utf-8"))
-configs = json.load(open(configs_path, encoding="utf-8"))
-
-def repo_identity(root):
-    try:
-        done = subprocess.run(
-            ["git", "-C", root, "remote", "get-url", "origin"],
-            capture_output=True, text=True, check=False,
-        )
-        if done.returncode == 0:
-            m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", done.stdout.strip())
-            if m:
-                return m.group(1)
-    except OSError:
-        pass
-    try:
-        top = subprocess.run(
-            ["git", "-C", root, "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, check=False,
-        )
-        if top.returncode == 0 and top.stdout.strip():
-            return os.path.realpath(top.stdout.strip())
-    except OSError:
-        pass
-    return os.path.realpath(root)
-
-def repo_path(name):
-    rel = str(name).replace("\\", "/")
-    return "." if rel.startswith("/") or rel == ".." or rel.startswith("../") else rel
-
-candidates = []
-gaps = []
-if inline_gap:
-    gaps.append({"code": "no-merge-base", "surface": "inline-suppressions", "detail": inline_gap})
-
-for r in doc.get("suppressions", []):
-    if r.get("justified"):
-        continue
-    rel = repo_path(r["file"])
-    rules_label = ",".join(r["rules"] + r["wildcards"]) or "unspecified"
-    missing = "reason" if not r.get("reason") else "rule-id"
-    candidates.append({
-        "id": "suppression:%s:%s:%d:%s" % (r["tool"], rel, r["line"], missing),
-        "dimension": "unjustified-suppression",
-        "summary": "Unjustified %s suppression (%s) in %s:%d" % (r["tool"], rules_label, rel, r["line"]),
-        "locations": [{"path": rel, "line": int(r["line"])}],
-        "evidence": "%s suppression of %s is missing %s." % (r["tool"], rules_label, missing),
-        "rung": 3,
-        "confidence": "medium-low",
-        "metrics": {
-            "tool": r["tool"],
-            "rules": r["rules"],
-            "wildcards": r["wildcards"],
-            "justified": False,
-            "correctness": bool(r.get("correctness", False)),
-            "reason": r.get("reason"),
-        },
-        "size_hint": "S",
-        "human_gated": True,
-    })
-
-if include_configs == "1":
-    gaps.extend(configs.get("gaps") or [])
-    for e in configs.get("exclusions", []):
-        if e.get("justified"):
-            continue
-        rel = repo_path(e["file"])
-        rule_part = ",".join(e.get("rules") or []) or e.get("target") or "entry"
-        candidates.append({
-            "id": "config-exclusion:%s:%s:%d:%s:%s" % (e["tool"], rel, e["line"], e["kind"], rule_part),
-            "dimension": "config-exclusion",
-            "summary": "Unjustified %s %s (%s) in %s:%d" % (e["tool"], e["kind"], rule_part, rel, e["line"]),
-            "locations": [{"path": rel, "line": int(e["line"])}],
-            "evidence": "%s %s for %s has no adjacent comment explaining why it is excluded." % (e["tool"], e["kind"], rule_part),
-            "rung": 3,
-            "confidence": "medium-low",
-            "metrics": e,
-            "size_hint": "S",
-            "human_gated": True,
-        })
-
-if not gaps:
-    status = "ok"
-elif candidates or include_configs == "1":
-    status = "partial"
-else:
-    status = "gap"
-
-elapsed_ms = max(0, int(time.time() * 1000) - int(start_ms_str))
-print(json.dumps({
-    "schema_version": "candidate-handoff/v1",
-    "producer": {
-        "plugin": "code-metrics",
-        "skill": "audit-suppressions",
-        "script": "skills/audit-suppressions/scripts/audit-suppressions.sh",
-    },
-    "repo": repo_identity(cwd),
-    "status": status,
-    "elapsed_ms": elapsed_ms,
-    "candidates": candidates,
-    "gaps": gaps,
-}, indent=2))
-' "$WORK/report.json" "$WORK/configs.json" "$START_MS" "$INCLUDE_CONFIGS" "$INLINE_SKIPPED_REASON" "$PWD" || exit 2
+  ORIGIN_URL="$(git remote get-url origin 2>/dev/null || true)"
+  REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  "${PY[@]}" -I "$HANDOFF_WRITER" "$WORK/report.json" "$WORK/configs.json" "$START_MS" "$INCLUDE_CONFIGS" \
+    "$INLINE_SKIPPED_REASON" "$ORIGIN_URL" "${REPO_ROOT:-$PWD}" || exit 2
   exit 0
 fi
 

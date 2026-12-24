@@ -46,10 +46,9 @@ A wildcard (`all`, a ShellCheck code range, a Biome group such as `lint/style`) 
 gosec keeps its reason after `--` and Biome after `:`. StyLua, typos, yamllint and `# mypy:` read the
 whole comment as the directive, so only the lines above can hold their reason, as for `markdownlint-configure-file`.
 
-Only real comments, pragmas and attributes count. A marker inside a string literal, a Markdown code
-span or a fenced code block in a Markdown file is not a suppression.
-Neither is one in a shell here-document. Gitleaks reads its allow marker anywhere on a line, so the
-scanner counts that marker inside a string too.
+Only real comments, pragmas and attributes count. A marker inside a string literal, a shell
+here-document, a Markdown code span or a fenced code block in a Markdown file is not a suppression.
+Gitleaks reads its allow marker anywhere on a line, so that marker counts inside a string too.
 
 ## Run it
 
@@ -115,8 +114,8 @@ another skill can run it. Bare invocation and `--json` write no findings file.
   reason, and asks for a rule id only where the tool can name one and the line names none.
 - **Coverage.** `## Surfaces` names the scope and how many suppressions were examined, and counts
   each rule's declined candidates by the evidence that declined them: a reason on the line, a rule
-  id on the line, or a directive of a tool without rule ids, or a TypeScript directive, which cannot
-  name an error. A run whose scope holds no file writes no findings file.
+  id on the line, or a directive that can name none (a tool without rule ids, or TypeScript). A run
+  whose scope holds no file writes no findings file.
 
 Whether a suppression goes or gets its reason is a human's call, so no row is auto-applicable: the
 fix pass surfaces the rows rather than applying them.
