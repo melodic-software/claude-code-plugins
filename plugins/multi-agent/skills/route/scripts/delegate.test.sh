@@ -52,8 +52,8 @@ out="$(printf 'x' | run antigravity --use task --effort high 2>&1)"
 assert_eq "an explicit --use task keeps write mode" "[run][antigravity][--use][task][--mode][write][--prompt-file][--effort][high]" "$(fixed_flags "$out")"
 
 for bad in "--add-dir /" "--unsandboxed auto" "--resume" "--last" "--prompt-file /etc/hosts" "--mode read" "--mode write" "--use review" "--use" "--use investigate --use task" "--image /tmp/ref.png" "--image=/tmp/ref.png" "-i /tmp/ref.png"; do
-  # shellcheck disable=SC2086
-  printf 'x' | run codex $bad >/dev/null 2>&1
+  read -ra flags <<<"$bad"
+  printf 'x' | run codex "${flags[@]}" >/dev/null 2>&1
   assert_eq "rejects $bad" 2 "$?"
 done
 printf 'x' | run claude >/dev/null 2>&1

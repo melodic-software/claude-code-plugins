@@ -49,7 +49,7 @@ function sectionLines(cfg: string) {
 function properties(cfg: string) {
   const names: string[] = [];
   for (const { section, line } of sectionLines(cfg)) {
-    if (/^PROPERT(Y|IES)$/.test(section)) // spellchecker:disable-line
+    if (/^(PROPERTY|PROPERTIES)$/.test(section))
       for (const word of line.trim().split(/\s+/)) if (word && word !== section) names.push(word);
   }
   return names;
