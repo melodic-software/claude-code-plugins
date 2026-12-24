@@ -5,6 +5,10 @@ import { homedir, hostname } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isHookEnabled } from '../lib/hook-enabled.mjs'
+import { readStdinBounded } from '../lib/hook-stdin-bounded.mjs'
+
+const MAX_STDIN_BYTES = 2 * 1024 * 1024
+const STDIN_DEADLINE_MS = 2000
 
 let predicate = { sessionAttended: () => false, sessionExecPath: () => null }
 try {
@@ -41,7 +45,7 @@ const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k))
 const lastSegment = (p) => p.split(/[\\/]+/).filter(Boolean).at(-1) ?? ''
 
 export function timeoutSeconds(raw) {
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : Number.NaN
   return Number.isFinite(n) && n >= 0 && n <= 10 ? n : DEFAULT_TIMEOUT_SECONDS
 }
 
@@ -281,7 +285,10 @@ export async function repoOf(folders, ctx) {
   return new Map(repos)
 }
 
-const ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]/g
+const ESCAPES = new RegExp(
+  `${String.fromCharCode(27)}\\][^${String.fromCharCode(7)}${String.fromCharCode(27)}]*(?:${String.fromCharCode(7)}|${String.fromCharCode(27)}\\\\)?|${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]|${String.fromCharCode(27)}[@-_]`,
+  'g',
+)
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 
 export function sanitize(value, field) {
@@ -437,25 +444,36 @@ function ppidOf(pid) {
   return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
 }
 
-function readStdin() {
-  return new Promise((done) => {
-    let text = ''
-    const timer = setTimeout(() => done(text), 2000)
-    process.stdin.setEncoding('utf8')
-    process.stdin.on('data', (c) => (text += c))
-    process.stdin.on('end', () => {
-      clearTimeout(timer)
-      done(text)
-    })
-    process.stdin.on('error', () => done(''))
+function isCompleteJson(text) {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function readHookPayload(preview) {
+  if (preview) return { cwd: process.cwd() }
+  const stdin = await readStdinBounded({
+    timeoutKind: 'deadline',
+    timeoutMs: STDIN_DEADLINE_MS,
+    maxBytes: MAX_STDIN_BYTES,
+    stopWhen: isCompleteJson,
   })
+  if ((stdin.status !== 'complete' && stdin.status !== 'stopped') || !stdin.text) return null
+  try {
+    return JSON.parse(stdin.text)
+  } catch {
+    return null
+  }
 }
 
 async function main(argv) {
   const preview = argv.includes('--preview')
   if (!preview && !isHookEnabled('fleet', 'peer_list_enabled', false)) return
   const at = argv.indexOf('--manifest')
-  const payload = preview ? { cwd: process.cwd() } : JSON.parse(await readStdin())
+  const payload = await readHookPayload(preview)
   if (!isObject(payload)) return
   const ctx = {
     timeout: process.env.CLAUDE_PLUGIN_OPTION_PEER_QUERY_TIMEOUT_SECONDS,

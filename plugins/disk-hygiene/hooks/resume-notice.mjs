@@ -2,6 +2,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readStdinBounded } from '../lib/hook-stdin-bounded.mjs'
 
 export const SUBDIR = 'clean-invoked'
 const DATA_PLACEHOLDER = '${CLAUDE_PLUGIN_DATA}'
@@ -40,35 +41,28 @@ export function decide(payload, ctx) {
 export const MAX_STDIN_BYTES = 1 << 20
 export const STDIN_DEADLINE_MS = 2000
 
-export function readPayload(stream, { maxBytes = MAX_STDIN_BYTES, deadlineMs = STDIN_DEADLINE_MS } = {}) {
-  return new Promise((settle) => {
-    let text = ''
-    let done = false
-    const parse = () => {
-      try {
-        return JSON.parse(text)
-      } catch {
-        return undefined
-      }
+export async function readPayload(stream, { maxBytes = MAX_STDIN_BYTES, deadlineMs = STDIN_DEADLINE_MS } = {}) {
+  let parsed
+  const parse = (text) => {
+    try {
+      return JSON.parse(text)
+    } catch {
+      return undefined
     }
-    const finish = (value) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      stream.pause()
-      settle(value)
-    }
-    const timer = setTimeout(() => finish(parse()), deadlineMs)
-    stream.setEncoding('utf8')
-    stream.on('data', (chunk) => {
-      text += chunk
-      if (text.length > maxBytes) return finish(undefined)
-      const value = parse()
-      if (value !== undefined) finish(value)
-    })
-    stream.on('end', () => finish(parse()))
-    stream.on('error', () => finish(undefined))
+  }
+  const res = await readStdinBounded({
+    stream,
+    timeoutKind: 'deadline',
+    timeoutMs: deadlineMs,
+    maxBytes,
+    stopWhen: (text) => {
+      parsed = parse(text)
+      return parsed !== undefined
+    },
   })
+  if (parsed !== undefined) return parsed
+  if (res.status === 'complete' || res.status === 'stalled') return parse(res.text)
+  return undefined
 }
 
 async function main(argv) {

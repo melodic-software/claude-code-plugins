@@ -85,3 +85,8 @@ lib/context-zone-reader.ts plugins/session-flow/hooks/context-zone-reader.ts
 lib/context-zone-reader.ts plugins/themes/hooks/context-zone-reader.ts
 lib/config-cascade.mjs plugins/improvement/lib/config-cascade.mjs
 lib/gh-run.mjs plugins/work-items/lib/gh-run.mjs
+lib/hook-stdin-bounded.mjs plugins/discovery/lib/hook-stdin-bounded.mjs
+lib/hook-stdin-bounded.mjs plugins/session-flow/lib/hook-stdin-bounded.mjs
+lib/hook-stdin-bounded.mjs plugins/disk-hygiene/lib/hook-stdin-bounded.mjs
+lib/hook-stdin-bounded.mjs plugins/guardrails/lib/hook-stdin-bounded.mjs
+lib/hook-stdin-bounded.mjs plugins/fleet/lib/hook-stdin-bounded.mjs
