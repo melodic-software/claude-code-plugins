@@ -57,7 +57,7 @@ to the operator, not to this rubric. If the sweep starts accumulating per-instan
 that is evidence a carve-out is drawn wrongly, and the fix is to redraw it here.
 
 Definitions are carried inline rather than by pointer, because this plugin ships to consumers
-who do not have the marketplace repository; the owning convention is cited for provenance.
+who do not have the marketplace repository.
 
 ### 1. Vendored trees
 

@@ -95,11 +95,9 @@ printf '[{"number":5,"title":"Review upstream drift in acme/widgets-extra","body
 LIST_API='api --paginate repos/{owner}/{repo}/issues?creator=github-actions[bot]&state=all&per_page=100'
 
 DRIFT="$TMP/drift.txt"
-printf '%s
-' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" >"$DRIFT"
+printf '%s\n' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" >"$DRIFT"
 CLEAN="$TMP/clean.txt"
-printf '%s
-' "page repo=acme/widgets pin=unknown head=unknown status=clean path=plugins/widgets/skills/sync/scripts/update.sh" >"$CLEAN"
+printf '%s\n' "page repo=acme/widgets pin=unknown head=unknown status=clean path=plugins/widgets/skills/sync/scripts/update.sh" >"$CLEAN"
 
 GH_STUB_LIST="$LIST_NONE"
 run_sut "$DRIFT"
@@ -422,8 +420,7 @@ expect_has "cap: the pointer carries the run URL" "$body" 'https://github.com/ac
 expect_lacks "cap: the last script is cut" "$body" 'padding-0800.sh'
 
 ODD="$TMP/odd.txt"
-printf '%s
-' \
+printf '%s\n' \
   "page repo=acme/widgets pin=unknown head=unknown status=clean path=plugins/widgets/skills/sync/scripts/update.sh" \
   "page repo=other/tools pin=unknown head=unknown status=drift path=plugins/tools/scripts/my check.sh" >"$ODD"
 run_sut "$ODD"
@@ -437,12 +434,10 @@ for shape in split reordered; do
   BROKEN="$TMP/broken-$shape.txt"
   case "$shape" in
     split)
-      printf '%s
-' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/first" "half/update.sh" >"$BROKEN"
+      printf '%s\n' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/first" "half/update.sh" >"$BROKEN"
       ;;
     reordered)
-      printf '%s
-' "page repo=acme/widgets head=unknown pin=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" >"$BROKEN"
+      printf '%s\n' "page repo=acme/widgets head=unknown pin=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" >"$BROKEN"
       ;;
     *) exit 2 ;;
   esac
@@ -452,8 +447,7 @@ for shape in split reordered; do
 done
 
 MIXED="$TMP/mixed.txt"
-printf '%s
-' \
+printf '%s\n' \
   "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" \
   "page repo=acme/widgets pin=unknown head=unknown status=clean path=plugins/widgets/skills/other/scripts/update.sh" \
   "page repo=acme/plans pin=unknown head=unknown status=untracked path=plugins/plans/skills/sync/scripts/update.sh" >"$MIXED"
@@ -499,8 +493,7 @@ if [[ "$CODE" != 0 ]]; then pass "failed reopen: exits nonzero"; else bad "faile
 c="$(calls)"
 expect_lacks "failed reopen: does not edit the closed issue's body" "$c" 'issue edit 12 --add-label recurring --body-file'
 TWO_DRIFT="$TMP/two-drift.txt"
-printf '%s
-' \
+printf '%s\n' \
   "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/widgets/skills/sync/scripts/update.sh" \
   "page repo=other/tools pin=unknown head=unknown status=drift path=plugins/tools/skills/sync/scripts/update.sh" >"$TWO_DRIFT"
 run_sut "$TWO_DRIFT"
@@ -510,8 +503,7 @@ GH_STUB_FAIL=""
 
 PWNED="$TMP/pwned"
 INJECT="$TMP/inject.txt"
-printf '%s
-' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/\$(touch $PWNED).sh" >"$INJECT"
+printf '%s\n' "page repo=acme/widgets pin=unknown head=unknown status=drift path=plugins/\$(touch $PWNED).sh" >"$INJECT"
 GH_STUB_LIST="$LIST_NONE" COMPAT=51
 run_sut "$INJECT"
 COMPAT=""

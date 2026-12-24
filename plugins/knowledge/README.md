@@ -116,6 +116,9 @@ defaults keep every pipeline working):
 | `max_concurrent_acquires` | number | `1` | `video-digest`: cap on concurrent yt-dlp acquisitions during a batch (1–3). Higher increases HTTP 429 risk. |
 | `asr_python` | string | (empty) | `video-digest`: path to the Python interpreter that imports `faster_whisper`, probed before `python`, `python3` and `py` on PATH. Nothing is installed. |
 
+A repository sets its verification level in `docs/conventions/knowledge.yaml`
+([`reference/config.md`](reference/config.md)).
+
 `distill` itself writes to a **target skill** you name at invocation, so it
 needs no configuration to run; `library_dir` is the shared setting the
 plugin's ingestion pipelines read to find where artifacts land. The `video-digest` acquisition
