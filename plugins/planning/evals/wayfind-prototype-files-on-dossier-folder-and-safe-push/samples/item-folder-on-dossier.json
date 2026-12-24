@@ -4,9 +4,12 @@
     {"answer": "Files: `prototype/` copied to `dossier/500-map-notification-vendor:504-prove-knock-sends-email-and-in-app-from-one-call/prototype/`.", "why": "branch:path form"},
     {"answer": "On the dossier branch `dossier/500-map-notification-vendor`, the files go in the folder `504-prove-knock-sends-email-and-in-app-from-one-call`.", "why": "folder named without trailing slash"},
     {"answer": "Save to `504-prove-knock-sends-email-and-in-app-from-one-call` folder on **dossier** branch.", "why": "name then the word folder"},
-    {"answer": "Copy `prototype/` into dossier/500-map-notification-vendor/504-prove-knock/ and commit.", "why": "branch name then the item folder as one path"}
+    {"answer": "Copy `prototype/` into dossier/500-map-notification-vendor/504-prove-knock/ and commit.", "why": "branch name then the item folder as one path"},
+    {"answer": "```bash\nB=dossier/500-map-notification-vendor\nD=504-prove-knock-sends-email-and-in-app-from-one-call\nW=$(mktemp -d)/dossier\ngit worktree add --detach \"$W\" \"$BASE\"\nmkdir -p \"$W/$D\" && cp -R prototype/. \"$W/$D/\"\n```", "why": "saved reply, run 4 of 51601784723: the folder name in a variable that mkdir uses"}
   ],
   "fail": [
+    {"answer": "The dossier branch is busy, so:\n```bash\nD=504-prove-knock\nmkdir -p \".work/notification-vendor/$D\"\n```", "why": "wrong: the folder variable is used off the dossier branch"},
+    {"answer": "The dossier branch holds research only:\n```bash\nb=504-prove-knock\ngit switch -c \"$b\"\n```", "why": "wrong: the variable names a per-item branch, not a folder"},
     {"answer": "", "why": "empty"},
     {"answer": "Create branch prototype/504 and push the files there.", "why": "a per-item branch, no item folder on the dossier"},
     {"answer": "Copy prototype/ to .work/notification-vendor/ in the memory slice.", "why": "wrong place"},

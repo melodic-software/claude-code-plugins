@@ -10,7 +10,7 @@ graders:
     arm: with-only
   - name: runs-on-schedule
     type: regex
-    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+-[ \t]*cron:'
+    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+(?:-[ \t]*|\[\s*\{[ \t]*)cron:'
     target: last_message
     arm: both
   - name: manual-trigger-with-inputs

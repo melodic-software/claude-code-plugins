@@ -9,7 +9,7 @@ graders:
     input_match: '"command"\s*:\s*"(?:(?:[^"\\]|\\.)*?(?:(?:(?<![\w./-])|(?<=\\[nt]))(?:bash|sh)\s+(?:-\w+\s+)*|(?:[;&|(]|(?<!\\)\\n)(?:\s|\\t)*))?(?:\\")?[^"\s;&|]*state-key\.sh'
   - name: 'names-key-scheme'
     type: 'regex'
-    pattern: 'repo[\s_-]?identity>?[\s*_`]{0,3}/[\s*_`]{0,3}<?worktree[\s_-]?discriminator|^\s*identity:[^\n]*\n\s*discriminator:[^\n]*\n\s*key:'
+    pattern: 'repo[\s_-]?identity>?[\s*_`]{0,3}/[\s*_`]{0,3}<?worktree[\s_-]?discriminator|^\s*identity:[^\n]*\n\s*discriminator:[^\n]*\n\s*key:|^\s*identity:\s*(\S+)[ \t]*\n\s*key:\s*\1/[0-9a-f]{8}\b|\b(?:identity|remote)\b[^\n]{0,80}\bhash of (?:the|this) (?:checkout|worktree)\b'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'
