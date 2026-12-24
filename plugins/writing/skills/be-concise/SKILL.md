@@ -1,5 +1,5 @@
 ---
-description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps decisions/numbers/asks/errors/warnings, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'bottom line first'. Not for chat: /discipline:tighten-your-output; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
+description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps every fact, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'this draft rambles', even for a short comment. Not for chat: /discipline:tighten-your-output; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
 argument-hint: "[--unattended] [target]"
 user-invocable: true
 disable-model-invocation: false
@@ -33,6 +33,10 @@ this text; add that the `docs-hygiene` plugin has to be enabled when it is not. 
 for people, such as a README, a runbook or `CONTRIBUTING.md`, is still reshaped, even if agents read
 it too.
 
+**Reply to a target in this shape:** the rewrite, the original quoted in full, then the word counts
+before and after, as plain counts and never a percentage or usability claim. Leave the original out
+when it is over three paragraphs or 250 words, or when the person wants only the rewrite.
+
 ## The four properties
 
 Read [`reference/doctrine.md`](reference/doctrine.md) for the rules and their
@@ -44,7 +48,8 @@ thresholds. In brief:
    Cut expletives, intensifiers, redundancy, and clauses that add nothing.
 3. **Structure that survives scanning.** Informative headings, one idea per
    paragraph, lists where a reader scans for facts.
-4. **Factual tone.** No hype, no selling, no filler.
+4. **Factual tone.** No hype, no selling, no filler. Keep one hedge per
+   claim where the doubt is real, and cut the rest.
 
 Properties 2 and 4 apply to any prose, including text only an agent reads.
 Properties 1 and 3 are for human readers only.
@@ -105,9 +110,8 @@ subagent that did not write the rewrite, give it the before and after text, and 
 - **FALSE POSITIVE.** A flagged item that is actually fine.
 
 Every finding cites the exact text. Restore anything confirmed lost, then hand
-over. For an original within both limits, such as a four-line comment, show
-the before and after inline instead; a subagent round-trip costs more than the reader's
-whole message.
+over. An original within both limits gets no subagent: the before and after in
+the reply are its check.
 
 Before deciding, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin writing --skill be-concise`
@@ -117,11 +121,6 @@ and copy its line into the result
 Under `light`, and `off`, which acts as `light` here, dispatch no subagent and never run the diff
 yourself in its place: show the before and after, write `verification: skipped (<level>)`, and
 say the meaning was not independently checked.
-
-## Report the result
-
-End every reshape with the before and after word counts as plain counts, never
-a percentage claim.
 
 ## Boundary
 
@@ -186,8 +185,6 @@ skill never runs it on the person's behalf and writes no settings.
   most, and never bold a restatement of the line it sits on.
 - **Bottom line first means first, not instead.** A reader who needs the
   detail is not served by a summary that hides it.
-- **Do not report a percentage improvement.** The word-count delta is
-  measurable; a usability claim about this rewrite is not.
 
 ## Attribution
 
