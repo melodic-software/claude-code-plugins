@@ -613,6 +613,11 @@ fixed in #999
 - **Pointer**: [the report](https://github.com/anthropics/claude-code/issues/8962); when #8962 closes, drop the flag.
 
 - **Pointer**: see anthropics/claude-code#8961; this step came from #4444.
+
+````text
+```
+fixed in #888
+````
 EOF
 I40S="$TEST_TMPDIR/SKILL.md"
 cat >"$I40S" <<'EOF'
@@ -627,6 +632,7 @@ assert_not_contains "I40: TODO(#N) stays quiet" "$OUT" "$I40F:14:I40"
 assert_not_contains "I40: a pointer-record block stays quiet" "$OUT" "$I40F:16:I40"
 assert_contains "I40: an as-of date with no recheck trigger is not a pointer record" "$OUT" "$I40F:20:I40"
 assert_not_contains "I40: fenced code stays quiet" "$OUT" "$I40F:23:I40"
+assert_not_contains "I40: a shorter fence inside a longer one stays quiet" "$OUT" "$I40F:34:I40"
 assert_not_contains "I40: an unstamped pointer's #N cited upstream as owner/repo#N stays quiet" "$OUT" "$I40F:26:I40"
 assert_not_contains "I40: an unstamped pointer's #N cited upstream by issue URL stays quiet" "$OUT" "$I40F:28:I40"
 assert_contains "I40: a #N its unstamped block does not cite upstream is a candidate" "$OUT" "$I40F:30:I40"
