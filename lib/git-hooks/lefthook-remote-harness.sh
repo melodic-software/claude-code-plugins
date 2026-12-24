@@ -180,6 +180,8 @@ lr_e2e_start() {
     lib/git-hooks/check-lib.sh \
     lib/git-hooks/standards-check-lib.sh \
     lib/git-hooks/missing-tool.sh \
+    lib/git-hooks/changed-ranges.awk \
+    lib/git-hooks/nul-blob-paths.awk \
     lib/git-hooks/resolve-tool.sh; do
     if [[ -f "$PLUGIN/$rel" ]]; then
       mkdir -p "$SRC/plugins/$NAME/${rel%/*}"
