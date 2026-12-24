@@ -33,7 +33,11 @@ run_case "clean tree with a baselined spoke passes" 0 ":"
 # shellcheck disable=SC2016  # the token is literal fixture text in every setup below
 run_case "a new unlisted spoke fails and names it" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/context/fresh.md" \
-  "$SKILL/context/fresh.md: contains"
+  "$SKILL/context/fresh.md: contains" "Not a fix: an entry or a higher count in scripts/spoke-plugin-root-baseline.txt" \
+  "Fix: write the path as <skill-dir>/..."
+
+run_case "the printed fix clears a spoke that only names the variable" 0 \
+  "printf 'CLAUDE_PLUGIN_ROOT is the install folder\n' >$SKILL/context/fresh.md"
 
 # shellcheck disable=SC2016
 run_case "a spoke under reference/ nested deeper fails" 1 \
@@ -89,7 +93,7 @@ run_case "a tree with no skills passes" 0 \
 # shellcheck disable=SC2016
 run_case "an added hit in a baselined spoke fails and names the counts" 1 \
   "printf 'run \${CLAUDE_PLUGIN_ROOT}/b.sh and \${CLAUDE_PLUGIN_ROOT}/c.sh\n' >>$SKILL/context/old.md" \
-  "$SKILL/context/old.md: has 3 occurrence(s)" "allows 1"
+  "$SKILL/context/old.md: has 3 occurrence(s)" "allows 1. Not a fix: an entry or a higher count"
 
 # shellcheck disable=SC2016
 run_case "two hits on one line count as two" 1 \

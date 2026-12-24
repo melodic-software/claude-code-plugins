@@ -51,13 +51,14 @@ if ((${#dirs[@]} > 0)); then
   done <<<"$found"
 fi
 
+NOT_A_FIX="Not a fix: an entry or a higher count in $BASELINE."
 offenders=()
 for f in "${!hits[@]}"; do
   n="${hits[$f]}"
   if [[ -z "${listed[$f]:-}" ]]; then
-    offenders+=("$f: contains \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}; cite <skill-dir>/... and render <skill-dir> in SKILL.md, or list the file in $BASELINE")
+    offenders+=("$f: contains \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}. $NOT_A_FIX")
   elif ((n > listed[$f])); then
-    offenders+=("$f: has $n occurrence(s) of \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}, $BASELINE allows ${listed[$f]}; cite <skill-dir>/... for the new ones")
+    offenders+=("$f: has $n occurrence(s) of \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}, $BASELINE allows ${listed[$f]}. $NOT_A_FIX")
   elif ((n < listed[$f])); then
     offenders+=("$f: has $n occurrence(s), $BASELINE lists ${listed[$f]}; lower the count to $n")
   fi
@@ -79,6 +80,6 @@ if ((${#offenders[@]} == 0)); then
 fi
 
 printf '%s\n' "${offenders[@]}" | LC_ALL=C sort -u >&2
-printf 'check-spoke-plugin-root: %d offender(s); the Read tool expands no variables, so cite the path as <skill-dir>/... (SKILL.md renders <skill-dir>), or update a stale scripts/spoke-plugin-root-baseline.txt entry.\n' \
+printf 'check-spoke-plugin-root: %d offender(s); the Read tool expands no variables, so a spoke that names one gives the model a path that does not exist. Fix: write the path as <skill-dir>/... and let SKILL.md say that <skill-dir> is ${CLAUDE_SKILL_DIR}, which is expanded there; where the text only names the variable, write its name without ${ and }.\n' \
   "${#offenders[@]}" >&2
 exit 1
