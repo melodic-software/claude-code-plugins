@@ -46,6 +46,51 @@ assert_not_contains "a plugin not held at user scope is not reaped" "$(cat "$REA
 assert_contains "a plugin not held at user scope is reported" "$OUT_LIVE" "stale plugin records kept for $ROOT1_PHYS/gone-unheld"
 assert_not_contains "a path under no worktree root is left alone" "$(cat "$REAP_LOG")" "no-root"
 
+automation_root() {
+  local repo="$TEST_TMPDIR/$1-repo" root="$TEST_TMPDIR/$1" work
+  IFS=$'\t' read -r work _ < <(mkrepo_with_origin) || exit 2
+  mv "$work" "$repo" && mkdir -p "$root"
+  printf 'scratch/\n' >"$repo/.gitignore"
+  git -C "$repo" add .gitignore
+  commit_at "$repo" automation.json "$2" 'add automation.json' "$OLD_TS"
+  git -C "$repo" push -q origin main >/dev/null 2>&1
+  git -C "$repo" worktree add -q --no-track -b "feat/$1" "$root/wt" origin/main >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$root/wt/.git"
+}
+reaped_row() { row "$(run_reap --root "$TEST_TMPDIR/$1")" "/$1/wt"; }
+
+automation_root auto-down '{"conventions": {"sourceControl": {"workspaceEnvironmentDown": true}}}'
+assert_eq "automation.json: workspaceEnvironmentDown keeps the worktree" "keep workspace-down kept" "$(reaped_row auto-down)"
+automation_root auto-held '{}'
+automation_root auto-regen '{"conventions": {"sourceControl": {"worktreeRegenerableFolders": ["scratch"]}}}'
+for name in auto-held auto-regen; do
+  mkdir "$TEST_TMPDIR/$name/wt/scratch"
+  printf 'x\n' >"$TEST_TMPDIR/$name/wt/scratch/out.txt"
+  reaped_row "$name" >/dev/null
+done
+assert_dir_exists "a file in an ignored folder holds the worktree" "$TEST_TMPDIR/auto-held/wt"
+assert_dir_absent "automation.json: a file in a worktreeRegenerableFolders folder does not" "$TEST_TMPDIR/auto-regen/wt"
+
+RL_BIN="$TEST_TMPDIR/rl-bin"
+RL_LOG="$TEST_TMPDIR/rl.log"
+mkdir -p "$RL_BIN" "$TEST_TMPDIR/root-rl"
+printf '#!/usr/bin/env bash\necho call >>%q\necho "GraphQL: API rate limit exceeded" >&2\nexit 1\n' "$RL_LOG" >"$RL_BIN/gh"
+chmod +x "$RL_BIN/gh"
+for name in rl1 rl2; do
+  automation_root "$name" '{}'
+  commit_at "$TEST_TMPDIR/$name/wt" "$name.txt" "$name" "$name" "$OLD_TS"
+  git -C "$TEST_TMPDIR/$name-repo" worktree move "$TEST_TMPDIR/$name/wt" "$TEST_TMPDIR/root-rl/$name"
+  touch -d "@$OLD_TS" "$TEST_TMPDIR/root-rl/$name/.git"
+done
+OUT_RL="$(PATH="$RL_BIN:$PATH" reap_env env WORKTREE_REAP_PROC_ROOT="$PROC_OK" bash "$REAP" --root "$TEST_TMPDIR/root-rl" --dry-run --no-log 2>&1)"
+assert_contains "a rate limit turns the merged-PR proof off" "$OUT_RL" "rate limit; the merged-PR proof is off"
+assert_eq "a rate limit in one repository stops the calls for the next" 1 "$(wc -l <"$RL_LOG" | tr -d ' ')"
+
+for text in 'lane active on %s' 'line#worktree '; do
+  assert_eq "'$text' has one home" "$SCRIPT_DIR/lib/worktree-facts.sh" \
+    "$(grep -Rl --include='*.sh' --exclude='*.test.sh' -- "$text" "$SCRIPT_DIR")"
+done
+
 LONE="$TEST_TMPDIR/lone-reap"
 mkdir -p "$LONE/lib"
 cp -p "$SCRIPT_DIR"/worktree-reap*.sh "$LONE/"

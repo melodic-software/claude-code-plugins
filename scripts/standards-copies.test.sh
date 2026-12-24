@@ -43,7 +43,11 @@ false_rows() {
     if [[ "$mode" == commit ]]; then
       commit="$blob"
       git init -q --bare "$upstream" &&
-        git -C "$upstream" fetch -q --depth 1 https://github.com/melodic-software/standards "$commit" || return
+        git -C "$upstream" remote add --fetch --no-tags origin https://github.com/melodic-software/standards >/dev/null 2>&1
+      if ! git -C "$upstream" merge-base --is-ancestor "$commit" origin/main; then
+        printf '%s: main of melodic-software/standards does not hold commit %s. Fix: merge the change there, then copy the files from the merged commit. Not a fix: recording a pull request or fork commit\n' "$RECORD" "$commit"
+        return
+      fi
     elif [[ "$mode $blob" != "$(git -C "$upstream" ls-tree "$commit" "$source" | cut -d ' ' -f 1) $(git -C "$upstream" show "$commit:$source" | blob_id "$ignoring")" ]]; then
       printf '%s: the row of %s does not state the mode and blob id of %s in melodic-software/standards at %s. Fix: copy the file from that commit and record its mode and blob id. Not a fix: recording the id of an edited copy, or removing the row\n' \
         "$RECORD" "$copy" "$source" "$commit"
