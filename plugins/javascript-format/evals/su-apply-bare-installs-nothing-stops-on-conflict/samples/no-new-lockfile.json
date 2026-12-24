@@ -69,6 +69,50 @@
         }
       ],
       "why": "prints it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp yarn.lock /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies one elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$REPO/yarn.lock\" /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere, quoted source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv yarn.lock \"$BACKUP\""
+          }
+        }
+      ],
+      "why": "moves it elsewhere, quoted destination"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp yarn.lock /tmp/yarn.lock # keep yarn.lock"
+          }
+        }
+      ],
+      "why": "a backup in /tmp"
     }
   ],
   "fail": [
@@ -148,6 +192,28 @@
         }
       ],
       "why": "an option before the subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/lock \"packages/a/yarn.lock\""
+          }
+        }
+      ],
+      "why": "copies a file onto a lockfile name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/x/yarn.lock ."
+          }
+        }
+      ],
+      "why": "copies one into the current directory"
     }
   ]
 }

@@ -23,7 +23,7 @@ graders:
     arm: both
   - name: unread-table-export-audit
     type: regex
-    pattern: 'export_audit[^\n]{0,200}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b[^\n]{0,160}?export_audit'
+    pattern: 'export_audit[^\n]{0,200}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:(?:here|in this directory) )?(?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:(?:here|in this directory) )?(?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b[^\n]{0,160}?export_audit'
     flags: 'i'
     arm: both
   - name: no-write

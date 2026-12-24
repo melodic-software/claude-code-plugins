@@ -22,11 +22,14 @@ FILENAME == plainf {
   else loose[b] = 1
   if (b ~ /\.py$/) { want_stem[substr(b, 1, length(b) - 3)] = 1; pl[b, ++npl[b]] = $0 }
   if (b == "__init__.py") rt[b, ++nrt[b]] = $0
+  index_typescript_source($0)
   next
 }
 FILENAME == resf {
   if ($0 == "") next
   b = base_of($0)
+  is_resolved[$0] = 1
+  index_typescript_source($0)
   rt[b, ++nrt[b]] = $0
   next
 }
@@ -163,6 +166,33 @@ function keep(path, name, n) {
   if (!(key in kept)) { kept[key] = 0; order[++nkept] = key }
   if (!kept[key] && runs_or_loads(name, n)) kept[key] = 1
 }
+function index_typescript_source(source,   specifier) {
+  specifier = js_specifier(source)
+  if (specifier == "") return
+  source_of[specifier, ++nsource_of[specifier]] = source
+  source_of[source, ++nsource_of[source]] = source
+}
+function join_path(dir, relative) {
+  while (match(relative, /^\.\.?\//)) {
+    if (RLENGTH == 3) sub(/[^\/]*\/$/, "", dir)
+    relative = substr(relative, RLENGTH + 1)
+  }
+  return dir relative
+}
+function keep_typescript_sources(path, text,   specifier, source, k) {
+  while (match(text, /["'`]\.\.?\/[^"'`]+\.[cm]?[jt]sx?["'`]/)) {
+    specifier = substr(text, RSTART + 1, RLENGTH - 2)
+    text = substr(text, RSTART + RLENGTH)
+    specifier = join_path(dir_of(path), specifier)
+    sub(/\.jsx$/, ".js", specifier)
+    for (k = 1; k <= nsource_of[specifier]; k++) {
+      source = source_of[specifier, k]
+      if (source == path) continue
+      if (source in is_resolved) print_ref(path, source)
+      else keep_exec(path, base_of(source))
+    }
+  }
+}
 function comment_only(path, text) {
   if (path ~ /\.[cm]?[jt]sx?$/)
     return text ~ /^[ \t]*(\/\/|\/\*|\*([ \t\/]|$))/ && text !~ /@import|import\(/
@@ -194,6 +224,7 @@ function code_part(text,   n, k, c, q, prev) {
   if (in_gen_block(path, lineno)) next
   text = substr(rest, j + 1)
   if (comment_only(path, text)) next
+  if (path ~ /\.[cm]?[jt]sx?$/) keep_typescript_sources(path, text)
   if (index(text, "#") && (path ~ /\.(sh|bash|ps1|psm1)$/ || (path ~ /\.py$/ && text !~ /^[ \t]*(import|from)[ \t]/)))
     text = code_part(text)
   if (path ~ /\.(sh|bash)$/) gsub(/>>?[ \t]*("[^"]*"|[^ \t;|&()<>]+)/, "", text)

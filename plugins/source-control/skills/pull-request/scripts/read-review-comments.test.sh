@@ -6,7 +6,7 @@ SCRIPT="$SCRIPT_DIR/read-review-comments.sh"
 
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+export RUNNER_TEMP="${RUNNER_TEMP:-$TEST_TMPDIR}"
 unset GHX_BIN
 
 if ! command -v jq >/dev/null 2>&1; then

@@ -13,10 +13,10 @@ github_path="${GITHUB_PATH:?GITHUB_PATH is required}"
 goimports_version="${GOIMPORTS_VERSION:?GOIMPORTS_VERSION is required}"
 shellcheck_cache_dir="${SHELLCHECK_CACHE_DIR:-}"
 
-SHELLCHECK_VERSION=0.11.0
+SHELLCHECK_VERSION=0.12.0
 SHELLCHECK_ASSET="shellcheck-v${SHELLCHECK_VERSION}.zip"
 SHELLCHECK_URL="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${SHELLCHECK_ASSET}"
-SHELLCHECK_SHA256="8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e"
+SHELLCHECK_SHA256="42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507"
 
 install_shellcheck() {
   local bin="$runner_temp/shellcheck-bin"
