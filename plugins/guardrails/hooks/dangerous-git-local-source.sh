@@ -3,7 +3,6 @@
 
 _BDG_REMOTE_PROBE_CAP=32
 
-# Matches positive value-taking long options for clone/fetch/pull, including unambiguous prefixes.
 transfer_value_long_match() {
   local subcmd="$1" x="$2"
   [[ "$x" == --?* && "$x" != *=* ]] || return 1
@@ -35,7 +34,6 @@ transfer_value_long_match() {
   esac
 }
 
-# Reads $w, $sub_idx and $nseg from the calling check_segment frame.
 transfer_operands_scan() {
   local subcmd="$1" shorts k x i c
   case "$subcmd" in
@@ -89,7 +87,6 @@ transfer_operands_scan() {
   done
 }
 
-# Single-pass percent decoder for file:// paths (leaves %00 and invalid % escapes literal).
 percent_decode_file_path() {
   local s="$1" i=0 len=${#1} hex ch
   _pdp_out=""
@@ -108,7 +105,6 @@ percent_decode_file_path() {
   done
 }
 
-# Sets _lsp_path to the filesystem path a git source names, or returns 1 for a remote URL.
 local_source_path() {
   local src="$1" head raw
   _lsp_path=""
@@ -143,7 +139,6 @@ local_source_path() {
   return 0
 }
 
-# Reads $git_locating_opts and $sub from the calling check_segment frame.
 local_source_state() {
   local path="$1" out line key val shallow=0 partial=0 j src_common self_common base=""
   local -a cdirs=()
@@ -210,14 +205,12 @@ check_transfer_source() {
     "Clone or fetch from the forge URL (https:// or ssh://) instead"
 }
 
-# Prints the URL git would fetch from for a remote name or a repository word; "" names the default remote.
 remote_url_of() {
   local out
   out="$(hook::git_untrusted "${git_locating_opts[@]}" ls-remote --get-url ${1:+-- "$1"} 2>/dev/null)" || out="${1:-}"
   printf '%s' "${out//$'\r'/}"
 }
 
-# Sets _rg_members to the remote names in remotes.<name>, or empty when no group exists.
 remote_group_members() {
   local out line tok
   local -a parts=()
@@ -234,14 +227,12 @@ remote_group_members() {
   done <<<"$out"
 }
 
-# Returns 0 when fetch.all is configured true in the target repository.
 fetch_all_configured() {
   local out
   out="$(hook::git_untrusted "${git_locating_opts[@]}" config --bool --get fetch.all 2>/dev/null)" || return 1
   [[ "${out//$'\r'/}" == true ]]
 }
 
-# Probes fetch/pull remote targets, expanding fetch.all and remotes.<group> up to $_BDG_REMOTE_PROBE_CAP.
 check_fetch_sources() {
   local -a targets=()
   local x seen=$'\x1f' probed=0 hit=0 use_all=0

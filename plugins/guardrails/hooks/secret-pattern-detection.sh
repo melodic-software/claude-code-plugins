@@ -69,7 +69,6 @@ secret_path_allowlisted() {
   esac
 }
 
-# Call as: secret_scan <content> -> $scan_out $labels $scan_failed
 secret_scan() {
   local line rc=0
   scan_out=""
