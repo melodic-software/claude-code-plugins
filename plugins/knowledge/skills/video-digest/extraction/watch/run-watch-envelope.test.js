@@ -10,6 +10,8 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+delete process.env.GIT_DIR;
+delete process.env.GIT_WORK_TREE;
 
 const captured = vi.hoisted(() => ({
   stderr: [],
@@ -136,7 +138,7 @@ describe("runWatchCli envelope consumption", () => {
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "watch-envelope-fix-"));
     previousTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = fixtureDir;
-    process.env.VIDEO_DIGEST_WORK_ROOT = workRoot;
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", workRoot);
     captured.stderr.length = 0;
     captured.stdout.length = 0;
     vi.mocked(acquireMedia).mockReset();
@@ -146,7 +148,7 @@ describe("runWatchCli envelope consumption", () => {
   afterEach(async () => {
     if (previousTmpdir === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmpdir;
-    delete process.env.VIDEO_DIGEST_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(workRoot, { recursive: true, force: true });
     await fs.rm(fixtureDir, { recursive: true, force: true });
   });

@@ -461,6 +461,8 @@ if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
     fail "audit-suppressions --json --unattended validates against candidate-handoff.schema.json" \
       "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$handoff_out" 2>&1)"
   fi
+else
+  printf 'SKIP check-jsonschema (not on PATH, or no schema file): candidate-handoff validation case\n'
 fi
 
 mkdir "$TMP/no-python"
@@ -535,6 +537,8 @@ if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
     fail "topic-only gap and partial envelopes validate against candidate-handoff.schema.json" \
       "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" "$topic_gap_out" "$topic_clean_cfg_out" 2>&1)"
   fi
+else
+  printf 'SKIP check-jsonschema (not on PATH, or no schema file): topic-only envelope validation case\n'
 fi
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"

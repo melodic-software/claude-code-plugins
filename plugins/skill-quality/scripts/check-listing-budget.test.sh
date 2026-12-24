@@ -583,7 +583,7 @@ mkdir -p "$WF_UTF8/skills" "$WF_UTF8/workflows"
 cat >"$WF_UTF8/workflows/utf8.js" <<'EOF'
 export const meta = {
   name: 'utf8',
-  description: 'a—b—c',
+  description: 'a—b\u2014c',
 }
 EOF
 out="$(run "$WF_UTF8/skills" 2>&1)"

@@ -17,14 +17,11 @@ trap 'rm -rf "$WORK"' EXIT
 
 ladder_tools="$(cm_ladder_tools | tr '\n' ' ')"
 ladder_tools="${ladder_tools% }"
-case " $ladder_tools " in
-  *" lizard "* | *" type-coverage "* | *" mypy-report "* | *" cpd "* | *" line-counter "*)
-    pass "the ladder lists shipped collectors"
-    ;;
-  *)
-    fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$ladder_tools"
-    ;;
-esac
+missing=""
+for tool in lizard type-coverage mypy-report cpd line-counter; do
+  [[ " $ladder_tools " == *" $tool "* ]] || missing+="$tool "
+done
+assert_eq "the ladder lists shipped collectors" "" "$missing"
 case " $ladder_tools " in
   *" none "* | *" n/a "* | *" deferred "*)
     fail "reserved rungs are not collectors" "no none/n/a/deferred" "$ladder_tools"
@@ -36,15 +33,11 @@ esac
 
 bins="$(cm_ladder_path_bins | tr '\n' ' ')"
 bins="${bins% }"
-case " $bins " in
-  *" mypy "* | *" pmd "* | *" eslint "*)
-    pass "adapter PATH names that differ from the ladder tool are excluded"
-    ;;
-  *)
-    fail "adapter PATH names that differ from the ladder tool are excluded" \
-      "mypy pmd eslint among the bins" "$bins"
-    ;;
-esac
+missing=""
+for tool in mypy pmd eslint; do
+  [[ " $bins " == *" $tool "* ]] || missing+="$tool "
+done
+assert_eq "adapter PATH names that differ from the ladder tool are excluded" "" "$missing"
 
 EMPTY="$WORK/empty"
 cm_assert_tool_free_path "$EMPTY"

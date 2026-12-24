@@ -216,11 +216,15 @@ describe("relayoutSlice", () => {
     );
   });
 
-  it("skips a symlink in the slice instead of copying what it points at", async () => {
+  it("skips a symlink in the slice instead of copying what it points at", async (ctx) => {
     const { sliceDir, targetDir } = makeFixture();
     const outside = makeDir("relayout-outside-");
     fs.writeFileSync(path.join(outside, "secret.txt"), "OUTSIDE");
-    fs.symlinkSync(path.join(outside, "secret.txt"), path.join(sliceDir, "research", "secret.txt"));
+    try {
+      fs.symlinkSync(path.join(outside, "secret.txt"), path.join(sliceDir, "research", "secret.txt"));
+    } catch {
+      ctx.skip();
+    }
 
     const result = await relayoutSlice({ sliceDir, targetDir });
 

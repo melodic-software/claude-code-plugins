@@ -137,9 +137,9 @@ OUT_NO_QL="$(quiet_brief "${OFFLINE_REPO_ARGS[@]}" --repo-labels-json "$TMP/repo
   --counts-json "$TMP/empty.json")"
 assert_contains "no matching queue labels degrades gracefully" "$OUT_NO_QL" "no queue labels found in this repo"
 assert_contains "degradation names the defaults" "$OUT_NO_QL" "pass --queue-labels to customize"
-QUEUE_ONLY="$(printf '%s\n' "$OUT_NO_QL" | awk '/^== Queues/,/^== /{if (!/^== / || /^== Queues/) print}')"
-assert_not_contains "absent defaults are not rendered as 0 count rows" "$QUEUE_ONLY" $'needs-triage          0'
-assert_not_contains "absent defaults are not rendered as ? count rows" "$QUEUE_ONLY" $'needs-triage          ?'
+QUEUE_ONLY="$(section "$OUT_NO_QL" "== Queues")"
+assert_contains "the queue section holds the degraded line" "$QUEUE_ONLY" "no queue labels found in this repo"
+assert_not_contains "absent defaults are not rendered as count rows" "$QUEUE_ONLY" "$(printf '  %-24s ' needs-triage)"
 
 OUT_PARTIAL_QL="$(quiet_brief --repo-labels-json "$TMP/repo-labels-partial.json" --merged-json "$TMP/merged-clean.json")"
 assert_contains "partial taxonomy shows only labels that exist" "$OUT_PARTIAL_QL" "status: ready"
