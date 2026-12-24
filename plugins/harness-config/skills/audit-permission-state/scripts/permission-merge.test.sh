@@ -405,6 +405,20 @@ assert_contains "the user allow is ignored" "$OUT" "ignored_by=allowManagedPermi
 assert_contains "a user whole-tool deny is ignored too" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash"
 assert_not_contains "a user whole-tool deny does not remove the tool" "$OUT" "removes Bash from the model context"
 
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly false")
+assert_not_contains "a later drop-in that turns the lock off is followed" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly \"false\"")
+assert_not_contains "a quoted false is read as false" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly \"yes\"")
+assert_contains "an unreadable lock value is read as on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+for value in '"true"' '"yes"' 1; do
+  OUT=$(merge "${LOCKED/RulesOnly true/RulesOnly $value}")
+  assert_contains "$value as the only lock value turns the lock on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash(npm test)"
+done
+
 if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   on_terminal() {
     local cmd

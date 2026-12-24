@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml automation.json
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/workflows/_pr-run-checks.yml .github/workflows/actions.lock .github/scripts/lib/run-checks-gates.mjs automation.json
 # The fixture gate rows hold literal `${{ steps.<id>.outcome }}` text, never shell expansions.
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -11,6 +11,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 WORKFLOW="$SELF_DIR/../.github/workflows/pr-require-checks.yml"
 GATES="$SELF_DIR/check-affected-gates.txt"
 RUNNER="$SELF_DIR/check-affected.sh"
+
+run_checks_gates="$(node "$SELF_DIR/../.github/scripts/lib/run-checks-gates.mjs")" || exit 2
 
 workflow_gates() {
   local wf="$1"
@@ -47,16 +49,8 @@ workflow_gates() {
       inwith && /^      check-jsonschema-builtin-schema: vendor\.dependabot[ \t]*$/ { has_dep = 1 }
       END { if (has_js && has_dep) print "dependabot-schema" }
     ' "${wfs[@]}"
-    if [[ "$wf" == "$WORKFLOW" && -f "$SELF_DIR/../automation.json" ]] && grep -qF "ci-workflows/.github/workflows/run-checks.yml" "${wfs[@]}"; then
-      jq -r '
-        (.checks.runChecks // {}) as $rc |
-        (
-          $rc | to_entries[] | select(.value == true) | .key
-          | gsub("(?<a>[A-Z])"; "-" + (.a | ascii_downcase))
-          | select(. != "check-jsonschema")
-        ),
-        (if ($rc.checkJsonschema == true and $rc.checkJsonschemaBuiltinSchema == "vendor.dependabot") then "dependabot-schema" else empty end)
-      ' "$SELF_DIR/../automation.json"
+    if grep -qF "ci-workflows/.github/workflows/run-checks.yml" "${wfs[@]}"; then
+      printf '%s\n' "$run_checks_gates"
     fi
     local runner
     for runner in \
@@ -97,14 +91,14 @@ missing="$(unlisted "$WORKFLOW" "$GATES")"
 if [[ -z "$missing" ]]; then
   ok "every hygiene gate is run by the runner or listed CI only"
 else
-  bad "every hygiene gate is run by the runner or listed CI only" "add a row to scripts/check-affected-gates.txt for: ${missing//$'\n'/ }"
+  bad "every hygiene gate is run by the runner or listed CI only" "scripts/check-affected-gates.txt has no row for: ${missing//$'\n'/ }. Fix: add one for each, 'run' if check-affected.sh runs it, else 'ci-only' and where it comes from. Not a fix: turning the check off in automation.json."
 fi
 
 gone="$(stale "$WORKFLOW" "$GATES")"
 if [[ -z "$gone" ]]; then
   ok "no row names a gate the workflow stopped feeding"
 else
-  bad "no row names a gate the workflow stopped feeding" "remove the row for: ${gone//$'\n'/ }"
+  bad "no row names a gate the workflow stopped feeding" "scripts/check-affected-gates.txt has a row that no CI job feeds: ${gone//$'\n'/ }. Fix: remove the row, or turn the check on again if it was turned off by mistake. Not a fix: a new reason on the row."
 fi
 
 rows_ok=1
@@ -130,6 +124,14 @@ while read -r gate kind rest; do
   esac
 done < <(grep -v '^[[:space:]]*\(#\|$\)' "$GATES")
 ((rows_ok)) && ok "every row is a runner check or a CI-only gate with a reason"
+
+default_gate="${run_checks_gates%%$'\n'*}"
+grep -v "^$default_gate " "$GATES" >"$tmp/deleted-row.txt"
+if unlisted "$WORKFLOW" "$tmp/deleted-row.txt" | grep -xF "$default_gate" >/dev/null; then
+  ok "a deleted row for a check that run-checks runs is reported"
+else
+  bad "a deleted row for a check that run-checks runs is reported" "$default_gate is not in: $(unlisted "$WORKFLOW" "$tmp/deleted-row.txt")"
+fi
 
 cat >"$tmp/workflow.yml" <<'YAML'
 name: fixture

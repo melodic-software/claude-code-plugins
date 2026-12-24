@@ -13,7 +13,7 @@ fi
 
 PASS=0
 FAIL=0
-WORKDIR="$(mktemp -d)"
+WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
 
 make_repo() {

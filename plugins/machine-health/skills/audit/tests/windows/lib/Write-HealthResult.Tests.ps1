@@ -38,6 +38,12 @@ Describe 'New-HealthResult' -Tag 'lib' {
         }
     }
 
+    It 'shortens a summary past the 240-character cap so the finding still reports' {
+        $long = New-HealthResult -Id 'defender' -Category 'security' -Os 'windows' -Severity 'CRIT' -Summary ('x' * 302)
+        $long.summary | Should -Be (('x' * 237) + '...')
+        { $long | Write-HealthResult } | Should -Not -Throw
+    }
+
     Context 'validation' {
         It 'rejects an invalid severity at parameter binding' {
             { New-HealthResult -Id 'disk-space' -Category 'storage' -Os 'windows' `

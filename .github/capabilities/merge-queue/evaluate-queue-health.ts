@@ -37,7 +37,6 @@ export interface StrandedPrCandidate {
   readonly labelsTruncated?: boolean | undefined;
   readonly lastRemovedAt: string;
   readonly lastRemovalReason: string;
-  readonly hasRecentUnblockAttempt?: boolean | undefined;
 }
 
 export interface WatchdogHealthInput {
@@ -206,9 +205,6 @@ function evaluateStrandedPr(
   const removalReason = candidate.lastRemovalReason.trim().toLowerCase();
   if (!ctx.actionableReasons.has(removalReason)) {
     return "non-actionable-removal-reason";
-  }
-  if (candidate.hasRecentUnblockAttempt) {
-    return "unblock-in-flight";
   }
   const strandedMs = elapsedMs(candidate.lastRemovedAt, ctx.now);
   if (strandedMs === null) {

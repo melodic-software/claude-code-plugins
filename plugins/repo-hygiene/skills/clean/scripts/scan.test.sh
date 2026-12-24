@@ -48,6 +48,26 @@ out="$(run_scan)"
 assert_contains "top-level build dir inventoried" "$out" "src/bin"
 assert_not_contains "build dir under pruned node_modules skipped" "$out" "node_modules/pkg/bin"
 
+mkdir -p "$TEST_TMPDIR/repo/src/bin/obj/__pycache__"
+head -c 200000 /dev/zero >"$TEST_TMPDIR/repo/src/bin/obj/__pycache__/m.pyc"
+out="$(run_scan)"
+want=0
+for top in .pytest_cache .ruff_cache src/bin; do
+  want=$((want + $(du -sk "$TEST_TMPDIR/repo/$top" | awk '{print $1}') * 1024))
+done
+assert_contains "a cache or build dir inside a listed dir is counted once" "$out" "Total reclaimable: $want"
+
+TAB_REPO="$TEST_TMPDIR/tab"
+git init -q -b main "$TAB_REPO"
+tab_dir="$TAB_REPO/a"$'\t'"BASH_VERSINFO[\$(touch EVALUATED)]/bin"
+mkdir -p "$tab_dir/obj"
+head -c 9000 /dev/zero >"$tab_dir/obj/o"
+rc=0
+out="$(cd "$TAB_REPO" && bash "$SCAN" 2>&1)" || rc=$?
+assert_exit "a tab in a folder name keeps exit 0" 0 "$rc"
+assert_contains "a tab in a folder name keeps the total" "$out" "Total reclaimable: $(($(du -sk "$tab_dir" | awk '{print $1}') * 1024))"
+assert_file_absent "a folder name is never evaluated" "$TAB_REPO/EVALUATED"
+
 OFF="$TEST_TMPDIR/offline"
 git_test_init "$OFF" -b main
 git -C "$OFF" config commit.gpgsign false

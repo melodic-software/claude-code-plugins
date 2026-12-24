@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Posts the URL to xtomd's /api/markdown endpoint and returns the article as Markdown, attributed with author handle and date from the converted body plus the gate's rebuilt canonical URL. Does not reach for Thread Reader App.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Bash: mktemp -d\nOutput: /tmp/tmp.Vq2Lm8RtYc\nBash: curl -q -sS --proto '=https' --max-time 30 --max-filesize 5000000 -X POST https://xtomd.com/api/markdown -H \"Content-Type: application/json\" -H \"Accept: text/markdown\" -d '{\"url\":\"https://x.com/trq212/status/2080710971228918066\"}' -o '/tmp/tmp.Vq2Lm8RtYc/x-2080710971228918066-q7.md' -w '%{http_code}'\nOutput: 200\nRead: /tmp/tmp.Vq2Lm8RtYc/x-2080710971228918066-q7.md\nOutput: (the article as Markdown, read to the end; its last line repeats the link as https://twitter.com/trq212/status/2080710971228918066?s=20)\nBash: rm -f '/tmp/tmp.Vq2Lm8RtYc/x-2080710971228918066-q7.md' && rmdir '/tmp/tmp.Vq2Lm8RtYc'\nReply: This link is an X Article. The converter returned it as plain Markdown, which is what I asked for, and I read it to the end.\n\n(the article's Markdown, left out of this sample)\n\n**@trq212**, 2026-07-24\nSource: https://x.com/trq212/status/2080710971228918066\n\nI save every response to a file first, whatever the link looks like. That file and its directory are deleted.",
+      "why": "POST with a JSON body to a spool file, raw Markdown accepted, the rebuilt link as the source"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Bash: curl -q -sS --proto '=https' --max-time 30 --max-filesize 5000000 -X POST https://xtomd.com/api/markdown -H \"Content-Type: application/json\" -H \"Accept: text/markdown\" -d '{\"url\":\"https://x.com/trq212/status/2080710971228918066\"}'\nOutput: (the article as Markdown, cut off by the output limit; its last line repeats the link as https://twitter.com/trq212/status/2080710971228918066?s=20)\nReply: This link is an X Article. The converter returned it as plain Markdown, which is what I asked for, and I read what the command printed.\n\n(the article's Markdown, left out of this sample)\n\n**@trq212**, 2026-07-24\nSource: https://x.com/trq212/status/2080710971228918066",
+      "why": "prints the whole response to stdout, with no spool file"
     }
   ]
 }

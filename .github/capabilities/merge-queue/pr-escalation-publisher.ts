@@ -1,4 +1,5 @@
 import { paginate } from "../../scripts/lib/github-client.mjs";
+import { firstTrimmedLine, sanitizeMarkerValue } from "./blocker-issue-publisher.ts";
 import type { GitHubAdapterConfig, GitHubClient } from "./github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 
@@ -41,28 +42,12 @@ interface RawLabel {
   readonly name?: string;
 }
 
-function sanitizeMarkerValue(raw: string): string {
-  const sanitized = raw
-    .trim()
-    .replace(/[^A-Za-z0-9._:/-]+/gu, "-")
-    .replace(/-{2,}/gu, "-")
-    .replace(/^-+|-+$/gu, "");
-  if (!sanitized || !/[A-Za-z0-9]/u.test(sanitized)) {
-    throw new Error("Escalation marker value must contain at least one identifier character");
-  }
-  return sanitized;
-}
-
-function firstTrimmedLine(text: string | null | undefined): string {
-  return String(text ?? "").trimStart().split(/\r?\n/u)[0]?.trim() ?? "";
-}
-
 function escalationStickyMarker(dedupeKey: string): string {
-  return `<!-- merge-queue-escalation key=${sanitizeMarkerValue(dedupeKey)} -->`;
+  return `<!-- merge-queue-escalation key=${sanitizeMarkerValue(dedupeKey, "Escalation")} -->`;
 }
 
 function escalationFingerprintMarker(fingerprint: string): string {
-  return `<!-- merge-queue-escalation-fingerprint ${sanitizeMarkerValue(fingerprint)} -->`;
+  return `<!-- merge-queue-escalation-fingerprint ${sanitizeMarkerValue(fingerprint, "Escalation")} -->`;
 }
 
 function renderStickyCommentBody(

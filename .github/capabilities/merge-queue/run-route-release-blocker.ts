@@ -1,6 +1,6 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
+import { runCli } from "../../scripts/lib/step-runtime.mjs";
 import type { BlockerIssuePort, PublishBlockerResult } from "./blocker-issue-publisher.ts";
 import { createBlockerIssuePublisher } from "./blocker-issue-publisher.ts";
 import type { PipelineMergeQueueConfig } from "./config.ts";
@@ -178,14 +178,4 @@ export async function runRouteReleaseBlockerCli(
   return result;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runRouteReleaseBlockerCli()
-    .then(() => {
-      process.exitCode = 0;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-route-release-blocker: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-route-release-blocker", runRouteReleaseBlockerCli);

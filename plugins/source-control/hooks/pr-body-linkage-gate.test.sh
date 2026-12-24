@@ -28,8 +28,8 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK" "$UNRELATED"; }
 trap cleanup EXIT
 
@@ -480,6 +480,25 @@ printf 'Refs: #5\r\n\r\nThis does not close #5.\r\n' >"$GATED/crlf-bad.md"
 assert_allow "a CRLF body validates" "$GATED" "gh pr create -t T --body-file crlf-good.md"
 assert_block "a CRLF body still fails when it should" "$GATED" "gh pr create -t T --body-file crlf-bad.md"
 
+timed_run() {
+  local label="$1" file="$2" want="$3" t0 t1 ms
+  t0=${EPOCHREALTIME:-}
+  run "$GATED" "gh pr create -t T --body-file $file"
+  t1=${EPOCHREALTIME:-}
+  if ((RC != want)); then
+    fail "$label: expected rc=$want, got rc=$RC"
+  elif [[ -z "$t0" || -z "$t1" ]]; then
+    echo "SKIP: EPOCHREALTIME unavailable -- $label timing not measured"
+  else
+    ms=$(awk -v s="${t0/,/.}" -v e="${t1/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
+    if ((ms < 8000)); then
+      ok "$label judged in ${ms}ms (hooks.json timeout is 15s)"
+    else
+      fail "$label took ${ms}ms -- exceeds the 8s bound"
+    fi
+  fi
+}
+
 {
   printf 'Closes #5\n\n'
   dense_i=0
@@ -489,39 +508,11 @@ assert_block "a CRLF body still fails when it should" "$GATED" "gh pr create -t 
   done
   printf '\nThis does not close #6.\n'
 } >"$GATED/dense.md"
-dense_start=${EPOCHREALTIME:-}
-run "$GATED" "gh pr create -t T --body-file dense.md"
-dense_end=${EPOCHREALTIME:-}
-if ((RC != 2)); then
-  fail "16000 two-char-line body ending in a negated closer should block, got rc=$RC"
-elif [[ -z "$dense_start" || -z "$dense_end" ]]; then
-  echo "SKIP: EPOCHREALTIME unavailable -- dense-body timing not measured"
-else
-  dense_ms=$(awk -v s="${dense_start/,/.}" -v e="${dense_end/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-  if ((dense_ms < 8000)); then
-    ok "16000 two-char-line body judged in ${dense_ms}ms (hooks.json timeout is 15s)"
-  else
-    fail "16000 two-char-line body took ${dense_ms}ms -- exceeds the 15s hook timeout"
-  fi
-fi
+timed_run "16000 two-char-line body" dense.md 2
 
 blank_run="$(printf '%20000s' '')"
 printf 'Closes #5\n\n## Summary\n\nx%s\n\n## Fix\n\nx\n\n## Verification\n\nx\n\n## Related\n\n- x\n' "$blank_run" >"$GATED/blanks.md"
-blanks_start=${EPOCHREALTIME:-}
-run "$GATED" "gh pr create -t T --body-file blanks.md"
-blanks_end=${EPOCHREALTIME:-}
-if ((RC != 0)); then
-  fail "compliant body with 20000 trailing blanks should allow, got rc=$RC"
-elif [[ -z "$blanks_start" || -z "$blanks_end" ]]; then
-  echo "SKIP: EPOCHREALTIME unavailable -- trailing-blank timing not measured"
-else
-  blanks_ms=$(awk -v s="${blanks_start/,/.}" -v e="${blanks_end/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-  if ((blanks_ms < 8000)); then
-    ok "20000 trailing blanks judged in ${blanks_ms}ms (hooks.json timeout is 15s)"
-  else
-    fail "20000 trailing blanks took ${blanks_ms}ms -- exceeds the 15s hook timeout"
-  fi
-fi
+timed_run "20000 trailing blanks" blanks.md 0
 
 for tmp_case in "compliant:$GOOD:0" "blocked:$BAD:2" "dense:@dense.md:2"; do
   tmp_name="${tmp_case%%:*}"
@@ -533,7 +524,7 @@ for tmp_case in "compliant:$GOOD:0" "blocked:$BAD:2" "dense:@dense.md:2"; do
   else
     tmp_cmd="$(gh_body "$tmp_body")"
   fi
-  tmp_dir="$(mktemp -d "$WORK/tmp.XXXX")"
+  tmp_dir="$(mktemp -d "$WORK/tmp.XXXX")" || exit 2
   tmp_payload=$(mk_payload "$GATED" "$tmp_cmd")
   tmp_rc=0
   (cd "$UNRELATED" && printf '%s' "$tmp_payload" | TMPDIR="$tmp_dir" bash "$HOOK" >/dev/null 2>&1) || tmp_rc=$?
@@ -622,40 +613,7 @@ done
   done
   printf '\n## Summary\n\nx\n\n## Fix\n\nx\n\n## Verification\n\nx\n\n## Related\n\n- x\n'
 } >"$GATED/big.md"
-perf_start=${EPOCHREALTIME:-}
-run "$GATED" "gh pr create -t T --body-file big.md"
-perf_end=${EPOCHREALTIME:-}
-if [[ -z "$perf_start" || -z "$perf_end" ]]; then
-  echo "SKIP: EPOCHREALTIME unavailable -- large-body timing not measured"
-elif ((RC != 0)); then
-  fail "1000-line compliant body should allow, got rc=$RC"
-else
-  perf_ms=$(awk -v s="${perf_start/,/.}" -v e="${perf_end/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-  if ((perf_ms < 8000)); then
-    ok "1000-line body judged in ${perf_ms}ms (hooks.json timeout is 15s)"
-  else
-    fail "1000-line body took ${perf_ms}ms -- too close to the 15s hook timeout"
-  fi
-fi
-
-timed_run() {
-  local label="$1" file="$2" want="$3" t0 t1 ms
-  t0=${EPOCHREALTIME:-}
-  run "$GATED" "gh pr create -t T --body-file $file"
-  t1=${EPOCHREALTIME:-}
-  if ((RC != want)); then
-    fail "$label: expected rc=$want, got rc=$RC"
-  elif [[ -z "$t0" || -z "$t1" ]]; then
-    echo "SKIP: EPOCHREALTIME unavailable -- $label timing not measured"
-  else
-    ms=$(awk -v s="${t0/,/.}" -v e="${t1/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-    if ((ms < 8000)); then
-      ok "$label judged in ${ms}ms (hooks.json timeout is 15s)"
-    else
-      fail "$label took ${ms}ms -- exceeds the 8s bound"
-    fi
-  fi
-}
+timed_run "1000-line body" big.md 0
 
 {
   yes w | head -n 30000 | tr '\n' ' '

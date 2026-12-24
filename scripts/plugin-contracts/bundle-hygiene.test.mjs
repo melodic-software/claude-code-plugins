@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { describe, it } from "node:test";
+
+import { checkBundleHygiene } from "./bundle-hygiene.mjs";
+
+function makeFixture() {
+  const root = mkdtempSync(join(tmpdir(), "bundle-hygiene-unit-"));
+  const write = (rel, content) => {
+    const full = join(root, ...rel.split("/"));
+    mkdirSync(join(full, ".."), { recursive: true });
+    writeFileSync(full, content, "utf8");
+    return full;
+  };
+  return { root, write };
+}
+
+function buildCtx(root, pluginFiles = []) {
+  const cache = new Map();
+  return {
+    root,
+    pluginFileSet: new Set(pluginFiles),
+    read: (p) => {
+      if (!cache.has(p)) cache.set(p, readFileSync(p, "utf8"));
+      return cache.get(p);
+    },
+    formatPath: (f, msg) => `${relative(root, f)}: ${msg}`,
+  };
+}
+
+describe("checkBundleHygiene", () => {
+  it("passes cleanly when scripts/plugin-bundles.txt is absent (Phase 2B-2A)", () => {
+    const { root, write } = makeFixture();
+    try {
+      const copy = write("plugins/alpha/lib/shared.sh", "#!/usr/bin/env bash\n");
+      const res = checkBundleHygiene(buildCtx(root, [copy]));
+      assert.deepEqual(res.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("passes when scripts/plugin-bundles.txt is active, canonicals exist, and zero copies are committed", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/shared.sh", "#!/usr/bin/env bash\n");
+      write("scripts/plugin-bundles.txt", "lib/shared.sh plugins/alpha/lib/shared.sh\n");
+      const res = checkBundleHygiene(buildCtx(root, []));
+      assert.deepEqual(res.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails when a committed bundle copy exists or a canonical source is missing", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/shared.sh", "#!/usr/bin/env bash\n");
+      write(
+        "scripts/plugin-bundles.txt",
+        [
+          "lib/shared.sh plugins/alpha/lib/shared.sh",
+          "lib/missing.sh plugins/alpha/lib/missing.sh",
+        ].join("\n"),
+      );
+      const committedCopy = write("plugins/alpha/lib/shared.sh", "#!/usr/bin/env bash\n");
+      const res = checkBundleHygiene(buildCtx(root, [committedCopy]));
+      assert.equal(res.failures.length, 2);
+      assert.ok(res.failures.some((m) => m.includes("committed bundle copy exists under plugins/")));
+      assert.ok(res.failures.some((m) => m.includes('canonical source "lib/missing.sh"')));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reports parse errors in malformed scripts/plugin-bundles.txt", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("scripts/plugin-bundles.txt", "../escape.sh plugins/alpha/lib/escape.sh\n");
+      const res = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(res.failures.length, 1);
+      assert.match(res.failures[0], /scripts\/plugin-bundles\.txt:/u);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

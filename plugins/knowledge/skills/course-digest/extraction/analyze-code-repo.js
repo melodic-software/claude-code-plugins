@@ -120,9 +120,9 @@ function buildReadme(githubUrl, structure, frameworks, fileCounts) {
     "## Structure",
     "",
     `Type: **${structure.type}**`,
-    structure.sections
-      ? `Sections: ${structure.sections.map((s) => s.name).join(", ")}`
-      : "",
+    ...(structure.sections
+      ? [`Sections: ${structure.sections.map((s) => s.name).join(", ")}`]
+      : []),
     "",
     "## Frameworks",
     "",
@@ -134,9 +134,7 @@ function buildReadme(githubUrl, structure, frameworks, fileCounts) {
     "",
     "See `analysis.json` for full details.",
     "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].join("\n");
 }
 
 async function main() {

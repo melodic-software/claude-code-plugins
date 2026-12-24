@@ -228,6 +228,36 @@ ln -s "$OUTSIDE" "$H/notes/out.md"
 assert_contains "a symlink from home to a file outside home and the repo is refused" \
   "$(surface_row notes/out.md)" $'\tsurface-outside-repository-and-home'
 
+cat >"$REPO/nested.md" <<'MD'
+# Doc
+
+````md
+```sh
+# not a heading
+```
+````
+
+Never use X.
+MD
+printf '# Doc\n\nNever use X.\n' >"$REPO/flat.md"
+cat >"$REPO/inline.md" <<'MD'
+```code``` in a line
+
+# Doc
+
+Never use X.
+MD
+nested="$(printf 'nested.md:9:I6\n' | home_ids | cut -f4)"
+inline="$(printf 'inline.md:5:I6\n' | home_ids | cut -f4)"
+flat="$(printf 'flat.md:3:I6\n' | home_ids | cut -f4)"
+assert_contains "the fence cases compare real anchors" "$flat" "flat.md=e:"
+assert_eq "only a matching fence line closes a longer fence" "${flat#*=}" "${nested#*=}"
+assert_eq "a line of inline code in triple backticks opens no fence" "${flat#*=}" "${inline#*=}"
+mkdir -p "$REPO/tab"$'\t'"dir"
+printf 'Never use X.\n' >"$REPO/tab"$'\t'"dir/x.md"
+assert_contains "a path holding a control character is refused" \
+  "$(printf 'tab\tdir/x.md:1:I6\n' | home_ids)" $'\tsurface-contains-control-character'
+
 script_table="$(sed -n 's/^    \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\)) echo "\([^"]*\)" ;;$/\1 \3/p' "$IDS" | LC_ALL=C sort)"
 # shellcheck disable=SC2016 # the backticks are literal markdown code spans
 ref_table="$(sed -n 's/^| \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\) | `\([^`]*\)` | [12] |$/\1 \3/p' \

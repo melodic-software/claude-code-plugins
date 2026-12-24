@@ -106,6 +106,10 @@ class CheckUsageLimitResetTests(unittest.TestCase):
         result = self.invoke(MSG, "--received", "2026-09-29T14:35:00")
         self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_offsetless_now_is_unparsed(self) -> None:
+        result = self.invoke(MSG, "--now", "2026-07-25T10:25:00")
+        self.assertEqual(result.returncode, 2, result.stdout)
+
     def test_parse_reset_received_midnight_rolls_forward(self) -> None:
         mod = _load_module()
         reset_at = mod.parse_reset(

@@ -161,6 +161,10 @@ ecos=()
 languages=()
 for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/ecosystems/*.yaml; do
   [[ -f "$eco" ]] || continue
+  if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"*.org.yaml ]]; then
+    row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: an org record is read only from docs/conventions/ecosystems/, where the organization's sync writes it; delete this file"
+    continue
+  fi
   if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"* && -f "$REPO_ROOT/docs/conventions/ecosystems/${eco##*/}" ]]; then
     row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: docs/conventions/ecosystems/${eco##*/} takes its place; delete it"
     continue
@@ -168,6 +172,7 @@ for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/
   language="${eco##*/}"
   language="${language%.yaml}"
   language="${language%.local}"
+  language="${language%.org}"
   ecos+=("$eco")
   languages+=("$language")
 done
@@ -266,7 +271,7 @@ check_collector() {
     return
   fi
   if [[ "$PROJECT_BOUND" == *" $name "* ]]; then
-    row WARN "collector $name" "$version; probe only: resolves from the project's node_modules and needs its configuration, which a bundled fixture cannot supply"
+    row WARN "collector $name" "$version; probe only: needs the project's configuration, which a bundled fixture cannot supply"
     return
   fi
   if [[ -z "$files" ]]; then
@@ -275,14 +280,15 @@ check_collector() {
   fi
   local -a fx
   read -ra fx <<<"$files"
-  local work="$LIVE/$name" proj="$PWD" f rc rows err on="${fx[0]}"
+  local work="$LIVE/$name" search="$PATH" f rc rows err on="${fx[0]}"
+  [[ "${CODE_METRICS_REPOSITORY_TOOLS:-}" == 1 ]] && search+=":$PWD/node_modules/.bin"
   [[ ${#fx[@]} -gt 1 ]] && on+=" +$((${#fx[@]} - 1))"
   mkdir -p "$work"
   for f in "${fx[@]}"; do
     mkdir -p "$work/$(dirname "$f")"
     cp "$FIXTURES/$f" "$work/$f"
   done
-  (cd "$work" && PATH="$proj/node_modules/.bin:$PATH" "${PY[@]}" "$adapter" collect "$language" "$measure" "${fx[@]}" >"$LIVE/$name.out" 2>"$LIVE/$name.err")
+  (cd "$work" && PATH="$search" "${PY[@]}" "$adapter" collect "$language" "$measure" "${fx[@]}" >"$LIVE/$name.out" 2>"$LIVE/$name.err")
   rc=$?
   rows="$(grep -c '^{' "$LIVE/$name.out" || true)"
   err="$(head -n 1 "$LIVE/$name.err" | tr -d '\r')"

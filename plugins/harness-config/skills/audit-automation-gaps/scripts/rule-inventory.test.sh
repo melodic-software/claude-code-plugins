@@ -214,6 +214,13 @@ EOF
 mkdir -p "$D/docs/conventions/ecosystems"
 printf 'test-cmd: "go test ./..."\n' >"$D/docs/conventions/ecosystems/lang.yaml"
 printf 'test-cmd: "legacy test"\n' >"$D/.claude/ecosystems/lang.yaml"
+printf 'test-cmd: "org test"\nfix-cmd: "org format"\ncheck-cmd: "org check"\n' >"$D/docs/conventions/ecosystems/lang.org.yaml"
+printf 'check-cmd: null\n' >>"$D/docs/conventions/ecosystems/lang.yaml"
+printf 'test-cmd: "org only test"\n' >"$D/docs/conventions/ecosystems/orgonly.org.yaml"
+printf 'fix-cmd: "org fix"\ntest-cmd: "org shell test"\n' >"$D/docs/conventions/ecosystems/shell.org.yaml"
+printf 'test-cmd: "spaced org test"\nfix-cmd: "spaced org fix"\n' >"$D/docs/conventions/ecosystems/spaced.org.yaml"
+printf 'test-cmd : "spaced team test"\n"fix-cmd": "spaced team fix"\n' >"$D/docs/conventions/ecosystems/spaced.yaml"
+printf 'check-cmd: "legacy org check"\n' >"$D/.claude/ecosystems/misplaced.org.yaml"
 cat >"$D/docs/conventions/harness-config.yaml" <<'EOF'
 rule_inventory:
   declared:
@@ -257,6 +264,15 @@ assert_line "D: test-cmd" "$rows" "$(printf 'shell test-cmd: bash run-tests.sh\t
 assert_line "D: fix-cmd is the formatter rung, not a check rung" "$rows" "$(printf 'shell fix-cmd: shfmt -w <files>\t.claude/ecosystems/shell.yaml\tformatter\t2')"
 assert_line "D: a record at the convention home is read" "$rows" "$(printf 'lang test-cmd: go test ./...\tdocs/conventions/ecosystems/lang.yaml\tbehavior-test\t2')"
 assert_no "D: a legacy record the convention home shadows is not read" "$rows" "legacy test"
+assert_line "D: an org record alone is read under its ecosystem id" "$rows" "$(printf 'orgonly test-cmd: org only test\tdocs/conventions/ecosystems/orgonly.org.yaml\tbehavior-test\t2')"
+assert_line "D: an org command the team file leaves out is read" "$rows" "$(printf 'lang fix-cmd: org format\tdocs/conventions/ecosystems/lang.org.yaml\tformatter\t2')"
+assert_no "D: an org command the team file replaces is not read" "$rows" "lang test-cmd: org test"
+assert_no "D: an org command the team file sets to null is not read" "$rows" "org check"
+assert_no "D: an org command a legacy team file replaces is not read" "$rows" "org shell test"
+assert_no "D: an org command is replaced by a team key written with quotes or a space before the colon" "$rows" "spaced org"
+assert_line "D: a team key with a space before the colon is read" "$rows" "$(printf 'spaced test-cmd: spaced team test\tdocs/conventions/ecosystems/spaced.yaml\tbehavior-test\t2')"
+assert_line "D: a quoted team key is read" "$rows" "$(printf 'spaced fix-cmd: spaced team fix\tdocs/conventions/ecosystems/spaced.yaml\tformatter\t2')"
+assert_no "D: an org record at the legacy location is not read" "$rows" "legacy org check"
 assert_no "D: no analyzer-pack-rule row carries fix-cmd" "$(grep -F "	analyzer-pack-rule	" <<<"$rows")" "fix-cmd"
 assert_no "D: a null command with a trailing comment records nothing" "$rows" "build-cmd"
 assert_no "D: a comment-only command value records nothing" "$rows" "docs fix-cmd"
@@ -342,6 +358,12 @@ printf 'rule_inventory:\n  declared:\n    - rule: "stale default-home rule"\n   
 out="$(bash "$GEN" --root "$H")"
 assert_no "home not applicable: file not read" "$(bash "$GEN" --root "$H" --rows)" "stale default-home rule"
 assert_line "home not applicable: named" "$out" "- declared: not read, so no declared rows: no convention home applies to this root (docs/conventions/harness-config.yaml is present and not read)"
+
+M="$TMP/empty-matcher"
+mkdir -p "$M/.claude"
+printf '{"hooks":{"PreToolUse":[{"matcher":"","hooks":[{"type":"command","command":"x","if":"Bash(rm *)"}]}]}}\n' >"$M/.claude/settings.json"
+assert_line "empty matcher: printed as *, with its condition apart" "$(bash "$GEN" --root "$M" --rows)" \
+  "$(printf 'PreToolUse * if Bash(rm *)\t.claude/settings.json hooks\taction-guard\t2')"
 
 bash "$GEN" --bogus >/dev/null 2>&1
 assert_eq "unknown argument exits 2" 2 "$?"

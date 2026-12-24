@@ -3,7 +3,7 @@
 # shellcheck disable=SC2016  # child programs stay single-quoted so this shell does not expand $1 before bash -c
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -218,7 +218,7 @@ else
   fail "classify bad ref rc=$rc out=$out"
 fi
 
-repo="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+repo="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 git_init_test_repo "$repo" >/dev/null
 printf 'seed\n' >"$repo/f.txt"
 git_test_config "$repo" add -A >/dev/null
@@ -312,7 +312,7 @@ else
   fail "stale base-ref allowlist entries: $stale"
 fi
 
-scratch="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+scratch="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 printf '%s\n' 'git rev-parse -q --verify "$b^{commit}" >/dev/null || exit 2' >"$scratch/scratch.sh"
 if [[ -n "$(base_ref_predicate_hits "$scratch")" ]]; then
   ok "a scratch script hand-rolling the predicate is caught"

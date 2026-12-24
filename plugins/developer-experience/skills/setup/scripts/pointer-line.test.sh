@@ -835,7 +835,7 @@ test_unwritable_root_reports_write_error() {
 
 test_unreadable_agents_reports_internal_error() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   chmod 000 "$r/AGENTS.md"
   if [[ -r "$r/AGENTS.md" ]]; then

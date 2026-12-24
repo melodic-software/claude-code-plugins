@@ -1,4 +1,4 @@
-import { AV, CONFIRM_OTHER, isSentStatus, plural } from "./dom-utils.js";
+import { AV, CONFIRM_OTHER, isSentStatus, plural, setKids } from "./dom-utils.js";
 
 export function createState(ctx) {
   const { Core, E, OTHER, btn, root } = ctx;
@@ -79,7 +79,7 @@ export function createState(ctx) {
     clearTimeout(PK.timer); PK.timer = setTimeout(flushPrefs, 500);
   }
   function flushPrefs() {
-    if (ctx.dead || !Object.keys(PK.out).length) return;
+    if (!Object.keys(PK.out).length) return;
     if (!Core.state.me) { PK.timer = setTimeout(flushPrefs, 1500); return; }
     const set = PK.out; PK.out = {};
     Core.savePrefs(set).then(j => {
@@ -109,8 +109,7 @@ export function createState(ctx) {
   const setOpenRounds = set => { setPrefs({ expandedRounds: [...set].sort((a, b) => a - b) }); ctx.fn.render(); };
   const following = () => !!pref("follow", false) && Boolean(Core.state.settings.follow ?? true);
 
-  const offs = [];
-  const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); offs.push(() => t.removeEventListener(ev, fn, opt)); };
+  const on = (t, ev, fn, opt) => t.addEventListener(ev, fn, opt);
 
   Core.context = () => ({ view: ui.mode, tab: phone.matches ? ui.tab : "", qid: ui.cur || "", round: Core.state.questions.length ? curRound().current : null });
 
@@ -133,6 +132,14 @@ export function createState(ctx) {
     E("span", null, youOr(cid, name)),
     ...(ts ? [E("span", "vf-card-time", since(ts))] : []),
   ];
+  const paintWho = (el, cid, name, ts, tail = "") => {
+    const key = [cid, name, since(ts), st().showNames, tail].join("|");
+    if (el._k === key) return;
+    el._k = key;
+    const parts = whoLine(cid, name, ts);
+    if (tail) parts[cid ? 1 : 0].append(tail);
+    setKids(el, parts);
+  };
   function names(list) {
     const n = list.map(p => disp(p.name));
     return n.length <= 2 ? n.join(" and ") : `${n[0]} and ${n.length - 1} others`;
@@ -302,8 +309,8 @@ export function createState(ctx) {
   Object.assign(ctx, {
     phone, coarse, docked, tapW, lightOS, store, ui, restoreUnsent, hasUnsentDrafts, saveUnsent,
     roundOf, curRound, roundStatus, prefs, pref, setPrefs, migratePrefs, sendPrefsNow,
-    tb, setTb, claudePref, openRounds, setOpenRounds, following, offs, dead: false, on,
-    st, disp, isMe, youOr, since, awayFor, nameOf, removeAsk, av, whoLine, names, dialogEl, presState, presWord, presDot, avStack,
+    tb, setTb, claudePref, openRounds, setOpenRounds, following, on,
+    st, disp, isMe, youOr, since, awayFor, nameOf, removeAsk, av, whoLine, paintWho, names, dialogEl, presState, presWord, presDot, avStack,
     showMore, votesOf, byVotes, leadOf, ordered, agreeing, openSugs, qById, notOpenYet, closedToMe, readOnly, myRec, hasAnswered,
     askedOfMe, otherAnswer, myState, isOpenForMe, catchUp, catchUpEl, optionsOf, isChoice, isFormat, otherOf, realOptions,
     savedPick, commentFirst, pickedText, peopleAnswers, claudeHidden, resultsWait, claudeChosen,

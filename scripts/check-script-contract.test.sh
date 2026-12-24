@@ -69,7 +69,6 @@ REGISTRY=(
   "check-pr-require-checks-diff-base.sh|-|-|-"
   "check-publisher-token-alignment.sh|-|-|-"
   "check-purged-em-dashes.sh|jq|-|-"
-  "check-queue-front-matter.sh|-|-|queue_front_matter"
   "check-shell-portability.sh|-|-|-"
   "check-silent-revert.sh|git|--verify-known-incidents|-"
   "check-silent-skips.sh|-|-|-"
@@ -121,7 +120,7 @@ hidden_path() {
     HIDDEN_PATH="${HIDDEN_PATHS[$tool]}"
     return 0
   fi
-  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || return 2
+  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
   local -a parts=() kept=() links=()
   IFS=':' read -r -a parts <<<"$PATH"
   for entry in "${parts[@]}"; do
@@ -338,23 +337,6 @@ recipe::cost_figures() {
   capture run_in "$f" bash scripts/check-cost-figures.sh --check
 }
 
-recipe::queue_front_matter() {
-  local status=unclaimed
-  [[ "$1" == violation ]] && status=open
-  fixture_tree::build f --sut "$SELF_DIR/check-queue-front-matter.sh" --label queue || return 2
-  mkdir -p "$f/queue"
-  cat >"$f/queue/20260908-item.md" <<EOF
----
-id: 20260908-item
-title: Item
-status: $status
-created: 2026-09-08T12:00:00Z
-producer: contract-suite
----
-EOF
-  capture run_in "$f" bash scripts/check-queue-front-matter.sh queue
-}
-
 recipe::html_assets() {
   local asset=plugins/demo/reference/html-chrome.html
   fixture_tree::build f --sut "$SELF_DIR/check-html-assets.sh" --git --plugins || return 2
@@ -508,7 +490,6 @@ declare -A VIOLATION_NEEDLE=(
   [exec_form_windows_probe]='EXEC-FORM WINDOWS:'
   [hook_slow_shapes]='ENV SHEBANG:'
   [killswitch_hoist]='VIOLATION:'
-  [queue_front_matter]='VIOLATION:'
   [html_assets]='MISSING:'
   [token_literals]='TOKEN LITERAL: plugins/demo/templates/view.html:1:'
   [changelog_parity]='MISSING CHANGELOG:'

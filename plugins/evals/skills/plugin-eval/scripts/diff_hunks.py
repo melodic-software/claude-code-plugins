@@ -109,17 +109,14 @@ def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
 
 def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
     """Each `-U0` hunk, or None for a binary diff."""
+    raw_hunks = no_run_text._raw_hunks(diff_text)
+    if raw_hunks is None:
+        return None
     hunks: list[Hunk] = []
-    for line in diff_text.splitlines():
-        if line.startswith("Binary files "):
-            return None
-        match = no_run_text.HUNK_HEADER_RE.match(line)
-        if match:
-            hunks.append(_new_hunk(match, options))
-        elif hunks and line.startswith("-") and not line.startswith("---"):
-            hunks[-1].old_lines.append(line[1:])
-        elif hunks and line.startswith("+") and not line.startswith("+++"):
-            hunks[-1].new_lines.append(line[1:])
+    for header, old_lines, new_lines in raw_hunks:
+        hunk = _new_hunk(header, options)
+        hunk.old_lines, hunk.new_lines = old_lines, new_lines
+        hunks.append(hunk)
     for hunk in hunks:
         if hunk.may_cut and (
             (

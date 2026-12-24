@@ -14,7 +14,7 @@
       },
       "last_checked": "2026-11-07",
       "next_due": "2026-12-25",
-      "notes": "Settings name a model family and follow a release with no edit. This row covers what still needs a person's judgment. (1) Effort: check that each effort level set beside a family still fits the new model, such as observer_analysis_effort in session-flow, whose pilot plugins/session-flow/reference/observer-analysis.md describes. (2) Guards, hooks and gates: run /overengineering:delta over them to see whether each still earns its keep. Record the result in the body of the pull request that advances last_checked (/work-items:track recheck). Nothing watches for a release, so run the row sooner when you notice one.",
+      "notes": "Settings name a model family and follow a release with no edit. This row covers what still needs a person's judgment. (1) Effort: check that each effort level set beside a family still fits the new model, such as observer_analysis_effort in session-flow, whose pilot plugins/session-flow/reference/observer-analysis.md describes. (2) Guards, hooks and gates: run /overengineering:delta over them to see whether each still earns its keep. Record the result in the body of the pull request that advances last_checked (/work-items:track recheck). on-claude-code-release.yml opens an issue when a Claude Code release moves sonnet or opus to a new model ID; run the row then instead of waiting for next_due.",
       "close_previous": true
     },
     {

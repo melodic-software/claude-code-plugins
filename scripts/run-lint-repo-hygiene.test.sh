@@ -11,7 +11,7 @@ SCRIPT="$ROOT/scripts/run-lint-repo-hygiene.sh"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
@@ -149,6 +149,12 @@ import os, sys
 with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
     fh.write("lint-ratchets " + " ".join(sys.argv[1:]) + "\n")
 EOF
+cat >"$mg_repo/scripts/lint-ratchet.py" <<'EOF'
+import os, sys
+with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
+    fh.write("pyright-comparison " + " ".join(sys.argv[1:]) + "\n")
+sys.exit(int(os.environ.get("PYRIGHT_RC", "0")))
+EOF
 cat >"$mg_repo/scripts/check-vocabulary.py" <<'EOF'
 import os, sys
 with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
@@ -161,6 +167,24 @@ git -C "$mg_repo" init -q -b main
 git -C "$mg_repo" add -A
 git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "base"
 mg_base="$(git -C "$mg_repo" rev-parse HEAD)"
+
+pyright_gate() {
+  : >"$TMP_ROOT/pyright-gate.log"
+  GATE_LOG="$TMP_ROOT/pyright-gate.log" HYGIENE_OUTPUT_DIR="$TMP_ROOT/pyright-gate" \
+    GITHUB_STEP_SUMMARY="$TMP_ROOT/pyright-gate.md" GITHUB_EVENT_NAME=pull_request \
+    LINT_REPO_HYGIENE_ONLY=lint-ratchets DIFF_BASE="$1" PYRIGHT_RC="$2" \
+    bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" >/dev/null 2>&1
+}
+if ! pyright_gate "$mg_base" 1 && grep -qxF "pyright-comparison pyright --base-ref $mg_base" "$TMP_ROOT/pyright-gate.log"; then
+  ok "lint-ratchets fails when the Pyright comparison with the lane base fails"
+else
+  bad "lint-ratchets fails when the Pyright comparison with the lane base fails" "$(cat "$TMP_ROOT/pyright-gate.log")"
+fi
+if pyright_gate "" 0 && grep -qxF 'pyright-comparison pyright' "$TMP_ROOT/pyright-gate.log"; then
+  ok "lint-ratchets compares with nothing when the lane has no base"
+else
+  bad "lint-ratchets compares with nothing when the lane has no base" "$(cat "$TMP_ROOT/pyright-gate.log")"
+fi
 
 printf 'updated text\n' >"$mg_repo/docs/readme.txt"
 git -C "$mg_repo" add docs/readme.txt

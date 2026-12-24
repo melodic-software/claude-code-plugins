@@ -108,7 +108,7 @@ function validateAgainstSchema(record) {
   const problems = [];
   for (const key of schema.required) if (!Object.hasOwn(record, key)) problems.push(`missing ${key}`);
   for (const [key, value] of Object.entries(record)) {
-    const spec = schema.properties[key];
+    const spec = schema.$defs.layer.properties[key];
     if (!spec) continue;
     const types = [spec.type].flat();
     const actual = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
@@ -170,6 +170,135 @@ describe("write mode", needsGit, () => {
     const { status, stderr } = write(root, [...THREE, "assumed: typescript.requires=make build (Makefile:1)"]);
     assert.equal(status, 1);
     assert.match(stderr, /not a command key/);
+  });
+
+  describe("beside an org record", () => {
+    const ORG = "docs/conventions/ecosystems/typescript.org.yaml";
+    const DIFFERENCE = 'test-cmd: "npm test"\n';
+    const ORG_GLOBS = 'globs: ["**/*.ts"]\n';
+    const orgFixture = (text = ORG_GLOBS) => repoFixture({ ...BASE_FILES, [ORG]: text });
+    const writeDraft = (root, { lines = [THREE[1]], globs = [] } = {}) => {
+      const out = join(root, "typescript.yaml");
+      const globArgs = globs.flatMap((glob) => ["--glob", glob]);
+      const args = ["write", "--ecosystem", "typescript", ...globArgs, "--out", out, "--repo", root];
+      return { ...run(args, `${lines.join("\n")}\n`), out };
+    };
+    const assertRefused = ({ status, out, stderr }, pattern) => {
+      assert.equal(status, 1, stderr);
+      assert.equal(existsSync(out), false);
+      assert.match(stderr, pattern);
+    };
+
+    it("reads a line the org record holds as already recorded and proposes only the rest", () => {
+      const root = orgFixture(`${ORG_GLOBS}build-cmd: "make build"\n`);
+      const recorded = `assumed: typescript.build-cmd=make build (${ORG}:2)`;
+      const { status, out, stderr } = writeDraft(root, { lines: [recorded, THREE[1]] });
+      assert.equal(status, 0, stderr);
+      assert.match(stderr, /note: .*typescript\.org\.yaml:2.*already recorded, not proposed/);
+      assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "test-cmd": "npm test" });
+    });
+
+    it("writes only the difference when no --glob is given", () => {
+      const { status, out, stderr } = writeDraft(orgFixture());
+      assert.equal(status, 0, stderr);
+      assert.equal(readFileSync(out, "utf8"), DIFFERENCE);
+    });
+
+    it("refuses to propose a command the org record sets, null included", () => {
+      for (const value of ['"org-test"', "null"]) {
+        const root = orgFixture(`${ORG_GLOBS}test-cmd: ${value}\n`);
+        assertRefused(writeDraft(root), /typescript\.test-cmd: docs\/conventions\/ecosystems\/typescript\.org\.yaml:2 already sets it/);
+      }
+    });
+
+    it("refuses --glob when the org record sets globs", () => {
+      assertRefused(writeDraft(orgFixture(), { globs: ["**/*.ts"] }), /typescript\.globs: .*typescript\.org\.yaml:1 already sets it.*leave out --glob/);
+    });
+
+    it("still needs --glob when the org record is absent, empty, malformed or sets no globs", () => {
+      const absent = repoFixture(BASE_FILES);
+      const others = ["", "globs: {bad\n", 'check-cmd: "x"\n', "globs: []\n"].map((text) => orgFixture(text));
+      for (const root of [absent, ...others]) {
+        assertRefused(writeDraft(root), /give at least one non-empty --glob/);
+        const { status, stderr } = writeDraft(root, { globs: ["**/*.ts"] });
+        assert.equal(status, 0, stderr);
+      }
+    });
+
+    it("reads the org globs in every list form", () => {
+      for (const globs of ["globs:\n  - '**/*.ts' # sources\n", "globs: [\n  \"**/*.ts\",\n]\n", "'globs' : ['**/*.ts']\n"]) {
+        const { status, out, stderr } = writeDraft(orgFixture(globs));
+        assert.equal(status, 0, stderr);
+        assert.equal(readFileSync(out, "utf8"), DIFFERENCE);
+      }
+    });
+
+    const verifyText = (root, text) => {
+      const record = join(root, "typescript.yaml");
+      writeFileSync(record, text);
+      return run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `${THREE[1]}\n`);
+    };
+
+    it("reads an org record that does not parse as absent, in both modes", () => {
+      for (const broken of ["check-cmd: {bad\n", 'check-cmd: "bad\n', 'check-cmd: "a" b\n', "check-cmd: a: b\n", ORG_GLOBS, "  stray\n"]) {
+        const root = orgFixture(`${ORG_GLOBS}test-cmd: "org-test"\n${broken}`);
+        assertRefused(writeDraft(root), /give at least one non-empty --glob/);
+        const withoutGlobs = verifyText(root, DIFFERENCE);
+        assert.equal(withoutGlobs.status, 1, broken);
+        assert.match(withoutGlobs.stderr, /no non-empty globs list/);
+        const complete = verifyText(root, ORG_GLOBS + DIFFERENCE);
+        assert.equal(complete.status, 0, complete.stderr);
+      }
+    });
+
+    it("keeps the keys of an org record written in any common YAML form", () => {
+      const forms = [
+        "check-cmd: |\n  a: {b\n\n  # c\n",
+        "notes: >-\n  folded\n",
+        'notes: "two\n  lines \\u0041"\n',
+        "notes: two\n  plain lines\n",
+        "tool-pin: {ruff: '1.2', shfmt: \"3\"}\n",
+        "gates:\n- name: a\n  cmd: |\n    b: [\n  trigger-globs: [\n    '*.ts', # c\n  ]\n",
+        "requires:\n  check-cmd:\n    - name: a\n      probe: b\n",
+      ];
+      for (const form of forms) {
+        const root = orgFixture(`---\n${ORG_GLOBS}${form}test-cmd: "org-test"\n`);
+        assertRefused(writeDraft(root), /typescript\.test-cmd: .*already sets it/);
+      }
+    });
+
+    it("keeps the keys of an org record whatever surrounds its document markers", () => {
+      const body = `${ORG_GLOBS}test-cmd: "org-test"\n`;
+      for (const framed of [`# synced\n\n---\n${body}`, `%YAML 1.2\n---\n${body}`, `---\n${body}...\n`]) {
+        assertRefused(writeDraft(orgFixture(framed)), /typescript\.test-cmd: .*already sets it/);
+      }
+    });
+
+    it("verifies a record with no globs, and refuses an empty globs list", () => {
+      const root = orgFixture();
+      const passed = verifyText(root, DIFFERENCE);
+      assert.equal(passed.status, 0, passed.stderr);
+      const refused = verifyText(root, `globs: []\n${DIFFERENCE}`);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /no non-empty globs list/);
+    });
+
+    it("verify refuses a record that repeats the org globs or replaces an org command", () => {
+      const repeated = verifyText(orgFixture(), ORG_GLOBS + DIFFERENCE);
+      assert.equal(repeated.status, 1);
+      assert.match(repeated.stderr, /typescript\.globs: .*typescript\.org\.yaml:1 already sets it.*delete globs from the record/);
+      const replaced = verifyText(orgFixture(`${ORG_GLOBS}test-cmd: "org-test"\n`), DIFFERENCE);
+      assert.equal(replaced.status, 1);
+      assert.match(replaced.stderr, /typescript\.test-cmd: .*typescript\.org\.yaml:2 already sets it.*delete test-cmd from the record/);
+    });
+
+    it("verify refuses a record with no globs when no org record at the base sets them", () => {
+      for (const root of [repoFixture(BASE_FILES), orgFixture("")]) {
+        const refused = verifyText(root, DIFFERENCE);
+        assert.equal(refused.status, 1);
+        assert.match(refused.stderr, /no non-empty globs list/);
+      }
+    });
   });
 
   it("leaves a gate's line out of the record with a note", () => {
@@ -757,7 +886,7 @@ describe("parsing", () => {
 
   it("knows every command key the schema defines", () => {
     const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
-    const schemaCommands = Object.keys(schema.properties).filter((key) => key.endsWith("-cmd"));
+    const schemaCommands = Object.keys(schema.$defs.layer.properties).filter((key) => key.endsWith("-cmd"));
     assert.deepEqual([...COMMAND_KEYS].sort(), schemaCommands.sort());
   });
 });

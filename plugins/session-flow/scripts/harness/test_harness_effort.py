@@ -197,6 +197,38 @@ class HopChainEffortTests(unittest.TestCase):
             hop_chain.build_parser().parse_args(["--effort", "turbo"])
         self.assertEqual(ctx.exception.code, 2)
 
+    def test_json_output_that_is_not_an_object_is_an_unparsable_hop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = hop_chain.build_parser().parse_args(
+                ["--model", "claude-opus-5-5", "--plugin-dir", str(root)]
+            )
+            (root / ".work").mkdir()
+            with (
+                mock.patch.object(
+                    hop_chain.shutil, "which", return_value="/fake/claude"
+                ),
+                mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 353)),
+                mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
+                mock.patch.object(
+                    hop_chain.subprocess, "Popen", _make_fake_popen([], stdout="[]")
+                ),
+            ):
+                runner = cast(Any, hop_chain.live_runner(cfg))
+                result = runner(
+                    hop_chain.HopCall(
+                        run=1,
+                        hop=1,
+                        session_id="sid-1",
+                        prompt="hello",
+                        fixture=root,
+                        projects_root=root / "projects",
+                        plugin_dir=root,
+                    )
+                )
+        self.assertEqual(result["subtype"], "error_unparsable_output")
+        self.assertEqual(result["session_id"], "sid-1")
+
     def test_live_runner_effort_default_env_and_flag_overrides(self) -> None:
         cases = (
             ("default_medium", None, None, "medium"),
@@ -828,6 +860,18 @@ class StoppedChainRowTests(unittest.TestCase):
                     later_cells[2:7], ["", "m", "low", "2.1.400", "not_run"]
                 )
                 self.assertEqual(later_cells[-1], later)
+
+
+class CopyArgumentTests(unittest.TestCase):
+    def test_a_copy_without_an_arm_is_a_usage_error(self) -> None:
+        argv = ["run", "--root", "/r", "--tmpdir", "/t", "--out", "/o"]
+        argv += ["--model", "claude-test-1", "--judge-model", "claude-judge-1"]
+        argv += ["--arm", "before", "--reader", "claude-code", "--copy", "/plugin"]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+            resume_eval.main(argv)
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("argument --copy", err.getvalue())
 
 
 class GeneratedChainTests(unittest.TestCase):

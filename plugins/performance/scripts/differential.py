@@ -186,14 +186,19 @@ def path_spellings(path: pathlib.Path) -> set[str]:
 
 
 def run_one(argv: list[str], stdin: str | None, timeout: int) -> tuple[int, str, str]:
-    completed = subprocess.run(  # noqa: S603 - argv is caller-declared, never a shell string
-        argv,
-        input=stdin or "",
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        completed = subprocess.run(  # noqa: S603 - argv is caller-declared, never a shell string
+            argv,
+            input=stdin or "",
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except OSError as error:
+        raise HarnessError(f"{argv[0]!r} could not be launched: {error}") from None
+    except subprocess.TimeoutExpired as error:
+        raise HarnessError(f"{argv!r} timed out after {error.timeout}s") from None
     return completed.returncode, completed.stdout, completed.stderr
 
 

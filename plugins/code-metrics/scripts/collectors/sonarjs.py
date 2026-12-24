@@ -6,8 +6,8 @@ Adapter contract (design/contracts.md section 3): `probe`, `measures`,
 
 `probe` needs both halves and never installs either (design T14):
 
-  1. `eslint`, on PATH first, then `node_modules/.bin/eslint` under the
-     current working directory.
+  1. `eslint`, on PATH, then the repository's own copy when the user allows it
+     (`repository_tool`).
   2. `eslint-plugin-sonarjs`, looked up as
      `node_modules/eslint-plugin-sonarjs/package.json` in the working
      directory and then in each ancestor directory. That is the same walk
@@ -43,9 +43,11 @@ from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     emit_parsed,
     eslint_results,
+    no_tool,
     print_version,
     require_python,
     resolve_eslint,
@@ -75,7 +77,7 @@ def resolve_plugin() -> str | None:
 def probe() -> int:
     exe = resolve_eslint()
     if not exe:
-        print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool("eslint"), file=sys.stderr)
         return 1
     if not resolve_plugin():
         print(
@@ -129,7 +131,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe or not resolve_plugin():
         print(f"eslint with {PLUGIN} did not resolve", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved eslint binary argv
+    result = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows; argv_path keeps file names from being options
         [
             exe,
             "--format",
@@ -138,7 +140,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             "sonarjs",
             "--rule",
             json.dumps({RULE: ["error", 0]}),
-            *files,
+            *map(argv_path, files),
         ],
         capture_output=True,
         text=True,
@@ -159,7 +161,7 @@ def measures() -> None:
 
 INSTALL_HINT = (
     "eslint-plugin-sonarjs: https://github.com/SonarSource/eslint-plugin-sonarjs "
-    "(npm install --save-dev eslint eslint-plugin-sonarjs)"
+    "(npm install -g eslint; npm install --save-dev eslint-plugin-sonarjs in the repository)"
 )
 
 

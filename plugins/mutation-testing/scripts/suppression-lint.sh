@@ -15,6 +15,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_KINDS="$SCRIPT_DIR/../skills/principles/reference/scaling-and-suppression.md"
 US=$'\037'
 TAB=$'\t'
+BLANKS="[ $TAB]*"
+MAPPING_RE="^suppressions:${BLANKS}([{]${BLANKS}[}]${BLANKS})?([ $TAB]#.*)?\$"
+INLINE_RE="^suppressions:${BLANKS}([{]|[[])"
 
 usage() {
   cat <<'EOF'
@@ -92,7 +95,7 @@ read_kinds() {
 }
 
 parse_record() {
-  awk -v tab="$TAB" '
+  awk -v tab="$TAB" -v mapping="$MAPPING_RE" -v inline="$INLINE_RE" '
     BEGIN { entry_indent = -1 }
     function unquote(v,   f, l) {
       if (length(v) >= 2) {
@@ -159,9 +162,9 @@ parse_record() {
       if (substr(body, 1, 1) == "\t") { err("tab indentation is not YAML"); next }
 
       if (!found) {
-        if (cur_indent == 0 && body ~ /^suppressions:[ \t]*(\{\}[ \t]*)?$/) {
+        if (cur_indent == 0 && body ~ mapping) {
           found = 1
-          if (body ~ /\{\}/) done = 1
+          if (body ~ inline) done = 1
         }
         next
       }
@@ -195,6 +198,17 @@ parse_record() {
     }
     END { close_entry() }
   ' "$1"
+}
+
+find_refused_mapping() {
+  local line refused=""
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [[ ! "$line" =~ $MAPPING_RE ]] || return 0
+    refused="$line"
+    [[ ! "$line" =~ $INLINE_RE ]] || break
+  done < <(grep -a '^suppressions:' "$1")
+  [[ -z "$refused" ]] || printf 'F%ssuppressions: is not a block mapping:  %s\n' "$TAB" "$refused"
 }
 
 kinds_file="$DEFAULT_KINDS"
@@ -329,8 +343,10 @@ for record in "${records[@]}"; do
   printf 'record %s\n' "$record"
   path="$record"
   if [[ "$record" == "-" ]]; then
-    stdin_copy="$(mktemp)" || die "cannot buffer stdin"
-    cat >"$stdin_copy"
+    if [[ -z "$stdin_copy" ]]; then
+      stdin_copy="$(mktemp)" || die "cannot buffer stdin"
+      cat >"$stdin_copy"
+    fi
     path="$stdin_copy"
   elif [[ ! -e "$record" ]]; then
     printf 'absent %s\n' "$record"
@@ -338,7 +354,8 @@ for record in "${records[@]}"; do
   fi
   [[ -r "$path" ]] || die "record is not readable: $record"
 
-  stream="$(parse_record "$path")"
+  stream="$(find_refused_mapping "$path")"
+  [[ -n "$stream" ]] || stream="$(parse_record "$path")"
   if grep -q "^F$TAB" <<<"$stream"; then
     printf '%s\n' "$stream" | sed -n "s/^F$TAB/unparseable: /p" >&2
     die "cannot grade $record"

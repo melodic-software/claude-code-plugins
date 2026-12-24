@@ -62,7 +62,7 @@ def _kill_process_tree(proc: subprocess.Popen[str]) -> None:
     if os.name == "nt":
         taskkill = shutil.which("taskkill")
         if taskkill:
-            subprocess.run(  # noqa: S603 - validated argv, no shell
+            subprocess.run(  # noqa: S603 - fixed taskkill argv with the child's pid
                 [taskkill, "/F", "/T", "/PID", str(proc.pid)],
                 check=False,
                 stdin=subprocess.DEVNULL,
