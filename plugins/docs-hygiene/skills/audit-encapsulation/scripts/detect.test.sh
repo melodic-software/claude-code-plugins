@@ -516,6 +516,12 @@ assert_not_contains "excluded mirrors/** file stays dropped" "$out" "mirrors/sub
 assert_not_contains "excluded **/*.generated.md stays dropped" "$out" "docs/auto.generated.md"
 assert_not_contains "excluded root file stays dropped" "$out" "ROOT-SKIP.md"
 
+odd_repo="$(new_fixture_repo)" || exit 2
+printf 'see .claude/skills/foo/reference/bar.md#frag\n' >"$odd_repo/"'a:1:b\n.md'
+out="$(cd "$odd_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_contains "a citing path with colons and a backslash is one whole row" "|$out|" \
+  "|$(printf '%s\t1\t%s' 'a:1:b\n.md' .claude/skills/foo/reference/)|"
+
 if [[ "$FAILED" -ne 0 ]]; then
   exit 1
 fi
