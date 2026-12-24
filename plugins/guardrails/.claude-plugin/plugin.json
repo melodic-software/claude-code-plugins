@@ -1,6 +1,6 @@
 {
   "name": "guardrails",
-  "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, semicolon chains, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
+  "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
   "author": {
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
@@ -55,8 +55,8 @@
     "block_semicolon_chain_enabled": {
       "type": "boolean",
       "title": "Semicolon-chain guard",
-      "description": "Blocks unconditional semicolon chaining before git commit, git push, or mutating gh pr subcommands (including through setup/producer stages like git add or echo |) so a failed preceding command does not commit or push anyway; use && instead. On by default.",
-      "default": true
+      "description": "Blocks unconditional semicolon chaining before git commit, git push, or mutating gh pr subcommands (including through setup/producer stages like git add or echo |) so a failed preceding command does not commit or push anyway; use && instead. Off by default: it also stops harmless commands.",
+      "default": false
     },
     "block_noncanonical_commit_enabled": {
       "type": "boolean",
