@@ -6,7 +6,9 @@ lock sent while no watcher ran.
     python3 -m unittest test_view_bridge     (from lib/session-bridge/)
 """
 
+import contextlib
 import http.client
+import io
 import json
 import os
 import shutil
@@ -137,21 +139,34 @@ class TestPageAndToken(ViewCase):
         )
         self.assertEqual(code, 200)
 
-    def test_a_lease_answer_cut_short_reads_as_no_lease(self):
-        answer = vb.ViewHandler.do_GET
+    def cut_lease_answers(self):
+        send = vb.ViewHandler.send
 
-        def cut(handler):
+        def cut(handler, code, *args, **kwargs):
             if handler.path != "/api/lease":
-                return answer(handler)
-            handler.send_response(200)
+                return send(handler, code, *args, **kwargs)
+            handler.send_response(code)
             handler.send_header("Content-Length", "100")
             handler.end_headers()
             handler.wfile.write(b"{")
             handler.close_connection = True
             return None
 
-        with unittest.mock.patch.object(vb.ViewHandler, "do_GET", cut):
+        return unittest.mock.patch.object(vb.ViewHandler, "send", cut)
+
+    def test_a_lease_answer_cut_short_reads_as_no_lease(self):
+        with self.cut_lease_answers():
             self.assertIsNone(sb.watcher_lease(self.dir, vb.NAME))
+
+    def test_a_release_whose_answer_is_cut_short_still_ends_the_lease(self):
+        watch = {"X-View-Token": self.hub.watch_token}
+        self.request("GET", "/api/wait?timeout=1&watcher=w", None, watch, token=False)
+        self.assertIsNotNone(self.hub.lease)
+        out = io.StringIO()
+        with self.cut_lease_answers(), contextlib.redirect_stdout(out):
+            vb.main(["--dir", str(self.dir), "lease", "--release"])
+        self.assertEqual(out.getvalue(), "no lease\n")
+        self.assertIsNone(self.hub.lease)
 
     def test_the_watcher_token_does_not_open_actions(self):
         watch = {"X-View-Token": self.hub.watch_token}
