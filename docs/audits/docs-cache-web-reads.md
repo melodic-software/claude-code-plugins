@@ -98,7 +98,7 @@ their text moved to those files.
 | performance | `skills/go-faster/reference/areas.md:53` | WebFetch when the manifest records a page unread | kept | Fallback; the primary read is already on the cache |
 | planning | `skills/devils-advocate/SKILL.md:148` | WebSearch and WebFetch | kept | Open research on search results, not docs pages |
 | planning | `skills/draft-goal-condition/SKILL.md:120` | WebFetch when the manifest records the page unread | kept | Fallback; the primary read is already on the cache |
-| planning | `offers/offer-source.mjs:19` | fetch of the GitHub REST API | kept | Forge API, not a page |
+| planning | `offers/offer-source.mjs:22` | fetch of the GitHub REST API | kept | Forge API, not a page |
 | planning | `shared/cfdns.py:95` | Cloudflare DNS API | kept | Authenticated API call, not a page |
 | planning | `shared/server.py:522` | HTTPS probe through the user's tunnel address | kept | Probes the user's own tunnel, not a page |
 | planning | `shared/share.py:289` | HTTPS lease probe to the user's tunnel host | kept | Probes the user's own tunnel, not a page |
