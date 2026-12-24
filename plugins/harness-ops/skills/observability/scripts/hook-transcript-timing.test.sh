@@ -162,6 +162,12 @@ assert_eq "hostile transcript plain --json exits 0" 0 "$rc"
 assert_not_contains "hostile JSON redacts token" "$out" "ghp_secretvalue"
 assert_not_contains "hostile JSON redacts long token" "$out" "ghp_Ab3d"
 
+mkdir "$TMP/stubs"
+printf '#!/usr/bin/env bash\necho 1000\n' >"$TMP/stubs/date"
+chmod +x "$TMP/stubs/date"
+out="$(PATH="$TMP/stubs:$PATH" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended "$FIXTURE" 2>/dev/null)"
+assert_eq "elapsed_ms runs until the envelope is written, not until jq starts" true "$(jq '.elapsed_ms > 0' <<<"$out" | tr -d '\r')"
+
 bash "$SCRIPT" --repo "$TMP/no-such-repo" --json --unattended >/dev/null 2>&1
 assert_eq "unreadable --repo exits 2" 2 "$?"
 

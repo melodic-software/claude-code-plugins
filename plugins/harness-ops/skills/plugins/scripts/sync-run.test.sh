@@ -3394,6 +3394,7 @@ case_other_paths_and_catalog_move() {
     "$(jq -r '[.groups[].rows[] | select(.id == "epin@market1")] | length' <<<"$cross_plan")"
 
   catalog_move_fixture() {
+    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     user_alpha_fixture "$case_dir" 0.3.0 0.1.0
   }
@@ -4135,7 +4136,6 @@ run_group_worker() {
   FAILED=0
   "case_$g"
   printf '%d\n' "$FAILED" >"$g_dir.failed"
-  ((FAILED == 0))
 }
 
 if ((JOBS == 1 || ${#RUN_GROUPS[@]} == 1)); then

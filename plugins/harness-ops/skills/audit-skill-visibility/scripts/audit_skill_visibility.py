@@ -50,6 +50,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from claude_state_file import state_file
+from hidden_causes import HIDDEN_INTROS, HIDDEN_REMEDIES
+
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
@@ -460,8 +463,7 @@ def collect_fleet_at(
 
 def _read_text(path: str) -> str | None:
     try:
-        with Path(path).open(encoding="utf-8") as handle:
-            return handle.read()
+        return Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
 
@@ -616,7 +618,7 @@ def collect_user_and_project_skills(
 SYNCED_PREFIX = "anthropic-skills:"
 
 
-def _load_json(path: Path) -> dict:
+def _load_json(path: Path) -> dict[str, object]:
     try:
         with path.open(encoding="utf-8") as handle:
             blob = json.load(handle)
@@ -626,7 +628,9 @@ def _load_json(path: Path) -> dict:
 
 
 def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
-    account = _load_json(Path(claude_json_path)).get("oauthAccount") or {}
+    account = _load_json(Path(claude_json_path)).get("oauthAccount")
+    if not isinstance(account, dict):
+        return None
     org, user = account.get("organizationUuid"), account.get("accountUuid")
     if not (isinstance(org, str) and isinstance(user, str) and org and user):
         return None
@@ -901,7 +905,7 @@ def collect_installed(
     the settings read would report every plugin off.
     """
 
-    def _load(name: str) -> dict:
+    def _load(name: str) -> dict[str, object]:
         return _load_json(Path(plugins_dir) / name)
 
     marketplaces = _load("known_marketplaces.json")
@@ -909,7 +913,7 @@ def collect_installed(
         if not isinstance(entry, dict):
             continue
         location = entry.get("installLocation")
-        if location:
+        if isinstance(location, str) and location:
             catalog = _load_json(Path(location) / ".claude-plugin" / "marketplace.json")
             plugins = catalog.get("plugins")
             entry["_catalog"] = plugins if isinstance(plugins, list) else []
@@ -928,15 +932,13 @@ def collect_installed(
 
 
 def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
-    try:
-        with Path(claude_json_path).open(encoding="utf-8") as handle:
-            blob = json.load(handle)
-    except (OSError, ValueError):
-        return [], None
+    blob = _load_json(Path(claude_json_path))
     first_start = blob.get("firstStartTime")
-    if not first_start:
+    if not isinstance(first_start, str) or not first_start:
         return [], None
-    return parse_native(blob.get("skillUsage") or {}, _parse_ts(first_start))
+    recorded = blob.get("skillUsage")
+    usage: dict[str, object] = recorded if isinstance(recorded, dict) else {}
+    return parse_native(usage, _parse_ts(first_start))
 
 
 _ENTRY_SUFFIX = re.compile(
@@ -1015,8 +1017,8 @@ def parse_listing_capture(lines: list[str]) -> dict:
 def read_listing_capture(path: str) -> dict:
     """Read an operator-supplied transcript; never launches Claude Code."""
     try:
-        with Path(path).open(encoding="utf-8") as handle:
-            capture = parse_listing_capture(handle.read().splitlines())
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        capture = parse_listing_capture(text.split("\n"))
     except OSError as exc:
         capture = {"status": "not-read", "reason": str(exc)}
     capture["path"] = path
@@ -1025,8 +1027,8 @@ def read_listing_capture(path: str) -> dict:
 
 def collect_skill_events(path: str) -> dict[str, tuple[list[dict], datetime | None]]:
     if path == "-":
-        return parse_skill_events(sys.stdin.read().splitlines())
-    return parse_skill_events((_read_text(path) or "").splitlines())
+        return parse_skill_events(sys.stdin.read().split("\n"))
+    return parse_skill_events((_read_text(path) or "").split("\n"))
 
 
 COMPONENT = "audit-skill-visibility"
@@ -1072,41 +1074,6 @@ def report_path(data_root: str, state_key: str, stamp: str) -> str:
 def append_history(path: str, entry: dict) -> None:
     with Path(path).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
-
-
-def read_churn(repo_root: str, rel_path: str, follow: bool = True) -> dict | None:
-    """Authoring churn for one file, from git history.
-
-    Two mechanics are deliberate, and both were verified defects during design:
-
-    - **`--follow`**, because a rename severs a path's history and this repo
-      demonstrably ports skills between plugins. Without it a ported skill
-      reports only the commits since its move.
-    - **committer date, never filesystem mtime.** In a fresh clone every file's
-      mtime is the checkout time, which would report the whole fleet as authored
-      today.
-
-    Returns ``None`` -- blank, not zero -- when the path has no history here. A
-    skill authored in another repo has no measurement; it has not been "touched
-    zero times".
-    """
-
-    args = ["git", "-C", repo_root, "log", "--format=%cI"]
-    if follow:
-        args.append("--follow")
-    args += ["--", rel_path]
-    try:
-        result = subprocess.run(  # noqa: S603 - fixed git log argv
-            args, capture_output=True, text=True, check=False, timeout=15
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return None
-    dates = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    if not dates:
-        return None
-    return {"commits": len(dates), "authored_at": dates[0]}
 
 
 @dataclass(frozen=True)
@@ -2839,6 +2806,27 @@ def _hidden_by_override(row: dict) -> bool:
     return "skill-override-off" in row["reachability"]["causes"]
 
 
+def _render_hidden(skills: list[dict], cause: str, intro: str) -> list[str]:
+    hidden: dict[str, dict] = {}
+    for row in skills:
+        reach = row["reachability"]
+        if cause not in reach["causes"]:
+            continue
+        plugin = row["qualified_name"].partition(":")[0]
+        bucket = hidden.setdefault(plugin, {"skills": 0, "evidence": reach["evidence"]})
+        bucket["skills"] += 1
+    if not hidden:
+        return []
+    lines = [intro, "", "| Plugin | Skills | Evidence |", "|---|---|---|"]
+    for plugin in sorted(hidden)[:10]:
+        bucket = hidden[plugin]
+        lines.append(f"| `{plugin}` | {bucket['skills']} | `{bucket['evidence']}` |")
+    lines.append("")
+    if len(hidden) > 10:
+        lines += [f"…and {len(hidden) - 10} more", ""]
+    return lines
+
+
 def _render_reachability(skills: list[dict]) -> list[str]:
     counts = Counter(row["reachability"]["value"] for row in skills)
     lines = ["## Reachability", ""]
@@ -2847,7 +2835,6 @@ def _render_reachability(skills: list[dict]) -> list[str]:
     shown = [f"{value} {counts[value]}" for value in sorted(counts)]
     lines += ["- " + " · ".join(shown), ""]
 
-    hidden: dict[str, dict] = {}
     overridden = [r for r in skills if _hidden_by_override(r)]
     if overridden:
         lines += [
@@ -2857,29 +2844,8 @@ def _render_reachability(skills: list[dict]) -> list[str]:
             + ".",
             "",
         ]
-    for row in skills:
-        reach = row["reachability"]
-        if reach["value"] != "hidden" or _hidden_by_override(row):
-            continue
-        plugin = row["qualified_name"].partition(":")[0]
-        bucket = hidden.setdefault(plugin, {"skills": 0, "evidence": reach["evidence"]})
-        bucket["skills"] += 1
-    if hidden:
-        lines += [
-            "Hidden: the owning plugin is installed but an `enabledPlugins` "
-            "entry sets it to false, so none of its skills load.",
-            "",
-            "| Plugin | Skills | Evidence |",
-            "|---|---|---|",
-        ]
-        for plugin in sorted(hidden)[:10]:
-            bucket = hidden[plugin]
-            lines.append(
-                f"| `{plugin}` | {bucket['skills']} | `{bucket['evidence']}` |"
-            )
-        lines.append("")
-        if len(hidden) > 10:
-            lines += [f"…and {len(hidden) - 10} more", ""]
+    for cause, intro in HIDDEN_INTROS.items():
+        lines += _render_hidden(skills, cause, intro)
     never = [r for r in skills if r["reachability"]["value"] == "not-enabled"]
     if never:
         plugins = {r["qualified_name"].partition(":")[0] for r in never}
@@ -3040,11 +3006,9 @@ def _render_next_actions(model: dict) -> list[str]:
             f"fix the frontmatter of the {counts['misconfigured']} misconfigured "
             f"{_plural(counts['misconfigured'], 'skill')} listed under Reachability"
         )
-    if counts.get("hidden"):
-        steps.append(
-            "enable the hidden plugins in the scope that disables them, or "
-            "leave them off on purpose"
-        )
+    for cause, remedy in HIDDEN_REMEDIES.items():
+        if any(cause in row["reachability"]["causes"] for row in model["skills"]):
+            steps.append(remedy)
     if listing and listing_overflows(listing):
         steps.append(
             "trim the longest competing descriptions, or " + _budget_control(listing)
@@ -3321,7 +3285,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         const="",
         metavar="PLUGINS_DIR",
         help="audit the INSTALLED fleet via the plugin manifest rather than a "
-        "plugins directory (default dir: ~/.claude/plugins). Resolves one "
+        "plugins directory (default dir: plugins/ in the config dir). Resolves one "
         "entry per plugin, never one per install scope",
     )
     parser.add_argument(
@@ -3406,7 +3370,7 @@ def _collect_live_denominator(
     layers: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, Walked] | None:
     if args.installed is not None:
-        plugins_dir = args.installed or str(Path("~/.claude/plugins").expanduser())
+        plugins_dir = args.installed or str(Path(config_root) / "plugins")
         denominator, resolution = collect_installed(
             plugins_dir, current_project, merge_enabled_plugins(layers)
         )
@@ -3421,12 +3385,7 @@ def _collect_live_denominator(
         denominator += collect_user_and_project_skills(
             config_root, current_project, overrides
         )
-        account_json = args.claude_json or (
-            str(Path(os.environ["CLAUDE_CONFIG_DIR"]) / ".claude.json")
-            if os.environ.get("CLAUDE_CONFIG_DIR")
-            else str(Path("~/.claude.json").expanduser())
-        )
-        synced_folder = synced_skills_folder(config_root, account_json)
+        synced_folder = synced_skills_folder(config_root, args.claude_json)
         denominator += _synced_entries(synced_folder, overrides)
         return denominator, resolution, Walked(synced=synced_folder is not None)
     plugins_root = args.plugins_root or str(Path.cwd() / "plugins")
@@ -3468,14 +3427,16 @@ def _collect_live_inputs(
         config_root,
         enumerate_managed_scope(managed_scope_lib_path()),
     )
+    args.claude_json = args.claude_json or state_file(
+        config_root, transcript_sources.local_config_dir
+    )
     collected = _collect_live_denominator(args, config_root, current_project, layers)
     if collected is None:
         return None
     denominator, resolution, walked = collected
     events: list[dict[str, Any]] = []
     horizons: dict[str, datetime] = {}
-    native_path = args.claude_json or str(Path("~/.claude.json").expanduser())
-    native_events, native_horizon = collect_native(native_path)
+    native_events, native_horizon = collect_native(args.claude_json)
     if native_horizon:
         events += native_events
         horizons["native"] = native_horizon
