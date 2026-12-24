@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, joinAs, showView } = require("./browser_harness");
 
 const text = (id, t, purpose, extra = {}) => ({ id, text: t, alternatives: [], dependsOn: [], purpose, format: { kind: "text" }, ...extra });
 const poll = (id, t) => ({ id, text: t, alternatives: [], dependsOn: [], purpose: "poll", format: { kind: "choice", options: [{ id: "opt-1", label: "Card" }, { id: "opt-2", label: "Wallet" }] } });
@@ -8,6 +8,7 @@ const T = { g: "What worries you about the new checkout?", d: "Which step should
 
 const rail = () => [...document.querySelectorAll(".vf-q")].map(b => ({ t: b.querySelector(".vf-qtxt")?.textContent, stat: b.dataset.stat, label: b.getAttribute("aria-label") }));
 const statOf = (page, t) => page.evaluate(t2 => [...document.querySelectorAll(".vf-q")].find(b => b.querySelector(".vf-qtxt")?.textContent === t2)?.dataset.stat ?? null, t);
+const becomes = (page, t, stat) => until(page, ([t2, want]) => [...document.querySelectorAll(".vf-q")].find(b => b.querySelector(".vf-qtxt")?.textContent === t2)?.dataset.stat === want, [t, stat], 10000);
 
 async function main() {
   const pw = loadPlaywright();
@@ -42,19 +43,14 @@ async function main() {
     await bo.locator(".vf-q", { hasText: T.d }).first().click();
     await until(bo, () => [...document.querySelectorAll(".vf-alist .vf-card")].some(c => /Address first/.test(c.textContent) && c.querySelector(".vf-vote")), null, 10000);
     await bo.locator(".vf-alist .vf-card", { hasText: "Address first" }).locator(".vf-vote").first().click();
-    ok("  and the decide question he only voted on is Took part too", await until(bo, t => [...document.querySelectorAll(".vf-q")].find(x => x.querySelector(".vf-qtxt")?.textContent === t)?.dataset.stat === "took", T.d, 10000),
+    ok("  and the decide question he only voted on is Took part too", await becomes(bo, T.d, "took"),
       JSON.stringify(await bo.evaluate(rail)));
     ok("  the Questions count says 2 not answered yet", await until(bo, () => [...document.querySelectorAll("[aria-label]")].some(e => e.getAttribute("aria-label") === "Questions, 2 not answered yet"), null, 10000),
       await bo.evaluate(() => [...document.querySelectorAll("[aria-label^='Questions']")].map(e => e.getAttribute("aria-label")).join(" | ")));
     ok("  his rail shows 2 open", (await bo.evaluate(() => [...document.querySelectorAll(".vf-q")].filter(b => !b.dataset.stat).length)) === 2, JSON.stringify(await bo.evaluate(rail)));
     ok("  and the Host view's behind count for Bo is 2 as well", await until(owner, pid => window.Core.snapshot()?.behind?.[pid] === 2, boPid, 10000),
       JSON.stringify(await owner.evaluate(() => window.Core.snapshot()?.behind)));
-    const seg = async (page, label) => {
-      const sb = page.locator(".vf-bar .vf-seg-btn", { hasText: label }), more = page.locator(".vf-viewopts");
-      if (!(await sb.isVisible()) && (await more.isVisible())) await more.click();
-      await sb.click({ timeout: 5000 });
-    };
-    await seg(owner, "Host");
+    await showView(owner, "Host");
     ok("  the Host view's row for Bo says 2 to answer this round", await until(owner, pid => /, 2 to answer this round/.test(document.querySelector(`.vf-hpeople [data-pid="${pid}"]`)?.closest("li")?.querySelector(".vf-hp-meta")?.textContent || ""), boPid, 10000),
       await owner.evaluate(() => [...document.querySelectorAll(".vf-hp-meta")].map(m => m.textContent).join(" | ")));
     await owner.locator(".vf-pfilters .vf-fchip", { hasText: "Behind" }).click();
@@ -62,7 +58,7 @@ async function main() {
     const owing = await owner.evaluate(() => Object.entries(window.Core.snapshot().behind).filter(([, n]) => n > 0).map(([p]) => p).sort().join());
     ok("  and the Behind chip shows only the people who still owe an answer", behindRows.includes(boPid) && behindRows === owing, `${behindRows} vs ${owing}`);
     await owner.locator(".vf-pfilters .vf-fchip", { hasText: "All" }).click();
-    await seg(owner, "Focus");
+    await showView(owner, "Focus");
 
     await cy.locator(".vf-q", { hasText: T.g }).first().click();
     ok("Cy, who has not acted on Q1 that the owner answered, sees it optional with the nudge", await until(cy, t => {
@@ -81,9 +77,9 @@ async function main() {
       await page.locator(".vf-passform button[type=submit]").click();
     };
     await pass(cy, T.g, "");
-    ok("Gather: Cy's Pass makes Q1 Took part", await until(cy, t => [...document.querySelectorAll(".vf-q")].find(x => x.querySelector(".vf-qtxt")?.textContent === t)?.dataset.stat === "took", T.g, 10000));
+    ok("Gather: Cy's Pass makes Q1 Took part", await becomes(cy, T.g, "took"));
     await cy.locator(".vf-passundo").click();
-    ok("  Undo pass takes it back: optional again", await until(cy, t => [...document.querySelectorAll(".vf-q")].find(x => x.querySelector(".vf-qtxt")?.textContent === t)?.dataset.stat === "soft", T.g, 10000));
+    ok("  Undo pass takes it back: optional again", await becomes(cy, T.g, "soft"));
     await cy.waitForTimeout(1100);
     await pass(cy, T.d, "Not my area");
     ok("Decide: a Pass with a reason is Took part, and the page says so", await until(cy, ([t]) => [...document.querySelectorAll(".vf-q")].find(x => x.querySelector(".vf-qtxt")?.textContent === t)?.dataset.stat === "took"
@@ -96,13 +92,11 @@ async function main() {
     await until(owner, () => (window.Core.snapshot()?.cards?.Q3 || []).some(c => c.ref === "o:opt-1" && c.votes.length === 1), null, 10000);
     await cy.waitForTimeout(1100);
     await pass(cy, T.p, "");
-    ok("Poll: a Pass is Took part", await until(cy, t => [...document.querySelectorAll(".vf-q")].find(x => x.querySelector(".vf-qtxt")?.textContent === t)?.dataset.stat === "took", T.p, 10000));
+    ok("Poll: a Pass is Took part", await becomes(cy, T.p, "took"));
     ok("  and shows no results: no option counts Bo's pick", await cy.evaluate(() => [...document.querySelectorAll(".vf-opt")].filter(li => !/Something else|own/.test(li.textContent)).every(li => !li.querySelector(".vf-optn")?.textContent)),
       await cy.evaluate(() => [...document.querySelectorAll(".vf-optn")].map(n => n.textContent).join(" | ")));
 
-    await bo.locator(".vf-q", { hasText: T.f }).first().click();
-    await bo.fill("#vf-answer", "The refund reason.");
-    await bo.press("#vf-answer", "Control+Enter");
+    await say(bo, T.f, "The refund reason.");
     await cy.locator(".vf-q", { hasText: T.f }).first().click();
     ok("Q4 shows Cy it is asked of you", await until(cy, () => /Asked of you/.test(document.querySelector(".vf-forchip")?.textContent || "") && /asked of you/.test(document.querySelector(".vf-passnote")?.textContent || ""), null, 10000));
     await until(cy, () => [...document.querySelectorAll(".vf-alist .vf-card")].some(c => /The refund reason/.test(c.textContent) && c.querySelector(".vf-react")), null, 10000);
@@ -115,7 +109,7 @@ async function main() {
     ok("  her Pass needs a reason: an empty one is refused on the page", await until(cy, () => /asked of you: say why you pass/.test(document.querySelector(".vf-passerr")?.textContent || "")));
     await cy.fill("#vf-pass-reason", "Levi owns refunds");
     await cy.locator(".vf-passform button[type=submit]").click();
-    ok("  with one it is Took part", await until(cy, t => [...document.querySelectorAll(".vf-q")].find(x => x.querySelector(".vf-qtxt")?.textContent === t)?.dataset.stat === "took", T.f, 10000));
+    ok("  with one it is Took part", await becomes(cy, T.f, "took"));
 
     await owner.locator(".vf-q", { hasText: T.d }).first().click();
     await owner.locator(".vf-forbtn").click();
@@ -127,8 +121,7 @@ async function main() {
       await bo.evaluate(() => document.querySelector(".vf-forchip")?.textContent));
 
     await owner.evaluate(() => window.Core.sendRound());
-    s.apply(A.dir, [{ op: "ack-round", round: 1 }]);
-    s.apply(A.dir, [{ op: "open-round", questions: [text("Q5", "Which receipt do we email?", "decide")] }]);
+    s.apply(A.dir, [{ op: "ack-round", round: 1 }, { op: "open-round", questions: [text("Q5", "Which receipt do we email?", "decide")] }]);
     const maude = await rec.open(A.localUrl);
     await joinAs(maude, "Maude");
     await until(maude, () => document.querySelectorAll(".vf-q").length >= 5, null, 10000);

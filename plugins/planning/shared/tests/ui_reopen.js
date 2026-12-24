@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, joinAs, openInbox, openQuestion } = require("./browser_harness");
 
 const Q1T = "Where should the offsite be?", Q2T = "Which hotel near the venue?", Q3T = "Which week works?";
 const q1 = { id: "Q1", text: Q1T, recommendation: "Lisbon", alternatives: [{ key: "a", text: "Porto" }, { key: "b", text: "Madrid" }], dependsOn: [], purpose: "decide", format: { kind: "text" } };
@@ -9,10 +9,8 @@ const REASON = "Too far for half the team", BADGE = "Needs review: Q1 may be reo
 async function goQ(page, text) {
   const item = page.locator(".vf-q", { hasText: text }).first();
   if (!(await item.isVisible())) await page.locator(".vf-round", { has: item }).locator(".vf-rtoggle").click();
-  await item.click();
-  return until(page, t => document.querySelector(".vf-qtext")?.textContent === t, text);
+  return openQuestion(page, text);
 }
-const openInbox = async page => { if (await page.evaluate(() => document.querySelector(".vf-inboxpage").hidden)) await page.click(".vf-bell"); return until(page, () => !document.querySelector(".vf-inboxpage").hidden); };
 const reopenRow = () => [...document.querySelectorAll(".vf-inboxpage .vf-qitem")].find(li => li.dataset.t === "reopen" && !li.closest("[hidden]"));
 
 async function main() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, joinAs, openQuestion } = require("./browser_harness");
 
 const DELAY = 600, FAST = 100;
 const q = (id, text, format, purpose = "decide") => ({ id, text, alternatives: [], dependsOn: [], purpose, format });
@@ -55,7 +55,7 @@ async function main() {
     const gusPid = await joinAs(gus, "Gus");
     await until(gus, () => (window.Core.snapshot()?.chat || []).length > 0 && Object.keys(window.Core.snapshot()?.cards || {}).length >= 2);
     await gus.route(/\/api\//, async route => { await new Promise(r => setTimeout(r, DELAY)); await route.continue().catch(() => {}); });
-    const go = async text => { await gus.locator(".vf-q", { hasText: text }).first().click(); return until(gus, t => document.querySelector(".vf-qtext")?.textContent === t, text); };
+    const go = text => openQuestion(gus, text);
     const fast = (what, r) => {
       timings.push(`${what}: ${r.ms < 0 ? "never" : `${Math.round(r.ms)} ms`}`);
       ok(`${what} shows in under ${FAST} ms with every request delayed ${DELAY} ms, and stays shown`, r.ms >= 0 && r.ms < FAST && r.steady, `${Math.round(r.ms)} ms, steady ${r.steady}`);
