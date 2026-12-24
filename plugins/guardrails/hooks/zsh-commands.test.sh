@@ -12,7 +12,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
-export CLAUDE_PLUGIN_ROOT="${HOOK_DIR%/hooks}" CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED=true CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true
+export CLAUDE_PLUGIN_ROOT="${HOOK_DIR%/hooks}" CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED=true CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=true
 git init -q "$TEST_TMPDIR/repo"
 
 ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' "$HOOK_DIR/hooks.json")

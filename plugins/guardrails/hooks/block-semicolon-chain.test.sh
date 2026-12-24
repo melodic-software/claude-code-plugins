@@ -5,6 +5,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-semicolon-chain.sh"
+GUARD_UNDER_TEST="$HOOK"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
@@ -14,7 +15,12 @@ jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED
 
 default=$(jq -r '.userConfig.block_semicolon_chain_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")
-assert_eq "plugin.json default matches the script fallback" "true" "$default"
+assert_eq "plugin.json default matches the script fallback" "false" "$default"
+for cmd in 'npm test; git push' 'git add -A; git commit -q -m x' 'cd /tmp/a; git add -A && git commit -qm x' \
+  'git status -sb | head -2; git commit -q -m x' 'git log -1 | cat; git push' 'export A=1; git add -A && git commit -qm x'; do
+  expect_both "off by default: $cmd" 0 --command "$cmd"
+done
+export CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=true
 
 run_case() {
   local label="$1" command="$2" expected="$3" tool="${4:-Bash}"
