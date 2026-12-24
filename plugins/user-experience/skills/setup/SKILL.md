@@ -77,6 +77,8 @@ FAIL. Write nothing.
    - `routing.disable=<job>:<id>` and `routing.deny=<name>`, appended once each.
    `routing.rows` is edited by hand; `check` validates it. Refuse a path outside the repository or
    under `.claude/` or `.git/`, and any key the schema does not have.
+   Refuse also the repository root itself and a path with a segment that starts with a dot, because
+   detect drops both.
 3. **Write.** Create the file when absent with `version: 1` first, and `routing:` with
    `version: 1` when a routing key is set. Change only the keys asked for and keep every other key,
    comment and blank line. Block style only: one list item per line, and each `routing.disable`
