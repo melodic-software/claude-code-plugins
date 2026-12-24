@@ -14,7 +14,6 @@ MANIFEST="$ROOT/plugins/plugin-quality/retirements.yaml"
 TEST_TMPDIR=""
 fixture_tree::build TEST_TMPDIR --label plugin-quality-sim
 
-pass() { ok "$1"; }
 bad() { fail "$1${2:+ — detail: $2}"; }
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else bad "$1" "expected [$2], got [$3]"; fi
@@ -43,17 +42,13 @@ TAB=$(printf '\t')
 OUT=""
 ERR=""
 RC=0
-run_resolver() {
-  OUT="$(bash "$RESOLVER" --root "$1" 2>"$TEST_TMPDIR/err")"
+capture() {
+  OUT="$(bash "$@" 2>"$TEST_TMPDIR/err")"
   RC=$?
   ERR="$(cat "$TEST_TMPDIR/err")"
 }
-
-run_checker() {
-  OUT="$(bash "$CHECKER" "$@" 2>"$TEST_TMPDIR/err")"
-  RC=$?
-  ERR="$(cat "$TEST_TMPDIR/err")"
-}
+run_resolver() { capture "$RESOLVER" --root "$1"; }
+run_checker() { capture "$CHECKER" "$@"; }
 
 fixture="$TEST_TMPDIR/consumer"
 mkdir -p "$fixture/.claude"
