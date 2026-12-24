@@ -82,30 +82,30 @@ test_harness::expect_run() {
 test_harness::path_without() {
   local -n _th_path_out="$1"
   local root="$2" entry tool file name mirror i
-  local -a parts=() kept=() links=()
+  local -a path_dirs=() path_kept=() path_links=()
   shift 2
-  IFS=':' read -r -a parts <<<"$PATH"
-  for entry in "${parts[@]}"; do
+  IFS=':' read -r -a path_dirs <<<"$PATH"
+  for entry in "${path_dirs[@]}"; do
     mirror=""
     for tool in "$@"; do
       [[ ! -e "$entry/$tool" && ! -e "$entry/$tool.exe" ]] || mirror=needed
     done
     if [[ -z "$mirror" ]]; then
-      kept+=("$entry")
+      path_kept+=("$entry")
       continue
     fi
     mirror="$(mktemp -d "$root/path.XXXXXX")" || exit 2
-    links=()
+    path_links=()
     for file in "$entry"/*; do
       name="${file##*/}"
-      [[ ! -f "$file" || " $* " == *" ${name%.exe} "* ]] || links+=("$file")
+      [[ ! -f "$file" || " $* " == *" ${name%.exe} "* ]] || path_links+=("$file")
     done
-    for ((i = 0; i < ${#links[@]}; i += 500)); do
-      MSYS=winsymlinks:nativestrict ln -s "${links[@]:i:500}" "$mirror/" || return 2
+    for ((i = 0; i < ${#path_links[@]}; i += 500)); do
+      MSYS=winsymlinks:nativestrict ln -s "${path_links[@]:i:500}" "$mirror/" || return 2
     done
-    kept+=("$mirror")
+    path_kept+=("$mirror")
   done
-  _th_path_out="$(IFS=':' && printf '%s' "${kept[*]}")"
+  _th_path_out="$(IFS=':' && printf '%s' "${path_kept[*]}")"
 }
 
 test_harness::check_case() {
