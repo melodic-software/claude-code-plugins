@@ -121,13 +121,18 @@ _lane_load_automation_helper() {
     "$here/automation-conventions.sh" \
     "$here/../../lefthook/lib/automation-conventions.sh" \
     "$here/../lib/automation-conventions.sh"; do
-    if [[ -f "$cand" ]]; then
+    if [[ -s "$cand" ]]; then
       AUTOMATION_CONVENTIONS_DIR="${cand%/*}"
       # shellcheck source=../../lefthook/lib/automation-conventions.sh
       . "$cand" && return 0
     fi
   done
   return 1
+}
+
+_lane_automation_helper_folder() {
+  local here="${BASH_SOURCE[0]%/*}"
+  (cd "$here/../../lefthook/lib" 2>/dev/null || cd "$here" && pwd)
 }
 
 _lane_read_automation() {
@@ -191,7 +196,7 @@ _lane_read_automation_down() {
     esac
   else
     rc=3
-    LANE_DOWN_WHY="was not read, because automation-conventions.sh is not beside worktree-verdicts.sh. $not_a_fix. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards"
+    LANE_DOWN_WHY="was not read, because automation-conventions.sh is missing or empty in $(_lane_automation_helper_folder). $not_a_fix. Fix: restore it from Git or run the sync that writes it; for an installed plugin, uninstall that plugin and install it again"
   fi
   [[ "$rc" != 3 || "$text" == *"${key##*.}"* || "$text" == *\\u* ]] || return 1
   return 2
