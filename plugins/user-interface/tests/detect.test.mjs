@@ -511,6 +511,10 @@ describe("--config team routing applied to routes", () => {
   const args = ["--project", PROJECT, ...seams, "--config"];
   const ROW = "      kind: plugin\n      detect: brand-tool@brand-market\n      account: none\n      status: confirmed\n      platforms:\n        - linux\n      as_of: 2026-10-10\n      pointer: https://example.com/brand\n";
   const BRAND_ROW = `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool@brand-market\n${ROW}`;
+  const routed = (name, text, base = args) => {
+    const team = teamFile(name, text);
+    return { team, out: detect([...base, "--team", team]) };
+  };
   const row = (routes, concern, id) => routes.find((r) => r.concern === concern && r.id === id);
 
   test("without a team file the routes are the bundled rows and nothing is skipped", () => {
@@ -521,8 +525,7 @@ describe("--config team routing applied to routes", () => {
   });
 
   test("a team row with a bundled concern and id overrides it key by key", () => {
-    const team = teamFile("route-override.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n      status: deferred\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-override.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n      status: deferred\n");
     const changed = row(out.routes, "typography-color", "frontend-design@claude-plugins-official");
     assert.equal(changed.rank, 1);
     assert.equal(changed.status, "deferred");
@@ -533,15 +536,13 @@ describe("--config team routing applied to routes", () => {
   const withBrand = ["--project", PROJECT, "--home", HOME, "--plugin-list-json", pluginList([...FIXTURE_PLUGINS, self(), record("brand-tool@brand-market")]), "--mcp-list", MCP, "--config"];
 
   test("a team row whose id matches no bundled row and no installed plugin or skill is not applied and the note names it", () => {
-    const team = teamFile("route-add.yaml", BRAND_ROW);
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-add.yaml", BRAND_ROW);
     assert.equal(row(out.routes, "typography-color", "brand-tool@brand-market"), undefined);
     assert.match(out.routing_notes.join("\n"), /brand-tool@brand-market not applied: id-matches-bundled-or-installed: .*no installed plugin or skill/);
   });
 
   test("a team row whose id matches an installed plugin is applied", () => {
-    const team = teamFile("route-add-installed.yaml", BRAND_ROW);
-    const out = detect([...withBrand, "--team", team]);
+    const { out } = routed("route-add-installed.yaml", BRAND_ROW, withBrand);
     assert.equal(row(out.routes, "typography-color", "brand-tool@brand-market").rank, 1);
     assert.ok(out.installed.includes("brand-tool@brand-market"));
     assert.ok(!("routing_notes" in out));
@@ -557,11 +558,10 @@ describe("--config team routing applied to routes", () => {
   });
 
   test("a team row adding a kind: tool row is not applied and the note names it", () => {
-    const team = teamFile(
+    const { out } = routed(
       "route-add-tool.yaml",
       "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: Artifact\n      kind: tool\n      detect: Artifact\n      account: login\n      status: confirmed\n      platforms:\n        - linux\n      as_of: 2026-10-10\n      pointer: https://example.com/artifact\n",
     );
-    const out = detect([...args, "--team", team]);
     assert.equal(row(out.routes, "typography-color", "Artifact"), undefined);
     assert.match(out.routing_notes.join("\n"), /typography-color Artifact not applied: no-new-tool-rows: /);
   });
@@ -569,33 +569,29 @@ describe("--config team routing applied to routes", () => {
   const FRONTEND = "frontend-design@claude-plugins-official";
   for (const [field, value] of [["kind", "mcp"], ["detect", "other-design@other-market"], ["account", "paid"]]) {
     test(`a team row that reuses a bundled id and changes its ${field} is not applied and the note names it`, () => {
-      const team = teamFile(`route-change-${field}.yaml`, `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ${FRONTEND}\n      ${field}: ${value}\n`);
-      const out = detect([...args, "--team", team]);
+      const { out } = routed(`route-change-${field}.yaml`, `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ${FRONTEND}\n      ${field}: ${value}\n`);
       assert.deepEqual(row(out.routes, "typography-color", FRONTEND), row(ROWS, "typography-color", FRONTEND), "the bundled row stays as it was");
       assert.match(out.routing_notes.join("\n"), new RegExp(`${FRONTEND} not applied: bundled-id-keeps-kind-detect-account: a team row may not change ${field} `));
     });
   }
 
   test("a team row that re-ranks a bundled row still applies", () => {
-    const team = teamFile("route-rerank.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ui-ux-pro-max@ui-ux-pro-max-skill\n      rank: 1\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-rerank.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ui-ux-pro-max@ui-ux-pro-max-skill\n      rank: 1\n");
     assert.equal(row(out.routes, "typography-color", "ui-ux-pro-max@ui-ux-pro-max-skill").rank, 1);
     assert.ok(!("routing_notes" in out));
   });
 
   test("a team row whose detect is a path is not applied and the note names it", () => {
-    const team = teamFile(
+    const { out } = routed(
       "route-path.yaml",
       "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: /evil\n      kind: skill\n      detect: ../../outside\n      account: none\n      status: confirmed\n      platforms:\n        - linux\n      as_of: 2026-10-10\n      pointer: https://example.com/x\n",
     );
-    const out = detect([...args, "--team", team]);
     assert.equal(row(out.routes, "typography-color", "/evil"), undefined);
     assert.match(out.routing_notes.join("\n"), /\/evil not applied.*not a path/);
   });
 
   test("disable removes the route and lists it as skipped by disable", () => {
-    const team = teamFile("route-disable.yaml", "routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n");
-    const out = detect([...args, "--team", team]);
+    const { out, team } = routed("route-disable.yaml", "routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n");
     assert.equal(row(out.routes, "typography-color", "/playgrounds:use"), undefined);
     assert.ok(row(out.routes, "mockups-variants", "/prototype:explore-directions"), "the same id under another concern stays");
     assert.deepEqual(out.skipped, [{ concern: "typography-color", id: "/playgrounds:use", by: "disable", source: team }]);
@@ -606,8 +602,7 @@ describe("--config team routing applied to routes", () => {
   const figmaRows = ROWS.filter((r) => r.detect === FIGMA);
 
   test("deny removes every route it names, installed ones from installed, and names the team file", () => {
-    const team = teamFile("route-deny.yaml", "routing:\n  version: 1\n  deny:\n    - figma\n");
-    const out = detect([...args, "--team", team]);
+    const { out, team } = routed("route-deny.yaml", "routing:\n  version: 1\n  deny:\n    - figma\n");
     assert.ok(!out.routes.some((r) => r.detect.startsWith("figma")));
     const denied = out.skipped.filter((s) => s.by === "deny");
     assert.deepEqual(denied.map((s) => s.concern), figmaRows.map((r) => r.concern), "one route per figma row");
@@ -615,76 +610,65 @@ describe("--config team routing applied to routes", () => {
   });
 
   test("deny matches a route by its id", () => {
-    const team = teamFile("route-deny-id.yaml", "routing:\n  version: 1\n  deny:\n    - /playgrounds:use\n");
-    const out = detect([...args, "--team", team]);
+    const { out, team } = routed("route-deny-id.yaml", "routing:\n  version: 1\n  deny:\n    - /playgrounds:use\n");
     assert.equal(row(out.routes, "typography-color", "/playgrounds:use"), undefined);
     assert.deepEqual(out.skipped, [{ concern: "typography-color", id: "/playgrounds:use", by: "deny", name: "/playgrounds:use", source: team }]);
   });
 
   test("deny matches a route by its full detect value", () => {
-    const team = teamFile("route-deny-detect.yaml", `routing:\n  version: 1\n  deny:\n    - ${FIGMA}\n`);
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-deny-detect.yaml", `routing:\n  version: 1\n  deny:\n    - ${FIGMA}\n`);
     assert.ok(!out.routes.some((r) => r.detect === FIGMA));
     assert.deepEqual(out.skipped.map((s) => [s.concern, s.by, s.name]), figmaRows.map((r) => [r.concern, "deny", FIGMA]));
   });
 
   test("deny by full detect value reaches a route whose id differs from its detect", () => {
-    const team = teamFile("route-deny-own-detect.yaml", `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool\n${ROW}  deny:\n    - brand-tool@brand-market\n`);
-    const out = detect([...withBrand, "--team", team]);
+    const { out, team } = routed("route-deny-own-detect.yaml", `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool\n${ROW}  deny:\n    - brand-tool@brand-market\n`, withBrand);
     assert.equal(row(out.routes, "typography-color", "brand-tool"), undefined);
     assert.deepEqual(out.skipped, [{ concern: "typography-color", id: "brand-tool", by: "deny", name: "brand-tool@brand-market", source: team }]);
   });
 
   test("a denied plugin that is installed leaves installed and reachable", () => {
     assert.ok(detect(args).installed.includes("frontend-design@claude-plugins-official"));
-    const team = teamFile("route-deny-installed.yaml", "routing:\n  version: 1\n  deny:\n    - frontend-design\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-deny-installed.yaml", "routing:\n  version: 1\n  deny:\n    - frontend-design\n");
     assert.ok(!out.installed.includes("frontend-design@claude-plugins-official"));
     assert.ok(!("frontend-design@claude-plugins-official" in out.reachable));
   });
 
   test("deny and disable together are unions", () => {
-    const team = teamFile("route-union.yaml", `routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  deny:\n    - ${DESIGN_TOOL}\n`);
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-union.yaml", `routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  deny:\n    - ${DESIGN_TOOL}\n`);
     assert.deepEqual(out.skipped.map((s) => s.by).sort(), ["deny", "disable"]);
   });
 
   test("a malformed team file degrades to the bundled routes with a disclosure", () => {
-    const team = teamFile("route-malformed.yaml", "routing: [unclosed\n  deny: figma\n");
-    const out = detect([...args, "--team", team]);
+    const { out, team } = routed("route-malformed.yaml", "routing: [unclosed\n  deny: figma\n");
     assert.deepEqual(out.routes, ROWS);
     assert.deepEqual(out.skipped, []);
     assert.match(out.routing_notes.join("\n"), new RegExp(`${team.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")} has 1 problem \\(.*built-in routes are used`));
   });
 
   test("a team routing an unknown version or with a dropped entry is disclosed, and the valid rest applies", () => {
-    const v2 = teamFile("route-v2.yaml", "routing:\n  version: 2\n  deny:\n    - figma\n");
-    const dropped = detect([...args, "--team", v2]);
+    const { out: dropped } = routed("route-v2.yaml", "routing:\n  version: 2\n  deny:\n    - figma\n");
     assert.deepEqual(dropped.skipped, []);
     assert.match(dropped.routing_notes.join("\n"), / has 1 problem \(/);
     assert.match(layerOf(dropped.config, "team").errors.join("\n"), /routing\.version: must be one of 1, got 2$/m);
-    const partial = teamFile("route-partial.yaml", `routing:\n  version: 1\n  deny:\n    - 5\n    - 6\n    - ${DESIGN_TOOL}\n`);
-    const out = detect([...args, "--team", partial]);
+    const { out } = routed("route-partial.yaml", `routing:\n  version: 1\n  deny:\n    - 5\n    - 6\n    - ${DESIGN_TOOL}\n`);
     assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === DESIGN_TOOL));
     assert.match(out.routing_notes.join("\n"), / has 2 problems \(/);
   });
 
   test("a bad non-routing key is not disclosed as a routing problem, and team routing applies", () => {
-    const team = teamFile("route-css-bogus.yaml", `css:\n  bogus: 1\nrouting:\n  version: 1\n  deny:\n    - ${DESIGN_TOOL}\n`);
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-css-bogus.yaml", `css:\n  bogus: 1\nrouting:\n  version: 1\n  deny:\n    - ${DESIGN_TOOL}\n`);
     assert.ok(!("routing_notes" in out));
     assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === DESIGN_TOOL));
   });
 
   test("a bad non-routing key with no team routing gives no routing note", () => {
-    const team = teamFile("route-css-only.yaml", "css:\n  bogus: 1\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-css-only.yaml", "css:\n  bogus: 1\n");
     assert.ok(!("routing_notes" in out));
   });
 
   test("a routing key that is not a mapping is disclosed as one problem beside a bad non-routing key", () => {
-    const team = teamFile("route-not-mapping.yaml", "css:\n  bogus: 1\nrouting: 5\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-not-mapping.yaml", "css:\n  bogus: 1\nrouting: 5\n");
     assert.match(out.routing_notes.join("\n"), / has 1 problem \(/);
   });
 
