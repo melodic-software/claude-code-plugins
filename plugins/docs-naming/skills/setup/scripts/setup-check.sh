@@ -144,9 +144,12 @@ unknown_keys="$(grep "$(printf '\tunknown-key$')" <<<"$inert")"
 inert="$(grep -v "$(printf '\tunknown-key$')" <<<"$inert")"
 while IFS="$(printf '\t')" read -r marker layer _; do
   [[ -n "$marker" ]] || continue
-  file="$TEAM_FILE"
-  [[ "$layer" == team ]] || file="$PERSONAL_FILE"
-  row FAIL "key shape" "$file: ${marker#!inert:} is not a key of this file, so it is ignored. Fix: correct its name, or move the keys under it to the top level, then delete it. The keys are in ${SCRIPT_DIR%/*/*/*}/schemas/docs-naming.schema.json. Not a fix: removing this check"
+  case "$layer" in
+    userConfig) source="the file_names option (change it with /plugin configure)" ;;
+    team) source="$TEAM_FILE" ;;
+    *) source="$PERSONAL_FILE" ;;
+  esac
+  row FAIL "key shape" "$source: ${marker#!inert:} is not a docs-naming key, so it is ignored. Fix: correct its name, or move the keys under it to the top level, then delete it. The keys are in ${SCRIPT_DIR%/*/*/*}/schemas/docs-naming.schema.json. Not a fix: removing this check"
 done <<<"$unknown_keys"
 
 if ! shape_errors="$(printf '%s' "$CONFIG" | jq -r -f "$SCRIPT_DIR/shape-errors.jq" 2>&1)"; then

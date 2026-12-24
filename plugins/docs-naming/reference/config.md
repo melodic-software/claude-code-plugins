@@ -227,8 +227,8 @@ plugins/docs-naming/scripts/resolve-config.sh layers --root <repo> --user-config
 
 `resolve` prints the merged document; `layers` prints one `key<TAB>layers` line
 per key plus an `!inert:<key>` line for every ignored declaration, with the layer and
-the reason (`team-layer-only`, or `unknown-key` for a key of a YAML layer that the
-schema does not declare, which `/docs-naming:setup check` fails); `paths` prints
+the reason (`team-layer-only`, or `unknown-key` for a key that the schema does
+not declare, which `/docs-naming:setup check` fails); `paths` prints
 one `layer<TAB>path<TAB>state` line per source:
 
 | Row | States |
