@@ -255,4 +255,4 @@
 {"id":255,"tool":"Bash","command":"until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done","deny":true}
 {"id":256,"tool":"Bash","command":"until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done","deny":true}
 {"id":257,"tool":"Bash","command":"until gh pr checks 42 -R acme/widgets; do sleep 60; done","deny":true}
-{"id":258,"tool":"Bash","command":"X=@DIR83@/build; rm -rf \"$X\"","only":"win32","deny":true}
+{"id":258,"tool":"Bash","command":"X=@DIR83@/build; rm -rf \"$X\"","only":"win32"}

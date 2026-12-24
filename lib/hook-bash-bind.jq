@@ -93,9 +93,11 @@ def assign($x):
 def wipe: if .env == null then . else .env = {} | .set_any = true end;
 def join_all($l): .env = (reduce $l[] as $e (.env; join_env(.; $e)));
 
+([.. | objects | select(.Type? == "FuncDecl") | .Name.Value]) as $defined |
+([.Stmts[]?.Cmd | select(.Type? == "FuncDecl") | .Name.Value]) as $defined_at_top |
 def stmt($s):
 def stmts($l): reduce $l[]? as $x (.; stmt($x));
-def apart(f): .env as $e | f | .env = $e;
+def apart(f): .env as $e | .fn as $fn | .fixed as $fixed | f | .env = $e | .fn = $fn | .fixed = $fixed;
 def inner($x): reduce ([$x | topsubs][]) as $c (.; apart(stmts($c.Stmts))) | forget($x | names_set_by_expansion);
 def joined_with_breaks(f): .breaks as $l | .breaks = [] | f | join_all(.breaks) | .breaks = $l;
 def joined_with_returns(f): .returns as $l | .breaks as $b | .returns = [] | .breaks = [] | f | join_all(.returns + .breaks) | .returns = $l | .breaks = $b;
@@ -123,6 +125,7 @@ def call($c):
         elif $cmd | IN("break", "continue") then (if ($r | length) > 0 or (.loops == 0 and .depth > 0) then .lost = true else . end)
           | if .loops == 0 then . else .breaks += [.env] | .env = null end
         elif $cmd | IN("eval", "source", ".", "alias", "enable", "zmodload", "autoload", "emulate", "functions", "zparseopts") then wipe
+        elif $cmd == "unset" and any($r[].t; startswith("-") and contains("f")) then .lost = true
         elif $cmd | IN("read", "mapfile", "readarray", "getopts", "unset", "vared", "let", "wait", "export", "readonly", "declare", "typeset", "local", "integer", "float") then
           if all($r[]; .s or ($cmd | IN("wait"))) then forget($named) else wipe end
         elif $cmd | IN("printf", "print") then
@@ -133,22 +136,24 @@ def call($c):
           if ($r | length) < 2 or all($r[1:][]; .t | IN("EXIT", "0", "INT", "TERM", "HUP", "QUIT", "SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT")) then . else .lost = true end
         elif $cmd == "set" then forget([range(1; 10) | tostring])
         elif $cmd == "shift" then forget([range(1; 10) | tostring])
+        elif .fn[$cmd] != null and (($a | length) != ($c.Args | length) or ([$defined[] | select(. == $cmd)] | length) > 1) then wipe | .lost = true
         elif .fn[$cmd] != null then
           if .depth > 3 or .env == null then wipe
-          else .fn[$cmd] as $body | (reduce range(1; 10) as $i (.env; ($a[$i] // null) as $x
+          else .fn[$cmd] as $body | (reduce $c.Assigns[]? as $x (.; assign($x)) | .env) as $prefixed | (reduce range(1; 10) as $i ($prefixed; ($a[$i] // null) as $x
               | (if $x == null then null else ($x | value($env)) end) as $v
               | if $v == null or (all($v.v[]; safe) | not) then del(.[$i | tostring]) else .[$i | tostring] = ($v | {v, k: "literal", e, start: false}) end)) as $in
-            | .loops as $loops | .locals as $locals | .depth += 1 | .loops = 0 | .locals = {} | .env = $in | joined_with_returns(stmt($body))
+            | .loops as $loops | .locals as $locals | .depth += 1 | .loops = 0 | .locals = (reduce $c.Assigns[]? as $x ({}; .[$x.Name.Value] = $env[$x.Name.Value])) | .env = $in | joined_with_returns(stmt($body))
             | .depth -= 1 | .loops = $loops
             | reduce (.locals | to_entries[]) as $l (.; if .env == null or .env[$l.key] == null then . elif $l.value == null then .env |= del(.[$l.key])
                 else .env = join_env(.env; .env + {($l.key): $l.value}) end) | .locals = $locals
+            | (if $defined_at_top | index($cmd) then . else .env = join_env($env; .env) end)
             | if .env == null then . else reduce range(1; 10) as $i (.; ($i | tostring) as $k | if $env[$k] == null then .env |= del(.[$k]) else .env[$k] = $env[$k] end) end end
         elif $cmd | contains("\u0001") then
           if ($a[0].Parts | length) == 1 or any($a[0].Parts[] | (., .Parts[]?); .Type == "Lit" and (.Value | contains("/"))) then forget($named) else .lost = true end
         elif $cmd | test("^[^/]*[*?\\[{]") and . != "[" then .lost = true
         else . end end;
 
-def declare($c):
+def declare($c): .env as $before |
   [$c.Args[]? | select(.Naked and .Name == null) | .Value | text] as $o
   | any($o[]; test("^[-+].*[^gxr+-]")) as $typed
   | inner($c.Args) | forget([$o[] | names_or_names_glued_to_an_option[]])
@@ -160,7 +165,8 @@ def declare($c):
       elif $c.Variant.Value | IN("export", "readonly") then .
       else put($x.Name.Value; null) end
       | if $c.Variant.Value == "readonly" or any($o[]; test("^-.*r")) then .fixed[$x.Name.Value] = true else . end)
-  | if any($c.Args[]?; .Naked and .Name == null and (.Value | static | not)) then wipe else . end;
+  | if any($c.Args[]?; .Naked and .Name == null and (.Value | static | not)) then wipe else . end
+  | if $c.Variant.Value == "local" and .depth == 0 then .env = join_env($before; .env) else . end;
 
 def cmd($c):
   ($c.Type? // "") as $t
@@ -183,7 +189,7 @@ def cmd($c):
     elif $t == "ForClause" and $c.Loop.Type == "WordIter" then
       inner($c.Loop.Items) | $c.Loop.Name.Value as $n | .env as $env
       | [$c.Loop.Items[]? | assigned($env)] as $i
-      | (if ($i | length) == 0 or any($i[]; . == null) or $c.Select then null
+      | (if ($i | length) == 0 or any($i[]; . == null) or $c.Select or .fixed[$n] then null
          else {v: ($i | map(.v[])), k: "for", e: any($i[]; .e), start: false} end) as $v
       | put($n; $v) | repeat_body(put($n; $v) | stmts($c.Do))
     elif $t == "ForClause" then inner($c.Loop) | forget([$c.Loop | .. | objects | select(.Type? == "Lit") | .Value | names[]]) | repeat_body(stmts($c.Do))

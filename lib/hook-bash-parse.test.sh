@@ -383,6 +383,15 @@ else
 fi
 check_bind "a local name keeps the outer value among the answers" '$S' 'S=/a; f() { local S=/b; }; f; ls $S' "literal /b /a"
 check_bind "a return outside a function" '$S' 'S=/a; return; ls $S' "literal /a"
+check_bind "a value given only to one function call" '$S' 'S=/a; f() { ls $S; }; S=/b f' "literal /b"
+check_bind "the outer value after such a call" '$S' 'S=/a; f() { :; }; S=/b f; ls $S' "literal /b /a"
+check_bind "a function defined again in a subshell" '$S' 'S=/a; f() { S=/b; }; (f() { :; }); f; ls $S' none
+check_bind "a function defined only in a subshell" '$S' 'S=/a; (f() { S=/b; }); f; ls $S' "literal /a"
+check_bind "a function defined in one branch" '$S' 'S=/a; if x; then f() { S=/b; }; fi; f; ls $S' "literal /a /b"
+check_bind "a function that unset -f removes" '$S' 'S=/a; f() { S=/b; }; unset -f f; f; ls $S' none
+check_bind "a function that command skips" '$S' 'S=/a; f() { S=/b; }; command f; ls $S' none
+check_bind "a loop over a readonly name" '$S' 'readonly S=/a; for S in /b; do :; done; ls $S' none
+check_bind "local outside a function" '$S' 'S=/a; local S=/b; ls $S' "literal /a /b"
 check_bind "both values of an if" '$S' 'S=/a; if x; then S=/b; fi; ls $S' "literal /b /a"
 check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' "literal ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX/x"
 
