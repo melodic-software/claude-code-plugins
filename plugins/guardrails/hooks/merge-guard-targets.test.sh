@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=merge-guard-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
@@ -42,7 +42,6 @@ o/r/5 o/r/6|for n in 5 6; do gh pr merge \$n -R o/r --squash; done
 o/r/5 o/r/6|R=o/r; for n in 5 6; do gh pr merge \$n -R \$R --squash; done
 o/r/5 o/r/6|for n in 5 6; do gh api -X PUT repos/o/r/pulls/\$n/merge; done
 CASES
-sed -i 's/"full_name":"acme\/widgets"/"full_name":"o\/r"/' "$FIX/pr.json"
 
 held 5
 run "a hold label on the first of two merges" 'gh pr merge 5 -R o/r --squash; gh pr merge 6 -R o/r --squash' 2
