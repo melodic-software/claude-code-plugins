@@ -72,7 +72,7 @@ built by `scripts/windows/lib/New-FindingItem.ps1`:
 
 | Field | Type | Notes |
 |---|---|---|
-| `key` | string, `^[a-z-]{1,16}:[0-9a-f]{16}$`, or null | FindingKey: `<kind>:<first 16 hex of SHA-256(lower(kind + "\|" + identity fields joined by "\|"))>`; stable across runs. Null for an unkeyed item |
+| `key` | string, `^[a-z-]{1,16}:[0-9a-f]{16}$`, or null | FindingKey: `<kind>:<first 16 hex of SHA-256(lower(kind + "\|" + identity fields joined by "\|"))>`; stable across runs. Changing a kind or its identity fields orphans every stored mute, so ship it with a `mutes.json` migration or under a new kind name. Null for an unkeyed item |
 | `severity` | `OK`\|`INFO`\|`WARN`\|`CRIT`\|`UNKNOWN` | the item's own reading |
 | `muted` | bool | true when `key` was passed in the check's `-MutedKeys`; always false for an unkeyed item |
 | `title` | string | display text, sanitized machine text |

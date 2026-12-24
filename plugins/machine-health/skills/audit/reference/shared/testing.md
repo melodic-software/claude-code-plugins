@@ -83,6 +83,10 @@ Dot-source the `.ps1` files in `helpers/` from `BeforeAll`. In a module, a helpe
 
 The storage cmdlets accept only `CimInstance` input, and PowerShell enforces that before a mock runs. Mock a lib wrapper that takes an untyped argument instead, such as `Get-PhysicalDiskReliability`.
 
+### Mock a lib function that a check loads
+
+A mock of a dot-sourced lib function does not reach a check that runs with `& $scriptPath` ([Pester issue 515](https://github.com/pester/Pester/issues/515)). Such a check returns early when `$MyInvocation.InvocationName` is `.`, so that a test can dot-source it and call its function, as `Test-Drivers.Tests.ps1` does.
+
 ### Never mock the system under test
 
 The script being tested (e.g., `Test-DiskHealth.ps1`) is invoked directly. Only its dependencies (Get-Volume, Get-PhysicalDisk, Get-StorageReliabilityCounter) are mocked.
@@ -116,7 +120,7 @@ Initial goal: **80% line coverage** per check script. Lower bar fine for:
 
 Higher bar required for:
 
-- Severity computation (every threshold branch must have a test)
+- Severity computation (every threshold branch must have a test, except the total-size thresholds of `Test-ClaudeTempRoot`, which need gigabytes of files)
 - Output schema construction (every field must be asserted in at least one test)
 
 ## Running tests

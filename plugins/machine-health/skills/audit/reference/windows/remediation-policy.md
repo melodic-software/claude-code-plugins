@@ -47,10 +47,12 @@ Orchestrator consults this list after check execution and before any action.
   - `after`: same structure, recomputed post-delete.
   - `bytes_freed`: total freed (int, sum across paths).
   - Files held open by other processes silently skipped; count of skipped files goes in `after.skipped_locked`.
+  - Reparse points (junctions, symlinks) skipped; the count goes in `after.skipped_reparse`.
 - **Explicitly not deleted:**
   - Anything under `%USERPROFILE%\Documents`, `%USERPROFILE%\Desktop`, or OneDrive-synced folders.
   - Anything not matching the age filter.
   - Directories themselves. Only files are removed; empty directories remain.
+  - Reparse points and anything behind them. The walk tests each entry before it descends, because a filter after a recursive listing would already have files from outside the temp path.
 
 ---
 

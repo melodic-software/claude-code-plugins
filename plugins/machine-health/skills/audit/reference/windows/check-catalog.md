@@ -123,12 +123,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   `Level` is numeric (1 Critical, 2 Error) because `LevelDisplayName` is localized, and `StartTime`
   bounds the window because a `-MaxEvents` cap can drop events on a busy host. DCOM 10016, which
   Windows logs on healthy hosts, is not counted; `filtered_noise_count` says how many were left out.
-
 - **Severity rubric:**
   - `CRIT`: any BugCheck **or Kernel-Power 41** event in last 7 days OR any `disk`-source Error/Critical event in last 7 days.
   - `WARN`: >5 repeat errors from the same `ProviderName + Id` in last 7 days.
   - `INFO`: any other Error/Critical event; otherwise OK.
-
 - **Notes:** Group results by `ProviderName + Id`; report top 5 by frequency with first/last occurrence timestamps in `detail`. The report appendix shows the same five.
 
 ---
@@ -328,8 +326,8 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
   ```powershell
   # spellchecker:ignore-next-line
-  Get-CimInstance Win32_PnPSignedDriver |
-      Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer, IsSigned
+  Get-CimInstance Win32_PnPSignedDriver | Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer
+  pnputil /enum-drivers
   ```
 
 - **Severity rubric:**
@@ -338,7 +336,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     newer than that run's newest (`code_integrity_newest_event_unix`). Re-reading the same event
     inside the 7-day window is not a repeat.
   - `WARN`: any CodeIntegrity 3001/3004 event in the last 7 days after the exclusion below, any
-    unsigned driver in the driver store, or any device with a pnputil problem code.
+    unsigned driver in the driver store, or any device with a pnputil problem code. Unsigned means
+    that pnputil shows no `SignerName`: `IsSigned` is false for many validly signed drivers. Only
+    English pnputil field names are read; in another display language no unsigned driver is found.
   - `INFO`: any signed driver older than 3 years, or pending driver updates.
   - `OK`: otherwise.
   - Aggregated severity = max across all drivers.
@@ -365,7 +365,6 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     - Not sourced: that the `WinDefend` service `ImagePath` names the active version folder, and
       that a rollover makes CodeIntegrity 3001/3004 events name only paths in that folder. Both
       were observed on one Windows 11 host (#4280 audit, 2026-09-19).
-
 - **Notes:** Full driver inventory goes in the report appendix, alongside the CodeIntegrity events
   that set the severity. The finding body should show only drivers that moved severity (unsigned drivers by name, or the oldest 5 signed drivers).
 
@@ -901,8 +900,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   cloud sync root and never opens an enumerated file. A directory is under a sync root when
   `%OneDrive%`, `%OneDriveConsumer%` or `%OneDriveCommercial%` prefixes its path, or when it or an
   ancestor carries ReparsePoint plus one of RECALL_ON_OPEN, PINNED, UNPINNED or
-  RECALL_ON_DATA_ACCESS. Each skipped sync root is one item with
-  `skip_reason` `cloud-sync-root` and no size, shown as "skipped: cloud sync root"; the scalar
+  RECALL_ON_DATA_ACCESS. The attributes alone can miss one: a OneDrive folder was seen with
+  ReparsePoint and none of the four bits. Each skipped sync root is one item with `skip_reason`
+  `cloud-sync-root` and no size, shown as "skipped: cloud sync root"; the scalar
   `detail.skipped_sync_roots` counts them. Every other reparse directory (junction, directory
   symlink) is not descended and is counted in `detail.skipped_reparse_dirs`, as is a directory
   carrying Offline, RECALL_ON_OPEN or RECALL_ON_DATA_ACCESS. A file carrying one of those three is
@@ -1139,9 +1139,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   (process id 4 with no request-queue owner, such as SMB or NetBIOS) has no executable path, so
   its key uses the fixed identity `system` in place of the path. `path_source` says how the
   owner was found: `process` (the kernel's image path), else `process-reported` (`Get-Process`, which
-  the process can influence), else `service`. An http.sys port counts as its request-queue owner's
+  the process can influence), else `service`; `kernel` for a kernel-owned listener, and
+  `unresolved` when no path or owner was found. An http.sys port counts as its request-queue owner's
   (`via_http_sys`).
-
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted listener bound beyond loopback whose binary's signature is not `Valid`, or
     whose binary sits under `%LOCALAPPDATA%`, `%APPDATA%`, `%TEMP%` or the profile's `Downloads`
