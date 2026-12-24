@@ -55,11 +55,10 @@ def _wrapped_literal_lines(first: int, lines: list[str]) -> set[int]:
 
 
 def literal_line_numbers(text: str) -> frozenset[int]:
-    lines = text.splitlines()
-    found = set(_fenced_line_numbers(text))
+    found = _fenced_line_numbers(text)
     first = 1
     paragraph: list[str] = []
-    for number, line in enumerate([*lines, ""], 1):
+    for number, line in enumerate([*text.splitlines(), ""], 1):
         if line.strip() and number not in found:
             if not paragraph:
                 first = number
@@ -70,7 +69,7 @@ def literal_line_numbers(text: str) -> frozenset[int]:
     return frozenset(found)
 
 
-def _fenced_line_numbers(text: str) -> frozenset[int]:
+def _fenced_line_numbers(text: str) -> set[int]:
     found: set[int] = set()
     fence: str | None = None
     for number, line in enumerate(text.splitlines(), 1):
@@ -83,4 +82,4 @@ def _fenced_line_numbers(text: str) -> frozenset[int]:
         found.add(number)
         if match and match.group(1).startswith(fence) and not match.group(2).strip():
             fence = None
-    return frozenset(found)
+    return found
