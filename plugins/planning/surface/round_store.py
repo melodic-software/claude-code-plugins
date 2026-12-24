@@ -9,13 +9,11 @@ from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import IO, Any, NoReturn, cast
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 import schema as _schema
 from file_replace import replace_file
 from interview_store import SCHEMA_VERSION, load_json, save_json
 
+HERE = Path(__file__).resolve().parent
 LOCK_NAME = "questions.json.lock"
 LOCK_SECONDS = 10
 START_SECONDS = 3
@@ -58,6 +56,25 @@ def now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def add_history(
+    q: dict[str, Any],
+    text: str,
+    kind: str | None = None,
+    at: str | None = None,
+    **extra: Any,
+) -> None:
+    line: dict[str, Any] = {
+        "at": at or now(),
+        "by": "claude",
+        "kind": kind,
+        "text": text,
+        **extra,
+    }
+    if kind is None:
+        del line["kind"]
+    q.setdefault("history", []).append(line)
+
+
 def warn(msg: str) -> None:
     print(f"warning: {msg}", file=sys.stderr)
 
@@ -65,6 +82,11 @@ def warn(msg: str) -> None:
 def exit_with(code: int, msg: str) -> NoReturn:
     print(msg, file=sys.stderr)
     sys.exit(code)
+
+
+def require_positive(flag: str, value: int) -> None:
+    if value < 1:
+        sys.exit(f"refused: {flag} must be 1 or more, not {value}")
 
 
 def load(d: Path) -> dict[str, Any]:

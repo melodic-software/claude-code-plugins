@@ -91,6 +91,7 @@ if [[ ! -e "$OUT_M" ]]; then pass "--mkdir does not create the report file itsel
 FAKE="$TEST_TMPDIR/fake-plugin"
 mkdir -p "$FAKE/lib" "$FAKE/skills/observability/scripts"
 cp "$SCRIPT" "$FAKE/skills/observability/scripts/report-path.sh"
+cp "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$FAKE/lib/"
 printf '#!/usr/bin/env bash\necho "ERROR: no hash tool" >&2\nexit 2\n' >"$FAKE/lib/state-key.sh"
 OUT_F=$( (cd "$TEST_TMPDIR/repo-a" && CLAUDE_PLUGIN_DATA="$DATA" bash "$FAKE/skills/observability/scripts/report-path.sh" --date "$DATE") 2>&1)
 RC=$?

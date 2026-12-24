@@ -13,19 +13,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-assert_ne() {
-  if [[ "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected a difference, both were: $2"; fi
-}
-
 run() { bash "$SCRIPT" "$@"; }
-
-ref_sha() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | cut -d' ' -f1
-  else
-    shasum -a 256 | cut -d' ' -f1
-  fi
-}
 
 FIX="$TEST_TMPDIR/fix"
 mkdir -p "$FIX"

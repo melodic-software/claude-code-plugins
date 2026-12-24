@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
+# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh plugins/harness-ops/lib/plugin-data.sh
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -805,7 +805,7 @@ STAGE="$TMP/stage"
 LAUNCHER_STAGED="$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/skills/lanes/scripts/lane-launcher.sh"
 mkdir -p "$(dirname "$LAUNCHER_STAGED")" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib"
 cp -R "$SCRIPT" "$SCRIPT_DIR/lib" "$(dirname "$LAUNCHER_STAGED")/"
-cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
 MULTI_ARM_LOG="$TMP/arm-multi.log"
 for mkt in mkt-a mkt-b; do
   helper="$STAGE/plugins/cache/$mkt/autonomy/1.0.0/hooks/lane-stop-gate-arm.sh"
@@ -1003,7 +1003,7 @@ printf '{}\n' >"$ET_TELEMETRY_NONE"
 
 TRUSTED_DIR="$TMP/trusted-launcher/skills/lanes/scripts"
 mkdir -p "$TRUSTED_DIR" "$TMP/trusted-launcher/lib"
-cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$TMP/trusted-launcher/lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$TMP/trusted-launcher/lib/"
 cp -R "$SCRIPT_DIR/lib" "$TRUSTED_DIR/lib"
 sed -e 's/^ET_TRUSTED_STAGES=""$/ET_TRUSTED_STAGES="fixture:trusted"/' \
   -e 's/^origin_url_rewritten() {$/origin_url_rewritten() { return 1; }\

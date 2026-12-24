@@ -1,5 +1,4 @@
 function trim(s) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", s); return s }
-function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
 function dirof(p) { if (sub(/\/[^\/]*$/, "", p)) return p; return "." }
 function base(p) { sub(/.*\//, "", p); return p }
 function dir_env(t,    d) { d = dirof(t); return d == "." ? "default" : base(d) }
@@ -27,8 +26,7 @@ function join(d, rel,    t, nseg, seg, j, out, depth) {
 }
 
 function emit_node(sc, id, type, name, ev) {
-  printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"kind\":\"compute\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(id), jesc(S_env[sc]), tool, jesc(name), jesc(type), jesc(ev) >> nodes
+  node_row(S_env[sc], "compute", id, name, type, ev)
 }
 
 function node(sc, id, type, name, ev) {
@@ -39,8 +37,7 @@ function node(sc, id, type, name, ev) {
 function param(sc, c, k, v, sec, ev,    e, red, pk) {
   e = S_env[sc]
   red = (sec || redact_secret(k, v)) ? "yes" : "no"
-  printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(k), jesc(e), tool, jesc(c), jesc(red == "yes" ? "" : v), red, jesc(ev) >> params
+  param_row(e, c, k, v, red, ev)
   pk = e SUBSEP c SUBSEP k
   param_seen[pk] = 1
   if (red == "yes") secret_val[pk] = v
@@ -49,8 +46,7 @@ function param(sc, c, k, v, sec, ev,    e, red, pk) {
 
 function place(sc, c, img, reps, ports, compute, ev,    e) {
   e = S_env[sc]
-  printf "{\"container\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"node\":\"%s\",\"compute\":\"%s\",\"image\":\"%s\",\"replicas\":\"%s\",\"ports\":\"%s\",\"networks\":\"\",\"evidence\":\"%s\"}\n", \
-    jesc(c), jesc(e), tool, jesc(compute != "" ? compute : e), jesc(compute), jesc(img), jesc(reps), jesc(ports), jesc(ev) >> places
+  place_row(e, c, compute != "" ? compute : e, compute, img, reps, ports, "", ev)
   placed[e SUBSEP c] = 1
   image[e SUBSEP c] = img
   replica_of[e SUBSEP c] = reps
@@ -64,6 +60,6 @@ function add_env(e, ev) {
 
 function finish(    i) {
   for (i = 1; i <= env_n; i++)
-    printf "{\"environment\":\"%s\",\"tool\":\"%s\",\"evidence\":\"%s\"}\n", jesc(env_list[i]), tool, jesc(env_ev[env_list[i]]) >> envs
+    env_row(env_list[i], env_ev[env_list[i]])
   diff_environments(tool)
 }

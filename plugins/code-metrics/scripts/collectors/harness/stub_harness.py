@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import os
 import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 COLLECTORS = Path(__file__).resolve().parents[1]
 TOOL_OUTPUT = COLLECTORS.parent / "fixtures" / "tool-output"
@@ -64,3 +65,7 @@ def run_adapter(
         cwd=str(opts.cwd if opts.cwd is not None else REPO_ROOT),
         check=False,
     )
+
+
+def rows_of(result: subprocess.CompletedProcess[str]) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in result.stdout.splitlines()]

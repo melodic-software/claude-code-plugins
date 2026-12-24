@@ -99,8 +99,8 @@ against the npm tarball the lockfile pins. `mmdc` stays the optional path to sta
   bare code paste), or `never` (render the recommended form without asking). A
   `/config` picker offers these three values; any other is reported and treated as `auto`.
 - **`hosted_canvas`** (`userConfig`, string, default `allow`; also the `hosted_canvas` key of a
-  repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
-  `docs/conventions/visualization.local.yaml`). Whether diagram content may go to a canvas server
+  repository's `config/visualization.yaml` or `docs/conventions/visualization.yaml`, and of the
+  gitignored personal override `config/visualization.local.yaml` or `docs/conventions/visualization.local.yaml`). Whether diagram content may go to a canvas server
   reached over the network: `allow` or `deny`. `deny` from any layer wins.
 - **`diagram_target`** (`userConfig`, string, default `auto`; also the `diagram_target` key of a
   repository's `docs/conventions/visualization.yaml` and of the gitignored personal override

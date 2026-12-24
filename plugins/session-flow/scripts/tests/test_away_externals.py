@@ -315,10 +315,10 @@ class ReportTests(unittest.TestCase):
         )
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
         assert self.ctx.cli("refresh").returncode == 0
-        assert "finished-earlier" in self.ctx.report().read_text(encoding="utf-8")
+        assert "finished-earlier" in self.ctx.report_text()
         os.utime(finished, (946684800, 946684800))
         assert self.ctx.cli("refresh").returncode == 0
-        assert "finished-earlier" not in self.ctx.report().read_text(encoding="utf-8")
+        assert "finished-earlier" not in self.ctx.report_text()
 
     def test_externals_mcp(self) -> None:
         externals = block(refreshed(self.ctx), "externals")
@@ -350,7 +350,7 @@ class ReportTests(unittest.TestCase):
         )
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
         assert self.ctx.cli("refresh").returncode == 0
-        text = self.ctx.report().read_text(encoding="utf-8")
+        text = self.ctx.report_text()
         assert "workflow wf_x agent-b: " in block(text, "externals")
         assert "git push origin feat-from-workflow" in block(text, "externals")
         assert "gh release create v9" in block(text, "refused")
@@ -374,13 +374,12 @@ class ReportTests(unittest.TestCase):
             )
         assert scan.uses == []
         assert scan.unread[0] == "main" and "subagent" in scan.unread[1]
-        env = {"CLAUDE_PLUGIN_DATA": str(self.ctx.data), "HOME": str(self.ctx.home)}
         with (
-            mock.patch.dict(os.environ, env),
+            self.ctx.in_process_env(),
             mock.patch.object(away_report, "scan_transcripts", return_value=scan),
         ):
             assert away.main(["refresh", "--session", SESSION]) == 0
-        text = self.ctx.report().read_text(encoding="utf-8")
+        text = self.ctx.report_text()
         stopped = "incomplete. Not read to the end: main; subagent"
         for name in ("externals", "refused"):
             assert stopped in block(text, name)
@@ -398,14 +397,13 @@ class ReportTests(unittest.TestCase):
             clock[0] = deadline + 0.001
             return away_report.Scan([push], [], set(), [], {})
 
-        env = {"CLAUDE_PLUGIN_DATA": str(self.ctx.data), "HOME": str(self.ctx.home)}
         with (
-            mock.patch.dict(os.environ, env),
+            self.ctx.in_process_env(),
             mock.patch.object(away_report, "scan_transcripts", scan),
             mock.patch.object(away_report.time, "monotonic", lambda: clock[0]),
         ):
             assert away.main(["refresh", "--session", SESSION]) == 0
-        externals = block(self.ctx.report().read_text(encoding="utf-8"), "externals")
+        externals = self.ctx.report_block("externals")
         assert "git push origin x" in externals and "incomplete" not in externals
 
     def test_a_scan_offset_ends_at_a_whole_line(self) -> None:
@@ -694,7 +692,7 @@ class ReportTests(unittest.TestCase):
         tasks = self.ctx.root / "tasks.md"
         tasks.write_text("intro\n- [ ] a\n", encoding="utf-8")
         before = away_report.digest(str(report), str(tasks))
-        text = report.read_text(encoding="utf-8")
+        text = self.ctx.report_text()
         listed = away_report.render_block("externals", ["- 00:01 main: git push"])
         report.write_text(away_report.replace_block(text, "externals", listed))
         assert away_report.digest(str(report), str(tasks)) == before
@@ -712,7 +710,7 @@ class ReportTests(unittest.TestCase):
         self.ctx.start()
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
         assert self.ctx.cli("refresh").returncode == 0
-        externals = block(self.ctx.report().read_text(encoding="utf-8"), "externals")
+        externals = self.ctx.report_block("externals")
         assert "known command patterns" in externals
         assert externals.rstrip().endswith("\nNone.")
 

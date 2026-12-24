@@ -1,54 +1,18 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
-import sys
 from pathlib import Path
 from typing import Any
 
+from parser_paths import by_start_line, run_cli
 from parser_paths import norm as _norm
-from parser_paths import require_python
 from parser_paths import to_int as _int
-
-FORMAT = "lcov"
 
 
 def _declare(key: tuple, order: list[tuple], declared: dict[str, list[tuple]]) -> None:
     if key not in declared.get(key[0], ()):
         order.append(key)
         declared.setdefault(key[0], []).append(key)
-
-
-def _finish(
-    section: dict[str, Any],
-    starts: dict[tuple, int | None],
-    ends: dict[tuple, int | None],
-    hits: dict[tuple, int],
-    order: list[tuple],
-) -> None:
-    if not order:
-        return
-    existing = {(f["name"], f["start_line"]): f for f in section["functions"] or []}
-    for key in order:
-        function = {
-            "name": key[0],
-            "start_line": starts.get(key, key[1]),
-            "end_line": ends.get(key),
-            "hit": hits.get(key),
-            "lines": None,
-        }
-        fold_key = (function["name"], function["start_line"])
-        previous = existing.get(fold_key)
-        if previous is None:
-            existing[fold_key] = function
-            continue
-        if previous["end_line"] is None:
-            previous["end_line"] = function["end_line"]
-        counts = [h for h in (previous["hit"], function["hit"]) if h is not None]
-        previous["hit"] = max(counts, default=None)
-    section["functions"] = sorted(
-        existing.values(), key=lambda f: (f["start_line"] is None, f["start_line"] or 0)
-    )
 
 
 class _SectionState:
@@ -63,7 +27,28 @@ class _SectionState:
         self.counted: dict[str, int] = {}
 
     def finish(self) -> None:
-        _finish(self.section, self.starts, self.ends, self.hits, self.order)
+        if not self.order:
+            return
+        functions = self.section["functions"] or []
+        existing = {(f["name"], f["start_line"]): f for f in functions}
+        for key in self.order:
+            function = {
+                "name": key[0],
+                "start_line": self.starts.get(key, key[1]),
+                "end_line": self.ends.get(key),
+                "hit": self.hits.get(key),
+                "lines": None,
+            }
+            fold_key = (function["name"], function["start_line"])
+            previous = existing.get(fold_key)
+            if previous is None:
+                existing[fold_key] = function
+                continue
+            if previous["end_line"] is None:
+                previous["end_line"] = function["end_line"]
+            counts = [h for h in (previous["hit"], function["hit"]) if h is not None]
+            previous["hit"] = max(counts, default=None)
+        self.section["functions"] = sorted(existing.values(), key=by_start_line)
 
 
 def _apply_da(section: dict[str, Any], rest: str) -> None:
@@ -149,7 +134,7 @@ def _apply_record(state: _SectionState, record: str, rest: str) -> None:
         _apply_fna(state, rest)
 
 
-def parse(path: str) -> dict[str, dict]:
+def parse(path: str) -> dict[str, dict[str, Any]]:
     files: dict[str, dict] = {}
     state: _SectionState | None = None
     with Path(path).open(encoding="utf-8", errors="replace") as handle:
@@ -178,18 +163,5 @@ def parse(path: str) -> dict[str, dict]:
     return files
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 1:
-        print("usage: lcov.py <artifact>", file=sys.stderr)
-        return 2
-    print(json.dumps(parse(argv[0]), indent=2, sort_keys=True))
-    return 0
-
-
 if __name__ == "__main__":
-    require_python("lcov.py")
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except OSError as exc:
-        print(f"lcov.py: {exc}", file=sys.stderr)
-        sys.exit(2)
+    run_cli("lcov.py", parse)

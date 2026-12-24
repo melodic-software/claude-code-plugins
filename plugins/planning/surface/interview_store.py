@@ -54,6 +54,10 @@ def load_json(path: str | Path, default: Any) -> Any:
     raise RuntimeError(f"could not read {path}")
 
 
+def load_responses(d: Path) -> dict[str, Any]:
+    return cast(dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES))
+
+
 def save_json(path: str | Path, data: Any) -> None:
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     replace_file(Path(path), text, 0o600)

@@ -1,11 +1,11 @@
 // test-scope: plugins/user-interface/tests/fixtures/*
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 import { parse } from "../scripts/lib/yaml-subset.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -21,8 +21,7 @@ const DESIGN_TOOL_ID = "canva@claude-plugins-official";
 const [DESIGN_TOOL] = DESIGN_TOOL_ID.split("@");
 const FIXTURE_PLUGINS = JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8"));
 
-const scratch = mkdtempSync(join(tmpdir(), "ui-detect-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("ui-detect-");
 const HOME = join(scratch, "home");
 mkdirSync(join(HOME, ".claude/skills/vercel-react-view-transitions"), { recursive: true });
 const posixFileSymlinks = { skip: process.platform === "win32" && "file symlinks need a privilege on Windows" };

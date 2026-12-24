@@ -210,6 +210,8 @@ assert_eq "and never reads what it points at" 0 "$(grep -c "bad line" <<<"$out")
 rm -rf "$S/docs" "$S/elsewhere/target.md"
 
 G="$T/target"
+GY="$G/docs/conventions/testing.yaml"
+GM="$G/docs/conventions/testing.md"
 mkdir -p "$G/.claude" "$G/docs/conventions"
 git -C "$G" init -q
 printf "paths:\n  exclude: [old]\n" >"$G/.claude/testing.yaml"
@@ -217,11 +219,11 @@ run_g() { run_at "$G" apply "$@"; }
 run_g --exclude 'new/**'
 assert_eq "with only a retired .claude/testing.yaml present, apply creates docs/conventions/testing.yaml" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
-  exclude: ['new/**']" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+  exclude: ['new/**']" "$rc:$(cat "$GY")"
 assert_eq "and leaves the retired .claude/testing.yaml untouched" "paths:
   exclude: [old]" "$(cat "$G/.claude/testing.yaml")"
-rm -f "$G/docs/conventions/testing.yaml"
-printf '# Testing\n\nBefore.\n\n```yaml config\npaths:\n  exclude: [old]\n```\n\nAfter.\n' >"$G/docs/conventions/testing.md"
+rm -f "$GY"
+printf '# Testing\n\nBefore.\n\n```yaml config\npaths:\n  exclude: [old]\n```\n\nAfter.\n' >"$GM"
 run_g --exclude 'replaced/**' --include 'keep/**'
 assert_eq "an existing block's body is replaced, the text around it kept" "0:# Testing
 
@@ -233,23 +235,23 @@ paths:
   exclude: ['replaced/**']
 \`\`\`
 
-After." "$rc:$(cat "$G/docs/conventions/testing.md")"
-printf '# Testing\n\n```yaml config\npaths:\n  excludes: [x]\n```\n' >"$G/docs/conventions/testing.md"
+After." "$rc:$(cat "$GM")"
+printf '# Testing\n\n```yaml config\npaths:\n  excludes: [x]\n```\n' >"$GM"
 run_g --exclude 'y/**'
 assert_eq "a docs block that does not parse is refused, not overwritten" 2 "$rc"
 assert_contains "naming the .md line" "$out" "testing.md:5: unknown key: paths.excludes"
 rm -f "$G/.claude/testing.yaml"
-printf '# Testing\n\nProse only.\n' >"$G/docs/conventions/testing.md"
+printf '# Testing\n\nProse only.\n' >"$GM"
 run_g --exclude 'fresh/**'
 assert_eq "a docs file with no block and no other team file: apply creates testing.yaml" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
-  exclude: ['fresh/**']" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+  exclude: ['fresh/**']" "$rc:$(cat "$GY")"
 assert_eq "and leaves the prose file as it was" "# Testing
 
-Prose only." "$(cat "$G/docs/conventions/testing.md")"
+Prose only." "$(cat "$GM")"
 block_md='# Testing\n\n```yaml config\npaths:\n  exclude: [old]\n```\n'
-printf '%b' "$block_md" >"$G/docs/conventions/testing.md"
-printf 'e2e_driver: run\npixel_tolerance:\n  pixels: 2\n  reason: "fonts: hinting differs"\npaths:\n  exclude: [old]\nreuse_running_instance: false\nfeature_map_dir: docs/map\n' >"$G/docs/conventions/testing.yaml"
+printf '%b' "$block_md" >"$GM"
+printf 'e2e_driver: run\npixel_tolerance:\n  pixels: 2\n  reason: "fonts: hinting differs"\npaths:\n  exclude: [old]\nreuse_running_instance: false\nfeature_map_dir: docs/map\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_eq "testing.yaml in use: apply rewrites it, keeps the run-e2e keys and the pixel_tolerance map, and drops the retired feature_map_dir" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
@@ -258,29 +260,29 @@ e2e_driver: run
 pixel_tolerance:
   pixels: 2
   reason: \"fonts: hinting differs\"
-reuse_running_instance: false" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
-assert_eq "and the docs block it shadows is untouched" "$(printf '%b' "$block_md")" "$(cat "$G/docs/conventions/testing.md")"
+reuse_running_instance: false" "$rc:$(cat "$GY")"
+assert_eq "and the docs block it shadows is untouched" "$(printf '%b' "$block_md")" "$(cat "$GM")"
 assert_contains "and names the dropped feature_map_dir value and the conversion command" "$out" \
   "setup: dropped the retired feature_map_dir line (docs/map); convert a legacy map there with /app-control:map refresh <path>"
-printf 'browser_driver: pw-alt\npaths:\n  exclude: [old]\n' >"$G/docs/conventions/testing.yaml"
+printf 'browser_driver: pw-alt\npaths:\n  exclude: [old]\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_not_contains "a testing.yaml with no feature_map_dir line draws no such note" "$out" "feature_map_dir"
 assert_eq "testing.yaml in use: apply keeps the browser_driver line" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
   exclude: ['yaml/**']
-browser_driver: pw-alt" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
-printf 'feature_map_dir: docs/\033[31mred\npaths:\n  exclude: [old]\n' >"$G/docs/conventions/testing.yaml"
+browser_driver: pw-alt" "$rc:$(cat "$GY")"
+printf 'feature_map_dir: docs/\033[31mred\npaths:\n  exclude: [old]\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_contains "the note for a value holding control bytes still names the value" "$out" "feature_map_dir line (docs/[31mred)"
 assert_not_contains "with its ESC byte stripped" "$out" $'\033'
-printf 'tdd_refactor_step: off\npaths:\n  exclude: [old]\nfirst_test: unit\n' >"$G/docs/conventions/testing.yaml"
+printf 'tdd_refactor_step: off\npaths:\n  exclude: [old]\nfirst_test: unit\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_eq "testing.yaml in use: apply keeps the write keys" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
   exclude: ['yaml/**']
 tdd_refactor_step: off
-first_test: unit" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
-printf 'map_unit: part\npaths:\n  exclude: [old]\nmap_entry_points: first\nmap_report_order: gone,new,pre-existing\nfile_findings: new\nfile_findings_floor: medium\n' >"$G/docs/conventions/testing.yaml"
+first_test: unit" "$rc:$(cat "$GY")"
+printf 'map_unit: part\npaths:\n  exclude: [old]\nmap_entry_points: first\nmap_report_order: gone,new,pre-existing\nfile_findings: new\nfile_findings_floor: medium\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_eq "testing.yaml in use: apply keeps the map keys" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
@@ -289,8 +291,8 @@ map_unit: part
 map_entry_points: first
 map_report_order: gone,new,pre-existing
 file_findings: new
-file_findings_floor: medium" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
-printf "verification: advisory\nadapter_dirs:\n- old\nverification_skills:\n  cleanup: strict\nproject_kinds:\n- 'src/**=unit'\n" >"$G/docs/conventions/testing.yaml"
+file_findings_floor: medium" "$rc:$(cat "$GY")"
+printf "verification: advisory\nadapter_dirs:\n- old\nverification_skills:\n  cleanup: strict\nproject_kinds:\n- 'src/**=unit'\n" >"$GY"
 run_g --exclude 'yaml/**'
 assert_eq "testing.yaml in use: apply keeps every key no flag sets" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
@@ -299,7 +301,7 @@ verification: advisory
 verification_skills:
   cleanup: strict
 project_kinds:
-- 'src/**=unit'" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+- 'src/**=unit'" "$rc:$(cat "$GY")"
 mkdir -p "$G/conf"
 printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `conf`.\n<!-- END GENERATED: convention-home -->\n' >"$G/AGENTS.md"
 printf '# Testing\n' >"$G/conf/testing.md"

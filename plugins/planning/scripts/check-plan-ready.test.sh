@@ -38,21 +38,7 @@ ledger() {
   printf '# /interview Checklist\n\n## Open-question register\n\n- Q1 | %s | round 1 | Retry how often? | once\n' "$1"
 }
 
-run() {
-  local label="$1" want="$2" pattern="$3" out got
-  shift 3
-  out="$(bash "$SUT" "$@" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  elif ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (exit $got as wanted, but no /$pattern/ in output)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  else
-    pass "$label"
-  fi
-}
+run() { expect_run "$1" "$2" "$3" bash "$SUT" "${@:4}"; }
 
 run "--help exits 0" 0 'Readiness gate' --help
 run "no argument exits 2" 2 'PLAN.md path is required'

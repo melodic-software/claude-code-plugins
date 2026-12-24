@@ -9,11 +9,6 @@ SUT="$SCRIPT_DIR/skill-pair-cooccurrence.sh"
 source "$SCRIPT_DIR/lib/real-tool.sh"
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
 TMP=""
 cleanup() { [[ -n "$TMP" ]] && rm -rf "$TMP"; }

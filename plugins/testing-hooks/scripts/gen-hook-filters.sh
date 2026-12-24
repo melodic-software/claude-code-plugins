@@ -5,6 +5,13 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUDIT="$ROOT/skills/audit"
 OUT="$ROOT/hooks/hooks.json"
+REPO_ROOT="$(cd "$ROOT/../.." && pwd)"
+
+if [[ ! -f "$AUDIT/scripts/adapter-load.awk" && -f "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use >/dev/null 2>&1; then
+  resolved_awk="$(bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/testing-hooks/skills/audit/scripts/adapter-load.awk)" || exit 2
+  AUDIT="${resolved_awk%/scripts/adapter-load.awk}"
+fi
 
 globs="$(awk -f "$AUDIT/scripts/adapter-load.awk" "$AUDIT"/adapters/*.yaml |
   awk -F'\t' '$2 == "files" { print $3 }' | LC_ALL=C sort -u)" || exit 2

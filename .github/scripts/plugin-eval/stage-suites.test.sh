@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/emit-probes.sh .github/scripts/plugin-eval/stage-pass.sh plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md
+# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/overlay-bundles.sh .github/scripts/plugin-eval/emit-probes.sh .github/scripts/plugin-eval/stage-pass.sh plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/plugin-eval/stage-suites.sh"
@@ -9,7 +11,7 @@ FIXTURE="$ROOT/plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 WORK="$TMP_ROOT/work"
@@ -88,10 +90,12 @@ fi
 
 SIB="$TMP_ROOT/sib"
 COPIES="$TMP_ROOT/copies"
-mkdir -p "$SIB/plugins/demo/.claude-plugin" "$SIB/plugins/partner/.claude-plugin" "$SIB/plugins/demo/evals/solo/graders"
+mkdir -p "$SIB/plugins/demo/.claude-plugin" "$SIB/plugins/partner/.claude-plugin" "$SIB/plugins/demo/evals/solo/graders" "$SIB/lib" "$SIB/scripts"
 ln -s "$ROOT" "$SIB/.base"
 printf '{"name":"demo"}\n' >"$SIB/plugins/demo/.claude-plugin/plugin.json"
 printf '{"name":"partner"}\n' >"$SIB/plugins/partner/.claude-plugin/plugin.json"
+printf '#!/usr/bin/env bash\necho helper\n' >"$SIB/lib/helper.sh"
+printf 'lib/helper.sh plugins/demo/lib/helper.sh\n' >"$SIB/scripts/plugin-bundles.txt"
 cp -R "$FIXTURE/capital-city" "$SIB/plugins/demo/evals/"
 _up3="$(printf '%0.s../' {1..3})"
 cat >"$SIB/plugins/demo/evals/capital-city/prompt.md" <<EOF
@@ -242,6 +246,121 @@ if [[ $rc -eq 0 && -d "$COPIES/evals-plugin/evals-deterministic/solo" ]] && grep
   ok "a pass of the plugin named evals runs from a copy an eval run can read"
 else
   fail "pass of the plugin named evals: rc=$rc out='$out' output='$(cat "$TMP_ROOT/output")'"
+fi
+
+BUNDLED="$TMP_ROOT/bundled"
+BCOPIES="$TMP_ROOT/bundled-copies"
+mkdir -p "$BUNDLED/plugins/demo/.claude-plugin" "$BUNDLED/plugins/demo/evals/bundled-case/graders" "$BUNDLED/lib" "$BUNDLED/scripts"
+ln -s "$ROOT" "$BUNDLED/.base"
+printf '{"name":"demo"}\n' >"$BUNDLED/plugins/demo/.claude-plugin/plugin.json"
+cat >"$BUNDLED/lib/shared-grader.md" <<'MD'
+---
+type: regex
+pattern: "ok"
+---
+
+Bundled deterministic grader.
+MD
+printf 'lib/shared-grader.md plugins/demo/evals/bundled-case/graders/shared-grader.md\n' >"$BUNDLED/scripts/plugin-bundles.txt"
+printf 'Respond ok.\n' >"$BUNDLED/plugins/demo/evals/bundled-case/prompt.md"
+cat >"$BUNDLED/plugins/demo/evals/bundled-case/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: bundled-case
+description: Case using a bundled grader file
+graders:
+  - name: judged-check
+    type: llm
+    criteria: Response says ok.
+YAML
+: >"$TMP_ROOT/output"
+out="$(cd "$BUNDLED" && LIST=plugins/demo ROOT=. DETERMINISTIC=false CASES=bundled-case RUN_STAGE_HOOKS=false \
+  PLUGIN_COPY_ROOT="$BCOPIES" GITHUB_OUTPUT="$TMP_ROOT/output" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -f "$BCOPIES/demo/evals-selected/bundled-case/graders/shared-grader.md" ]]; then
+  ok "stage-suites materializes bundled graders into evals-selected before deterministic-suite runs"
+else
+  fail "bundled grader in evals-selected: rc=$rc out='$out'"
+fi
+cat >"$BUNDLED/plugins/demo/evals/bundled-case/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: bundled-case
+description: Deterministic case carrying a bundled grader file
+YAML
+rm -rf "$BCOPIES" "$BUNDLED/.dist"
+: >"$TMP_ROOT/output"
+out="$(cd "$BUNDLED" && LIST=plugins/demo ROOT=. DETERMINISTIC=true CASES=bundled-case RUN_STAGE_HOOKS=false \
+  PLUGIN_COPY_ROOT="$BCOPIES" GITHUB_OUTPUT="$TMP_ROOT/output" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -f "$BCOPIES/demo/evals-deterministic/bundled-case/graders/shared-grader.md" ]]; then
+  ok "stage-suites materializes bundled graders into evals-deterministic before deterministic-suite runs"
+else
+  fail "bundled grader in evals-deterministic: rc=$rc out='$out'"
+fi
+
+rm -rf "$BCOPIES" "$BUNDLED/plugins/demo/evals/bundled-case/graders/shared-grader.md" "$BUNDLED/plugins/demo/evals-deterministic"
+: >"$TMP_ROOT/output"
+out="$(cd "$BUNDLED" && DIR=plugins/demo CASE="" CASES=bundled-case COMPARE=true PROBES=false \
+  PLUGIN_COPY_ROOT="$BCOPIES" GITHUB_OUTPUT="$TMP_ROOT/output" bash "$ROOT/.github/scripts/plugin-eval/stage-pass.sh" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -f "$BCOPIES/demo/evals-deterministic/bundled-case/graders/shared-grader.md" ]] &&
+  grep -qxF "dir=$BCOPIES/demo" "$TMP_ROOT/output"; then
+  ok "stage-pass overlays bundled graders in place before deterministic-suite runs"
+else
+  fail "stage-pass bundled grader: rc=$rc out='$out'"
+fi
+
+GITB="$TMP_ROOT/git-bundled"
+GITCOPIES="$TMP_ROOT/git-copies"
+mkdir -p "$GITB/plugins/demo/.claude-plugin" "$GITB/plugins/demo/evals/tracked-case/graders" "$GITB/lib" "$GITB/scripts"
+ln -s "$ROOT" "$GITB/.base"
+printf '{"name":"demo"}\n' >"$GITB/plugins/demo/.claude-plugin/plugin.json"
+printf 'Say tracked.\n' >"$GITB/plugins/demo/evals/tracked-case/prompt.md"
+printf -- '---\ntype: regex\npattern: tracked\n---\n' >"$GITB/plugins/demo/evals/tracked-case/graders/g.md"
+printf '#!/usr/bin/env bash\necho ok\n' >"$GITB/lib/helper.sh"
+printf 'lib/helper.sh plugins/demo/lib/helper.sh\n' >"$GITB/scripts/plugin-bundles.txt"
+git -C "$GITB" init -q -b main
+git -C "$GITB" add plugins lib scripts
+git -C "$GITB" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+mkdir -p "$GITB/plugins/demo/evals/untracked-case/graders"
+printf 'Say untracked.\n' >"$GITB/plugins/demo/evals/untracked-case/prompt.md"
+printf -- '---\ntype: regex\npattern: untracked\n---\n' >"$GITB/plugins/demo/evals/untracked-case/graders/g.md"
+: >"$TMP_ROOT/output"
+out="$(cd "$GITB" && DIR=plugins/demo CASE="" CASES=untracked-case COMPARE=true PROBES=false \
+  PLUGIN_COPY_ROOT="$GITCOPIES" GITHUB_OUTPUT="$TMP_ROOT/output" bash "$ROOT/.github/scripts/plugin-eval/stage-pass.sh" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -f "$GITCOPIES/demo/evals-deterministic/untracked-case/graders/g.md" && -f "$GITCOPIES/demo/lib/helper.sh" ]]; then
+  ok "stage-pass preserves untracked eval cases while overlaying bundled files in a git repo"
+else
+  fail "stage-pass untracked case + bundle: rc=$rc out='$out'"
+fi
+
+TRUST="$TMP_ROOT/trust-head"
+TCOPIES="$TMP_ROOT/trust-copies"
+mkdir -p "$TRUST/.base/lib" "$TRUST/.base/scripts" "$TRUST/.base/.github/scripts/plugin-eval" "$TRUST/.base/plugins/evals/skills/validate" \
+  "$TRUST/.head/plugins/demo/.claude-plugin" "$TRUST/.head/plugins/demo/evals/trust-case/graders" "$TRUST/.head/lib" "$TRUST/.head/scripts"
+ln -s "$ROOT/.github/scripts/plugin-eval/"* "$TRUST/.base/.github/scripts/plugin-eval/"
+ln -s "$ROOT/plugins/evals/skills/validate/scripts" "$TRUST/.base/plugins/evals/skills/validate/scripts"
+printf -- '---\ntype: regex\npattern: trusted-base\n---\n' >"$TRUST/.base/lib/shared-grader.md"
+printf '#!/usr/bin/env bash\necho trusted-base-helper\n' >"$TRUST/.base/lib/helper.sh"
+printf 'lib/shared-grader.md plugins/demo/evals/trust-case/graders/shared-grader.md\nlib/helper.sh plugins/demo/lib/helper.sh\n' >"$TRUST/.base/scripts/plugin-bundles.txt"
+printf -- '---\ntype: regex\npattern: untrusted-head\n---\n' >"$TRUST/.head/lib/shared-grader.md"
+printf '#!/usr/bin/env bash\necho untrusted-head-helper\n' >"$TRUST/.head/lib/helper.sh"
+printf 'lib/shared-grader.md plugins/demo/evals/trust-case/graders/shared-grader.md\nlib/helper.sh plugins/demo/lib/helper.sh\n' >"$TRUST/.head/scripts/plugin-bundles.txt"
+printf '{"name":"demo"}\n' >"$TRUST/.head/plugins/demo/.claude-plugin/plugin.json"
+printf 'Say trusted.\n' >"$TRUST/.head/plugins/demo/evals/trust-case/prompt.md"
+git -C "$TRUST/.head" init -q -b main
+git -C "$TRUST/.head" add plugins lib scripts
+git -C "$TRUST/.head" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+: >"$TMP_ROOT/output"
+out="$(cd "$TRUST" && LIST=plugins/demo ROOT=.head DETERMINISTIC=true CASES=trust-case RUN_STAGE_HOOKS=false \
+  PLUGIN_COPY_ROOT="$TCOPIES" GITHUB_OUTPUT="$TMP_ROOT/output" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] &&
+  grep -q 'pattern: trusted-base' "$TCOPIES/demo/evals-deterministic/trust-case/graders/shared-grader.md" &&
+  grep -q 'trusted-base-helper' "$TCOPIES/demo/lib/helper.sh"; then
+  ok "stage-suites on ROOT=.head overlays manifests and canonicals strictly from .base"
+else
+  fail "stage-suites .head trust boundary: rc=$rc out='$out'"
 fi
 
 test_harness::report

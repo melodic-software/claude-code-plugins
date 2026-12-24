@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import shutil
 import subprocess
@@ -15,6 +14,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -157,10 +157,6 @@ class MypyReportProbeTests(unittest.TestCase):
             make_stub(Path(tmp))
             result = run("probe", path_prefix=Path(tmp))
             self.assertEqual((result.returncode, result.stdout.strip()), (0, "1.19.1"))
-
-
-def rows_of(result: subprocess.CompletedProcess) -> list[dict]:
-    return [json.loads(line) for line in result.stdout.splitlines()]
 
 
 class MypyReportCollectTests(unittest.TestCase):
