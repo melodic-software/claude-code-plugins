@@ -13,6 +13,8 @@ expect() {
   fi
 }
 
+export BROKEN_FIX="This change was not fully checked. Fix: repair the rule or setting that raises the error, or update PSScriptAnalyzer if one of its own rules does. Not a fix: excluding the rule or the file."
+
 n=0
 new_repo() {
   n=$((n + 1))
@@ -26,6 +28,12 @@ new_repo() {
   printf 'Get-ChildItem .\n' >"$REPO/seed.ps1"
   git -C "$REPO" add -A
   git -C "$REPO" commit -q -m seed --no-verify
+}
+
+module_path_with() {
+  local first="$1"
+  command -v cygpath >/dev/null 2>&1 && first="$(cygpath -m "$first")"
+  FIRST="$first" pwsh -NoProfile -NonInteractive -Command '$env:FIRST + [IO.Path]::PathSeparator + $env:PSModulePath' | tr -d '\r'
 }
 
 check() {

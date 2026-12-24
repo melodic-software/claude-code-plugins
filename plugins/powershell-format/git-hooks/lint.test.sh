@@ -153,7 +153,8 @@ something broke" "$?|$out"
 printf '#!/usr/bin/env bash\necho "PSSA_ERROR a.ps1: boom"\nexit 4\n' >"$STUB/pwsh"
 out="$(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "an analyzer error fails the entry and shows the error" "1|powershell-format: Invoke-ScriptAnalyzer failed under PSScriptAnalyzerSettings.psd1:
-a.ps1: boom" "$?|$out"
+a.ps1: boom
+$BROKEN_FIX" "$?|$out"
 
 SETTINGS_BODY="@{
     IncludeRules = @('PSAvoidGlobalVars', 'PSProvide*')
@@ -164,6 +165,30 @@ git -C "$REPO" add m.psm1
 expect "a module that exports a function gets every rule's finding once" "1||m.psm1:1: [Warning] PSAvoidGlobalVars: Found global variable 'global:foo'.
 m.psm1:1: [Information] PSProvideCommentHelp: The cmdlet 'Get-Thing' does not have a help comment.
 $HINT" "$(check "$REPO")"
+
+RECORDER="$WORK/recorder"
+mkdir -p "$RECORDER/PSScriptAnalyzer"
+cat >"$RECORDER/PSScriptAnalyzer/PSScriptAnalyzer.psm1" <<'EOF'
+function Invoke-ScriptAnalyzer {
+    [CmdletBinding()]
+    param($Path, $Settings, $ExcludeRule)
+    $rules = 'all'
+    if ($Settings -is [hashtable]) { $rules = "only $($Settings['IncludeRules'])" }
+    if ($ExcludeRule) { $rules = "all but $ExcludeRule" }
+    Add-Content -LiteralPath $env:RECORDED_RUNS -Value $rules
+}
+EOF
+export RECORDED_RUNS="$WORK/recorded-runs"
+recorder_first="$(module_path_with "$RECORDER")"
+PSModulePath="$recorder_first" check "$REPO" >/dev/null
+expect "the rules that read exports run alone, one call each" "all but PSReservedCmdletChar PSProvideCommentHelp
+only PSProvideCommentHelp" "$(tr -d '\r' <"$RECORDED_RUNS")"
+git -C "$REPO" rm -q --cached m.psm1
+rm "$REPO/m.psm1" "$RECORDED_RUNS"
+printf 'Get-ChildItem .\n' >"$REPO/plain.ps1"
+git -C "$REPO" add plain.ps1
+PSModulePath="$recorder_first" check "$REPO" >/dev/null
+expect "a file that exports nothing gets one call" "all" "$(tr -d '\r' <"$RECORDED_RUNS")"
 
 new_repo NONE
 mkdir -p "$REPO/rules"
@@ -209,7 +234,8 @@ git -C "$REPO" add rules
 mkdir -p "$(cd "$REPO" && bash "$CHECK" 2>&1 | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
 expect "a rule that stops with an error fails the check and is named" "1||powershell-format: Invoke-ScriptAnalyzer failed under PSScriptAnalyzerSettings.psd1:
 crp.ps1: rule stopped
-rules/CleanRules.psm1: rule stopped" "$(check "$REPO")"
+rules/CleanRules.psm1: rule stopped
+$BROKEN_FIX" "$(check "$REPO")"
 git -C "$REPO" checkout -q HEAD -- rules
 cat >"$REPO/PSScriptAnalyzerSettings.psd1" <<'EOF'
 @{
