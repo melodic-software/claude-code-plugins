@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -387,7 +388,8 @@ class AwayLifecycleTests(unittest.TestCase):
             with self.subTest(case=label), tempfile.TemporaryDirectory() as sub:
                 ctx = Away(Path(sub))
                 text = note(ctx)
-                command = f'python3 "{SCRIPT}" {verb} --session {SESSION} --data-root "{ctx.data}"'
+                python = _away.plugin_paths.python_name(sys.executable)
+                command = f'{python} "{SCRIPT}" {verb} --session {SESSION} --data-root "{ctx.data}"'
                 assert f"`{command}`" in text, (
                     "the note prints the command with its data root double-quoted"
                 )
@@ -403,6 +405,16 @@ class AwayLifecycleTests(unittest.TestCase):
                     assert not ctx.state_dir.exists(), "delivered: the state is gone"
                 else:
                     assert ctx.state()["status"] == status_after
+
+    def test_note_command_names_the_interpreter_the_hook_runs_under(self) -> None:
+        for executable, name in (
+            ("/usr/bin/python3", "python3"),
+            ("/usr/bin/python3.12", "python3"),
+            ("/opt/python/bin/python", "python"),
+            ("python.exe", "python"),
+        ):
+            with self.subTest(executable=executable):
+                assert _away.plugin_paths.python_name(executable) == name
 
     def test_deliver_once(self) -> None:
         ctx = self.ctx
@@ -719,6 +731,17 @@ class AwayLifecycleTests(unittest.TestCase):
                 ctx.report().read_text(encoding="utf-8"), "files"
             )
             assert _away.scan_files([str(ctx.home)], 0.0, set(), 120.0).complete is True
+
+    def test_file_scan_passes_over_a_folder_it_cannot_enter(self) -> None:
+        locked, inner = self.ctx.home / "locked", self.ctx.home / "locked" / "inner"
+        inner.mkdir(parents=True)
+        written = self.ctx.home / "written.md"
+        written.write_text("x", encoding="utf-8")
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+        scan = _away.scan_files([str(inner), str(self.ctx.home)], 0.0, set(), 120.0)
+        assert scan.complete is True
+        assert str(written.resolve()) in scan.files
 
     def test_file_scan_cut_short_leaves_an_honest_line(self) -> None:
         ctx = self.ctx

@@ -143,7 +143,7 @@ REGEX="$(cfg '.file_names.regex')"
 
 SCOPES="$(root_scopes)" ||
   gap_or_die config-unreadable file_names.roots "the configuration's roots are not strings or {path, extensions, exempt_paths} objects"
-n_scopes="$(printf '%s' "$SCOPES" | jq 'length')"
+n_scopes="$(printf '%s' "$SCOPES" | jq 'length' | tr -d '\r')"
 [[ "${n_scopes:-0}" -gt 0 ]] || gap_or_die config-unreadable file_names.roots "the configuration declares no roots"
 unsafe="$(unsafe_scope)"
 [[ -z "$unsafe" ]] || gap_or_die config-unreadable file_names.roots "a root's path or exempt_paths entry $unsafe"
@@ -159,10 +159,14 @@ while IFS= read -r p; do
   exempt_paths_pathspec+=(":(glob)$p")
 done < <(cfg '.file_names.exempt_paths[]')
 
-ALL_PATHS="$(git -C "$ROOT" ls-files -- "${roots_pathspec[@]}")" ||
+tracked() {
+  git -C "$ROOT" -c core.quotePath=false ls-files "$@"
+}
+
+ALL_PATHS="$(tracked -- "${roots_pathspec[@]}")" ||
   die "git ls-files refused the roots' pathspecs"
 if [[ "${#exempt_paths_pathspec[@]}" -gt 0 ]]; then
-  EXEMPT_BY_PATH="$(git -C "$ROOT" ls-files -- "${exempt_paths_pathspec[@]}")" ||
+  EXEMPT_BY_PATH="$(tracked -- "${exempt_paths_pathspec[@]}")" ||
     die "git ls-files refused file_names.exempt_paths"
 else
   EXEMPT_BY_PATH=""
@@ -179,10 +183,10 @@ while [[ "$s" -lt "$n_scopes" ]]; do
   while IFS= read -r one; do
     [[ -n "$one" ]] && exspec+=(":(glob)$one")
   done < <(printf '%s' "$SCOPES" | jq -r --argjson s "$s" '.[$s].exempt[]' | tr -d '\r')
-  claimed="$(git -C "$ROOT" ls-files -- "${spec[@]}" | LC_ALL=C sort -u)"
+  claimed="$(tracked -- "${spec[@]}" | LC_ALL=C sort -u)"
   if [[ "${#exspec[@]}" -gt 0 ]]; then
     claimed="$(LC_ALL=C comm -23 <(printf '%s\n' "$claimed") \
-      <(git -C "$ROOT" ls-files -- "${exspec[@]}" | LC_ALL=C sort -u))"
+      <(tracked -- "${exspec[@]}" | LC_ALL=C sort -u))"
   fi
   JUDGED="$JUDGED$claimed
 "
@@ -191,7 +195,7 @@ done
 EXEMPT_BY_ROOT="$(LC_ALL=C comm -23 <(printf '%s\n' "$ALL_PATHS" | LC_ALL=C sort -u) \
   <(printf '%s' "$JUDGED" | LC_ALL=C sort -u) | sed '/^$/d')"
 
-TRACKED="$(git -C "$ROOT" ls-files)"
+TRACKED="$(tracked)"
 
 rows="$(
   {

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { checkAgentsAndReturnContract } from "./plugin-contracts/agents-and-return-contract.mjs";
 import { checkArgumentHints } from "./plugin-contracts/argument-hint.mjs";
+import { checkBundleHygiene } from "./plugin-contracts/bundle-hygiene.mjs";
 import { createContext, emptyResult, mergeResult } from "./plugin-contracts/context.mjs";
 import {
   checkDocsAnchors,
@@ -38,6 +39,7 @@ const RULES = Object.freeze([
   checkOptionNaming,
   checkManifestPlatformRules,
   checkSkillDescriptions,
+  checkBundleHygiene,
 ]);
 
 export function runValidation({

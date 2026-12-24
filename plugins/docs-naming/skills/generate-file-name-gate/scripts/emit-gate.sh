@@ -128,7 +128,7 @@ human() {
 
 SCOPES="$(root_scopes)" ||
   die "file_names.roots must hold strings or {path, extensions, exempt_paths} objects"
-[[ "$(printf '%s' "$SCOPES" | jq 'length')" -gt 0 ]] || die "the configuration declares no file_names.roots"
+[[ "$(printf '%s' "$SCOPES" | jq 'length' | tr -d '\r')" -gt 0 ]] || die "the configuration declares no file_names.roots"
 printf '%s' "$SCOPES" | jq -e 'all(.[]; all(.extensions[]; test("^[A-Za-z0-9]+$")))' >/dev/null ||
   die "a root's extensions may use letters and digits only"
 UNSAFE="$(unsafe_scope)"

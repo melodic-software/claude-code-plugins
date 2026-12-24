@@ -32,6 +32,7 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     emit_parsed,
     normalize,
@@ -117,8 +118,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603  # trusted gocognit executable resolved via shutil.which
-        [exe, "-json", "-over", "0", *files],
+    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
+        [exe, "-json", "-over", "0", *map(argv_path, files)],
         capture_output=True,
         text=True,
         check=False,

@@ -8,10 +8,10 @@ import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 
-from handoff_chain import HOP_FILE_SHAPES, journey, read_chain
+from handoff_chain import HOP_FILE_SHAPES, journey, read_chain, trim_blank
 from handoff_fit import REOPEN_PREFIX
 from save_point_chain import _open_handoff, _readable_link
-from save_point_doc import Doc, _die, _posix, _same_file, _trim_blank
+from save_point_doc import Doc, _die, _posix, _same_file
 from save_point_launch import RelayRequest, _emit_launch, _emit_relay
 from save_point_retire import _cap_state, _size_finding
 from save_point_schema import (
@@ -50,7 +50,7 @@ def cmd_read(args: argparse.Namespace) -> int:
             if held
             else f"no '## {args.section}' section: {_posix(link.path)}",
         )
-    sys.stdout.write("\n".join(_trim_blank(body)) + "\n")
+    sys.stdout.write("\n".join(trim_blank(body)) + "\n")
     return 0
 
 
@@ -130,7 +130,7 @@ def _rewrite_emit_lines(doc: Doc, body: list[str], notices: list[str]) -> list[s
     real = _posix(path)
     held = doc.frontmatter.get("standing_rules")
     out: list[str] = []
-    for line in _trim_blank(body):
+    for line in trim_blank(body):
         if line.startswith("Read @"):
             standing, stored = _directive_paths(line)
             if standing is not None and held:

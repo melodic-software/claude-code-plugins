@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/code-tidying/scripts/ps-tokens.ps1
 """Black-box tests for commented-out-code.py.
 
 Each language gets a prose comment that must NOT be flagged and a commented-out
@@ -8,6 +9,7 @@ merely parses. Grammar cases skip visibly; the degradation case always runs.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
@@ -15,6 +17,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 SCRIPT = Path(__file__).with_name("commented-out-code.py")
 
@@ -195,6 +199,30 @@ class PowerShell(unittest.TestCase):
         code, rows, err = scan(src, ".ps1")
         self.assertEqual(code, 0, err)
         self.assertEqual(rows, [], rows)
+
+
+class PowerShellBatch(unittest.TestCase):
+    def test_one_start_reads_every_file_and_a_bad_file_is_isolated(self):
+        mod = importlib.import_module("commented-out-code")
+        calls: list[tuple[str, ...]] = []
+
+        def fake_tokens(*args: str) -> list[dict[str, Any]]:
+            calls.append(args)
+            if "bad.ps1" in args:
+                raise mod.PowerShellUnavailableError("unreadable")
+            if args[0] == "-Bodies":
+                bodies = json.loads(Path(args[1]).read_text(encoding="utf-8"))
+                return [{"results": ["=" in body for body in bodies]}]
+            return [{"comments": [[1, 1, 1, f"# $x = '{a}'"]]} for a in args]
+
+        a, b, bad = Path("a.ps1"), Path("b.ps1"), Path("bad.ps1")
+        with mock.patch.object(mod, "run_ps_tokens", fake_tokens):
+            healthy = mod.scan_powershell([a, b])
+            self.assertEqual(len(calls), 2, calls)
+            mixed = mod.scan_powershell([a, bad, b])
+        self.assertEqual(healthy[a][0][0]["excerpt"], "# $x = 'a.ps1'")
+        self.assertEqual(healthy[b][0][0]["excerpt"], "# $x = 'b.ps1'")
+        self.assertEqual(mixed, {**healthy, bad: (None, "unreadable")})
 
 
 class Degradation(unittest.TestCase):

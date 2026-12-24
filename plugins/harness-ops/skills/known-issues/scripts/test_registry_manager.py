@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -180,11 +181,28 @@ class TestMalformedRegistry(unittest.TestCase):
             self.assertIn("Invalid schema", err)
 
 
+class TestStaleness(unittest.TestCase):
+    def test_an_issue_checked_exactly_seven_days_ago_is_not_over_seven(self) -> None:
+        issues = [
+            {"number": n, "last_checked": f"2026-09-{day}"}
+            for n, day in ((1, 23), (2, 22))
+        ]
+        with mock.patch.object(rm, "_today", return_value=date(2026, 9, 30)):
+            stats = rm.action_stats(issues)
+        self.assertIn("1 stale (>7d)", stats["message"])
+
+
 class TestDataDirResolution(unittest.TestCase):
     """Another plugin's SessionStart hook can export its own data dir into every
     Bash call as CLAUDE_PLUGIN_DATA; the registry must never resolve there."""
 
     CACHED_ROOT = Path("/h/.claude/plugins/cache/acme/harness-ops/1.2.0")
+
+    def setUp(self) -> None:
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
 
     def resolve(self, env_value: str, home: Path) -> Path:
         with (
@@ -205,6 +223,14 @@ class TestDataDirResolution(unittest.TestCase):
             got = self.resolve(str(Path(tmp) / "codex-openai-codex"), home)
             self.assertEqual(
                 got, home / ".claude" / "plugins" / "data" / "harness-ops-acme"
+            )
+
+    def test_the_fallback_is_under_the_configured_config_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["CLAUDE_CONFIG_DIR"] = str(Path(tmp) / "cfg")
+            self.assertEqual(
+                self.resolve("", Path(tmp) / "home"),
+                Path(tmp) / "cfg" / "plugins" / "data" / "harness-ops-acme",
             )
 
     def test_outside_the_plugin_cache_the_fallback_is_the_inline_data_dir(self) -> None:

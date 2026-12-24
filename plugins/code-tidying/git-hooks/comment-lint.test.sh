@@ -10,7 +10,7 @@ PLUGIN="$(cd "$HERE/.." && pwd)"
 source "$PLUGIN/lib/real-tool.sh"
 FIXTURES="$HERE/fixtures"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -26,7 +26,7 @@ expect() {
   fi
 }
 
-MSG='comment outside the %s posture: delete it, move the reason into the code or the commit message, or link the outside constraint; /code-tidying:remove-comments fixes it'
+MSG='comment outside the %s posture: delete it and hold its rule in a name, a type or a test, or cite the outside source that forces this code; /code-tidying:remove-comments fixes it'
 finding() {
   printf "%s:%s: $MSG" "$1" "$2" "$3"
 }

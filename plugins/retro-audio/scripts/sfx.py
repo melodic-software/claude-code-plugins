@@ -109,6 +109,9 @@ def main(argv=None):
     if bool(args.preset) == bool(args.params):
         print("sfx.py: pass exactly one of --preset or --params", file=sys.stderr)
         return 2
+    if args.rate < 1:
+        print("sfx.py: --rate must be at least 1", file=sys.stderr)
+        return 2
     try:
         if args.preset:
             params = dict(presets.SFX_PRESETS[args.preset])

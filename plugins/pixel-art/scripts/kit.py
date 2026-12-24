@@ -234,8 +234,9 @@ def _body(canvas, lay, direction, step):
     else:
         for i, x in enumerate((lx, lx + lw + gap)):
             lift = gap if ((step == -1 and i == 0) or (step == 1 and i == 1)) else 0
-            canvas.rect(x, ly, lw, lh - lift, "pants")
-            canvas.rect(x, ly + lh - lift, lw, lay["boot_h"], "boot")
+            leg = lh - lift - lay["bob"]
+            canvas.rect(x, ly, lw, leg, "pants")
+            canvas.rect(x, ly + leg, lw, lay["boot_h"], "boot")
     body_x, body_w = (tx + tw // 4, tw // 2 + 2) if side else (tx, tw)
     belt_h = max(2, th // 5)
     canvas.rect(body_x, ty, body_w, th, "tunic")

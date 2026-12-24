@@ -32,9 +32,33 @@ assert_lacks() {
   esac
 }
 
-assert_absent() {
-  case "$2" in
-    *"$3"*) fail "$1" "does NOT contain: $3" "$2" ;;
-    *) pass "$1" ;;
-  esac
+assert_exits() {
+  local label="$1" want="$2"
+  shift 2
+  "$@" >/dev/null 2>&1
+  assert_eq "$label" "$want" "$?"
+}
+
+fixture_template() {
+  local dir="${TEST_TMPDIR:?}/template/$1"
+  [[ -d "$dir" ]] || bash "${BUILD:?}" "$dir" --variant "$1" >/dev/null
+}
+
+new_fixture() {
+  local variant="${1:-clean}" dest="$TEST_TMPDIR/fx-$CASES-$RANDOM"
+  fixture_template "$variant"
+  cp -R "$TEST_TMPDIR/template/$variant" "$dest"
+  printf '%s' "$dest"
+}
+
+crlf_jq_dir() {
+  local dir
+  dir="$(mktemp -d "$1/crlf-jq.XXXXXX")" || exit 2
+  printf '#!/usr/bin/env bash\nREAL=%q\n' "$(command -v jq)" >"$dir/jq"
+  cat >>"$dir/jq" <<'EOF'
+set -o pipefail
+"$REAL" "$@" | sed $'s/$/\r/'
+EOF
+  chmod +x "$dir/jq"
+  printf '%s' "$dir"
 }

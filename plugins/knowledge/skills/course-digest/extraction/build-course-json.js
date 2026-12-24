@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
@@ -7,15 +7,16 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 
 import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { closeBrowser, launchBrowser } from "./lib/browser.js";
+import { INSTRUCTOR_HEADING_SELECTOR } from "./lib/playwright-selectors.js";
 import { parseDuration, writeJson } from "./utils.js";
 
 const COURSE_ID_SUFFIX = /\/(\d+)$/;
-const SCRAPE_REGEX_SOURCES = {
+export const SCRAPE_REGEX_SOURCES = {
   slugPrefix: "^\\d+\\s*-\\s*",
   nonAlpha: "[^a-z0-9\\s-]",
   whitespace: "\\s+",
-  lectureId: "lectures\\/(\\d+)",
-  duration: "\\((\\d+:\\d+)\\)",
+  lecture: "(?:\\/courses\\/([^/]+)\\/)?lectures\\/(\\d+)",
+  duration: "\\(((?:\\d+:)?\\d+:\\d+)\\)",
 };
 const INSTRUCTOR_CLASS_FRAGMENT = "instructor";
 
@@ -53,19 +54,19 @@ function parseBuildArgs() {
  * @property {ScrapedLesson[]} lessons
  */
 
-function scrapeCurriculumInBrowser({ sources, instructorFragment }) {
+export function scrapeCurriculumInBrowser({ sources, instructorFragment, instructorSelector }) {
   function isSkippedModuleHeading(text, el) {
     if (text.includes("COMPLETE") || text.includes("Community")) return true;
-    const instructorSelector = `[class*="${instructorFragment}"]`;
+    const instructorBlock = `[class*="${instructorFragment}"]`;
     return !!(
-      el.parentElement?.querySelector(instructorSelector) || el.closest(instructorSelector)
+      el.parentElement?.querySelector(instructorBlock) || el.closest(instructorBlock)
     );
   }
 
   const slugPrefix = new RegExp(sources.slugPrefix);
   const nonAlpha = new RegExp(sources.nonAlpha, "g");
   const whitespace = new RegExp(sources.whitespace, "g");
-  const lectureIdPattern = new RegExp(sources.lectureId);
+  const lecturePattern = new RegExp(sources.lecture);
   const durationPattern = new RegExp(sources.duration);
 
   const allElements = Array.from(document.querySelectorAll('h2, h3, a[href*="/lectures/"]'));
@@ -75,6 +76,9 @@ function scrapeCurriculumInBrowser({ sources, instructorFragment }) {
   let currentModule = null;
   let modulePosition = 0;
   const courseTitle = document.querySelector("h2")?.textContent?.trim() ?? "";
+  const instructor = document.querySelector(instructorSelector)?.textContent?.trim() || null;
+  /** @type {string | null} */
+  let courseSlug = null;
 
   for (const el of allElements) {
     if (el.tagName === "H2") {
@@ -98,16 +102,19 @@ function scrapeCurriculumInBrowser({ sources, instructorFragment }) {
       };
       modules.push(currentModule);
     } else if (el.tagName === "A" && currentModule) {
-      const lectureId = /** @type {HTMLAnchorElement} */ (el).href?.match(lectureIdPattern)?.[1];
+      const [, hrefSlug, lectureId] =
+        /** @type {HTMLAnchorElement} */ (el).href?.match(lecturePattern) ?? [];
+      courseSlug ??= hrefSlug ?? null;
       const h3 = el.querySelector("h3");
       if (lectureId && h3 && !currentModule.lessons.some((l) => l.lectureId === lectureId)) {
         const rawDuration = el.textContent.trim().match(durationPattern)?.[1] ?? "";
-        const [mins, secs] = rawDuration.split(":");
+        const clock = rawDuration.split(":");
+        const units = ["h", "m", "s"].slice(-clock.length);
 
         currentModule.lessons.push({
           position: currentModule.lessons.length + 1,
           title: h3.textContent.trim(),
-          duration: rawDuration ? `${mins}m ${secs}s` : "",
+          duration: rawDuration ? clock.map((part, i) => part + units[i]).join(" ") : "",
           lectureId,
           slug: lectureId,
           status: "pending",
@@ -121,7 +128,7 @@ function scrapeCurriculumInBrowser({ sources, instructorFragment }) {
     }
   }
 
-  return { title: courseTitle, modules };
+  return { title: courseTitle, instructor, courseSlug, modules };
 }
 
 function logCurriculumSummary(courseData) {
@@ -167,6 +174,7 @@ async function main() {
   const courseData = await page.evaluate(scrapeCurriculumInBrowser, {
     sources: SCRAPE_REGEX_SOURCES,
     instructorFragment: INSTRUCTOR_CLASS_FRAGMENT,
+    instructorSelector: INSTRUCTOR_HEADING_SELECTOR,
   });
 
   const totalLessons = logCurriculumSummary(courseData);
@@ -177,27 +185,28 @@ async function main() {
   const hours = Math.floor(totalSeconds / 3600);
   const mins = Math.floor((totalSeconds % 3600) / 60);
 
+  const { origin } = new URL(courseUrl);
   const courseId = courseUrl.match(COURSE_ID_SUFFIX)?.[1] ?? "";
 
   const courseJson = {
     title: courseData.title,
-    slug: "modular-monolith-jovanovic",
+    slug: basename(outputDir),
     platform: "teachable",
     platformConfig: {
-      loginUrl: "https://sso.teachable.com/secure/146684/identity/login",
+      loginUrl: `${origin}/sign_in`,
       videoPlayerSelector: ".hotmart_video_player",
       referer: "https://player.hotmart.com/",
       authProvider: "teachable",
       authWarnDays: 14,
       authEnvPrefix: "TEACHABLE",
       subtitleLanguage: "eng",
-      courseSlug: "modular-monolith-architecture-community",
-      baseUrl: "https://www.courses.milanjovanovic.tech",
+      courseSlug: courseData.courseSlug,
+      baseUrl: origin,
       curriculumUrl: courseUrl,
     },
     url: courseUrl,
     courseId,
-    instructor: "Milan Jovanović",
+    instructor: courseData.instructor,
     duration: `${hours}h ${mins}m`,
     totalLessons,
     extractedAt: null,

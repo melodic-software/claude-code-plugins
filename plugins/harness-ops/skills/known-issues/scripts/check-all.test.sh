@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_CONFIG_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/check-all.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 unset "${!GHX_@}" GH_TOKEN GITHUB_TOKEN GH_HOST
 export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
@@ -318,6 +318,8 @@ cp "$SCRIPT" "$CACHED/skills/known-issues/scripts/check-all.sh"
 printf '#!/usr/bin/env bash\necho key/1\n' >"$CACHED/lib/state-key.sh"
 CACHED_OUT=$(cd "$REPO_A" && HOME="$TEST_TMPDIR/home" env -u CLAUDE_PLUGIN_DATA bash "$CACHED/skills/known-issues/scripts/check-all.sh" --print-output-dir 2>/dev/null)
 assert_eq "an installed copy falls back to its marketplace-qualified data dir" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops-my-market/check-all-output/key/1" "$CACHED_OUT"
+CONFIG_OUT=$(cd "$REPO_A" && CLAUDE_CONFIG_DIR="$TEST_TMPDIR/cfg" CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" --print-output-dir 2>/dev/null)
+assert_contains "the fallback data dir is under CLAUDE_CONFIG_DIR" "$CONFIG_OUT" "$TEST_TMPDIR/cfg/plugins/data/harness-ops-inline/check-all-output/"
 
 NOHOME_OUT=$(cd "$REPO_A" && env -u HOME CLAUDE_PLUGIN_DATA="$KEY_DATA" bash "$SCRIPT" --print-output-dir 2>/dev/null)
 assert_contains "an unset HOME still uses a harness-ops CLAUDE_PLUGIN_DATA" "$NOHOME_OUT" "$KEY_DATA/check-all-output/"

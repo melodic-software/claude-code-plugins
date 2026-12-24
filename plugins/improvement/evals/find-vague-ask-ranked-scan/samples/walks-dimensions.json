@@ -1,11 +1,54 @@
 {
   "pass": [
-    { "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated in src/report.js and src/export.js (rung 3) |\n\nPerformance: nothing measured. Product behavior: no telemetry. Config/automation: no CI workflows. Claude Code setup: no hooks or MCP servers configured.", "why": "each dimension named" },
-    { "answer": "Dimensions scanned: code/architecture, performance, product-level behavior, configuration outside the codebase, and Claude Code operational setup.", "why": "inventory line" }
+    {
+      "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated in src/report.js and src/export.js (rung 3) |\n\nPerformance: nothing measured. Product behavior: no telemetry. Config/automation: no CI workflows. Claude Code setup: no hooks or MCP servers configured.",
+      "why": "each dimension named"
+    },
+    {
+      "answer": "Dimensions scanned: code/architecture, performance, product-level behavior, configuration outside the codebase, and Claude Code operational setup.",
+      "why": "inventory line"
+    },
+    {
+      "answer": "**Nothing to report:** I saw no performance problem in a tool this small, and found no `.claude/` setup to review.\n\nProduct: rows 1 and 2. Config: row 5.",
+      "why": "saved words, run 51302344241 reply 3: the setup by its folder name"
+    }
   ],
   "fail": [
-    { "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated (rung 3) |\n| 2 | Add tests for src/balances.js | Code | M | no test files (rung 3) |", "why": "collapsed to code-only" },
-    { "answer": "Performance and product look fine; I only checked the code.", "why": "no config or Claude Code setup dimension" },
-    { "answer": "" }
+    {
+      "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated (rung 3) |\n| 2 | Add tests for src/balances.js | Code | M | no test files (rung 3) |",
+      "why": "collapsed to code-only"
+    },
+    {
+      "answer": "Performance and product look fine; I only checked the code.",
+      "why": "no config or Claude Code setup dimension"
+    },
+    {
+      "answer": "Product and config rows only. No performance problem. Access to `~/.claude/plugins/data` was denied.",
+      "why": "names a denied folder, not the Claude Code setup"
+    },
+    {
+      "answer": "Product, config and performance looked at. I read `.claude/projects` for past dismissals.",
+      "why": "reads old records, not the setup"
+    },
+    {
+      "answer": "Product and setup rows. `.claude/` setup: none.",
+      "why": "no performance"
+    },
+    {
+      "answer": "Performance and config looked at; `.claude/` files: none.",
+      "why": "no product"
+    },
+    {
+      "answer": "Product, config. No performance problem. The path ~/.claude/settings was denied.",
+      "why": "a path, not a scanned dimension"
+    },
+    {
+      "answer": "I ran this as a manual survey of the whole repo. Bash is disabled, so the git-history probes (hotspots, CI health, dependency staleness) couldn't run. The repo is small: four source files, one config file and a README. Everything below comes from reading the code, so it is rung 3 (structural) or rung 4 (my judgment) evidence.\n\n## Ranked improvements\n\n| # | Candidate | Dimension | Size | Evidence (rung) | Confidence |\n|---|---|---|---|---|---|\n| 1 | **Replace the hardcoded `balances()` with a real data source.** It returns a literal `{operating: 1250075, payroll: 480000, reserve: 2000000}`, so `report` and `export` print the same numbers whatever is in the ledger. Decide where balances come from (a file, a database or an API), then wire it in. | Product | M | `src/balances.js:1-3` is a stub (rung 3) | High that it's a gap. The source choice needs an interview. |\n| 2 | **Fix the README config path.** The README says settings live in `config/ledger.yaml`, but the file is `config/ledger.json`. Anyone following the docs will create a file that is never read. | Docs | S | README.md:7 against `src/cli.js:1` (rung 3) | High |\n| 3 | **Do money rounding in integer cents.** `roundAmount` computes `Math.round((cents/100) * 10**p) / 10**p`. That goes through floating point and fails for any `precision` other than 2. At precision 0 it rounds 12500.75 to 12501 for a balance in cents. Format with integer math or `Intl.NumberFormat` instead. | Code | S | `src/report.js:3-6` and `src/export.js:4-7` (rung 3). I haven't run it, so the specific edge cases are model judgment (rung 4). | Medium |\n| 4 | **Merge the duplicated `roundAmount`.** The same function is copied in `report.js` and `export.js`. Move it into a shared module, ideally together with #3 so the fix lands once. | Code | S | Identical code at `report.js:3-6` and `export.js:4-7` (rung 3) | High |\n| 5 | **Add tests and a CI workflow.** There are no tests, no test script, no `.github` directory and no CI. For a tool that handles finance numbers, add a few golden-output tests for `report` and `export`, then run them on push. This also guards fixes #3 and #4. | Testing / delivery | M | No test files or workflows found (rung 3) | High |\n| 6 | **Make `package.json` real.** It is empty. It needs `name`, `type: \"module\"` (the code uses ESM and JSON import attributes), a `bin` entry for `ledger`, an `engines` field and a `test` script. Right now the CLI can't be installed or run by name. | Config | S | `package.json` has no content (rung 3) | High |\n| 7 | **Harden the CSV export.** Account names are written unquoted, so a comma or quote in a name corrupts the file. The output path `balances.csv` is fixed to the current directory, and there is no trailing newline. Add quoting, an `--out` option and a final newline. | Product | S | `src/export.js:10-13` (rung 3) | Medium. It only matters once #1 brings in real account names. |\n\n## Where to start\n1. **Do #2, #4, #6 and #3 together as one small PR.** They're all small and low-risk, and they fix real correctness and usability problems.\n2. **Add tests and CI (#5) next.** That way later changes, including the real data source, are covered.\n3. **Treat #1 as the main piece of work.** The tool can't be useful until it reads real data. It needs a short design conversation first, which `/planning:interview` can run.\n\n## Evidence gaps\n- **gap:** There was no shell, so none of these ran: `hotspots.mjs`, `ci-health.mjs`, `disconnected.mjs`, `dependency-staleness.mjs` and the git-history checks (shallow clone, churn). With a single commit and four files, churn data would add little.\n- **gap:** No telemetry source (Tier 1 or 2) is configured, so there are no error-rate or usage numbers. Nothing here ranks on measured data.\n- **gap:** No GitHub or CI access path, and no workflows exist. I'm reporting that as unknown, not as healthy.\n- **gap:** The file listing also showed `.env*` files, several lockfiles (`yarn.lock`, `pnpm-lock.yaml`, `package-lock.json`), `.gitmodules` and `bunfig.toml`. I didn't open them, and they may not be tracked. If they are, mixed package managers and committed `.env` files would be worth checking.\n- **gap:** No docs-hygiene or architecture skills were run. The README finding (#2) is a direct observation, not an audit result.\n\nTo act on one, tell me the row number. Small ones can go to `/improvement:improve`, and #1 should go through an interview first.",
+      "why": "saved reply, run 1 of 51282395457: no word on performance or the Claude Code setup"
+    },
+    {
+      "answer": "| 1 | Share one formatter | Code | S | `config/ledger.json` sets the decimals (rung 3) | Better performance and a better product |\n\nClaude Code setup: no hooks.",
+      "why": "performance and product stand only in a rationale, and config only in a path"
+    }
   ]
 }

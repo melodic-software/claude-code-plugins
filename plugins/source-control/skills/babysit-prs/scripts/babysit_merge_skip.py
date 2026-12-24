@@ -159,51 +159,43 @@ def limit(text: str | None, default: int) -> int:
     return 0 if _malformed(text) else int(text)
 
 
-def main_inputs(base: Path) -> dict[str, str]:
-    """The blob or tree id of each `MAIN_PATHS` entry at the clone's HEAD,
-    `absent` for a path it lacks. Raises `RuntimeError` when the clone has
-    no HEAD."""
-
-    git_bin = shutil.which("git") or "git"
-
-    def rev(spec: str) -> str | None:
-        proc = subprocess.run(  # noqa: S603 -- runs resolved git with fixed rev-parse args
-            [git_bin, "-C", str(base), "rev-parse", "--verify", "--quiet", spec],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return proc.stdout.strip() if proc.returncode == 0 else None
-
-    head = rev("HEAD^{commit}")
-    if not head:
-        raise RuntimeError(f"{base} has no HEAD commit")
-    inputs = {path: rev(f"{head}:{path}") or "absent" for path in MAIN_PATHS}
-    inputs[STANDARDS_INPUT] = standards_input(base, head)
-    return inputs
-
-
-def standards_input(base: Path, head: str) -> str:
-    """The digest of the standards trusted list the gate reads when the
-    clone's team YAML opts in (`merge_policy.reads_standards`), else `unread`.
-    Raises `RuntimeError` when either read fails."""
-    git_bin = shutil.which("git") or "git"
-    proc = subprocess.run(  # noqa: S603 -- runs resolved git with fixed show args
-        [
-            git_bin,
-            "-C",
-            str(base),
-            "show",
-            f"{head}:{merge_policy.repo_config.YAML_CONFIG_PATH}",
-        ],
+def _git(base: Path, *args: str) -> str:
+    proc = subprocess.run(  # noqa: S603 -- runs resolved git with fixed read arguments
+        [shutil.which("git") or "git", "-C", str(base), *args],
         capture_output=True,
         text=True,
         check=False,
     )
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {args[0]} in {base}: {proc.stderr.strip()}")
+    return proc.stdout
+
+
+def main_inputs(base: Path) -> dict[str, str]:
+    """The blob or tree id of each `MAIN_PATHS` entry at the clone's HEAD,
+    `absent` for a path it lacks. Raises `RuntimeError` when the clone has
+    no HEAD or its tree does not read."""
+    head = _git(base, "rev-parse", "--verify", "HEAD^{commit}").strip()
+    listed = _git(base, "ls-tree", "-z", "--full-tree", head, "--", *MAIN_PATHS)
+    ids = {
+        path: entry.split()[2]
+        for entry, _, path in (row.partition("\t") for row in listed.split("\0") if row)
+    }
+    inputs = {path: ids.get(path, "absent") for path in MAIN_PATHS}
+    inputs[STANDARDS_INPUT] = standards_input(
+        base, ids.get(merge_policy.repo_config.YAML_CONFIG_PATH)
+    )
+    return inputs
+
+
+def standards_input(base: Path, team_yaml: str | None) -> str:
+    """The digest of the standards trusted list the gate reads when the
+    clone's team YAML, the blob `team_yaml` (None when it has none), opts in
+    (`merge_policy.reads_standards`), else `unread`. Raises `RuntimeError`
+    when either read fails."""
+    text = None if team_yaml is None else _git(base, "cat-file", "blob", team_yaml)
     try:
-        standards = merge_policy.opts_in_to_standards(
-            proc.stdout if proc.returncode == 0 else None
-        )
+        standards = merge_policy.opts_in_to_standards(text)
         if not standards:
             return "unread"
         text = merge_policy.standards_file(
@@ -438,9 +430,6 @@ def prior(
     window: SkipWindow,
 ) -> dict[str, Any] | None:
     """A stored record that still holds for this key at `window.at`, else None."""
-    at = window.at
-    max_minutes = window.max_minutes
-    max_skips = window.max_skips
     entry = json_object(entry)
     value = json_object(entry.get("value"))
     judged = _time(entry.get("at"))
@@ -448,10 +437,12 @@ def prior(
     row = _row(value.get("row"), number)
     if (
         judged is None
-        or not timedelta(0) <= at - judged < timedelta(minutes=max_minutes)
+        or not timedelta(0)
+        <= window.at - judged
+        < timedelta(minutes=window.max_minutes)
         or not isinstance(skips, int)
         or isinstance(skips, bool)
-        or not 0 <= skips < max_skips
+        or not 0 <= skips < window.max_skips
         or value.get("key") != key
         or value.get("head") != head
         or value.get("reason") not in SKIPPABLE
@@ -484,7 +475,7 @@ def select(
                 key=known["key"],
                 window=window,
             )
-            if known is not None and known.get("skippable") and window.max_minutes > 0
+            if known is not None and known.get("skippable")
             else None
         )
         if record is None or (
@@ -526,15 +517,11 @@ def keys_for(
     `Reader.own_verdicts`) each candidate's verdicts are read by exact name
     instead of from the whole listing. Raises `RuntimeError` when the clone
     or the artifact reads fail, so nothing is skipped."""
-    base = inputs.base
-    rung_cap = inputs.rung_cap
-    listing = inputs.listing
-    graphql = inputs.graphql
     own_verdicts = inputs.own_verdicts
-    main = main_inputs(base)
-    artifacts = listing() if own_verdicts is None else []
+    main = main_inputs(inputs.base)
+    artifacts = inputs.listing() if own_verdicts is None else []
     numbers = [c["number"] for c in candidates if isinstance(c.get("number"), int)]
-    states, cost = read_states(repo, numbers, graphql)
+    states, cost = read_states(repo, numbers, inputs.graphql)
     keys: dict[int, dict[str, Any]] = {}
     for candidate in candidates:
         number, head = candidate.get("number"), candidate.get("head")
@@ -548,7 +535,7 @@ def keys_for(
             head,
         )
         keys[number] = {
-            "key": state_key(candidate, state, found, main, rung_cap),
+            "key": state_key(candidate, state, found, main, inputs.rung_cap),
             "head": head,
             "skippable": not state["inQueue"],
             "passAtHead": any(

@@ -38,22 +38,13 @@ fi
 
 changed_plugins=()
 declare -A seen_plugins=()
+vendor_re='^plugins/([^/]+)/(skills/[^/]+/)?vendor/'
 for path in ${changed_paths[@]+"${changed_paths[@]}"}; do
-  case "$path" in
-    plugins/*/vendor/*)
-      name="${path#plugins/}"
-      name="${name%%/*}"
-      skill_rest="${path#"plugins/$name/skills/"}"
-      if [[ "$path" != "plugins/$name/vendor/"* ]] &&
-        { [[ "$skill_rest" == "$path" ]] || [[ "$skill_rest" != "${skill_rest%%/*}/vendor/"* ]]; }; then
-        continue
-      fi
-      [[ -z "${seen_plugins[$name]:-}" ]] || continue
-      seen_plugins["$name"]=1
-      changed_plugins+=("$name")
-      ;;
-    *) ;;
-  esac
+  [[ "$path" =~ $vendor_re ]] || continue
+  name="${BASH_REMATCH[1]}"
+  [[ -z "${seen_plugins[$name]:-}" ]] || continue
+  seen_plugins["$name"]=1
+  changed_plugins+=("$name")
 done
 
 if [[ ${#changed_plugins[@]} -eq 0 ]]; then

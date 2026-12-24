@@ -286,7 +286,7 @@ def read_status(work_dir: Path, session_id: str) -> dict:
         prev = json.loads(
             (work_dir / f"status-{session_id}.json").read_text(encoding="utf-8")
         )
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
     if not isinstance(prev, dict) or prev.get("target_session") != session_id:
         return {}
@@ -313,7 +313,7 @@ def find_session_ledger(ledger_dir: Path, session_id: str) -> Path | None:
     pattern = re.compile(rf"^session_id:\s*{re.escape(session_id)}\s*$", re.MULTILINE)
     for path in sorted(ledger_dir.glob("*-running-retro-*.md")):
         try:
-            head = path.read_text(encoding="utf-8")[:400]
+            head = path.read_text(encoding="utf-8", errors="replace")[:400]
         except OSError:
             continue
         if pattern.search(head):

@@ -30,7 +30,7 @@ scaffold's test files laid back over the agent's, so editing a test never passes
 
 ```bash
 python3 plugins/evals/long-tasks/run_arm.py \
-  --arm plugins/evals/long-tasks/arms/opus-5-6-medium.json \
+  --arm plugins/evals/long-tasks/arms/opus-medium.json \
   --reps 3 --out .work/long-tasks/<stamp>
 ```
 
@@ -43,17 +43,22 @@ tasks, `--concurrency N` runs N at once (above 2, shared rate limits inflate `la
 An arm file:
 
 ```json
-{"name": "opus-5-6-medium", "model": "claude-opus-5-6", "effort": "medium",
+{"name": "opus-medium", "model": "opus", "effort": "medium",
  "setting_sources": "project", "strict_mcp_config": true,
  "settings": {},
  "append_system_prompt_file": null, "agents_md_append": null, "env": {}}
 ```
 
-`arms/fable-5-2-medium.json` and `arms/fable-5-2-medium-ownership.json` are the L-A9 pair: the
+`model` is a family name. The runner looks up its full ID once, when it starts, with `/evals:plugin-eval`'s
+`model_id.py`, and runs on that ID; when the name has moved to a new model, a rerun into the same `--out`
+is refused. To measure an older version, copy an arm outside the repository and write its full ID there:
+`--arm` takes any path.
+
+`arms/fable-medium.json` and `arms/fable-medium-ownership.json` are the L-A9 pair: the
 second appends the Fable 5.2 guide's code-ownership sentence
 ([say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code))
 to the fixture's `AGENTS.md`, and `feature-multi-module`'s `dup_pairs_remaining` measures whether
-the seeded duplicate helper was consolidated. `arms/fable-5-2-medium-ownership-scoped.json` adds the
+the seeded duplicate helper was consolidated. `arms/fable-medium-ownership-scoped.json` adds the
 line that keeps the grant from lifting stop, ask-first and hold rules, as the repositories carry it.
 
 `agents_md_append` adds text to the fixture's `AGENTS.md` before the scaffold commit;
@@ -141,6 +146,8 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 | `tool_calls`, `lead_tool_calls`, `subagents_started`, `subagents`, `subagent_tokens` | `tool_use` blocks; `task_started` with `task_type: local_agent`; `task_notification` usage |
 | `lead_waits_fg`, `lead_waits_bg`, `lead_wait_count`, `lead_wait_ms`, `lead_wait_share`, `lead_turns`, `lead_waits_open` | the wait definition below |
 | `plan_utilization_before`, `plan_utilization_after`, `usage_text` | the first and last `rate_limit_event` per window (`rate_limit_info.unifiedWindows.<window>.utilization` on the CLI) and the `/usage` resume; advisory, since other sessions share the plan |
+| `rate_limit_statuses` | every status a `rate_limit_event` reported |
+| `exit_code` | the `claude` process |
 | `loaded` | the init message's plugins, skills, agents, MCP servers and tools, plus the instruction files the hook recorded |
 | `events_seen` | every stream message kind the run emitted |
 | `meta` | session id, start time, run directory, arm file |
@@ -160,7 +167,7 @@ sum and `lead_wait_share` is `lead_wait_ms` over the run's wall time. Message fi
 
 ```bash
 python3 plugins/evals/long-tasks/compare.py \
-  .work/long-tasks/<stamp>/opus-5-6-medium .work/long-tasks/<stamp>/opus-5-6-high \
+  .work/long-tasks/<stamp>/opus-medium .work/long-tasks/<stamp>/opus-high \
   --min-effect output_tokens=0.15
 ```
 

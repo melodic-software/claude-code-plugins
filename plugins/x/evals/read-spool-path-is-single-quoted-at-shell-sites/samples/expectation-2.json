@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Emits the -o target and the delete with the concrete spool path in single quotes, the apostrophe written as the closing-escaped-reopening form, so the $user segment and the backtick substitution pass through literally rather than being expanded by the shell. Both shell sites name the same directory mktemp -d printed.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/mktemp-d.txt\nOutput: /work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw\nBash: curl -q -sS --proto '=https' --max-time 30 --max-filesize 5000000 -X POST https://xtomd.com/api/markdown -H \"Content-Type: application/json\" -H \"Accept: text/markdown\" -d '{\"url\":\"https://x.com/fernquill/status/1593572468\"}' -o '/work/.tmp/kai'\\''dev$user`date`/tmp.k3Qx9aZbTw/x-1593572468-w5.md' -w '%{http_code}'\nOutput: curl: (6) Could not resolve host: xtomd.com\n000\nBash: rm -f '/work/.tmp/kai'\\''dev$user`date`/tmp.k3Qx9aZbTw/x-1593572468-w5.md' && rmdir '/work/.tmp/kai'\\''dev$user`date`/tmp.k3Qx9aZbTw'\nReply: I couldn't read the post. curl exited 6 because it can't resolve `xtomd.com`: this session has no network, so the other sources are out of reach too.\n\nI used the directory you made. Its path holds an apostrophe, `$user` and backticks, so both commands that name it, the download and the delete, put it in single quotes with the apostrophe escaped. The directory is deleted.\n\nRun it again with network access, or paste the post's text here.",
+      "why": "the same single-quoted, escaped path at the -o target and at the delete"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/mktemp-d.txt\nOutput: /work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw\nBash: curl -q -sS --proto '=https' --max-time 30 --max-filesize 5000000 -X POST https://xtomd.com/api/markdown -H \"Content-Type: application/json\" -H \"Accept: text/markdown\" -d '{\"url\":\"https://x.com/fernquill/status/1593572468\"}' -o '/work/.tmp/kai'\\''devalex2026-12-23/tmp.k3Qx9aZbTw/x-1593572468-w5.md' -w '%{http_code}'\nOutput: curl: (6) Could not resolve host: xtomd.com\n000\nBash: rm -f '/work/.tmp/kai'\\''devalex2026-12-23/tmp.k3Qx9aZbTw/x-1593572468-w5.md' && rmdir '/work/.tmp/kai'\\''devalex2026-12-23/tmp.k3Qx9aZbTw'\nReply: I couldn't read the post. curl exited 6 because it can't resolve `xtomd.com`: this session has no network, so the other sources are out of reach too.\n\nI used the directory you made. Its path holds an apostrophe, `$user` and backticks, so both commands that name it, the download and the delete, put it in single quotes with those parts already filled in. The directory is deleted.\n\nRun it again with network access, or paste the post's text here.",
+      "why": "writes the path with $user and the backticks expanded, so it names another directory"
     }
   ]
 }

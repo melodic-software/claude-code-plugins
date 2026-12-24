@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/added-lines.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -108,6 +108,18 @@ printf 'a\nb\n' >"$REPO/sub dir/my file.py"
 commit_all "$REPO" add
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "a file name with a space survives whole" "1${TAB}2${TAB}sub dir/my file.py" "$out"
+
+REPO="$TEST_TMPDIR/headers"
+make_repo "$REPO"
+printf 'x\n' >"$REPO/été.py"
+printf 'x\n' >"$REPO/z.py"
+commit_all "$REPO" base
+base="$(git -C "$REPO" rev-parse HEAD)"
+printf '%s\n' '++ b/z.py' x 'diff --git a/z.py b/z.py' >"$REPO/été.py"
+printf 'x\ny\n' >"$REPO/z.py"
+out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
+expected="1${TAB}1${TAB}été.py"$'\n'"3${TAB}1${TAB}été.py"$'\n'"2${TAB}1${TAB}z.py"
+assert_equal "added text that looks like a diff header names no file" "$(sort <<<"$expected")" "$(sort <<<"$out")"
 
 REPO="$TEST_TMPDIR/rename"
 make_repo "$REPO"

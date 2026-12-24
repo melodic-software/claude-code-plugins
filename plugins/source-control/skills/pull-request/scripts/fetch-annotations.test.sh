@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/fetch-annotations.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -93,6 +93,7 @@ case "\$1" in
         3) echo "empty5678" ;;
         4) echo "fail9999" ;;
         5) echo "annotfail99" ;;
+        6) echo "malformed66" ;;
         *) printf 'gh-stub: unknown pr number %q\n' "\$pr_num" >&2; exit 1 ;;
       esac
       exit 0
@@ -109,6 +110,7 @@ case "\$1" in
     case "\$2" in
       *commits/abc1234/check-runs*) cat "$FIXTURE_CHECK_RUNS"; exit 0 ;;
       *commits/empty5678/check-runs*) cat "$FIXTURE_EMPTY_CHECK_RUNS"; exit 0 ;;
+      *commits/malformed66/check-runs*) echo '{"message": "Bad gateway"}'; exit 0 ;;
       *commits/annotfail99/check-runs*) cat "$FIXTURE_ANNOTFAIL_CHECK_RUNS"; exit 0 ;;
       *check-runs/100/annotations*) cat "$FIXTURE_ANNOT_100"; exit 0 ;;
       *check-runs/200/annotations*) cat "$FIXTURE_ANNOT_200"; exit 0 ;;
@@ -173,6 +175,9 @@ assert_exit "annotations API failure exits 2" 2 "$?"
 
 run_script_silent 4
 assert_exit "check-runs API failure exits 2" 2 "$?"
+
+run_script_silent 6
+assert_exit "a check-runs response with no check_runs list exits 2" 2 "$?"
 
 out=$(run_script 1)
 schema_ok=1

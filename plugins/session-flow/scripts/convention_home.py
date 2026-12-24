@@ -1,7 +1,9 @@
 """The repository settings session-flow reads from its convention home.
 
-The home is the folder that `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None.
-A repository that declined a home gets None, or `docs/conventions` with `declined_uses_default`.
+- `resolve_convention_home(repo_top, home)` is the folder a repository keeps its conventions in: the
+  one its `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None.
+- `read_session_flow_yaml(repo_top, home)` is that folder's `session-flow.yaml` as a dict, empty
+  when there is none.
 
 Stdlib only; Python 3.10+.
 """
@@ -11,6 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+DEFAULT_HOME = Path("docs") / "conventions"
 _CONVENTION_BEGIN = "<!-- BEGIN GENERATED: convention-home -->"
 _CONVENTION_END = "<!-- END GENERATED: convention-home -->"
 _CONVENTION_SEG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -87,11 +90,21 @@ def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
     return _parse_convention_home_region(text)
 
 
+def convention_home_dir(top: Path, when_declined: Path | None = None) -> Path | None:
+    """The folder `top`'s `AGENTS.md` or `CLAUDE.md` binds, else `docs/conventions` whether or not
+    it exists; `when_declined` for a declined home, None when the bound folder is not usable."""
+    for candidate_name in ("AGENTS.md", "CLAUDE.md"):
+        binding = _convention_binding_in_doc(top, candidate_name)
+        if binding == "declined":
+            return when_declined
+        if binding is not None:
+            rel = _valid_convention_relpath(binding)
+            return _resolve_dir_within(top / rel, top) if rel is not None else None
+    return top / DEFAULT_HOME
+
+
 def resolve_convention_home(
-    repo_top: Path | None,
-    home: Path | None = None,
-    *,
-    declined_uses_default: bool = False,
+    repo_top: Path | None, home: Path | None = None
 ) -> Path | None:
     """Resolve a repository's ADR 0075 convention home, or fallback ``docs/conventions``."""
     if repo_top is None:
@@ -101,17 +114,8 @@ def resolve_convention_home(
     if top == user_home or top in user_home.parents:
         return None
 
-    for candidate_name in ("AGENTS.md", "CLAUDE.md"):
-        binding = _convention_binding_in_doc(top, candidate_name)
-        if binding == "declined":
-            if declined_uses_default:
-                break
-            return None
-        if binding is not None:
-            rel = _valid_convention_relpath(binding)
-            return _resolve_dir_within(top / rel, top) if rel is not None else None
-
-    return _resolve_dir_within(top / "docs" / "conventions", top)
+    folder = convention_home_dir(top)
+    return _resolve_dir_within(folder, top) if folder is not None else None
 
 
 def _strip_yaml_comment(raw: str) -> str:
@@ -174,31 +178,18 @@ def _parse_session_flow_yaml_lines(lines: list[str]) -> dict[str, object]:
     return parsed
 
 
-def session_flow_yaml_text(
-    repo_top: Path | None,
-    home: Path | None = None,
-    *,
-    declined_uses_default: bool = False,
-) -> tuple[Path, str] | None:
-    conv_home = resolve_convention_home(
-        repo_top, home, declined_uses_default=declined_uses_default
-    )
-    if conv_home is None:
-        return None
-    path = conv_home / "session-flow.yaml"
-    if not path.is_file() or path.is_symlink():
-        return None
-    try:
-        return path, path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-
-
 def read_session_flow_yaml(
     repo_top: Path | None, home: Path | None = None
 ) -> dict[str, object]:
     """Read top-level scalars and string lists from ``<convention_home>/session-flow.yaml``."""
-    found = session_flow_yaml_text(repo_top, home)
-    return (
-        {} if found is None else _parse_session_flow_yaml_lines(found[1].splitlines())
-    )
+    conv_home = resolve_convention_home(repo_top, home)
+    if conv_home is None:
+        return {}
+    cfg_path = conv_home / "session-flow.yaml"
+    if not cfg_path.is_file() or cfg_path.is_symlink():
+        return {}
+    try:
+        lines = cfg_path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    return _parse_session_flow_yaml_lines(lines)

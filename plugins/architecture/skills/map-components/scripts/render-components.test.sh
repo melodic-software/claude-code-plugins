@@ -7,7 +7,7 @@ SCRIPT="$SCRIPT_DIR/render-components.sh"
 COLLECT="$SCRIPT_DIR/../../map-dependencies/scripts/dependency-graph.sh"
 # shellcheck source=plugins/architecture/lib/likec4-golden.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/likec4-golden.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
@@ -20,6 +20,17 @@ render() {
   rm -rf "$dir"
   mkdir -p "$dir"
   bash "$SCRIPT" --out "$dir" --dialect c4-plantuml "$@" >"$out"
+}
+
+render_choice() {
+  local dir="$TEST_TMPDIR/$1"
+  shift
+  mkdir -p "$dir"
+  bash "$SCRIPT" --out "$dir" "$@" 2>&1
+}
+
+assert_absent() {
+  if [[ -e "$2" ]]; then fail "$1" "${2##*/} exists"; else pass "$1"; fi
 }
 
 cat >"$TEST_TMPDIR/layers.json" <<'JSON'
@@ -91,11 +102,7 @@ assert_contains "likec4: the violation is labeled" "$lc4" 'ProjectReference, lay
 assert_not_contains "likec4: no plantuml block" "$lc4" '@startuml'
 assert_contains "likec4: summary names the dialect" "$(cat "$TEST_TMPDIR/lc4.out")" 'dialect=likec4'
 assert_likec4_golden "components.c4" "$TEST_TMPDIR/lc4/components.md"
-if [[ -f "$TEST_TMPDIR/lc4/components.dsl" ]]; then
-  fail "likec4: no dsl file" "components.dsl exists"
-else
-  pass "likec4: no dsl file"
-fi
+assert_absent "likec4: no dsl file" "$TEST_TMPDIR/lc4/components.dsl"
 
 rm -rf "$TEST_TMPDIR/none"
 mkdir -p "$TEST_TMPDIR/none"
@@ -204,17 +211,11 @@ cat >"$TEST_TMPDIR/two.json" <<'JSON'
   ]
 }
 JSON
-mkdir -p "$TEST_TMPDIR/two"
-choice="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/two.json" --out "$TEST_TMPDIR/two" 2>&1)" || choice_rc=$?
-choice_rc="${choice_rc:-0}"
-assert_equals "choice: exit 3" "$choice_rc" "3"
+choice="$(render_choice two --graph "$TEST_TMPDIR/two.json")"
+assert_equals "choice: exit 3" "$?" "3"
 assert_contains "choice: lists Api" "$choice" 'Api'
 assert_contains "choice: lists Worker" "$choice" 'Worker'
-if [[ -e "$TEST_TMPDIR/two/components.md" ]]; then
-  fail "choice: writes nothing" "components.md exists"
-else
-  pass "choice: writes nothing"
-fi
+assert_absent "choice: writes nothing" "$TEST_TMPDIR/two/components.md"
 render worker --graph "$TEST_TMPDIR/two.json" --container Worker
 worker="$(cat "$TEST_TMPDIR/worker/components.md")"
 assert_contains "scope: Worker draws Core" "$worker" 'Component('
@@ -237,11 +238,7 @@ JSON
 bad="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/pretty.json" --out "$TEST_TMPDIR/bad" 2>&1)"
 assert_equals "layout: a key-per-line record exits 1" "$?" "1"
 assert_contains "layout: names the problem" "$bad" 'one-object-per-line'
-if [[ -e "$TEST_TMPDIR/bad/components.md" ]]; then
-  fail "layout: writes nothing" "components.md exists"
-else
-  pass "layout: writes nothing"
-fi
+assert_absent "layout: writes nothing" "$TEST_TMPDIR/bad/components.md"
 
 printf '{"schema_version": 2, "nodes": [], "edges": []}\n' >"$TEST_TMPDIR/v2.json"
 bad="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/v2.json" --out "$TEST_TMPDIR/bad" 2>&1)"
@@ -269,11 +266,7 @@ rm -f "$TEST_TMPDIR/bad/components.md"
 bad="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/stale.json" --out "$TEST_TMPDIR/bad" 2>&1)"
 assert_equals "stale: a record with no result key exits 1" "$?" "1"
 assert_contains "stale: says to regenerate it" "$bad" 'regenerate it with /architecture:map-dependencies'
-if [[ -e "$TEST_TMPDIR/bad/components.md" ]]; then
-  fail "stale: writes nothing" "components.md exists"
-else
-  pass "stale: writes nothing"
-fi
+assert_absent "stale: writes nothing" "$TEST_TMPDIR/bad/components.md"
 
 cat >"$TEST_TMPDIR/odd.json" <<'JSON'
 {
@@ -358,17 +351,12 @@ render written-ns --graph "$TEST_TMPDIR/written.json" --container Billing.Api --
 assert_contains "written: a node with no namespace groups by its project name's parent" "$(cat "$TEST_TMPDIR/written-ns/components.md")" \
   'Boundary(grp_0, "Billing", "namespace")'
 
-mkdir -p "$TEST_TMPDIR/written-choice"
-choice="$(bash "$SCRIPT" --dialect c4-plantuml --graph "$TEST_TMPDIR/written.json" --out "$TEST_TMPDIR/written-choice" 2>&1)"
+choice="$(render_choice written-choice --graph "$TEST_TMPDIR/written.json" --dialect c4-plantuml)"
 assert_equals "written: several deployables exit 3" "$?" "3"
 assert_contains "written: the message names the flag" "$choice" 'pass --container'
 assert_contains "written: Api is a candidate" "$choice" 'Billing.Api'
 assert_contains "written: Worker is a candidate" "$choice" 'Billing.Worker'
-if [[ -e "$TEST_TMPDIR/written-choice/components.md" ]]; then
-  fail "written: a choice writes nothing" "components.md exists"
-else
-  pass "written: a choice writes nothing"
-fi
+assert_absent "written: a choice writes nothing" "$TEST_TMPDIR/written-choice/components.md"
 
 phantom="$TEST_TMPDIR/phantom-repo"
 write_proj "$phantom/a/X.csproj" '<Project Sdk="Microsoft.NET.Sdk">
@@ -464,8 +452,7 @@ dotnet_pair "$stray_c"
 write_proj "$stray_c/src/Tool/Tool.csproj" '<Project Sdk="Microsoft.NET.Sdk"></Project>'
 write_proj "$stray_c/package.json" "$tooling_json"
 collect "$stray_c" "$TEST_TMPDIR/stray-c.json"
-mkdir -p "$TEST_TMPDIR/stray-c"
-choice="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/stray-c.json" --out "$TEST_TMPDIR/stray-c" 2>&1)"
+choice="$(render_choice stray-c --graph "$TEST_TMPDIR/stray-c.json")"
 assert_equals "stray: two .NET deployables still exit 3" "$?" "3"
 assert_contains "stray: the list names Api" "$choice" 'Api'
 assert_contains "stray: the list names Tool" "$choice" 'Tool'
@@ -498,8 +485,7 @@ dotnet_pair "$stray_f"
 write_proj "$stray_f/web/app/package.json" '{ "name": "app", "dependencies": { "@acme/ui": "file:../ui" } }'
 write_proj "$stray_f/web/ui/package.json" '{ "name": "@acme/ui" }'
 collect "$stray_f" "$TEST_TMPDIR/stray-f.json"
-mkdir -p "$TEST_TMPDIR/stray-f"
-choice="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/stray-f.json" --out "$TEST_TMPDIR/stray-f" 2>&1)"
+choice="$(render_choice stray-f --graph "$TEST_TMPDIR/stray-f.json")"
 assert_equals "stray: a linked Node package beside a .NET host exits 3" "$?" "3"
 assert_contains "stray: the list names the .NET host" "$choice" 'Api'
 assert_contains "stray: the list names the Node package" "$choice" 'web/app/package.json'
@@ -509,8 +495,7 @@ write_proj "$ws_root/package.json" '{ "name": "root", "private": true, "workspac
 write_proj "$ws_root/a/package.json" '{ "name": "@w/a", "dependencies": { "@w/b": "*" } }'
 write_proj "$ws_root/b/package.json" '{ "name": "@w/b" }'
 collect "$ws_root" "$TEST_TMPDIR/ws-root.json"
-mkdir -p "$TEST_TMPDIR/ws-root"
-choice="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/ws-root.json" --out "$TEST_TMPDIR/ws-root" 2>&1)"
+choice="$(render_choice ws-root --graph "$TEST_TMPDIR/ws-root.json")"
 assert_equals "workspace root: a plain Node workspace exits 3" "$?" "3"
 assert_contains "workspace root: the list names the top member" "$choice" $'@w/a\ta/package.json'
 assert_contains "workspace root: the list names the root" "$choice" $'root\tpackage.json'
@@ -545,8 +530,7 @@ assert_not_contains "tests: no test project is charted" "$(cat "$TEST_TMPDIR/tes
 
 write_proj "$layered/src/Worker/Worker.csproj" '<Project Sdk="Microsoft.NET.Sdk"></Project>'
 collect "$layered" "$TEST_TMPDIR/layered-two.json"
-mkdir -p "$TEST_TMPDIR/tests-choice"
-choice="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/layered-two.json" --out "$TEST_TMPDIR/tests-choice" 2>&1)"
+choice="$(render_choice tests-choice --graph "$TEST_TMPDIR/layered-two.json")"
 assert_equals "tests: two hosts exit 3" "$?" "3"
 assert_contains "tests: the list names Api" "$choice" 'Api'
 assert_contains "tests: the list names Worker" "$choice" 'Worker'
@@ -556,8 +540,7 @@ only_tests="$TEST_TMPDIR/only-tests-repo"
 write_proj "$only_tests/A.Tests/A.Tests.csproj" '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="NUnit" /></ItemGroup></Project>'
 write_proj "$only_tests/B.Tests/B.Tests.csproj" '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>'
 collect "$only_tests" "$TEST_TMPDIR/only-tests.json"
-mkdir -p "$TEST_TMPDIR/only-tests"
-choice="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/only-tests.json" --out "$TEST_TMPDIR/only-tests" 2>&1)"
+choice="$(render_choice only-tests --graph "$TEST_TMPDIR/only-tests.json")"
 assert_equals "tests: all-test roots exit 3" "$?" "3"
 assert_contains "tests: the refusal names the reason" "$choice" 'every root is a test project'
 assert_contains "tests: the list still offers the projects" "$choice" 'A.Tests'

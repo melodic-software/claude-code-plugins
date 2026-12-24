@@ -69,6 +69,12 @@ if [[ "$(cat "$root/plugins/beta/lib/esc.mjs")" == "$before" && "$out" != *alpha
 else
   bad "--check leaves the drifted copy as it found it" "copy rewritten or alpha reported"
 fi
+mv "$root/plugins/beta/lib/esc.mjs" "$root/beta-copy"
+out="$(run --check)"
+expect "--check fails on a missing copy" 1 $? "$out"
+LAST_OUTPUT="$out"
+assert_output_contains "--check names the missing copy" "DRIFT: plugins/beta/lib/esc.mjs differs"
+mv "$root/beta-copy" "$root/plugins/beta/lib/esc.mjs"
 git -C "$root" checkout -q -- .
 
 printf 'export const esc = (s) => String(s ?? "");\n' >"$root/lib/esc.mjs"
@@ -91,6 +97,9 @@ expect "--check-bump passes once every carrier bumped" 0 $? "$out"
 git -C "$root" checkout -q -- .
 out="$(run --check-bump "$base")"
 expect "--check-bump passes when no canonical changed" 0 $? "$out"
+touch -t 200301010000 "$root/lib/esc.mjs"
+out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.autoRefreshIndex GIT_CONFIG_VALUE_0=false run --check-bump "$base")"
+expect "--check-bump ignores a canonical whose timestamp alone changed" 0 $? "$out"
 out="$(run --check-bump no-such-ref)"
 expect "--check-bump rejects a base that does not resolve" 2 $? "$out"
 
@@ -119,6 +128,11 @@ out="$(run --check-bump "$base")"
 expect "--check-bump fails when only a copy changed" 1 $? "$out"
 LAST_OUTPUT="$out"
 assert_output_contains "--check-bump names the changed copy" "its copy plugins/alpha/lib/esc.mjs changed"
+cp "$root/scripts/shared-copies.txt" "$root/registry.keep"
+sed "s|^lib/esc|lib//esc|" "$root/registry.keep" >"$root/scripts/shared-copies.txt"
+out="$(run --check-bump "$base")"
+expect "--check-bump reads a registry path with a doubled slash" 1 $? "$out"
+mv "$root/registry.keep" "$root/scripts/shared-copies.txt"
 
 mkdir -p "$root/.changes/alpha" "$root/.changes/beta"
 for name in alpha beta; do
@@ -385,7 +399,7 @@ reject "a copy with a .. segment is rejected" "not a path inside the checkout" \
   "lib/esc.mjs plugins/alpha/../../escape.mjs"
 reject "an absolute canonical is rejected" "not a path inside the checkout" \
   "$root/lib/esc.mjs plugins/alpha/lib/abs.mjs"
-outside="$(mktemp -d)"
+outside="$(mktemp -d)" || exit 2
 printf 'secret\n' >"$outside/secret.sh"
 fixture
 ln -s "$outside" "$root/plugins/alpha/out"
@@ -459,7 +473,7 @@ assert_output_contains "--check-bump from another checkout's cwd names the own c
 fixture
 git_init_test_repo "$root" >/dev/null || exit 2
 git -C "$root" add -A && git -C "$root" commit -qm base
-tools="$(mktemp -d)"
+tools="$(mktemp -d)" || exit 2
 cp -R "$root/scripts" "$tools/scripts"
 chmod -R a-w "$tools"
 tools_before="$(find "$tools" | sort)"

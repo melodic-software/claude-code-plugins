@@ -107,7 +107,7 @@ Share a single CLAUDE.md per repo, checked into git. Whole team should contribut
 
 ### @.claude in Code Reviews
 
-Tag @.claude on PRs to add learnings to CLAUDE.md as part of the PR. Use Claude Code GitHub Action (`/install-github-action`).
+Tag @.claude on PRs to add learnings to CLAUDE.md as part of the PR. Use Claude Code GitHub Action (`/install-github-app`).
 
 Example PR comment:
 
@@ -298,7 +298,7 @@ For very long-running tasks, ensure Claude works uninterrupted:
 
 - **(a)** Prompt Claude to verify with a background agent when done
 - **(b)** Agent Stop hook for deterministic checks
-- **(c)** "ralph-wiggum" plugin (community idea by @GeoffreyHuntley)
+- **(c)** "ralph-loop" plugin (community idea by @GeoffreyHuntley)
 
 Sandboxed environments: use `--permission-mode=dontAsk` or `--dangerously-skip-permissions` to avoid blocks.
 

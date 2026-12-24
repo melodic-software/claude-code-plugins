@@ -200,13 +200,20 @@ def _lex_block(
     return end + len(closer)
 
 
-def _lex_slash(line: str, i: int, state: LexState, result: Line) -> int | None:
+JS_LINE_SEPARATOR = re.compile("[" + chr(0x2028) + chr(0x2029) + "]")
+
+
+def _lex_slash(
+    line: str, i: int, kind: str, state: LexState, result: Line
+) -> int | None:
     if line.startswith("//", i):
+        stop = JS_LINE_SEPARATOR.search(line, i) if kind == "clike-js" else None
+        end = stop.start() if stop else len(line)
         # `//nolint:x // reason` is one directive and one reason.
         doc = line.startswith("///", i) and not line.startswith("////", i)
-        for part in re.split(r"(?<=\S)\s+//", line[i + 2 :]):
+        for part in re.split(r"(?<=\S)\s+//", line[i + 2 : end]):
             result.segments.append(Segment("//", part, doc))
-        return len(line)
+        return end
     if line.startswith("/*", i):
         return _lex_block(line, i, state, result, ("/*", "*/"))
     return None
@@ -265,7 +272,7 @@ def lex(line: str, kind: str, state: LexState) -> Line:
                 break
             i = end
             continue
-        nxt = _lex_slash(line, i, state, result) if kind in SLASH_KINDS else None
+        nxt = _lex_slash(line, i, kind, state, result) if kind in SLASH_KINDS else None
         if nxt is None and kind == "powershell" and line.startswith("<#", i):
             nxt = _lex_block(line, i, state, result, ("<#", "#>"))
         if nxt is None and kind in HASH_KINDS:

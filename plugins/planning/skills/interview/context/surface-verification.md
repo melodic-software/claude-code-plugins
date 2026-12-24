@@ -49,7 +49,7 @@ Rules R-A to R-K:
 | R-A | Readiness gating: prerequisites first; write later questions after the answers that shape them | skill, group gating on the page |
 | R-B | Size, not a count, signals decomposition: the triggers in [`routing.md`](routing.md) "Bigger than you thought?" | skill |
 | R-C | Decomposition runs locally: a split-level session, then one smaller interview per piece; tracker writes only when the user says so | skill |
-| R-D | Read back an answer per [`loop.md`](loop.md) "Drift check". On the page, post the read-back as a `reply` carrying the answer's `seq`, its text opening `Understood as:`. The page shows it under that answer with Confirm reading, which sends `confirm-reading`; a new answer corrects it | skill, page |
+| R-D | Read back an answer per [`loop-closeout.md`](loop-closeout.md) "Drift check". On the page, post the read-back as a `reply` carrying the answer's `seq`, its text opening `Understood as:`. The page shows it under that answer with Confirm reading, which sends `confirm-reading`; a new answer corrects it | skill, page |
 | R-E | Flag a note that ends mid-sentence and ask the user to finish it | skill, finished-screen loose ends |
 | R-F | Correct an obvious speech-to-text error openly, never silently | skill |
 | R-G | Any skill can open the surface; the stage is a tag; a mid-implementation pause opens a session seeded with `import-ledger` | skill, `import-ledger` |

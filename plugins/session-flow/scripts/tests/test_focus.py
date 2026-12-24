@@ -51,7 +51,7 @@ def project(tmp_path: Path) -> Path:
 
 def run(
     env: dict[str, str], *args: str, stdin: str = "", cwd: Path | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, "-I", str(SCRIPT), *args],
         input=stdin,
@@ -70,7 +70,7 @@ def focus_file(env: dict[str, str]) -> Path:
 
 def set_focus(
     env: dict[str, str], *args: str, cwd: Path | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     result = run(env, "set", "--session", SESSION, *args, cwd=cwd)
     assert result.returncode == 0, result.stderr
     return result
@@ -103,7 +103,7 @@ def precompact(
 
 def prompt_hook(
     env: dict[str, str], project: Path, prompt: str
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     body = payload("UserPromptSubmit", project, permission_mode="auto", prompt=prompt)
     return run(env, "hook", "UserPromptSubmit", stdin=body, cwd=project)
 
@@ -253,20 +253,6 @@ def test_repo_false_turns_off_when_user_unset(
     )
 
 
-def test_repo_false_applies_when_the_convention_home_was_declined(
-    env: dict[str, str], project: Path
-) -> None:
-    set_focus(env, "--goal", "repo says off")
-    (project / "AGENTS.md").write_text(
-        "<!-- BEGIN GENERATED: convention-home -->\n"
-        "declined\n"
-        "<!-- END GENERATED: convention-home -->\n",
-        encoding="utf-8",
-    )
-    write_repo_setting(project, "false")
-    assert precompact(env, project).stdout == ""
-
-
 def test_user_true_wins_over_repo_false(env: dict[str, str], project: Path) -> None:
     set_focus(env, "--goal", "user says on")
     write_repo_setting(project, "false")
@@ -287,6 +273,48 @@ def test_invalid_repo_value_is_dropped(env: dict[str, str], project: Path) -> No
         "a quoted boolean is invalid and falls to the default"
     )
     assert "compact_focus_enabled" in result.stderr, "the invalid value is named"
+
+
+def test_repo_value_is_read_from_the_bound_convention_home(
+    env: dict[str, str], project: Path
+) -> None:
+    write_repo_setting(project, "true")
+    (project / "AGENTS.md").write_text(
+        "<!-- BEGIN GENERATED: convention-home -->\n"
+        "Conventions live in `team/rules`.\n"
+        "<!-- END GENERATED: convention-home -->\n",
+        encoding="utf-8",
+    )
+    (project / "team" / "rules").mkdir(parents=True)
+    (project / "team" / "rules" / "session-flow.yaml").write_text(
+        "compact_focus_enabled: false\n", encoding="utf-8"
+    )
+    set_focus(env, "--goal", "off by the bound home")
+    assert precompact(env, project).stdout == ""
+
+
+def test_declined_convention_home_still_reads_docs_conventions(
+    env: dict[str, str], project: Path
+) -> None:
+    write_repo_setting(project, "false")
+    (project / "AGENTS.md").write_text(
+        "<!-- BEGIN GENERATED: convention-home -->\n"
+        "declined\n"
+        "<!-- END GENERATED: convention-home -->\n",
+        encoding="utf-8",
+    )
+    result = set_focus(env, "--goal", "not written", cwd=project)
+    assert "compact_focus_enabled is off" in result.stdout
+    assert not focus_file(env).exists()
+
+
+def test_repo_file_that_is_not_utf8_leaves_the_layer_unset(
+    env: dict[str, str], project: Path
+) -> None:
+    write_repo_setting(project, "false")
+    (project / "docs" / "conventions" / "session-flow.yaml").write_bytes(b"\xff\xfe")
+    set_focus(env, "--goal", "written", cwd=project)
+    assert "written" in printed(env)
 
 
 def test_repo_file_under_home_root_is_skipped(env: dict[str, str]) -> None:

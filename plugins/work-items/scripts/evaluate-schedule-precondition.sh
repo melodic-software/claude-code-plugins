@@ -6,7 +6,11 @@ set -euo pipefail
 SCHEDULE="${1:-}"
 ITEM_ID="${2:-}"
 OPERATOR_CONFIRMED=0
-shift 2 || true
+[[ -n "$SCHEDULE" && -n "$ITEM_ID" ]] || {
+  echo "Usage: evaluate-schedule-precondition.sh <schedule.json> <item-id> [--operator-confirmed]" >&2
+  exit 1
+}
+shift 2
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --operator-confirmed)
@@ -20,10 +24,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n "$SCHEDULE" && -n "$ITEM_ID" ]] || {
-  echo "Usage: evaluate-schedule-precondition.sh <schedule.json> <item-id> [--operator-confirmed]" >&2
-  exit 1
-}
 command -v jq >/dev/null 2>&1 || {
   echo "ERROR: jq required" >&2
   exit 1
@@ -36,6 +36,10 @@ command -v jq >/dev/null 2>&1 || {
 row="$(jq -c --arg id "$ITEM_ID" '.items[] | select(.id == $id)' "$SCHEDULE")"
 [[ -n "$row" ]] || {
   echo "ERROR: no schedule row with id=$ITEM_ID" >&2
+  exit 1
+}
+[[ "$row" != *$'\n'* ]] || {
+  echo "ERROR: more than one schedule row with id=$ITEM_ID" >&2
   exit 1
 }
 

@@ -536,14 +536,7 @@ def main() -> int:
         default=1000,
         help="Maximum PRs per owner search and per repository reconcile.",
     )
-    parser.add_argument(
-        "--state-dir",
-        required=True,
-        help=(
-            "Durable state directory. Required: state-dir resolution is "
-            "flag-only, with no environment fallback."
-        ),
-    )
+    state_store.add_state_dir_argument(parser)
     parser.add_argument(
         "--write-state",
         action="store_true",

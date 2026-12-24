@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 STUB_DIR="$TEST_TMPDIR/stub"
@@ -86,22 +86,7 @@ chmod +x "$STUB_DIR/claude"
 
 native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
 
-mkrepo() {
-  local repo
-  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
-  {
-    git -C "$repo" init -q -b main
-    git -C "$repo" config user.email t@t.t
-    git -C "$repo" config user.name t
-    git -C "$repo" config commit.gpgsign false
-    printf 'seed\n' >"$repo/README.md"
-    git -C "$repo" add README.md
-    git -C "$repo" commit -qm init
-  } >/dev/null 2>&1
-  printf '%s' "$repo"
-}
-
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 OTHER="$TEST_TMPDIR/other"
 mkdir -p "$OTHER"
 OTHER_NATIVE="$(native_of "$OTHER")"
@@ -180,11 +165,11 @@ assert_not_contains "git no longer lists the rewritten worktree" "$(git -C "$REP
 assert_eq "the rewritten worktree's records are reaped" "0" "$(records_for "$WT_SETTINGS")"
 
 WT_DIRTY="$(mkwt dirty)"
-printf 'edit\n' >>"$WT_DIRTY/README.md"
+printf 'edit\n' >>"$WT_DIRTY/README"
 seed "$WT_DIRTY"
 run_hook "$(payload "$WT_DIRTY")"
 assert_exit "an uncommitted change refuses" 1 "$RC"
-assert_eq "the dirty worktree stays on disk" "present" "$(on_disk "$WT_DIRTY/README.md")"
+assert_eq "the dirty worktree stays on disk" "present" "$(on_disk "$WT_DIRTY/README")"
 assert_contains "git still lists the dirty worktree" "$(git -C "$REPO" worktree list)" "wt-dirty"
 assert_eq "nothing is reaped for the dirty worktree" "2" "$(records_for "$WT_DIRTY")"
 assert_silent "no uninstall ran for the dirty worktree" "$(cat "$LOG")"
@@ -235,7 +220,7 @@ assert_contains "the lock stays armed" "$(git -C "$REPO" worktree list --porcela
 WT_DETACHED="$(mkwt detached)"
 {
   git -C "$WT_DETACHED" checkout -q --detach
-  printf 'more\n' >>"$WT_DETACHED/README.md"
+  printf 'more\n' >>"$WT_DETACHED/README"
   git -C "$WT_DETACHED" commit -qam detached-only
 } >/dev/null 2>&1
 seed "$WT_DETACHED"
@@ -284,7 +269,7 @@ REPO_NATIVE="$(native_of "$REPO")"
 seed "$REPO_NATIVE"
 run_hook "$(payload "$REPO_NATIVE")"
 assert_exit "a main working tree refuses" 1 "$RC"
-assert_eq "the main working tree stays" "present" "$(on_disk "$REPO/README.md")"
+assert_eq "the main working tree stays" "present" "$(on_disk "$REPO/README")"
 assert_eq "nothing is reaped for the main working tree" "2" "$(records_for "$REPO_NATIVE")"
 
 PLAIN="$TEST_TMPDIR/plain"

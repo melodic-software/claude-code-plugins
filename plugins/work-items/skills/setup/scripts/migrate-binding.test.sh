@@ -13,7 +13,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0

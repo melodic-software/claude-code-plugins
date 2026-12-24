@@ -62,7 +62,6 @@ from claude_projects import (  # noqa: E402  (path set above; plugin-bundled mod
 from plugin_cache_versions import (  # noqa: E402  (path set above; plugin-bundled module)
     AUTHORED,
     DEFAULT_READ_LIMIT,
-    INSTALLED_PLUGINS,
     KEPT,
     NEVER_READ_GLOBS,
     SECRET,
@@ -130,13 +129,20 @@ def _content_reader(
     )
 
 
-def read_text_guarded(root: Path, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
+def read_text_guarded(
+    root: Path,
+    relpath: str,
+    limit: int = DEFAULT_READ_LIMIT,
+    on_open: Callable[[str], None] | None = None,
+) -> str:
     """Read a file's text strictly as UTF-8, preserving all four safety guards.
 
     Delegates to ``AllowlistGuardedReader`` (NEVER_READ_GLOBS, explicit
     allowlist/globs, symlink refusal outside allowlist, and bounded read cap).
     """
-    return _content_reader(root, limit=limit).read_text(relpath, limit=limit)
+    return _content_reader(root, limit=limit, on_open=on_open).read_text(
+        relpath, limit=limit
+    )
 
 
 SWEEP_UNIT: dict[str, str] = {
@@ -619,29 +625,33 @@ def _read_managed_retention(result: dict[str, Any]) -> None:
         break
 
 
-def _read_cleanup_markers(root: Path, result: dict[str, Any]) -> None:
+def _read_cleanup_markers(
+    root: Path, result: dict[str, Any], on_open: Callable[[str], None] | None
+) -> None:
     marker = root / ".last-cleanup"
     if marker.is_file():
         try:
-            raw = read_text_guarded(root, ".last-cleanup").strip()
+            raw = read_text_guarded(root, ".last-cleanup", on_open=on_open).strip()
             result["last_cleanup"] = raw
             stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
             age = (datetime.now(timezone.utc) - stamp).total_seconds() / 3600
             result["last_cleanup_age_hours"] = round(age, 2)
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError):
             result["last_cleanup"] = "unreadable"
 
     plugin_marker = root / "plugins" / ".last_inuse_sweep"
     if plugin_marker.is_file():
         try:
             result["plugin_inuse_sweep"] = read_text_guarded(
-                root, "plugins/.last_inuse_sweep"
+                root, "plugins/.last_inuse_sweep", on_open=on_open
             ).strip()
         except (OSError, ValueError):
             result["plugin_inuse_sweep"] = "unreadable"
 
 
-def read_retention(root: Path) -> dict[str, Any]:
+def read_retention(
+    root: Path, on_open: Callable[[str], None] | None = None
+) -> dict[str, Any]:
     """Determine the retention window that actually governs this tree.
 
     Three things matter and each is reported separately, because they fail
@@ -673,7 +683,7 @@ def read_retention(root: Path) -> dict[str, Any]:
     settings = root / "settings.json"
     if settings.is_file():
         try:
-            data = json.loads(read_text_guarded(root, "settings.json"))
+            data = json.loads(read_text_guarded(root, "settings.json", on_open=on_open))
             result["user_settings_parse"] = "ok"
             _apply_retention_setting(result, data, "user_setting_days")
         except (OSError, ValueError) as exc:
@@ -700,7 +710,7 @@ def read_retention(root: Path) -> dict[str, Any]:
             },
         )
 
-    _read_cleanup_markers(root, result)
+    _read_cleanup_markers(root, result, on_open)
     return result
 
 
@@ -779,9 +789,9 @@ def rollup(
     for row in rows:
         groups.setdefault(top_level_name(row.relpath), []).append(row)
 
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat(
-        timespec="seconds"
-    )
+    now = datetime.now(timezone.utc)
+    window = timedelta(days=min(retention_days, now.toordinal() - 1))
+    cutoff = (now - window).isoformat(timespec="seconds")
     out: list[dict] = []
     for name, members in sorted(groups.items()):
         surface, note = classify_entry(name)
@@ -794,12 +804,7 @@ def rollup(
                 f"Own classification: {note}"
             )
         older = [m for m in members if m.mtime < cutoff]
-        read_paths = sorted(
-            m.relpath
-            for m in members
-            if m.relpath in opened
-            or (m.relpath in CONTENT_READ_ALLOWLIST and m.relpath != INSTALLED_PLUGINS)
-        )
+        read_paths = sorted(m.relpath for m in members if m.relpath in opened)
         entry = {
             "entry": name,
             "surface": surface,
@@ -1518,24 +1523,16 @@ SENTINELS: dict[str, str] = {
 }
 
 
-def sentinels_block(root: Path) -> dict:
-    out: dict[str, dict] = {}
-    for rel, role in SENTINELS.items():
-        present = (root / rel).is_file()
-        content_read = False
-        if present:
-            try:
-                read_text_guarded(root, rel)
-                content_read = True
-            except (OSError, ValueError):
-                pass
-        out[rel] = {
-            "present": present,
+def sentinels_block(root: Path, opened: set[str]) -> dict:
+    return {
+        rel: {
+            "present": (root / rel).is_file(),
             "role": role,
-            "content_read": content_read,
+            "content_read": rel in opened,
             "evidence": OBSERVED_UNDOCUMENTED,
         }
-    return out
+        for rel, role in SENTINELS.items()
+    }
 
 
 def self_excluded(root: Path, outputs: list[str | None]) -> set[str]:
@@ -1575,12 +1572,13 @@ class ScanOptions(NamedTuple):
 def scan(
     root: Path,
     options: ScanOptions | None = None,
-) -> dict:
+) -> dict[str, Any]:
     opts = options or ScanOptions()
     exclude = opts.exclude or set()
     ledgers = find_deliberate_state(root)
     denied = deny_roots(ledgers)
-    retention = read_retention(root)
+    opened: set[str] = set()
+    retention = read_retention(root, on_open=opened.add)
     days = retention["effective_days"]
 
     rows, errors = walk_tree(root, denied, probe=opts.probe, exclude=exclude)
@@ -1595,7 +1593,6 @@ def scan(
         for name in counts:
             counts[name].add(resample.get(name, 0))
 
-    opened: set[str] = set()
     versions, versions_note = unreferenced_versions(root, rows, opened=opened)
     versions_total = len(versions)
     versions_truncated = versions_total > UNREFERENCED_VERSIONS_CAP
@@ -1643,7 +1640,7 @@ def scan(
         "temp_git_clones": temp_git_clones(root, rows),
         "projects_audit": projects_audit(root),
         "_versions": versions,
-        "sentinels": sentinels_block(root),
+        "sentinels": sentinels_block(root, opened),
         "numeric_names": numeric,
         "recent_writers": recent_writers(rows, opts.recent_hours),
         "home_root_state": home_root_state(root),

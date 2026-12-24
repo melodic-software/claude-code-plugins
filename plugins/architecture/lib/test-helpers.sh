@@ -31,3 +31,14 @@ assert_not_contains() {
 assert_equals() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$3], got [$2]"; fi
 }
+assert_sourced_only() {
+  local ran rc
+  ran="$(bash "$1" 2>&1)"
+  rc=$?
+  assert_equals "the shared reader is not a command" "$rc" "2"
+  assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+}
+finish_cases() {
+  printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
+  [[ "$FAILED" -eq 0 ]]
+}

@@ -95,9 +95,11 @@ from adapter_paths import (
     dispatch,
     dup_min_tokens,
     emit_rows,
+    no_tool,
     print_version,
     relative_to_cwd,
     report_partial,
+    repository_tool,
     require_python,
 )
 
@@ -112,19 +114,13 @@ _SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([kmg]?b)?$")
 
 
 def _resolve() -> str | None:
-    exe = shutil.which(NAME)
-    if exe:
-        return exe
-    local = Path("node_modules") / ".bin" / NAME
-    if local.is_file() and os.access(local, os.X_OK):
-        return str(local)
-    return None
+    return shutil.which(NAME) or repository_tool(NAME)
 
 
 def probe() -> int:
     exe = _resolve()
     if not exe:
-        print("jscpd not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool(NAME), file=sys.stderr)
         return 1
     return print_version(exe, NAME)
 
@@ -340,7 +336,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 2
     exe = _resolve()
     if not exe:
-        print("jscpd not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool(NAME), file=sys.stderr)
         return 3
     size_text = os.environ.get("CODE_METRICS_DUP_MAX_SIZE", DEFAULT_MAX_SIZE)
     lines_text = os.environ.get("CODE_METRICS_DUP_MAX_LINES", "")
@@ -358,7 +354,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     output = tempfile.mkdtemp(prefix="code-metrics-jscpd-")
     try:
         config = write_paths_config(output, kept)
-        result = subprocess.run(  # noqa: S603 - resolved jscpd binary argv
+        result = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows; file names go in the config file
             _command(exe, output, config, size_cap, line_cap),
             capture_output=True,
             text=True,
@@ -385,7 +381,7 @@ def measures() -> None:
     print("*/duplication")
 
 
-INSTALL_HINT = "jscpd: https://github.com/kucherenko/jscpd (npm install -g jscpd, or add it to the repository's devDependencies); this plugin never installs it"
+INSTALL_HINT = "jscpd: https://github.com/kucherenko/jscpd (npm install -g jscpd); this plugin never installs it"
 
 
 def main(argv: list[str]) -> int:

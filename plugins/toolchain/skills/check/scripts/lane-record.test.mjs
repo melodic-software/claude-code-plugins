@@ -33,7 +33,7 @@ function fixture(files) {
   return root;
 }
 
-const hasGit = () => spawnSync("git", ["--version"]).status === 0;
+const needsGit = { skip: spawnSync("git", ["--version"]).status !== 0 && "git is not installed" };
 
 function gitIn(root) {
   return (...args) => {
@@ -92,14 +92,15 @@ function run(args, input, env = process.env) {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-function write(root, lines, extra = []) {
-  const out = join(root, "draft", "typescript.yaml");
-  mkdirSync(dirname(out), { recursive: true });
+function write(root, lines, { extra = [], ecosystem = "typescript", glob = "**/*.ts", out, repo = root, env } = {}) {
+  const target = out ?? join(root, "draft", "typescript.yaml");
+  if (!out) mkdirSync(dirname(target), { recursive: true });
   const result = run(
-    ["write", "--ecosystem", "typescript", "--glob", "**/*.ts", "--out", out, "--repo", root, ...extra],
+    ["write", "--ecosystem", ecosystem, "--glob", glob, "--out", target, "--repo", repo, ...extra],
     `${lines.join("\n")}\n`,
+    env,
   );
-  return { ...result, out };
+  return { ...result, out: target };
 }
 
 function validateAgainstSchema(record) {
@@ -107,7 +108,7 @@ function validateAgainstSchema(record) {
   const problems = [];
   for (const key of schema.required) if (!Object.hasOwn(record, key)) problems.push(`missing ${key}`);
   for (const [key, value] of Object.entries(record)) {
-    const spec = schema.properties[key];
+    const spec = schema.$defs.layer.properties[key];
     if (!spec) continue;
     const types = [spec.type].flat();
     const actual = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
@@ -118,7 +119,7 @@ function validateAgainstSchema(record) {
   return problems;
 }
 
-describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
+describe("write mode", needsGit, () => {
   it("turns three assumed: lines into a record with exactly those three values", () => {
     const root = repoFixture(BASE_FILES);
     const { status, out, stderr } = write(root, ["some other run output", ...THREE]);
@@ -169,6 +170,135 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     const { status, stderr } = write(root, [...THREE, "assumed: typescript.requires=make build (Makefile:1)"]);
     assert.equal(status, 1);
     assert.match(stderr, /not a command key/);
+  });
+
+  describe("beside an org record", () => {
+    const ORG = "docs/conventions/ecosystems/typescript.org.yaml";
+    const DIFFERENCE = 'test-cmd: "npm test"\n';
+    const ORG_GLOBS = 'globs: ["**/*.ts"]\n';
+    const orgFixture = (text = ORG_GLOBS) => repoFixture({ ...BASE_FILES, [ORG]: text });
+    const writeDraft = (root, { lines = [THREE[1]], globs = [] } = {}) => {
+      const out = join(root, "typescript.yaml");
+      const globArgs = globs.flatMap((glob) => ["--glob", glob]);
+      const args = ["write", "--ecosystem", "typescript", ...globArgs, "--out", out, "--repo", root];
+      return { ...run(args, `${lines.join("\n")}\n`), out };
+    };
+    const assertRefused = ({ status, out, stderr }, pattern) => {
+      assert.equal(status, 1, stderr);
+      assert.equal(existsSync(out), false);
+      assert.match(stderr, pattern);
+    };
+
+    it("reads a line the org record holds as already recorded and proposes only the rest", () => {
+      const root = orgFixture(`${ORG_GLOBS}build-cmd: "make build"\n`);
+      const recorded = `assumed: typescript.build-cmd=make build (${ORG}:2)`;
+      const { status, out, stderr } = writeDraft(root, { lines: [recorded, THREE[1]] });
+      assert.equal(status, 0, stderr);
+      assert.match(stderr, /note: .*typescript\.org\.yaml:2.*already recorded, not proposed/);
+      assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "test-cmd": "npm test" });
+    });
+
+    it("writes only the difference when no --glob is given", () => {
+      const { status, out, stderr } = writeDraft(orgFixture());
+      assert.equal(status, 0, stderr);
+      assert.equal(readFileSync(out, "utf8"), DIFFERENCE);
+    });
+
+    it("refuses to propose a command the org record sets, null included", () => {
+      for (const value of ['"org-test"', "null"]) {
+        const root = orgFixture(`${ORG_GLOBS}test-cmd: ${value}\n`);
+        assertRefused(writeDraft(root), /typescript\.test-cmd: docs\/conventions\/ecosystems\/typescript\.org\.yaml:2 already sets it/);
+      }
+    });
+
+    it("refuses --glob when the org record sets globs", () => {
+      assertRefused(writeDraft(orgFixture(), { globs: ["**/*.ts"] }), /typescript\.globs: .*typescript\.org\.yaml:1 already sets it.*leave out --glob/);
+    });
+
+    it("still needs --glob when the org record is absent, empty, malformed or sets no globs", () => {
+      const absent = repoFixture(BASE_FILES);
+      const others = ["", "globs: {bad\n", 'check-cmd: "x"\n', "globs: []\n"].map((text) => orgFixture(text));
+      for (const root of [absent, ...others]) {
+        assertRefused(writeDraft(root), /give at least one non-empty --glob/);
+        const { status, stderr } = writeDraft(root, { globs: ["**/*.ts"] });
+        assert.equal(status, 0, stderr);
+      }
+    });
+
+    it("reads the org globs in every list form", () => {
+      for (const globs of ["globs:\n  - '**/*.ts' # sources\n", "globs: [\n  \"**/*.ts\",\n]\n", "'globs' : ['**/*.ts']\n"]) {
+        const { status, out, stderr } = writeDraft(orgFixture(globs));
+        assert.equal(status, 0, stderr);
+        assert.equal(readFileSync(out, "utf8"), DIFFERENCE);
+      }
+    });
+
+    const verifyText = (root, text) => {
+      const record = join(root, "typescript.yaml");
+      writeFileSync(record, text);
+      return run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `${THREE[1]}\n`);
+    };
+
+    it("reads an org record that does not parse as absent, in both modes", () => {
+      for (const broken of ["check-cmd: {bad\n", 'check-cmd: "bad\n', 'check-cmd: "a" b\n', "check-cmd: a: b\n", ORG_GLOBS, "  stray\n"]) {
+        const root = orgFixture(`${ORG_GLOBS}test-cmd: "org-test"\n${broken}`);
+        assertRefused(writeDraft(root), /give at least one non-empty --glob/);
+        const withoutGlobs = verifyText(root, DIFFERENCE);
+        assert.equal(withoutGlobs.status, 1, broken);
+        assert.match(withoutGlobs.stderr, /no non-empty globs list/);
+        const complete = verifyText(root, ORG_GLOBS + DIFFERENCE);
+        assert.equal(complete.status, 0, complete.stderr);
+      }
+    });
+
+    it("keeps the keys of an org record written in any common YAML form", () => {
+      const forms = [
+        "check-cmd: |\n  a: {b\n\n  # c\n",
+        "notes: >-\n  folded\n",
+        'notes: "two\n  lines \\u0041"\n',
+        "notes: two\n  plain lines\n",
+        "tool-pin: {ruff: '1.2', shfmt: \"3\"}\n",
+        "gates:\n- name: a\n  cmd: |\n    b: [\n  trigger-globs: [\n    '*.ts', # c\n  ]\n",
+        "requires:\n  check-cmd:\n    - name: a\n      probe: b\n",
+      ];
+      for (const form of forms) {
+        const root = orgFixture(`---\n${ORG_GLOBS}${form}test-cmd: "org-test"\n`);
+        assertRefused(writeDraft(root), /typescript\.test-cmd: .*already sets it/);
+      }
+    });
+
+    it("keeps the keys of an org record whatever surrounds its document markers", () => {
+      const body = `${ORG_GLOBS}test-cmd: "org-test"\n`;
+      for (const framed of [`# synced\n\n---\n${body}`, `%YAML 1.2\n---\n${body}`, `---\n${body}...\n`]) {
+        assertRefused(writeDraft(orgFixture(framed)), /typescript\.test-cmd: .*already sets it/);
+      }
+    });
+
+    it("verifies a record with no globs, and refuses an empty globs list", () => {
+      const root = orgFixture();
+      const passed = verifyText(root, DIFFERENCE);
+      assert.equal(passed.status, 0, passed.stderr);
+      const refused = verifyText(root, `globs: []\n${DIFFERENCE}`);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /no non-empty globs list/);
+    });
+
+    it("verify refuses a record that repeats the org globs or replaces an org command", () => {
+      const repeated = verifyText(orgFixture(), ORG_GLOBS + DIFFERENCE);
+      assert.equal(repeated.status, 1);
+      assert.match(repeated.stderr, /typescript\.globs: .*typescript\.org\.yaml:1 already sets it.*delete globs from the record/);
+      const replaced = verifyText(orgFixture(`${ORG_GLOBS}test-cmd: "org-test"\n`), DIFFERENCE);
+      assert.equal(replaced.status, 1);
+      assert.match(replaced.stderr, /typescript\.test-cmd: .*typescript\.org\.yaml:2 already sets it.*delete test-cmd from the record/);
+    });
+
+    it("verify refuses a record with no globs when no org record at the base sets them", () => {
+      for (const root of [repoFixture(BASE_FILES), orgFixture("")]) {
+        const refused = verifyText(root, DIFFERENCE);
+        assert.equal(refused.status, 1);
+        assert.match(refused.stderr, /no non-empty globs list/);
+      }
+    });
   });
 
   it("leaves a gate's line out of the record with a note", () => {
@@ -308,10 +438,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
   ]) {
     it(`refuses a stated command in ${name}`, () => {
       const root = repoFixture({ ...BASE_FILES, "AGENTS.md": agents });
-      const { status, stdout, stderr } = run(
-        ["write", "--ecosystem", "terraform", "--glob", "**/*.tf", "--out", join(root, "draft.yaml"), "--repo", root],
-        `${line}\n`,
-      );
+      const { status, stdout, stderr } = write(root, [line], { ecosystem: "terraform", glob: "**/*.tf", out: join(root, "draft.yaml") });
       assert.equal(status, 1, stdout);
       assert.equal(existsSync(join(root, "draft.yaml")), false);
       assert.match(stderr, /the cited instructions block may forbid the command/);
@@ -321,10 +448,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
   it("accepts a stated list item under a neutral lead-in, with a --no- flag inside the code span", () => {
     const root = repoFixture({ ...BASE_FILES, "AGENTS.md": "# Agents\n\nCommon commands:\n\n- `git diff --no-index a b`\n" });
     const out = join(root, "draft.yaml");
-    const { status, stderr } = run(
-      ["write", "--ecosystem", "terraform", "--glob", "**/*.tf", "--out", out, "--repo", root],
-      "assumed: terraform.test-cmd=git diff --no-index a b (AGENTS.md:5)\n",
-    );
+    const { status, stderr } = write(root, ["assumed: terraform.test-cmd=git diff --no-index a b (AGENTS.md:5)"], { ecosystem: "terraform", glob: "**/*.tf", out });
     assert.equal(status, 0, stderr);
     assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "test-cmd": "git diff --no-index a b" });
   });
@@ -342,11 +466,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
       symlinkSync(real, linked);
       const { home, out } = layout(linked, real);
       const target = join(out, "typescript.yaml");
-      const { status, stderr } = run(
-        ["write", "--ecosystem", "typescript", "--glob", "**/*.ts", "--out", target, "--repo", root],
-        `${THREE.join("\n")}\n`,
-        { ...process.env, HOME: home },
-      );
+      const { status, stderr } = write(root, THREE, { out: target, env: { ...process.env, HOME: home } });
       assert.equal(status, 1, stderr);
       assert.equal(existsSync(target), false);
       assert.match(stderr, /inside an ecosystem records folder/);
@@ -358,11 +478,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     const scratch = fixture({ "real/.claude/ecosystems/.keep": "", "real/drafts/.keep": "" });
     symlinkSync(join(scratch, "real"), join(scratch, "home"));
     const target = join(scratch, "real", "drafts", "typescript.yaml");
-    const { status, stderr } = run(
-      ["write", "--ecosystem", "typescript", "--glob", "**/*.ts", "--out", target, "--repo", root],
-      `${THREE.join("\n")}\n`,
-      { ...process.env, HOME: join(scratch, "home") },
-    );
+    const { status, stderr } = write(root, THREE, { out: target, env: { ...process.env, HOME: join(scratch, "home") } });
     assert.equal(status, 0, stderr);
     assert.equal(existsSync(target), true);
   });
@@ -405,10 +521,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
   it("accepts a build tool's verb on its named entry point and a justfile recipe", () => {
     const root = repoFixture({ "Cart.sln": "Microsoft Visual Studio Solution File\n", justfile: "lint:\n  dotnet format --verify-no-changes\n" });
     const out = join(root, "draft.yaml");
-    const { status, stderr } = run(
-      ["write", "--ecosystem", "dotnet", "--glob", "**/*.cs", "--out", out, "--repo", root],
-      "assumed: dotnet.build-cmd=dotnet build Cart.sln (Cart.sln:1)\nassumed: dotnet.check-cmd=just lint (justfile:1)\n",
-    );
+    const { status, stderr } = write(root, ["assumed: dotnet.build-cmd=dotnet build Cart.sln (Cart.sln:1)", "assumed: dotnet.check-cmd=just lint (justfile:1)"], { ecosystem: "dotnet", glob: "**/*.cs", out });
     assert.equal(status, 0, stderr);
     assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "build-cmd": "dotnet build Cart.sln", "check-cmd": "just lint" });
   });
@@ -469,7 +582,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     assert.equal(pnpm.status, 1);
     assert.match(pnpm.stderr, /\(package\.json:5\): the script "build" runs as `npm run build`/);
     rmSync(dirname(pnpm.out), { recursive: true, force: true });
-    const atHead = write(root, ["assumed: typescript.build-cmd=pnpm run build (package.json:5)"], ["--base", "HEAD"]);
+    const atHead = write(root, ["assumed: typescript.build-cmd=pnpm run build (package.json:5)"], { extra: ["--base", "HEAD"] });
     assert.equal(atHead.status, 0, "the lockfile counts at the lane's own commit, so the refusal above comes from the base read");
   });
 
@@ -484,13 +597,11 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     assert.equal(detected.status, 1, detected.stderr);
     assert.equal(existsSync(detected.out), false);
     assert.match(detected.stderr, /\(CLAUDE\.md:4\): the cited instructions line does not state the command/);
-    rmSync(dirname(detected.out), { recursive: true, force: true });
-    const given = write(root, [line], ["--base", base]);
+    const given = write(root, [line], { extra: ["--base", base] });
     assert.equal(given.status, 1, given.stderr);
     assert.equal(existsSync(given.out), false);
     assert.match(given.stderr, /\(CLAUDE\.md:4\): the cited instructions line does not state the command/);
-    rmSync(dirname(given.out), { recursive: true, force: true });
-    const atHead = write(root, [line], ["--base", "HEAD"]);
+    const atHead = write(root, [line], { extra: ["--base", "HEAD"] });
     assert.equal(atHead.status, 0, "the same line read at the lane's own commit is accepted, so the refusals above come from the base read");
   });
 
@@ -503,11 +614,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
       const root = fixture({ ...BASE_FILES, "tools/lint.mjs": "\n" });
       const { repo, env } = setup(root);
       const out = join(root, "draft.yaml");
-      const { status, stderr } = run(
-        ["write", "--ecosystem", "typescript", "--glob", "**/*.ts", "--out", out, "--repo", repo],
-        `${THREE.join("\n")}\n`,
-        env,
-      );
+      const { status, stderr } = write(root, THREE, { out, repo, env });
       assert.equal(status, 2, stderr);
       assert.equal(existsSync(out), false);
       assert.match(stderr, /is not the root of a git work tree, or git failed there/);
@@ -524,7 +631,7 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     assert.equal(detected.status, 0, detected.stderr);
     assert.equal(Object.keys(parseRecord(readFileSync(detected.out, "utf8")).values).length, 3);
     rmSync(dirname(detected.out), { recursive: true, force: true });
-    const given = write(root, THREE, ["--base", base]);
+    const given = write(root, THREE, { extra: ["--base", base] });
     assert.equal(given.status, 0, given.stderr);
     assert.equal(Object.keys(parseRecord(readFileSync(given.out, "utf8")).values).length, 3);
   });
@@ -563,7 +670,6 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
     assert.equal(refused.status, 1, refused.stderr);
     assert.equal(existsSync(refused.out), false);
     assert.match(refused.stderr, /\(CLAUDE\.md:4\): the cited instructions line does not state the command/);
-    rmSync(dirname(refused.out), { recursive: true, force: true });
     writeFileSync(join(root, "AGENTS.md"), "Run `node tools/lint.mjs` to lint.\n");
     const untracked = write(root, ["assumed: typescript.check-cmd=node tools/lint.mjs (AGENTS.md:1)"]);
     assert.match(untracked.stderr, new RegExp(`not a tracked regular file at the merge-base with origin/${branch}`));
@@ -572,22 +678,20 @@ describe("write mode", { skip: !hasGit() && "git is not installed" }, () => {
   it("refuses an output path inside the ecosystem records folder", () => {
     const root = repoFixture({ ...BASE_FILES, "docs/conventions/ecosystems/.keep": "" });
     const out = join(root, "docs", "conventions", "ecosystems", "typescript.yaml");
-    const { status, stderr } = run(
-      ["write", "--ecosystem", "typescript", "--glob", "**/*.ts", "--out", out, "--repo", root],
-      `${THREE.join("\n")}\n`,
-    );
+    const { status, stderr } = write(root, THREE, { out });
     assert.equal(status, 1);
     assert.equal(existsSync(out), false);
     assert.match(stderr, /records folder/);
   });
 });
 
-describe("verify mode", { skip: !hasGit() && "git is not installed" }, () => {
+describe("verify mode", needsGit, () => {
+  const verifyAt = (root, record, base, lines) => run(["verify", "--record", record, "--base", base, "--repo", root], `${lines.join("\n")}\n`);
   const verify = (root, recordText, lines) => {
     const base = commitAll(root);
     const record = join(root, "typescript.yaml");
     writeFileSync(record, recordText);
-    return run(["verify", "--record", record, "--base", base, "--repo", root], `${lines.join("\n")}\n`);
+    return verifyAt(root, record, base, lines);
   };
   const THREE_RECORD = 'globs:\n  - "**/*.ts"\nbuild-cmd: "make build"\ntest-cmd: "npm test"\ncheck-cmd: "node tools/lint.mjs"\n';
 
@@ -651,12 +755,12 @@ describe("verify mode", { skip: !hasGit() && "git is not installed" }, () => {
     mkdirSync(join(root, dirname(recordPath)), { recursive: true });
     writeFileSync(join(root, recordPath), 'globs: ["**/*.ts"]\ntest-cmd: "node tools/x.mjs"\n');
     commitAll(root, "pull request");
-    const lines = "assumed: typescript.test-cmd=node tools/x.mjs (CLAUDE.md:4)\n";
+    const line = "assumed: typescript.test-cmd=node tools/x.mjs (CLAUDE.md:4)";
     const record = join(root, recordPath);
-    const withBase = run(["verify", "--record", record, "--base", base, "--repo", root], lines);
+    const withBase = verifyAt(root, record, base, [line]);
     assert.equal(withBase.status, 1);
     assert.match(withBase.stderr, /refused: typescript\.test-cmd=node tools\/x\.mjs: /);
-    const withoutBase = run(["verify", "--record", record, "--repo", root], lines);
+    const withoutBase = run(["verify", "--record", record, "--repo", root], `${line}\n`);
     assert.notEqual(withoutBase.status, 0, withoutBase.stdout);
     assert.doesNotMatch(withoutBase.stdout, /verified/);
   });
@@ -669,17 +773,12 @@ describe("verify mode", { skip: !hasGit() && "git is not installed" }, () => {
     writeFileSync(join(root, recordPath), THREE_RECORD);
     writeFileSync(join(root, "README.md"), "# Cart\n");
     commitAll(root, "pull request");
-    const { status, stdout, stderr } = run(
-      ["verify", "--record", join(root, recordPath), "--base", base, "--repo", root],
-      `${THREE.join("\n")}\n`,
-    );
+    const { status, stdout, stderr } = verifyAt(root, join(root, recordPath), base, THREE);
     assert.equal(status, 0, stderr);
     assert.match(stdout, /verified/);
   });
 
-  const requireGit = { skip: hasGit() ? false : "git is not installed" };
-
-  it("with --base, reads each cited line at the base revision, so a pull request cannot cite its own lines", requireGit, () => {
+  it("with --base, reads each cited line at the base revision, so a pull request cannot cite its own lines", () => {
     const recordPath = "docs/conventions/ecosystems/typescript.yaml";
     const root = fixture({ ...BASE_FILES, [recordPath]: 'globs: ["**/*.ts"]\nbuild-cmd: "make build"\n' });
     commitAll(root);
@@ -689,12 +788,12 @@ describe("verify mode", { skip: !hasGit() && "git is not installed" }, () => {
       `assumed: typescript.build-cmd=make build (${recordPath}:2)`,
       `assumed: typescript.test-cmd=node evil.mjs (${recordPath}:3)`,
     ];
-    const refused = run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `${lines.join("\n")}\n`);
+    const refused = verifyAt(root, record, "HEAD", lines);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /typescript\.test-cmd=node evil\.mjs/);
     assert.doesNotMatch(refused.stderr, /typescript\.build-cmd/);
     writeFileSync(join(root, recordPath), 'globs: ["**/*.ts"]\nbuild-cmd: "make build"\n');
-    const passed = run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `${lines[0]}\n`);
+    const passed = verifyAt(root, record, "HEAD", [lines[0]]);
     assert.equal(passed.status, 0, passed.stderr);
   });
 });
@@ -787,7 +886,7 @@ describe("parsing", () => {
 
   it("knows every command key the schema defines", () => {
     const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
-    const schemaCommands = Object.keys(schema.properties).filter((key) => key.endsWith("-cmd"));
+    const schemaCommands = Object.keys(schema.$defs.layer.properties).filter((key) => key.endsWith("-cmd"));
     assert.deepEqual([...COMMAND_KEYS].sort(), schemaCommands.sort());
   });
 });

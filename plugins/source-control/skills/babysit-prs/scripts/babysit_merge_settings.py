@@ -200,10 +200,9 @@ def read_operator_options(
 ) -> dict[str, Any]:
     """Each of `keys` a source sets: a string, or a list of strings for a list key.
     Managed settings win over user settings, a later managed file over an earlier one."""
-    user: dict[str, Any] = {}
     chosen: dict[str, Any] = {}
 
-    def take(path: Path, into: dict[str, Any]) -> None:
+    def take(path: Path) -> None:
         for options in _options_in(path, install):
             for key in keys:
                 if key not in options:
@@ -218,13 +217,13 @@ def read_operator_options(
                     raise OptionsError(
                         f"{key} in {path} is not a string or a list of strings"
                     )
-                into[key] = value
+                chosen[key] = value
 
     if install.user_settings is not None:
-        take(install.user_settings, user)
+        take(install.user_settings)
     for path in managed:
-        take(path, chosen)
-    return {**user, **chosen}
+        take(path)
+    return chosen
 
 
 def _entries(value: Any) -> list[str]:

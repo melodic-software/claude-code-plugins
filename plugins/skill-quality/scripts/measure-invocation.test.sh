@@ -17,7 +17,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export MEASURE_INVOCATION_REPO_ROOT="$TMP"
 
@@ -301,7 +301,7 @@ else
   fail "emit-plugin-eval should exit 2 for a missing competitor plugin and write nothing (rc=$rc): $out"
 fi
 
-outside="$(mktemp -d)"
+outside="$(mktemp -d)" || exit 2
 out="$(run emit-plugin-eval "$TMP/probes-cross" "$outside/evals" 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -qF 'must sit inside' <<<"$out" && [[ ! -e "$outside/evals" ]]; then
@@ -605,6 +605,15 @@ if [[ $rc -eq 0 ]] &&
   pass "score skips disable-model-invocation: true competitors so user-only skills never beat model-invoked targets"
 else
   fail "score should skip dmi:true competitor (rc=$rc train_tr=$dmi_tr) err=$(cat "$TMP/dmi-score.err")"
+fi
+
+sed -i.bak 's/^disable-model-invocation: true$/disable-model-invocation: "true"/' "$TMP/dmi/skills/dmi-rival/SKILL.md"
+run score "$TMP/dmi/probes" >/dev/null 2>"$TMP/dmi-quoted.err"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q "skipping competitor 'fixture:dmi-rival'" "$TMP/dmi-quoted.err"; then
+  pass "score skips a competitor whose disable-model-invocation is a quoted true"
+else
+  fail "score should skip a quoted-true competitor (rc=$rc): $(cat "$TMP/dmi-quoted.err")"
 fi
 
 mkdir -p "$TMP/plugins/derived-dmi/skills/setup" "$TMP/dmi-only/probes" "$TMP/dmi-emit-out"

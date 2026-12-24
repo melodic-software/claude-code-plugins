@@ -12,9 +12,8 @@ and an ordinary prompt print nothing.
     resume_hook.py hook UserPromptSubmit   (hook input on stdin; always exits 0)
 
 `resume_context_enabled` gates the injection: the user's own value
-(`CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED`) wins when set, else the repository's
-`session-flow.yaml` in its convention home, else on (docs/contracts/hook-enablement/README.md,
-"Precedence"); focus.py resolves both. An invalid value is named on stderr and dropped. The focus-file write follows
+(`CLAUDE_PLUGIN_OPTION_RESUME_CONTEXT_ENABLED`) wins when set, else `session-flow.yaml` in the
+repository's convention home, else on (docs/contracts/hook-enablement/README.md, "Precedence"). An invalid value is named on stderr and dropped. The focus-file write follows
 `compact_focus_enabled`, which focus.py resolves; with it off no marker is written, so each paste
 injects. Logs go to stderr only. Stdlib only; Python 3.10+.
 """
@@ -50,7 +49,7 @@ def log(event: str, **fields: object) -> None:
 
 
 def enabled(env: Mapping[str, str], project_dir: Path) -> bool:
-    return focus.resolve_toggle(
+    return focus.setting_enabled(
         SETTING, env.get(OPTION_ENV) or None, env, project_dir, log
     )
 

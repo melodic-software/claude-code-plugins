@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/dead-code-scan.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -458,6 +458,30 @@ age_out="$(cd "$AGE_REPO" && bash "$SCAN" --analyzer grep 2>/dev/null | grep '^F
 assert_equal "candidates come oldest-untouched first, uncommitted last" \
   $'File: z old.sh\nFile: a-new.sh\nFile: m-uncommitted.sh' "$age_out"
 
+FAKE_GPG="$TEST_TMPDIR/fake-gpg"
+printf '%s\n' '#!/usr/bin/env bash' \
+  'printf "\n[GNUPG:] SIG_CREATED \ngpg: Good signature\n" >&2' \
+  'printf "%s\n" "-----BEGIN PGP SIGNATURE-----" "-----END PGP SIGNATURE-----"' >"$FAKE_GPG"
+chmod +x "$FAKE_GPG"
+git -C "$AGE_REPO" config gpg.program "$FAKE_GPG"
+git -C "$AGE_REPO" config log.showSignature true
+GIT_COMMITTER_DATE='@1500000000 +0000' git -C "$AGE_REPO" commit -q -S -m signed
+signed_out="$(cd "$AGE_REPO" && bash "$SCAN" --analyzer grep --max 1 2>/dev/null)"
+assert_contains "log.showSignature adds no candidate" "$signed_out" \
+  "Summary candidates: total=3 emitted=1 dropped-by-cap=2 cap=1"
+assert_contains "a signed commit's file is ordered by its commit date" "$signed_out" "File: m-uncommitted.sh"
+
+ODD_REPO="$TEST_TMPDIR/odd-names"
+init_repo "$ODD_REPO"
+mkdir -p "$ODD_REPO/a state=ran b"
+printf '%s\n' '{"name":"odd","private":true}' >"$ODD_REPO/a state=ran b/package.json"
+printf 'export const a = 1;\n' >"$ODD_REPO/a state=ran b/été.ts"
+stage_repo "$ODD_REPO"
+odd_out="$(cd "$ODD_REPO" && bash "$SCAN" --analyzer knip 2>/dev/null)"
+assert_contains "a non-ASCII path is scanned" "$odd_out" "Summary coverage: covered=0 uncovered=1"
+assert_contains "a root's name is not read as an analyzer state" "$odd_out" \
+  "Summary analyzers: ran=0 skipped=0 degraded=1 "
+
 help_exit=0
 bash "$SCAN" --help >/dev/null 2>&1 || help_exit=$?
 assert_exit "--help exits 0" 0 "$help_exit"
@@ -498,16 +522,14 @@ assert_not_contains "clean is not scanned-zero-files" "$clean_out" "scanned-zero
 assert_contains "clean has zero findings" "$clean_out" "Summary total: files-with-findings=0 T1=0 T2=0 T3=0"
 assert_contains "scanned-zero-files has zero findings too" "$zero_out" "Summary total: files-with-findings=0 T1=0 T2=0 T3=0"
 
-knip_rc1="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_EXIT=1 bash "$SCAN" --analyzer knip 2>/dev/null)"
 knip_rc0="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_EXIT=0 bash "$SCAN" --analyzer knip 2>/dev/null)"
 knip_rc2="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_EXIT=2 bash "$SCAN" --analyzer knip 2>/dev/null)"
-assert_equal "knip exit 1 and exit 0 give the same report" "$knip_rc1" "$knip_rc0"
+assert_equal "knip exit 1 and exit 0 give the same report" "$knip_out" "$knip_rc0"
 assert_equal "knip exit 2 and exit 0 give the same report" "$knip_rc2" "$knip_rc0"
 
-vul_rc3="$(cd "$PY_REPO" && FAKE_VULTURE_OUT="$FIXTURES/vulture-report.txt" FAKE_VULTURE_EXIT=3 bash "$SCAN" --analyzer vulture 2>/dev/null)"
 vul_rc0="$(cd "$PY_REPO" && FAKE_VULTURE_OUT="$FIXTURES/vulture-report.txt" FAKE_VULTURE_EXIT=0 bash "$SCAN" --analyzer vulture 2>/dev/null)"
 vul_rc1="$(cd "$PY_REPO" && FAKE_VULTURE_OUT="$FIXTURES/vulture-report.txt" FAKE_VULTURE_EXIT=1 bash "$SCAN" --analyzer vulture 2>/dev/null)"
-assert_equal "vulture exit 3 and exit 0 give the same report" "$vul_rc3" "$vul_rc0"
+assert_equal "vulture exit 3 and exit 0 give the same report" "$vul_out" "$vul_rc0"
 assert_equal "vulture exit 1 alone does not degrade the analyzer" "$vul_rc1" "$vul_rc0"
 
 knip_rc1_empty="$(cd "$TS_REPO" && FAKE_KNIP_EXIT=1 bash "$SCAN" --analyzer knip 2>/dev/null)"

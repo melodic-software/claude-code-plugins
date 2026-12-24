@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { claudeCommand } from "../lib/claude-command.mjs";
 import { parseProfile } from "../lib/profile-files.mjs";
 import { settingsPaths } from "../lib/settings-io.mjs";
-import { askPerFolder, dependencyFix, main, pickProfile } from "./profiles.mjs";
+import { askPerFolder, dependencyFix, launchCommand, main, pickProfile } from "./profiles.mjs";
 import { tempDir, writeTree } from "../tests/temp.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -69,7 +70,7 @@ function world({ local = LOCAL_BEFORE, prerequisiteMissing = false } = {}) {
   if (local !== null) writeTree(project, { ".claude/settings.local.json": local });
   const env = { PATH: `${STUB_BIN}${delimiter}${process.env.PATH}`, HOME: home, USERPROFILE: home, PP_STUB_LIST: join(root, "list.json"), PP_STUB_CALLS: join(root, "calls.txt") };
   if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
-  const run = (args, extra = {}, cli = CLI) => spawnSync(process.execPath, [cli, ...args], { cwd: project, env: { ...env, ...extra }, encoding: "utf8" });
+  const run = (args, extra = {}, cli = CLI) => spawnCli(args, { cwd: project, env: { ...env, ...extra }, cli });
   const localFile = join(project, ".claude", "settings.local.json");
   const read = () => (existsSync(localFile) ? readFileSync(localFile, "utf8") : null);
   const records_ = () => {
@@ -77,6 +78,35 @@ function world({ local = LOCAL_BEFORE, prerequisiteMissing = false } = {}) {
     return existsSync(dir) ? readdirSync(dir) : [];
   };
   return { root, home, project, env, run, localFile, read, records: records_, calls: () => (existsSync(env.PP_STUB_CALLS) ? readFileSync(env.PP_STUB_CALLS, "utf8") : "") };
+}
+
+function spawnCli(args, { cwd, env, input, cli = CLI, nodeArgs = [] }) {
+  return spawnSync(process.execPath, [...nodeArgs, cli, ...args], { cwd, env, input, encoding: "utf8" });
+}
+const dataDir = (w) => join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline");
+const envIn = (file) => JSON.parse(readFileSync(file, "utf8")).env;
+const stubCalls = (file) => readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+function setPlugins(file, entries) {
+  const doc = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  doc.enabledPlugins = { ...doc.enabledPlugins, ...entries };
+  writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+}
+function ageBeyondSweep(path) {
+  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  utimesSync(path, old, old);
+}
+async function runMain(w, argv, { cwd, env = {}, onOut, ...io }) {
+  const out = [];
+  const err = [];
+  const status = await main(argv, { ...w.env, ...env }, cwd, {
+    ...io,
+    out: (line) => {
+      out.push(line);
+      onOut?.(line);
+    },
+    err: (line) => err.push(line),
+  });
+  return { status, stdout: out.join("\n"), stderr: err.join("\n") };
 }
 
 const withoutProfileKeys = (text) => {
@@ -423,8 +453,7 @@ test("launch removes session files no launch has written for 30 days", () => {
   const file = launchJson(w, ["build"]).file;
   const stale = join(dirname(file), "stale.json");
   writeFileSync(stale, "{}");
-  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-  utimesSync(stale, old, old);
+  ageBeyondSweep(stale);
   launchJson(w, ["build"]);
   assert.equal(existsSync(stale), false);
   assert.equal(existsSync(file), true);
@@ -436,7 +465,7 @@ test("an unattended launch whose profile misses a required prerequisite stops an
   assert.equal(r.status, 1);
   assert.match(r.stderr, /not launched: profile build switches on a plugin missing a required prerequisite/);
   assert.match(r.stderr, /pp-absent-tool/);
-  assert.equal(existsSync(join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline", "sessions")), false);
+  assert.equal(existsSync(join(dataDir(w), "sessions")), false);
   const attended = w.run(["launch", "build"]);
   assert.equal(attended.status, 0, attended.stderr);
   assert.match(attended.stderr, /Missing required prerequisite of implementation@melodic-software/);
@@ -457,26 +486,24 @@ test("Q69: on VS Code a one-session apply is refused with the folder offer and w
   const r = w.run(["apply", "build", "--for", "session", "--yes"], { CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "claude-vscode" });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--for session is not available on VS Code; apply it to this folder instead: apply build --for folder/);
-  assert.equal(existsSync(join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline", "sessions")), false);
+  assert.equal(existsSync(join(dataDir(w), "sessions")), false);
   assert.deepEqual(snapshot(settingsFiles(w)), before);
 });
 
 const CLOUD = { CLAUDECODE: "1", CLAUDE_CODE_REMOTE: "true", CLAUDE_CODE_ENTRYPOINT: "remote" };
 
 test("Q69: cloud sessions: status says plugin profiles do not apply, and apply, clear and install write nothing", () => {
-  for (const [surface, env] of [["a cloud session", CLOUD]]) {
-    const w = world();
-    const before = snapshot(settingsFiles(w));
-    assert.match(w.run(["status"], env).stdout, new RegExp(`Surface: ${surface}; plugin profiles do not apply here and nothing is written`));
-    for (const args of [["apply", "build", "--for", "folder", "--yes"], ["apply", "build", "--for", "initial", "--yes"], ["clear", "--yes"], ["install", `debugging@${M}`, "--yes"]]) {
-      const r = w.run(args, env);
-      assert.equal(r.status, 1, `${surface}: ${args.join(" ")}`);
-      assert.match(r.stderr, /plugin profiles do not apply here/);
-    }
-    assert.deepEqual(snapshot(settingsFiles(w)), before, surface);
-    assert.deepEqual(w.records(), [], surface);
-    assert.equal(w.calls().includes("plugin install"), false, surface);
+  const w = world();
+  const before = snapshot(settingsFiles(w));
+  assert.match(w.run(["status"], CLOUD).stdout, /Surface: a cloud session; plugin profiles do not apply here and nothing is written/);
+  for (const args of [["apply", "build", "--for", "folder", "--yes"], ["apply", "build", "--for", "initial", "--yes"], ["clear", "--yes"], ["install", `debugging@${M}`, "--yes"]]) {
+    const r = w.run(args, CLOUD);
+    assert.equal(r.status, 1, `a cloud session: ${args.join(" ")}`);
+    assert.match(r.stderr, /plugin profiles do not apply here/);
   }
+  assert.deepEqual(snapshot(settingsFiles(w)), before, "a cloud session");
+  assert.deepEqual(w.records(), [], "a cloud session");
+  assert.equal(w.calls().includes("plugin install"), false, "a cloud session");
 });
 
 test("status names the session's surface", () => {
@@ -710,9 +737,7 @@ test("#17354: apply --finish-pending does nothing once the folder's record is go
 test("#17354: a reset in another terminal while apply --finish-pending lists the installed plugins makes the finish write nothing, even when the deferred switch left the settings bytes unchanged", () => {
   const w = world();
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`songwriting@${M}`] = true;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  setPlugins(w.localFile, { [`songwriting@${M}`]: true });
   rmSync(dataRecordsDir(w), { recursive: true });
   const before = w.read();
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes", "--defer-off"]).status, 0);
@@ -739,9 +764,7 @@ test("AC11: --defer-off also holds back the off entry of a plugin that only user
 test("AC12: status names the folder's profile and every entry that differs from it, and AC22 plugins installed since", () => {
   const w = world();
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`implementation@${M}`] = false;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  setPlugins(w.localFile, { [`implementation@${M}`]: false });
   installOnDisk(w, [`writing@${M}`]);
   const s = JSON.parse(w.run(["status", "--json"]).stdout);
   assert.equal(s.profile, "build");
@@ -785,13 +808,14 @@ test("AC26: a plugin it switches on with a missing required prerequisite stops a
 
 const SHIPPED = join(HERE, "..", "profiles");
 
-async function runCheck(w, args, env = {}) {
-  const out = [], err = [];
-  const status = await main(["check", ...args], { ...w.env, ...env }, w.project, {
-    out: (line) => out.push(line),
-    err: (line) => err.push(line),
-  });
-  return { status, stdout: out.join("\n"), stderr: err.join("\n") };
+const runCheck = (w, args, env = {}) => runMain(w, ["check", ...args], { cwd: w.project, env });
+function checkShipped(edit) {
+  const w = world();
+  const shipped = join(w.root, "shipped");
+  cpSync(SHIPPED, shipped, { recursive: true });
+  const build = join(shipped, "build.yaml");
+  writeFileSync(build, edit(readFileSync(build, "utf8")));
+  return { r: w.run(["check", "--shipped", shipped]), build };
 }
 
 test("check --skills and --changed report changed skills first and summarize the remaining tree", async () => {
@@ -850,32 +874,20 @@ test("AC5: check passes on the shipped profiles against the repository catalog a
 });
 
 test("AC5: check exits 1 when a shipped build.yaml names nope@melodic-software", () => {
-  const w = world();
-  const shipped = join(w.root, "shipped");
-  cpSync(SHIPPED, shipped, { recursive: true });
-  writeFileSync(join(shipped, "build.yaml"), `${readFileSync(join(shipped, "build.yaml"), "utf8")}  - nope@${M}\n`);
-  const r = w.run(["check", "--shipped", shipped]);
+  const { r } = checkShipped((text) => `${text}  - nope@${M}\n`);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /FAIL: .*build\.yaml: plugins names nope@melodic-software, which is not in the catalog melodic-software/);
   assert.doesNotMatch(r.stdout, /nope@/, "a finding goes to stderr only");
 });
 
 test("check fails a shipped profile whose list is not in alphabetical order", () => {
-  const w = world();
-  const shipped = join(w.root, "shipped");
-  cpSync(SHIPPED, shipped, { recursive: true });
-  writeFileSync(join(shipped, "build.yaml"), `${readFileSync(join(shipped, "build.yaml"), "utf8")}optional:\n  - tdd@${M}\n  - review@${M}\n`);
-  const r = w.run(["check", "--shipped", shipped]);
+  const { r } = checkShipped((text) => `${text}optional:\n  - tdd@${M}\n  - review@${M}\n`);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /FAIL: .*build\.yaml: optional is not in alphabetical order: review@melodic-software goes before tdd@melodic-software/);
 });
 
 test("#17038: check still fails a shipped profile that excludes an always-on member without always_on false", () => {
-  const w = world();
-  const shipped = join(w.root, "shipped");
-  cpSync(SHIPPED, shipped, { recursive: true });
-  writeFileSync(join(shipped, "build.yaml"), `${readFileSync(join(shipped, "build.yaml"), "utf8")}exclude: [guardrails@${M}]\n`);
-  const r = w.run(["check", "--shipped", shipped]);
+  const { r } = checkShipped((text) => `${text}exclude: [guardrails@${M}]\n`);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /profile build excludes always-on member guardrails@melodic-software/);
 });
@@ -906,13 +918,9 @@ test("AC5: check reports a malformed user or repository profile by its path, che
 });
 
 test("check exits 2 naming the file when a shipped profile is malformed", () => {
-  const w = world();
-  const shipped = join(w.root, "shipped");
-  cpSync(SHIPPED, shipped, { recursive: true });
-  writeFileSync(join(shipped, "build.yaml"), "plugins: notalist\n");
-  const r = w.run(["check", "--shipped", shipped]);
+  const { r, build } = checkShipped(() => "plugins: notalist\n");
   assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.ok(r.stderr.includes(`${join(shipped, "build.yaml")}: plugins must be a list of names`), r.stderr);
+  assert.ok(r.stderr.includes(`${build}: plugins must be a list of names`), r.stderr);
 });
 
 test("check in a cached install reads the catalog of the marketplace it was installed from", () => {
@@ -1070,8 +1078,8 @@ test("AC11: an in-session switch in a session started from a one-session file is
   assert.deepEqual(w.records(), []);
 });
 
-function installWorld(opts = {}) {
-  const w = world(opts);
+function installWorld() {
+  const w = world();
   writeTree(w.root, { "marketplaces.json": [{ name: M, source: "github" }] });
   const extra = { PP_STUB_MARKETPLACES: join(w.root, "marketplaces.json") };
   const userFile = join(w.home, ".claude", "settings.json");
@@ -1270,9 +1278,9 @@ function linkedWorktree(w, local = null) {
   return { wt, run, file: join(wt, ".claude", "settings.local.json") };
 }
 
-const runIn = (w, cwd, args, extra = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...w.env, ...extra }, encoding: "utf8" });
+const runIn = (w, cwd, args, extra = {}) => spawnCli(args, { cwd, env: { ...w.env, ...extra } });
 const RACE = pathToFileURL(join(STUB_BIN, "..", "race-settings-write.mjs")).href;
-const runRacing = (w, args) => spawnSync(process.execPath, ["--import", RACE, CLI, ...args], { cwd: w.project, env: w.env, encoding: "utf8" });
+const runRacing = (w, args) => spawnCli(args, { cwd: w.project, env: w.env, nodeArgs: ["--import", RACE] });
 const profilesIn = (dir) => readdirSync(dir).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")).profile);
 
 test("#18218: a settings write that fails after another apply saved its record leaves that record, with or without a record before", () => {
@@ -1320,7 +1328,7 @@ const gitRecords = (w) => {
   const dir = join(w.project, ".git", "plugin-profiles", "records");
   return existsSync(dir) ? readdirSync(dir) : [];
 };
-const dataRecordsDir = (w) => join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline", "records");
+const dataRecordsDir = (w) => join(dataDir(w), "records");
 
 test("#16893: from a linked worktree and from a subdirectory, apply --for folder writes the main checkout's root file, and status there names it", () => {
   const w = world();
@@ -1356,13 +1364,9 @@ test("a folder whose .git is a file without a commondir, such as a submodule, is
 
 function earlierApply(w, t, entries) {
   writeTree(t.wt, { ".claude/settings.local.json": { enabledPlugins: entries } });
-  const key = createHash("sha256").update(realpathSync(t.file)).digest("hex");
-  writeTree(dataRecordsDir(w), {
-    [`${key}.json`]: {
-      schema: 1, profile: "songs", target: "folder", settingsFile: t.file, appliedAt: "2026-01-01T00:00:00.000Z", pluginVersion: "0.1.0",
-      phase: "applied", pending: {}, createdFile: true, containers: { enabledPlugins: false, skillOverrides: false }, installed: [],
-      entries: Object.fromEntries(Object.entries(entries).map(([id, after]) => [id, { before: ABSENT_VALUE, after }])), skillOverrides: {},
-    },
+  writeDataRecord(w, t.file, {
+    createdFile: true, containers: { enabledPlugins: false, skillOverrides: false },
+    entries: Object.fromEntries(Object.entries(entries).map(([id, after]) => [id, { before: ABSENT_VALUE, after }])),
   });
 }
 const ABSENT_VALUE = "absent";
@@ -1403,9 +1407,7 @@ test("#16893: an earlier worktree file with its own record is named as partly in
   gitInit(w);
   installOnDisk(w);
   const t = linkedWorktree(w);
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins["widget@vendor"] = false;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  setPlugins(w.localFile, { "widget@vendor": false });
   earlierApply(w, t, { "widget@vendor": true, "gadget@vendor": true });
   const rootFile = join(realpathSync(w.project), ".claude", "settings.local.json");
   const line = `An earlier profile, songs, sits in ${t.file}; Claude Code reads it only for plugins ${rootFile} does not set, so it is partly in force. Run clear --for worktree to put that file back.`;
@@ -1427,16 +1429,7 @@ test("#16893: clear --for worktree restores an earlier worktree file byte for by
   const w = world();
   gitInit(w);
   const t = linkedWorktree(w, LOCAL_BEFORE);
-  const key = createHash("sha256").update(realpathSync(t.file)).digest("hex");
-  const after = { ...JSON.parse(LOCAL_BEFORE), enabledPlugins: { [`songwriting@${M}`]: false, [`review@${M}`]: false } };
-  writeFileSync(t.file, `${JSON.stringify(after, null, 2)}\n`);
-  writeTree(dataRecordsDir(w), {
-    [`${key}.json`]: {
-      schema: 1, profile: "songs", target: "folder", settingsFile: t.file, appliedAt: "2026-01-01T00:00:00.000Z", pluginVersion: "0.1.0",
-      phase: "applied", pending: {}, createdFile: false, containers: { enabledPlugins: true, skillOverrides: false }, installed: [],
-      entries: { [`songwriting@${M}`]: { before: true, after: false } }, skillOverrides: {},
-    },
-  });
+  songsApplied(w, t.file);
   assert.equal(t.run(["clear", "--for", "worktree", "--yes"]).status, 0);
   assert.equal(readFileSync(t.file, "utf8"), LOCAL_BEFORE);
 });
@@ -1594,7 +1587,7 @@ test("launch --json reports each plugin as the session will start with it, an en
 
 test("launch --dry-run checks and prints the command but writes no session file", () => {
   const w = world({ prerequisiteMissing: true });
-  const sessions = join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline", "sessions");
+  const sessions = join(dataDir(w), "sessions");
   const ok = launchJson(w, ["build", "--dry-run"]);
   assert.match(ok.file, /-build\.json$/);
   assert.equal(existsSync(sessions), false, "nothing written");
@@ -1633,10 +1626,7 @@ test("#16893: a CLAUDE_PLUGIN_DATA another plugin set is ignored, so the record 
 test("#16893: clear names each entry edited since the apply that it overwrites, and leaves an entry already back at its before-value unnamed", () => {
   const w = world();
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`implementation@${M}`] = false;
-  doc.enabledPlugins[`songwriting@${M}`] = true;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  setPlugins(w.localFile, { [`implementation@${M}`]: false, [`songwriting@${M}`]: true });
   const dry = JSON.parse(w.run(["clear", "--dry-run", "--json"]).stdout);
   const named = dry.lines.filter((line) => line.startsWith("Overwrites a change made since the apply"));
   assert.deepEqual(named, [`Overwrites a change made since the apply: implementation@${M} is false, the profile wrote true; clear puts back absent.`]);
@@ -1658,11 +1648,7 @@ test("#16893: a plugin uninstalled after the apply leaves clear able to restore 
 test("#16893: a plugin's state follows Claude Code's order: --settings over local over project over user", () => {
   const w = world();
   const id = "widget@vendor";
-  const set = (file, value) => {
-    const doc = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-    doc.enabledPlugins = { ...doc.enabledPlugins, [id]: value };
-    writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
-  };
+  const set = (file, value) => setPlugins(file, { [id]: value });
   set(join(w.home, ".claude", "settings.json"), true);
   assert.equal(launchJson(w, ["build", "--dry-run"]).enabledPlugins[id], true, "user");
   set(join(w.project, ".claude", "settings.json"), false);
@@ -1768,15 +1754,16 @@ test("#17038: save keeps a user profile's always_on false and accepts its exclud
   assert.match(readFileSync(join(w.home, ".claude", "plugin-profiles", "bare.yaml"), "utf8"), /^always_on: false$/m);
 });
 
-const byIdDir = (w) => join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline", "sessions", "by-id");
-const runWith = (w, args, input, extra = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd: w.project, env: { ...w.env, ...extra }, input, encoding: "utf8" });
+const byIdDir = (w) => join(dataDir(w), "sessions", "by-id");
+const runHook = (w, input, extra = {}, cli = CLI) =>
+  spawnCli(["status", "--session-start"], { cwd: w.project, env: { ...w.env, CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_PROJECT_DIR: w.project, ...extra }, input: typeof input === "string" ? input : JSON.stringify(input), cli });
 const startJson = (w, args, extra = {}) => {
   const r = w.run(["start", ...args, "--dry-run"], extra);
   assert.equal(r.status, 0, r.stderr);
   return { ...JSON.parse(r.stdout), stderr: r.stderr };
 };
 const hookStart = (w, input, extra = {}) => {
-  const r = runWith(w, ["status", "--session-start"], typeof input === "string" ? input : JSON.stringify(input), { CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_PROJECT_DIR: w.project, ...extra });
+  const r = runHook(w, input, extra);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stderr, "");
   return r.stdout ? JSON.parse(r.stdout).systemMessage : "";
@@ -1784,7 +1771,7 @@ const hookStart = (w, input, extra = {}) => {
 const sessionInBuild = (w, id) => {
   installOnDisk(w);
   const file = launchJson(w, ["build"]).file;
-  hookStart(w, { session_id: id, source: "startup" }, JSON.parse(readFileSync(file, "utf8")).env);
+  hookStart(w, { session_id: id, source: "startup" }, envIn(file));
   return file;
 };
 
@@ -1793,11 +1780,11 @@ test("#16893 start: a named profile runs claude with the session file and the pe
   const envFile = join(w.root, "env.jsonl");
   const r = w.run(["start", "build", "--model", "opus", "-p", "hi"], { PP_STUB_ENV: envFile, PP_STUB_EXIT: "7", PLUGIN_PROFILES_SESSION: "review", PLUGIN_PROFILES_SESSION_FILE: "/x", SESSION_SETTINGS_FILE: "/x" });
   assert.equal(r.status, 7, r.stderr);
-  const started = readFileSync(envFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((c) => c.argv[0] === "--settings");
+  const started = stubCalls(envFile).find((c) => c.argv[0] === "--settings");
   const file = started.argv[1];
   assert.deepEqual(started.argv, ["--settings", file, "--model", "opus", "-p", "hi"]);
   for (const key of ["PLUGIN_PROFILES_SESSION", "PLUGIN_PROFILES_SESSION_FILE", "SESSION_SETTINGS_FILE"]) assert.equal(key in started.env, false, key);
-  assert.equal(JSON.parse(readFileSync(file, "utf8")).env.PLUGIN_PROFILES_SESSION, "build");
+  assert.equal(envIn(file).PLUGIN_PROFILES_SESSION, "build");
   assert.ok(r.stderr.includes(`Starting claude in profile build (${file}).`), r.stderr);
 });
 
@@ -1863,16 +1850,19 @@ test("#16914: an unattended resume reusing its session file refuses on a missing
   assert.equal(listed(), before, "an attended resume never runs claude plugin list");
 });
 
+async function pickFrom(rows, marked, text) {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let shown = "";
+  output.on("data", (d) => (shown += d));
+  const answer = pickProfile(rows, marked, { input, output });
+  input.end(text);
+  return { answer: await answer, shown };
+}
+
 test("#16893 the start picker numbers the profiles, marks the folder's, asks again on a bad answer, and gives up on an empty one", async () => {
-  const pick = async (text) => {
-    const input = new PassThrough();
-    const output = new PassThrough();
-    let shown = "";
-    output.on("data", (d) => (shown += d));
-    const answer = pickProfile([{ name: "build", description: "Build." }, { name: "review", description: "Review." }], "review", { input, output });
-    input.end(text);
-    return { answer: await answer, shown };
-  };
+  const rows = [{ name: "build", description: "Build." }, { name: "review", description: "Review." }];
+  const pick = (text) => pickFrom(rows, "review", text);
   const first = await pick("9\nx\n2\n");
   assert.equal(first.answer, "review");
   assert.match(first.shown, /1\. build: Build\./);
@@ -1889,7 +1879,7 @@ test("#16893 the session-start hook records the profile a session runs in by its
   const rec = JSON.parse(readFileSync(join(byIdDir(w), "abc-1.json"), "utf8"));
   assert.deepEqual({ ...rec, at: undefined }, { sessionId: "abc-1", profile: "build", file, folder: w.project, at: undefined });
   assert.ok(!Number.isNaN(Date.parse(rec.at)));
-  const env = JSON.parse(readFileSync(file, "utf8")).env;
+  const env = envIn(file);
   hookStart(w, { session_id: "../evil", source: "startup" }, env);
   hookStart(w, "not json", env);
   hookStart(w, "", env);
@@ -1953,8 +1943,8 @@ test("#16914: -c passes through unchanged, so it continues the conversation plai
   assert.deepEqual(given.argv, ["claude", "--settings", given.file, "-c"]);
 });
 
-const byFolderDir = (w) => join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline", "sessions", "by-folder");
-const folderRecordOf = (w) => JSON.parse(readFileSync(join(byFolderDir(w), `${createHash("sha256").update(realpathSync(w.project)).digest("hex")}.json`), "utf8"));
+const byFolderDir = (w) => join(dataDir(w), "sessions", "by-folder");
+const folderRecordOf = (w) => JSON.parse(readFileSync(join(byFolderDir(w), `${sha(realpathSync(w.project))}.json`), "utf8"));
 
 test("#18319 AC6: -c after a profiled session starts in that profile with the exact line; after an unprofiled one it starts plain", () => {
   const w = world();
@@ -1989,7 +1979,7 @@ test("#18319 AC6 D10: -c after an exception session starts in its profile with t
   const w = world();
   const recorded = sessionInBuild(w, "abc-1");
   const exception = reopen(w, ["--resume", "abc-1", "--profile-add", "songwriting"]).file;
-  hookStart(w, { session_id: "abc-1", source: "resume" }, JSON.parse(readFileSync(exception, "utf8")).env);
+  hookStart(w, { session_id: "abc-1", source: "resume" }, envIn(exception));
   const s = argsJson(w, ["-c"]);
   assert.deepEqual(s.argv, ["claude", "--settings", recorded, "-c"]);
   assert.deepEqual(s.added, []);
@@ -2002,7 +1992,7 @@ test("#18319 AC6 D10: -c after an exception session starts in its profile with t
 test("#18319 AC6: a resumed session's start notice names a profile change both ways: from another recorded profile, and from none", () => {
   const w = world();
   sessionInBuild(w, "abc-1");
-  const reviewEnv = JSON.parse(readFileSync(launchJson(w, ["review"]).file, "utf8")).env;
+  const reviewEnv = envIn(launchJson(w, ["review"]).file);
   assert.match(hookStart(w, { session_id: "abc-1", source: "resume" }, reviewEnv), /^This session ran in profile build and now runs in review, so a later claude --resume abc-1 restores review\.$/m);
   hookStart(w, { session_id: "plain-2", source: "startup" });
   assert.match(hookStart(w, { session_id: "plain-2", source: "resume" }, reviewEnv), /^This session ran without a profile and now runs in review, so a later claude --resume plain-2 restores review\.$/m);
@@ -2048,7 +2038,7 @@ test("#18319 AC6: a folder reached through a symbolic link finds the same per-fo
   symlinkSync(w.project, link, "dir");
   installOnDisk(w);
   const file = launchJson(w, ["build"]).file;
-  hookStart(w, { session_id: "abc-1", source: "startup" }, { ...JSON.parse(readFileSync(file, "utf8")).env, CLAUDE_PROJECT_DIR: link });
+  hookStart(w, { session_id: "abc-1", source: "startup" }, { ...envIn(file), CLAUDE_PROJECT_DIR: link });
   assert.equal(argsJson(w, ["-c"]).profile, "build", "recorded through the link, found from the real path");
   hookStart(w, { session_id: "plain-2", source: "startup" });
   assert.equal(argsJson(w, ["-c"], { CLAUDE_PROJECT_DIR: link }).profile, null, "recorded from the real path, found through the link");
@@ -2060,8 +2050,7 @@ test("#18319: a session start sweeps per-folder records no session has written f
   sessionInBuild(w, "abc-1");
   const [name] = readdirSync(byFolderDir(w));
   const stale = join(byFolderDir(w), name);
-  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-  utimesSync(stale, old, old);
+  ageBeyondSweep(stale);
   const elsewhere = join(w.root, "elsewhere");
   mkdirSync(elsewhere);
   hookStart(w, { session_id: "other-2", source: "startup" }, { CLAUDE_PROJECT_DIR: elsewhere });
@@ -2073,8 +2062,7 @@ test("#16893 launch sweeps session records no session has written for 30 days", 
   const w = world();
   sessionInBuild(w, "abc-1");
   const stale = join(byIdDir(w), "abc-1.json");
-  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-  utimesSync(stale, old, old);
+  ageBeyondSweep(stale);
   launchJson(w, ["build"]);
   assert.equal(existsSync(stale), false);
 });
@@ -2084,16 +2072,9 @@ test("#16914: start takes always-on by name and lists it in the picker", async (
   const r = startJson(w, ["always-on"]);
   assert.equal(r.profile, "always-on");
   assert.match(r.argv.join(" "), /--settings .*-always-on\.json/);
-  const { PassThrough } = await import("node:stream");
-  const input = new PassThrough();
-  const output = new PassThrough();
-  let shown = "";
-  output.on("data", (c) => (shown += c));
-  const { pickProfile } = await import("./profiles.mjs");
   const rows = [{ name: "always-on", description: "on" }, { name: "build", description: "b" }];
-  const picked = pickProfile(rows, null, { input, output });
-  input.end("1\n");
-  assert.equal(await picked, "always-on");
+  const { answer, shown } = await pickFrom(rows, null, "1\n");
+  assert.equal(answer, "always-on");
   assert.match(shown, /^1\. always-on: on$/m);
 });
 
@@ -2107,7 +2088,6 @@ test("#16914: start's refusal lists always-on among the profiles it can start", 
 test("#16914: a SIGTERM sent to start reaches claude, and start exits with claude's status", async () => {
   const w = world();
   const hang = join(w.root, "hang.txt");
-  const { spawn } = await import("node:child_process");
   const child = spawn(process.execPath, [CLI, "start", "build"], { cwd: w.project, env: { ...w.env, PP_STUB_HANG: hang }, stdio: "ignore" });
   const exited = new Promise((done) => child.on("exit", (code) => done(code)));
   for (let i = 0; i < 200 && !(existsSync(hang) && readFileSync(hang, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 25));
@@ -2124,12 +2104,11 @@ test("#16914: an argument with a space and an ampersand reaches claude as one wo
   const envLog = join(w.root, "env.jsonl");
   const r = w.run(["start", "build", "-p", "a b & c"], { PP_STUB_ENV: envLog, PP_STUB_EXIT: "0" });
   assert.equal(r.status, 0, r.stderr);
-  const call = readFileSync(envLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((c) => c.argv.includes("-p"));
+  const call = stubCalls(envLog).find((c) => c.argv.includes("-p"));
   assert.deepEqual(call.argv.slice(-2), ["-p", "a b & c"]);
 });
 
-test("#16914: on Windows start spawns the claude.exe on PATH with no shell, and refuses a claude.cmd it would need a shell for", async () => {
-  const { claudeCommand } = await import("../lib/claude-command.mjs");
+test("#16914: on Windows start spawns the claude.exe on PATH with no shell, and refuses a claude.cmd it would need a shell for", () => {
   const files = new Set(["C:\\tools\\claude.exe", "D:\\npm\\claude.cmd"]);
   assert.deepEqual(claudeCommand({ Path: "C:\\none;C:\\tools" }, "win32", (p) => files.has(p)), { file: "C:\\tools\\claude.exe" });
   const cmdOnly = claudeCommand({ PATH: "D:\\npm" }, "win32", (p) => files.has(p));
@@ -2139,8 +2118,7 @@ test("#16914: on Windows start spawns the claude.exe on PATH with no shell, and 
   assert.deepEqual(claudeCommand({}, "linux"), { file: "claude" });
 });
 
-test("#18219: on Windows launch prints a PowerShell line that clears the session variables, and keeps argv for scripts", async () => {
-  const { launchCommand } = await import("./profiles.mjs");
+test("#18219: on Windows launch prints a PowerShell line that clears the session variables, and keeps argv for scripts", () => {
   const argv = ["env", "-u", "PLUGIN_PROFILES_SESSION", "-u", "PLUGIN_PROFILES_SESSION_FILE", "-u", "SESSION_SETTINGS_FILE", "claude", "--settings", "C:\\data\\a b\\it's.json"];
   assert.equal(
     launchCommand(argv, "win32"),
@@ -2171,7 +2149,7 @@ test("#16914: a /resume inside a terminal in another profile says the session's 
   const w = world();
   sessionInBuild(w, "abc-1");
   const review = launchJson(w, ["review"]).file;
-  const reviewEnv = JSON.parse(readFileSync(review, "utf8")).env;
+  const reviewEnv = envIn(review);
   const message = hookStart(w, { session_id: "abc-1", source: "resume" }, reviewEnv);
   assert.match(message, /^This session ran in profile build and now runs in review, so a later claude --resume abc-1 restores review\.$/m);
   assert.equal(JSON.parse(readFileSync(join(byIdDir(w), "abc-1.json"), "utf8")).profile, "review");
@@ -2181,7 +2159,7 @@ test("#16914: a /resume inside a terminal in another profile says the session's 
 test("#16914: the one-session start notice gives the session's own id in the resume command", () => {
   const w = world();
   const file = sessionInBuild(w, "abc-2");
-  const message = hookStart(w, { session_id: "abc-2", source: "clear" }, JSON.parse(readFileSync(file, "utf8")).env);
+  const message = hookStart(w, { session_id: "abc-2", source: "clear" }, envIn(file));
   assert.match(message, /^Resume it in that profile with: claude --resume abc-2$/m);
 });
 
@@ -2212,7 +2190,7 @@ test("#16893 start --claude-args with no profile and no resume runs claude with 
   const r = w.run(["start", "--claude-args", "--model", "opus", "a b"], { PP_STUB_ENV: envFile, PP_STUB_EXIT: "3" });
   assert.equal(r.status, 3, r.stderr);
   assert.equal(r.stderr, "");
-  const started = readFileSync(envFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((c) => c.argv.includes("--model"));
+  const started = stubCalls(envFile).find((c) => c.argv.includes("--model"));
   assert.deepEqual(started.argv, ["--model", "opus", "a b"]);
 });
 
@@ -2276,7 +2254,7 @@ test("#16893 the session-start hook of an installed copy writes its root for the
   assert.equal(readFileSync(pointer, "utf8"), `${realpathSync(dirname(dirname(cli)))}\n`);
 });
 
-const pointerHook = (w, cli) => spawnSync(process.execPath, [cli, "status", "--session-start"], { cwd: w.project, env: { ...w.env, CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_PROJECT_DIR: w.project }, input: JSON.stringify({ session_id: "abc-1", source: "startup" }), encoding: "utf8" });
+const pointerHook = (w, cli) => runHook(w, { session_id: "abc-1", source: "startup" }, {}, cli);
 const recordUserInstall = (w, cli) => {
   const doc = JSON.parse(readFileSync(join(HERE, "fixtures", "installed_plugins.sample.json"), "utf8"));
   const user = doc.plugins[`plugin-profiles@${M}`].find((e) => e.scope === "user");
@@ -2320,8 +2298,8 @@ const recordedFiles = (preview) => preview.folders.filter((f) => f.recorded).map
 /** Claude Code's ~/.claude.json naming the folders it has opened, as its projects map does. */
 const knowFolders = (w, ...folders) => writeTree(w.home, { ".claude.json": { projects: Object.fromEntries(folders.map((f) => [f, { allowedTools: [] }])) } });
 const rootLocal = (dir) => join(realpathSync(dir), ".claude", "settings.local.json");
-function secondRepository(w, name = "project2") {
-  const dir = join(w.root, name);
+function secondRepository(w) {
+  const dir = join(w.root, "project2");
   writeTree(dir, { ".git/HEAD": "ref: refs/heads/main\n", ".claude/settings.local.json": LOCAL_BEFORE });
   return dir;
 }
@@ -2420,45 +2398,39 @@ test("#17354: a submodule's record is found through its pointer", () => {
   assert.equal(readFileSync(join(sub, ".claude", "settings.local.json"), "utf8"), LOCAL_BEFORE);
 });
 
-function secondFolder(w, profile = "build") {
+function secondFolder(w) {
   const dir = join(w.root, "project2");
   writeTree(dir, { ".claude/settings.local.json": LOCAL_BEFORE });
-  assert.equal(runIn(w, dir, ["apply", profile, "--for", "folder", "--yes"]).status, 0);
+  assert.equal(runIn(w, dir, ["apply", "build", "--for", "folder", "--yes"]).status, 0);
   return { dir, file: join(dir, ".claude", "settings.local.json") };
 }
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const dataRecordOf = (w, file) => join(dataRecordsDir(w), `${sha(realpathSync(file))}.json`);
 const RESULT = /^(Restored|Removed|Skipped|Finished|Already restored) /;
 const resultLines = (stdout) => stdout.split("\n").filter((line) => RESULT.test(line));
-function cutOff(w, file, { written }) {
-  const path = dataRecordOf(w, file);
-  const applied = readFileSync(file, "utf8");
+function markRestoring(path, restoredHash, fromHash) {
   const rec = JSON.parse(readFileSync(path, "utf8"));
-  writeFileSync(path, `${JSON.stringify({ ...rec, phase: "restoring", restoredHash: sha(LOCAL_BEFORE), fromHash: sha(applied) }, null, 2)}\n`);
+  writeFileSync(path, `${JSON.stringify({ ...rec, phase: "restoring", restoredHash, fromHash }, null, 2)}\n`);
+}
+function cutOff(w, file, { written }) {
+  markRestoring(dataRecordOf(w, file), sha(LOCAL_BEFORE), sha(readFileSync(file, "utf8")));
   if (written) writeFileSync(file, LOCAL_BEFORE);
 }
-async function resetDuring(w, args, onResult) {
+function resetInProcess(w, args, io) {
   assert.ok(w.env.HOME.startsWith(w.root) && w.env.PATH.startsWith(STUB_BIN), "an in-process reset runs only against the test's HOME and stub claude");
-  const out = [];
-  const err = [];
+  return runMain(w, ["reset", ...args], { cwd: elsewhere(w), stdin: () => "", ...io });
+}
+function resetDuring(w, onResult) {
   let acted = false;
-  const io = {
-    out: (line) => {
-      out.push(line);
-      if (!acted && RESULT.test(line)) {
-        acted = true;
-        onResult(line);
-      }
-    },
-    err: (line) => err.push(line),
-    stdin: () => "",
+  const onOut = (line) => {
+    if (acted || !RESULT.test(line)) return;
+    acted = true;
+    onResult(line);
   };
-  const status = await main(["reset", ...args], { ...w.env }, elsewhere(w), io);
-  return { status, stdout: out.join("\n"), stderr: err.join("\n") };
+  return resetInProcess(w, ["--yes"], { onOut });
 }
 
-async function resetAtTerminal(w, answer, args = []) {
-  assert.ok(w.env.HOME.startsWith(w.root) && w.env.PATH.startsWith(STUB_BIN), "an in-process reset runs only against the test's HOME and stub claude");
+async function resetAtTerminal(w, answer) {
   const input = new PassThrough();
   const output = new PassThrough();
   const prompts = [];
@@ -2472,11 +2444,8 @@ async function resetAtTerminal(w, answer, args = []) {
     prompts.push(prompt);
     input.write(`${answer(prompt)}\n`);
   });
-  const out = [];
-  const err = [];
-  const io = { out: (line) => out.push(line), err: (line) => err.push(line), stdin: () => "", terminal: { input, output } };
-  const status = await main(["reset", ...args], { ...w.env }, elsewhere(w), io);
-  return { status, stdout: out.join("\n"), stderr: err.join("\n"), prompts };
+  const r = await resetInProcess(w, [], { terminal: { input, output } });
+  return { ...r, prompts };
 }
 const FIRST = /^Reset the \d+ files? above/;
 
@@ -2609,11 +2578,10 @@ test("#17354: reset never writes a committed .claude/settings.json, even when a 
   const committed = join(w.project, ".claude", "settings.json");
   const before = readFileSync(committed, "utf8");
   writeTree(dataRecordsDir(w), {
-    "committed.json": {
-      schema: 1, profile: "build", target: "folder", settingsFile: committed, appliedAt: "2026-11-01T00:00:00.000Z", pluginVersion: "0.6.1",
-      phase: "applied", pending: {}, createdFile: false, createdFolder: false, containers: { enabledPlugins: true, skillOverrides: false }, installed: [],
-      entries: { [`toolchain@${M}`]: { before: false, after: true } }, skillOverrides: {},
-    },
+    "committed.json": handRecord(committed, {
+      profile: "build", appliedAt: "2026-11-01T00:00:00.000Z", pluginVersion: "0.6.1", createdFolder: false,
+      entries: { [`toolchain@${M}`]: { before: false, after: true } },
+    }),
   });
   const r = reset(w, ["--yes"]);
   assert.equal(r.status, 0, r.stderr);
@@ -2625,9 +2593,7 @@ test("#17354: reset never writes a committed .claude/settings.json, even when a 
 test("#17354: the reset preview names each entry edited since the apply, and the yes puts it back at its earlier value", () => {
   const w = world();
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`implementation@${M}`] = false;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  setPlugins(w.localFile, { [`implementation@${M}`]: false });
   const [row] = resetJson(w).folders;
   assert.deepEqual(row.overwrites, [{ name: `implementation@${M}`, current: false, before: "absent" }]);
   assert.ok(row.lines.includes(`  Overwrites a change made since the apply: implementation@${M} is false, the profile wrote true; reset puts back absent.`), row.lines.join("\n"));
@@ -2654,17 +2620,7 @@ test("#17354: a worktree's own file and a subdirectory's own file with their own
   const sub = join(w.project, "src");
   writeTree(sub, { ".claude/settings.local.json": LOCAL_BEFORE });
   const subFile = join(sub, ".claude", "settings.local.json");
-  for (const file of [t.file, subFile]) {
-    const after = { ...JSON.parse(LOCAL_BEFORE), enabledPlugins: { [`songwriting@${M}`]: false, [`review@${M}`]: false } };
-    writeFileSync(file, `${JSON.stringify(after, null, 2)}\n`);
-    writeTree(dataRecordsDir(w), {
-      [`${sha(realpathSync(file))}.json`]: {
-        schema: 1, profile: "songs", target: "folder", settingsFile: file, appliedAt: "2026-01-01T00:00:00.000Z", pluginVersion: "0.1.0",
-        phase: "applied", pending: {}, createdFile: false, containers: { enabledPlugins: true, skillOverrides: false }, installed: [],
-        entries: { [`songwriting@${M}`]: { before: true, after: false } }, skillOverrides: {},
-      },
-    });
-  }
+  for (const file of [t.file, subFile]) songsApplied(w, file);
   assert.deepEqual(recordedFiles(resetJson(w)), [t.file, subFile].sort());
   assert.equal(reset(w, ["--yes"]).status, 0);
   assert.equal(readFileSync(t.file, "utf8"), LOCAL_BEFORE);
@@ -2716,14 +2672,13 @@ test("#17354: a reset cut off before a file's write leaves its record restoring,
 });
 
 const CUT_OFF_SKIP = (file) => `Skipped ${file}: an earlier reset of it was cut off and it changed since; reset puts back its entries still at the profile's values only after a yes for this file, so the file and its record are kept.`;
-function cutOffThenPutBack(w) {
+function cutOffThenEdit(w, name, value, { written = false } = {}) {
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  cutOff(w, w.localFile, { written: false });
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`songwriting@${M}`] = true;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  cutOff(w, w.localFile, { written });
+  setPlugins(w.localFile, { [`${name}@${M}`]: value });
   return w.read();
 }
+const cutOffThenPutBack = (w) => cutOffThenEdit(w, "songwriting", true);
 
 test("#17354: a file changed after a reset was cut off, with an entry still at the profile's value, is not reverted without a yes for it, and its restoring record is kept", () => {
   const w = world();
@@ -2791,12 +2746,7 @@ test("#17354: a cut-off reset's changed file answered no, or given --yes alone, 
 
 test("#17354: a file whose cut-off reset finished and which was then edited, with no entry left at the profile's value, keeps the edit and loses its record", () => {
   const w = world();
-  assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  cutOff(w, w.localFile, { written: true });
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`implementation@${M}`] = false;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
-  const kept = w.read();
+  const kept = cutOffThenEdit(w, "implementation", false, { written: true });
   const r = reset(w, ["--yes"]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(resultLines(r.stdout), [`Skipped ${w.localFile}: edited since an earlier reset restored it; left as it is, and its record is removed.`]);
@@ -2808,9 +2758,7 @@ test("#17354: the preview id changes when a cut-off reset's changed file changes
   const w = world();
   cutOffThenPutBack(w);
   const shown = resetJson(w).previewId;
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`review@${M}`] = false;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  setPlugins(w.localFile, { [`review@${M}`]: false });
   const changed = w.read();
   assert.notEqual(resetJson(w).previewId, shown);
   const r = reset(w, ["--yes", "--finish-cut-off", w.localFile, "--preview-id", shown]);
@@ -2821,12 +2769,7 @@ test("#17354: the preview id changes when a cut-off reset's changed file changes
 
 test("#17354: a reset cut off before a file's write, then a hand edit of one profile entry to a third value, keeps the record and asks; the yes puts back the other entries and leaves the edit", () => {
   const w = world();
-  assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  cutOff(w, w.localFile, { written: false });
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`implementation@${M}`] = false;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
-  const edited = w.read();
+  const edited = cutOffThenEdit(w, "implementation", false);
   const record = readFileSync(dataRecordOf(w, w.localFile), "utf8");
   const [row] = resetJson(w).folders;
   assert.equal(row.action, "finish-cut-off");
@@ -2855,9 +2798,7 @@ test("#17354: a reset of an unfinished switch cut off before its write, then an 
   const owed = Object.keys(rec.pending);
   assert.ok(rec.phase === "off-pending" && owed.length > 0 && rec.entries[`songwriting@${M}`] && !owed.includes(`songwriting@${M}`), JSON.stringify(rec));
   cutOff(w, w.localFile, { written: false });
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`songwriting@${M}`] = true;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  setPlugins(w.localFile, { [`songwriting@${M}`]: true });
   const [row] = resetJson(w).folders;
   assert.equal(row.action, "finish-cut-off");
   for (const id of owed) assert.ok(row.entries.includes(id), `${id} still holds build's value: ${row.entries}`);
@@ -2901,7 +2842,7 @@ test("#17354: a file another writer changes during reset is skipped as changed, 
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
   const p2 = secondFolder(w);
   let other = null;
-  const r = await resetDuring(w, ["--yes"], (line) => {
+  const r = await resetDuring(w, (line) => {
     other = [w.localFile, p2.file].find((f) => !line.includes(f));
     const doc = JSON.parse(readFileSync(other, "utf8"));
     doc.permissions.allow.push("Bash(other-writer)");
@@ -2924,7 +2865,7 @@ test("#17354: a record an apply re-saves during reset is reported and reset exit
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
   const p2 = secondFolder(w);
   let reapplied = null;
-  const r = await resetDuring(w, ["--yes"], (line) => {
+  const r = await resetDuring(w, (line) => {
     const done = [w.project, p2.dir].find((d) => line.includes(join(d, ".claude")));
     reapplied = join(done, ".claude", "settings.local.json");
     assert.equal(runIn(w, done, ["apply", "review", "--for", "folder", "--yes"]).status, 0);
@@ -2939,7 +2880,7 @@ test("#17354: a file another reset already restored is reported as already resto
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
   const p2 = secondFolder(w);
   let other = null;
-  const r = await resetDuring(w, ["--yes"], (line) => {
+  const r = await resetDuring(w, (line) => {
     other = [w.project, p2.dir].find((d) => !line.includes(join(d, ".claude")));
     assert.equal(runIn(w, other, ["clear", "--yes"]).status, 0);
   });
@@ -2960,12 +2901,7 @@ function inForce(w, sessionFile) {
   return { plugins: of("enabledPlugins"), skills: of("skillOverrides") };
 }
 const vendorProfile = (w) => writeTree(w.home, { ".claude/plugin-profiles/gadgets.yaml": "description: Vendor gadgets.\nplugins: [widget@vendor]\nhide_skills: [gadget-skill]\n" });
-const setUserPlugin = (w, id, value) => {
-  const file = join(w.home, ".claude", "settings.json");
-  const doc = JSON.parse(readFileSync(file, "utf8"));
-  doc.enabledPlugins[id] = value;
-  writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
-};
+const setUserPlugin = (w, id, value) => setPlugins(join(w.home, ".claude", "settings.json"), { [id]: value });
 
 test("#17354: a one-session file keeps every plugin and skill entry in force after a reset of the folder and the initial profile, and is left byte for byte", () => {
   const w = world();
@@ -3133,13 +3069,7 @@ test("#17354: with --yes and nobody answering, reset restores every recorded fol
 
 test("#17354: a record whose folder is missing is kept, listed as not found, and a git-home record names the moved file it would restore", () => {
   const w = world();
-  gitInit(w);
-  assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const old = rootLocal(w.project);
-  const moved = join(w.root, "moved");
-  renameSync(w.project, moved);
-  knowFolders(w, moved);
-  const movedFile = rootLocal(moved);
+  const { old, file: movedFile, records } = movedRepository(w, []);
   const rows = resetJson(w).folders;
   assert.deepEqual(rows.map((f) => [f.file, f.action, f.movedTo ?? null]), [[old, "skip", movedFile]], "the moved file is offered once, through the record");
   assert.equal(rows[0].ask.file, movedFile);
@@ -3148,24 +3078,19 @@ test("#17354: a record whose folder is missing is kept, listed as not found, and
   assert.equal(kept.status, 0, kept.stderr);
   assert.deepEqual(resultLines(kept.stdout), [`Skipped ${old}: folder not found; record kept.`]);
   assert.notEqual(readFileSync(movedFile, "utf8"), LOCAL_BEFORE);
-  assert.equal(readdirSync(join(moved, ".git", "plugin-profiles", "records")).length, 1);
+  assert.equal(readdirSync(records).length, 1);
   const r = reset(w, ["--yes", "--put-back-moved", movedFile]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(resultLines(r.stdout), [`Restored ${movedFile} from the record of ${old} (profile build).`]);
   assert.equal(readFileSync(movedFile, "utf8"), LOCAL_BEFORE);
-  assert.deepEqual(readdirSync(join(moved, ".git", "plugin-profiles", "records")), []);
+  assert.deepEqual(readdirSync(records), []);
 });
 
 test("#17354: a moved repository's file gets its own kind of question: Keep, then Put back, its own flags, its own words in the one question and its own recommendation", () => {
   const w = world();
-  gitInit(w);
-  assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const old = rootLocal(w.project);
-  const moved = join(w.root, "moved");
-  renameSync(w.project, moved);
+  const { old, file: movedFile } = movedRepository(w, []);
   const p2 = secondFolder(w);
-  knowFolders(w, moved, p2.dir);
-  const movedFile = rootLocal(moved);
+  knowFolders(w, dirname(dirname(movedFile)), p2.dir);
   const applied = [readFileSync(movedFile, "utf8"), readFileSync(p2.file, "utf8")];
   const preview = resetJson(w);
   const { ask } = preview.folders.find((f) => f.file === old);
@@ -3187,11 +3112,7 @@ test("#17354: a moved repository's file gets its own kind of question: Keep, the
   assert.equal(readFileSync(movedFile, "utf8"), LOCAL_BEFORE);
 
   const alone = world();
-  gitInit(alone);
-  assert.equal(alone.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const there = join(alone.root, "moved");
-  renameSync(alone.project, there);
-  knowFolders(alone, there);
+  movedRepository(alone, []);
   const nobody = reset(alone);
   assert.equal(nobody.status, 1, nobody.stdout);
   assert.match(nobody.stderr, /^not reset: nobody to confirm, so nothing was written; a file in a repository that moved changes only after a yes for it: run reset in a terminal, or pass --yes with --put-back-moved <file> for each file to put back$/m);
@@ -3203,9 +3124,9 @@ const WAITS_DONE = (file) => `Skipped ${file}: folder not found; record kept. Th
 const WAITS_LINE = (n) => `${n} ${n === 1 ? "record waits" : "records wait"} behind a file this reset put back; run reset again to offer ${n === 1 ? "it" : "them"}.`;
 const waitsRow = (old, file) => `${old}: folder not found; record kept. The repository is now at ${dirname(dirname(file))}, and ${file} has a later record that reset handles first; running reset again afterwards offers this one.`;
 
-function resetLayers(w, max = 4) {
+function resetLayers(w) {
   const statuses = [];
-  while (recordFiles(w).length && statuses.length < max) {
+  while (recordFiles(w).length && statuses.length < 4) {
     const run = `run ${statuses.length + 1}`;
     const preview = resetJson(w);
     const asks = preview.folders.filter((f) => f.ask).map((f) => f.ask);
@@ -3318,8 +3239,7 @@ test("#17354: a moved repository with a profile applied at its new place, given 
     const m = movedRepository(w);
     const newerPath = join(m.records, `${sha(m.file)}.json`);
     if (cut) {
-      const rec = JSON.parse(readFileSync(newerPath, "utf8"));
-      writeFileSync(newerPath, `${JSON.stringify({ ...rec, phase: "restoring", restoredHash: sha(m.left[0]), fromHash: sha(readFileSync(m.file, "utf8")) }, null, 2)}\n`);
+      markRestoring(newerPath, sha(m.left[0]), sha(readFileSync(m.file, "utf8")));
       if (cut === "after the write") writeFileSync(m.file, m.left[0]);
     }
     assert.equal(resetJson(w).question, "Reset the 1 file above that a profile record covers?", `cut ${cut}`);
@@ -3343,7 +3263,7 @@ function cutOffOwnThenPutBack(records, file, restoredText) {
   const path = join(records, `${sha(file)}.json`);
   const rec = JSON.parse(readFileSync(path, "utf8"));
   assert.ok(Object.keys(rec.entries).length > 1, "an entry is left at the newer profile's value after the edit");
-  writeFileSync(path, `${JSON.stringify({ ...rec, phase: "restoring", restoredHash: sha(restoredText), fromHash: sha("not the file") }, null, 2)}\n`);
+  markRestoring(path, sha(restoredText), sha("not the file"));
   const [[name, { before }]] = Object.entries(rec.entries);
   const doc = JSON.parse(readFileSync(file, "utf8"));
   if (before === "absent") delete doc.enabledPlugins[name];
@@ -3464,22 +3384,24 @@ test("#17354: a write given the preview's id refuses, writing nothing, once what
 
 test("#17354: a file the preview does not ask about is refused, naming the files it does ask about", () => {
   const w = world();
-  gitInit(w);
-  assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const old = rootLocal(w.project);
-  const moved = join(w.root, "moved");
-  renameSync(w.project, moved);
-  knowFolders(w, moved);
+  const { old, file } = movedRepository(w, []);
   const r = reset(w, ["--yes", "--put-back-moved", old]);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, new RegExp(`^not reset: ${esc(old)} is not a file the preview asks about; it asks about ${esc(rootLocal(moved))} \\(each row's ask\\.file in reset --dry-run --json\\); nothing was written$`, "m"));
+  assert.match(r.stderr, new RegExp(`^not reset: ${esc(old)} is not a file the preview asks about; it asks about ${esc(file)} \\(each row's ask\\.file in reset --dry-run --json\\); nothing was written$`, "m"));
 });
 
-const handRecord = (settingsFile, target = "folder") => ({
-  schema: 1, profile: "songs", target, settingsFile, appliedAt: "2026-01-01T00:00:00.000Z", pluginVersion: "0.1.0",
+const handRecord = (settingsFile, overrides = {}) => ({
+  schema: 1, profile: "songs", target: "folder", settingsFile, appliedAt: "2026-01-01T00:00:00.000Z", pluginVersion: "0.1.0",
   phase: "applied", pending: {}, createdFile: false, containers: { enabledPlugins: true, skillOverrides: false }, installed: [],
-  entries: { [`songwriting@${M}`]: { before: false, after: true } }, skillOverrides: {},
+  entries: { [`songwriting@${M}`]: { before: false, after: true } }, skillOverrides: {}, ...overrides,
 });
+function writeDataRecord(w, file, overrides) {
+  writeTree(dataRecordsDir(w), { [basename(dataRecordOf(w, file))]: handRecord(file, overrides) });
+}
+function songsApplied(w, file) {
+  setPlugins(file, { [`songwriting@${M}`]: false });
+  writeDataRecord(w, file, { entries: { [`songwriting@${M}`]: { before: true, after: false } } });
+}
 
 test("#17354: a git-home record of a deleted subfolder or linked worktree is kept and never offered for the repository's root file", () => {
   const w = world();
@@ -3504,7 +3426,7 @@ test("#17354: a record kept in a folder that cannot hold it is listed as ignored
   writeTree(p2, { ".claude/settings.local.json": LOCAL_BEFORE });
   const p2File = join(p2, ".claude", "settings.local.json");
   const planted = join(w.project, ".git", "plugin-profiles", "records");
-  writeTree(planted, { "user.json": handRecord(userFile, "initial"), "other.json": handRecord(p2File) });
+  writeTree(planted, { "user.json": handRecord(userFile, { target: "initial" }), "other.json": handRecord(p2File) });
   const stateRecords = join(w.home, ".claude", "plugin-profiles-state", "records");
   writeTree(stateRecords, { "folder.json": handRecord(p2File) });
   const dry = w.run(["reset", "--dry-run", "--json"]);
@@ -3520,7 +3442,7 @@ test("#17354: a record kept in a folder that cannot hold it is listed as ignored
   for (const path of paths) assert.ok(existsSync(path), path);
 });
 
-const noteOf = (w, file, home = join(w.home, ".claude", "plugins", "data", "plugin-profiles-inline")) => join(home, "restored", `${sha(realpathSync(file))}.json`);
+const noteOf = (w, file) => join(dataDir(w), "restored", `${sha(realpathSync(file))}.json`);
 const UNCHANGED_LINE = (files) =>
   `${files.length} ${files.length === 1 ? "file that reset already handled is" : "files that reset already handled are"} unchanged since; reset leaves ${files.length === 1 ? "it" : "them"}: ${files.length > 3 ? `${files.slice(0, 3).join(", ")} and ${files.length - 3} more` : files.join(", ")}.`;
 
@@ -3542,11 +3464,7 @@ test("#17354: the preview line counting files unchanged since reset names the fi
 
 test("#17354: a cut-off file reset finished with a yes while keeping a hand edit is counted among files reset already handled, in words true for it", () => {
   const w = world();
-  assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  cutOff(w, w.localFile, { written: false });
-  const doc = JSON.parse(w.read());
-  doc.enabledPlugins[`implementation@${M}`] = false;
-  writeFileSync(w.localFile, `${JSON.stringify(doc, null, 2)}\n`);
+  cutOffThenEdit(w, "implementation", false);
   const r = reset(w, ["--yes", "--finish-cut-off", w.localFile]);
   assert.equal(r.status, 0, r.stderr);
   assert.notEqual(w.read(), LOCAL_BEFORE, "the hand edit stays, so the file is not back at its original");
@@ -3594,13 +3512,9 @@ test("#17354: reset notes a file it restores by every path: a finished earlier r
   assert.deepEqual(resetJson(wt).unchangedSinceReset.sort(), [rootLocal(wt.project), t.file].sort(), "the adopted copy and the root file");
 
   const mv = world();
-  gitInit(mv);
-  assert.equal(mv.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  const moved = join(mv.root, "moved");
-  renameSync(mv.project, moved);
-  knowFolders(mv, moved);
-  assert.equal(reset(mv, ["--yes", "--put-back-moved", rootLocal(moved)]).status, 0);
-  assert.equal(readFileSync(rootLocal(moved), "utf8"), LOCAL_BEFORE);
+  const { file } = movedRepository(mv, []);
+  assert.equal(reset(mv, ["--yes", "--put-back-moved", file]).status, 0);
+  assert.equal(readFileSync(file, "utf8"), LOCAL_BEFORE);
   assert.deepEqual(resetJson(mv).folders, [], "a moved repository's file");
 });
 
@@ -3610,9 +3524,7 @@ test("#17354: a file reset restored and then edited by hand is listed again as h
   knowFolders(w, w.project);
   assert.equal(reset(w, ["--yes"]).status, 0);
   assert.deepEqual(resetJson(w).folders, []);
-  const edited = JSON.parse(w.read());
-  edited.enabledPlugins["widget@vendor"] = true;
-  writeFileSync(w.localFile, `${JSON.stringify(edited, null, 2)}\n`);
+  setPlugins(w.localFile, { "widget@vendor": true });
   const preview = resetJson(w);
   assert.deepEqual(preview.folders.map((f) => [f.file, f.action, f.ask?.file]), [[w.localFile, "remove-entries", w.localFile]]);
   assert.match(preview.folders[0].lines[0], /may be your own/);
@@ -3736,41 +3648,18 @@ const KINDS = {
   },
   movedNoNewer: () => {
     const w = world();
-    gitInit(w);
-    assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-    const old = rootLocal(w.project);
-    const now = join(w.root, "repo-now");
-    renameSync(w.project, now);
-    knowFolders(w, now);
-    return { w, files: { O: old, M: rootLocal(now) }, own: rootLocal(now), flags: ASK_FLAGS.moved };
+    const { old, file } = movedRepository(w, []);
+    return { w, files: { O: old, M: file }, own: file, flags: ASK_FLAGS.moved };
   },
   movedNewer: () => {
     const w = world();
-    gitInit(w);
-    assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-    const old = rootLocal(w.project);
-    const now = join(w.root, "repo-now");
-    renameSync(w.project, now);
-    knowFolders(w, now);
-    const left = readFileSync(rootLocal(now), "utf8");
-    assert.equal(runIn(w, now, ["apply", "review", "--for", "folder", "--yes"]).status, 0);
-    return { w, files: { O: old, M: rootLocal(now) }, left: { M: left }, own: rootLocal(now), flags: ASK_FLAGS.moved };
+    const { old, file, left } = movedRepository(w);
+    return { w, files: { O: old, M: file }, left: { M: left[0] }, own: file, flags: ASK_FLAGS.moved };
   },
   movedTwice: () => {
     const w = world();
-    gitInit(w);
-    assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-    const first = rootLocal(w.project);
-    const between = join(w.root, "repo-between");
-    renameSync(w.project, between);
-    assert.equal(runIn(w, between, ["apply", "review", "--for", "folder", "--yes"]).status, 0);
-    const second = rootLocal(between);
-    const now = join(w.root, "repo-now");
-    renameSync(between, now);
-    knowFolders(w, now);
-    const left = readFileSync(rootLocal(now), "utf8");
-    assert.equal(runIn(w, now, ["apply", "build", "--for", "folder", "--yes"]).status, 0);
-    return { w, files: { O: first, S: second, M: rootLocal(now) }, left: { M: left }, own: rootLocal(now), flags: ASK_FLAGS.moved };
+    const { first, second, file, afterReview } = movedTwice(w);
+    return { w, files: { O: first, S: second, M: file }, left: { M: afterReview }, own: file, flags: ASK_FLAGS.moved };
   },
   cutOffChanged: () => {
     const w = world();
@@ -3923,7 +3812,9 @@ test("#17354: every reset row kind crossed with every way of answering writes, k
     const cell = `${kind} x ${mode}`;
     const k = KINDS[kind]();
     const same = Object.fromEntries(Object.entries({ ...k.files, ...k.unnamed }).map(([key, file]) => [key, existsSync(file) ? readFileSync(file, "utf8") : null]));
-    const shown = new Set(resetJson(k.w).lines);
+    const preview = await resetInProcess(k.w, ["--dry-run", "--json"], {});
+    assert.equal(preview.status, 0, preview.stderr);
+    const shown = new Set(JSON.parse(preview.stdout).lines);
     const how = MODES[mode];
     const r = how.terminal
       ? await resetAtTerminal(k.w, (prompt) => (FIRST.test(prompt) ? how.terminal[0] : how.terminal[1]))
@@ -3968,12 +3859,6 @@ test("#17354: at a terminal, an empty answer or any answer but y or yes writes n
   }
 });
 
-function editByHand(file) {
-  const doc = JSON.parse(readFileSync(file, "utf8"));
-  doc.enabledPlugins[`implementation@${M}`] = false;
-  writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
-}
-
 test("#17354: the reset preview recommends one answer per question with a one-sentence reason from the row's facts, and keeps when those facts do not settle it", () => {
   const SAFE = (profile, at = "") => ({ answer: "yes", reason: `Each entry profile ${profile} wrote${at && `${at},`} is still at that value or back at its value from before, so a yes changes only what that profile wrote.` });
   const EDITED = (at = "") => ({ answer: "no", reason: `1 entry (implementation@${M}) changed by hand since profile build was applied${at}, so the file may hold changes you want; a no changes nothing.` });
@@ -3988,15 +3873,13 @@ test("#17354: the reset preview recommends one answer per question with a one-se
 
   assert.deepEqual(recommendOf(KINDS.cutOffChanged()), SAFE("build"), "the entry changed since is back at its value from before, as a reset leaves it");
   const cut = world();
-  assert.equal(cut.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
-  cutOff(cut, cut.localFile, { written: false });
-  editByHand(cut.localFile);
+  cutOffThenEdit(cut, "implementation", false);
   assert.deepEqual(recommendOf({ w: cut }), EDITED());
 
   const safe = KINDS.movedNoNewer();
   assert.deepEqual(recommendOf(safe), SAFE("build", movedAt(safe)));
   const moved = KINDS.movedNoNewer();
-  editByHand(moved.files.M);
+  setPlugins(moved.files.M, { [`implementation@${M}`]: false });
   assert.deepEqual(recommendOf(moved), EDITED(movedAt(moved)));
 
   const preview = resetJson(KINDS.restore().w);
@@ -4019,11 +3902,11 @@ function reopen(w, args, extra = {}) {
   const envFile = join(w.root, `env-${Date.now()}-${Math.random()}.jsonl`);
   const r = w.run(["start", "--claude-args", ...args], { PP_STUB_ENV: envFile, PP_STUB_EXIT: "0", ...extra });
   assert.equal(r.status, 0, r.stderr);
-  const started = readFileSync(envFile, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((c) => c.argv[0] === "--settings");
+  const started = stubCalls(envFile).find((c) => c.argv[0] === "--settings");
   return { file: started.argv[1], argv: started.argv, stderr: r.stderr };
 }
 const hookJson = (w, input, extra = {}) => {
-  const r = runWith(w, ["status", "--session-start"], JSON.stringify(input), { CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_PROJECT_DIR: w.project, ...extra });
+  const r = runHook(w, input, extra);
   assert.equal(r.status, 0, r.stderr);
   return r.stdout ? JSON.parse(r.stdout) : null;
 };
@@ -4043,7 +3926,7 @@ test("#18318 AC5: only a reopen that starts claude logs the requested plugins, n
   const lines = () => readFileSync(file, "utf8").trim().split("\n").map(JSON.parse);
   const [entry] = lines();
   assert.deepEqual(lines(), [{ kind: "exception", profile: "build", plugin: "gadget@vendor", sessionId: "abc-1", folder: w.project, at: new Date(entry.at).toISOString() }]);
-  hookJson(w, { session_id: "abc-1", source: "resume" }, JSON.parse(readFileSync(reopened.file, "utf8")).env);
+  hookJson(w, { session_id: "abc-1", source: "resume" }, envIn(reopened.file));
   reopen(w, ["--resume", "abc-1"]);
   launchJson(w, ["build"]);
   assert.deepEqual(lines(), [entry]);
@@ -4063,7 +3946,7 @@ test("#18318 AC5: the start notice nudges the profile in force after three sessi
   const open = (id) => {
     const file = sessionInBuild(w, id);
     reopen(w, ["--resume", id, "--profile-add", SONG]);
-    return JSON.parse(readFileSync(file, "utf8")).env;
+    return envIn(file);
   };
   const notice = (env) => hookJson(w, { source: "startup" }, env);
   const build = open("abc-1");
@@ -4076,7 +3959,7 @@ test("#18318 AC5: the start notice nudges the profile in force after three sessi
   assert.doesNotMatch(nudged.hookSpecificOutput.additionalContext, setup);
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
   assert.match(notice().systemMessage, setup);
-  const review = JSON.parse(readFileSync(launchJson(w, ["review"]).file, "utf8")).env;
+  const review = envIn(launchJson(w, ["review"]).file);
   assert.doesNotMatch(notice(review).systemMessage, setup);
   const result = w.run(["exceptions", "--reviewed", "build", "--plugin", SONG]);
   assert.equal(result.status, 0, result.stderr);
@@ -4170,7 +4053,7 @@ test("#18314 D10: the exception stays with its conversation: a later resume keep
   const w = world();
   const recorded = sessionInBuild(w, "abc-1");
   const exception = reopen(w, ["--resume", "abc-1", "--profile-add", "songwriting"]).file;
-  const env = JSON.parse(readFileSync(exception, "utf8")).env;
+  const env = envIn(exception);
   hookStart(w, { session_id: "abc-1", source: "resume" }, env);
   assert.deepEqual(JSON.parse(readFileSync(join(byIdDir(w), "abc-1.json"), "utf8")).added, [SONG], "the by-id record names the added plugin");
   assert.deepEqual(startJson(w, ["--resume", "abc-1"]).argv, ["claude", "--settings", exception, "--resume", "abc-1"], "a later resume keeps the exception");
@@ -4184,14 +4067,14 @@ test("#18314 D10: the exception stays with its conversation: a later resume keep
   const launched = launchJson(w, [], env);
   assert.equal(launched.file, recorded, "launch from the exception session writes the profile's own file");
   assert.equal(launched.enabledPlugins[SONG], false);
-  const relaunched = JSON.parse(readFileSync(launched.file, "utf8")).env;
+  const relaunched = envIn(launched.file);
   assert.deepEqual(JSON.parse(w.run(["status", "--json"], relaunched).stdout).session.added, [], "a session from that launch has nothing added");
 });
 
 test("#18314 D5: a profile session's start hook tells the model the reopen line, also after compaction; status and the notice name what was added", () => {
   const w = world();
   const recorded = sessionInBuild(w, "abc-1");
-  const plain = JSON.parse(readFileSync(recorded, "utf8")).env;
+  const plain = envIn(recorded);
   const start = hookJson(w, { session_id: "abc-1", source: "startup" }, plain);
   const context = start.hookSpecificOutput.additionalContext;
   assert.equal(start.hookSpecificOutput.hookEventName, "SessionStart");
@@ -4209,7 +4092,7 @@ test("#18314 D5: a profile session's start hook tells the model the reopen line,
     assert.match(headless, /name it and what it blocked in your result, with the command that reopens this conversation with it: claude --resume abc-1 --profile-add <plugin or plugin:skill>/);
   }
   const exception = reopen(w, ["--resume", "abc-1", "--profile-add", "songwriting"]).file;
-  const env = JSON.parse(readFileSync(exception, "utf8")).env;
+  const env = envIn(exception);
   const resumed = hookJson(w, { session_id: "abc-1", source: "resume" }, env);
   assert.match(resumed.systemMessage, /^Added for this conversation only: songwriting@melodic-software$/m);
   assert.match(resumed.hookSpecificOutput.additionalContext, /Added for this conversation only: songwriting@melodic-software\./);
@@ -4227,7 +4110,7 @@ test("#18314 D5: a profile session's start hook tells the model the reopen line,
 
 test("a resume repeats the reopen line only when the conversation does not already hold it", () => {
   const w = world();
-  const plain = JSON.parse(readFileSync(sessionInBuild(w, "abc-1"), "utf8")).env;
+  const plain = envIn(sessionInBuild(w, "abc-1"));
   assert.equal(hookJson(w, { session_id: "abc-1", source: "resume" }, plain)?.hookSpecificOutput, undefined, "same profile, nothing added");
   assert.match(hookJson(w, { session_id: "new-2", source: "resume" }, plain).hookSpecificOutput.additionalContext, /claude --resume new-2 --profile-add/, "no record of this conversation");
   const headless = { ...plain, CLAUDE_CODE_ENTRYPOINT: "sdk-cli" };
@@ -4241,7 +4124,7 @@ test("#18314: a reopen keeps the settings a launcher recorded with --with, and a
   const w = world();
   installOnDisk(w);
   const recorded = launchJson(w, ["build", "--with", '{"model":"recorded-model","hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}']).file;
-  hookStart(w, { session_id: "abc-1", source: "startup" }, JSON.parse(readFileSync(recorded, "utf8")).env);
+  hookStart(w, { session_id: "abc-1", source: "startup" }, envIn(recorded));
   const r = reopen(w, ["--resume", "abc-1", "--profile-add", "songwriting"]);
   const doc = JSON.parse(readFileSync(r.file, "utf8"));
   assert.equal(doc.model, "recorded-model");
@@ -4258,7 +4141,7 @@ test("#18314: an unattended resume of a reopened conversation checks the added p
   sessionInBuild(w, "abc-1");
   assert.equal(w.run(["start", "--resume", "abc-1", "--unattended", "--dry-run"]).status, 0, "build alone has every required tool");
   const exception = reopen(w, ["--resume", "abc-1", "--profile-add", "gadget"]).file;
-  hookStart(w, { session_id: "abc-1", source: "resume" }, JSON.parse(readFileSync(exception, "utf8")).env);
+  hookStart(w, { session_id: "abc-1", source: "resume" }, envIn(exception));
   const refused = w.run(["start", "--resume", "abc-1", "--unattended", "--dry-run"]);
   assert.equal(refused.status, 1, refused.stderr);
   assert.match(refused.stderr, /not resumed: profile build switches on a plugin missing a required prerequisite/);
@@ -4305,26 +4188,14 @@ test("#20856: interactive profiles and ci-lane hide loop-lane skills while loop-
     for (const skill of LOOP_SKILLS) assert.equal(doc.skillOverrides[skill], "off", `${name} session hides ${skill}`);
   }
 
+  const expectPlugins = (doc, lane, on, off) => {
+    for (const name of [...on, ...off]) assert.equal(doc.enabledPlugins[`${name}@${M}`], on.includes(name), `${lane} ${name}`);
+  };
   const ciDoc = JSON.parse(readFileSync(launchJson(w, ["ci-lane"]).file, "utf8"));
-  assert.equal(ciDoc.enabledPlugins[`guardrails@${M}`], true);
-  assert.equal(ciDoc.enabledPlugins[`implementation@${M}`], true);
-  assert.equal(ciDoc.enabledPlugins[`source-control@${M}`], true);
-  assert.equal(ciDoc.enabledPlugins[`work-items@${M}`], true);
-  assert.equal(ciDoc.enabledPlugins[`session-flow@${M}`], false);
-  assert.equal(ciDoc.enabledPlugins[`context-usage@${M}`], false);
-  assert.equal(ciDoc.enabledPlugins[`songwriting@${M}`], false);
+  expectPlugins(ciDoc, "ci-lane", ["guardrails", "implementation", "source-control", "work-items"], ["session-flow", "context-usage", "songwriting"]);
   for (const skill of LOOP_SKILLS) assert.equal(ciDoc.skillOverrides[skill], "off", `ci-lane hides ${skill}`);
 
   const loopDoc = JSON.parse(readFileSync(launchJson(w, ["loop-lane"]).file, "utf8"));
-  assert.equal(loopDoc.enabledPlugins[`source-control@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`work-items@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`rate-limits@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`guardrails@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`session-flow@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`plugin-profiles@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`context-usage@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`plugin-diagnostics@${M}`], true);
-  assert.equal(loopDoc.enabledPlugins[`implementation@${M}`], false);
-  assert.equal(loopDoc.enabledPlugins[`songwriting@${M}`], false);
+  expectPlugins(loopDoc, "loop-lane", ["source-control", "work-items", "rate-limits", "guardrails", "session-flow", "plugin-profiles", "context-usage", "plugin-diagnostics"], ["implementation", "songwriting"]);
   for (const skill of LOOP_SKILLS) assert.equal(loopDoc.skillOverrides[skill], "on", `loop-lane exposes ${skill}`);
 });

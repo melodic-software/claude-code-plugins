@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
@@ -17,13 +17,13 @@ for tool in git node jq; do
   fi
 done
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 N=0
 CONFIG="$TEST_TMPDIR/config"
 PLUGIN_COPY="$CONFIG/plugins/cache/mkt/corrections/1.0.0"
 mkdir -p "$(dirname "$PLUGIN_COPY")"
-cp -R "$REPO_ROOT/plugins/corrections" "$PLUGIN_COPY"
+cp -R "$PLUGIN_ROOT" "$PLUGIN_COPY"
 GROUP="$PLUGIN_COPY/scripts/group-findings.mjs"
 ADAPTERS="$PLUGIN_COPY/tools/findings-buffer/adapters"
 
@@ -54,10 +54,7 @@ local_row() {
 run() {
   local dir="$1"
   shift
-  (cd "$dir" && node "$GROUP" "$@") >"$TEST_TMPDIR/out" 2>"$TEST_TMPDIR/err"
-  RC=$?
-  OUT="$(cat "$TEST_TMPDIR/out")"
-  ERR="$(cat "$TEST_TMPDIR/err")"
+  capture_in "$dir" node "$GROUP" "$@"
 }
 line_of() { awk -v want="$1" '$0 == want { print NR; found = 1; exit } END { if (!found) print 0 }' <<<"$OUT"; }
 
@@ -78,7 +75,6 @@ for i in 1 2 3 4; do
 done
 local_row "$R" '{"obs_id":"aaaaaaaaaaaaaaa1","ts":"2026-10-21T09:00:00Z","producer":"scanner/lint","kind":"unused","source_id":"#20"}'
 run "$R"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "two sources: exits 0" test "$RC" -eq 0
 DETAIL="out: $OUT"
 check "two sources: the first line names the grouping key" test "$(head -n 1 <<<"$OUT")" == "grouped by: producer"
@@ -102,7 +98,6 @@ DETAIL="out: $OUT"
 check "two sources: a row is not printed without --rows" test "$(grep -c 'skipped the changelog' <<<"$OUT")" -eq 0
 
 run "$R" --by producer,kind --rows
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "two keys: the first line names both" test "$(head -n 1 <<<"$OUT")" == "grouped by: producer, kind"
 DETAIL="out: $OUT"
 check "two keys: a group per pair of values" grep -qx 'producer="scanner/lint" kind="shadow": 1 row, 1 occurrence' <<<"$OUT"
@@ -116,7 +111,6 @@ local_row "$R" '{"obs_id":"ccccccccccccccc1","ts":"2026-10-21T09:30:00Z","produc
 local_row "$R" '{"obs_id":"ccccccccccccccc2","ts":"2026-10-21T09:30:00.5Z","producer":"p"}'
 local_row "$R" '{"obs_id":"ccccccccccccccc3","ts":"2026-10-21T09:30:00.25Z","producer":"p"}'
 run "$R" --since 2026-10-21T09:30:00.25Z
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "--since: the earlier rows in the same second are left out" grep -qx 'producer="p": 2 rows, 2 occurrences' <<<"$OUT"
 DETAIL="out: $OUT"
 check "--since: the row at since is kept" grep -q '"ccccccccccccccc3"' <<<"$OUT"
@@ -128,7 +122,6 @@ local_row "$R" "$(jq -cn '{obs_id: "ddddddddddddddd1", ts: "2026-10-21T09:30:00Z
   producer: ("evil" + ([27] | implode) + "[2J" + ([8238] | implode) + "both" + ([8203] | implode)),
   source_id: ("x" + ([133] | implode) + "y")}')"
 run "$R"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "escaping: no raw ESC, C1, bidi or zero-width character is printed" \
   test "$(LC_ALL=C grep -c -e $'\x1b' -e $'\xc2\x85' -e $'\xe2\x80\xae' -e $'\xe2\x80\x8b' <<<"$OUT")" -eq 0
 DETAIL="out: $OUT"
@@ -138,7 +131,6 @@ check "escaping: a C1 control in source_id is printed escaped" grep -qF 'source_
 
 new_repo
 run "$R"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "empty buffer: exits 0 and says no rows" test "$RC" -eq 0 -a "$(tail -n 1 <<<"$OUT")" == "no rows"
 
 for args in "--by a,b,c,d,e,f,g,h,i" "--by a.b" "--by a,a" "--by" "--since yesterday" "--bogus" "extra"; do
@@ -150,24 +142,17 @@ done
 
 mkdir -p "$TEST_TMPDIR/not-a-repo"
 run "$TEST_TMPDIR/not-a-repo"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "outside a repository: exits 3 and prints nothing" test "$RC" -eq 3 -a -z "$OUT"
 new_repo
 local_row "$R" 'not json'
 run "$R"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "a line that is not JSON: exits non-zero and prints nothing" test "$RC" -ne 0 -a -z "$OUT"
 
 new_repo
 local_row "$R" '[1]'
 run "$R"
-DETAIL="exit $RC; out: $OUT; stderr: $ERR"
 check "a row that is not a JSON object: exits 1 and prints nothing" test "$RC" -eq 1 -a -z "$OUT"
 DETAIL="stderr: $ERR"
 check "a row that is not a JSON object: stderr says so" grep -q 'not a JSON object' <<<"$ERR"
 
-printf '1..%d\n' "$CASE_NUM"
-if [[ $FAILED -gt 0 ]]; then
-  echo "# $FAILED of $CASE_NUM failed"
-  exit 1
-fi
+finish_tap

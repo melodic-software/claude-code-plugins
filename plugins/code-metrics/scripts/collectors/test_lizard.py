@@ -29,11 +29,9 @@ SCRIPT = SCRIPT_DIR / "lizard.py"
 CAPTURE = TOOL_OUTPUT / "lizard.csv"
 
 
-def make_stub(
-    directory: Path, version_line: str = "1.24.0", capture: Path | None = CAPTURE
-) -> None:
+def make_stub(directory: Path, capture: Path | None = CAPTURE) -> None:
     body = f'cat "{capture}"\n' if capture else "exit 0\n"
-    write_stub(directory / "lizard", version_gate(version_line) + body)
+    write_stub(directory / "lizard", version_gate("1.24.0") + body)
 
 
 def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
