@@ -72,7 +72,7 @@ Point 3 is the one that catches failures 3, 4, and 5. Without it, a harness wher
 reports a clean, confident, wrong verdict.
 
 Assert that the patch changed something before running the arm. A patch that silently applied
-nothing is arm 3's failure mode.
+nothing is what point 3 catches.
 
 For a check that may be flaky (a race, a timing-dependent defect), one run per arm proves nothing.
 Repeat each arm N times, with N chosen per check and recorded in the report, and require N/N in

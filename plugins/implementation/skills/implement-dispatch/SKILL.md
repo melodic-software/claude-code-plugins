@@ -41,7 +41,7 @@ Resolve each key once per run per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](
 | `competing_attempts` | `${user_config.competing_attempts}` | `suggest`, `off`, `auto` | Competing attempts |
 | `competing_attempt_count` | `${user_config.competing_attempt_count}` | `3`, integer `2..5` | Competing attempts |
 | `verify_mechanical_phases` | `${user_config.verify_mechanical_phases}` | `false`, `true` | Gates, Phase boundaries |
-| `native_suggestions` | `${user_config.native_suggestions}` | `on`, `off` (default) | Routing |
+| `native_suggestions` | `${user_config.native_suggestions}` | `on`, `off` (default; `on` when an invalid layer is dropped and no valid higher layer is set) | Routing |
 
 Floor exception: `verify_mechanical_phases` is `true` if any layer (user option, working-tree repo file, or `origin/HEAD:<home>/implementation.yaml`, else `docs/conventions/implementation.yaml`) sets `true`; report that layer or `default`.
 

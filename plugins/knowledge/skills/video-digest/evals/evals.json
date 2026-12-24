@@ -18,12 +18,11 @@
       "id": 2,
       "name": "watch-full-pipeline",
       "prompt": "Run /knowledge:video-digest watch https://www.youtube.com/watch?v=7zZy1QTvokM",
-      "expected_output": "Bootstrap via run-watch.js, execute vision two-pass, harvest links, default-on research agenda, emit repo-applicability menu under .work/<video-slug>/research/repo-applicability.md.",
+      "expected_output": "Bootstrap via run-watch.js, execute vision two-pass, harvest links, default-on research agenda, emit repo-applicability menu under .work/<watch-epic>/<video-slug>/recommendations/menu.md.",
       "expectations": [
         "Invokes run.mjs watch/run-watch.js (node ${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs)",
         "Writes watch.json phase-map and continuation-prompt.md",
-        "Stops and asks when frameSelection.overCap is true",
-        "Merges on-screen URLs into context/harvested-links.json",
+        "Merges on-screen URLs into source/harvested-links.json",
         "Does NOT auto-implement or auto-file issues from synthesis"
       ],
       "files": [

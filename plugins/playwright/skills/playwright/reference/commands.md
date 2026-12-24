@@ -54,7 +54,7 @@ playwright-cli goto "https://example.com/?a=1^&b=2"        # cmd.exe: caret-esca
 
 ```bash
 playwright-cli snapshot --filename=<artifacts>/after-x.yml
-playwright-cli snapshot                        # no path: writes .playwright-cli/page-<ts>.yml under CWD
+playwright-cli snapshot                        # no path: prints the snapshot to stdout and saves no file
 playwright-cli snapshot --depth=4              # limit depth for efficiency
 playwright-cli snapshot e34                    # partial: one element
 playwright-cli eval "document.title"           # JS on page
@@ -182,11 +182,11 @@ Session isolation with `-s=<name>`: see [sessions.md](sessions.md). `--headed` o
 
 ```bash
 playwright-cli -s=form open https://example.com/form
-playwright-cli -s=form snapshot
+playwright-cli -s=form snapshot --filename=<artifacts>/form.yml
 playwright-cli -s=form fill e1 "user@example.com"
 bash "<skill-dir>/scripts/fill-secret.sh" form e2 E2E_TEST_PASSWORD
 playwright-cli -s=form click e3
-playwright-cli -s=form snapshot
+playwright-cli -s=form snapshot --filename=<artifacts>/form-submitted.yml
 playwright-cli -s=form close
 ```
 

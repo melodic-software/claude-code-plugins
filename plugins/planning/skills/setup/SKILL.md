@@ -22,9 +22,9 @@ Both concerns are optional: with no index, the pipeline uses standard engineerin
 no settings file every key resolves from `userConfig` or its default, so either absence is a reported
 INFO, never a FAIL. `check` inspects read-only; `apply` resolves and persists, then re-runs `check`.
 Action routing: no argument or `check` runs the check; `apply <key>=<value> ...` runs the check,
-then writes the settings file and nothing else; bare `apply` runs the check, then the standards
-bootstrap, then offers the settings keys. Idempotent: re-running reads the current state and offers
-an update rather than overwriting blind.
+then writes the settings file and nothing else outside the convention-home offer below; bare `apply`
+runs the check, then the standards bootstrap, then offers the settings keys. Idempotent: re-running
+reads the current state and offers an update rather than overwriting blind.
 
 ## `check` (read-only)
 
@@ -73,7 +73,8 @@ only where a choice genuinely needs the user. No silent writes. Every write is u
    Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
 
    The script checks each value against the schema and validates the whole resulting document
-   before it writes; an invalid value or key exits 1 and writes nothing. It writes only
+   before it writes; an invalid value or key exits 1 and writes nothing. Apart from the
+   convention-home offer in step 3, it writes only
    `<git toplevel>/docs/conventions/planning.yaml`, resolves a symlinked root first, then refuses
    a root that is `$HOME` or an ancestor of it, a symlinked `docs`, `docs/conventions` or target,
    a hard-linked target, or a `docs/conventions` that resolves outside the
