@@ -15,5 +15,5 @@ plugins/harness-config/skills/audit-prompting-postures/reference/postures.md 8
 plugins/harness-config/skills/audit/SKILL.md 4
 plugins/harness-config/skills/audit/context/validation-categories.md 2
 plugins/harness-config/skills/audit/reference/audit-checklist.md 4
-plugins/harness-config/skills/audit/reference/required-permissions.md 8
+plugins/harness-config/skills/audit/reference/required-permissions.md 6
 plugins/harness-config/skills/setup/reference/wsl-profile.md 2

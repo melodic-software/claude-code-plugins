@@ -78,9 +78,9 @@ Load the audit checklist alongside these: [audit-checklist.md](../reference/audi
   finding the consumer's suppression record (`docs/conventions/harness-config.yaml`) suppresses by
   `finding_id`. The model's
   Category B work is what is left: narrowings 1 and 2, narrowing 3 for guards with no manifest, a
-  missing `Read(./…)` row whose bare spelling from the standards floor is present (report it present;
-  required-permissions.md "Relation to the standards permission floor"), and the consuming repo's own
-  extra patterns
+  missing `Read(./…)` row whose bare spelling is present (report it present;
+  required-permissions.md "Deliberate omission and equivalent spellings"), and the consuming repo's
+  own extra patterns
 
 ## Category C: MCP Servers
 
