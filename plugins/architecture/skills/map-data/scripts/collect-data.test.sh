@@ -13,21 +13,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-init_repo() {
-  local dir="$1"
-  mkdir -p "$dir"
-  git -C "$dir" init --quiet
-  git -C "$dir" config user.email "fixture@example.invalid"
-  git -C "$dir" config user.name "Fixture"
-  git -C "$dir" config commit.gpgsign false
-}
-
-commit_all() {
-  local dir="$1"
-  git -C "$dir" add -A
-  git -C "$dir" commit -q -m "fixture"
-}
-
 collect() {
   local repo="$1" out="$2"
   shift 2

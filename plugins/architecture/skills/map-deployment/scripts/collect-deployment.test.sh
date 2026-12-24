@@ -15,16 +15,6 @@ source "${SCRIPT_DIR%/*/*/*}/lib/likec4-golden.sh"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-init_repo() {
-  local dir="$1"
-  mkdir -p "$dir"
-  git -C "$dir" init --quiet
-  printf '[user]\n\temail = fixture@example.invalid\n\tname = Fixture\n[commit]\n\tgpgsign = false\n' >>"$dir/.git/config"
-}
-commit_all() {
-  git -C "$1" add -A
-  git -C "$1" commit -q -m fixture
-}
 write_fixture() {
   local dir="$1"
   shift

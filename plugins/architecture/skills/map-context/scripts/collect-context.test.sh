@@ -12,21 +12,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-init_repo() {
-  local dir="$1"
-  mkdir -p "$dir"
-  git -C "$dir" init --quiet
-  git -C "$dir" config user.email "fixture@example.invalid"
-  git -C "$dir" config user.name "Fixture"
-  git -C "$dir" config commit.gpgsign false
-  printf '%s' "$dir"
-}
-
-commit_all() {
-  git -C "$1" add -A
-  git -C "$1" commit --quiet -m "fixture"
-}
-
 leak_sql="SuperSecret123"
 leak_blob="abcDEF123SECRETKEY"
 SECRETS="$leak_sql s3cr3t-token $leak_blob client-secret-VALUE99 AAAASECRET redis-pass-XYZ P4ss-UNIQUE-991"
@@ -44,7 +29,8 @@ bad="$(bash "$COLLECT" --nope 2>&1)"
 assert_equals "usage: unknown argument exits 2" "$?" "2"
 assert_contains "usage: names the argument" "$bad" "unknown argument"
 
-repo="$(init_repo "$TEST_TMPDIR/checkout-dir")"
+repo="$TEST_TMPDIR/checkout-dir"
+init_repo "$repo"
 git -C "$repo" remote add origin "https://github.com/acme/billing.git"
 mkdir -p "$repo/src"
 cat >"$repo/src/appsettings.json" <<JSON
@@ -172,7 +158,8 @@ assert_contains "actors: likec4 has a view" "$dsl" "view context {"
 assert_contains "actors: likec4 gives people a person shape" "$dsl" "shape person"
 assert_clean "likec4" "$dsl"
 
-thin_repo="$(init_repo "$TEST_TMPDIR/thin-checkout")"
+thin_repo="$TEST_TMPDIR/thin-checkout"
+init_repo "$thin_repo"
 mkdir -p "$thin_repo/src"
 cat >"$thin_repo/src/appsettings.json" <<'JSON'
 {
@@ -195,7 +182,8 @@ assert_contains "thin: the artifact names the landscape rung" "$thin_md" "/archi
 assert_contains "thin: the artifact names the container rung" "$thin_md" "containers (the deployables inside this system)"
 assert_contains "thin: the focal system is still drawn" "$thin_md" "= softwareSystem \"thin-checkout\""
 
-link_repo="$(init_repo "$TEST_TMPDIR/link-checkout")"
+link_repo="$TEST_TMPDIR/link-checkout"
+init_repo "$link_repo"
 mkdir -p "$link_repo/src"
 printf 'outside.json\n' >"$link_repo/.gitignore"
 printf '{ "Partner": { "BaseUrl": "https://leak.partner.example/api" } }\n' >"$link_repo/outside.json"
@@ -204,7 +192,8 @@ commit_all "$link_repo"
 bash "$COLLECT" --repo "$link_repo" --generated-on 2026-09-28 --out "$TEST_TMPDIR/link.json" >/dev/null 2>&1
 assert_not_contains "symlink: a tracked link to an untracked file is not a source" "$(cat "$TEST_TMPDIR/link.json")" "leak.partner.example"
 
-date_repo="$(init_repo "$TEST_TMPDIR/date-checkout")"
+date_repo="$TEST_TMPDIR/date-checkout"
+init_repo "$date_repo"
 mkdir -p "$date_repo/src"
 printf '{ "Partner": { "BaseUrl": "https://date.partner.example/api" } }\n' >"$date_repo/src/appsettings.json"
 GIT_COMMITTER_DATE="2024-03-05T12:00:00Z" commit_all "$date_repo"
@@ -217,7 +206,8 @@ else
 fi
 assert_contains "generated_on: defaults to the HEAD commit date" "$(cat "$TEST_TMPDIR/date-1.json")" '"generated_on": "2024-03-05"'
 assert_contains "generated_on: --generated-on overrides the default" "$(bash "$COLLECT" --repo "$date_repo" --generated-on 2020-01-02)" '"generated_on": "2020-01-02"'
-empty_repo="$(init_repo "$TEST_TMPDIR/empty-checkout")"
+empty_repo="$TEST_TMPDIR/empty-checkout"
+init_repo "$empty_repo"
 assert_contains "generated_on: a repo with no commits is unknown" "$(bash "$COLLECT" --repo "$empty_repo")" '"generated_on": "unknown"'
 printf 'a file, not a directory\n' >"$TEST_TMPDIR/blocker"
 bash "$COLLECT" --repo "$date_repo" --out "$TEST_TMPDIR/blocker/out.json" >/dev/null 2>"$TEST_TMPDIR/unwritable.err"
@@ -233,7 +223,8 @@ assert_contains "--out: the record lands in the created directory" "$(cat "$TEST
 bash "$RENDER" --record "$TEST_TMPDIR/new-home/architecture/context.json" --out "$TEST_TMPDIR/new-home/architecture" --dialect none >/dev/null 2>&1
 assert_equals "--out: the render step reads the record written into the created directory" "$?" "0"
 
-http_repo="$(init_repo "$TEST_TMPDIR/http-checkout")"
+http_repo="$TEST_TMPDIR/http-checkout"
+init_repo "$http_repo"
 mkdir -p "$http_repo/src"
 cat >"$http_repo/src/appsettings.json" <<'JSON'
 {
@@ -284,7 +275,8 @@ assert_not_contains "http: a yaml externalDocs url is not an external system" "$
 assert_not_contains "http: mkdocs site_url is not an external system" "$http_rec" "siteurl.docs.example"
 assert_not_contains "http: mkdocs repo_url is not an external system" "$http_rec" "repourl.docs.example"
 
-lite_repo="$(init_repo "$TEST_TMPDIR/lite-checkout")"
+lite_repo="$TEST_TMPDIR/lite-checkout"
+init_repo "$lite_repo"
 mkdir -p "$lite_repo/src"
 cat >"$lite_repo/src/appsettings.json" <<JSON
 {
@@ -326,7 +318,8 @@ for actor_name in "Ops bot" "Svc" "Gate" "Cloud"; do
 done
 assert_contains "actors: the skip is reported" "$sact_out" "skipped an actor line"
 
-rec_repo="$(init_repo "$TEST_TMPDIR/records-checkout")"
+rec_repo="$TEST_TMPDIR/records-checkout"
+init_repo "$rec_repo"
 mkdir -p "$rec_repo/src" "$rec_repo/docs/architecture"
 printf '{ "Partner": { "BaseUrl": "https://real.partner.example/api" } }\n' >"$rec_repo/src/appsettings.json"
 for rec in deployment containers events; do

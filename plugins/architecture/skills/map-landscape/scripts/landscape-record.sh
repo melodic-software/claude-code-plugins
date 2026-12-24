@@ -165,21 +165,6 @@ function unquote(v) {
 AWK
 SPLIT_AWK="$(<"${SCRIPT_DIR%/*/*/*}/lib/split-object.awk")"$'\n'"$SPLIT_AWK"
 
-emit_array() {
-  if [[ -z "$2" ]]; then
-    printf '  "%s": []%s\n' "$1" "$3"
-    return
-  fi
-  printf '  "%s": [\n' "$1"
-  printf '%s\n' "$2" | awk '
-    NF { lines[++n] = $0 }
-    END {
-      for (i = 1; i <= n; i++) printf "    %s%s\n", lines[i], (i < n ? "," : "")
-    }
-  '
-  printf '  ]%s\n' "$3"
-}
-
 json_escape "$remote_text"
 remote_json="$JSON_ESC"
 
@@ -192,7 +177,7 @@ if [[ -z "$compare_to" ]]; then
   printf '  "discovery_source": "%s",\n' "$(json_escaped "$source_text")"
   printf '  "remote": "%s",\n' "$remote_json"
   printf '  "subject_owner": "%s",\n' "$(json_escaped "$subject_owner")"
-  emit_array repositories "$(printf '%s\n' "$facts_out" | awk "$SPLIT_AWK"'
+  printf '%s\n' "$facts_out" | awk "$SPLIT_AWK"'
     NF {
       n = split_object($0, k, v)
       out = "{"
@@ -204,8 +189,8 @@ if [[ -z "$compare_to" ]]; then
       }
       print out "}"
     }
-  ')" ","
-  emit_array edges "$edges_out" ""
+  ' | emit_lines repositories ","
+  printf '%s\n' "$edges_out" | emit_lines edges ""
   printf '}\n'
   exit 0
 fi

@@ -12,6 +12,8 @@ source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 source "${SCRIPT_DIR%/*/*/*}/lib/redact-connection.sh"
 # shellcheck source=plugins/architecture/lib/json-escape.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
 usage() {
   cat <<'EOF'
@@ -175,22 +177,6 @@ if [[ -n "$actors_file" ]]; then
   LC_ALL=C sort -u -o "$actor_body" "$actor_body"
 fi
 
-emit_lines() {
-  local key="$1" file="$2" comma="$3"
-  if [[ ! -s "$file" ]]; then
-    printf '  "%s": []%s\n' "$key" "$comma"
-    return
-  fi
-  printf '  "%s": [\n' "$key"
-  awk '
-    NF { lines[++n] = $0 }
-    END {
-      for (i = 1; i <= n; i++) printf "    %s%s\n", lines[i], (i < n ? "," : "")
-    }
-  ' "$file"
-  printf '  ]%s\n' "$comma"
-}
-
 while IFS=$'\034' read -r kind host port file cfgkey; do
   [[ -n "$host" ]] || continue
   json_escape "$host"
@@ -209,8 +195,8 @@ record_body="$(
   printf '  "subject": "%s",\n' "$JSON_ESC"
   json_escape "$focal"
   printf '  "focal": {"name":"%s","origin":"derived"},\n' "$JSON_ESC"
-  emit_lines actors "$actor_body" ","
-  emit_lines externals "$ext_body" ""
+  emit_lines actors "," <"$actor_body"
+  emit_lines externals "" <"$ext_body"
   printf '}\n'
 )"
 

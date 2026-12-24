@@ -19,6 +19,8 @@ source "${SCRIPT_DIR%/*/*/*}/lib/rust-references.sh"
 source "${SCRIPT_DIR%/*/*/*}/lib/jvm-references.sh"
 # shellcheck source=plugins/architecture/lib/json-escape.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
 usage() {
   cat <<'EOF'
@@ -245,23 +247,6 @@ node_namespace() {
   ns="$(dotnet_project_property "$root/$1" RootNamespace)"
   [[ -n "$ns" ]] || ns="$(dotnet_project_property "$root/$1" AssemblyName)"
   printf '%s\n' "$ns"
-}
-
-emit_array() {
-  local key="$1" after="$2" i sep=","
-  shift 2
-  if [[ $# -eq 0 ]]; then
-    printf '  "%s": []%s\n' "$key" "$after"
-    return 0
-  fi
-  local -a items
-  mapfile -t items < <(printf '%s\n' "$@" | LC_ALL=C sort)
-  printf '  "%s": [\n' "$key"
-  for i in "${!items[@]}"; do
-    [[ "$i" -eq $((${#items[@]} - 1)) ]] && sep=""
-    printf '    %s%s\n' "${items[$i]}" "$sep"
-  done
-  printf '  ]%s\n' "$after"
 }
 
 { root="$(cd "$raw_path" 2>/dev/null && pwd)" && [[ -d "$root" ]]; } || die "not a readable directory: $raw_path" 1
@@ -1084,10 +1069,10 @@ emit_document() {
   printf '  "ecosystem": "%s",\n' "$e_ecosystem"
   printf '  "node_threshold": %s,\n' "$NODE_THRESHOLD"
   printf '  "cycles_truncated": false,\n'
-  emit_array "nodes" , "${node_json[@]+"${node_json[@]}"}"
-  emit_array "edges" , "${edge_json[@]+"${edge_json[@]}"}"
-  emit_array "cycles" , "${cycle_json[@]+"${cycle_json[@]}"}"
-  emit_array "findings" "" "${finding_json[@]+"${finding_json[@]}"}"
+  printf '%s\n' "${node_json[@]+"${node_json[@]}"}" | LC_ALL=C sort | emit_lines nodes ","
+  printf '%s\n' "${edge_json[@]+"${edge_json[@]}"}" | LC_ALL=C sort | emit_lines edges ","
+  printf '%s\n' "${cycle_json[@]+"${cycle_json[@]}"}" | LC_ALL=C sort | emit_lines cycles ","
+  printf '%s\n' "${finding_json[@]+"${finding_json[@]}"}" | LC_ALL=C sort | emit_lines findings ""
   printf '}\n'
 }
 

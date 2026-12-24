@@ -12,16 +12,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-init_repo() {
-  local dir="$1"
-  mkdir -p "$dir"
-  git -C "$dir" init --quiet
-  printf '[user]\n\temail = fixture@example.invalid\n\tname = Fixture\n[commit]\n\tgpgsign = false\n' >>"$dir/.git/config"
-}
-commit_all() {
-  git -C "$1" add -A
-  git -C "$1" commit --quiet -m fixture
-}
 line_of() { grep -n -m1 -- "$1" "$2" | cut -d: -f1; }
 assert_absent() {
   if [[ ! -f "$2" ]]; then pass "$1"; else fail "$1" "present"; fi
