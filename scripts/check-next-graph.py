@@ -1,45 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a skill's `## Next` drifts from the workflow stage map.
 
-The stage map, plugins/session-flow/skills/workflow/reference/stages.yaml, holds
-the ladder as data: stage order, optional and conditional flags, the entry skill
-per stage, and the declared loop-backs and skips. This gate holds every skill
-with a `metadata: workflow-stage:` to it.
-
-WHAT FIRES:
-
-  * unresolved: a `/plugin:skill` token in any skill's `## Next` names no
-    plugins/<plugin>/skills/<skill>/SKILL.md;
-  * stage-entry: a `## Next` bullet written `the <stage> stage (/plugin:skill)`
-    names a skill other than the map's entry skill for that stage, or a stage
-    the map does not hold or gives no entry skill;
-  * unstaged: a skill's workflow-stage is neither a ladder stage, an alias, nor
-    an off-ladder value;
-  * loop-back: a `## Next` successor sits on an earlier ladder stage and no
-    `loop-backs` declaration covers the edge;
-  * stage-skip: a successor sits more than one stage ahead, a stage in between
-    carries no flag, and no `skips` declaration covers the edge;
-  * entry skills: the map names a skill that does not exist (stale-entry),
-    whose workflow-stage is another stage (entry-stage), that has no `## Next`
-    and no `terminal:` reason (no-next), or that no skill's `## Next` names and
-    has no `inbound:` reason (orphan);
-  * stale-declaration: a loop-back or skip names a stage or skill that does not
-    exist;
-  * map-drift: the map's stage names differ from the numbered stage headings of
-    plugins/session-flow/skills/workflow/context/steps.md.
-
-A declaration's `from` and `to` each match a stage id or a plugin:skill, and
-`from: any` matches every source. An off-ladder stage (`anytime`, `operator`, `session`, `pr`) imposes no order.
-
---fix rewrites, in place, each stage bullet's token to the map's entry skill,
-and, with --renames FILE (lines of `plugin:old plugin:new`), each renamed token
-in `## Next` and `## Related`; then it checks.
-
-Usage:
-
-    scripts/check-next-graph.py [--root DIR] [--fix] [--renames FILE]
-
-Exit codes: 0 clean, 1 findings (on stderr), 2 could not run.
+Exit codes: 0 clean; 1 findings, on stderr; 2 could not run.
 """
 
 from __future__ import annotations
@@ -68,7 +30,7 @@ ANY = "any"
 
 
 class SetupError(Exception):
-    """The gate could not run; exit 2."""
+    pass
 
 
 def frontmatter_stage(text: str) -> str | None:
@@ -85,7 +47,6 @@ def frontmatter_stage(text: str) -> str | None:
 
 
 def section_span(lines: list[str], heading: str) -> tuple[int, int] | None:
-    """Line range of the body under `## <heading>`, skipping fenced blocks."""
     start = None
     fence = None
     for number, line in enumerate(lines):
@@ -181,7 +142,6 @@ class StageMap:
         return self.ladder.index(word) if word in self.ladder else None
 
     def entry_for(self, word: str) -> tuple[str | None, str | None]:
-        """The stage id a lower-case stage word names, and its entry skill."""
         sid = self.names.get(word) or self.names.get(self.aliases.get(word, ""))
         return sid, self.entries.get(sid or "")
 

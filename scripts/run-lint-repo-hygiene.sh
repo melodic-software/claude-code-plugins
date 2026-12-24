@@ -105,7 +105,7 @@ gate_stale_base_overlap() {
   git worktree remove --force "$head_tree" 2>/dev/null || rm -rf "$head_tree"
   git worktree add --detach "$head_tree" "${HEAD_SHA:?HEAD_SHA is required}"
   (
-    # shellcheck disable=SC2329 # invoked by trap EXIT below
+    # shellcheck disable=SC2329 # false-positive: invoked by trap EXIT below
     cleanup() {
       local status=$?
       cd "$ws" || true
@@ -132,7 +132,7 @@ gate_lychee_online_changed() {
 }
 
 gate_skill_count_claims() {
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   if mg_diff::unchanged_since_base \
     'plugins/*.md' 'plugins/*/.claude-plugin/plugin.json' 'plugins/*/skills/*' \
     'scripts/check-skill-count-claims.sh' scripts/skill-count-claim-exemptions.txt \
@@ -144,7 +144,7 @@ gate_skill_count_claims() {
 }
 
 gate_lifecycle_map() {
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   if mg_diff::unchanged_since_base \
     .claude-plugin/marketplace.json '.github/workflows' \
     docs/conventions/lifecycle-map/README.md scripts/check-lifecycle-map.sh \

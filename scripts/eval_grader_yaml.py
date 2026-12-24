@@ -1,5 +1,3 @@
-"""Lightweight stdlib YAML-subset and markdown-grader parser for eval checks."""
-
 from __future__ import annotations
 
 import re
@@ -19,7 +17,7 @@ YAML_ESCAPES = {"\\": "\\", '"': '"', "/": "/", "n": "\n", "t": "\t", "r": "\r"}
 
 
 class ParseError(Exception):
-    """Raised when an eval YAML or JSON file cannot be parsed."""
+    pass
 
 
 def _double_quoted(text: str) -> str:

@@ -630,7 +630,7 @@ unclosed_case() {
 unclosed_case 'a heredoc never closed before EOF' 'usage() { cat <<USAGE' 'emit error P9 SRC "x"'
 
 mk_tree
-# shellcheck disable=SC1003  # the trailing backslash is the continuation under test
+# shellcheck disable=SC1003  # false-positive: the trailing backslash is the continuation under test
 mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P4 SRC "x" \'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
 run_gate "$(pair det.sh evals.json)" --check
@@ -680,7 +680,7 @@ fi
 rm -rf "$root"
 
 mk_tree
-# shellcheck disable=SC1003  # the trailing backslash IS the fixture
+# shellcheck disable=SC1003  # false-positive: the trailing backslash IS the fixture
 mk_detector det.sh 'emit \' 'warning P4 SRC "message"' 'emit error P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
 run_gate "$(pair det.sh evals.json)" --check

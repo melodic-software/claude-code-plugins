@@ -653,7 +653,6 @@ check_scope_globs() {
   for i in "${!SCOPE_GLOBS[@]}"; do
     if [[ "${SCOPE_SUITES[i]}" == "$1" ]]; then printf '%s\n' "${SCOPE_GLOBS[i]}"; fi
   done | awk '
-    # The glob dialect of the lists: `*` any run of characters, `/` included.
     function to_regex(g,   r, i, c) {
       r = "^"
       for (i = 1; i <= length(g); i++) {
@@ -677,7 +676,7 @@ check_scope_globs() {
 select_scoped() {
   local p="$1" i
   for i in "${!SCOPE_GLOBS[@]}"; do
-    # shellcheck disable=SC2053 # the right-hand side is a glob pattern by design.
+    # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob pattern by design.
     [[ "$p" == ${SCOPE_GLOBS[i]} ]] || continue
     add_suite "${SCOPE_SUITES[i]}" "test-scope ${SCOPE_GLOBS[i]}" || true
   done
@@ -700,7 +699,7 @@ load_no_suite_patterns() {
 is_no_suite() {
   local p="$1" pat
   for pat in "${NO_SUITE_PATTERNS[@]}"; do
-    # shellcheck disable=SC2053 # the right-hand side is a glob pattern by design.
+    # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob pattern by design.
     [[ "$p" == $pat ]] && return 0
   done
   return 1

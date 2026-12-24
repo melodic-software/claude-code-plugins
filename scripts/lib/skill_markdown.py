@@ -1,5 +1,3 @@
-"""SKILL.md patterns and scans shared by the skill link and prose-rule gates."""
-
 from __future__ import annotations
 
 import re
@@ -12,7 +10,6 @@ IF_ENABLED_RE = re.compile(r"\s*\(if enabled\)")
 
 
 def body_lines(text: str) -> list[tuple[int, str]]:
-    """Return ``(line number, line)`` pairs for the text after any frontmatter."""
     lines = text.splitlines()
     start = 0
     if lines and lines[0].strip() == "---":
@@ -24,7 +21,6 @@ def body_lines(text: str) -> list[tuple[int, str]]:
 
 
 def open_fence(line: str, fence: str) -> str:
-    """Return the code fence open after ``line``, given the one open before it or ""."""
     match = FENCE_RE.match(line)
     if match is None:
         return fence
@@ -38,7 +34,6 @@ def open_fence(line: str, fence: str) -> str:
 def unguarded_mentions(
     line: str, own: str, plugins: set[str], declared: set[str]
 ) -> Iterator[str]:
-    """Yield each optional-plugin mention in ``line`` that lacks "(if enabled)"."""
     for match in TARGET_RE.finditer(line):
         plugin = match.group(1)
         if plugin == own or plugin in declared or plugin not in plugins:

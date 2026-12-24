@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: .github/requirements-pyright.txt
 # test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
-"""Unit tests for scripts/lint-ratchet.py."""
-
 from __future__ import annotations
 
 import importlib.util

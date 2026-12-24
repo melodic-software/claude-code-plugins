@@ -1,5 +1,3 @@
-"""One row per shipped allowlist entry in vocabulary-senses.json, with a line it must keep."""
-
 from __future__ import annotations
 
 GUIDE = "docs/guide.md"

@@ -16,7 +16,7 @@ BASELINE="${ADR_NUMBERS_BASELINE:-scripts/adr-numbers-baseline.txt}"
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 baseline=()
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 read_list::into baseline "$BASELINE" --comments inline || exit 2
 for entry in ${baseline+"${baseline[@]}"}; do
   if [[ ! "$entry" =~ ^[0-9]{4}-[^/]+$ ]]; then
@@ -52,7 +52,7 @@ for number in $dup_numbers; do
   for r in "${records[@]}"; do
     [[ "${r:0:4}" == "$number" ]] || continue
     files+=("docs/adr/$r")
-    # shellcheck disable=SC2310  # in_baseline only compares strings; nothing inside it can fail
+    # shellcheck disable=SC2310  # false-positive: in_baseline only compares strings; nothing inside it can fail
     in_baseline "$r" || exempt=""
   done
   if [[ -z "$exempt" ]]; then

@@ -1,42 +1,8 @@
 #!/usr/bin/env python3
-"""Report exec-form hook objects declared in skill/agent YAML frontmatter.
+"""Print each hook object in skill and agent frontmatter as `kind<TAB>file<TAB>line<TAB>detail`.
 
-Helper for `scripts/lib/hook-configs.sh`, which runs it as the frontmatter half
-of the hook-config corpus; each gate on that library owns its RULE. This script
-owns only the READING of the frontmatter surface, and emits what it finds as
-tab-separated records on stdout:
-
-    V<TAB><file><TAB><line><TAB><command>   an exec-form hook object, `args` a sequence
-    N<TAB><file><TAB><line><TAB><command>   an exec-form hook object, `args` not a sequence
-    S<TAB><file><TAB><line><TAB><command>   a shell-form hook object (no `args`)
-    X<TAB><file><TAB><line><TAB><reason>    frontmatter that could not be read
-
-Why a real YAML parser, and why Python
---------------------------------------
-This started as an awk walk over block-style YAML. Review found four ways past
-it in three rounds -- a quoted key (`"hooks":`), an escaped key
-(`"\\u0068ooks":`, then `"\\U00000068ooks":`), an alias under the key, and a
-brace inside an ordinary scalar read as flow style. Each fix enlarged the
-hand-rolled parser and invited the next case, because "which spellings does YAML
-permit" has no natural end. A gate that misparses is worse than no gate: it
-either blocks valid frontmatter or waves through the very defect it exists to
-catch, and this one had done both.
-
-PyYAML settles the class by construction. Quoted and escaped keys arrive already
-decoded by the scanner; anchors, aliases, and merge keys resolve; flow and block
-style are the same document. Nothing here pattern-matches YAML text.
-
-The sibling `check-hook-userconfig-argv.sh` stays in shell because its surface is
-JSON, which `jq` -- already a hard dependency of that gate and this one -- parses
-completely. No such tool ships for YAML, so this surface takes the dependency
-instead of a parser we would have to keep patching. PyYAML is pinned in
-`.github/requirements-ci.txt`; a missing module is an environment error (exit 2),
-never a silent pass.
-
-Scope: `hooks` is read only as a TOP-LEVEL frontmatter key, the one position
-Claude Code loads a skill or agent hook from. A `hooks:` mapping nested under
-another key is data, not a registration, and prose or a fenced example in the
-body is never frontmatter at all.
+Kinds: V exec form with a sequence `args`; N exec form with any other `args`; S shell form;
+X frontmatter that could not be read. Exit codes: 0 scanned; 2 usage, or PyYAML is missing.
 """
 
 import os
@@ -60,7 +26,6 @@ FIRST_BODY_LINE = 2
 
 
 def emit(kind: str, path: str, line: int, detail: str) -> None:
-    """Write one record. Tabs and newlines in detail would break the framing."""
     flat = detail.replace("\t", " ").replace("\r", "").replace("\n", " ").strip()
     print(f"{kind}\t{path}\t{line}\t{flat}")
 
@@ -76,11 +41,6 @@ def frontmatter_of(text: str) -> str | None:
 
 
 def merge_targets(value_node):
-    """The mapping nodes a `<<` value names: one node, or a sequence of them.
-
-    Anything else a document puts there (a scalar, an alias to a sequence) names
-    no mapping and contributes no keys.
-    """
     candidates = (
         value_node.value if isinstance(value_node, yaml.SequenceNode) else [value_node]
     )
@@ -88,14 +48,6 @@ def merge_targets(value_node):
 
 
 def mapping_entries(node, seen):
-    """Yield (key, value_node, key_node) for a mapping, expanding merge keys.
-
-    An explicit key wins over one arriving through `<<`, which is the merge
-    key's defined precedence. `seen` guards the recursion against a document
-    that merges a cycle. Duplicate explicit keys are NOT resolved here -- see
-    duplicate_keys(); a caller that interprets a mapping must refuse an
-    ambiguous one rather than pick a winner.
-    """
     explicit = {}
     merged = {}
     for key_node, value_node in node.value:
@@ -120,15 +72,6 @@ def mapping_entries(node, seen):
 
 
 def duplicate_keys(node):
-    """Return (key, second key_node) for each explicit key repeated in a mapping.
-
-    A repeated key makes the document ambiguous, and readers disagree about it:
-    PyYAML's loader keeps the last value, js-yaml rejects the document outright.
-    This repo has already shipped a duplicate key through a fully green suite
-    (#1492, which is why scripts/check-manifest-duplicate-keys.py exists), so
-    this is a shape that reaches production, not a spec curiosity. A gate must
-    not pick the reading that clears the file, so callers report instead.
-    """
     first = set()
     repeated = []
     for key_node, _ in node.value:

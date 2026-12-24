@@ -411,7 +411,7 @@ if [[ "$event" == "workflow_run" ]]; then
       if [[ "$has_passing_lane" != "true" ]]; then
         ci_class="contract-only"
         if [[ "$ci_attempt" -gt 1 ]]; then
-          # shellcheck disable=SC2310 # an unreadable first attempt is not contract-only
+          # shellcheck disable=SC2310 # false-positive: an unreadable first attempt is not contract-only
           ci_class="$(first_attempt_ci_class "$repo" "$wr_run_id")" || ci_class="ineligible"
         fi
         [[ "$ci_class" != "contract-only" ]] || skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"

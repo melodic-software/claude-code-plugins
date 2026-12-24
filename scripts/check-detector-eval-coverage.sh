@@ -34,8 +34,7 @@ fi
 
 scan_emits() {
   local file="$1" idre="$2" outfile="$3"
-  # pipefail makes the pipeline fail when either shfmt or jq does.
-  # shellcheck disable=SC2094  # "$file" is only read; "$outfile" is a separate temp file
+  # shellcheck disable=SC2094  # false-positive: "$file" is only read; "$outfile" is a separate temp file
   shfmt --language-dialect bash --filename "$(basename -- "$file")" --to-json <"$file" 2>/dev/null |
     jq -r --arg idre "$idre" -f "$SCRIPT_DIR/lib/emit-calls.jq" >"$outfile"
 }

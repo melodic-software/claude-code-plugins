@@ -13,43 +13,8 @@ export const SIGNALS = Object.freeze({
 
 const MAX_RESET = 999_999_999_999;
 
-/**
- * The one copy of how long a job may wait out a rate limit before it stops and
- * leaves the run to the lost-run reconciler, in seconds (outage posture
- * element 1, docs/conventions/pr-pipeline/README.md). A workflow cannot import
- * this module, so each literal below is pinned to it by rate-guard.test.mjs:
- * - `step`: one process's waits, summed. The latch's budget for rate-limit
- *   waits and, counted apart, a client's 5xx retries (retryServerErrors), and
- *   the `rate-limit-wait-seconds` default of check-contract and
- *   aggregate-results, which ci-status's report-ci-status composite keeps.
- * - `ciStatusReads`: ci-status's reads, from the job's start: its
- *   GH_READ_JOB_SECONDS less GH_READ_MARGIN_SECONDS.
- * - `rerunCiStatus`: pr-dispatch-feedback.yml's rerun-ci-status find step,
- *   its POLL_LIMIT_SECONDS.
- * - `rerunCiStatusRate`: that step's rate-limit waits, counted with the
- *   poll's, its RATE_WAIT_SECONDS. The job's timeout-minutes holds it, and
- *   the reconciler's PENDING_BACKOFF_MINUTES holds the timeout, so no
- *   recovery waits longer.
- * - `workResolveIssue`: waitBudgetMs's cap, the most a caller may set as
- *   check-kill-switch's `wait-seconds` input or as API_BUDGET_WAIT_SECONDS,
- *   which createRateLimitLatch and handoff-evidence.sh read.
- * - `mergeGroup`: one merge-group run's waits for a pool's reset, together.
- *   check-plugins' read of the queued pull request waits first, up to all of
- *   it (QUEUED_PR_WAIT_SECONDS), before the bump, fragment, release and
- *   vendor gates refuse and eject the group; ci-status's verdict reader,
- *   whose job needs check-plugins, waits only what that left
- *   (MERGE_GROUP_WAIT_SECONDS less the job's queued-pr-waited output, as
- *   BABYSIT_READ_FLOOR_WAIT_SECONDS) for a reset after a read it did not send
- *   below the read floor, then judges again (owner decision D417), and with
- *   nothing left its refusal stands. Each job's timeout-minutes holds the
- *   whole wait, on top of check-plugins' 9 and ci-status's
- *   GH_READ_JOB_SECONDS. The merge queue's check_response_timeout_minutes,
- *   30 (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch),
- *   must hold the wait and the run's work. ci-status starts after the slowest
- *   lane, so a reader's wait adds to the whole run: the longest of 100 recent
- *   merge-group runs took 1,002 s (ci-status from 303 s, for 696 s), so 10
- *   minutes of waiting leaves about 3 to spare.
- */
+// mergeGroup plus the run's work must fit the merge queue's check_response_timeout_minutes, 30:
+// https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch
 export const WAIT_BUDGET_SECONDS = Object.freeze({ step: 60, ciStatusReads: 765, rerunCiStatus: 600, rerunCiStatusRate: 720, workResolveIssue: 1200, mergeGroup: 600 });
 
 export const SERVER_RETRY_BUDGET_MS = WAIT_BUDGET_SECONDS.step * 1000;
@@ -96,7 +61,7 @@ function readDefaults(path) {
   return defaults;
 }
 
-export function apiLimitsOrBuiltIn({ resolvedPath = process.env.RESOLVED_CONFIG, defaultsPath = DEFAULTS, log = (line) => console.log(line) } = {}) {
+export function apiLimitsOrBuiltIn({ resolvedPath = process.env.RESOLVED_CONFIG, defaultsPath = DEFAULTS, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
   try {
     return apiLimits({ resolvedPath, defaultsPath });
   } catch (error) {
@@ -416,12 +381,6 @@ export function classify({ url, status, headers, body }, { now = Date.now(), rea
   return { latched, low, reset_source: source, reset: Math.min(at, MAX_RESET), pool };
 }
 
-/**
- * How long to hold a read before sending it again, in ms, or null when the
- * answer is no rate limit. Retry-After counts from the answer, so it is waited
- * exactly. `secondaryOn429` reads a 429 whose window is not spent as a
- * secondary limit, held SIGNALS.fallbackSeconds rather than the latch's hour.
- */
 export function limitWaitMs(answer, { now = Date.now(), secondaryOn429 = false } = {}) {
   const verdict = classify(answer, { now, secondaryOn429 });
   if (!verdict.latched) {
@@ -544,7 +503,7 @@ function serverHeld(causes, stops, pools, at) {
 export function createRateLimitLatch(options = {}) {
   const {
     now = () => Date.now(),
-    log = (line) => console.log(line),
+    log = (line) => process.stdout.write(`${line}\n`),
     fail = failProcess,
     limits = () => apiLimitsOrBuiltIn({ log }),
     stopFile = STOP_FILE,

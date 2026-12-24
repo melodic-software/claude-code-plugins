@@ -70,10 +70,10 @@ for copy in "${carriers[@]}"; do
   [[ -n "$base_version" ]] || continue
   head_version=$(jq -r '.version // empty' "$manifest")
   rc=0
-  # shellcheck disable=SC2310  # the non-zero return IS the answer; rc 2 exits below
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; rc 2 exits below
   changelog_fragments::bump_delivered "$mb" "$plugin" "$base_version" "$head_version" || rc=$?
   ((rc < 2)) || exit 2
-  # shellcheck disable=SC2310  # the non-zero return IS the answer; bump_delivered already read the list
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; bump_delivered already read the list
   if ((rc == 1)) && changelog_fragments::in_mode "$plugin"; then
     echo "STALE VERSION: $src changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
     echo "  Run scripts/new-changelog-fragment.sh $plugin patch." >&2
