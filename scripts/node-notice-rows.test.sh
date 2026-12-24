@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/*/hooks/hooks.json plugins/*/.claude-plugin/plugin.json plugins/*/prerequisites.json
+# test-scope: plugins/*/hooks/hooks.json plugins/*/.claude-plugin/plugin.json plugins/*/prerequisites.json scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

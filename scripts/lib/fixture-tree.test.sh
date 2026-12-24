@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/lib/*
+# test-scope: scripts/lib/* scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/package.json
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
