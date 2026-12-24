@@ -75,10 +75,11 @@ is a complete record: `globs` and the commands every repository of the organizat
 [`reference/ecosystem-org-record.sh`](../ecosystem-resolution/ecosystem-org-record.sh), and its `--help` holds the
 usage and the exit codes. No reader looks for the file another way.
 
-- **The repository is named by `standards_repository`** in `docs/conventions/source-control.yaml`, as
-  `<owner>/<repo>`. The records hold commands that run, so the name is read from origin's default
-  branch, or from the base commit a caller passes, and never from the work tree. A pull request
-  cannot point a run at another repository's commands.
+- **The repository is named by `conventions.standardsRepository`** in the root `automation.json`, as
+  `<owner>/<repo>`; `none` names none. Without that key, `standards_repository` in
+  `docs/conventions/source-control.yaml` names it. The records hold commands that run, so the
+  name is read from origin's default branch, or from the base commit a caller passes, and never from
+  the work tree. A pull request cannot point a run at another repository's commands.
 - **The clone is `STANDARDS_DIR`, else the one under the `ghq` root,** and the records are read from
   origin's default branch in it, whatever is checked out there. An unmerged branch or an uncommitted
   edit of a record supplies no command. The helper fetches nothing, so a merged change counts once
@@ -97,6 +98,8 @@ How the layers combine:
 - **The team file over it holds only the keys that differ.** A key repeated with the org value is a
   copy that goes stale when the org record changes. A team file with no key left is deleted. A wrong
   org value is corrected in the standards repository.
+- **`notes` add up.** A team file's `notes` do not replace the org record's: a reader takes both, and
+  follows the later layer where they contradict. So a team file states only its own caveat.
 - **A changed command states its own prerequisites.** `requires` merges per command key, so a team
   file that changes a command whose org record has a `requires` entry sets that entry too, to `null`
   when the new command needs none.
