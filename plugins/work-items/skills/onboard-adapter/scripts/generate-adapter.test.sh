@@ -406,8 +406,8 @@ elif [[ ! -f "$SC_RC" ]]; then
 elif ! grep -q -- '--rcfile' < <(shellcheck --help 2>&1); then
   printf 'SKIP: shellcheck too old for --rcfile (needs 0.10.0+) — generated-shell lint case not run\n' >&2
 else
-  assert_eq "generated shell is ShellCheck-clean" "" \
-    "$(shellcheck --rcfile="$SC_RC" "$FULL_A"/*.sh "$FULL_B" 2>&1)"
+  lint="$(shellcheck --rcfile="$SC_RC" "$FULL_A"/*.sh "$FULL_B" 2>&1)" && rc=0 || rc=$?
+  assert_eq "generated shell is ShellCheck-clean" "0" "$rc${lint:+ $lint}"
 fi
 
 if command -v shfmt >/dev/null 2>&1; then
