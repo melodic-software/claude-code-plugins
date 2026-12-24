@@ -21,6 +21,7 @@ from test_transcript_run import (
     entry,
     lock_options,
     make_host,
+    read_local,
     write_script,
 )
 from transcript_sources import SourceEntry
@@ -505,13 +506,8 @@ def test_diagnostics_keep_the_readers_report_and_count_a_platform_mismatch(
 
 def test_the_child_hello_reports_its_own_platform(host, tmp_path):
     config, _ = host
-    options = {
-        **lock_options(tmp_path),
-        "reader_platform": "windows",
-        "automount_root": str(tmp_path),
-    }
-    read = transcript_run.read_remote(
-        entry(config, None), options=options, data_dir=data_dir(tmp_path)
+    read = read_local(
+        config, tmp_path, reader_platform="windows", automount_root=str(tmp_path)
     )
     assert read.hello["platform"] == transcript_sources.local_platform(), (
         "no header arg rewrites the reader's self-report"
