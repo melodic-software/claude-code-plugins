@@ -89,7 +89,7 @@ standards_cache::_extends() {
 
 standards_cache::hook_jobs() {
   local cfg="$1" root="${2%/*}" all="" own names name file matches
-  local -a pending=("$2") matched found
+  local -a pending=("$2") matched extended
   local -A read_files=()
   while ((${#pending[@]})); do
     file="${pending[0]}"
@@ -102,7 +102,7 @@ standards_cache::hook_jobs() {
     own="$(standards_cache::_own_jobs "$cfg" "$file")" || return 1
     all+="${own:+$own$'\n'}"
     names="$(standards_cache::_extends "$file")" || return 1
-    found=()
+    extended=()
     while IFS= read -r name; do
       [[ -n "$name" ]] || continue
       if ! matches="$(standards_cache::_extended_files "$root" "$name")"; then
@@ -110,18 +110,25 @@ standards_cache::hook_jobs() {
         return 1
       fi
       mapfile -t matched <<<"$matches"
-      found+=("${matched[@]}")
+      extended+=("${matched[@]}")
     done <<<"$names"
-    pending=("${found[@]}" "${pending[@]}")
+    pending=("${extended[@]}" "${pending[@]}")
   done
   printf '%s' "$all"
 }
 
 standards_cache::_extended_files() (
-  shopt -s dotglob
+  shopt -s dotglob nullglob
+  IFS=""
   pattern="$2"
   [[ "$pattern" == /* ]] || pattern="$1/$pattern"
-  matches="$(compgen -G "$pattern")" && sort <<<"$matches"
+  matched_none=1
+  for match in $pattern; do
+    [[ -f "$match" ]] || continue
+    printf '%s\n' "$match"
+    matched_none=0
+  done
+  return "$matched_none"
 )
 
 standards_cache::_own_jobs() {
