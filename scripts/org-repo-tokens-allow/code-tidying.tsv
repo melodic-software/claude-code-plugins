@@ -1,13 +1,13 @@
 # Counted org-repo-token exceptions for plugin `code-tidying` (scripts/check-org-repo-tokens.sh).
 # Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
-plugins/code-tidying/git-hooks/comment-lint.sh	melodic-software/standards	1	byte copy of the shared engine (engine-source.txt); the engine names its source repository
+plugins/code-tidying/git-hooks/comment-lint.sh	melodic-software/standards	1	byte copy of the shared engine, written by the standards sync; the engine names its source repository
 plugins/code-tidying/git-hooks/entries.json	melodic-software/claude-code-plugins	1	shipped default lefthook remote; install.mjs uses the installed marketplace's git URL when it has one
-plugins/code-tidying/lib/automation-conventions.sh	melodic-software/standards	1	byte copy of the shared engine (engine-source.txt); the engine names its source repository
-plugins/code-tidying/lib/standards-checkout.sh	melodic-software/standards	2	byte copy of the shared engine (engine-source.txt); the engine names its source repository
+plugins/code-tidying/lib/automation-conventions.sh	melodic-software/standards	1	byte copy of the shared engine, written by the standards sync; the engine names its source repository
+plugins/code-tidying/lib/standards-checkout.sh	melodic-software/standards	2	byte copy of the shared engine, written by the standards sync; the engine names its source repository
 plugins/code-tidying/schemas/code-tidying.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/code-tidying/schemas/comment-policy.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
-plugins/code-tidying/scripts/comment-settings.sh	melodic-software/standards	11	byte copy of the shared engine (engine-source.txt); the engine names its source repository
+plugins/code-tidying/scripts/comment-settings.sh	melodic-software/standards	11	byte copy of the shared engine, written by the standards sync; the engine names its source repository
 plugins/code-tidying/skills/tidy/SKILL.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/code-tidying/skills/tidy/areas/docs-prose.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/code-tidying/skills/tidy/areas/shell-tooling.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc

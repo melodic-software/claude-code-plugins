@@ -5,7 +5,7 @@ plugins/source-control/lib/automation-conventions.sh	melodic-software/standards	
 plugins/source-control/lib/resolve-convention-pattern.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/source-control/lib/resolve-convention-pattern.sh	melodic-software/standards.	2	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/source-control/lib/standards-checkout.sh	melodic-software/standards	2	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
-plugins/source-control/scripts/lib/worktree-verdicts.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
+plugins/source-control/scripts/lib/worktree-verdicts.sh	melodic-software/standards	1	byte copy of the standards file, written by the standards sync; it names its source repository
 plugins/source-control/reference/config-resolution-policy.md	melodic-software/claude-code-plugins	5	raw link to this marketplace's own published doc
 plugins/source-control/reference/config-resolution.md	melodic-software/claude-code-plugins	6	raw link to this marketplace's own published doc
 plugins/source-control/reference/providers/github/babysit-prs/safety.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
