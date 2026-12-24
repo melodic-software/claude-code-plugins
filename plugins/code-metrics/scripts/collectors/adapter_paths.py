@@ -234,6 +234,16 @@ def source_lines(path: str) -> list[str]:
         return []
 
 
+def count_lines(path: str) -> tuple[int, int]:
+    total = blank = 0
+    with Path(path).open("rb") as handle:
+        for raw in handle:
+            total += 1
+            if not raw.strip():
+                blank += 1
+    return total, blank
+
+
 def non_blank(lines: list[str]) -> int:
     return sum(1 for line in lines if line.strip())
 

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +10,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -28,9 +28,21 @@ def make_stub(directory: Path, capture: Path | None = CAPTURE) -> None:
     )
 
 
-def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
+def run(
+    *args: str, path_prefix: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT, "shellmetrics", *args, env_opts=RunEnv(path_prefix=path_prefix)
+    )
+
+
+def collect(tmp: str) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "bash",
+        "cyclomatic",
+        f"{SOURCES}/cm-sample.sh",
+        path_prefix=Path(tmp),
     )
 
 
@@ -55,15 +67,9 @@ class ShellmetricsAdapterTests(unittest.TestCase):
     def test_collect_drops_the_pseudo_rows_and_keeps_the_functions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "bash",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.sh",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual([r["function"] for r in rows], ["greet"])
             row = rows[0]
             self.assertEqual(row["file"], f"{SOURCES}/cm-sample.sh")
@@ -79,26 +85,14 @@ class ShellmetricsAdapterTests(unittest.TestCase):
             broken = Path(tmp) / "broken.csv"
             broken.write_text("shellmetrics said nothing useful\n", encoding="utf-8")
             make_stub(Path(tmp), capture=broken)
-            result = run(
-                "collect",
-                "bash",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.sh",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
             self.assertIn("no parseable", result.stderr)
 
     def test_collect_reports_empty_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), capture=None)
-            result = run(
-                "collect",
-                "bash",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.sh",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
 
     def test_usage_errors_exit_2(self) -> None:

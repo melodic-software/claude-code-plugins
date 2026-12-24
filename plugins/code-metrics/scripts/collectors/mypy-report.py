@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -80,11 +81,13 @@ def _join(prefix: str, name: str) -> str:
     return f"{prefix}.{name}" if prefix else name
 
 
-def _crawl_dir(directory: Path, base: Path) -> str | None:
-    if directory == base:
+@functools.cache
+def _crawl_dir(path: str, base: str) -> str | None:
+    directory = Path(path)
+    if directory == Path(base):
         return ""
-    parent, name = directory.parent, directory.name
-    if not name or parent == directory:
+    parent, name = str(directory.parent), directory.name
+    if not name or parent == path:
         return None
     if name.endswith("-stubs"):
         name = name[:-6]
@@ -108,7 +111,7 @@ def module_name(path: str, base: str) -> str:
         if filename.endswith(ext):
             stem = filename[: -len(ext)]
             break
-    prefix = _crawl_dir(parent, Path(base).absolute()) or ""
+    prefix = _crawl_dir(str(parent), str(Path(base).absolute())) or ""
     return prefix if stem == "__init__" else _join(prefix, stem)
 
 

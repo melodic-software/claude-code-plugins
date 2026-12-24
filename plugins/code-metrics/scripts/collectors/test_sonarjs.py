@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +10,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -42,9 +42,20 @@ def make_plugin(directory: Path) -> Path:
 
 def run(
     *args: str, path_prefix: Path | None = None, cwd: Path | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT, "sonarjs", *args, env_opts=RunEnv(path_prefix=path_prefix, cwd=cwd)
+    )
+
+
+def collect(tmp: str) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "typescript",
+        "cognitive",
+        f"{SOURCES}/cm-sample.ts",
+        path_prefix=Path(tmp),
+        cwd=make_plugin(Path(tmp) / "project"),
     )
 
 
@@ -77,17 +88,9 @@ class SonarjsAdapterTests(unittest.TestCase):
     def test_collect_treats_the_reporting_exit_code_as_success(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), exit_code=1)
-            work = make_plugin(Path(tmp) / "project")
-            result = run(
-                "collect",
-                "typescript",
-                "cognitive",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-                cwd=work,
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             row = rows[0]
             self.assertEqual(row["file"], f"{SOURCES}/cm-sample.ts")
@@ -103,30 +106,14 @@ class SonarjsAdapterTests(unittest.TestCase):
             broken = Path(tmp) / "broken.json"
             broken.write_text("not json", encoding="utf-8")
             make_stub(Path(tmp), capture=broken)
-            work = make_plugin(Path(tmp) / "project")
-            result = run(
-                "collect",
-                "typescript",
-                "cognitive",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-                cwd=work,
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
             self.assertIn("no parseable", result.stderr)
 
     def test_collect_reports_empty_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), capture=None)
-            work = make_plugin(Path(tmp) / "project")
-            result = run(
-                "collect",
-                "typescript",
-                "cognitive",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-                cwd=work,
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
 
     def test_usage_errors_exit_2(self) -> None:

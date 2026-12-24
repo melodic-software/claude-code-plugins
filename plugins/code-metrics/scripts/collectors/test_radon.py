@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +10,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -32,8 +32,20 @@ def make_stub(directory: Path, cc: Path | None = CC_CAPTURE) -> None:
     )
 
 
-def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
+def run(
+    *args: str, path_prefix: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(SCRIPT, "radon", *args, env_opts=RunEnv(path_prefix=path_prefix))
+
+
+def collect(tmp: str, measure: str) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "python",
+        measure,
+        f"{SOURCES}/cm_sample.py",
+        path_prefix=Path(tmp),
+    )
 
 
 class RadonAdapterTests(unittest.TestCase):
@@ -60,15 +72,9 @@ class RadonAdapterTests(unittest.TestCase):
     def test_collect_cyclomatic_includes_closures_with_their_own_ranges(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "python",
-                "cyclomatic",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "cyclomatic")
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(sorted(r["function"] for r in rows), ["classify", "inner"])
             outer = next(r for r in rows if r["function"] == "classify")
             self.assertEqual((outer["start_line"], outer["end_line"]), (9, 20))
@@ -82,15 +88,9 @@ class RadonAdapterTests(unittest.TestCase):
     def test_collect_halstead_has_no_line_range_and_says_so(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "python",
-                "halstead",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "halstead")
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             row = rows[0]
             self.assertEqual(row["function"], "classify")
@@ -109,14 +109,8 @@ class RadonAdapterTests(unittest.TestCase):
     def test_collect_function_lines_reports_the_iso_percentage(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "python",
-                "function_lines",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            result = collect(tmp, "function_lines")
+            rows = rows_of(result)
             outer = next(r for r in rows if r["function"] == "classify")
             self.assertEqual(outer["values"]["function_lines"], 10)
             self.assertAlmostEqual(
@@ -128,26 +122,14 @@ class RadonAdapterTests(unittest.TestCase):
             broken = Path(tmp) / "broken.json"
             broken.write_text("not json", encoding="utf-8")
             make_stub(Path(tmp), cc=broken)
-            result = run(
-                "collect",
-                "python",
-                "cyclomatic",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "cyclomatic")
             self.assertEqual(result.returncode, 3)
             self.assertIn("no parseable", result.stderr)
 
     def test_collect_reports_empty_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), cc=None)
-            result = run(
-                "collect",
-                "python",
-                "cyclomatic",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "cyclomatic")
             self.assertEqual(result.returncode, 3)
 
     def test_usage_errors_exit_2(self) -> None:

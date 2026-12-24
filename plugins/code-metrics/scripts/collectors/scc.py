@@ -5,11 +5,11 @@ import json
 import os
 import shutil
 import sys
-from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
     argv_path,
+    count_lines,
     dispatch,
     normalize,
     path_probe,
@@ -49,12 +49,7 @@ def _chunks(files: list[str]) -> list[list[str]]:
 
 
 def _count_lines(path: str) -> dict[str, int | None]:
-    total = blank = 0
-    with Path(path).open("rb") as handle:
-        for raw in handle:
-            total += 1
-            if not raw.strip():
-                blank += 1
+    total, blank = count_lines(path)
     return {
         "lines_total": total,
         "lines_blank": blank,

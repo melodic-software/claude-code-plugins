@@ -11,6 +11,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -145,7 +146,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = self._collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 2)
             language_row, file_row = rows
             self.assertEqual(result.stderr, "")
@@ -215,7 +216,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
                 path_prefix=stubs,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(
                 [(r["file"], r["values"]["any_count"]) for r in rows],
                 [
@@ -281,7 +282,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
                 cwd=Path(tmp),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(
                 [(r["file"], r["values"]["any_count"]) for r in rows],
                 [(None, 1), ("src/node_modules_helper.ts", 1)],
@@ -307,7 +308,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
                 path_prefix=stubs,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(
                 [r["file"] for r in rows], [None, "src/a.ts", "src/sub/b.ts"]
             )
@@ -321,7 +322,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = self._collect(tmp, exit_code=1)
             self.assertEqual(result.returncode, 0, result.stderr)
-            row = json.loads(result.stdout.splitlines()[0])
+            row = rows_of(result)[0]
             self.assertEqual(row["values"]["type_coverage_pct"], 55.55)
 
     def test_a_capture_without_details_reports_a_null_any_count(self) -> None:
@@ -332,7 +333,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
             terse.write_text(json.dumps(payload), encoding="utf-8")
             result = self._collect(tmp, capture=terse)
             self.assertEqual(result.returncode, 0, result.stderr)
-            row = json.loads(result.stdout.splitlines()[0])
+            row = rows_of(result)[0]
             self.assertIsNone(row["values"]["any_count"])
             self.assertEqual(row["values"]["typed_identifiers"], 5)
 
@@ -354,7 +355,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
             )
             result = self._collect(tmp, capture=empty)
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             self.assertIsNone(rows[0]["values"]["type_coverage_pct"])
             self.assertEqual(rows[0]["values"]["any_count"], 0)

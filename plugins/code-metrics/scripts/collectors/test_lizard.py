@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +10,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -26,9 +26,21 @@ def make_stub(directory: Path, capture: Path | None = CAPTURE) -> None:
     write_stub(directory / "lizard", version_gate("1.24.0") + body)
 
 
-def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
+def run(
+    *args: str, path_prefix: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT, "lizard", *args, env_opts=RunEnv(path_prefix=path_prefix)
+    )
+
+
+def collect(tmp: str, measure: str) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "python",
+        measure,
+        f"{SOURCES}/cm_sample.py",
+        path_prefix=Path(tmp),
     )
 
 
@@ -64,15 +76,9 @@ class LizardAdapterTests(unittest.TestCase):
     def test_collect_cyclomatic_carries_start_and_end_lines(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "python",
-                "cyclomatic",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "cyclomatic")
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 2)
             outer = next(r for r in rows if r["function"] == "classify")
             self.assertEqual(outer["file"], f"{SOURCES}/cm_sample.py")
@@ -94,21 +100,15 @@ class LizardAdapterTests(unittest.TestCase):
                 f"./{SOURCES}/cm-sample.go",
                 path_prefix=Path(tmp),
             )
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual([r["file"] for r in rows], [f"./{SOURCES}/cm-sample.go"])
 
     def test_collect_function_lines_reports_the_iso_percentage(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "python",
-                "function_lines",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "function_lines")
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             outer = next(r for r in rows if r["function"] == "classify")
             self.assertEqual(outer["values"]["function_lines"], 10)
             self.assertAlmostEqual(
@@ -121,26 +121,14 @@ class LizardAdapterTests(unittest.TestCase):
             broken = Path(tmp) / "broken.csv"
             broken.write_text("not a lizard record\n", encoding="utf-8")
             make_stub(Path(tmp), capture=broken)
-            result = run(
-                "collect",
-                "python",
-                "cyclomatic",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "cyclomatic")
             self.assertEqual(result.returncode, 3)
             self.assertIn("no parseable", result.stderr)
 
     def test_collect_reports_empty_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), capture=None)
-            result = run(
-                "collect",
-                "python",
-                "cyclomatic",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "cyclomatic")
             self.assertEqual(result.returncode, 3)
 
     def test_usage_errors_exit_2(self) -> None:
@@ -159,19 +147,13 @@ class LizardAdapterTests(unittest.TestCase):
             reversed_csv.write_text("\n".join(reversed(lines)) + "\n", encoding="utf-8")
             body = f'printf "%s\\n" "$@" > "{argv_log}"\ncat "{reversed_csv}"\n'
             write_stub(root / "lizard", version_gate("1.24.0") + body)
-            result = run(
-                "collect",
-                "python",
-                "cyclomatic",
-                f"{SOURCES}/cm_sample.py",
-                path_prefix=root,
-            )
+            result = collect(tmp, "cyclomatic")
             self.assertEqual(result.returncode, 0, result.stderr)
             argv = argv_log.read_text(encoding="utf-8").splitlines()
             self.assertIn("-t", argv)
             t_idx = argv.index("-t")
             self.assertTrue(argv[t_idx + 1].isdigit() and int(argv[t_idx + 1]) >= 1)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(
                 [(r["function"], r["start_line"]) for r in rows],
                 [("classify", 9), ("classify.inner", 12)],
