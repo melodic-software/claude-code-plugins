@@ -153,6 +153,11 @@ if grep -qF '"lean_prompt"' "$PROBE"; then
 else
   fail "the lean-prompt probe is missing from the skill's reference folder"
 fi
+if tr -s '[:space:]' ' ' <"$PROBE" | grep -qE 'unrecognized name and gets the shorter prompt'; then
+  ok "the lean-prompt probe explains the zero of a model name the table does not list"
+else
+  fail "the lean-prompt probe dropped the unrecognized-name rule"
+fi
 
 outputout="$(node -e '
 const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));

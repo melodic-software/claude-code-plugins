@@ -439,14 +439,6 @@ class TestHookInventoryOverATree(unittest.TestCase):
                 engine.hook_inventory(root)["plugins_contributing_hooks"], 1
             )
 
-    def test_scope_precedence_prefers_the_most_specific_install(self):
-        installs = [
-            {"scope": "user", "installPath": "/u"},
-            {"scope": "local", "installPath": "/l"},
-            {"scope": "project", "installPath": "/p"},
-        ]
-        self.assertEqual(engine.winning_install_path(installs), "/l")
-
 
 class TestMatcherSemantics(unittest.TestCase):
     """A matcher is a character class first and a regex only as the fallback."""

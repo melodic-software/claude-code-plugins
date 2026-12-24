@@ -438,7 +438,7 @@ dotdot_plugins_repo="$(fixture_repo "plugins/alpha/skills/a/SKILL.md" \
   "see ${_up4}plugins/beta/skills/foo/SKILL.md")" || exit 2
 out="$(cd "$dotdot_plugins_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "../plugins/ cross-plugin SKILL.md cite → exit 1" 1 "$?"
-assert_contains "../plugins/ cite emitted once" "$out" "${_up4}plugins/beta/skills/foo/SKILL.md"
+assert_exit "../plugins/ cite emitted once" 1 "$(grep -cF "${_up4}plugins/beta/skills/foo/SKILL.md" <<<"$out")"
 
 dot_id_repo="$(fixture_repo "docs/guide.md" "Enable foo@acme-market.")" || exit 2
 mkdir -p "$dot_id_repo/.claude-plugin"

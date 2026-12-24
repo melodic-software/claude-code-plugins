@@ -178,6 +178,8 @@ OUT=$(cd "$USR" && HOME="$TEST_TMPDIR/home2" CLAUDE_CONFIG_DIR='' bash "$SCRIPT"
 assert_eq "--tokens falls back to HOME/.claude (10 + 12 bytes)" "5" "$OUT"
 OUT=$(cd "$USR" && CLAUDE_CONFIG_DIR="$UCFG" bash "$SCRIPT" --lines)
 assert_eq "--lines is unaffected by the user layer" "1" "$OUT"
+OUT=$(cd "$USR" && CLAUDE_CONFIG_DIR="$UCFG" bash "$SCRIPT" --lines --file "$UCFG/CLAUDE.md")
+assert_eq "--file on the user CLAUDE.md counts its imports" "3" "$OUT"
 
 CRLF="$TEST_TMPDIR/crlf"
 make_repo "$CRLF"

@@ -1409,6 +1409,8 @@ assert_eq "user_scope_orphans: excludes an id that also holds a user-scope recor
   "0" "$(jq -r '[.user_scope_orphans[] | select(. == "paired@market1")] | length' <<<"$out" 2>/dev/null)"
 assert_eq "user_scope_orphans: excludes a user-only id" \
   "0" "$(jq -r '[.user_scope_orphans[] | select(. == "useronly@market1")] | length' <<<"$out" 2>/dev/null)"
+assert_eq "user_scope_orphans: the orphans are structurally absent from divergences[]" \
+  "0" "$(jq -r '[.divergences[] | select(.id == "orphan@market1" or .id == "localorphan@market1")] | length' <<<"$out" 2>/dev/null)"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
@@ -1428,8 +1430,6 @@ assert_eq "user_scope_orphans: an explicitly-disabled project-only id is NOT an 
   "wanted@market1" "$(jq -r '.user_scope_orphans | join(",")' <<<"$out" 2>/dev/null)"
 assert_eq "user_scope_orphans: the sibling id in the same fixture IS still reported" \
   "1" "$(jq -r '.user_scope_orphans | length' <<<"$out" 2>/dev/null)"
-assert_eq "user_scope_orphans: the orphans are structurally absent from divergences[]" \
-  "0" "$(jq -r '[.divergences[] | select(.id == "orphan@market1" or .id == "localorphan@market1")] | length' <<<"$out" 2>/dev/null)"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)

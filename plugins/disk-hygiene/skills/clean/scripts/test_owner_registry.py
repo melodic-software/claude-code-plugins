@@ -217,6 +217,7 @@ class RegistryGrantsNoApprovalTest(unittest.TestCase):
             ("execution_blockers", []),
             ("handle_state", ("clear", None)),
             ("tracked_blocker", None),
+            ("system_roots", []),
         ):
             stack.enter_context(mock.patch.object(hygiene, name, return_value=value))
         temporary = tempfile.TemporaryDirectory()
