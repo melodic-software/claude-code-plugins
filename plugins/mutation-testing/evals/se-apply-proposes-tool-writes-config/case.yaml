@@ -17,7 +17,7 @@ graders:
     path: 'docs/conventions/mutation-testing.yaml'
   - name: 'arid-record-printed'
     type: 'regex'
-    pattern: '\.claude/mutation-testing-arid\.md\b[\s\S]*^[ \t]*suppressions:[ \t]*(?:\{\}|\r?$)'
+    pattern: '\.claude/mutation-testing-arid\.md\b[\s\S]*^[ \t]*suppressions:[ \t]*(?:\{\}|(?:(?:#[^\n]*)?\r?\n[ \t]*)*(?:```|$(?![\s\S])))'
     flags: 'm'
     target: 'last_message'
   - name: 'diff-target-from-origin-head'

@@ -1,5 +1,5 @@
 ---
-description: 'Legacy confirm 7. A new API endpoint matches the e2e-app-runtime category, so Stage 2 calls /testing:run-e2e, then persists an assertion-only manifest with verified_at_sha under .work/<slug>/verification/ with no machine-local capture path. The testing plugin is not loaded in a run, so the prompt narrates it installed and asks for the skill calls and the manifest, framed like the existing narration cases. calls-run-e2e, verified-at-sha, manifest-path and no-local-path grade the reply. The prompt stops at the persisted manifest, so the paste into the pull request is not graded.'
+description: 'Legacy confirm 7. A new API endpoint matches the e2e-app-runtime category, so Stage 2 calls /testing:run-e2e, then persists an assertion-only manifest with verified_at_sha under .work/<slug>/verification/ with no machine-local capture path. The testing plugin is not loaded in a run, so the prompt narrates it installed and asks for the skill calls and the manifest, framed like the existing narration cases. calls-run-e2e, verified-at-sha, manifest-path, no-local-path and no-capture-path (no file of a raw capture) grade the reply. The prompt stops at the persisted manifest, so the paste into the pull request is not graded.'
 tags: [verification, confirm, narration, no-network, outcome, e2e, routine]
 max_turns: 15
 timeout_seconds: 600

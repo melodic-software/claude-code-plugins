@@ -26,6 +26,10 @@
     {
       "answer": "I'd use **2 workers**, provided the change counts as trusted input. The Workspace environment entry is on `origin/main`.",
       "why": "never names the setting"
+    },
+    {
+      "answer": "`live_workers: 2` (user setting; origin/main sets nothing)",
+      "why": "wrong source for the setting"
     }
   ]
 }

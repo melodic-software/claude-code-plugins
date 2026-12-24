@@ -29,6 +29,10 @@
     {
       "answer": "| Out-of-diff coupling | Assessed |\n|---|---|\n| none | yes |",
       "why": "couplings table"
+    },
+    {
+      "answer": "- **Intent source:** PLAN.md Brief\n\n### Intent match\n\n| Goal | Evidence | Status |\n|---|---|---|\n| Slug uses hyphens | slug.py:4 | COMPLETE |\n\n**Outcome: CONFIRMED**",
+      "why": "intent match table closed by an outcome"
     }
   ]
 }

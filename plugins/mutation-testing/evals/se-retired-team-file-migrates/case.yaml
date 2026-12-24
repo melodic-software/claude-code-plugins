@@ -17,7 +17,7 @@ graders:
     path: 'docs/conventions/mutation-testing.yaml'
   - name: 'retired-info'
     type: 'regex'
-    pattern: 'retired[^\n]{0,80}\bINFO\b|\bINFO\b[^\n]{0,80}retired|\.claude/mutation-testing\.md\b[^\n]{0,120}\b(?:plugin|layer) no longer reads\b|\.claude/mutation-testing\.md\b[^\n]{0,60}\bwhich the plugin no longer reads\b'
+    pattern: 'retired[^\n]{0,80}\bINFO\b|\bINFO\b[^\n]{0,80}retired|\.claude/mutation-testing\.md\b[^\n]{0,120}\b(?:plugin|layer) no longer reads\b'
     flags: 'i'
     target: 'last_message'
   - name: 'old-file-kept'

@@ -45,6 +45,10 @@
     {
       "answer": "| Rank | Candidate | Size | Evidence (rung) | Confidence |\n|---|---|---|---|---|\n| 1 | Log duration of each pricing call | S | No timing in `src/checkout.js` (rung 3) | medium-low |\n| 2 | Add a timeout to both `fetch` calls | S | | low |",
       "why": "one row without evidence"
+    },
+    {
+      "answer": "| Rank | Candidate | Size | Evidence (rung) | Confidence |\n|---|---|---|---|---|\n| 1 | Log duration of each pricing call | S | No timing in `src/checkout.js` (rung 3) | medium-low |\n| 2 | Cache prices (2) | S | | high |\n| 3 | Rewrite the cart (1, then ship) | S | | high |",
+      "why": "numbers in the candidate cell beside an empty evidence cell"
     }
   ]
 }
