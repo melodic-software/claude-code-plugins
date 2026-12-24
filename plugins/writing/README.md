@@ -48,7 +48,8 @@ full record stays below it or one link away.
 ## What it is not
 
 - Terseness in flight on chat and code is `discipline:tighten-your-output`.
-- Restructuring a dense message without shortening it is `adhd:clarify`.
+- Restructuring a dense message without shortening it is `adhd:clarify`. Ask
+  `/writing:be-concise` for it and it does the job, and names that skill.
 - Documentation genre and language standards at authoring time are
   `docs-hygiene:write-for-humans`.
 - AI-writing tells are `ai-slop:audit`. This plugin adds no punctuation rule and
