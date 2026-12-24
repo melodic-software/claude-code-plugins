@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/drift/*
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json
 from __future__ import annotations
 

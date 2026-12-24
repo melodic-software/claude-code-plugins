@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/scripts/tests/test_save_point_shape4.py plugins/session-flow/scripts/tests/test_save_point_shape4_moved.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 # test-scope: plugins/session-flow/scripts/tests/fixtures/projects/-work-repo/*.jsonl plugins/session-flow/scripts/away.py plugins/session-flow/scripts/away_files.py plugins/session-flow/scripts/away_launch.py plugins/session-flow/scripts/away_report.py plugins/session-flow/scripts/away_schedule.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/shape4_chain.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
 from __future__ import annotations
 
