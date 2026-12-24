@@ -35,6 +35,7 @@ def _patch(*lines: str) -> str:
 
 
 CALLED = ".github/workflows/leg.yml"
+REMOTE = "o/r/.github/workflows/build.yml@v1"
 LEG = (
     "on:\n  workflow_call:\n    inputs:\n      machine:\n        type: string\n"
     "jobs:\n  a:\n    runs-on: ${{ inputs.machine }}\n    steps: []\n"
@@ -64,20 +65,18 @@ class RunnerInputs(unittest.TestCase):
         return _codes([wf, *also], public, **kw)
 
     def test_a_runner_named_input_holds_when_added_or_changed(self):
-        uses = "o/r/.github/workflows/build.yml@v1"
         for key in ("runner", "runs-on", "build-runner", "RUNNER_LABELS"):
-            for base in ("", _call(uses, key, "small")):
+            for base in ("", _call(REMOTE, key, "small")):
                 with self.subTest(key=key, base=base):
-                    head = _call(uses, key, "big-runner")
+                    head = _call(REMOTE, key, "big-runner")
                     self.assertIn(COST_CODE, self._change(base, head))
 
     def test_a_free_unchanged_or_other_input_does_not_hold(self):
-        uses = "o/r/.github/workflows/build.yml@v1"
-        same = _call(uses, "runner", "big-runner")
+        same = _call(REMOTE, "runner", "big-runner")
         for base, head in (
-            ("", _call(uses, "runner", "ubuntu-24.04")),
+            ("", _call(REMOTE, "runner", "ubuntu-24.04")),
             (same, same + "    secrets: inherit\n"),
-            ("", _call(uses, "machine", "big-runner")),
+            ("", _call(REMOTE, "machine", "big-runner")),
         ):
             with self.subTest(head=head):
                 self.assertNotIn(COST_CODE, self._change(base, head))
@@ -91,22 +90,21 @@ class RunnerInputs(unittest.TestCase):
                 self.assertNotIn(COST_CODE, codes)
 
     def test_any_new_runner_input_holds_on_a_private_repository(self):
-        head = _call("o/r/.github/workflows/build.yml@v1", "runner", "ubuntu-24.04")
+        head = _call(REMOTE, "runner", "ubuntu-24.04")
         self.assertIn(COST_CODE, self._change("", head, public=False))
 
     def test_a_runner_input_expression_gaining_a_larger_runner_holds(self):
-        call = _call("o/r/.github/workflows/build.yml@v1", "runner", "${{ matrix.os }}")
+        call = _call(REMOTE, "runner", "${{ matrix.os }}")
         job = "    strategy:\n      matrix:\n        os: [{}]\n"
         base = call + job.format("ubuntu-24.04")
         head = call + job.format("ubuntu-24.04, big-runner")
         self.assertIn(COST_CODE, self._change(base, head))
 
     def test_a_block_scalar_runner_input_is_read_by_its_text(self):
-        uses = "o/r/.github/workflows/build.yml@v1"
         block = "  call:\n    uses: {}\n    with:\n      runner: >-\n        {}\n"
-        free = block.format(uses, "ubuntu-24.04")
+        free = block.format(REMOTE, "ubuntu-24.04")
         self.assertNotIn(COST_CODE, self._change("", free))
-        self.assertIn(COST_CODE, self._change(free, block.format(uses, "big-runner")))
+        self.assertIn(COST_CODE, self._change(free, block.format(REMOTE, "big-runner")))
 
     def test_many_expression_inputs_read_the_caller_once(self):
         text = "jobs:\n" + "".join(
@@ -124,10 +122,7 @@ class RunnerInputs(unittest.TestCase):
         self.assertIn("big-runner", [label for _, _, label in found])
 
     def test_a_flow_runner_input_expression_gaining_a_larger_runner_holds(self):
-        uses = "o/r/.github/workflows/build.yml@v1"
-        call = (
-            f'  call:\n    uses: {uses}\n    with: {{runner: "${{{{ matrix.os }}}}"}}\n'
-        )
+        call = f'  call:\n    uses: {REMOTE}\n    with: {{runner: "${{{{ matrix.os }}}}"}}\n'
         job = "    strategy:\n      matrix:\n        os: [{}]\n"
         base = call + job.format("ubuntu-24.04")
         head = call + job.format("ubuntu-24.04, big-runner")
@@ -148,12 +143,11 @@ class RunnerInputs(unittest.TestCase):
                 self.assertIn("${{ vars.BIG }}", found)
 
     def test_a_quoted_json_runner_list_in_a_flow_input_is_read_whole(self):
-        uses = "o/r/.github/workflows/build.yml@v1"
         call = (
             '  call:\n    uses: {}\n    with: {{runner: \'["ubuntu-24.04", "{}"]\'}}\n'
         )
-        base = call.format(uses, "windows-latest")
-        self.assertIn(COST_CODE, self._change(base, call.format(uses, "big-runner")))
+        base = call.format(REMOTE, "windows-latest")
+        self.assertIn(COST_CODE, self._change(base, call.format(REMOTE, "big-runner")))
 
     def test_apostrophes_in_plain_flow_values_keep_every_key(self):
         for text, key in (
@@ -180,10 +174,9 @@ class RunnerInputs(unittest.TestCase):
         self.assertLess(time.process_time() - started, 2)
 
     def test_a_runner_named_setting_that_is_not_a_runner_does_not_hold(self):
-        uses = "o/r/.github/workflows/build.yml@v1"
         for value in ("true", "false", "3"):
             with self.subTest(value=value):
-                head = _call(uses, "cleanup-runner", value)
+                head = _call(REMOTE, "cleanup-runner", value)
                 self.assertNotIn(COST_CODE, self._change("", head))
         for line in ("+      runner-cache: false", "+    runs-on: ubuntu-24.04"):
             with self.subTest(line=line):
@@ -271,9 +264,7 @@ class RunnerInputs(unittest.TestCase):
                     head = _call(f"./{CALLED}", "name", value)
                     codes = self._change("", head, called_texts=texts)
                     self.assertEqual(COST_CODE in codes, held, value)
-                remote = _call(
-                    "o/r/.github/workflows/build.yml@v1", "name", "big-runner"
-                )
+                remote = _call(REMOTE, "name", "big-runner")
                 self.assertNotIn(
                     COST_CODE, self._change("", remote, called_texts=texts)
                 )
@@ -309,7 +300,7 @@ class RunnerInputs(unittest.TestCase):
             "on:\n  workflow_dispatch:\n    inputs:\n      runner:\n"
             "        default: >-\n          {}\njobs:\n"
             + _call(
-                "o/r/.github/workflows/build.yml@v1",
+                REMOTE,
                 "runner",
                 "${{{{ inputs.runner }}}}",
             )
@@ -319,11 +310,10 @@ class RunnerInputs(unittest.TestCase):
         self.assertNotIn(COST_CODE, self._texts(small, small + "# note\n"))
 
     def test_an_escaped_double_quoted_json_runner_list_is_read_whole(self):
-        uses = "o/r/.github/workflows/build.yml@v1"
         call = '  call:\n    uses: {}\n    with: {{runner: "[\\"ubuntu-24.04\\", \\"{}\\"]"}}\n'
-        base = call.format(uses, "windows-latest")
-        self.assertIn(COST_CODE, self._change(base, call.format(uses, "big-runner")))
-        free = call.format(uses, "ubuntu-latest")
+        base = call.format(REMOTE, "windows-latest")
+        self.assertIn(COST_CODE, self._change(base, call.format(REMOTE, "big-runner")))
+        free = call.format(REMOTE, "ubuntu-latest")
         self.assertNotIn(COST_CODE, self._change("", free))
         self.assertEqual(
             [v for _, k, v in _risk._call_inputs(f"jobs:\n{base}") if k == "runner"],
