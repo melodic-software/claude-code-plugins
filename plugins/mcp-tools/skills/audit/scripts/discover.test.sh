@@ -19,21 +19,25 @@ pass() {
 fail() {
   CASE=$((CASE + 1))
   FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected to contain: %s\n' "$1" "$2" >&2
+  printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2
 }
 assert_contains() {
   case "$2" in
     *"$3"*) pass "$1" ;;
-    *) fail "$1" "$3" ;;
+    *) fail "$1" "expected to contain: $3" ;;
   esac
 }
-assert_exit() {
+assert_not_contains() {
+  case "$2" in
+    *"$3"*) fail "$1" "must not contain: $3" ;;
+    *) pass "$1" ;;
+  esac
+}
+assert_eq() {
   if [[ "$2" == "$3" ]]; then
     pass "$1"
   else
-    CASE=$((CASE + 1))
-    FAILED=$((FAILED + 1))
-    printf 'FAIL: %s\n  expected exit %s, got %s\n' "$1" "$2" "$3" >&2
+    fail "$1" "expected [$2], got [$3]"
   fi
 }
 
@@ -118,7 +122,7 @@ def deep_buried_tool() -> str:
     return ""
 PY
 
-assert_exit "--help exits 0" 0 "$(
+assert_eq "--help exits 0" 0 "$(
   bash "$DISCOVER" --help >/dev/null 2>&1
   echo $?
 )"
@@ -126,10 +130,7 @@ assert_exit "--help exits 0" 0 "$(
 out="$(CLAUDE_PROJECT_DIR="$proj" bash "$DISCOVER" --path "$proj")"
 assert_contains "server count present" "$out" "Server count:"
 assert_contains "typescript tool discovered" "$out" "Tool: payments_charge_card"
-case "$out" in
-  *commented_out_tool*) fail "commented-out registration excluded" "no commented_out_tool" ;;
-  *) pass "commented-out registration excluded" ;;
-esac
+assert_not_contains "commented-out registration excluded" "$out" "commented_out_tool"
 assert_contains "invalid-name tool discovered for C9" "$out" 'Tool: bad tool'
 assert_contains "single-quoted typescript tool discovered" "$out" "Tool: search_docs"
 assert_contains "python tool discovered" "$out" "Tool: get_report"
@@ -138,59 +139,34 @@ assert_contains "dotnet combined-attribute tool discovered" "$out" "Tool: AddIte
 assert_contains "dotnet separate-Description tool discovered" "$out" "Tool: RemoveItem"
 assert_contains "dotnet attribute Name wins over method name" "$out" "Tool: inventory_rename_item"
 assert_contains "typescript non-'server' variable discovered" "$out" "Tool: custom_variable_tool"
-case "$out" in
-  *disabled_example*) fail "commented-out python decorator excluded" "no disabled_example" ;;
-  *) pass "commented-out python decorator excluded" ;;
-esac
-case "$out" in
-  *"Tool: RenameItem"*) fail "attribute-named dotnet tool not duplicated under method name" "no RenameItem" ;;
-  *) pass "attribute-named dotnet tool not duplicated under method name" ;;
-esac
-case "$out" in
-  *DisabledExample*) fail "commented-out dotnet attribute excluded" "no DisabledExample" ;;
-  *) pass "commented-out dotnet attribute excluded" ;;
-esac
+assert_not_contains "commented-out python decorator excluded" "$out" "disabled_example"
+assert_not_contains "attribute-named dotnet tool not duplicated under method name" "$out" "Tool: RenameItem"
+assert_not_contains "commented-out dotnet attribute excluded" "$out" "DisabledExample"
 assert_contains "dotnet class attribute does not duplicate tool" "$out" "Tool: ListItems"
-case "$out" in
-  *"Tool: ListItems"*)
-    tool_count="$(printf '%s' "$out" | grep -c 'Tool: ListItems' || true)"
-    if [[ "$tool_count" -eq 1 ]]; then
-      pass "dotnet ListItems appears exactly once"
-    else
-      fail "dotnet ListItems appears exactly once" "count=1"
-    fi
-    ;;
-  *) fail "dotnet ListItems appears exactly once" "Tool: ListItems" ;;
-esac
+assert_eq "dotnet ListItems appears exactly once" 1 "$(grep -c 'Tool: ListItems' <<<"$out")"
 assert_contains "server label derived (payments)" "$out" "Server: payments"
 assert_contains "runtime tagged (python)" "$out" "Runtime: python"
-case "$out" in
-  *deep_buried_tool*) fail "depth cap excludes buried tool" "no deep_buried_tool" ;;
-  *) pass "depth cap excludes buried tool" ;;
-esac
+assert_not_contains "depth cap excludes buried tool" "$out" "deep_buried_tool"
 
 scoped="$(CLAUDE_PROJECT_DIR="$proj" bash "$DISCOVER" --path "$proj/reports")"
 assert_contains "scoped run finds in-scope tool" "$scoped" "Tool: get_report"
-case "$scoped" in
-  *payments_charge_card*) fail "scoped run excludes out-of-scope tool" "no payments_charge_card" ;;
-  *) pass "scoped run excludes out-of-scope tool" ;;
-esac
+assert_not_contains "scoped run excludes out-of-scope tool" "$scoped" "payments_charge_card"
 
 unscoped="$(cd "$proj/payments/node/src" && CLAUDE_PROJECT_DIR="$proj" bash "$DISCOVER")"
 assert_contains "unscoped CLAUDE_PROJECT_DIR scan finds sibling server" "$unscoped" "Tool: get_report"
 
 outside="$(mktemp -d)" || exit 2
-assert_exit "--path outside project refused (exit 3)" 3 "$(
+assert_eq "--path outside project refused (exit 3)" 3 "$(
   CLAUDE_PROJECT_DIR="$proj" bash "$DISCOVER" --path "$outside" 2>/dev/null
   echo $?
 )"
 rm -rf "$outside"
 
-assert_exit "unknown arg exits 2" 2 "$(
+assert_eq "unknown arg exits 2" 2 "$(
   bash "$DISCOVER" --unknown 2>/dev/null
   echo $?
 )"
-assert_exit "--path without value exits 2" 2 "$(
+assert_eq "--path without value exits 2" 2 "$(
   bash "$DISCOVER" --path 2>/dev/null
   echo $?
 )"

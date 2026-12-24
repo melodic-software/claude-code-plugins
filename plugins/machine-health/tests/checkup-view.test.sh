@@ -60,6 +60,16 @@ const check = (name, cond, detail) => {
   }
 };
 
+const throws = (fn) => {
+  try {
+    fn();
+    return false;
+  } catch {
+    return true;
+  }
+};
+const styleOf = (html) => /<style>([^]*?)<\/style>/i.exec(html)?.[1] ?? "";
+
 const hostile = [
   "<script>globalThis.pwned = 1</script>",
   '<img src=x onerror="document.title=\'pwned\'">',
@@ -129,9 +139,7 @@ check("a remediation shows its id and nothing else",
   JSON.stringify(data.remediations) === JSON.stringify([{ title: "restart-stopped-service" }, { title: "clear-temp-files" }]), JSON.stringify(data.remediations));
 check("the id map offers a mute only for keyed, unmuted items of an id-shaped check", JSON.stringify(rows) === JSON.stringify(expectedRows), JSON.stringify(rows));
 check("an item with no key carries no mute pick", data.areas[1].items[1].mute.length === 0 && data.areas[1].items[1].detail === "cannot be muted");
-let threw = false;
-try { toCheckupData({}, []); } catch { threw = true; }
-check("latest.json with no checks array is refused", threw);
+check("latest.json with no checks array is refused", throws(() => toCheckupData({}, [])));
 
 // The CLI build.
 const latestPath = `${work}/latest.json`;
@@ -139,8 +147,9 @@ const views = `${work}/views`;
 mkdirSync(views);
 const notesFile = `discovery-${stamp}.md`;
 writeFileSync(latestPath, `\ufeff${JSON.stringify({ ...latest, discovery_path: `D:\\Reports\\reports\\${notesFile}` })}`);
-const args = ["--latest", latestPath, "--views-dir", views, "--run-stamp", stamp, "--remediations", "restart-stopped-service,clear-temp-files", "--report", "decision-report.md"];
-const runBuilder = (argv) => spawnSync("node", [builder, ...argv], { encoding: "utf8", timeout: 60000 });
+const builderArgs = (viewsDir, remediations) => ["--latest", latestPath, "--views-dir", viewsDir, "--run-stamp", stamp, "--remediations", remediations, "--report", "decision-report.md"];
+const args = builderArgs(views, "restart-stopped-service,clear-temp-files");
+const runBuilder = (argv, env = process.env) => spawnSync("node", [builder, ...argv], { encoding: "utf8", timeout: 60000, env });
 const run = runBuilder(args);
 check("a page builds", run.status === 0, run.stderr);
 check("the builder writes exactly the run's three files",
@@ -177,16 +186,14 @@ try {
   refused = err;
 }
 check("the builder refuses a run value that is not an opaque token", refused instanceof ViewBuildError && refused.failures.includes("opaque:value"), refused?.message);
-threw = false;
-try { withRunChoice(template.replace('value="run-stamp"', ""), stamp); } catch { threw = true; }
-check("a template without the run placeholder is refused", threw);
+check("a template without the run placeholder is refused", throws(() => withRunChoice(template.replace('value="run-stamp"', ""), stamp)));
 const badStamp = runBuilder([...args.slice(0, 5), "../x", ...args.slice(6)]);
 check("a malformed run stamp exits 2", badStamp.status === 2, badStamp.status);
 check("an unknown flag exits 2", runBuilder([...args, "--out", "x"]).status === 2);
 writeFileSync(`${work}/bad.json`, "not json");
 check("latest.json that is not JSON exits 1", runBuilder(["--latest", `${work}/bad.json`, ...args.slice(2)]).status === 1);
 
-const rawStyle = /<style>([^]*?)<\/style>/i.exec(template)?.[1] ?? "";
+const rawStyle = styleOf(template);
 check("the template defines no literal palette color", !/#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])|rgb\(|hsl\(/i.test(rawStyle));
 check("default page embeds shipped token layer, toggle, comment box and focus floor",
   page.includes("--ivory: #FAF9F5;") &&
@@ -218,13 +225,16 @@ writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
   '    svg: \'<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" fill="#1A4D8F"/></svg>\'',
   '    label: "Acme Health"',
 ].join("\n") + "\n");
-const brandEnv = { ...process.env, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome };
-delete brandEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
-const brandedRun = spawnSync("node", [builder, "--latest", latestPath, "--views-dir", brandViews, "--run-stamp", stamp, "--remediations", "restart-stopped-service", "--report", "decision-report.md"], { encoding: "utf8", timeout: 60000, env: brandEnv });
+const isolatedEnv = (projectDir) => {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: projectDir, HOME: emptyHome, USERPROFILE: emptyHome };
+  delete env.CLAUDE_PLUGIN_OPTION_BRANDING;
+  return env;
+};
+const brandedRun = runBuilder(builderArgs(brandViews, "restart-stopped-service"), isolatedEnv(brandRepo));
 const brandedPage = brandedRun.status === 0 ? readFileSync(`${brandViews}/checkup-${stamp}.html`, "utf8") : "";
 check("branded checkup page builds and passes interactive profile", brandedRun.status === 0 && validateView(brandedPage).ok, brandedRun.stderr || validateView(brandedPage).failures);
 check("branded checkup emits contrast-floor notice on stderr", brandedRun.stderr.includes("notice:") && brandedRun.stderr.includes("fg"));
-const brandedStyle = /<style>([^]*?)<\/style>/i.exec(brandedPage)?.[1] ?? "";
+const brandedStyle = styleOf(brandedPage);
 check("branded checkup strips all leading token header comments", !brandedStyle.includes("GENERATED") && !brandedStyle.includes("Provenance:"));
 check("branded checkup applies palette, type, logo slot and enforces contrast floor",
   brandedPage.includes("--bg: #F8F4EC;") &&
@@ -238,9 +248,7 @@ check("branded checkup applies palette, type, logo slot and enforces contrast fl
   brandedPage.includes("outline: 3px solid var(--focus)"));
 const optViews = `${work}/opt-views`;
 mkdirSync(optViews, { recursive: true });
-const optEnv = { ...process.env, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome };
-delete optEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
-const optRun = spawnSync("node", [builder, "--latest", latestPath, "--views-dir", optViews, "--run-stamp", stamp, "--remediations", "restart-stopped-service", "--report", "decision-report.md", "--branding-option", '{"logo":{"label":"CLI Health"}}'], { encoding: "utf8", timeout: 60000, env: optEnv });
+const optRun = runBuilder([...builderArgs(optViews, "restart-stopped-service"), "--branding-option", '{"logo":{"label":"CLI Health"}}'], isolatedEnv(emptyHome));
 const optPage = optRun.status === 0 ? readFileSync(`${optViews}/checkup-${stamp}.html`, "utf8") : "";
 check("--branding-option passes userConfig branding into checkup page", optRun.status === 0 && optPage.includes('<span class="rv-brand-label">CLI Health</span>'), optRun.stderr);
 
