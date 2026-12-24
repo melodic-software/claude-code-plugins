@@ -20,9 +20,8 @@ rdt_bounded_to() {
     }
     wait "$__bt_pid" || exit "$(($? == 127 ? 124 : $?))"
   ) || __bt_rc=$?
-  # bash can lose the status of a process substitution and report 255; every command run here only reads
-  if ((__bt_rc == 255)) && [[ -z "${__bt_again:-}" ]]; then
-    local __bt_again=1
+  if ((__bt_rc == 255)) && [[ -z "${__bt_retried_lost_status:-}" ]]; then
+    local __bt_retried_lost_status=1
     rdt_bounded_to "$__bt_dest" "$__bt_limit" "$@"
     return
   fi
