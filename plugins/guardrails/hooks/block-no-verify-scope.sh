@@ -72,7 +72,7 @@ def own: if .Background or ((.Redirs // []) | length) > 0 then tail
     | select(all($hd[]; .[0] >= $r[1] or .[1] <= $r[0])) | "\($r[0]) \($r[1])" end'
 
 BNV_BOUND_JQ="$BNV_AST_DEFS"'
-def plain: test("^[A-Za-z0-9_./:@%+,=-]+$") and (startswith("-") | not) and (test("(^|/)\\.\\.(/|$)") | not);
+def plain: test("^[A-Za-z0-9_./:@%+,=-]+$") and (test("^[-:@%+,=]") | not) and (test("(^|/)\\.\\.(/|$)") | not);
 def uses: any(.. | objects; .Type? == "ParamExp" and .Param.Value == $n);
 def writer: "(^|[^A-Za-z0-9_])(tar|bsdtar|unzip|cp|mv|install|ln|rsync)([^A-Za-z0-9_]|$)";
 def chain: if .Cmd.Type? == "BinaryCmd" and (.Cmd.Op | IN("&&", "||")) and (.Background | not)
@@ -83,14 +83,15 @@ def temp: (.Args // []) as $a | ($a | map(stat)) as $w | ($w[1:] | map(select(st
     and all($w[1:][] | select(startswith("-")); IN("-d", "--directory", "-q", "--quiet", "-t", "-dt", "-dq", "-qd"))
     and any($w[1:][]; IN("-d", "--directory", "-dt", "-dq", "-qd")) and ($t | length) <= 1)
   | if ($t | length) == 0 then "\($tmp)/tmp.XXXXXXXXXX"
-    else $t[0] | select(plain and contains("XXX")) | if any($w[]; IN("-t", "-dt")) then select(contains("/") | not) | "\($tmp)/\(.)" else . end end;
+    else $t[0] | select(plain and (split("/") | last | contains("XXX") and length <= 64)) | if any($w[]; IN("-t", "-dt")) then select(contains("/") | not) | "\($tmp)/\(.)" else . end end;
 def bound: select((.Background or .Negated) | not) | select(((.Redirs // []) | length) == 0) | .Cmd
   | select(.Type? == "CallExpr" and ((.Args // []) | length) == 0 and ((.Assigns // []) | length) == 1) | .Assigns[0]
   | select(.Name.Value == $n and (.Append | not) and (.Naked | not) and .Index == null and .Array == null) | .Value // {}
   | if ((.Parts // []) | length) == 1 and (.Parts[0] | .Type == "CmdSubst" or (.Type == "DblQuoted" and ((.Parts // []) | length) == 1
         and .Parts[0].Type == "CmdSubst"))
     then .Parts[0] | if .Type == "DblQuoted" then .Parts[0] else . end | select((.Stmts | length) == 1) | .Stmts[0]
-      | select((.Background or .Negated) | not) | select(all(.Redirs[]?; no_write)) | .Cmd | select(.Type? == "CallExpr")
+      | select((.Background or .Negated) | not) | select(all(.Redirs[]?; .Op == ">" and .N.Value? == "2" and (.Word | stat) == "/dev/null"))
+      | .Cmd | select(.Type? == "CallExpr")
       | {k: "mktemp", v: temp}
     else stat | select(plain) | {k: "literal", v: .} end;
 def inert($b; $after):
@@ -114,6 +115,7 @@ def redir_ok($b): no_write or (.Op | IN("<<", "<<-"))
     and ($b.v as $v | . != $v and (startswith($v + "/") | not))));
 def stays_inside: (.Args | map(stat)) as $w | $w[1:] as $o
   | if $w[0] | IN("tar", "bsdtar") then ($o[0] // "" | test("^(-.*|[xzvfjJaZpkmohC]+)$"))
+      and ([($o[0] | select(test("^[A-Za-z]*C"))), ($o[] | select(test("^-[A-Za-z]*C|^--directory")))] | length) == 1
       and all(range(1; $o | length); . as $i | ($o[$i] | startswith("\u0001") | not) or ($o[$i - 1] | test("^-?[A-Za-z]*[fC]$|^--(file|directory)$")))
       and all($o[]; (startswith("-") | not) or . == "-" or test("^-[xzvfjJaZpkmohC]+$|^--(extract|get|file|directory|gzip|gunzip|xz|bzip2|zstd|strip-components|exclude|no-same-owner|no-same-permissions|verbose|keep-old-files|wildcards|overwrite|touch)(=|$)"))
     elif $w[0] == "rsync" then all($o[]; test("^-[^-]*[eTMB]|^--(rsh|rsync-path|backup-dir|log|partial-dir|temp|write|remote)") | not)
@@ -234,19 +236,60 @@ scratch_dir_to() {
   printf -v "$1" '%s' "$p"
 }
 
+BNV_SHELL_SET_RE='^(STATUS|PIPESTATUS|ARGV|ARGC|LINES|COLUMNS|ERRNO|ERRNOS|GID|EGID|USERNAME|MATCH|MBEGIN|MEND|PROMPT.*|PS[0-9]|TTY.*|TRY_.*|ZSH.*)$'
+
 bound_dir_to() {
   local w="$2" n re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:?\?[^}]*)?\}$'
   local -a got=()
   while [[ "$w" == ?*/ ]]; do w="${w%/}"; done
   [[ "$w" =~ $re ]] || return 1
   n="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-  [[ ! "${n^^}" =~ $HOOK_BIND_SPECIAL_RE ]] || return 1
+  [[ ! "${n^^}" =~ $HOOK_BIND_SPECIAL_RE && ! "${n^^}" =~ $BNV_SHELL_SET_RE ]] || return 1
   bnv_ast_to got "$BNV_BOUND_JQ" --arg n "$n" --arg tmp "${TMPDIR:-/tmp}" || return 1
   ((${#got[@]} == 2)) || return 1
   w="${got[1]}"
+  [[ "$w" =~ ^[A-Za-z0-9_./:@%+,=~-]+$ && "$w" != [A-Za-z]:* && "$w" != //* ]] || return 1
   [[ "$w" == /* ]] || w="$PWD/$w"
   [[ "${got[0]}" != mktemp || (-d "${w%/*}/" && -w "${w%/*}/") ]] || return 1
-  scratch_dir_to "$1" "$w"
+  scratch_dir_to "$1" "$w" || return 1
+  [[ "${got[0]}" != mktemp || "$2" == *:\?* ]] || write_judged_if_empty "$n"
+}
+
+write_judged_if_empty() {
+  local n="$1" i word bare option
+  local -a left=() words=("${SEG_WORDS[@]}")
+  # shellcheck disable=SC2034 # false-positive: read by file_write_check below
+  local -a HOOK_SEG_REDIR_OP=()
+  ((! JUDGING_EMPTY && ${#words[@]} == ${#HOOK_SEG_WORD_QUOTED[@]})) || return 1
+  for i in "${!words[@]}"; do
+    word="${words[i]}"
+    option=""
+    if [[ "$word" == --*=* ]]; then
+      option="${word%%=*}="
+      word="${word#*=}"
+    fi
+    bare="${word%"${word##*[!/]}"}"
+    if [[ "$bare" != "\$$n" && "$bare" != "\${$n}" && "$bare" != "\${$n?"*'}' ]]; then
+      left+=("$option$word")
+    elif [[ "$word" != "$bare" ]]; then
+      left+=("$option/")
+    elif [[ -n "$option" ]]; then
+      left+=("$option")
+    elif ((HOOK_SEG_WORD_QUOTED[i])); then
+      case "${words[0]}" in
+        rsync | unzip) left+=(.) ;;
+        *) left+=("") ;;
+      esac
+    fi
+  done
+  JUDGING_EMPTY=1
+  file_write_check "${left[@]}"
+  JUDGING_EMPTY=0
+}
+
+empty_write_is_safe() {
+  local p out
+  [[ "$1" != *['*?[{']* ]] && cd_resolve_to p "$1" && scratch_dir_to out "$p"
 }
 
 GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'

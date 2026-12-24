@@ -68,6 +68,8 @@ hook_config_pair() {
 
 # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
 CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol|trailer|mergetool|difftool|browser|man|guitool|gc|interactive|imap|instaweb|help|web|sendemail|submodule|url)(\.|$)'
+JUDGING_EMPTY=0
+SEG_WORDS=()
 HOME_REPOINT=0
 SEG_HOME_REPOINT=0
 # shellcheck disable=SC2034 # false-positive: filled by shell_c_words_to for block-no-verify.sh
@@ -458,6 +460,7 @@ cd_track() {
 
 write_target() {
   local kind shown="${2:-$1}"
+  ((JUDGING_EMPTY)) && empty_write_check "$1"
   path_kind_to kind "$1"
   case "$kind" in
     hooks)
@@ -474,6 +477,12 @@ write_target() {
       ;;
     *) ;;
   esac
+}
+
+empty_write_check() {
+  [[ -z "$1" ]] || empty_write_is_safe "$1" ||
+    block "hooks-dir-write" \
+      "BLOCKED: if mktemp fails, its variable is empty and this command writes to $1, which this hook cannot tell from a git hooks directory. Write the variable as \"\${NAME:?}\", which stops the command when it is empty. $HOOK_INSTALL_FIX"
 }
 
 source_scope() {
@@ -644,11 +653,15 @@ tar_extracts() {
 }
 
 write_dir_target() {
-  local d s t kind blanket=0 bound
+  local d s t kind blanket=0 bound fix
   local -a targets=()
   [[ "${1:-}" == --blanket ]] && blanket=1 && shift
   d="$1"
   shift
+  if ((JUDGING_EMPTY)); then
+    [[ -n "$d" ]] || return 0
+    empty_write_check "$d"
+  fi
   targets=("$d")
   ((blanket)) && targets+=("$d/hooks/x" "$d/config")
   for s; do
@@ -665,8 +678,10 @@ write_dir_target() {
       return
     fi
     if [[ "$d" =~ ^\$([A-Za-z_][A-Za-z0-9_]*|\{[^/}]*\})/*$ ]]; then
+      fix="Set the variable once in the same command, to a literal path or to \$(mktemp -d), outside any git directory, and run nothing but mkdir on that folder before the write."
+      [[ "$TOOL_NAME" == PowerShell ]] && fix="Spell the destination out as a literal path outside any git directory."
       block "hooks-dir-write" \
-        "BLOCKED: this command writes files into $d, a folder this hook cannot tell from a git directory, whose hooks git runs with no permission check. Set the variable once in the same command, to a literal path or to \$(mktemp -d), outside any git directory, and run nothing but mkdir on that folder before the write. $HOOK_INSTALL_FIX"
+        "BLOCKED: this command writes files into $d, a folder this hook cannot tell from a git directory, whose hooks git runs with no permission check. $fix $HOOK_INSTALL_FIX"
     fi
     write_target "$t" "$d"
   done
@@ -675,6 +690,7 @@ write_dir_target() {
 file_write_check() {
   local -a w=("$@") args=()
   local i n=$# cmd a inplace=0 kind vf
+  SEG_WORDS=("$@")
   for i in "${!HOOK_SEG_REDIR_OP[@]}"; do
     case "${HOOK_SEG_REDIR_OP[i]}" in
       '>' | '>>' | '>|' | '<>') write_target "${HOOK_SEG_REDIR_TARGET[i]}" ;;

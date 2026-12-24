@@ -18,7 +18,7 @@ REPO="$TEST_TMPDIR/repo"
 BARE="$TEST_TMPDIR/bare"
 git init -q "$REPO"
 git init -q --bare "$BARE"
-mkdir "$TEST_TMPDIR/tmp" "$TEST_TMPDIR/plain" "$TEST_TMPDIR/holds"
+mkdir "$TEST_TMPDIR/a b" "$TEST_TMPDIR/tmp" "$TEST_TMPDIR/plain" "$TEST_TMPDIR/holds"
 ln -s "$REPO/.git/hooks" "$TEST_TMPDIR/holds/hooks"
 ln -s "$REPO/.git" "$TEST_TMPDIR/link"
 ln -s "$REPO/.git/hooks" "$TEST_TMPDIR/hooklink"
@@ -53,6 +53,17 @@ d=@T@/new; mkdir -p ${d:?}; tar xf a.tar -C ${d:?}; cd $d; make
 d=@T@/plain; tar xf a.tar -C $d
 d=@T@/plainlink/sub; tar xf a.tar -C $d
 d=out; mkdir -p $d; tar xf a.tar -C $d
+T=$(mktemp -d 2>/dev/null); tar xf a.tar -C $T
+T=$(mktemp -d); cp -r .git/hooks "$T"
+T=$(mktemp -d); cp -r .git/hooks $T
+T=$(mktemp -d); tar xf a.tar -C "$T" .git/hooks
+T=$(mktemp -d); tar xf a.tar -C ${T:?} .git/hooks
+T=$(mktemp -d); tar xzf a.tgz -C $T --strip-components=1
+T=$(mktemp -d); cp -r src docs $T
+T=$(mktemp -d); rsync -a src/ "$T/"
+T=$(mktemp -d); tar xf a.tar --directory=$T .git/hooks
+A=$(mktemp -d); B=$(mktemp -d); cp -r $A $B
+cd "$R" && T=$(mktemp -d) && tar xf a.tar -C $T
 d=@T@/new; cp -r src/hooks $d
 EOF
 
@@ -136,6 +147,45 @@ T=$(mktemp -d -p .git); tar xf a.tar -C $T
 T=$(mktemp -d --tmpdir=.git x.XXXXX); tar xf a.tar -C $T
 T=$(mktemp -d @T@/gone/x.XXXXX); cp -r evil .git/x $T
 T=$(mktemp); tar xf a.tar -C $T
+T=$(mktemp -d >&2); tar xf a.tar -C $T .git/hooks
+T=$(mktemp -d >&2); tar xf a.tar -C "$T"
+T=$(mktemp -d >/dev/null); cp pre-commit .git/hooks $T
+T=$(mktemp -d &>/dev/null); cp pre-commit .git/hooks $T
+T=$(mktemp -d 2>&1); tar xf a.tar -C $T
+T=$(mktemp -d /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaXXXXXX); tar xf a.tar -C "$T"
+T=$(mktemp -d @T@/aXXXXXX/plain); tar xf a.tar -C "$T"
+T=$(mktemp -d @T@/plainXXXXXX/x); cp -r evil .git/x $T
+T=$(mktemp -d); tar xf a.tar -C $T .git/hooks
+T=$(mktemp -d); tar xf a.tar -C ${T} .git
+T=$(mktemp -d); tar xf a.tar -C ${T?} .git
+T=$(mktemp -d); tar xf a.tar -C $T @T@/link
+T=$(mktemp -d); tar xf a.tar -C $T @T@/bare
+T=$(mktemp -d); tar xf a.tar -C $T *
+T=$(mktemp -d); tar xf a.tar -C $T $X
+T=$(mktemp -d); cp -r pre-commit .git/hooks $T
+T=$(mktemp -d); cp -r evil @T@/link $T
+T=$(mktemp -d); cp -r evil $T/../x $T
+T=$(mktemp -d); cp -r -t $T .git/hooks pre-commit
+T=$(mktemp -d); mv hooks .git $T
+T=$(mktemp -d); tar xf a.tar --directory $T .git
+T=$(mktemp -d); cp -r evil -- .git $T 2>/dev/null
+A=$(mktemp -d); B=$(mktemp -d); cp -r x $A $B
+T=$(mktemp -d); mv config .git $T
+T=$(mktemp -d); install config .git $T
+T=$(mktemp -d); rsync -a src/ .git $T
+T=$(mktemp -d); unzip -d $T .git a.zip
+cd @T@/bare; T=$(mktemp -d); rsync -a src/ "$T"
+cd @T@/bare; T=$(mktemp -d); unzip a.zip -d "$T"
+d==new; tar xf a.tar -C $d
+IFS=x; T=$(mktemp -d); tar xf a.tar -C $T
+pipestatus=@T@/new; true; tar xf a.tar -C $pipestatus
+COLUMNS=@T@/new; tar xf a.tar -C $COLUMNS
+d=C:/work/bare; tar xf a.tar -C $d
+d=c:work; tar xf a.tar -C $d
+d=//host/share; tar xf a.tar -C $d
+d=x; tar xf a.tar -C sub -C $d
+T=$(mktemp -d); tar xf a.tar -C $T one -xC .git two
+T=$(mktemp -d); tar xf a.tar -C "$T" one -C @T@/bare two
 d=@T@/new; tar xf a.tar -C $d; bash -c 'd=.git; tar xf b.tar -C $d'
 d=@T@/new; tar xf a.tar -C $d; tar xf b.tar -C '$d'
 d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; bash -c "tar xf b.tar -C $d"
@@ -259,6 +309,21 @@ expect_both "scope: a configured hooks path the interpreter names (blocked)" 2 -
   --command 'grep x tools/hooks/pre-commit; python3 w.py tools/hooks/pre-commit'
 expect_both "scope: a variable bound to the configured hooks path (blocked)" 2 --chdir "$REPO" \
   --command 'd=tools/hooks; tar xf a.tar -C $d'
+expect_both "scope: a write that lands in the hooks folder when mktemp fails (blocked)" 2 \
+  --command 'T=$(mktemp -d); tar xf a.tar -C $T .git/hooks'
+guard_invoke --chdir "$REPO" --command 'T=$(mktemp -d); cp -r evil "$T/../x" $T'
+assert_contains "scope: the refusal shows how to stop on an empty variable" "$GUARD_ERR" '${NAME:?}'
+expect "scope: TMPDIR with a space splits an unquoted mktemp folder (blocked)" 2 --chdir "$REPO" \
+  --command 'T=$(mktemp -d); tar xf a.tar -C $T' -- "TMPDIR=$TEST_TMPDIR/a b"
+expect "scope: TMPDIR at a Windows drive (blocked)" 2 --chdir "$REPO" \
+  --command 'T=$(mktemp -d); tar xf a.tar -C "$T"' -- "TMPDIR=C:/work"
+guard_invoke --tool PowerShell --command 'Copy-Item -Recurse src $dest'
+assert_eq "scope: PowerShell copy into a variable folder (blocked)" 2 "$GUARD_RC"
+assert_contains "scope: PowerShell is told to spell the folder out" "$GUARD_ERR" 'Spell the destination out as a literal path'
+assert_absent "scope: PowerShell is not told to bind the variable" "$GUARD_ERR" 'mktemp'
+expect "scope: the PowerShell advice passes" 0 --tool PowerShell --command 'Copy-Item -Recurse src C:/work/new'
+guard_invoke --command 'Z=1; cp -r src $dest'
+assert_contains "scope: Bash is told to bind the variable" "$GUARD_ERR" 'mktemp -d'
 expect "scope: PowerShell keeps the whole-command check (blocked)" 2 --tool PowerShell \
   --command "python -c 'print(1)'; Select-String .githooks docs/x"
 
