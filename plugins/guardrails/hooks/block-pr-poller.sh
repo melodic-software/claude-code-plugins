@@ -335,6 +335,7 @@ if ((! PRP_LOOP)); then
   else
     PRP_REST="$PRP_SCAN"
     while [[ "$PRP_REST" =~ $PRP_FOR_RE ]]; do
+      PRP_FOR_HEAD="${BASH_REMATCH[0]}"
       PRP_LIST="${BASH_REMATCH[2]}"
       if ((PRP_FG_BASH && ! PRP_FG_SHELL_C)); then
         if [[ "$PRP_LIST" =~ $PRP_COUNT_FOR_RE ]]; then
@@ -345,7 +346,7 @@ if ((! PRP_LOOP)); then
         PRP_LOOP=1
         break
       fi
-      PRP_REST="${PRP_REST#*"${BASH_REMATCH[0]}"}"
+      PRP_REST="${PRP_REST#*"$PRP_FOR_HEAD"}"
     done
   fi
 fi
