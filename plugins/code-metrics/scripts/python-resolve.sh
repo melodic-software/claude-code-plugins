@@ -15,12 +15,12 @@ cm_resolve_python() {
     printf 'code-metrics needs bash 4 or later (this is %s); macOS: brew install bash; Windows: run under Git Bash\n' "$BASH_VERSION" >&2
     return 2
   fi
-  local here candidate resolved probe
-  here="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
-  CM_PYTHON_FLOOR="$(sed -n 's/^MIN_PYTHON = (\([0-9]*\), \([0-9]*\)).*/\1.\2/p' "$here/report.py")"
-  [[ -n "$CM_PYTHON_FLOOR" ]] || CM_PYTHON_FLOOR="3.9"
+  local floor candidate resolved probe
+  floor="$(sed -n 's/^MIN_PYTHON = //p' "${BASH_SOURCE[0]%/*}/python_floor.py")"
+  CM_PYTHON_FLOOR="$(sed -E 's/^\((3), ([0-9]+)\) if .* else \((3), ([0-9]+)\)$/\3.\4+ (\1.\2+ on Windows)/' <<<"$floor")"
   export CM_PYTHON_FLOOR
-  probe="import sys; floor = tuple(int(p) for p in '$CM_PYTHON_FLOOR'.split('.')); print('ok'); raise SystemExit(0 if sys.version_info >= floor else 1)"
+  CM_PYTHON_MISSING="Python $CM_PYTHON_FLOOR not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again"
+  probe="import sys; print('ok'); raise SystemExit(sys.version_info < ($floor))"
   PY=()
   CM_PY_NATIVE=()
   for candidate in python3 python; do

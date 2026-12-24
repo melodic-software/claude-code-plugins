@@ -12,20 +12,23 @@ source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 ALL_ON=$'base-merge\tenabled\nplan-evidence\tenabled\ncode-review\tenabled\nsecurity-review\tenabled\nverify\tenabled\nevidence\tenabled'
 
+DEFAULTS=$'source\tdefault\n'"$ALL_ON"
+fail_closed() { printf 'source\tfail-closed\t%s\n%s' "$1" "$ALL_ON"; }
+
 ON_DEFAULT=(--base main --default-branch main)
 read_doc() { printf '%s' "$1" | bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null; }
 
 out=$(read_doc '')
-assert_eq "an empty document runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
+assert_eq "an empty document runs every step by default" "$DEFAULTS" "$out"
 
 out=$(read_doc $'pr_open_state: ready\n')
-assert_eq "a file without pre_ready runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
+assert_eq "a file without pre_ready runs every step by default" "$DEFAULTS" "$out"
 
 out=$(read_doc $'pre_ready: []\n')
-assert_eq "an empty list runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
+assert_eq "an empty list runs every step by default" "$DEFAULTS" "$out"
 
 out=$(read_doc $'pre_ready: []\n  # - step: verify\n  #   enabled: "false"\n')
-assert_eq "an empty list above a commented-out item runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
+assert_eq "an empty list above a commented-out item runs every step by default" "$DEFAULTS" "$out"
 
 out=$(read_doc $'pre_ready:\n  - step: base-merge\n    enabled: true\n  - step: code-review\n    enabled: false\n  - step: verify\n    enabled: true\n')
 assert_eq "a disabled step is off and every other step stays on" \
@@ -38,7 +41,7 @@ assert_eq "the evidence step can be disabled" \
 check_fail_closed() {
   local label="$1" doc="$2" reason="$3" got
   got=$(read_doc "$doc")
-  assert_eq "$label runs every step" $'source\tfail-closed\t'"$reason"$'\n'"$ALL_ON" "$got"
+  assert_eq "$label runs every step" "$(fail_closed "$reason")" "$got"
 }
 
 check_fail_closed "an unknown step" \
@@ -102,10 +105,10 @@ check_fail_closed "an empty value under a two-space base indent" \
 
 out=$(printf 'pre_ready:\n  - step: verify\n' | env item_0_enabled=false bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null)
 assert_eq "an inherited item_0_enabled does not fill a missing enabled value" \
-  $'source\tfail-closed\tstep \'verify\' has no enabled value in pre_ready\n'"$ALL_ON" "$out"
+  "$(fail_closed "step 'verify' has no enabled value in pre_ready")" "$out"
 out=$(printf 'pre_ready:\n  - enabled: false\n' | env item_0_step=verify bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null)
 assert_eq "an inherited item_0_step does not fill a missing step" \
-  $'source\tfail-closed\tpre_ready item 0 has no step\n'"$ALL_ON" "$out"
+  "$(fail_closed "pre_ready item 0 has no step")" "$out"
 
 check_fail_closed "a repeated key inside an item" \
   $'pre_ready:\n  - step: verify\n    enabled: false\n    step: code-review\n' "docs/conventions/source-control.yaml does not parse: line 4: duplicate key \`pre_ready.0.step\` (first at line 2)"
@@ -113,37 +116,36 @@ check_fail_closed "a repeated key inside an item" \
 read_response() { printf '%s' "$1" | bash "$SCRIPT" "${ON_DEFAULT[@]}" --http-response 2>/dev/null; }
 
 out=$(read_response $'HTTP/2.0 200 OK\r\nContent-Type: application/vnd.github.raw\r\n\r\npre_ready:\n  - step: verify\n    enabled: false\n')
-assert_eq "a 200 response is read as the document" \
-  $'source\tconfig\nbase-merge\tenabled\nplan-evidence\tenabled\ncode-review\tenabled\nsecurity-review\tenabled\nverify\tdisabled\nevidence\tenabled' "$out"
+assert_eq "a 200 response is read as the document" "$VERIFY_ONLY_OFF" "$out"
 out=$(read_response $'HTTP/2.0 404 Not Found\r\nContent-Type: application/json\r\n\r\n{"message":"Not Found"}')
-assert_eq "a 404 response runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
+assert_eq "a 404 response runs every step by default" "$DEFAULTS" "$out"
 out=$(read_response $'HTTP/2.0 502 Bad Gateway\r\n\r\n')
 assert_eq "a 5xx response fails closed and runs every step" \
-  $'source\tfail-closed\tthe base read returned HTTP/2.0 502 Bad Gateway\n'"$ALL_ON" "$out"
+  "$(fail_closed "the base read returned HTTP/2.0 502 Bad Gateway")" "$out"
 out=$(read_response '')
 assert_eq "no response fails closed and runs every step" \
-  $'source\tfail-closed\tthe base read returned no response\n'"$ALL_ON" "$out"
+  "$(fail_closed "the base read returned no response")" "$out"
 
 VERIFY_OFF=$'pre_ready:\n  - step: verify\n    enabled: false\n'
 out=$(printf '%s' "$VERIFY_OFF" | bash "$SCRIPT" --base stack/layer-2 --default-branch main - 2>/dev/null)
 assert_eq "a base other than the default branch fails closed and runs every step" \
-  $'source\tfail-closed\tbase stack/layer-2 is not the default branch main\n'"$ALL_ON" "$out"
+  "$(fail_closed "base stack/layer-2 is not the default branch main")" "$out"
 out=$(printf 'HTTP/2.0 200 OK\r\n\r\n%s' "$VERIFY_OFF" | bash "$SCRIPT" --base stack/layer-2 --default-branch main --http-response 2>/dev/null)
 assert_eq "a non-default base fails closed in the response mode too" \
-  $'source\tfail-closed\tbase stack/layer-2 is not the default branch main\n'"$ALL_ON" "$out"
+  "$(fail_closed "base stack/layer-2 is not the default branch main")" "$out"
 out=$(printf '%s' "$VERIFY_OFF" | bash "$SCRIPT" --base main --default-branch '' - 2>/dev/null)
 assert_eq "an unread default branch fails closed and runs every step" \
-  $'source\tfail-closed\tthe base repository\'s default branch could not be read\n'"$ALL_ON" "$out"
+  "$(fail_closed "the base repository's default branch could not be read")" "$out"
 out=$(printf '%s' "$VERIFY_OFF" | bash "$SCRIPT" --base '' --default-branch main - 2>/dev/null)
 assert_eq "an unread base branch fails closed and runs every step" \
-  $'source\tfail-closed\tthe pull request\'s base branch could not be read\n'"$ALL_ON" "$out"
+  "$(fail_closed "the pull request's base branch could not be read")" "$out"
 
 out=$(printf 'pre_ready:\n  - step: verify\n    enabled: fal\000se\n' | bash "$SCRIPT" "${ON_DEFAULT[@]}" - 2>/dev/null)
 assert_eq "a NUL byte in the document fails closed and runs every step" \
-  $'source\tfail-closed\tthe input holds a NUL byte\n'"$ALL_ON" "$out"
+  "$(fail_closed "the input holds a NUL byte")" "$out"
 out=$(printf 'HTTP/2.0 200 OK\r\n\r\npre_ready:\n  - step: verify\n    enabled: fal\000se\n' | bash "$SCRIPT" "${ON_DEFAULT[@]}" --http-response 2>/dev/null)
 assert_eq "a NUL byte in a response fails closed and runs every step" \
-  $'source\tfail-closed\tthe input holds a NUL byte\n'"$ALL_ON" "$out"
+  "$(fail_closed "the input holds a NUL byte")" "$out"
 
 STUB_DIR="$TEST_TMPDIR/stubs"
 mkdir -p "$STUB_DIR"
@@ -170,28 +172,28 @@ assert_contains "the fetch reads the file at the base" "$(cat "$TEST_TMPDIR/call
 assert_contains "the fetch reads the base repository's contents" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/contents/docs/conventions/source-control.yaml"
 out=$(fetch stack/layer-2)
 assert_eq "a fetch on a base other than the default branch fails closed" \
-  $'source\tfail-closed\tbase stack/layer-2 is not the default branch main\n'"$ALL_ON" "$out"
+  "$(fail_closed "base stack/layer-2 is not the default branch main")" "$out"
 printf 'HTTP/2.0 404 Not Found\r\n\r\n{"message":"Not Found"}' >"$TEST_TMPDIR/response"
 : >"$TEST_TMPDIR/response-fails"
 out=$(fetch main)
-assert_eq "a fetch that finds no file runs every step by default" $'source\tdefault\n'"$ALL_ON" "$out"
+assert_eq "a fetch that finds no file runs every step by default" "$DEFAULTS" "$out"
 printf 'HTTP/2.0 502 Bad Gateway\r\n\r\n' >"$TEST_TMPDIR/response"
 out=$(fetch main)
 assert_eq "a fetch answered with a 5xx fails closed" \
-  $'source\tfail-closed\tthe base read returned HTTP/2.0 502 Bad Gateway\n'"$ALL_ON" "$out"
+  "$(fail_closed "the base read returned HTTP/2.0 502 Bad Gateway")" "$out"
 rm -f "$TEST_TMPDIR/response"
 out=$(fetch main)
 assert_eq "a fetch with no response fails closed" \
-  $'source\tfail-closed\tthe base read returned no response\n'"$ALL_ON" "$out"
+  "$(fail_closed "the base read returned no response")" "$out"
 printf 'HTTP/2.0 200 OK\r\n\r\npre_ready:\n  - step: verify\n    enabled: fal\000se\n' >"$TEST_TMPDIR/response"
 rm -f "$TEST_TMPDIR/response-fails"
 out=$(fetch main)
 assert_eq "a NUL byte in a fetched response fails closed" \
-  $'source\tfail-closed\tthe input holds a NUL byte\n'"$ALL_ON" "$out"
+  "$(fail_closed "the input holds a NUL byte")" "$out"
 rm -f "$TEST_TMPDIR/default"
 out=$(fetch main)
 assert_eq "a fetch that cannot read the default branch fails closed" \
-  $'source\tfail-closed\tthe base repository\'s default branch could not be read\n'"$ALL_ON" "$out"
+  "$(fail_closed "the base repository's default branch could not be read")" "$out"
 PATH="$STUB_DIR:$PATH" bash "$SCRIPT" --repo acme/app --base main --default-branch main >/dev/null 2>&1
 assert_exit "a fetch never takes the default branch from the caller" 2 "$?"
 PATH="$STUB_DIR:$PATH" bash "$SCRIPT" --repo acme/app --base main - >/dev/null 2>&1

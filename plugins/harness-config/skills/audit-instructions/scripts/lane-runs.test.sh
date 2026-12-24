@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LR="$SCRIPT_DIR/lane-runs.sh"
@@ -8,10 +9,8 @@ RUN_STATE="$SCRIPT_DIR/../../audit-pass/scripts/run-state.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 write_bytes() {
   mkdir -p "$(dirname "$1")"
@@ -145,14 +144,13 @@ assert_contains "a lane whose digest changed is rerun" "$PLAN" "lane-c	rerun	dig
 assert_contains "a lane with no report is rerun as missing" "$PLAN" "lane-d	rerun	missing"
 assert_contains "a marker that is not the last line does not count" "$PLAN" "lane-e	rerun	incomplete"
 
-PROJ=$(partition "$INPUT")
-PD=$(field "$PROJ" partition_digest)
-LANES=$(printf '%s\n' "$PROJ" | awk -F'\t' '$1 == "lane" {print $2}')
+PD=$(field "$P" partition_digest)
+LANES=$(printf '%s\n' "$P" | awk -F'\t' '$1 == "lane" {print $2}')
 lane_digest() {
   local id="$1"
   shift
   local files
-  mapfile -t files < <(printf '%s\n' "$PROJ" | awk -F'\t' -v id="$id" '$1 == "file" && $2 == id {print $3}')
+  mapfile -t files < <(printf '%s\n' "$P" | awk -F'\t' -v id="$id" '$1 == "file" && $2 == id {print $3}')
   digest --partition-digest "$PD" "$@" -- "${files[@]}"
 }
 RUN2="$TEST_TMPDIR/data/audit-instructions/runs/key/20260928T020000Z"

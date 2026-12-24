@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { flagProblems } from "./check-claude-function-flags.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-claude-function-flags.mjs", import.meta.url));
@@ -76,26 +76,23 @@ test("each problem names the dotfiles claude function, both fixes and this issue
 });
 
 test("the command runs the named binary's --help and exits 1 with one error line per problem", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ccf-"));
-  try {
-    const fake = (name, text) => {
-      const file = join(dir, name);
-      writeFileSync(file, `#!/bin/sh\n[ "$1" = --help ] || exit 9\ncat <<'EOF'\n${text}\nEOF\n`);
-      chmodSync(file, 0o755);
-      return file;
-    };
-    const ok = spawnSync(process.execPath, [SCRIPT, fake("ok", help(RESUME, SETTINGS))], { encoding: "utf8" });
-    assert.equal(ok.status, 0, ok.stderr);
-    assert.match(ok.stdout, /lists -r, --resume and --settings and no --profile/);
-    const bad = spawnSync(process.execPath, [SCRIPT, fake("bad", help(SETTINGS, "  --profile <name>                      x"))], { encoding: "utf8" });
-    assert.equal(bad.status, 1);
-    assert.equal(bad.stdout.split("\n").filter((l) => l.startsWith("::error::")).length, 2);
-    const broken = spawnSync(process.execPath, [SCRIPT, join(dir, "missing")], { encoding: "utf8" });
-    assert.equal(broken.status, 1);
-    assert.match(broken.stdout, /::error::.*did not print its help/);
-    const usage = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8" });
-    assert.equal(usage.status, 2);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = tempDir("ccf-");
+  const fake = (name, text) => {
+    const file = join(dir, name);
+    writeFileSync(file, `#!/bin/sh\n[ "$1" = --help ] || exit 9\ncat <<'EOF'\n${text}\nEOF\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+  const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
+  const ok = run(fake("ok", help(RESUME, SETTINGS)));
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /lists -r, --resume and --settings and no --profile/);
+  const bad = run(fake("bad", help(SETTINGS, "  --profile <name>                      x")));
+  assert.equal(bad.status, 1);
+  assert.equal(bad.stdout.split("\n").filter((l) => l.startsWith("::error::")).length, 2);
+  const broken = run(join(dir, "missing"));
+  assert.equal(broken.status, 1);
+  assert.match(broken.stdout, /::error::.*did not print its help/);
+  const usage = run();
+  assert.equal(usage.status, 2);
 });

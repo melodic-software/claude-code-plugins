@@ -189,6 +189,16 @@ STATUS_CONFIG = (
 )
 
 
+def held_status_config(*states: str) -> str:
+    options = "".join(f'      "{i}": {s}\n' for i, s in enumerate(states, 1))
+    labels = "".join(f"      {s}:\n        - {s}\n" for s in states)
+    order = "".join(f"      - {s}\n" for s in states)
+    return (
+        f"{STATUS_CONFIG}    options:\n{options}    labels:\n{labels}"
+        f"    order:\n{order}"
+    )
+
+
 CAPTURED_FIELD_EVENTS = {
     node["__typename"]: node
     for node in json.loads(
@@ -221,6 +231,10 @@ def status_set(
     else:
         node["newValue" if kind == "IssueFieldChangedEvent" else "value"] = value
     return node
+
+
+def set_to(value: str) -> list[dict[str, Any]]:
+    return [field_event(APP), status_set(HUMAN, value=value)]
 
 
 class AStopOnWorkStatusFieldStorage(unittest.TestCase):
@@ -439,6 +453,18 @@ ID_CASES: list[tuple[list[Any], list[int]]] = [
 ]
 
 
+def node_json(script: str, *args: str) -> Any:
+    node = shutil.which("node")
+    assert node is not None
+    proc = subprocess.run(  # noqa: S603 -- test runs inline JS harness via resolved node
+        [node, "--input-type=module", "-e", script, *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
 @needs_node
 class TheGateAndAdmissionAgree(unittest.TestCase):
     def test_both_read_the_same_source_labels(self) -> None:
@@ -625,18 +651,11 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             "humans": [HUMAN_ID],
             "app": APP_ID,
         }
-        node = shutil.which("node")
-        assert node is not None
-        proc = subprocess.run(  # noqa: S603 -- test runs inline JS harness via resolved node
-            [node, "--input-type=module", "-e", script, json.dumps(payload)],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        admission = node_json(script, json.dumps(payload))
         size = {"id": SIZE_FIELD, "options": {str(SMALL): "small"}}
         values = [{"issue_field_id": SIZE_FIELD, "single_select_option": {"id": SMALL}}]
         for (why, (events, expected)), js in zip(
-            tables.items(), json.loads(proc.stdout), strict=True
+            tables.items(), admission, strict=True
         ):
             with self.subTest(why):
                 self.assertEqual(js, expected, "admission")
@@ -653,15 +672,7 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             " }"
             " console.log(JSON.stringify(found));"
         )
-        node = shutil.which("node")
-        assert node is not None
-        proc = subprocess.run(  # noqa: S603 -- test runs inline JS harness via resolved node
-            [node, "--input-type=module", "-e", script],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        self.assertEqual(sorted(map(ord, ve.JS_SPACE)), json.loads(proc.stdout))
+        self.assertEqual(sorted(map(ord, ve.JS_SPACE)), node_json(script))
 
     def test_the_repository_own_list_never_names_github_actions(self) -> None:
         rules = json.loads(
@@ -695,6 +706,11 @@ def record_comment(
     }
     text = f"{ve.ADMISSION_RECORD_MARKER}\n{json.dumps(record, separators=(',', ':'))}"
     return {"createdAt": at, "lastEditedAt": edited, "body": text, "author": author}
+
+
+def chatter(at: str) -> list[dict[str, Any]]:
+    comment = {"createdAt": at, "lastEditedAt": None, "body": "ok", "author": APP}
+    return [comment] * 150
 
 
 def brief(**kwargs: Any) -> bool:
@@ -745,23 +761,11 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
                 self.assertIs(brief(**kwargs), False)
 
     def test_a_record_150_comments_back_still_counts(self) -> None:
-        chatter = {
-            "createdAt": AFTER,
-            "lastEditedAt": None,
-            "body": "ok",
-            "author": APP,
-        }
-        self.assertIs(brief(briefed=[record_comment(), *[chatter] * 150]), True)
+        self.assertIs(brief(briefed=[record_comment(), *chatter(AFTER)]), True)
 
     def test_a_record_on_the_second_page_counts(self) -> None:
-        chatter = {
-            "createdAt": BEFORE,
-            "lastEditedAt": None,
-            "body": "ok",
-            "author": APP,
-        }
         last = record_comment(at=AFTER)
-        self.assertIs(brief(briefed=[*[chatter] * 150, last]), True)
+        self.assertIs(brief(briefed=[*chatter(BEFORE), last]), True)
 
     def test_a_comment_list_that_stays_short_is_unreadable(self) -> None:
         fake_short = [record_comment()] * 2
@@ -828,29 +832,11 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         with self.assertRaises(_UnreadableError):
             brief(fail="binding")
 
-    HELD_STATUS_CONFIG = (
-        f"{STATUS_CONFIG}"
-        "    options:\n"
-        '      "1": needs-human\n'
-        '      "2": needs-owner-decision\n'
-        '      "3": agent-ready\n'
-        "    labels:\n"
-        "      needs-human:\n"
-        "        - needs-human\n"
-        "      needs-owner-decision:\n"
-        "        - needs-owner-decision\n"
-        "      agent-ready:\n"
-        "        - agent-ready\n"
-        "    order:\n"
-        "      - needs-human\n"
-        "      - needs-owner-decision\n"
-        "      - agent-ready\n"
+    HELD_STATUS_CONFIG = held_status_config(
+        "needs-human", "needs-owner-decision", "agent-ready"
     )
 
     def test_a_work_status_hold_refuses_the_brief(self) -> None:
-        def set_to(value: str) -> list[dict[str, Any]]:
-            return [field_event(APP), status_set(HUMAN, value=value)]
-
         for value in ("needs-human", "needs-owner-decision"):
             with self.subTest(value):
                 self.assertIs(
@@ -863,24 +849,7 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         self.assertIs(brief(events=set_to("needs-human")), True)
 
     def test_a_remapped_role_work_status_refuses_the_brief(self) -> None:
-        config = (
-            f"{STATUS_CONFIG}"
-            "    options:\n"
-            '      "1": decide\n'
-            '      "2": agent-ready\n'
-            "    labels:\n"
-            "      decide:\n"
-            "        - decide\n"
-            "      agent-ready:\n"
-            "        - agent-ready\n"
-            "    order:\n"
-            "      - decide\n"
-            "      - agent-ready\n"
-        )
-
-        def set_to(value: str) -> list[dict[str, Any]]:
-            return [field_event(APP), status_set(HUMAN, value=value)]
-
+        config = held_status_config("decide", "agent-ready")
         self.assertIs(
             brief(config=config, events=set_to("decide"), binding=self.REMAPPED), False
         )
@@ -895,10 +864,9 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
         )
 
     def test_a_hold_role_label_holds_the_brief_with_a_work_status_set(self) -> None:
-        events = [field_event(APP), status_set(HUMAN, value="agent-ready")]
         held = {
             "config": self.HELD_STATUS_CONFIG,
-            "events": events,
+            "events": set_to("agent-ready"),
             "binding": self.REMAPPED,
         }
         for label in ("decide", "DECIDE"):
@@ -924,37 +892,34 @@ class TheGateAndPrVerifyAgreeOnABrief(unittest.TestCase):
     def test_briefed_issue_matches_admit_briefed_issue(self) -> None:
         held = f"{BRIEF_BODY}  hold: later\n"
         issues = {
-            "briefed": ({}, [record_comment()]),
-            "no record": ({}, []),
-            "a human's record": ({}, [record_comment(author=HUMAN)]),
-            "edited record": ({}, [record_comment(edited=AFTER)]),
-            "body changed": ({"body": "other"}, [record_comment()]),
+            "briefed": ({}, [record_comment()], True),
+            "no record": ({}, [], False),
+            "a human's record": ({}, [record_comment(author=HUMAN)], False),
+            "edited record": ({}, [record_comment(edited=AFTER)], False),
+            "body changed": ({"body": "other"}, [record_comment()], False),
             "needs-spec": (
                 {"labels": {"totalCount": 1, "nodes": [{"name": "needs-spec"}]}},
                 [record_comment()],
+                False,
             ),
-            "hold line": ({"body": held}, [record_comment(body=held)]),
+            "hold line": ({"body": held}, [record_comment(body=held)], False),
             "cut labels": (
                 {"labels": {"totalCount": 3, "nodes": []}},
                 [record_comment()],
+                False,
             ),
         }
-        nodes = {
-            why: {
+        for why, (extra, comments, expected) in issues.items():
+            issue = {
                 "title": BRIEF_TITLE,
                 "body": BRIEF_BODY,
                 "author": APP,
                 "labels": {"totalCount": 0, "nodes": []},
+                **extra,
+                "comments": {"nodes": comments},
             }
-            | extra
-            | {"comments": comments}
-            for why, (extra, comments) in issues.items()
-        }
-        expected_results = [True, False, False, False, False, False, False, False]
-        for (why, node), expected in zip(nodes.items(), expected_results, strict=True):
             with self.subTest(why):
-                gate = node | {"comments": {"nodes": node["comments"]}}
-                self.assertIs(ve.briefed_issue(gate, APP_ID), expected)
+                self.assertIs(ve.briefed_issue(issue, APP_ID), expected)
 
 
 if __name__ == "__main__":

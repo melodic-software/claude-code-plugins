@@ -1,20 +1,15 @@
 import { type Engine, expect } from 'claude-code/testing'
 
-import { PROJECT, SID, TYPED, type World, bash, ledgerFiles, ledgerOf, settle, start, test, world } from './observer-live-test-helpers.js'
-import { addItems, collisions, type Peer, peerInitial, peerKey } from './observer-peers.js'
+import { PEER, PROJECT, SHARED, SID, type World, bash, endSession, ledgerFiles, ledgerOf, observerCommand, peerRecord, settle, start, test, world } from './observer-live-test-helpers.js'
+import { collisions, type Peer, peerKey } from './observer-peers.js'
 
 const COLLIDE = { options: { observer_collision_check: true, observer_step_check: false } }
-const PEER = 'sess-2'
-const SHARED = `${PROJECT}/src/x.ts`
-const peerRecord = (w: World, path: string) => {
-  w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: path }], w.clock.now())
-}
 const write = ($: Engine, path: string) => $.tool.call({ tool: 'Write', file_path: path, content: 'x' }).then(settle)
 const collisionFindings = (w: World) => ledgerFiles(w).flatMap(f => w.files[f]!.match(/Another live session \(sess-\d\b/g) ?? [])
 
 test('two sessions writing the same file over one store each get one finding naming the other, at no model or process cost', COLLIDE, async ($, on) => {
   const w = world(on)
-  peerRecord(w, SHARED)
+  peerRecord(w)
   await start($)
   const runs = w.runs.length
   await write($, SHARED)
@@ -34,7 +29,7 @@ test('two sessions writing the same file over one store each get one finding nam
 
 test('the same peer and file is reported once per session', COLLIDE, async ($, on) => {
   const w = world(on)
-  peerRecord(w, SHARED)
+  peerRecord(w)
   await start($)
   await write($, SHARED)
   await write($, SHARED)
@@ -44,12 +39,12 @@ test('the same peer and file is reported once per session', COLLIDE, async ($, o
 
 test('a collision first met while paused is reported after /observer on', COLLIDE, async ($, on) => {
   const w = world(on)
-  peerRecord(w, SHARED)
+  peerRecord(w)
   await start($)
-  await $.command.run({ command: 'observer', args: 'off', ...TYPED })
+  await observerCommand($, 'off')
   await write($, SHARED)
   expect(collisionFindings(w)).toEqual([])
-  await $.command.run({ command: 'observer', args: 'on', ...TYPED })
+  await observerCommand($, 'on')
   await write($, SHARED)
   expect(collisionFindings(w)).toEqual(['Another live session (sess-2'])
 })
@@ -65,13 +60,13 @@ test('sessions writing disjoint files get no finding', COLLIDE, async ($, on) =>
 
 test('session end deletes its own record, and a stale peer record is pruned', COLLIDE, async ($, on) => {
   const w = world(on)
-  peerRecord(w, SHARED)
+  peerRecord(w)
   ;(w.store[peerKey(PEER)] as { updatedAt: number }).updatedAt = 0
   await start($)
   await write($, SHARED)
   expect(collisionFindings(w)).toEqual([])
   expect(peerKey(PEER) in w.store).toBe(false)
-  await $.session.end({ reason: 'prompt_input_exit', sessionId: SID, resume: { id: SID } })
+  await endSession($, 'prompt_input_exit')
   expect(peerKey(SID) in w.store).toBe(false)
 })
 
@@ -79,7 +74,7 @@ test('a /clear session end deletes the old peer record and the session re-joins 
   const w = world(on)
   await start($)
   await write($, SHARED)
-  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  await endSession($, 'clear')
   expect(peerKey(SID) in w.store).toBe(false)
   w.sid = 'sess-3'
   await write($, SHARED)
@@ -90,7 +85,7 @@ test('a tool call after a /clear end that still reads the old session id writes 
   const w = world(on)
   await start($)
   await write($, SHARED)
-  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  await endSession($, 'clear')
   await write($, SHARED)
   expect(peerKey(SID) in w.store).toBe(false)
   w.sid = 'sess-3'
@@ -100,7 +95,7 @@ test('a tool call after a /clear end that still reads the old session id writes 
 
 test('with the collision check off nothing is written to peer keys and no finding appears', async ($, on) => {
   const w = world(on)
-  peerRecord(w, SHARED)
+  peerRecord(w)
   await start($)
   await write($, SHARED)
   expect(Object.keys(w.store).filter(k => k.startsWith('peer:'))).toEqual([peerKey(PEER)])

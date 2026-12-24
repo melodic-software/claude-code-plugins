@@ -32,7 +32,7 @@ own.
 
 ## Extraction record
 
-The registry row's observation is a 2026-08-31 targeted string search of the installed 2.1.252
-binary, a spot observation over the sibling rows' 2026-08-23 extraction of 2.1.232. This record
+The first observation is a 2026-08-31 targeted string search of the installed 2.1.252
+binary. This record
 re-verifies the `doctor` registration on the installed 2.1.263 binary by string search on
 2026-09-11.

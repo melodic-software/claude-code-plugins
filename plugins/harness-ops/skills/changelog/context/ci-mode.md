@@ -37,7 +37,7 @@ The first kind that fits a row names it:
 |---|---|
 | `security` | The item is a security fix (the rubric's "never skip" class), or the owner surface enforces permissions, guards tool calls, or handles tokens or secrets |
 | `adopt` | Any adopt row, defer pending probe included: adopting is a decision |
-| `nomination` | A replace row, for `/harness-ops:audit-native-overlap` |
+| `nomination` | A replace row: a person decides to keep or replace the component |
 | `docs-lag` | A changelog-versus-docs pair, for `/harness-ops:known-issues` |
 | `unverified` | A correct row whose false-versus-true pair lacks a citation for either half (the component's `file:line`, and a docs page stating the true half; a changelog line alone is not one), or that the local verifier did not re-check against the current tree |
 | `too-large` | A correct row whose edits leave one owner plugin, or that redesigns a component |
@@ -94,7 +94,7 @@ tracking issue per release, titled by the workflow, with `type: Task` and no lab
 checklist entry per handoff opening with its lens and `title`, then its key marker, its `kind`
 and `reason`, and its route, followed by its body; a handoff whose key an open
 lanes App issue already holds is not filed again. When the batch holds a `nomination` (replace)
-row, the whole issue carries a `Hold:` line, since a native-overlap verdict is never lane work; a
+row, the whole issue carries a `Hold:` line, since keeping or replacing a component is never lane work; a
 `docs-lag` row is named in the run summary and not filed. A `cap-exceeded`
 plan is the same on every run for its release, so the workflow also files one stop
 notice naming the `stop_reason`, with no handoff and no label, and marks the release done once the

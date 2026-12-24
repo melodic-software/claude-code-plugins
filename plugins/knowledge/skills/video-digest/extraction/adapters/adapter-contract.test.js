@@ -156,6 +156,14 @@ describe("sourceMetadataSubset", () => {
 });
 
 describe("validateAdapter", () => {
+  function violationsWith(overrides) {
+    return validateAdapter({ ...validSpec(), ...overrides });
+  }
+
+  function expectViolation(overrides, text) {
+    expect(violationsWith(overrides)).toContainEqual(expect.stringContaining(text));
+  }
+
   it("passes a minimal conforming spec, including one omitting every optional capability", () => {
     expect(validateAdapter(validSpec())).toEqual([]);
   });
@@ -170,87 +178,36 @@ describe("validateAdapter", () => {
   });
 
   it("flags wrong declared arity (defaulted parameters included)", () => {
-    const spec = validSpec();
-    spec.extractSliceKey = (url) => url;
-    expect(validateAdapter(spec).some((v) => v.includes("extractSliceKey"))).toBe(true);
-
-    const defaulted = validSpec();
-    defaulted.acquire = async (url, context = {}) => ({ success: true, url, context });
-    expect(validateAdapter(defaulted).some((v) => v.includes("acquire"))).toBe(true);
+    expectViolation({ extractSliceKey: (url) => url }, "extractSliceKey");
+    expectViolation(
+      { acquire: async (url, context = {}) => ({ success: true, url, context }) },
+      "acquire",
+    );
   });
 
   it("rejects unknown capabilities (closed by default) and the reserved content-claim capability", () => {
-    const unknown = validSpec();
-    unknown.capabilities = { teleport: true };
-    expect(validateAdapter(unknown).some((v) => v.includes("teleport"))).toBe(true);
-
-    const reserved = validSpec();
-    reserved.capabilities = { contentClaim: true };
-    expect(validateAdapter(reserved).some((v) => v.includes("contentClaim"))).toBe(true);
-
-    const reservedOff = validSpec();
-    reservedOff.capabilities = { contentClaim: false };
-    expect(validateAdapter(reservedOff)).toEqual([]);
+    expectViolation({ capabilities: { teleport: true } }, "teleport");
+    expectViolation({ capabilities: { contentClaim: true } }, "contentClaim");
+    expect(violationsWith({ capabilities: { contentClaim: false } })).toEqual([]);
   });
 
   it("rejects malformed declared attributes", () => {
-    const badHosts = validSpec();
-    badHosts.hosts = ["https://youtube.com"];
-    expect(validateAdapter(badHosts).some((v) => v.includes("hosts"))).toBe(true);
+    const noPatterns = { retryable: [], fatal: [], loginRequired: [] };
 
-    const duplicateHosts = validSpec();
-    duplicateHosts.hosts = ["stub.example", "stub.example"];
-    expect(validateAdapter(duplicateHosts).some((v) => v.includes("twice"))).toBe(true);
-
-    const badId = validSpec();
-    badId.id = "Not A Slug";
-    expect(validateAdapter(badId).some((v) => v.includes('"id"'))).toBe(true);
-
-    const badExtractor = validSpec();
-    badExtractor.extractorArgs = 42;
-    expect(validateAdapter(badExtractor).some((v) => v.includes("extractorArgs"))).toBe(true);
-
-    const badAllowList = validSpec();
-    badAllowList.allowedExtractors = 42;
-    expect(validateAdapter(badAllowList).some((v) => v.includes("allowedExtractors"))).toBe(true);
-
-    const emptyAllowList = validSpec();
-    emptyAllowList.allowedExtractors = "";
-    expect(validateAdapter(emptyAllowList).some((v) => v.includes("allowedExtractors"))).toBe(true);
-    const emptyExtractorArgs = validSpec();
-    emptyExtractorArgs.extractorArgs = "";
-    expect(validateAdapter(emptyExtractorArgs).some((v) => v.includes("extractorArgs"))).toBe(true);
-
-    const statefulPattern = validSpec();
-    statefulPattern.errorPatterns = { retryable: [], fatal: [/gone/g], loginRequired: [] };
-    expect(validateAdapter(statefulPattern).some((v) => v.includes("lastIndex"))).toBe(true);
-    const stickyPattern = validSpec();
-    stickyPattern.errorPatterns = { retryable: [/429/y], fatal: [], loginRequired: [] };
-    expect(validateAdapter(stickyPattern).some((v) => v.includes("lastIndex"))).toBe(true);
-
-    const badStrategy = validSpec();
-    badStrategy.transcriptStrategy = "telepathy";
-    expect(validateAdapter(badStrategy).some((v) => v.includes("transcriptStrategy"))).toBe(true);
-
-    const badCaptionClass = validSpec();
-    badCaptionClass.captionClass = "hand-transcribed";
-    expect(validateAdapter(badCaptionClass).some((v) => v.includes("captionClass"))).toBe(true);
-    const manualAndAuto = validSpec();
-    manualAndAuto.captionClass = "manual-and-auto";
-    expect(validateAdapter(manualAndAuto)).toEqual([]);
-
-    const badPatterns = validSpec();
-    badPatterns.errorPatterns = { retryable: [], fatal: ["gone"], loginRequired: [] };
-    expect(validateAdapter(badPatterns).some((v) => v.includes("errorPatterns.fatal"))).toBe(true);
-
-    const extraPatternClass = validSpec();
-    extraPatternClass.errorPatterns = {
-      retryable: [],
-      fatal: [],
-      loginRequired: [],
-      degraded: [],
-    };
-    expect(validateAdapter(extraPatternClass).some((v) => v.includes("degraded"))).toBe(true);
+    expectViolation({ hosts: ["https://youtube.com"] }, "hosts");
+    expectViolation({ hosts: ["stub.example", "stub.example"] }, "twice");
+    expectViolation({ id: "Not A Slug" }, '"id"');
+    expectViolation({ extractorArgs: 42 }, "extractorArgs");
+    expectViolation({ allowedExtractors: 42 }, "allowedExtractors");
+    expectViolation({ allowedExtractors: "" }, "allowedExtractors");
+    expectViolation({ extractorArgs: "" }, "extractorArgs");
+    expectViolation({ errorPatterns: { ...noPatterns, fatal: [/gone/g] } }, "lastIndex");
+    expectViolation({ errorPatterns: { ...noPatterns, retryable: [/429/y] } }, "lastIndex");
+    expectViolation({ transcriptStrategy: "telepathy" }, "transcriptStrategy");
+    expectViolation({ captionClass: "hand-transcribed" }, "captionClass");
+    expect(violationsWith({ captionClass: "manual-and-auto" })).toEqual([]);
+    expectViolation({ errorPatterns: { ...noPatterns, fatal: ["gone"] } }, "errorPatterns.fatal");
+    expectViolation({ errorPatterns: { ...noPatterns, degraded: [] } }, "degraded");
   });
 });
 

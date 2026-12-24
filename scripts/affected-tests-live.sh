@@ -133,6 +133,7 @@ read_pairs=(
   "$chart/test/cli.test.ts|$chart/statechart"
   "$chart/test/cli.test.ts|$chart/statechart.ts"
   "$chart/test/cli.test.ts|$chart/backends/cfg.ts"
+  ".github/capabilities/upstream-drift/run-drift.test.ts|.github/capabilities/upstream-drift/run-drift-file.ts"
 )
 for fixture in events-v1 invalid-device-scope-on-prototype invalid-reaction-agree \
   invalid-recommendation-on-choice state-full state-v7-live wire-heartbeat wire-presence; do

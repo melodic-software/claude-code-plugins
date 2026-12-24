@@ -1,26 +1,23 @@
 // test-scope: .github/workflows/_upstream-apply-changelog-leg.yml lib/publish-gate.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { evaluate as evalIf } from "../lib/gate-expression.mjs";
 import { repoPath } from "../lib/github-repo-root.mjs";
-import { ifOf as ifOfIndented, workflowText } from "../lib/workflow-text.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
+import { workflowText } from "../lib/workflow-text.mjs";
 import { renderHarnessProblems } from "./report-harness-problems.mjs";
 
 const { scanLeak } = await import(pathToFileURL(repoPath("lib/publish-gate.mjs")).href);
 
-const LEG_WORKFLOW = readFileSync(repoPath(".github/workflows/_upstream-apply-changelog-leg.yml"), "utf8");
-const legWf = workflowText(LEG_WORKFLOW);
-const ifOf = (step) => ifOfIndented(step, 8);
+const legWf = workflowText(readFileSync(repoPath(".github/workflows/_upstream-apply-changelog-leg.yml"), "utf8"));
 
-test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-shaped harness problems behind scan-upload even with no plan", (t) => {
-  const work = mkdtempSync(join(tmpdir(), "uac-harness-problems-"));
-  t.after(() => rmSync(work, { recursive: true, force: true }));
+test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-shaped harness problems behind scan-upload even with no plan", () => {
+  const work = tempDir("uac-harness-problems-");
   const repo = join(work, "repo");
   mkdirSync(repo, { recursive: true });
   const env = {
@@ -78,10 +75,8 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
   assert.equal(existsSync(stagedFile), true);
   assert.equal(scanLeak(readFileSync(stagedFile)).block, "Anthropic key");
 
-  const scanStep = legWf.stepNamed("apply-changelog", "Scan the publish text and harness problems for credentials").text;
-  const reportStep = legWf.stepNamed("apply-changelog", "Report harness problems").text;
-  const scanExpr = ifOf(scanStep);
-  const reportExpr = ifOf(reportStep);
+  const scanExpr = legWf.stepNamed("apply-changelog", "Scan the publish text and harness problems for credentials").if;
+  const reportExpr = legWf.stepNamed("apply-changelog", "Report harness problems").if;
   assert.equal(
     evalIf(scanExpr, { "steps.stage.outputs.has-output": "false", "steps.stage.outputs.has-harness-problems": "true" }),
     true,

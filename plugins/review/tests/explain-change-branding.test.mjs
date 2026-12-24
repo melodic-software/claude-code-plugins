@@ -84,10 +84,15 @@ describe("explain-change branding and --team-ref isolation", () => {
     });
     const payload = JSON.stringify({ title: "Digest branding check", change: "#1", why: "w", before: "b", after: "a" });
 
-    const noRef = spawnSync(process.execPath, [BUILDER], { input: payload, encoding: "utf8", env });
-    assert.equal(noRef.status, 0, noRef.stderr);
-    const noRefPage = readFileSync(noRef.stdout.trim(), "utf8");
-    assert.deepEqual(validateView(noRefPage), { ok: true, failures: [] });
+    const buildPage = (...args) => {
+      const run = spawnSync(process.execPath, [BUILDER, ...args], { input: payload, encoding: "utf8", env });
+      assert.equal(run.status, 0, run.stderr);
+      const page = readFileSync(run.stdout.trim(), "utf8");
+      assert.deepEqual(validateView(page), { ok: true, failures: [] });
+      return { page, stderr: run.stderr };
+    };
+
+    const { page: noRefPage } = buildPage();
     assert.ok(noRefPage.includes("--ivory: #FAF9F5;"));
     assert.ok(!noRefPage.includes("--bg: #E0F0FF;"));
     assert.ok(!noRefPage.includes("Untrusted Working Tree"));
@@ -96,11 +101,8 @@ describe("explain-change branding and --team-ref isolation", () => {
     assert.ok(noRefPage.includes('data-rv-note="note"'));
     assert.ok(noRefPage.includes("outline: 3px solid var(--focus)"));
 
-    const atRef = spawnSync(process.execPath, [BUILDER, "--team-ref", trustedSha], { input: payload, encoding: "utf8", env });
-    assert.equal(atRef.status, 0, atRef.stderr);
-    assert.ok(atRef.stderr.includes("notice:") && atRef.stderr.includes("fg"), atRef.stderr);
-    const atRefPage = readFileSync(atRef.stdout.trim(), "utf8");
-    assert.deepEqual(validateView(atRefPage), { ok: true, failures: [] });
+    const { page: atRefPage, stderr } = buildPage("--team-ref", trustedSha);
+    assert.ok(stderr.includes("notice:") && stderr.includes("fg"), stderr);
     const atRefStyle = /<style>([\s\S]*?)<\/style>/i.exec(atRefPage)?.[1] ?? "";
     assert.ok(!atRefStyle.includes("GENERATED") && !atRefStyle.includes("Provenance:"));
     assert.ok(atRefPage.includes("--bg: #F8F4EC;"));
@@ -115,10 +117,7 @@ describe("explain-change branding and --team-ref isolation", () => {
     assert.ok(atRefPage.includes('data-rv-note="note"'));
     assert.ok(atRefPage.includes("outline: 3px solid var(--focus)"));
 
-    const optRun = spawnSync(process.execPath, [BUILDER, "--branding-option", '{"logo":{"label":"CLI Digest"}}'], { input: payload, encoding: "utf8", env });
-    assert.equal(optRun.status, 0, optRun.stderr);
-    const optPage = readFileSync(optRun.stdout.trim(), "utf8");
-    assert.deepEqual(validateView(optPage), { ok: true, failures: [] });
+    const { page: optPage } = buildPage("--branding-option", '{"logo":{"label":"CLI Digest"}}');
     assert.ok(optPage.includes('<span class="rv-brand-label">CLI Digest</span>'));
     assert.ok(!optPage.includes("Untrusted Working Tree"));
 

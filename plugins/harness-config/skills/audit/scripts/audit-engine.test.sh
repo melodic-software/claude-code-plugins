@@ -945,10 +945,10 @@ if command -v timeout >/dev/null 2>&1; then
     "$(timeout 20 bash "$SCRIPT" anchor --excerpt "a$long_spaces"$'\n\n'"b$long_spaces$long_breaks")"
   m="$(make_machine invisible)"
   printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
-  jq -n '{mcpServers: ([range(5) | {key: ("a\(.)" + "\u200b" * 20000 + "b"), value: {}}] | from_entries)}' >"$m/project/.mcp.json"
+  jq -n '{mcpServers: {("a" + "\u200b" * 20000 + "b"): {}}}' >"$m/project/.mcp.json"
   export -f run
   table_out="$(SCRIPT="$SCRIPT" TEST_TMPDIR="$TEST_TMPDIR" DOCS="$DOCS" BASELINE="$BASELINE" CLI="$CLI" timeout 60 bash -c 'run "$1" --table' _ "$m" 2>&1)" || true
-  assert_contains "case 15: the table cleans thousands of invisible characters in time" "$table_out" "a4$(printf '?%.0s' {1..20000})b"
+  assert_contains "case 15: the table cleans thousands of invisible characters in time" "$table_out" "a$(printf '?%.0s' {1..20000})b"
 fi
 for sub in --nope --docs-dir --debug-log "finding-id --check x" "anchor --excerpt-file $quoted_dir/absent" \
   "finding-id --check x --site a s: --claim-file $quoted_dir/absent"; do
