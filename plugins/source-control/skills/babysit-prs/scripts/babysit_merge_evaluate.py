@@ -1,5 +1,3 @@
-"""Core pull-request merge-readiness evaluation pipeline."""
-
 from __future__ import annotations
 
 import importlib

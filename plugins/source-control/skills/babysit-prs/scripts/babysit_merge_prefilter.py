@@ -38,8 +38,6 @@ def hold(
     human_gated: str = DEFAULT_ROLE_LABEL,
     holds: tuple[str, ...] = MERGE_HOLD_LABELS,
 ) -> str | None:
-    """The hold the autonomous gate refuses this candidate on, named as
-    `entry_hold` names it, or None."""
     return merge_hold_label(
         candidate.get("labels") or [], human_gated=human_gated, holds=holds
     )

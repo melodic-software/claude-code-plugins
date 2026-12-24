@@ -1,5 +1,3 @@
-"""CLI argument parser, subcommand dispatch, and evidence report builder."""
-
 from __future__ import annotations
 
 import argparse
@@ -150,8 +148,6 @@ def _run_evidence_cmd(
 
 
 def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
-    """CLI entrypoint for `evidence`, `lane-room`, `capped-close`, `settle`,
-    `check-code`, and `legacy-fails`."""
     ve = _ve()
     parser = _build_parser()
     args = parser.parse_args(argv)

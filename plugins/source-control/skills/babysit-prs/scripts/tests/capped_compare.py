@@ -1,7 +1,3 @@
-"""Compare diff text built from the captured sample that
-`.github/scripts/pr-merge/capped-compare.fixture.mjs` reads, so Python tests
-feed the same GitHub output the JS tests do."""
-
 from __future__ import annotations
 
 import json
@@ -23,8 +19,6 @@ def _sample() -> tuple[list[dict], list[str]]:
 
 
 def modified_as(paths: list[str]) -> str:
-    """The sample's modified-file diff section once per path, its path
-    rewritten to that path (capped-compare.fixture.mjs `modifiedAs`)."""
     files, sections = _sample()
     at = next(i for i, f in enumerate(files) if f["status"] == "modified")
     return "".join(sections[at].replace(files[at]["filename"], path) for path in paths)

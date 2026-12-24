@@ -1,32 +1,3 @@
-"""Whether the base branch changed what a pull request's checks read.
-
-A pull request whose checks went green on an old base can still fail in the
-merge queue once its merge with the base tip is checked: the base registered a
-new shared copy, a gate's allowlist or schema changed. Every queue entry built
-behind it fails with it. `merge.check-inputs` in
-docs/conventions/pr-pipeline.yaml lists the paths those checks read; when the
-base changed one of them since the pull request's merge base, the gate updates
-the branch from the base instead of enqueuing it.
-
-The answer comes from a local clone of the base branch with its whole history
-(the pr-merge lane runs from one, `.base`), never the API. A head commit the
-clone lacks is fetched into it by SHA over git, with no ref written; its code
-is never checked out. Any doubt (no such clone, a failed fetch or merge-base)
-answers `unknown`, and the gate enqueues as it would without this check.
-
-An input in `SCOPED_INPUTS` counts as changed only for a pull request whose
-own changes since the merge base touch one of them or a path they register, read
-at the base tip: the shared-copy check compares each registered copy with its canonical,
-so a pull request touching neither merges cleanly whatever the base
-registered. Every other input counts for every pull request.
-
-The registry also makes each canonical source a pull request carries an input:
-one whose canonical or a registered copy it touches, or whose copy it
-registers. When the base changed such a canonical, `regenerate` names it:
-updating the branch merges the base's canonical but not the copies the pull
-request generated from its own, so they need `scripts/sync-shared-copies.sh`.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -114,8 +85,6 @@ def _fetch_commit(root: Path, sha: str) -> bool:
 
 
 def _matches_at(root: Path, rev: str, path: str, pathspecs: Sequence[str]) -> bool:
-    """Whether `path` exists at `rev` and git matches it to `pathspecs`, read
-    as a diff from the empty tree so every pathspec form git takes counts."""
     empty = (_git(root, "hash-object", "-t", "tree", "/dev/null") or "").strip()
     if not empty:
         return False
@@ -183,20 +152,6 @@ def changed_since_merge_base(
     *,
     extra: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """Which of `paths` (git pathspecs) the base branch changed since its
-    merge base with `head`.
-
-    `state` is `off` (no paths), `stale` (`changed` lists them, and
-    `regenerate` any carried canonical among them), `current`, or `unknown`
-    (`reason` says why). The base tip is the clone's
-    `origin/<branch>`, which the pr-merge lane's checkout fetched at the start
-    of its run.
-
-    `extra` (the default branch head's own list) is listed in a diff of its
-    own and its paths joined to `paths`', so neither list's excludes or bad
-    entries reach the other's; when only its diff fails, `paths`' result
-    stands and `headInputsError` says so.
-    """
     if not paths and not extra:
         return {"state": "off"}
     resolved = _resolve_merge_base(head, branch, roots)

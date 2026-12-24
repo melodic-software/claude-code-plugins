@@ -1,5 +1,3 @@
-"""Resumable per-run legacy FAILs builder and CLI handler."""
-
 from __future__ import annotations
 
 import argparse
@@ -50,8 +48,6 @@ def _ve() -> ModuleType:
 
 @dataclass
 class _PerRunBuild:
-    """`build_legacy_fails`, resumable from a checkpoint file."""
-
     reader: Reader
     since: datetime
     cutover: datetime
@@ -112,8 +108,6 @@ class _PerRunBuild:
     def _window(
         self, start: datetime, end: datetime, *, last: bool = False
     ) -> list[dict[str, Any]]:
-        """Every verifier run created in [start, end), or [start, end] for
-        the `last` window."""
         ve = _ve()
         created = (
             f"{_stamp(start)}..{_stamp(end if last else end - timedelta(seconds=1))}"
@@ -153,8 +147,6 @@ class _PerRunBuild:
         return list(found.values())
 
     def _run(self, record: dict[str, Any]) -> dict[str, Any]:
-        """The FAILs of one completed verifier run, from its artifacts read in
-        one page that must hold its `total_count`."""
         run_id = record["id"]
         if record.get("status") != "completed":
             raise _UnreadableError(f"verifier run {run_id} is {record.get('status')}")
@@ -218,8 +210,6 @@ class _PerRunBuild:
         }
 
     def _listing_fails(self) -> list[dict[str, Any]]:
-        """Every unexpired FAIL-shaped artifact one whole listing shows, by
-        id, name and run, read page by page."""
         page_size = _ve().LISTING_PAGE_SIZE
         found: dict[Any, dict[str, Any]] = {}
         page = 1
@@ -254,14 +244,12 @@ class _PerRunBuild:
         return list(found.values())
 
     def _run_record(self, run_id: int) -> dict[str, Any]:
-        """A run the listing named outside every window, read by id."""
         record = self.reader._run_json(run_id)
         if not _is_id(record.get("id"), run_id):
             raise _UnreadableError(f"run {run_id} could not be read")
         return _kept_run(record)
 
     def _running_check(self) -> None:
-        """No verifier run created before the cutover is still to finish."""
         ve = _ve()
         when = ve._when
         page_size = ve.LISTING_PAGE_SIZE
@@ -294,7 +282,6 @@ class _PerRunBuild:
                     )
 
     def _uploaded_since(self) -> None:
-        """Every listed FAIL was uploaded at or after `since`, or refuse."""
         when = _ve()._when
         early = []
         for item in self.state["listed"]:
@@ -316,7 +303,6 @@ class _PerRunBuild:
             )
 
     def _read_run(self, record: dict[str, Any]) -> None:
-        """Read and keep `record`'s FAILs unless the checkpoint holds them."""
         runs = self.state["runs"]
         if str(record["id"]) not in runs:
             runs[str(record["id"])] = self._run(record)
@@ -398,8 +384,6 @@ class _PerRunBuild:
 
 
 def build_legacy_fails(build: _PerRunBuild, now: datetime) -> dict[str, Any]:
-    """The legacy FAILs file (`Reader._legacy`), the union of per-run windows
-    and one whole artifact listing."""
     if not build.since < build.cutover <= now:
         raise _UnreadableError(
             "the range must run from --since to a cutover in the past"
@@ -408,8 +392,6 @@ def build_legacy_fails(build: _PerRunBuild, now: datetime) -> dict[str, Any]:
 
 
 def _legacy_fails_main(args: argparse.Namespace, now: datetime | None) -> int:
-    """`legacy-fails`: write the legacy FAILs file to `--out`. Exit 0 written,
-    1 refused (nothing written), 2 usage, 3 stopped on a limit."""
     ve = _ve()
     reader = ve.Reader(args.repo, args.branch, now=now, legacy_path=None)
     since = ve._when(args.since)

@@ -1,5 +1,3 @@
-"""Trusted-actor, default-branch file, split-child, and own-agent readers for Reader."""
-
 from __future__ import annotations
 
 import importlib
@@ -32,9 +30,6 @@ def _ve() -> ModuleType:
 
 class _ReaderSpecReadMixin:
     def _trusted_humans(self) -> frozenset[int]:
-        """The trusted list's human ids at the branch, shared by the run's
-        gate processes for `run_cache.MAX_AGE`; each answer notes when it
-        was read (`run_cache.note`)."""
         rc = _ve().run_cache
         key = f"{self.repo}@{self.branch}"
         if self._humans is None:
@@ -49,8 +44,6 @@ class _ReaderSpecReadMixin:
         return self._humans or frozenset()
 
     def _tip(self, branch: str) -> str:
-        """`branch`'s tip SHA (`merge_policy.base_tip`), so no tag of the same
-        name stands in for it, or the one `evidence` already read."""
         mp = _ve().merge_policy
         owner, _, name = self.repo.partition("/")
         try:
@@ -66,8 +59,6 @@ class _ReaderSpecReadMixin:
             raise _UnreadableError(str(exc)) from exc
 
     def _standards_list(self, tip: str) -> tuple[Any, str | None]:
-        """The standards ref the repository opts in to at `tip` and that ref's
-        trusted-actor list; no list when it opts in to none."""
         mp = _ve().merge_policy
         owner, _, name = self.repo.partition("/")
         standards = mp.opts_in_to_standards(mp.team_yaml_at(owner, name, tip))
@@ -81,8 +72,6 @@ class _ReaderSpecReadMixin:
         key: Hashable,
         read: Callable[[], Any],
     ) -> Any:
-        """`read`'s answer, kept in `cache` once per Reader. Every use notes
-        the times its inputs were read (`run_cache.note`)."""
         rc = _ve().run_cache
         if key not in cache:
             with rc.track() as taken:
@@ -94,9 +83,6 @@ class _ReaderSpecReadMixin:
         return value
 
     def _read_trusted_list(self) -> None:
-        """Read the trusted list at the branch's tip once: its human ids, and
-        every login's id (`_lane_app_id`), each shared by the run's gate
-        processes."""
         ve = _ve()
         mp = ve.merge_policy
         rc = ve.run_cache
@@ -135,8 +121,6 @@ class _ReaderSpecReadMixin:
         rc.put("trusted-logins", key, self._logins, at)
 
     def _lane_app_id(self) -> int | None:
-        """The lanes App's id: the trusted list's id for `agent_identity`
-        with its `[bot]` suffix, as resolve-pr.mjs reads `laneAppId`."""
         rc = _ve().run_cache
         identity = _bot_login(self.agent_identity)
         if not identity:
@@ -155,7 +139,6 @@ class _ReaderSpecReadMixin:
         return app_id if type(app_id) is int else None
 
     def _task_list(self) -> str | None:
-        """Admission's `task-list` at the repository's default branch."""
         value = self._default_file(
             "task-list",
             ADMISSION_RULES_PATH,
@@ -165,8 +148,6 @@ class _ReaderSpecReadMixin:
         return value if isinstance(value, str) and value else None
 
     def _split_child(self, issue: dict[str, Any]) -> bool:
-        """Whether recorded linked issue `issue`, which the lanes App wrote,
-        is a size split's sub-issue whose body counts (`split_child_body`)."""
         ve = _ve()
         rc = ve.run_cache
         app_id = self._lane_app_id()
@@ -204,14 +185,11 @@ class _ReaderSpecReadMixin:
         return self._dated_once(self._split_children, number, read)
 
     def _schedule(self) -> Any:
-        """The recurring schedule at the repository's default branch."""
         return self._default_file(
             "recurring-schedule", RECURRING_SCHEDULE_PATH, "recurring schedule"
         )
 
     def _raw_file(self, path: str, ref: str, label: str) -> Any:
-        """The repository JSON file at `path` on `ref`: from a checkout whose
-        HEAD is `ref`, else read raw (`_read`)."""
         ve = _ve()
         text = ve.merge_policy.checkout_file_at(path, ref)
         if text is not None:
@@ -237,8 +215,6 @@ class _ReaderSpecReadMixin:
         pick: Callable[[Any], Any] = lambda raw: raw,
         read: Callable[[str, str, str], Any] | None = None,
     ) -> tuple[Any, datetime]:
-        """`pick` of the file at `path` on the repository's default branch's
-        tip, read by `read` (by default `_raw_file`), and when it was read."""
         rc = _ve().run_cache
         default = self._default_branch_name()
         key = f"{self.repo}@{default}"
@@ -258,8 +234,6 @@ class _ReaderSpecReadMixin:
         pick: Callable[[Any], Any] = lambda raw: raw,
         read: Callable[[str, str, str], Any] | None = None,
     ) -> Any:
-        """`_default_branch_file`'s value, read once per Reader; every use
-        notes when it was read (`run_cache.note`)."""
         if section not in self._default_files:
             self._default_files[section] = self._default_branch_file(
                 section, path, label, pick, read
@@ -269,8 +243,6 @@ class _ReaderSpecReadMixin:
         return value
 
     def _text_file(self, path: str, ref: str, label: str) -> str:
-        """The repository file at `path` on `ref` as text, for a file that is
-        not JSON. A failed read or no such file raises `_Unreadable`."""
         mp = _ve().merge_policy
         owner, _, name = self.repo.partition("/")
         try:
@@ -284,8 +256,6 @@ class _ReaderSpecReadMixin:
         return text
 
     def _actions_issue(self, issue: dict[str, Any]) -> Any:
-        """Recorded linked issue `issue` as `ACTIONS_ISSUE_QUERY` reads it,
-        once per Reader, when github-actions[bot] wrote it; else None."""
         rc = _ve().run_cache
         number = issue.get("number")
         if (
@@ -304,20 +274,14 @@ class _ReaderSpecReadMixin:
         return self._dated_once(self._actions_issues, number, read)
 
     def _recurring(self, issue: dict[str, Any]) -> bool:
-        """Whether recorded linked issue `issue`, which github-actions[bot]
-        wrote, names its one schedule row (`recurring_row`)."""
         node = self._actions_issue(issue)
         return node is not None and _ve().recurring_row(node, self._schedule())
 
     def _incident(self, issue: dict[str, Any]) -> bool:
-        """Whether recorded linked issue `issue`, which github-actions[bot]
-        wrote, is a main-red incident (`main_red_incident`)."""
         node = self._actions_issue(issue)
         return node is not None and _ve().main_red_incident(node)
 
     def _own_agent_ids(self) -> frozenset[int]:
-        """The identities on admission's `own-agents` list at the default
-        branch (`own_agent_ids`)."""
         section = self._default_file(
             "own-agents",
             ADMISSION_RULES_PATH,
@@ -327,8 +291,6 @@ class _ReaderSpecReadMixin:
         return _ve().own_agent_ids(section, self._lane_app_id())
 
     def _own_agent_issue(self, number: int) -> Any:
-        """Issue `number` as `OWN_AGENT_ISSUE_QUERY` reads it, once per Reader
-        under the Actions token."""
         rc = _ve().run_cache
 
         def read() -> Any:
@@ -349,8 +311,6 @@ class _ReaderSpecReadMixin:
         return json_object(json_object(node).get("timelineItems")).get("nodes")
 
     def _size(self, number: int) -> str | None:
-        """Issue `number`'s Size as admission counts it (`counted_size`),
-        once per Reader under the Actions token."""
         ve = _ve()
         mp = ve.merge_policy
         rc = ve.run_cache
@@ -385,8 +345,6 @@ class _ReaderSpecReadMixin:
         return self._dated_once(self._sizes, number, read)
 
     def _issue_listing(self, number: int, kind: str) -> list[dict[str, Any]]:
-        """Every page of issue `number`'s REST `kind` listing, under the
-        Actions token."""
         label = f"#{number} {kind}"
         endpoint = f"repos/{self.repo}/issues/{number}/{kind}?per_page=100"
         pages = self._actions(["api", endpoint, "--paginate", "--slurp"], label)
@@ -396,8 +354,6 @@ class _ReaderSpecReadMixin:
             raise _UnreadableError(str(exc)) from exc
 
     def _patch_capped(self, number: int) -> bool:
-        """Whether issue `number`'s last run stopped over the scan job's
-        patch cap (`patch_cap_stopped`), once per Reader."""
         ve = _ve()
         mp = ve.merge_policy
         rc = ve.run_cache
@@ -430,9 +386,6 @@ class _ReaderSpecReadMixin:
         return self._dated_once(self._patch_caps, number, read)
 
     def _own_agent(self, issue: dict[str, Any]) -> bool:
-        """Whether recorded linked issue `issue` is an own-agent filing
-        admission admits (`own_agent_filing`) sized small or medium, with no
-        patch-cap stop standing."""
         number = issue.get("number")
         author = issue.get("author_id")
         if (

@@ -1,5 +1,3 @@
-"""Evidence judgment, late-pass lookup, and artifact scanning mixin for Reader."""
-
 from __future__ import annotations
 
 import importlib
@@ -84,9 +82,6 @@ class _ReaderJudgeMixin:
         *,
         provisional: bool = False,
     ) -> Evidence:
-        """The judgment at `head`, on a listing begun at most
-        `listing_max_age` before it. A `provisional` one takes the listing at
-        hand at any age and reads late passes on a saved-listing `MISSING`."""
         ve = _ve()
         judged = self._judge(number, head, pr, any_age=provisional)
         if not provisional:
@@ -105,8 +100,6 @@ class _ReaderJudgeMixin:
     def _late_pass(
         self, number: int, head: str, pr: dict[str, Any] | None, missing: Evidence
     ) -> Evidence:
-        """The provisional judgment at `head` with any pass uploaded since the
-        run's saved listing was read, else `missing`."""
         ve = _ve()
         held = {a.get("id") for a in self._artifacts or ()}
         transient = self._page_transient
@@ -413,8 +406,6 @@ class _ReaderJudgeMixin:
     def _off_grammar(
         self, item: dict[str, Any], name: str, tied: bool
     ) -> tuple[str | None, bool]:
-        """Why a FAIL-shaped name no reader takes holds, and whether its run
-        cannot be read."""
         run_id = json_object(item.get("workflow_run")).get("id")
         if not _is_artifact_id(run_id):
             return None, False

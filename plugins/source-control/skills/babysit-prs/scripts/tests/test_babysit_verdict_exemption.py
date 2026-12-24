@@ -1,18 +1,4 @@
 # test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
-"""Which pull requests need a verifier verdict.
-
-`babysit_verify_evidence.verdict_exemption` decides it once, and every path
-that reads a verdict asks it: the merge gate (`babysit_merge.score_unattended`),
-the dequeue judge (`Reader.queued_hold`) and the `evidence` command (invoked
-manually or by `ci-status`). A dependency manager's pull request,
-a `merge.synced-copy` App's sync and the lanes App's change to
-`merge.baseline-file` alone need none on any path; any other pull request
-needs one on every path, the lanes App's change to one other file included.
-
-`TABLE` maps (pull request kind, path) to what the path says. The gate still
-scores every diff but a synced copy's. With the `merge.baseline-file` and
-`merge.synced-copy` keys unset, every path reads a verdict for those kinds too.
-"""
 
 from __future__ import annotations
 
@@ -62,7 +48,7 @@ SCORED = "scored"
 
 
 class ScoredError(Exception):
-    """The gate went on to score the diff."""
+    pass
 
 
 def pull(
@@ -98,8 +84,6 @@ DETAILS = {
 
 
 def changed(kind: str) -> tuple[tuple[mock.Mock, ...], bool]:
-    """What `changed_files` reads for `kind`: `OTHER_PATH` for `OTHER_FILE`,
-    else the baseline file alone."""
     path = OTHER_PATH if kind == OTHER_FILE else BASELINE
     return (mock.Mock(path=path, previous_path=None),), True
 
@@ -114,8 +98,6 @@ def stubbed_reads(kind: str, verdict: ve.Evidence) -> Iterator[mock.Mock]:
 
 
 def the_gate(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
-    """The gate's refusal; for a pull request it does not score, the risk
-    reason and the verify detail; `SCORED` once it scores the diff."""
     inputs = {
         "eligibility": policy.Eligibility(True, None, "C2"),
         "pr": pr,
@@ -137,7 +119,6 @@ def the_gate(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
 
 
 def the_queue(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
-    """The dequeue judge's hold."""
     reader = ve.configured_reader(REPO, "main", config)
     with mock.patch.object(policy, "pull_request", return_value=pr):
         return reader.queued_hold(NUMBER)
@@ -146,7 +127,6 @@ def the_queue(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
 def the_evidence_command(
     pr: dict[str, Any], config: policy.PipelineConfig
 ) -> str | None:
-    """The `evidence` command's refusal, else the detail it reports."""
     out = io.StringIO()
     argv = ["evidence", "--lane-reviews", "--rung", "C2", "--repo", REPO]
     argv += ["--base-sha", BASE, str(NUMBER), HEAD]
@@ -200,8 +180,6 @@ class EveryPathAsksOneExemption(unittest.TestCase):
                 self.assertEqual(read.called, kind in JUDGED)
 
     def test_every_dependency_manager_and_a_user_named_like_one(self) -> None:
-        """Each dependency manager's Bot gets the `DEP` row on every path; a
-        User with its login gets the `ORDINARY` one."""
         for login in (*DEPENDENCY_MANAGERS, "renovate"):
             for kind, user_type in ((DEP, "Bot"), (ORDINARY, "User")):
                 pr = pull({"login": login, "type": user_type, "id": 9})
@@ -227,10 +205,6 @@ class TheExemptionReadsItsSettings(unittest.TestCase):
                 self.assertEqual(ve.verdict_exemption(REPO, pr, reader), want)
 
     def test_an_unset_key_exempts_nothing(self) -> None:
-        """With `merge.baseline-file` and `merge.synced-copy` unset, the
-        baseline change and the synced copy need a verdict like any other
-        pull request: every path reads it and holds on a missing one, and the
-        gate scores the diff once the verdict allows the merge."""
         runs = [(path, MISSING, "verify:missing") for path in PATHS]
         runs.append(("gate", PASSING, SCORED))
         for kind in (BASELINE_ONLY, SYNCED):

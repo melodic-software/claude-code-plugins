@@ -1,5 +1,3 @@
-"""Dependabot registry lookup, CI status, and eligibility evaluation."""
-
 from __future__ import annotations
 
 import json
@@ -23,14 +21,12 @@ from babysit_util import is_json_array, json_array, json_object
 
 
 def _registry_json(url: str, accept: str) -> Any:
-    """A package registry's JSON at `url` for the provenance gate; raises on
-    any HTTP failure, a timeout or a body that is not JSON."""
     if not url.startswith("https://"):
         raise ValueError(f"unsupported registry URL scheme: {url!r}")
-    request = urllib.request.Request(  # noqa: S310 -- scheme validated to https:// above
+    request = urllib.request.Request(  # noqa: S310  # false-positive: the scheme is checked above, https://docs.astral.sh/ruff/rules/suspicious-url-open-usage/
         url, headers={"Accept": accept, "User-Agent": "babysit-prs"}
     )
-    with urllib.request.urlopen(  # noqa: S310 -- scheme validated to https:// above
+    with urllib.request.urlopen(  # noqa: S310  # false-positive: the scheme is checked above, https://docs.astral.sh/ruff/rules/suspicious-url-open-usage/
         request, timeout=dependabot.PROVENANCE_TIMEOUT
     ) as response:
         return json.loads(response.read())
@@ -55,15 +51,6 @@ def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
 
 
 def _ci_status(owner: str, name: str, head: str) -> str:
-    """`success`, `pending`, or the conclusion of a finished gate run on
-    `head` that did not succeed; `unreadable` when the runs cannot be read.
-    The gate's runs are CI Status's, else `ci-status`'s on a head tested
-    before the rename.
-    `filter=latest` keeps the latest run of each check suite, so a re-triggered
-    workflow leaves an older run beside a newer one: the runs that started last
-    decide, and any failure among them decides, as it does among all runs when
-    one has no readable start time. Only GitHub Actions' runs are read."""
-
     def read(check: str) -> tuple[int | None, list[dict[str, Any]]]:
         status, payload = _gh._get(
             f"repos/{owner}/{name}/commits/{head}/check-runs"
@@ -194,22 +181,6 @@ def _dependabot_review_and_gates(
 
 
 def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
-    """Whether the pr-merge lane may merge a Dependabot pull request: not a
-    fork, opened by Dependabot's App; tier `auto` (`babysit_dependabot.classify`),
-    or tier `review` with the lanes App's `verdict=merge` round marker at the
-    current head (`merge_verdict`) and, under `hold_majors`
-    (`merge.dependabot.majors: hold`), no major or unreadable update, where a diff beyond the manifests, lock
-    files and `uses:` repins Dependabot manages, or a lanes App commit, also
-    makes the tier `review`;
-    every commit Dependabot's (plus, after a review, the lanes App's
-    `[dependabot skip]` fixes) and every push Dependabot's (or that commit's
-    pusher's), never demoted, always refused; a green `ci-status` on
-    the head; and no human blocking comment. A running `ci-status` waits. The
-    rung and its cap still bind it. No closing issue and no denied-path rule: `ci-status` is the gate. The
-    hold labels are the gate's, as for every pull
-    request. `.github/dependabot.yml` and the Dependabot policy bind at the
-    base and at the default branch head `main_sha` (`_dependabot_main_sha`
-    of `branch` when None), each by the rule that only tightens."""
     opts = _DependabotOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
     try:

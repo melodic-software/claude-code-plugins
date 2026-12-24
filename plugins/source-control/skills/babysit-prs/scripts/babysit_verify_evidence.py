@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Verifier verdicts for the pr-merge lane.
-
-`.github/workflows/pr-verify.yml` judges each pull request head that passes
-PR Require Checks and uploads an artifact named
-`pr-verify-<pr>-<head-sha>-<pass|pass-notes|fail>-<ref-digest>` holding
-`verdict.json`. `Reader.evidence` decides one pull request at its vetted head,
-and `main` exposes the `evidence`, `lane-room`, `capped-close`, `settle`,
-`check-code`, and `legacy-fails` CLI subcommands.
-"""
-
 from __future__ import annotations
 
 import argparse

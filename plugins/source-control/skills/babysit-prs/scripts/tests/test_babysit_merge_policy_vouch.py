@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
-"""Issue vouch provenance, local eligibility, agent signals, and changed-files tests."""
 
 from __future__ import annotations
 
@@ -10,19 +9,13 @@ import unittest
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_issue_status as policy_issue_status
+from babysit_merge_policy_fixtures import (
     HUMANS,
     IDENTITY,
     ISSUE,
@@ -106,10 +99,6 @@ class _VouchIssueMixin(fixtures.VouchHoldMixin):
 
 
 class IssueVouch(_VouchIssueMixin, unittest.TestCase):
-    """The local gate merges only work a human vouched for: a write-access
-    human wrote the linked issue, or one applied the admission label in
-    person with no body edit after it."""
-
     def outside_issue(
         self,
         labels: list[str],
@@ -537,10 +526,6 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
 
 
 class EligibilityAgentSignals(unittest.TestCase):
-    """An App acting on a human's token is not the human, so only a human in
-    person may lift the untrusted-provenance hold. No other class label's
-    history is read."""
-
     def unlabeled(
         self, label: str, actor: dict[str, str], via: Any = None
     ) -> dict[str, Any]:
@@ -589,8 +574,6 @@ class EligibilityAgentSignals(unittest.TestCase):
 
 
 class ChangedFiles(unittest.TestCase):
-    """Git modes come from the trees API, which the PR files API omits."""
-
     HEAD = "e" * 40
 
     def test_modes_come_from_the_head_and_base_trees(self) -> None:

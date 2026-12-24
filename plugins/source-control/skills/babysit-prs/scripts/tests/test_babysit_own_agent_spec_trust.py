@@ -1,12 +1,4 @@
 # test-scope: .github/scripts/lib/admission-rules.json .github/scripts/lib/issue-status-events.mjs .github/scripts/lib/admission-record.mjs
-"""The gate's own-agent trust rule (`babysit_verify_evidence._trusted_spec`)
-takes our own agents' filings: an issue an identity in
-`own-agents.identities` wrote, no other account edited, carrying exactly one
-`source: <producer>` label, sized small or medium by a listed human or the
-lanes App. github-actions[bot] never counts, whatever the list says. The
-predicates are run beside admit.mjs under node. Network is stubbed at the
-`gh_capture` seam.
-"""
 
 from __future__ import annotations
 
@@ -216,9 +208,6 @@ def status_set(
     kind: str = "IssueFieldChangedEvent",
     field: int = STATUS_FIELD,
 ) -> dict[str, Any]:
-    """A Work status timeline node: GitHub's captured answer to the field
-    events query for an add or a change (a removal is the add without its
-    value, as the query selects), its actor, value, time and field swapped."""
     removed = kind == "IssueFieldRemovedEvent"
     node = CAPTURED_FIELD_EVENTS["IssueFieldAddedEvent" if removed else kind] | {
         "__typename": kind,
@@ -238,10 +227,6 @@ def set_to(value: str) -> list[dict[str, Any]]:
 
 
 class AStopOnWorkStatusFieldStorage(unittest.TestCase):
-    """With `models.issue-status`, a listed human's Work status set to
-    agent-ready resets the stop, and agent-ready label adds count only before
-    `field-events-since`, as admission reads them through statusEvents."""
-
     def capped(self, field: list[dict[str, Any]], labels: list[Any]) -> bool:
         trusted, _ = judge(
             config=STATUS_CONFIG,
@@ -692,9 +677,6 @@ def record_comment(
     edited: str | None = None,
     at: str = BEFORE,
 ) -> dict[str, Any]:
-    """An admission record comment as GraphQL answers it, its text as
-    lib/admission-record.mjs recordBody writes it."""
-
     def digest(text: str) -> str:
         return ve.hashlib.sha256(text.encode()).hexdigest()
 
@@ -721,10 +703,6 @@ def brief(**kwargs: Any) -> bool:
 
 
 class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
-    """The owner's standing rule: a lanes App filing intake briefed (its
-    newest admission record names its title and body as they are) that no
-    one holds is spec."""
-
     def test_a_briefed_filing_is_trusted(self) -> None:
         self.assertIs(brief(), True)
 

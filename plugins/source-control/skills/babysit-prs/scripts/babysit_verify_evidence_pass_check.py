@@ -1,5 +1,3 @@
-"""Pass refusal, trusted-list staleness, and merge-queue hold mixin for Reader."""
-
 from __future__ import annotations
 
 import hashlib
@@ -48,8 +46,6 @@ class _ReaderPassCheckMixin:
     _standards_list: Callable[[str], tuple[Any, str | None]]
 
     def _pass_refusal(self, req: _PassRefusalRequest) -> str | None:
-        """One counted pass at the head against the live closing issues, or,
-        for an `intent` `pull-request` verdict, the live title and body."""
         pm = _ve().postmerge
         record = self._record(req.run_id, req.name, req.artifact_id)
         if record.get("pr") != req.number or record.get("head_sha") != req.head:
@@ -87,7 +83,6 @@ class _ReaderPassCheckMixin:
         return None if self._trusted_spec(record, req.pr, req.head) else UNTRUSTED_SPEC
 
     def _list_changed(self, record: dict[str, Any], started: datetime) -> bool:
-        """Whether the trusted list changed since the pass judged it."""
         ve = _ve()
         mp = ve.merge_policy
         tip = self._tip(self.branch)
@@ -123,8 +118,6 @@ class _ReaderPassCheckMixin:
             raise _UnreadableError(f"trusted-actor list: {exc}") from exc
 
     def queued_hold(self, number: int) -> str | None:
-        """Why a queued entry must leave: no allowing verdict at its live
-        head now."""
         ve = _ve()
         try:
             pr = ve.merge_policy.pull_request(self.repo, number)
@@ -139,8 +132,6 @@ class _ReaderPassCheckMixin:
         return refusal
 
     def _queue_reads(self, pr: dict[str, Any]) -> bool:
-        """Whether the merge queue's ci-status reads this pull request's
-        verdict: the lanes App's, matched by id and type."""
         user = json_object(pr.get("user"))
         try:
             app_id = self._lane_app_id()

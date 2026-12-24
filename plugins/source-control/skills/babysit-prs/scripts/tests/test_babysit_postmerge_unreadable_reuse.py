@@ -36,8 +36,6 @@ def unreadable_report() -> dict[str, Any]:
 
 
 class CountingCheck:
-    """The full post-merge check, counted; it answers unreadable."""
-
     def __init__(self) -> None:
         self.runs = 0
 
@@ -58,7 +56,6 @@ class UnreadableReuseTest(unittest.TestCase):
         pathlib.Path(self.path).write_text(json.dumps(payload), encoding="utf-8")
 
     def step_report(self, main_sha: str, computed_at: datetime) -> dict[str, Any]:
-        """The merge job's own check, exit 3, as babysit_postmerge.py prints it."""
         return {
             **unreadable_report(),
             "since": FLOOR.isoformat(),
@@ -74,7 +71,6 @@ class UnreadableReuseTest(unittest.TestCase):
         }
 
     def candidate(self) -> policy.PostMergeGate:
-        """One gate process: a fresh reader over the run's report file."""
         gate = pm.reuse_unreadable(
             self.path, self.check, lambda: self.head, lane_merges_only=True
         )

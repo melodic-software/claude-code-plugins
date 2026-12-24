@@ -1,5 +1,3 @@
-"""Promotion evidence reading and shared post-merge freshness validation."""
-
 from __future__ import annotations
 
 import json
@@ -54,9 +52,6 @@ RUNG_CELLS = {
 
 
 def _lane_writable(path: Path) -> bool:
-    """The lane user can write the path, or replace it through any directory
-    above it (written, or owned and so re-permissioned), as given or after
-    symlinks resolve. Raises `OSError` when the path does not exist."""
     getuid = getattr(os, "getuid", None)
     for candidate in {path.absolute(), path.resolve(strict=True)}:
         for node in (candidate, *candidate.parents):
@@ -81,11 +76,6 @@ def _check_path_unwritable(
 def _options_refusal(
     options: dict[str, Any], writable: Callable[[Path], bool]
 ) -> str | None:
-    """Why the option values the resolver reports, or the settings files they
-    came from, are not trusted: one is unreported, or the lane user can write
-    it or replace it through a directory above it. A lane that can rewrite the
-    evidence, the checker or the setting naming them decides `promoted`. A
-    reported settings-only option checks its settings file alone."""
     for option in PROMOTION_OPTIONS:
         entry = json_object(options.get(option))
         value, source = entry.get("value"), entry.get("file")
@@ -108,8 +98,6 @@ def _options_refusal(
 
 
 def _window_start(at: datetime) -> str:
-    """`at` in the checker's strict form, whole seconds in UTC, rounded up so
-    the restart never lands before the demotion it stands for."""
     at = at.astimezone(UTC)
     if at.microsecond:
         at = at.replace(microsecond=0) + timedelta(seconds=1)
@@ -118,8 +106,6 @@ def _window_start(at: datetime) -> str:
 
 @dataclass(frozen=True)
 class Promotion:
-    """Each promotable cell's effective state, or the fail-closed reason."""
-
     cells: Mapping[str, str] | None
     reason: str | None
 
@@ -133,8 +119,6 @@ class Promotion:
 
 
 def worktree_roots(checkout: Path) -> list[str] | None:
-    """Every worktree of the checkout's repository, or None when git cannot
-    list them."""
     try:
         proc = _gh.run_command(
             ["git", "-C", str(checkout), "worktree", "list", "--porcelain"],
@@ -158,17 +142,6 @@ def read_promotion(
     worktrees: Callable[[Path], list[str] | None] = worktree_roots,
     writable: Callable[[Path], bool] = _lane_writable,
 ) -> Promotion:
-    """Run the babysit-loop promotion resolver, which reads the four option
-    values from the operator's managed and user settings itself.
-
-    Every worktree of the checkout is a `--worktree-root`, so a surface in a
-    sibling worktree refuses. With a demotion record, `--window-start` is its
-    creation: the checker reads the source's events plus one `gate-failure`
-    per promotable cell then, so a cell stays unpromoted until the evidence
-    holds a `re-earned` event for it counted from that creation or later. A
-    value the resolver reports, or the
-    settings file it came from, that the lane user can write refuses.
-    Anything doubtful is unpromoted."""
     roots = worktrees(checkout)
     if roots is None:
         return Promotion(None, "worktrees-unreadable")
@@ -198,19 +171,12 @@ def read_promotion(
 
 @dataclass(frozen=True)
 class PostMergeGate:
-    """The post-merge check's answer, as `assess()` consumes it: a refusal
-    (a failure or an unreadable verdict) or None, the verdict's report, and
-    the `verified` callable `in_flight` judges each auto-merge with, and the
-    floor the check read from when it names one."""
-
     refusal: str | None
     report: Mapping[str, Any]
     verified: Callable[[AutoMerge], bool] | None
     floor: datetime | None = None
 
     def floor_from(self, floor: datetime) -> datetime:
-        """The floor `in_flight` and a shared answer use with this gate: the
-        later of the policy `floor` and the check's own, never lower."""
         return max(floor, self.floor) if self.floor else floor
 
 
@@ -236,11 +202,6 @@ SINCE_CLOCK_MARGIN = timedelta(seconds=60)
 
 @dataclass(frozen=True)
 class SharedPostMerge:
-    """The repo-wide part of `assess` (demotion, floor, post-merge answer),
-    computed once per pr-merge run at the default branch head by
-    `babysit_postmerge.py` and handed to each candidate, bound to what it was
-    computed from (`shared_refusal`)."""
-
     main_sha: str
     config_sha: str
     identity: str
@@ -254,11 +215,6 @@ class SharedPostMerge:
 
 
 def newest_config_commit(repo: str, sha: str) -> str:
-    """The newest commit at or before `sha` that changed the pipeline file,
-    where `enabled_since` starts its walk: two SHAs on the (linear, merge
-    queue) default branch that share it share the floor. Read from the same
-    source: a local clone (`_local_history`), else the commits API. Raises
-    `PolicyReadError`."""
     local = _history._local_history(sha)
     if local is not None:
         newest = local[1][0][0] if local[1] else ""
@@ -283,17 +239,6 @@ def newest_config_commit(repo: str, sha: str) -> str:
 def _demotion_changed(
     owner: str, name: str, shared: SharedPostMerge, identity: str
 ) -> bool:
-    """Whether anything `read_demotion` reads may differ from the shared
-    answer, in one REST call: an issue updated since the answer was computed
-    (which precedes its demotion read), less `SINCE_CLOCK_MARGIN`, that is a
-    known record, or that a record filer opened and `read_demotion` could
-    count as one: its body carries the marker now, or it may have been edited
-    since it was opened (`updated_at` differs from `created_at`, or either is
-    unreadable), so an earlier revision could. Creating, editing, closing or
-    reopening an issue updates it. REST timestamps are whole seconds, so a
-    marker stripped within the second its issue was opened escapes until the
-    next fresh `read_demotion`; no code here edits a record's body. A full
-    page or an unreadable one counts as changed."""
     since = _gh._stamp(shared.computed_at - SINCE_CLOCK_MARGIN)
     status, issues = _gh._get(
         f"repos/{owner}/{name}/issues?state=all&since={since}&per_page=100"
@@ -319,11 +264,6 @@ def _demotion_changed(
 
 
 def _shared_age_refusal(shared: SharedPostMerge, age: timedelta) -> str | None:
-    """`stale` past `SHARED_MAX_AGE` (or from the future), `excuse-expired`
-    once a quarantine that excused a failing suite has expired
-    (`excusesExpireAt`, or one that cannot be read), after which the same
-    red run demotes, `unverified-stale` past `SHARED_UNVERIFIED_MAX_AGE`
-    while it passes with a merge unverified, else None."""
     if not timedelta(0) <= age <= SHARED_MAX_AGE:
         return "stale"
     excuse = shared.gate.report.get("excusesExpireAt")
@@ -390,31 +330,6 @@ def _shared_merge_refusal(
 
 
 def shared_refusal(repo: str, shared: SharedPostMerge, **kwargs: Any) -> str | None:
-    """Why `shared` may not stand in for this pull request's own reads, or
-    None: it must name the same identity, self logins and lane, give this
-    base the floor its own read would (`merged_since_floor` with the shared
-    demotion), be no older than `SHARED_MAX_AGE` (`SHARED_UNVERIFIED_MAX_AGE`
-    while it passes with a merge unverified, a refusal its callers may
-    overrule on run evidence: `_moved`) nor past a quarantine excuse's
-    end (`_shared_age_refusal`), have no demotion record filed
-    or changed since (`_demotion_changed`), and judge every merge the
-    post-merge check would judge now. The demotion comes last, so
-    `demotion-changed` means nothing else refused (`lane_room` keeps such an
-    answer only when a fresh demotion read equals the shared one in every
-    field: the records, the newest record's creation and the newest clear
-    move the floor and the evidence window too). The binding comes before the
-    age, so a candidate bound elsewhere reports `SHARED_BINDING_REFUSALS` and
-    does not replace the run's answer. The floor is compared under the
-    shared answer's demotion, which may be out of date; that changes only the
-    reason and the write-back, since any refusal reads afresh.
-
-    The check judges `branch` from the floor, never the base, so the answer
-    holds for any base with that floor. A newer default-branch head changes
-    the answer only through a merge the check counts (`derive_auto_merge`);
-    one that is not in the answer makes this pull request read its own.
-    Later runs on already-counted merges are not re-read: an unverified one
-    still refuses through `in_flight`, and a verified one counts no run
-    created after it verified."""
     opts = _SharedRefusalOptions(**kwargs)
     age = (opts.now or datetime.now(UTC)) - shared.computed_at
     owner, name = _gh._split_repo(repo)
@@ -455,7 +370,6 @@ def shared_refusal(repo: str, shared: SharedPostMerge, **kwargs: Any) -> str | N
 
 
 def not_open_refusal(state: object) -> str:
-    """The gate's blocker for a pull request whose GraphQL state is not OPEN."""
     return f"state={state} (not OPEN)"
 
 

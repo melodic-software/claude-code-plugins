@@ -21,10 +21,6 @@ import babysit_util as util
 
 
 class GhCaptureTests(unittest.TestCase):
-    """`gh_capture` returns a failed exit instead of raising, and layers
-    `env_overrides` onto the inherited environment for that call alone
-    (`babysit_util.run_command`); with none the child inherits it as is."""
-
     def setUp(self) -> None:
         gh.warm_rate_guard()
 
@@ -419,12 +415,6 @@ class FetchReviewThreadsTests(unittest.TestCase):
 
 
 class FetchPullRequestCommitsTests(unittest.TestCase):
-    """`fetch_pull_request_commits` (#2265): the signature-verification read
-    behind the required-signatures merge blocker. A commit whose verification
-    block is missing must surface as unverified (`unreadable`), never be
-    skipped -- the consumer may only ever over-report.
-    """
-
     def test_verification_is_projected_per_commit(self) -> None:
         rows = [
             {
@@ -487,14 +477,6 @@ class FetchPullRequestCommitsTests(unittest.TestCase):
 
 
 class RestHydrateReviewsTests(unittest.TestCase):
-    """`rest_hydrate_reviews` (#683): the untyped `latestReviews` `gh pr view
-    --json` supplies must not survive hydration once the fully-typed REST
-    `reviews` list has replaced `pr["reviews"]` -- otherwise the same bot
-    actor's `latestReviews` copy (no `__typename`, no `[bot]` login suffix)
-    still leaks into `latest_reviews_by_author`'s merge and misclassifies as
-    human.
-    """
-
     def test_reviews_replaced_and_latest_reviews_dropped(self) -> None:
         rest_rows = [
             {
@@ -544,10 +526,6 @@ GRAPHQL_403 = RuntimeError(f"gh api graphql failed: gh: {GRAPHQL_REFUSAL} (HTTP 
 
 
 class GraphQLAvailabilityClassificationTests(unittest.TestCase):
-    """The 403 that means "this session is served no GraphQL" must be separable
-    from every other gh failure, or the REST substitution either never fires or
-    fires over a real error and hides it."""
-
     def test_the_proxy_refusal_is_recognized(self) -> None:
         self.assertTrue(gh.is_graphql_unavailable(GRAPHQL_403))
 
@@ -606,10 +584,6 @@ class GraphQLAvailabilityClassificationTests(unittest.TestCase):
 
 
 class ViewPrRestFallbackTests(unittest.TestCase):
-    """`gh pr view --json` is GraphQL end to end, so the refusal takes out the
-    engine's primary hydration call. Every field REST can source is re-sourced
-    rather than lost."""
-
     STATUS_PAGES = json.loads(
         (pathlib.Path(__file__).parent / "fixtures/statuses/per_page_1.json").read_text(
             encoding="utf-8"
@@ -798,9 +772,6 @@ class ViewPrRestFallbackTests(unittest.TestCase):
 
 
 class ViewPrBaseCompareTests(unittest.TestCase):
-    """`view_pr` compares a BLOCKED or mergeable head against the live base, and
-    reads the base's merge-queue rule only for a mergeable head that is behind."""
-
     HEAD = "a" * 40
     BEHIND: ClassVar[dict[str, Any]] = {
         "status": "behind",
@@ -885,10 +856,6 @@ class ViewPrBaseCompareTests(unittest.TestCase):
 
 
 class PaginatedShapeTests(unittest.TestCase):
-    """`gh api --paginate --slurp` shapes each page like its own endpoint: an
-    array per page for an array endpoint, an object per page for an object
-    endpoint. Conflating the second with a single item is silent, not loud."""
-
     def test_array_pages_still_flatten(self) -> None:
         self.assertEqual(
             gh.flatten_paginated_items([[{"a": 1}], [{"a": 2}]], "label"),
@@ -923,11 +890,6 @@ class PaginatedShapeTests(unittest.TestCase):
 
 
 class DiscoveryRestFallbackTests(unittest.TestCase):
-    """Discovery runs BEFORE any hydration, so its own GraphQL calls decide
-    whether a restricted session ever reaches the REST paths downstream.
-    `gh repo list` and `gh pr list --json` are GraphQL; `gh search prs` is the
-    REST search API and is deliberately left alone."""
-
     def test_repo_listing_falls_back_to_the_org_endpoint(self) -> None:
         def rest(args: list[str]) -> Any:
             if args[1].startswith("orgs/owner/repos"):
@@ -1080,11 +1042,6 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
 
 
 class RestBundleReviewsAreNotRefetchedTests(unittest.TestCase):
-    """`rest_view_pr` already fetches `/pulls/{n}/reviews` to derive
-    `reviewDecision`, with the same call `rest_hydrate_reviews` would make.
-    Under the refusal every caller runs both, so the identical paginated
-    request went out twice per PR per pass."""
-
     def test_a_rest_sourced_bundle_is_not_refetched(self) -> None:
         pr = {
             "_graphql_available": False,
@@ -1113,10 +1070,6 @@ class RestBundleReviewsAreNotRefetchedTests(unittest.TestCase):
 
 
 class ThreadResolutionFailsClosedTests(unittest.TestCase):
-    """Thread resolution is GraphQL-only. An empty list would read as "zero
-    unresolved threads", which is the false-clean the merge gate exists to
-    prevent, so the refusal is raised as itself."""
-
     def test_the_paginator_raises_rather_than_returning_empty(self) -> None:
         with (
             mock.patch.object(gh_transport, "gh_json", side_effect=GRAPHQL_403),
@@ -1163,10 +1116,6 @@ class ThreadResolutionFailsClosedTests(unittest.TestCase):
 
 
 class CollectLaneRunsTests(unittest.TestCase):
-    """The bind() input collector (the Phase 9 caller contract): runs listed
-    by branch with no head_sha filter, kept by PR number, attempts counted
-    from a fresh run read, annotations on the lane job only."""
-
     REPO = "owner/repo"
     LANES: ClassVar[list[Any]] = [
         (
@@ -1269,8 +1218,6 @@ class CollectLaneRunsTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in runs], [7])
 
     def listing_of(self, size: int, total: int) -> dict[str, Any]:
-        """Answers whose listing holds `size` runs: the pull request's run 7
-        and `size - 1` other pull requests' runs, under `total_count`."""
         answers = self.answers(fresh_attempts=1)
         key = f"repos/{self.REPO}/actions/workflows/pr-review-hosted.yml/runs?branch=feat%2Fx&event=pull_request&per_page=100"
         mine = answers[key][0]["workflow_runs"][0]
@@ -1349,9 +1296,6 @@ class FetchPullRequestAuthorTests(unittest.TestCase):
 
 
 class SplitCreatedWindowTests(unittest.TestCase):
-    """A capped `created` window halves at a whole second until it spans the
-    reader's minimum, where it cannot split and the reader refuses."""
-
     START = datetime(2026, 10, 22, 0, 40, 38, tzinfo=UTC)
     SECOND = timedelta(seconds=1)
 

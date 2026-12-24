@@ -1,5 +1,3 @@
-"""Pending-request handling and direct/async/gh merge execution for the CLI."""
-
 from __future__ import annotations
 
 import argparse

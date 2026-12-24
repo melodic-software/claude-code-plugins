@@ -1,13 +1,4 @@
 # test-scope: scripts/upstream-drift-issues.sh scripts/upstream-drift-vendored-report.sh
-"""The gate's upstream-drift trust rule (`babysit_verify_evidence._trusted_spec`)
-agrees with resolve-pr.mjs driftSpec: an issue github-actions[bot] wrote,
-nobody else last edited, whose line 1 carries `<!-- upstream-drift: <id> -->`
-and line 2 carries the lead line scripts/upstream-drift-issues.sh writes for
-that id, is a trusted spec only for a pull request whose changed files, base
-to head, stay inside the vendored copy of the plugin that id's rows name on
-the default branch. Network is
-stubbed at the `gh_capture` seam.
-"""
 
 from __future__ import annotations
 
@@ -134,9 +125,6 @@ def skill_sync(head: str, base: str | None = None) -> dict[str, Any]:
 
 
 class FakeGitHub:
-    """Answers the trusted-actor list, the issue's title, body, author and
-    last editor, the compare from BASE to HEAD, and the rows at main."""
-
     def __init__(
         self, issue: dict[str, Any], files: Any, texts: dict[str, str] | None = None
     ):

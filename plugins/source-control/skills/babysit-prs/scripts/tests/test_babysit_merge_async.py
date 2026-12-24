@@ -1,16 +1,3 @@
-"""The merge gate's async merge path, merge-queue enqueue, and stacked PRs.
-
-Expected request fields, statuses, and HTTP semantics come from GitHub's
-"Merge a pull request asynchronously" and "Get the result of an asynchronous
-merge" REST docs: `sha` pins the head, `merge_method` is direct-only,
-`merge_action` is `direct_merge` or `merge_queue`, 409 returns the pending
-request's UUID, and `enqueued` means queued, not merged. A merge-queue base is
-enqueued through GraphQL `enqueuePullRequest` (`pullRequestId`,
-`expectedHeadOid`), per GitHub's GraphQL "Pulls" reference. Stack membership and
-the trunk rule come from "About stacked pull requests" and the stacks REST
-endpoints. Every gh seam is stubbed; no real gh process is spawned.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -35,9 +22,6 @@ from repo_config_fake import RepoConfigFake
 
 
 def _slurped(read: Any) -> Any:
-    """A `babysit_gh.gh_json` that answers a `--paginate --slurp` read with
-    `read(endpoint)` as its one page."""
-
     def gh_json(args: list[str], _env_overrides: Any = None) -> Any:
         if args[2:] != ["--paginate", "--slurp"]:
             raise AssertionError(f"unexpected gh_json call: {args}")
@@ -136,8 +120,6 @@ def _graphql_error(message: str) -> dict[str, Any]:
 
 
 class AsyncMergeHarness(unittest.TestCase):
-    """Runs `main --merge` over a stubbed ready verdict and records gh calls."""
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
         self.enterContext(
@@ -443,18 +425,12 @@ class DirectMergeGoesThroughTheAsyncApi(AsyncMergeHarness):
 def _pending_with_options(
     head: str = HEAD, action: str = "direct_merge"
 ) -> dict[str, Any]:
-    """A 409 body naming the pending request's options, per GitHub's pending
-    `details` schema (`expected_head_sha`, `merge_action`)."""
     details = {"message": "", "uuid": UUID}
     details |= {"expected_head_sha": head, "merge_action": action}
     return {"status": "pending", "details": details}
 
 
 class ConflictAdoptsOnlyTheVettedRequest(StateDirHarness):
-    """A 409 names a request this run did not send; it is reported as this
-    run's merge only when it is pinned to the vetted head and action, or the
-    PR is read back merged at the vetted head."""
-
     def test_a_pending_request_for_another_head_is_not_adopted(self) -> None:
         code = self._run(_conflict(_pending_with_options(head="f" * 40)))
         self.assertEqual(code, 10)
@@ -528,9 +504,6 @@ class PullRequestReadBack(unittest.TestCase):
 
 
 class UnpinnedMergeStillPinsTheEvaluatedHead(AsyncMergeHarness):
-    """`--allow-unpinned-head` waives only the `--expected-head` argument: the
-    request still pins the head the gate just evaluated."""
-
     def test_async_request_carries_the_evaluated_head(self) -> None:
         code = self._run(_proc(_async("merged")), pinned=False)
         self.assertEqual(code, 0)
@@ -550,9 +523,6 @@ class UnpinnedMergeStillPinsTheEvaluatedHead(AsyncMergeHarness):
 
 
 class MergeQueueIsEnqueued(StateDirHarness):
-    """A merge-queue base is enqueued through GraphQL `enqueuePullRequest`,
-    never REST `merge-async`."""
-
     def test_queue_branch_enqueues_through_graphql_at_the_vetted_head(self) -> None:
         code = self._run(_proc(_enqueued(position=2)), merge_action="merge_queue")
         self.assertEqual(code, 0)
@@ -628,10 +598,6 @@ class MergeQueueIsEnqueued(StateDirHarness):
 
 
 class GhPrMergeOntoAQueueIsReportedQueued(StateDirHarness):
-    """`gh pr merge` routes a merge on any base that has a merge queue into the
-    queue and exits 0, so a queue the rules read missed shows only in the PR's
-    own `isInMergeQueue` / `mergeQueueEntry` read back afterward."""
-
     def test_a_merge_github_put_in_the_queue_is_queued_not_merged(self) -> None:
         code = self._run(_proc(), base="release", queue=[_queue(position=2)])
         self.assertEqual(code, 0)
@@ -661,10 +627,6 @@ class GhPrMergeOntoAQueueIsReportedQueued(StateDirHarness):
 
 
 class AnUnseenQueueResultIsHeldUntilConfirmed(StateDirHarness):
-    """A `gh pr merge` the queue base took can read back, for a moment, as
-    neither queued, armed, nor merged. That success is re-read, then recorded
-    unconfirmed, and later runs confirm it without sending another merge."""
-
     def _merge(self, answers: list[dict[str, Any] | Exception]) -> int:
         return self._run(
             _proc(),
@@ -773,9 +735,6 @@ class AnUnseenQueueResultIsHeldUntilConfirmed(StateDirHarness):
 
 
 class QueuedPullRequestIsConfirmedLater(StateDirHarness):
-    """An enqueue is not a merge: a later run reads the queue entry back and
-    reports it still queued, merged at the vetted head, or dequeued."""
-
     def _enqueue(self) -> None:
         code = self._run(
             _proc(_enqueued()),
@@ -1171,10 +1130,6 @@ class QueueRemovalHarness(unittest.TestCase):
 
 
 class RateLimitedQueueRemovalsAreNotCounted(QueueRemovalHarness):
-    """A merge-queue removal whose merge-group run failed only its gate, on a
-    GitHub rate limit that has since reset, does not count toward
-    `merge.max-queue-ejections`; every other failed-check removal does."""
-
     RUN_FIELDS: ClassVar[dict[str, Any]] = {
         "created_at": "2026-11-12T04:28:59Z",
         "updated_at": REMOVED_AT,
@@ -1386,12 +1341,6 @@ INFRA_REMOVED_AT = "2026-11-19T07:51:30Z"
 
 
 class InfraQueueRemovalsAreNotCounted(QueueRemovalHarness):
-    """A merge-queue removal whose merge-group run failed on infra alone (a
-    rate limit, the read floor, verify:unreadable, the kill switch, a lost
-    runner, or a job main failed too) does not count toward
-    `merge.max-queue-ejections`, whichever jobs failed; a real check failure
-    does, and so does any doubt."""
-
     RUN_FIELDS: ClassVar[dict[str, Any]] = {
         "created_at": "2026-11-19T07:43:48Z",
         "updated_at": INFRA_REMOVED_AT,
@@ -1738,8 +1687,6 @@ WORDINGS = {
 
 class AServerErrorHoldsWordingLeavesTheGateVerdictAsItWas(unittest.TestCase):
     def verdict(self, line: str) -> str | None:
-        """The reset a gate failing on `line` alone waits for, or None when
-        the line does not excuse it."""
         job = {
             "name": merge.merge_policy.GATE_CHECK,
             "lines": [
@@ -1827,10 +1774,6 @@ class StackLandsThroughTheAsyncApi(AsyncMergeHarness):
 
 
 class BottomStackMemberMergesThroughTheAsyncApi(AsyncMergeHarness):
-    """GitHub documents the async API as the required API for merging a
-    stacked pull request, so the bottom layer (base == trunk) uses it even on
-    a trunk that is not the default branch."""
-
     def _bottom(self, put: mock.Mock) -> int:
         return self._run(
             put,
@@ -1854,9 +1797,6 @@ class BottomStackMemberMergesThroughTheAsyncApi(AsyncMergeHarness):
 
 
 class PendingRequestOutlivesTheRun(StateDirHarness):
-    """GitHub documents no route to cancel an async merge request, so a request
-    left pending is recorded and every later run reports it."""
-
     def _leave_pending(self) -> None:
         bound = merge.ASYNC_MERGE_POLL_TIMEOUT_SECONDS
         code = self._run(
@@ -1983,9 +1923,6 @@ class PendingRequestOutlivesTheRun(StateDirHarness):
 
 
 class PendingRequestIsVerifiedWhenItLands(StateDirHarness):
-    """The request's `sha` pins only the top PR, so a request that finishes in
-    a later run is checked against every head the gate evaluated."""
-
     def _leave_pending(self, *, stack: bool = True) -> None:
         code = self._run(
             _proc(_async("pending")),
@@ -2075,9 +2012,6 @@ class PendingRequestIsVerifiedWhenItLands(StateDirHarness):
 
 
 class GateEvaluation(unittest.TestCase):
-    """`evaluate` over a three-layer native stack: #1 (base main, head feat/a),
-    #2 (base feat/a, head feat/b), and #3 (base feat/b), the PR under test."""
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
         self.views = {

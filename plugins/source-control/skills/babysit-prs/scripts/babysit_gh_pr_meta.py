@@ -1,5 +1,3 @@
-"""Base-branch compare, merge-queue rules, unresolved comments, and head-ref lookups."""
-
 from __future__ import annotations
 
 import json
@@ -22,31 +20,6 @@ def fetch_base_compare(
     *,
     run_json: Callable[[list[str]], Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Best-effort divergence check for a PR head against the LIVE base tip.
-
-    `mergeStateStatus` hides a behind head in two shapes. It is single-valued:
-    when a PR is both genuinely behind its base AND blocked by another gate
-    (failing required checks, missing review, ...), GitHub reports BLOCKED and
-    the BEHIND signal is lost -- observed live, not documented. And BEHIND is
-    reported only where the base requires branches to be up to date: loose
-    required checks let a behind head merge, so it reports CLEAN
-    (`reference/freshness.md` carries the source record). This recovers the
-    signal from GitHub's own compare endpoint for both.
-
-    `run_json` lets the merge gate keep its own gh seam, as `view_pr_fields`.
-
-    Compares against the base ref NAME, never the PR's cached `baseRefOid`:
-    that field lags once the base branch advances past the PR's last sync
-    (verified empirically -- a real PR's `baseRefOid` reported `ahead_by=0`
-    against its own stale value while the live base branch tip reported
-    `behind_by=11`, `status=diverged`, for the identical head commit). Only a
-    ref NAME resolves to the live tip at query time.
-
-    Best-effort: any error returns None. The snapshot then falls back to
-    `not_reported_behind` -- identical to the no-fallback behavior, so a hiccup
-    never fails the whole snapshot for that PR and never grants refresh
-    eligibility on uncertain data -- and the merge gate holds the PR instead.
-    """
     if not base_ref or not re.fullmatch(r"[0-9a-fA-F]{7,40}", head_sha):
         return None
     runner = _transport.gh_json if run_json is None else run_json
@@ -71,7 +44,6 @@ def fetch_base_compare(
 
 
 def compare_shows_behind(compare: Any) -> bool:
-    """Whether a `fetch_base_compare` result proves outstanding base commits."""
     return (
         is_json_object(compare)
         and compare.get("status") in {"behind", "diverged"}
@@ -81,15 +53,6 @@ def compare_shows_behind(compare: Any) -> bool:
 
 
 def base_requires_merge_queue(repo: str, base_ref: str) -> bool | None:
-    """Whether a ruleset requires a merge queue on the base branch.
-
-    A queue tests the PR against the latest base itself, so a behind head on a
-    queue base needs no refresh (`reference/freshness.md` carries the source
-    record). An unreadable answer is None, not False: the refresh disarms
-    auto-merge and its push reruns CI and the AI reviews, so a transient read
-    failure must not start one on a queue base. The head reads not behind for
-    that cycle and the next snapshot reads the rules again.
-    """
     try:
         rules = _transport.gh_json(
             ["api", f"repos/{repo}/rules/branches/{quote(base_ref, safe='')}"]
@@ -105,18 +68,6 @@ def base_requires_merge_queue(repo: str, base_ref: str) -> bool | None:
 
 
 def fetch_unresolved_review_comments(repo: str, number: int) -> list[dict[str, Any]]:
-    """Fetch unresolved inline review comments (gh pr view omits these).
-
-    Where GraphQL is refused, the comments themselves are still REST-readable --
-    only their thread's resolution state is not. Rather than drop the PR's inline
-    feedback entirely, every inline comment is returned with
-    `threadResolutionUnproven` set, `threadIsOutdated` False, and no resolved
-    thread filtered out. That over-reports (a long-settled thread reads as open)
-    and over-reporting is the safe direction here: it sends more feedback to a
-    human, where the under-report would let addressed-looking work through. It is
-    NOT a substitute for the merge gate's thread-resolution input, which fails
-    closed separately.
-    """
     try:
         threads = _reviews.fetch_review_threads(repo, number)
     except GraphQLUnavailableError:

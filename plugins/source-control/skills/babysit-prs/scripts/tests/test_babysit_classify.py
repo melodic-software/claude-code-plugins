@@ -1,17 +1,3 @@
-"""Golden fixtures for the shared authorship / finding / approval classifier.
-
-`babysit_classify` is the single source of truth extracted per #534 so the
-snapshot, the readiness gate, the merge gate, and resolve-thread cannot diverge
-on "who authored this", "is this a live finding", and "is this an approval". One
-fixture class per member concern of the umbrella:
-
-* Authorship (self / bot / human) -- `is_bot`, `normalize_self_logins`,
-  `is_self_login`; #497's empty-`self_logins` dormancy is a membership property.
-* Finding lifetime-vs-open -- #465: `count_findings` discounts a severity marker
-  carried in a resolved or outdated thread.
-* Approval verdict -- #499: an Approve-with-nits body carries no live finding.
-"""
-
 from __future__ import annotations
 
 import json
@@ -86,8 +72,6 @@ class SelfLoginTests(unittest.TestCase):
 
 
 class FindingLifetimeTests(unittest.TestCase):
-    """#465: only currently-open findings count toward decomposition."""
-
     def test_resolved_and_outdated_markers_are_discounted(self) -> None:
         comments = [
             {"author": "codex[bot]", "body": "[CRITICAL] a", "isResolved": True},
@@ -165,10 +149,6 @@ class FindingLifetimeTests(unittest.TestCase):
     def test_lowercase_self_classification_row_does_not_mint_phantom_finding(
         self,
     ) -> None:
-        """#619: CLASSIFY_ROW_RE must exclude a natural-language/lowercase
-        classification row from the finding corpus the same as an all-caps one
-        -- else the row leaks through and its embedded CRITICAL re-counts as a
-        phantom finding."""
         comments = [
             {
                 "author": "me[bot]",
@@ -193,28 +173,18 @@ class ClassificationCountTests(unittest.TestCase):
         self.assertEqual(bc.count_classified(comments, SELF), 0)
 
     def test_lowercase_natural_language_disposition_counts(self) -> None:
-        """#619: a worker reply that writes "Valid (defer)" instead of the
-        mandated all-caps VALID must still count as a classification, or the
-        readiness gate reports a false BLOCKED for a finding that genuinely
-        was classified."""
         comments = [
             {"author": "me[bot]", "body": "| 1 | a | Valid (defer) | noted |"},
         ]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_lowercase_invalid_does_not_false_match_valid(self) -> None:
-        """Case-insensitive matching must stay whole-word: "invalid" must not
-        match "valid" merely because casing is no longer significant."""
         comments = [
             {"author": "me[bot]", "body": "| 1 | a | invalid claim, no fix | noted |"},
         ]
         self.assertEqual(bc.count_classified(comments, SELF), 0)
 
     def test_table_prose_containing_valid_is_not_a_classification(self) -> None:
-        """#619: case-folding is anchored to the disposition CELL. A table row
-        whose prose happens to contain "valid" (`| CI check | result is valid |`)
-        must not be credited -- folding case across the whole line would let a
-        second, genuinely unclassified finding past the readiness gate."""
         comments = [
             {
                 "author": "me[bot]",
@@ -224,8 +194,6 @@ class ClassificationCountTests(unittest.TestCase):
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_prose_opening_a_cell_is_not_a_classification(self) -> None:
-        """#619: anchoring the token to the START of a cell is not enough --
-        prose can open a cell too. Only the second row is a real disposition."""
         comments = [
             {
                 "author": "me[bot]",
@@ -238,9 +206,6 @@ class ClassificationCountTests(unittest.TestCase):
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_word_like_continuations_do_not_satisfy_the_token(self) -> None:
-        """#619: digits and underscores are not letters, so a letters-only
-        boundary credited `valid2` / `VALID_TOKEN` / `2valid`. Such a row would
-        be credited AND stripped from the finding corpus."""
         for cell in ("valid2", "VALID_TOKEN", "2valid"):
             with self.subTest(cell=cell):
                 comments = [
@@ -252,11 +217,6 @@ class ClassificationCountTests(unittest.TestCase):
                 self.assertEqual(bc.count_classified(comments, SELF), 0)
 
     def test_documented_annotated_dispositions_count(self) -> None:
-        """#619: reference/review-discipline.md specifies `VALID: fixing`,
-        `VALID (defer)` and `VALID (fix now)` as canonical values. A rule that
-        demanded the token be the WHOLE cell rejected the annotated forms, so a
-        reply written exactly as documented scored unclassified. The dash form
-        pinned below stays accepted."""
         for cell in ("VALID — fixing", "VALID (defer)", "VALID — fix now"):
             with self.subTest(cell=cell):
                 comments = [
@@ -265,16 +225,10 @@ class ClassificationCountTests(unittest.TestCase):
                 self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_decorated_disposition_cell_still_counts(self) -> None:
-        """The cell anchor permits leading non-letter decoration, so a bolded
-        `| **VALID** |` cell -- countable before #619 under the
-        anywhere-in-the-row match -- must not silently stop counting."""
         comments = [{"author": "me[bot]", "body": "| 1 | a | **VALID** | fixed |"}]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_intentional_disposition_counts(self) -> None:
-        """review-discipline.md lists INTENTIONAL among the five dispositions,
-        so its row is a classification; the whole-word rule still rejects
-        `Intentionally ...` prose opening a cell."""
         comments = [
             {
                 "author": "me[bot]",
@@ -287,8 +241,6 @@ class ClassificationCountTests(unittest.TestCase):
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_intentional_row_severity_echo_is_not_a_finding(self) -> None:
-        """An INTENTIONAL row restating the source severity is stripped from
-        the self body like the other dispositions, so it adds no finding."""
         comments = [
             {"author": "claude[bot]", "body": "[CRITICAL] a"},
             {"author": "me[bot]", "body": "| 1 | CRITICAL: a | INTENTIONAL | why |"},
@@ -296,12 +248,6 @@ class ClassificationCountTests(unittest.TestCase):
         self.assertEqual(bc.count_findings(comments, SELF), 1)
 
     def test_resolved_thread_classification_is_discounted(self) -> None:
-        """Mirrors `count_findings`'s #465 discount: a classification row
-        carried in a resolved thread is a lifetime artifact of an
-        already-addressed round, not evidence a fresh finding was classified.
-        Without the discount, this stale row would inflate the denominator
-        and let the gate's `classified >= findings` predicate pass despite
-        the new finding having no classification."""
         comments = [
             {
                 "author": "me[bot]",
@@ -319,12 +265,6 @@ class ClassificationCountTests(unittest.TestCase):
 
 
 class EffectiveClassifiedTests(unittest.TestCase):
-    """#642: classification credit is bucketed by surface (review-thread vs
-    PR-level) so a stale PR-level pipe-row cannot offset an open-thread finding.
-    A resolved thread drops its finding and its in-thread classification
-    together; a PR-level comment never resolves, so its rows must be confined to
-    covering PR-level findings."""
-
     def test_stale_pr_level_row_does_not_cover_open_thread_finding(self) -> None:
         comments = [
             {
@@ -438,8 +378,6 @@ class EffectiveClassifiedTests(unittest.TestCase):
 
 
 class ApprovalVerdictTests(unittest.TestCase):
-    """#499: an Approve-with-nits review carries no live finding."""
-
     def test_approve_with_nits_downgrades_and_has_no_severity_finding(self) -> None:
         body = (
             "Approve. Two 🟡 nits, low impact, not worth a change on its own. "
@@ -466,8 +404,6 @@ class _Expected(NamedTuple):
 
 
 class AutomationReviewV1Tests(unittest.TestCase):
-    """Parse `automation-review-pull-request:v1` comments (`[error]`/`[warning]`/`[info]` + `outcome=pass`)."""
-
     @classmethod
     def setUpClass(cls) -> None:
         fixture_path = (

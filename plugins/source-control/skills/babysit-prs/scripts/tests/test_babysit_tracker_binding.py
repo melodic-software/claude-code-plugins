@@ -226,11 +226,6 @@ class RoleLabel(unittest.TestCase):
 
 @unittest.skipUnless(BASH, "needs bash")
 class RoleLabelParity(unittest.TestCase):
-    """The gate, the tracker seam's `binding.sh` and the merge queue's
-    `merge-holds.mjs` read one role label from one binding file: surrounding
-    whitespace trimmed, letter case kept, null the default, and a value that
-    is no label refused."""
-
     def labels(self, mapped: str) -> tuple[str | None, str | None, str | None]:
         text = seam_binding(mapped)
         try:

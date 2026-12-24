@@ -111,8 +111,6 @@ class UnresolvedThreadsHoldReadiness(unittest.TestCase):
 
 
 class UnreadableThreadsNeverReadAsClean(unittest.TestCase):
-    """Zero threads must be proven: a read that did not happen is not a pass."""
-
     def test_graphql_refused_is_unproven(self) -> None:
         refusal = RuntimeError(
             "gh api graphql failed: gh: GitHub GraphQL is not available from "

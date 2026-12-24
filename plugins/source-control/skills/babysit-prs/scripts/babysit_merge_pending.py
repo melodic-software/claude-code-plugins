@@ -1,5 +1,3 @@
-"""Pending async merge and merge-queue request state persistence and inspection."""
-
 from __future__ import annotations
 
 import importlib
@@ -39,7 +37,6 @@ def _load_pending(path: Path) -> dict[str, Any]:
 
 
 def update_pending(path: Path, key: str, entry: dict[str, Any] | None) -> None:
-    """Record (or with None, clear) the one live async merge request for a PR."""
     bm = _bm()
     with state_lock(path):
         requests = _load_pending(path)
@@ -55,22 +52,6 @@ def update_pending(path: Path, key: str, entry: dict[str, Any] | None) -> None:
 def check_pending_request(
     repo: str, number: int, path: Path, *, write: bool = True
 ) -> dict[str, Any] | None:
-    """The PR's recorded async merge request as GitHub reports it now.
-
-    A request left pending stays live on GitHub: it can still merge after a
-    hold appears that would refuse a new one. There is no route to cancel it,
-    so every later run reads it first. A terminal request, or one GitHub no
-    longer returns (404: it keeps a result 24 hours after its latest update),
-    clears the record; an unreadable one stays recorded and counts as pending,
-    and a corrupt one (an unusable request id) is held however old it is.
-
-    A merged request is checked against every head the gate evaluated
-    (`verification`), since its `sha` pinned only this PR. A check that cannot
-    read the heads back keeps the record for the next run.
-
-    With `write` False (a report-only run) the report is the same and the
-    record is left as it was.
-    """
     bm = _bm()
     key = f"{repo}#{number}"
     with state_lock(path):
@@ -157,18 +138,6 @@ def _handle_unconfirmed_queue_entry(
 def check_queued_entry(
     repo: str, number: int, path: Path, entry: dict[str, Any], *, write: bool = True
 ) -> dict[str, Any]:
-    """A recorded merge-queue entry as GitHub reports it now.
-
-    `queued` while the PR is still in the queue, `armed` while auto-merge will
-    put it there, `merged` once it landed (checked against the recorded head),
-    and `dequeued` when it left the queue without merging. An entry recorded
-    `unconfirmed` (the queue showed no result yet) that reads back queued or
-    armed is confirmed; one still showing nothing reads `unconfirmed` for
-    `QUEUE_UNCONFIRMED_LATER_READS` runs and then `dequeued`. An unreadable
-    queue keeps the record with status None; a merge whose head cannot be read
-    back keeps it with status `merged` and `verified` None, and
-    `queued_entry_hold` holds a merged entry on `verified`.
-    """
     bm = _bm()
     key = f"{repo}#{number}"
     queue = bm.read_merge_queue(repo, number)
@@ -270,8 +239,6 @@ def _queue_position(queue: dict[str, Any]) -> str:
 def queued_entry_hold(
     prior: dict[str, Any], verified: Any
 ) -> tuple[str | None, str | None]:
-    """`(hold, reason)` for a recorded merge-queue entry. A hold with no reason
-    is a merge that may still land; `(None, None)` is a confirmed merge."""
     status = prior.get("status")
     since = prior.get("requestedAt")
     if status == "queued":

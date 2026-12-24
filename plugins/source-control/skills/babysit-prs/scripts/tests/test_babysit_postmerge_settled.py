@@ -1,16 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/*.json
-"""The settled marker of the post-merge check (`babysit_postmerge`).
-
-Expected values come from the marker contract the module documents: a merge
-of the agent identity's whose pull request carries the identity's unedited
-`<!-- babysit-merge-settled sha=<merge commit> -->` comment is verified with
-none of its runs or records read; a marker anyone else wrote, an edited one,
-or one naming another commit is no marker, and the merge is judged on its
-runs as before. A merge is listed for a marker (`settle`) only when a
-readable check judged it verified with no red run or running canary in its
-window and no empty record listing behind it, and a failed post is a
-warning. Each fixture states its marker by construction.
-"""
 
 from __future__ import annotations
 
@@ -49,10 +37,10 @@ from test_babysit_postmerge import (
     identity_merge,
     merged_pr,
     schedule_run,
-    setUpModule,  # noqa: F401  (run by unittest)
-    tearDownModule,  # noqa: F401  (run by unittest)
 )
 from test_babysit_postmerge import pin as pin_comment
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
 
 LATE = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 SOON = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
@@ -73,8 +61,6 @@ def marker(
 
 
 class SettledCase(CheckCase):
-    """One lane merge (the identity enqueued it), pinned at its head."""
-
     def setUp(self) -> None:
         super().setUp()
         self.gh.merged = [identity_merge()]
@@ -84,7 +70,6 @@ class SettledCase(CheckCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
 
     def identity_dispatch(self) -> None:
-        """A green full run dispatched by the agent identity and a green canary."""
         self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
         self.green_canary()
 
@@ -105,8 +90,6 @@ class SettledCase(CheckCase):
         return [" ".join(c) for c in self.gh.calls]
 
     def window_reads(self) -> int:
-        """Reads that judge a merge's window: its canary listing, a read by
-        head SHA, a run or its artifacts."""
         return sum(
             pm.CANARY_WORKFLOW in c
             or "head_sha=" in c
@@ -179,8 +162,6 @@ class AMarkerSettlesTheMerge(SettledCase):
 
 
 class NoMarkerStands(SettledCase):
-    """A marker that does not stand leaves the merge judged on its runs."""
-
     def test_a_marker_by_anyone_else_is_judged_by_its_runs(self) -> None:
         for author in (HUMAN, {"__typename": "User", "login": "agent-lanes"}, BOT):
             with self.subTest(author=author):
@@ -297,8 +278,6 @@ class WhatGetsSettled(SettledCase):
         self.assertEqual(verdict.report()["settle"], [])
 
     def flake_on_rerun(self) -> None:
-        """Dispatch run 11 (created 2026-10-12T10:05Z): attempt 1 red, the
-        identity's one re-run green."""
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -397,8 +376,6 @@ class WhatGetsSettled(SettledCase):
 
 
 class Settle(SettledCase):
-    """`settle` and `--settle-from`: the only writes."""
-
     def comment_posts(self) -> list[list[str]]:
         return [
             c for c in self.gh.writes() if f"issues/{NUMBER}/comments" in " ".join(c)

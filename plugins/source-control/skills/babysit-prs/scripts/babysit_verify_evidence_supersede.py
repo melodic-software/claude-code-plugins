@@ -1,5 +1,3 @@
-"""Pass supersession, same-change diff, and relink verification mixin for Reader."""
-
 from __future__ import annotations
 
 import importlib
@@ -40,8 +38,6 @@ def _is_own_fail(record: dict[str, Any], number: int, sha: str) -> bool:
 
 class _ReaderSupersedeMixin:
     def pass_link(self, number: int, head: str) -> dict[str, Any]:
-        """What the last judgment of `number` at `head` read for
-        merge-holds.mjs, with no read of its own but one."""
         ve = _ve()
         passes = sorted(
             self._head_passes.get(number, []),
@@ -81,8 +77,6 @@ class _ReaderSupersedeMixin:
         }
 
     def _created_bounds(self, run_ids: list[int]) -> tuple[datetime, datetime] | None:
-        """When the first and the last of `run_ids` were created; None when
-        any time cannot be read."""
         created = [self._fresh_created(run_id) for run_id in run_ids]
         known = [at for at in created if at is not None]
         return (min(known), max(known)) if len(known) == len(created) else None
@@ -90,8 +84,6 @@ class _ReaderSupersedeMixin:
     def _passes_follow(
         self, fail_runs: list[int], passes: list[tuple[int, str, Any]]
     ) -> bool:
-        """Every counted pass at the head was judged after every counted
-        FAIL: each pass's run was created after each FAIL's run."""
         if not passes:
             return False
         failed = self._created_bounds(fail_runs)
@@ -99,8 +91,6 @@ class _ReaderSupersedeMixin:
         return failed is not None and passed is not None and failed[1] < passed[0]
 
     def _digest(self, sha: str) -> str | None:
-        """`change_digest` of the pull request's own change at `sha`: the
-        diff from its merge base with the branch to `sha`."""
         ve = _ve()
         if sha not in self._digests:
             label = f"compare {self.branch}...{sha}"
@@ -132,8 +122,6 @@ class _ReaderSupersedeMixin:
         failed: set[str],
         same_change_clears: Callable[[str], bool] | None = None,
     ) -> bool:
-        """The pull request's change at the head differs from its change at
-        every FAILed head, or `same_change_clears` clears the head."""
         own = self._digest(head)
         return own is not None and all(
             (other := self._digest(sha)) is not None
@@ -151,9 +139,6 @@ class _ReaderSupersedeMixin:
         fail_artifacts: dict[str, list[tuple[int, str, Any]]],
         passes: list[tuple[int, str, Any]],
     ) -> bool:
-        """Every counted FAIL at `sha` records `spec_kind` `refs` for pull
-        request `number` at `sha`, and every counted pass at the head records
-        `spec_kind` `closes` with exactly the linked issues each FAIL records."""
         fails = fail_artifacts.get(sha, [])
         if not passes or not fails:
             return False
@@ -224,8 +209,6 @@ class _ReaderSupersedeMixin:
         *,
         judged_at: str | None = None,
     ) -> bool:
-        """The pull request's linked issues or body changed after its FAIL at
-        `sha`, by trusted people only, and it passed at `judged_at` since."""
         pm = _ve().postmerge
         judged_at = judged_at or sha
         fails = fail_artifacts.get(sha, [])
@@ -264,8 +247,6 @@ class _ReaderSupersedeMixin:
         fail_artifacts: dict[str, list[tuple[int, str, Any]]],
         passes: list[tuple[int, str, Any]],
     ) -> bool:
-        """Every counted FAIL at `sha` asked for a body change alone, and a
-        trusted person edited the body before each counted pass."""
         pm = _ve().postmerge
         fails = fail_artifacts.get(sha, [])
         if not passes or not fails:
@@ -326,9 +307,6 @@ class _ReaderSupersedeMixin:
         fail_artifacts: dict[str, list[tuple[int, str, Any]]],
         passes: list[tuple[int, str, Any]],
     ) -> bool:
-        """Every counted FAIL at `sha` and pass at the head record the same
-        linked issues, and a trusted person recorded an owner decision on one
-        of them between the last FAIL and each pass."""
         pm = _ve().postmerge
         fails = fail_artifacts.get(sha, [])
         if not passes or not fails:
@@ -357,9 +335,6 @@ class _ReaderSupersedeMixin:
     def _relinked_by_people(
         self, number: int, since: datetime, until: datetime, *, body_edit: bool = False
     ) -> bool:
-        """At least one body edit or issue connect or disconnect on the pull
-        request falls from `since` to `until`, and every one there was a
-        trusted person's (`_trusted_actor`)."""
         pm = _ve().postmerge
         if number not in self._relinks:
             try:

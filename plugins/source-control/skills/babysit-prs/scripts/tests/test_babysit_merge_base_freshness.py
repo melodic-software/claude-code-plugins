@@ -1,16 +1,3 @@
-"""The merge gate's hold on a head behind its base (#5955).
-
-Under loose required status checks GitHub reports a behind head `CLEAN`, so
-`mergeStateStatus` alone lets the gate merge it, and a squash of a behind head
-can drop base commits. The gate compares the head against the live base once
-the PR is otherwise ready, unless the base requires up-to-date branches
-(GitHub then reports BEHIND itself) or a merge queue (which tests the merged
-result itself).
-
-Network is stubbed by monkeypatching `babysit_merge`'s gh seams; no real gh
-process is spawned.
-"""
-
 from __future__ import annotations
 
 import pathlib

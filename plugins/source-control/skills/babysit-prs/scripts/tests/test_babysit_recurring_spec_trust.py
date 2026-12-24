@@ -1,9 +1,4 @@
 # test-scope: .github/recurring-schedule.json
-"""The gate's recurring-schedule trust rule (`babysit_verify_evidence._trusted_spec`)
-agrees with resolve-pr.mjs recurringSpec: an issue github-actions[bot] filed
-with exactly one marker line naming exactly one row of the default branch's
-schedule is a trusted spec. Network is stubbed at the `gh_capture` seam.
-"""
 
 from __future__ import annotations
 
@@ -38,9 +33,6 @@ MARKER = "<!-- recurring-schedule id=weekly-x -->"
 
 
 class FakeGitHub:
-    """Answers the trusted-actor list, the schedule at each tip, and the
-    issue's body and author."""
-
     def __init__(self, issue: dict[str, Any], schedules: dict[str, Any]):
         self.issue = issue
         self.schedules = schedules
@@ -56,7 +48,10 @@ class FakeGitHub:
 
     def __call__(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append(args)
-        ok = lambda answer: subprocess.CompletedProcess(args, 0, json.dumps(answer), "")  # noqa: E731
+
+        def ok(answer: Any) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
         if args == ["api", f"repos/{REPO}"]:
             return ok({"default_branch": "main"})
         heads = f"repos/{REPO}/git/ref/heads/"

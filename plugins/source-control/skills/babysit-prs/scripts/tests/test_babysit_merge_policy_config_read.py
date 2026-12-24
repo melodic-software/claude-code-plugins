@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Merge policy config reader, defaults, and declaration coverage tests."""
 
 from __future__ import annotations
 
@@ -13,23 +12,17 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_config_read as config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402  # outside-limit: the import works only after the sys.path change above
-import babysit_merge_policy_models as policy_models  # noqa: E402
-import babysit_merge_policy_types as policy_types  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_config_read as config_read
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_models as policy_models
+import babysit_merge_policy_types as policy_types
+from babysit_merge_policy_fixtures import (
     IDENTITY,
     MAIN_SHA,
     PIPELINE,
@@ -323,8 +316,6 @@ class ReadConfigAt(unittest.TestCase):
         self.assertEqual(gh.calls, [])
 
     def serve_retired_file(self, gh: GhFake, text: str | int) -> list[str]:
-        """Serve `text` at the retired `.claude/source-control.md`; the call
-        a read of it would make."""
         endpoint = f"repos/{REPO}/contents/{RETIRED_SOURCE_CONTROL}?ref={SHA}"
         gh.rest[endpoint] = text if isinstance(text, int) else file_payload(text)
         return ["api", endpoint]
@@ -460,9 +451,6 @@ models:
 
 
 class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
-    """`CONFIG_FIELDS` declares each `PipelineConfig` field once; the read,
-    the stricter-of combine and the cache check all follow from its row."""
-
     NOT_READ: ClassVar[dict[str, Any]] = {
         "base_sha",
         "error",
@@ -538,9 +526,6 @@ class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
 
 
 class ConfigAtIsSharedByCommit(unittest.TestCase):
-    """`config_at`: one read of the config files per commit per run, shared
-    through the run cache by commit; a read with a note is read again."""
-
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -596,10 +581,6 @@ class ConfigAtIsSharedByCommit(unittest.TestCase):
 
 
 class PlainMergeRefusesTheIdentityFromRealConfig(unittest.TestCase):
-    """`babysit_merge.py --merge` with the token acting as the configured
-    `merge.agent-identity`, read from a real pipeline file through the config
-    reader and the shared YAML reader, exits 10 before any evaluation or write."""
-
     def run_main(
         self, login: str, main_identity: str | None = None
     ) -> tuple[int, dict[str, Any]]:
@@ -661,10 +642,6 @@ class PlainMergeRefusesTheIdentityFromRealConfig(unittest.TestCase):
 
 
 class MergeHoldLabels(unittest.TestCase):
-    """The binding adds labels to the built-in ones and removes none, as
-    merge-holds.mjs `mergeHoldLabels` joins them (test_merge_holds_sync
-    runs both)."""
-
     def test_the_join(self) -> None:
         self.assertEqual(policy.merge_hold_labels(), policy.MERGE_HOLD_LABELS)
         self.assertEqual(
@@ -678,7 +655,10 @@ class MergeHoldLabels(unittest.TestCase):
             "      - b\n      - a\n      - c\n      - d\n      - e\n"
             "      - f\n      - g\n      - h\n      - i\n      - j\n      - k\n"
         )
-        read = lambda path: text if path == policy.tracker_binding.YAML_PATH else None  # noqa: E731
+
+        def read(path: str) -> str | None:
+            return text if path == policy.tracker_binding.YAML_PATH else None
+
         self.assertEqual(
             policy.tracker_binding.merge_hold_labels(read, policy.yaml_records),
             tuple("bacdefghijk"),

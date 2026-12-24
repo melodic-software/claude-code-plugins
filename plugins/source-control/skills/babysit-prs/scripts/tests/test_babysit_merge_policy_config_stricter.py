@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Lane config, synced-copy, base-vs-main tightening, and checkout reader tests."""
 
 from __future__ import annotations
 
@@ -11,20 +10,14 @@ import unittest
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_dependabot as policy_dependabot
+import babysit_merge_policy_fixtures as fixtures
+from babysit_merge_policy_fixtures import (
     IDENTITY,
     LANE_PIPELINE,
     MAIN_SHA,
@@ -41,9 +34,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 
 
 class LaneConfig(unittest.TestCase):
-    """`merge.report-only` (plan Phase 1): the lane starts report-only and the
-    owner flips it live (D16); anything but true or false keeps it report-only."""
-
     def test_report_only_is_read(self) -> None:
         config_fake(self, LANE_PIPELINE)
         config = policy.read_config_at(REPO, SHA)
@@ -168,9 +158,6 @@ class LaneConfig(unittest.TestCase):
 
 
 class BaselineFile(unittest.TestCase):
-    """`merge.baseline-file` is read through the merge config reader, unset is
-    None, and the stricter config keeps it only when both sides name it."""
-
     FILE = "docs/upstream/baseline.json"
 
     def test_the_configured_file_is_read(self) -> None:
@@ -196,10 +183,6 @@ class BaselineFile(unittest.TestCase):
 
 
 class SyncedCopy(unittest.TestCase):
-    """`merge.synced-copy` is read through the merge config reader, unset is
-    none, a non-id entry takes no App, and the stricter config keeps only the
-    Apps and the branch both sides name."""
-
     BRANCH = "chore/standards-sync"
 
     def config(self, apps: str) -> str:
@@ -315,13 +298,6 @@ LOOSE_SOURCE = "babysit_loop_merge: c3-autonomous\n"
 
 
 class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCase):
-    """GitHub never moves a pull request's base SHA as the default branch
-    advances, so the gate combines the merge config at the base with the one
-    at the default branch head, taking the stricter value of each setting: a
-    tightening on main reaches pull requests opened before it, and a pull
-    request still cannot drop its own base's declaration. Expected values are
-    the per-setting rules the owner decided."""
-
     MAIN_CONFIG = f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={MAIN_SHA}"
 
     def moved(
@@ -332,9 +308,6 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         base_source: str = SOURCE_CONTROL,
         main_source: str = SOURCE_CONTROL,
     ) -> GhFake:
-        """The base's pipeline is `base`; main has moved to MAIN_SHA, whose
-        pipeline read answers `main` (text, an HTTP status, or None for an
-        absent file)."""
         gh = self.readable()
         gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"] = file_payload(
             base
@@ -538,10 +511,6 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
 
 
 class TheStricterConfigEdges(unittest.TestCase):
-    """The combination never lets the default branch's config loosen the
-    base's through a side door: the in-flight fallback, a cached copy, or a
-    check-inputs pathspec."""
-
     BASE = policy.PipelineConfig(
         SHA, "C2", "pr-merge", IDENTITY, None, (), "c2-mechanical", max_in_flight=5
     )
@@ -635,9 +604,6 @@ class TheStricterConfigEdges(unittest.TestCase):
 
 
 class TheDefaultBranchHeadIsReadByItsFullRef(unittest.TestCase):
-    """`_default_branch_head` reads the branch by its full ref (`base_tip`),
-    so no tag or other ref of the same name answers for it."""
-
     HEAD_REF = f"repos/{REPO}/git/ref/heads/trunk"
 
     def test_the_head_is_read_by_its_full_ref(self) -> None:

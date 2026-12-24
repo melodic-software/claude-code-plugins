@@ -1,5 +1,3 @@
-"""Repository pipeline config parsing and resolution at a commit SHA."""
-
 from __future__ import annotations
 
 import base64
@@ -32,8 +30,6 @@ from diff_risk import FLOOR_ROW_CLASSES, FloorRowError
 def _file_at(
     owner: str, name: str, path: str, sha: str, *, probe: bool = True
 ) -> str | None:
-    """The file's text at `sha`, or None when absent from a readable tree;
-    with `probe` False, None on any 404."""
     status, payload = _gh._get(f"repos/{owner}/{name}/contents/{path}?ref={sha}")
     if status == 404 and not probe:
         return None
@@ -62,9 +58,6 @@ def _file_at(
 
 
 def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
-    """(`babysit_loop_merge` from the team YAML or None when it sets none,
-    a note when the file cannot be trusted). A file the shared reader
-    rejects, or an empty, non-scalar or unknown value, is a note."""
     path = repo_config.YAML_CONFIG_PATH
     values = _yaml._concern_values(text, [(_types.LOOP_MERGE_KEY, False)])
     if values is None:
@@ -85,9 +78,6 @@ def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
 def _resolve_loop_merge(
     file_at: Callable[[str, str], str | None], base_sha: str, notes: list[str]
 ) -> str | None:
-    """`babysit_loop_merge` from the team YAML at `base_sha`, or None (off)
-    when it sets none. A YAML that is unreadable or untrustworthy yields None
-    (off) with a note. The retired `.claude/source-control.md` is not read."""
     try:
         team_text = file_at(repo_config.YAML_CONFIG_PATH, base_sha)
     except _types.PolicyReadError as exc:
@@ -107,8 +97,6 @@ AUTHORITY_CONFLICT = "base-and-default-branch-differ"
 
 
 def rung_code(value: str | None) -> str | None:
-    """`value` with a rung name (`RUNG_NAMES`) read as its code; any other
-    value, a code or an unknown one, unchanged."""
     return _types.RUNG_NAMES.get(value or "", value)
 
 
@@ -123,7 +111,6 @@ class _ConfigParser:
         return found[0] if found else None
 
     def named_scalar(self, key: str) -> str | None:
-        """`scalar`, with "" for a `merge` key named with no value."""
         value = self.scalar(key)
         if value is None and _yaml._merge_names(self.text, key.removeprefix("merge.")):
             return ""
@@ -170,8 +157,6 @@ class _ConfigParser:
 
     @cached_property
     def rung_and_diff(self) -> tuple[str, str | None, str | None, Any]:
-        """`merge.rung` with the diff-check counts and floor rows, read
-        together: a count or floor row it cannot trust turns the rung off."""
         rung = rung_code(self.scalar("merge.rung")) or "off"
         if rung not in _types.RUNG_RANK:
             self.notes.append(
@@ -203,14 +188,6 @@ Combine = Callable[[PipelineConfig, PipelineConfig], Any]
 
 @dataclass(frozen=True)
 class ConfigField:
-    """One `PipelineConfig` field; its default is the dataclass's. `key` is
-    the YAML key `read_config_at` asks the shared reader for (`many` for a
-    list), None when the field reads no single key. `read` is its value from
-    the parsed pipeline file, None for a field `read_config_at` sets itself.
-    `combine` is its value in `stricter_config`, or, as text, why the base's
-    value is kept (`BASE_KEPT_FIELDS`). `valid` says whether a saved value is
-    one a read could produce (`_cached_config`)."""
-
     name: str
     valid: Callable[[Any], bool]
     combine: Combine | str
@@ -227,7 +204,6 @@ def _scalar(key: str) -> Callable[[_ConfigParser], str | None]:
 
 
 def _named(key: str) -> Callable[[_ConfigParser], str | None]:
-    """`key`'s value, None when it is empty."""
     return lambda parser: parser.scalar(key) or None
 
 
@@ -238,8 +214,6 @@ def _listed(key: str) -> Callable[[_ConfigParser], tuple[str, ...]]:
 def _bounded(
     name: str, key: str, pattern: str, ceiling: int | None, problem: str
 ) -> Callable[[_ConfigParser], Any]:
-    """`key` as a whole number matching `pattern` and at most `ceiling`
-    (`{top}` in `problem`), else the field's default."""
     problem = problem.format(top=ceiling)
 
     def read(parser: _ConfigParser) -> Any:
@@ -252,9 +226,6 @@ def _bounded(
 def _strict_count(
     name: str, key: str, pattern: str, strictest: int, problem: str
 ) -> Callable[[_ConfigParser], int]:
-    """`key` as a whole number matching `pattern`: the field's default when
-    absent, `strictest` when named with no value or one that does not match."""
-
     def read(parser: _ConfigParser) -> int:
         value = parser.named_scalar(key)
         if value is None:
@@ -325,7 +296,6 @@ def _is_name_or_none(value: Any) -> bool:
 
 
 def _items(value: Any) -> tuple[Any, ...] | None:
-    """`value` when it is a tuple, else None."""
     return cast("tuple[Any, ...]", value) if isinstance(value, tuple) else None
 
 
@@ -335,7 +305,6 @@ def _is_texts(value: Any) -> bool:
 
 
 def _counts(least: int, ceiling: int | None = None) -> Callable[[Any], bool]:
-    """A whole number from `least` to `ceiling`."""
     return lambda value: (
         type(value) is int and least <= value and (ceiling is None or value <= ceiling)
     )
@@ -387,7 +356,6 @@ def _least(name: str) -> Combine:
 
 
 def _cap(a: int | None, b: int | None) -> int | None:
-    """The smaller cap, None being no cap."""
     return b if a is None else a if b is None else min(a, b)
 
 
@@ -404,14 +372,12 @@ def _joined(name: str) -> Combine:
 
 
 def _both(name: str) -> Combine:
-    """The base's entries the default branch head also lists."""
     return lambda base, main: tuple(
         x for x in getattr(base, name) if x in getattr(main, name)
     )
 
 
 def _agreed(name: str) -> Combine:
-    """The base's value when both sides agree, else None."""
     return lambda base, main: (
         getattr(base, name) if getattr(base, name) == getattr(main, name) else None
     )
@@ -422,8 +388,6 @@ def _from_main(name: str) -> Combine:
 
 
 def _any_sets(name: str, strict: str, otherwise: str | None = None) -> Combine:
-    """`strict` when either side sets it, else `otherwise`, or the base's
-    value when `otherwise` is None."""
     return lambda base, main: (
         strict
         if strict in (getattr(base, name), getattr(main, name))
@@ -432,13 +396,10 @@ def _any_sets(name: str, strict: str, otherwise: str | None = None) -> Combine:
 
 
 def identity_keys(*configs: PipelineConfig) -> set[str]:
-    """Each config's `merge.agent-identity`, compared case- and space-blind."""
     return {(c.agent_identity or "").strip().casefold() for c in configs}
 
 
 def _combined_authority(base: PipelineConfig, main: PipelineConfig) -> str | None:
-    """The base's authority while both sides enable the same one with the
-    same identity, else `AUTHORITY_CONFLICT`, which switches the lane off."""
     if (
         _models.enabled_authority(base) == _models.enabled_authority(main)
         and len(identity_keys(base, main)) == 1
@@ -767,8 +728,6 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
         "merge.synced-copy.branch",
     ),
 )
-"""Every `PipelineConfig` field, in the order `read_config_at` reads them,
-which is the order their notes appear in."""
 
 
 _CONFIG_CONCERN_KEYS = (
@@ -804,16 +763,6 @@ def read_config_at(
     base_sha: str,
     file_at: Callable[[str, str], str | None] | None = None,
 ) -> PipelineConfig:
-    """`merge:` from `docs/conventions/pr-pipeline.yaml` and `babysit_loop_merge`
-    (`_resolve_loop_merge`: `docs/conventions/source-control.yaml`), all read
-    at `base_sha` through
-    `file_at(path, sha)` (text, or None when absent), by default a local clone
-    holding `base_sha` (`_clones_holding`), else a checkout of `base_sha`
-    (`_config_checkout`), else the contents API. A pipeline
-    file the shared reader rejects is off; an absent one has no merge block
-    (rung off, authority unset). Each field is its `CONFIG_FIELDS` row's read.
-    Raises `PolicyReadError` when the pipeline file cannot be read.
-    """
     owner, name = _gh._split_repo(repo)
     if not _types.SHA_RE.fullmatch(base_sha or ""):
         raise _types.PolicyReadError(

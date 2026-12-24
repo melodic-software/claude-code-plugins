@@ -1,9 +1,4 @@
-# test-scope: plugins/source-control/lib/merge-holds.mjs
-"""`cost_decision`: only an owner `**Decision recorded.**` comment on the
-pull request, or on its linked issue naming it as `#<number>`, linked from
-the body, clears a cost hold, for the head it decided and a later head whose
-every change since is a base merge (owner decisions Q17 c and Q18 d on
-#9436)."""
+# test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 
 from __future__ import annotations
 
@@ -93,8 +88,6 @@ def _history(sha: str, answer: Any) -> Any:
 
 
 def _push(after: str, timestamp: str) -> dict[str, Any]:
-    """A push of `after` to the head branch, as the repository activity API
-    lists it."""
     return {
         "after": after,
         "timestamp": timestamp,
@@ -125,12 +118,6 @@ def _pushes(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class Lanes:
-    """The head reads of `_noticed_head` over `runs`, the compares (a run's
-    head answers _net(TF) unless `compares` names it) and the head branch's
-    push history (`activity`, by default `_pushes(runs)`). A read whose label
-    (or `compare <sha>`, or `activity`) is `unreadable` fails. `reads` logs
-    every endpoint and `envs` the environment each lane read took."""
-
     def __init__(
         self,
         runs: list[dict[str, Any]],
@@ -146,8 +133,6 @@ class Lanes:
         self.envs: list[Any] = []
 
     def get_pages(self, endpoint: str, env: Any = None) -> tuple[int | None, Any]:
-        """The activity as `gh api --paginate --slurp` gives it: one entry
-        per page of 100."""
         self.reads.append(endpoint)
         assert endpoint == (
             "repos/owner/repo/activity?ref=refs%2Fheads%2Ffix%2Fcost"
@@ -759,10 +744,6 @@ class CostDecision(unittest.TestCase):
     ENDPOINT = "repos/o/r/activity?ref=refs%2Fheads%2Fb&direction=desc&per_page=100"
 
     def pages(self, bodies: list[Any], cursors: list[str | None]) -> tuple[Any, Any]:
-        """`_get_pages` over gh answers stubbed at the one gh seam: page n
-        answers `bodies[n]` (a status int fails it) with a Link rel="next"
-        naming `after=cursors[n]` (None: no link); `?after=c` reads the page
-        after the one whose cursor is c. Returns the result and the reads."""
         reads: list[str] = []
 
         def send(args: list[str], **_: Any) -> tuple[Any, dict[str, str]]:

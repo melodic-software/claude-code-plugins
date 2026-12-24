@@ -1,5 +1,3 @@
-"""Bash resolution and shared YAML concern parsing for merge policy."""
-
 from __future__ import annotations
 
 import ntpath
@@ -56,15 +54,6 @@ def _path_candidates(env: Mapping[str, str], windows: bool) -> list[str]:
 def resolve_bash(
     env: Mapping[str, str], platform: str, exists: Callable[[str], bool]
 ) -> str | None:
-    """The bash to run the shared reader with, or None.
-
-    On Windows: `CLAUDE_CODE_GIT_BASH_PATH` when it names bash.exe, sh.exe,
-    bash or sh; then Git's `bin\\bash.exe` and `usr\\bin\\bash.exe` under
-    Program Files, Program Files (x86) and LOCALAPPDATA\\Programs; then bash.exe
-    in each absolute PATH entry. System32, Sysnative and WindowsApps are never
-    accepted. Elsewhere: bash in each absolute PATH entry, then /bin/bash and
-    /usr/bin/bash.
-    """
     windows = platform == "win32"
     if windows:
         configured = env.get("CLAUDE_CODE_GIT_BASH_PATH")
@@ -90,8 +79,6 @@ def resolve_bash(
 
 
 def _shared_bash(tool: str) -> str:
-    """This host's `resolve_bash`; raises `PolicyReadError` naming the shared
-    YAML `tool` when there is none."""
     platform = "win32" if os.name == "nt" else sys.platform
     bash = resolve_bash(os.environ, platform, lambda p: Path(p).is_file())
     if bash is None:
@@ -111,17 +98,6 @@ def _concern_values(
     *,
     keep_slash: bool = False,
 ) -> dict[str, list[str]] | None:
-    """Each key's values from a YAML document through the shared reader,
-    run through `run` (default `run_command`).
-
-    None when the reader rejects the document (`--strict` exit 3). Any other
-    failure raises. With the default runner an answer is read once per
-    process (`_CONCERN_ANSWERS`, keyed by document, keys, reader script,
-    runner and environment, of which it is a pure function), since
-    `read_config_at` reads the same few texts at hundreds of commits per gate
-    run; a rejection or failure is read again, so a one-off reader failure
-    never sticks.
-    """
     if run is not None:
         return _read_concern_values(text, keys, run, keep_slash)
     key = (
@@ -147,10 +123,6 @@ _PARSE_AS_READER = (
 
 
 def _reader_lines(values: list[bytes]) -> list[str]:
-    """The lines a text-mode `run` reads from the shared reader printing
-    `values`, one per line: UTF-8, with `\\r\\n` and `\\r` read as `\\n`. Split
-    at `\\n` alone, so U+0085 or U+2028 stays in a value for `_SEPARATOR`
-    to refuse."""
     printed = b"".join(value + b"\n" for value in values).decode("utf-8")
     return printed.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
@@ -161,13 +133,6 @@ def _read_concern_values(
     run: Callable[..., Any],
     keep_slash: bool = False,
 ) -> dict[str, list[str]] | None:
-    """`_concern_values`, read through the shared parser every time: one parse
-    of the document, each key's values then selected from its records as
-    `parse-concern-value.sh --strict [--list]` selects them.
-
-    `_PARSE_AS_READER` gives the parser the script's own input, the document
-    read by `$(<file)` through a here-string, so trailing newlines and NUL
-    bytes reach yaml-subset.awk as they do there; any awk failure exits 3."""
     bash = _shared_bash("reader")
     if not keys:
         return {}
@@ -219,11 +184,6 @@ _FLOOR_ROWS: dict[str, FloorRows] = {}
 
 
 def floor_paths_in(text: str) -> FloorRows:
-    """The `merge.diff-check.floor-paths` rows of a pipeline document, read once
-    per document from its `yaml_records`, since the shared reader's `--list`
-    prints scalar items alone. Raises `FloorRowError` on a row the floor
-    cannot use, and `PolicyReadError` when the parser cannot run or rejects
-    the document."""
     if text not in _FLOOR_ROWS:
         _FLOOR_ROWS[text] = floor_rows(_records_below(text, _types.FLOOR_PATHS_KEY))
     return _FLOOR_ROWS[text]
@@ -233,10 +193,6 @@ _ISSUE_STATUS: dict[str, IssueStatusConfig | None] = {}
 
 
 def _issue_status_config(text: str) -> IssueStatusConfig | None:
-    """The `models.issue-status` block of a pipeline document, read once per
-    document from its `yaml_records`: None when it has none, and an
-    `IssueStatusConfig` whose `error` names the fault when the block or the
-    document cannot be read whole. A failed read of the document is not kept."""
     if "issue-status" not in text:
         return None
     if text not in _ISSUE_STATUS:
@@ -317,8 +273,6 @@ def _parse_status_holds_and_ready(
 
 
 def _issue_status_rows(rows: Mapping[str, str]) -> IssueStatusConfig:
-    """`_issue_status_config` of the block's records, keyed below
-    `ISSUE_STATUS_KEY`."""
     try:
         field_id = rows.get("field-id") or ""
         if not _is_positive_id(field_id):
@@ -354,9 +308,6 @@ def _issue_status_rows(rows: Mapping[str, str]) -> IssueStatusConfig:
 
 
 def yaml_records(text: str) -> dict[str, str]:
-    """A YAML document's `lib/yaml-subset.awk` records: each scalar's dotted
-    key to its value. Raises `PolicyReadError` when the parser cannot run or
-    rejects the document."""
     bash = _shared_bash("parser")
     with tempfile.TemporaryDirectory() as tmp:
         document = Path(tmp) / "concern.yaml"
@@ -383,8 +334,6 @@ def yaml_records(text: str) -> dict[str, str]:
 
 
 def _records_below(text: str, key: str) -> dict[str, str]:
-    """The `yaml_records` of `text` at `key` and below it, each keyed by what
-    follows `key.`."""
     return {
         k[len(key) + 1 :]: value
         for k, value in yaml_records(text).items()
@@ -393,9 +342,6 @@ def _records_below(text: str, key: str) -> dict[str, str]:
 
 
 def _merge_names(text: str, key: str) -> bool:
-    """Whether the top-level `merge` mapping holds `key` at all. The shared
-    reader prints nothing for an empty or non-scalar value, as for an absent
-    key; the document already parsed as the block-style subset."""
     lines = [
         line
         for line in text.splitlines()

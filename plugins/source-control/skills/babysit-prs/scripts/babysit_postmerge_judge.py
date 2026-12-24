@@ -1,5 +1,3 @@
-"""Per-merge judging and workflow run listing helpers."""
-
 from __future__ import annotations
 
 import importlib
@@ -46,10 +44,6 @@ def _pm() -> ModuleType:
 
 
 def _recovered(ctx: _Context, run: Run) -> bool:
-    """Whether a red full run charged to no merge stopped counting: a full run
-    `_Context.superseded` accepts passed after it on a newer commit of the
-    branch. A pass on the same commit, or a spent compare budget, leaves it
-    counting."""
     newer = ctx.superseded(run)
     return newer is not None and newer.head_sha != run.head_sha
 
@@ -306,10 +300,6 @@ def _listed_runs(
 
 
 def _canary_absent(owner: str, name: str, exc: PostMergeReadError) -> bool:
-    """Whether `exc`, a failed CANARY_WORKFLOW run listing, means the
-    repository has no canary: the listing answered 404 and the workflow file
-    is absent on the default branch. A 404 with the file present is a failed
-    read, and so is a failed file read (it raises `PostMergeReadError`)."""
     pm = _pm()
     return (
         not isinstance(exc, _RunSearchCappedError)

@@ -1,5 +1,3 @@
-"""Pull request opt-in, baseline/synced-copy exemptions, and vouch provenance."""
-
 from __future__ import annotations
 
 import json
@@ -24,9 +22,6 @@ from babysit_util import json_array, json_object
 def _claimed_before(
     owner: str, name: str, issue: int, identity: str, created: datetime
 ) -> bool:
-    """A work-item lease comment held by the identity on `issue`, posted by the
-    identity's App before `created` (server time; commit dates are
-    client-set). The holder is text anyone can write, so the poster decides."""
     comments = _gh._paginated(
         f"repos/{owner}/{name}/issues/{issue}/comments?per_page=100",
         f"#{issue} comments",
@@ -68,8 +63,6 @@ def baseline_only(
     baseline_file: str | None,
     paths: Sequence[str] | None,
 ) -> bool:
-    """Whether the REST pull request `pr` is `agent_identity`'s Bot and
-    `paths` is exactly `baseline_file` (merge-holds.mjs `baselineOnlyFor`)."""
     return bool(
         _cli.merge_holds_eval(
             "baseline-only",
@@ -84,8 +77,6 @@ def baseline_only(
 
 
 def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) -> bool:
-    """Whether the REST pull request `pr` is `merge.synced-copy`'s
-    (merge-holds.mjs `syncedCopy`)."""
     return bool(
         _cli.merge_holds_eval(
             "synced-copy",
@@ -103,10 +94,6 @@ def _opt_in_refusal(
     pr: dict[str, Any],
     agent_identity: str | None,
 ) -> str | None:
-    """Why a pull request the identity did not author lacks a standing opt-in:
-    the label is absent, or (`_label_provenance`) its latest application is
-    not a human's in person or has a body edit after it. None for a
-    lane-authored one."""
     if _lane_authored(pr, agent_identity):
         return None
     labels = _issue_status._label_names(pr)
@@ -127,9 +114,6 @@ DEFAULT_ADMISSION_LABEL = "agent-ready"
 
 
 def admission_label(owner: str, name: str, ref: str) -> str:
-    """The tracker binding's admission role label at `ref` (`agent-ready`
-    unless it maps `autonomous-eligible`; `babysit_tracker_binding`). Raises
-    `PolicyReadError` when the binding cannot be read or parsed."""
     at = quote(ref, safe="")
     try:
         return tracker_binding.role_label(
@@ -147,15 +131,6 @@ def _vouch_refusal(
     issue: dict[str, Any],
     label: Callable[[], str],
 ) -> str | None:
-    """Why no human vouched for the linked issue, or None (the non-human
-    clauses hold only with `merge.vouch-provenance-hold` on): a human with write
-    access wrote it, no non-human edited its body since (`_edits_refusal`
-    over the `DEMOTION_RECORD` read) and none retitled it (`renamed`
-    timeline events by a non-human or through an App), or a human applied
-    the admission label in person with no body edit or title change after it
-    (`_label_provenance`, `renamed` timeline events). Either suffices; when
-    neither does, the author path's reason wins for a human-authored issue
-    with no admission label."""
     authored: str | None = None
     if reads.human(issue.get("author")):
         authored = _author_vouch_refusal(reads, issue)
@@ -173,11 +148,6 @@ def _vouch_refusal(
 def _author_vouch_refusal(
     reads: _issue_status.TrustReads, issue: dict[str, Any]
 ) -> str | None:
-    """Why a write-access human's issue no longer carries their vouch, or
-    None: a non-human, or anyone through an App, retitled it or edited its
-    body. Only another write-access person, our bot or our App can retitle or
-    edit it, so this holds only with `merge.vouch-provenance-hold` on
-    (`_vouch_bot_hold`)."""
     owner, name, number = reads.owner, reads.name, issue["number"]
     renames = [
         _gh._rest_actor(e.get("actor"))
@@ -220,7 +190,6 @@ def _author_vouch_refusal(
 def _label_vouch_refusal(
     reads: _issue_status.TrustReads, issue: dict[str, Any], applied: str
 ) -> str | None:
-    """Why the admission label `applied` does not vouch for `issue`, or None."""
     number = issue["number"]
     untrusted = _issue_status._label_provenance(
         reads, number, applied, issue.get("lastEditedAt")
@@ -249,9 +218,6 @@ def recheck_opt_in(
     self_logins: Collection[str] = frozenset(),
     permission: _gh.Permission | None = None,
 ) -> str | None:
-    """The opt-in read again, presence and provenance, right before the
-    enqueue: a removal (or a removal and a non-human re-add) after the
-    eligibility read refuses. None when it stands or is not needed."""
     owner, name = _gh._split_repo(repo)
     human = _gh.human_reader(repo, agent_identity, self_logins, permission)
     try:

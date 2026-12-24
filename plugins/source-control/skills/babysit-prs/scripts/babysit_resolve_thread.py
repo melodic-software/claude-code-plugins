@@ -234,8 +234,6 @@ AUDIT_LOG_ROTATE_BYTES = 1024 * 1024
 
 
 def source_control_data_dir(script: Path | None = None) -> Path | None:
-    """The plugin data directory, resolved per docs/contracts/on-demand-dependencies
-    "Finding the plugin data directory"; None when no rule finds it."""
     plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA", "")
     segment = Path(plugin_data.rstrip("/\\")).name if plugin_data else ""
     if segment == "source-control" or segment.startswith("source-control-"):
@@ -257,8 +255,6 @@ def source_control_data_dir(script: Path | None = None) -> Path | None:
 
 
 def resolve_thread_audit_log_path(script: Path | None = None) -> Path:
-    """Append-only audit trail for guarded wrapper resolutions (#2139): plugin data
-    when it resolves, else the Claude config directory, so a record is never skipped."""
     override = os.environ.get("SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG")
     if override:
         return Path(override).expanduser()
@@ -342,11 +338,6 @@ def _comment_author(comment: object) -> dict[str, object]:
 
 
 def _latest_comment_update(comments: list[Any]) -> str | None:
-    """Max `updatedAt` among the fetched comment nodes. GitHub returns these as
-    fixed-width RFC3339 UTC timestamps, so plain string `max()` orders them
-    chronologically. `updatedAt` moves on any edit to a comment's body -- unlike
-    the comment count, which only reacts to a NEW reply -- so this is the signal
-    that catches an EXISTING already-vetted comment being edited after the pin."""
     values = [
         updated_at
         for c in comments
@@ -362,53 +353,6 @@ def project_thread(
     self_logins: frozenset[str] = frozenset(),
     lane_logins: frozenset[str] = frozenset(),
 ) -> dict[str, object]:
-    """Map one shared-paginator record to this CLI's thread shape.
-
-    `laneAnswered` is the own-PR exception's signal (`--own-pr-lane-logins`):
-    every comment is a bot's (a self login counts against it here, because on
-    an own PR the self login is the person who opened the PR), and the latest
-    reply from a `lane_logins` login other than the opener's opens with
-    `LANE_FIXED_HEADER`; a left-open disposition is not an answer.
-    Logins compare casefolded with any `[bot]` suffix removed, since the API
-    reports a Bot's login without it. It fails closed on a truncated page.
-
-    `botOnly` is TWO conditions, both required. The OPENING comment must be
-    bot-authored -- the canonical rule (`reference/review-discipline.md` D7.5)
-    scopes resolution to bot-opened threads and forbids resolving a human's or
-    one's OWN thread, and a thread's author is the author of the comment that
-    opened it, which replying into never changes. AND every remaining fetched
-    participant must be a bot or a configured self-login, so a bot-started
-    thread a third-party human joined is not mistaken for a pure-bot thread.
-    The opener test is the same one `humanThreadsActed` applies (#512), so both
-    `is_bot` call sites agree on what makes a thread a bot's; a "some
-    participant is a bot" test would not, admitting a SELF-opened thread the
-    moment a bot replied to it. `comments[0]` is the opener: the shared
-    paginator requests the comment connection ascending, and anything past the
-    fetched window sets `comments_truncated` rather than displacing the first
-    node. `botOnly` and `lastCommentUpdatedAt` fail closed (False / None) when
-    a comment page is undisclosed (`comments_truncated`), since a human reply
-    or an edit could be hiding beyond the fetched page; `botOnly` likewise
-    fails closed when there is no opening comment to attribute at all (no
-    fetched comments, or an opener whose author the API withheld, e.g. a
-    deleted account). `extra_bot_logins` extends structural bot detection the
-    same way it does everywhere else `is_bot` is called (e.g. `actor_kind` in
-    `babysit_classify.py`); it ships empty, so an unconfigured caller still
-    relies on structure alone.
-
-    `self_logins` (the caller's own posting identities) is the third
-    admissible authorship alongside bot and third-party human, and it is
-    admissible only as a REPLY: a comment authored by a configured self-login
-    does not disqualify a bot-opened thread (unlike a genuine human reply),
-    but neither can it open one (unlike a bot comment). Without this, a
-    worker's own reply to a bot thread -- posted under its own login, exactly
-    like `orchestration.md`'s documented classification-reply / `Fixed in
-    <sha>` flow -- would flip `botOnly` false the moment it posts, stranding
-    the thread outside both resolution scopes (`botOnly` false locks out the
-    default path; `--include-human` stays unset by design in worker/safe
-    modes, so nothing lifts it back in) even though replying was the correct
-    action. It ships empty, so an unconfigured caller's classification is
-    unchanged.
-    """
     comments = cast(list[Any], record.get("comments") or [])
     truncated = bool(record.get("comments_truncated"))
     first_author = _comment_author(comments[0]) if comments else {}
@@ -561,14 +505,6 @@ def resolve_thread(thread_id: str) -> tuple[bool, str]:
 
 
 def _is_single_finding(thread: dict[str, object]) -> bool:
-    """True only when the thread provably carries at most ONE source finding.
-
-    Fails closed on an absent or non-integer `findingCount`: the projection
-    reports None when a truncated comment page could be hiding another finding,
-    and an unknown count is not evidence of one. A thread with NO severity marker
-    at all counts as one unmarked finding, which is the common shape -- most
-    reviewers mark severity once per comment, or not at all.
-    """
     count = thread.get("findingCount")
     return isinstance(count, int) and count <= 1
 
@@ -587,16 +523,6 @@ def classify(
     thread: dict[str, object],
     flags: ClassifyFlags,
 ) -> str:
-    """Deterministic action label under the active guards.
-
-    `flags.independent` is the third mode's classifier half: it drops ONLY the
-    `isOutdated` requirement, which the mode replaces with caller independence
-    plus validated disposition evidence (validated in `main`, not here -- this
-    function stays a pure function of the projected thread). Every other guard
-    is retained deliberately: the bot-only bright line, and the severity bright
-    line, because an independent resolver is still an unattended path and the
-    permission grants' "never a security or P1 thread" is unconditional.
-    """
     if thread["isResolved"]:
         return "skipped-already-resolved"
     if not thread["botOnly"] and not flags.include_human:
@@ -630,25 +556,10 @@ LINKED_PR_RE = re.compile(r"\A[1-9][0-9]*\Z")
 
 
 def gh_http_status(proc: subprocess.CompletedProcess[str]) -> int | None:
-    """The HTTP status `gh` reported on stderr, or None when it reported none.
-
-    `gh api` states it in its own message, e.g. `gh: Not Found (HTTP 404)`, and
-    the exit code alone is 1 for every failure, so this is the only signal that
-    separates "the world answered no" from "the world could not be reached". The
-    parse itself lives once, in `babysit_gh`; this reads it off the captured
-    stderr of a `CompletedProcess`.
-
-    None covers every operational failure that never reached an HTTP response --
-    a timeout, an unreachable API, an expired credential, a `gh` that failed
-    before dispatching -- and callers must treat it as "unverifiable", never as a
-    negative answer.
-    """
     return http_status_from_text(proc.stderr or "")
 
 
 def _read_evidence(argv: list[str], not_found: str) -> tuple[Any, str]:
-    """(payload, "") for one `gh` JSON read, or (None, refusal): `not_found` on
-    an HTTP 404, `refused-evidence-unverifiable` on any other failure."""
     proc = gh_capture(argv)
     if proc.returncode != 0:
         return None, (
@@ -668,18 +579,6 @@ TRACKER_ITEM_RE = re.compile(
 
 
 def verify_fix_commit(repo: str, number: int, sha: str) -> tuple[bool, str]:
-    """True when `sha` is reachable from the PR's CURRENT head commit.
-
-    Reachability, not existence: a SHA that exists somewhere in the repository
-    (another branch, an abandoned attempt) is not evidence that this PR carries
-    the fix. The comparison runs against the HEAD repository, which differs from
-    the base repository on a fork PR, so resolving it from the PR rather than
-    assuming `repo` is what makes the check work cross-fork.
-
-    Returns (verified, refusal_action). The refusal action distinguishes "the
-    world says no" from "the world could not be consulted" -- both refuse, but
-    conflating them would report an API outage as a caller lying about a fix.
-    """
     payload, refused = _read_evidence(
         [
             "pr",
@@ -760,15 +659,6 @@ def verify_counter_evidence(thread: dict[str, object], text: str) -> tuple[bool,
 def verify_linked_pr(
     thread: dict[str, object], repo: str, linked: str
 ) -> tuple[bool, str]:
-    """True when a reply on the thread cites PR `linked`, a ready same-repo PR, open or merged.
-
-    The D4.6 scope test sends an unrelated fix to its own PR, so the thread's
-    record is the citation: it must be ON the thread, in a reply by someone other
-    than the opener, the same visibility rule the `incorrect` disposition holds.
-    A PR closed without merging is the fix disappearing, as a closed tracker
-    item is for a deferral. A fork head or a draft is not a fix this repository
-    has in hand, so neither disposes of the finding.
-    """
     qualified = re.escape(repo)
     citation = re.compile(
         rf"(?:(?<![\w/#])|(?<![\w./-]){qualified})#{linked}(?!\w)"
@@ -818,13 +708,6 @@ def verify_disposition(
     number: int,
     evidence: DispositionEvidence,
 ) -> tuple[bool, str]:
-    """Dispatch to the validator for the claimed disposition.
-
-    Every disposition is named explicitly and the fallthrough REFUSES: a
-    disposition added to `DISPOSITION_EVIDENCE` without a validator here would
-    otherwise reach whichever branch happened to be last and be reported as
-    validated by a check that never looked at its evidence.
-    """
     if evidence.disposition == "fixed":
         return verify_fix_commit(repo, number, str(evidence.fix_commit).strip())
     if evidence.disposition == "deferred":
@@ -837,10 +720,6 @@ def verify_disposition(
 
 
 def repo_lane_identity(repo: str, number: int) -> tuple[str | None, str]:
-    """The repository's `merge.agent-identity` for the own-PR exception when
-    `--own-pr-lane-logins` is unset, read at the PR's base commit and the
-    default branch head (`babysit_merge_policy.lane_identity`), never the PR
-    head. None, with the reason, when it cannot be established."""
     try:
         payload = gh_json(
             ["pr", "view", str(number), "--repo", repo, "--json", "baseRefOid"]

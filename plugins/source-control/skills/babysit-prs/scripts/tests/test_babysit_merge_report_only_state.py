@@ -50,8 +50,6 @@ def _seed(state: str, entry: dict[str, Any]) -> pathlib.Path:
 
 
 class MergedQueueEntryUnderTheLane(harness.Unattended):
-    """`--authority pr-merge` reading back a queue entry that has merged."""
-
     def setUp(self) -> None:
         super().setUp()
         self.config = policy.PipelineConfig(
@@ -109,8 +107,6 @@ class MergedQueueEntryUnderTheLane(harness.Unattended):
 
 
 class EveryRecordWriteIsGated(unittest.TestCase):
-    """Each record `check_pending_request` would rewrite, read with write off."""
-
     def check(self, entry: dict[str, Any], *, write: bool) -> tuple[bytes, bytes]:
         with tempfile.TemporaryDirectory() as state:
             path = _seed(state, entry)

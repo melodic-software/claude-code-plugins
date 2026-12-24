@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Shared low-level primitives for the babysit-prs engine and CLIs.
-
-Deliberately small mixed-utility module: stdio configuration, JSON narrowing
-helpers, timestamp parsing, comma-separated option parsing, the head-SHA pin
-floor, and the single subprocess core every script funnels through. Splitting
-these tiny concerns into separate modules would cost more coupling than it buys
-cohesion.
-"""
-
 from __future__ import annotations
 
 import math
@@ -31,14 +22,10 @@ _read_deadline: float | None = None
 
 
 class DeadlineReached(BaseException):
-    """A read phase reached its deadline before its next command started.
-
-    A BaseException, so no `except Exception` (or narrower) handler on the way
-    up turns it into a verdict."""
+    pass
 
 
 def deadline_after(seconds: float | None) -> float | None:
-    """The deadline `seconds` from now, for `read_deadline`; None for None."""
     return None if seconds is None else _clock() + seconds
 
 
@@ -47,18 +34,11 @@ def _reached(at: float | None) -> bool:
 
 
 def read_seconds_left() -> float:
-    """The seconds before the current read phase's deadline; infinite outside
-    a phase (`read_deadline`)."""
     return math.inf if _read_deadline is None else _read_deadline - _clock()
 
 
 @contextmanager
 def read_deadline(at: float | None) -> Iterator[None]:
-    """Bound a phase that only reads: past `at` (from `deadline_after`),
-    entering it or starting any command inside it raises `DeadlineReached`.
-    Outside the phase nothing is bounded, so a write is never cut short; a
-    command already running finishes under its own timeout. `None` bounds
-    nothing."""
     global _read_deadline
     if _reached(at):
         raise DeadlineReached
@@ -70,38 +50,22 @@ def read_deadline(at: float | None) -> Iterator[None]:
 
 
 def is_json_object(value: Any) -> TypeGuard[dict[Any, Any]]:
-    """True when a decoded JSON value is an object.
-
-    Narrows to `dict[Any, Any]`, not `dict[str, Any]`: the check never
-    inspects the keys, so it cannot promise they are strings.
-    """
     return isinstance(value, dict)
 
 
 def is_json_array(value: Any) -> TypeGuard[list[Any]]:
-    """True when a decoded JSON value is an array.
-
-    Narrows to `list[Any]`: the check establishes the container and inspects no
-    element, which is precisely what `Any` element type asserts.
-    """
     return isinstance(value, list)
 
 
 def json_object(value: Any) -> dict[str, Any]:
-    """Return a shallow copy of a JSON object, or an empty object."""
     return dict(value) if is_json_object(value) else {}
 
 
 def json_array(value: Any) -> list[Any]:
-    """Return a shallow copy of a JSON array, or an empty array."""
     return list(value) if is_json_array(value) else []
 
 
 def dig(value: Any, *keys: str) -> Any:
-    """Walk nested dict keys, returning None if any level is absent or not a dict.
-
-    Lets callers narrow untyped JSON without inline type-ignore suppressions.
-    """
     for key in keys:
         if not is_json_object(value):
             return None
@@ -110,19 +74,6 @@ def dig(value: Any, *keys: str) -> Any:
 
 
 def configure_stdio() -> None:
-    """Force UTF-8 text output so non-cp1252 characters survive the console.
-
-    PR titles and bot-feedback previews carry arbitrary Unicode (`->`, em dash,
-    box drawing). On Windows the interpreter defaults stdout/stderr to the ANSI
-    code page (cp1252), so printing such text raises UnicodeEncodeError. Calling
-    `reconfigure` at runtime overrides that inherited encoding without requiring
-    the caller to set PEP 540 UTF-8 mode or PYTHONIOENCODING, and is the fix the
-    CPython docs point to (https://docs.python.org/3/library/io.html#io.TextIOWrapper.reconfigure,
-    https://peps.python.org/pep-0540/). `errors="replace"` keeps a truly
-    un-encodable stream from crashing. Guarded for streams that lack
-    `reconfigure` (an in-test StringIO, a redirected pipe, or `None` under
-    pythonw) so it never masks an unrelated failure.
-    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is None:
@@ -144,23 +95,16 @@ def parse_timestamp(value: Any) -> datetime | None:
 
 
 def parse_csv_set(raw: str | None) -> set[str]:
-    """Split a comma-separated option value into its non-empty trimmed tokens."""
     if not raw:
         return set()
     return {part.strip() for part in raw.split(",") if part.strip()}
 
 
 def parse_allowed_owners(raw: str | None) -> set[str]:
-    """Casefolded owner allowlist parsed from a comma-separated option value.
-
-    Owner comparison is case-insensitive everywhere the guarded CLIs test scope,
-    so the allowlist is folded once here rather than at each membership test.
-    """
     return {owner.casefold() for owner in parse_csv_set(raw)}
 
 
 def split_owner(repo: str) -> str:
-    """The owner half of an `owner/repo` pair."""
     return repo.split("/", 1)[0]
 
 
@@ -178,20 +122,6 @@ def run_command(
     argv: list[str],
     options: CommandOptions,
 ) -> subprocess.CompletedProcess[Any]:
-    """Run one allowlisted executable and capture its output.
-
-    The single subprocess seam for every babysit script: argv is never a shell
-    command, the executable must be named in `allowed_executables` and resolve
-    on PATH, and a timeout always raises. With `check` (the default) a nonzero
-    exit raises with the captured stderr; callers that inspect the returncode
-    themselves pass `check=False`.
-
-    `env_overrides` layers onto the inherited environment for this call only --
-    the seam a caller uses to pin a child's locale when it must read a decision
-    out of that child's human-readable output, which is otherwise translated.
-    `binary` keeps stdout as bytes, for a payload such as a zip archive; stderr
-    is still text.
-    """
     allowed_executables = options.allowed_executables
     timeout_seconds = options.timeout_seconds
     check = options.check
@@ -209,7 +139,7 @@ def run_command(
     if executable is None:
         raise RuntimeError(f"{name} executable not found on PATH")
     try:
-        proc = subprocess.run(  # noqa: S603 -- executable allowlisted and resolved via shutil.which
+        proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and the caller allowlists the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [executable, *argv[1:]],
             check=False,
             text=not use_binary,

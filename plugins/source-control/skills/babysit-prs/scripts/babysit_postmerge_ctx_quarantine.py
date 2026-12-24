@@ -1,5 +1,3 @@
-"""Regression filtering, demoting checks, quarantine excuse lookup, and flake finality mixin for _Context."""
-
 from __future__ import annotations
 
 import importlib
@@ -30,13 +28,6 @@ def _pm() -> ModuleType:
 
 class _ContextQuarantineMixin:
     def regressions(self, signal: str, run: Run, merged_at: datetime) -> frozenset[str]:
-        """The checks failing on red full run `run` that were not failing on
-        the newest completed run of the same event before the merge, less the
-        test legs whose every failing suite is excused (`demoting`), plus
-        any check failing on both whose suite's quarantine has expired
-        (`expired`): a persistent failure would otherwise sit in the
-        baseline for good. With no such run, every failing check counts, as
-        before the baseline existed."""
         attempt = 2 if run.id in self.red_on_rerun else 1
         failing = self.failing_checks(run, attempt)
         baseline = self._baseline(signal, merged_at) if failing else None
@@ -50,11 +41,6 @@ class _ContextQuarantineMixin:
         return demote | self.expired(run, attempt, failing - new)
 
     def expired(self, run: Run, attempt: int, checks: frozenset[str]) -> frozenset[str]:
-        """The checks among `checks`, failing on `attempt` of `run` and
-        already failing before, with a failing suite under an open quarantine
-        issue older than `merge.quarantine-days`. A gate suite has no
-        quarantine, and a check whose suites cannot be named stays excused as
-        a pre-existing failure."""
         named = {
             c: suites
             for c in checks
@@ -80,13 +66,6 @@ class _ContextQuarantineMixin:
     def demoting(
         self, run: Run, attempt: int, checks: frozenset[str]
     ) -> frozenset[str]:
-        """The checks among `checks` (failing on `attempt` of `run`) that
-        demote: any whose suites cannot be named, and any with a failing
-        suite that is a gate suite, is in the merges' affected set (or no set
-        can be computed), failed again on a re-run with no excuse
-        (`_repeat_excused`), or is outside the set under an
-        expired quarantine issue. Each other failing suite, outside the set,
-        is recorded in `quarantines`."""
         key = (run.id, attempt, checks)
         if key in self.demoting_cache:
             return self.demoting_cache[key]
@@ -125,12 +104,6 @@ class _ContextQuarantineMixin:
         return self.demoting_cache[key]
 
     def _repeat_excused(self, run: Run, attempt: int, check: str, suite: str) -> bool:
-        """Whether `suite`, failing `check` again on re-run `attempt` of `run`,
-        has an excuse: on an earlier attempt of the same commit its leg
-        concluded success, or names other failures but not it, so it is
-        non-deterministic, or a full run at the
-        last green commit failed it on some attempt, so the merges did not
-        cause it. An attempt whose suites cannot be named shows neither."""
         for earlier in range(1, attempt):
             names = self.failing_suites(run, earlier, check)
             if check in self.passed_jobs[(run.id, earlier)] or (
@@ -146,22 +119,15 @@ class _ContextQuarantineMixin:
         )
 
     def _excuse_ends(self, issue: dict[str, Any], days: int) -> datetime:
-        """When quarantine issue `issue` stops excusing its suite: `days` after
-        filing, or now for one changed since filing (`_quarantine_issues`)."""
         if issue.get(QUARANTINE_CHANGED):
             return self.now
         return _time(issue.get("created_at")) + timedelta(days=days)
 
     def excuse_until(self, ends: datetime) -> None:
-        """Note a quarantine excuse that holds until `ends`."""
         if self.excuses_expire_at is None or ends < self.excuses_expire_at:
             self.excuses_expire_at = ends
 
     def _quarantine_days(self, run: Run) -> int:
-        """`merge.quarantine-days` for `run`: the smaller of the value at its
-        head and at the last green full run's commit before it (the default
-        when there is none), so no merge in the window lengthens its own
-        quarantine, and never above `MAX_QUARANTINE_DAYS`."""
         if self.quarantine_days is not None:
             return self.quarantine_days
         if run.id not in self.quarantine_days_cache:
@@ -178,12 +144,6 @@ class _ContextQuarantineMixin:
         return self.quarantine_days_cache[run.id]
 
     def _quarantine_issues(self) -> dict[str, dict[str, Any]]:
-        """Each suite's newest open quarantine issue that a filer opened
-        (the agent identity or github-actions[bot]): a quarantine anyone
-        else opens counts for nothing. One whose body was edited after filing,
-        or whose title is not the one the filer writes for its marker's suite,
-        is marked `QUARANTINE_CHANGED`: its suite demotes rather than starts
-        over, so an edit cannot extend or move a quarantine."""
         if self.quarantine_issues is None:
             found: dict[str, dict[str, Any]] = {}
             for issue in self._open_records():
@@ -212,8 +172,6 @@ class _ContextQuarantineMixin:
         return self.quarantine_issues
 
     def _open_records(self) -> list[dict[str, Any]]:
-        """The open issues a filer (the agent identity or github-actions[bot])
-        opened, demotion and quarantine records alike, read once per check."""
         if self.open_records is None:
             self.open_records = _pm()._demotion_issues(
                 self.owner, self.name, (self.identity, *DEMOTION_FILERS), state="open"
@@ -221,13 +179,6 @@ class _ContextQuarantineMixin:
         return self.open_records
 
     def flake_final(self, run: Run) -> bool:
-        """Whether flake `run` can no longer change the merge's verdict: its
-        re-run passed (not a newer run superseding it, which holds only within
-        the compare budget), `merge.quarantine-days` (`_quarantine_days`) have
-        passed since it was created, so any quarantine its attempt 1 started
-        has expired, and no open demotion record names it. A failed read
-        leaves it not final, so it holds the merge as it did before any of
-        these reads ran, rather than making the whole verdict unreadable."""
         if run.id not in self.flaked_on_rerun:
             return False
         pm = _pm()
@@ -242,8 +193,6 @@ class _ContextQuarantineMixin:
             return False
 
     def _edited_issues(self, numbers: list[int]) -> frozenset[int]:
-        """The issues among `numbers` whose body was edited after filing, which
-        only GraphQL reports. A failed read raises."""
         if not numbers:
             return frozenset()
         fields = " ".join(f"i{n}:issue(number:{n}){{lastEditedAt}}" for n in numbers)

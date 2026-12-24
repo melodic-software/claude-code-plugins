@@ -1,12 +1,3 @@
-"""A fake `gh` for the per-repository config read, shared by the engine tests.
-
-Every script that resolves the policy keys reads the target repository's
-`docs/conventions/source-control.yaml` through `babysit_repo_config`, and so
-does the loop-key read. A test that reaches that read installs `RepoConfigFake`
-so no real gh process runs and the per-process cache never carries one test's
-view into the next.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -42,17 +33,6 @@ def http_error(status: int) -> subprocess.CompletedProcess[str]:
 
 
 class RepoConfigFake:
-    """Maps `owner/repo` to its `docs/conventions/source-control.yaml` text, or
-    to an HTTP status int for a failure.
-
-    A repository absent from the map has no such file (404 on the file, a
-    readable root), so a test that does not care about repository config sees
-    only its `userConfig` flags. A repository mapped to 404 is hidden from the
-    token: the root listing answers 404 as well. A request for any other
-    contents path (the retired `.claude/source-control.md` included) fails the
-    test, so a regression that reads it is visible.
-    """
-
     def __init__(self, yaml: dict[str, str | int] | None = None) -> None:
         self.yaml = {repo.casefold(): value for repo, value in (yaml or {}).items()}
         self.calls: list[list[str]] = []

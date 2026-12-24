@@ -1,5 +1,3 @@
-"""Constants, regular expressions, GraphQL queries, and type aliases for post-merge checks."""
-
 from __future__ import annotations
 
 import re

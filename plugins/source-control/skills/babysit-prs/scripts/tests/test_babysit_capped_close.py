@@ -1,10 +1,3 @@
-"""`babysit_verify_evidence.capped_close`: the pr-merge lane closes a lanes App
-pull request the verifier refuses for good (the FAIL cap, too old) for a fresh
-attempt at its issue, or parks the issue once `merge.verify-cap-attempts` are
-spent, never adding a person's label (owner decision 2026-10-29). The expected
-writes follow the GitHub REST endpoints the function names: issue comments,
-issue labels and the pull request update."""
-
 from __future__ import annotations
 
 import contextlib
@@ -55,9 +48,6 @@ def drop_label(quoted: str) -> str:
 
 
 class StubReader:
-    """The reader answers `capped_close` reads: the judgment, the FAIL
-    findings and the issue link."""
-
     def __init__(
         self,
         refusal: str = ve.REPEATED_FAIL,
@@ -125,8 +115,6 @@ class _RunSpec:
 
 
 class World:
-    """The REST reads `capped_close` makes and the writes it sends, in order."""
-
     def __init__(
         self,
         *,
@@ -460,7 +448,6 @@ class ClosesForAFreshAttempt(unittest.TestCase):
 
 
 def stopped_note(reason: str = ve.NOT_CONVERGING, head: str = HEAD) -> str:
-    """report-escalation.sh's fail-route comment for address-feedback."""
     return "\n".join(
         [
             ve.LANE_STOPPED_FEEDBACK,
@@ -529,10 +516,6 @@ GO_PATH = "go%20ready"
 
 
 class ARemappedAdmissionLabel(unittest.TestCase):
-    """Every read and write of `agent-ready` in `capped_close` goes by
-    `admission`: the carried check, the lanes App removals, the park's done
-    check, the quoted label removal, the re-add and the comment wording."""
-
     def test_the_restart_toggles_the_remapped_label(self) -> None:
         world = World()
         result = world.run(StubReader(issue_labels=(GO,)), admission=GO)
@@ -611,15 +594,11 @@ def role_label(
     role: str = "human-gated",
     default: str = "needs-human",
 ) -> str:
-    """`postmerge._role_label` for a binding that maps only the human-gated
-    role, to needs-human: every other role reads its default."""
     _ = strict
     return "needs-human" if role == "human-gated" else default
 
 
 class TheCommand(unittest.TestCase):
-    """`capped-close` CLI command (invoked manually; no automated workflow calls it)."""
-
     def main(self, *extra: str) -> tuple[int, dict[str, Any]]:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

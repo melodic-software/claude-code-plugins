@@ -1,5 +1,4 @@
 # test-scope: docs/conventions/pr-pipeline.yaml .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs lib/carry-refuses.json plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
-"""CLI boundary, worker lifecycle, and floor/carry-refuses coverage for `babysit_merge_holds_cli`."""
 
 from __future__ import annotations
 
@@ -43,7 +42,7 @@ _MAIN = "5" * 40
 def _run_cli(
     *args: str, stdin: str | None = None, check: bool = True
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [_NODE, str(MODULE), *args],
         input=stdin,
         capture_output=True,
@@ -81,9 +80,6 @@ class BundledMergeHoldsFloorCoverage(unittest.TestCase):
 
 @_needs_node
 class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
-    """Contract and worker-lifecycle tests at the `merge-holds.mjs eval` CLI
-    boundary."""
-
     def test_cli_eval_rejects_bad_usage_unknown_op_and_bad_json(self) -> None:
         for argv, stdin in (
             (("eval",), None),

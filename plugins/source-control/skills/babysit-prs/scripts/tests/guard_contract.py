@@ -72,8 +72,6 @@ def plugin_path(relative: str) -> pathlib.Path:
 
 @dataclass(frozen=True)
 class Refusal:
-    """A guard that rejects on argument shape alone, before any network call."""
-
     id: str
     claim: str
     entry_point: str
@@ -88,13 +86,6 @@ class Refusal:
 
 @dataclass(frozen=True)
 class Predicate:
-    """A guard whose condition is a boolean over runtime API data, not flags.
-
-    No argument shape can reach these -- they decide per fetched thread -- so
-    they are asserted by calling the classifier directly with a projected
-    thread record.
-    """
-
     id: str
     claim: str
     thread: dict[str, object]
@@ -105,13 +96,6 @@ class Predicate:
 
 @dataclass(frozen=True)
 class Effect:
-    """An observable filesystem effect, run offline against a temp state dir.
-
-    These exist because a flag's name does not say whether an invocation
-    mutates: `manage_babysit_lease.py --apply` reads "reap only", yet `acquire`
-    writes a lease file with no `--apply` at all.
-    """
-
     id: str
     claim: str
     entry_point: str
@@ -123,13 +107,6 @@ class Effect:
 
 @dataclass(frozen=True)
 class Mechanism:
-    """A source-level claim about HOW an entry point mutates.
-
-    A consumer reasoning about the wrong mechanism writes the wrong permission
-    rule -- `refresh_pr_branch.py` never pushes, so a push guard is irrelevant
-    to it.
-    """
-
     id: str
     claim: str
     entry_point: str
@@ -139,8 +116,6 @@ class Mechanism:
 
 @dataclass(frozen=True)
 class EntryPoint:
-    """The mutating / read-only classification a permission rule may assume."""
-
     path: str
     wrapper: str | None
     mutation: str
@@ -152,13 +127,6 @@ class EntryPoint:
 
 @dataclass(frozen=True)
 class DocCommandSource:
-    """A document that spells out wrapper command lines a reader may copy.
-
-    Every `scripts/`-path wrapper command fenced in these files is validated: the
-    wrapper file exists, and every flag it names is a flag the backing CLI's
-    parser actually accepts.
-    """
-
     id: str
     claim: str
     doc: str
@@ -1821,13 +1789,6 @@ WRAPPER_DENIED_FLAGS: dict[str, tuple[str, ...]] = {
 
 
 def wrapper_denies(wrapper: str, flag: str) -> bool:
-    """Whether `flag`, as spelled, cannot survive `wrapper`'s argument filter.
-
-    Strips an `=value` tail before the prefix check, mirroring the wrapper's
-    own bash filter (#1522): `--allow-unpinned-head=true` is refused because
-    its STEM `--allow-unpinned-head` is a denied prefix, even though the full
-    `=value` string is not itself a prefix of any denied entry.
-    """
     stem = flag.split("=", 1)[0]
     return any(denied.startswith(stem) for denied in WRAPPER_DENIED_FLAGS[wrapper])
 

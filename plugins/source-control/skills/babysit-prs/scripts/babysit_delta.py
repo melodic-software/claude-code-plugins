@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Per-PR classification and the fan-out delta engine.
-
-Owns branch-freshness classification, the trust-boundary mutation policy, the
-per-PR classifier with its suppressible/unsuppressible worker-dispatch deltas,
-the head-ref uniqueness guard, and cadence recommendation.
-"""
-
 from __future__ import annotations
 
 import math
@@ -55,23 +48,10 @@ ADVISORY_ROUND_CLASSES = ("a", "b", "c")
 
 
 def legacy_check_identity_keys(names: Any) -> set[tuple[str, str, str]]:
-    """Key a pre-identity snapshot's display names into the identity tuple shape.
-
-    `LegacyDisplayName` is a type no live rollup entry carries, so a migrated
-    name can only ever compare equal to another migrated name: a one-cycle
-    display-name comparison, never a false match against a real
-    StatusContext/CheckRun identity.
-    """
     return {("LegacyDisplayName", str(name), "") for name in json_array(names)}
 
 
 def advisory_round_composition(record: Any) -> str:
-    """Classify one recorded advisory round as `all-c`, `mixed`, or `unknown`.
-
-    `unknown` is the answer for every round recorded before per-finding classes
-    were persisted, and for any record whose counts are unreadable. It is not a
-    synonym for "no (c) findings": the tripwire treats it as fail-closed.
-    """
     if not is_json_object(record):
         return "unknown"
     classes = json_object(record.get("finding_classes"))
@@ -87,7 +67,6 @@ def advisory_round_composition(record: Any) -> str:
 
 
 def advisory_round_sequence(record: Any) -> int:
-    """The explicit write sequence of one recorded round, 0 when absent."""
     if not is_json_object(record):
         return 0
     value = record.get("sequence")
@@ -97,16 +76,6 @@ def advisory_round_sequence(record: Any) -> int:
 
 
 def ordered_advisory_rounds(rounds: Any) -> list[tuple[str, dict[str, Any]]]:
-    """Recorded advisory rounds oldest first, by their explicit write sequence.
-
-    The sequence is the chronology: the ledger serializes with sorted keys, so
-    after a reload the mapping order is head-SHA order, and a timestamp can tie
-    or be unreadable -- neither survives as write order. Rounds recorded before
-    sequences were persisted have only their write-ahead timestamp; they sort
-    before every sequenced round, which is when they were written, with equal
-    or unreadable timestamps left to the stable sort.
-    """
-
     def order(item: tuple[str, dict[str, Any]]) -> tuple[int, str, int]:
         sequence = advisory_round_sequence(item[1])
         if not sequence:
@@ -126,13 +95,6 @@ def _advisory_round_summary(entry: tuple[str, dict[str, Any]]) -> dict[str, Any]
 
 
 def advisory_non_convergence_tripwire(rounds: Any) -> dict[str, Any]:
-    """Evaluate `safety.md`'s second-consecutive-all-(c) tripwire from the ledger.
-
-    The test is over consecutive ADVISORY rounds -- the only rounds the ledger
-    records -- and it fails closed on an unclassified predecessor, so a round
-    recorded before classification was persisted arms the tripwire rather than
-    silently resetting the count.
-    """
     ordered = ordered_advisory_rounds(rounds)
     result: dict[str, Any] = {
         "armed": False,
@@ -165,11 +127,6 @@ def advisory_non_convergence_tripwire(rounds: Any) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class ClassifyConfig:
-    """All identity sets ship empty and every scalar carries its safe default,
-    so an unconfigured classifier is dormant on every optional integration and
-    fail-closed on every trust boundary.
-    """
-
     allowed_owners: frozenset[str] = field(default_factory=frozenset)
     self_logins: frozenset[str] = field(default_factory=frozenset)
     intended_write_identity: str = ""
@@ -203,27 +160,6 @@ def validated_stuck_check_age_seconds(value: float) -> float:
 
 
 def compute_branch_freshness(pr: dict[str, Any]) -> dict[str, Any]:
-    """Classify branch staleness from `mergeStateStatus`, with one fallback.
-
-    Pure function: the only I/O this depends on (the base compare, and for a
-    behind CLEAN/HAS_HOOKS head the merge-queue rules read) happens once, in
-    `view_pr`, and is read here off `pr["_base_compare"]` and
-    `pr["_base_merge_queue"]`. This keeps classification network-free and keeps
-    `view_pr` the single choke point both the snapshot orchestrator and the
-    branch-refresh CLI's revalidation already call, so a live re-check gets the
-    same enrichment for free.
-
-    Falls back to the compare-confirmed signal only when the compare proves
-    outstanding base commits (`behind_by > 0`, `status` in {behind, diverged})
-    and `mergeStateStatus` is BLOCKED, or CLEAN/HAS_HOOKS on a base whose rules
-    were read and require no merge queue (a queue tests the PR against the
-    latest base itself; an unread answer leaves the head not behind this cycle).
-    Every other cause of BLOCKED (a real merge conflict, a pending human review,
-    ...) is untouched by this function -- it only ever flips those states to
-    "behind"; conflict, human-stop, lease, unique head-ref, and the
-    per-source-SHA refresh ledger are all still enforced independently by the
-    caller.
-    """
     merge_state = str(pr.get("mergeStateStatus") or "").upper()
     mergeable = str(pr.get("mergeable") or "").upper()
     if merge_state == "DIRTY" or mergeable == "CONFLICTING":
@@ -247,11 +183,6 @@ def compute_branch_freshness(pr: dict[str, Any]) -> dict[str, Any]:
 def head_repository_scope(
     pr: dict[str, Any], allowed_owners: frozenset[str]
 ) -> dict[str, Any]:
-    """Resolve the branch-write trust boundary for one PR.
-
-    `allowed_owners` is the caller-supplied allowlist, resolved at decision
-    time -- there is no ambient owner configuration to inherit.
-    """
     repo = str(pr.get("repo") or "")
     base_owner = repo.split("/", 1)[0].casefold() if "/" in repo else ""
     head_repo = pr.get("headRepository")
@@ -314,17 +245,6 @@ def detect_foreign_activity(
     previous: dict[str, Any] | None,
     config: ClassifyConfig,
 ) -> dict[str, Any]:
-    """Detect same-login activity our mutation ledger never recorded.
-
-    Every mutation this system performs under the operator's login is recorded
-    in the mutation ledger before or alongside the act. A trigger-phrase
-    comment authored by one of `self_logins` whose comment id appears in no
-    ledger history therefore proves a SECOND driver (another session, another
-    machine, another tool) is working this PR under the same identity --
-    dispatching our own worker on top of it would double-act. Observable only
-    through the configured trigger phrase; with no phrase or no self logins
-    the arm is dormant.
-    """
     recognizer = trigger_regex(config.review_trigger.trigger_phrase)
     self_logins = normalize_self_logins(config.self_logins)
     if recognizer is None or not self_logins:
@@ -358,27 +278,6 @@ def detect_attribution_drift(
     previous: dict[str, Any] | None,
     config: ClassifyConfig,
 ) -> dict[str, Any]:
-    """Detect a recorded write that landed under the wrong self-identity.
-
-    `detect_foreign_activity` asks whether a self-login timeline event is
-    unaccounted for in our ledger; this asks the complementary question about
-    the events that ARE ours. `self_logins` defines *acceptable-as-mine*, not
-    *intended-as-author*: when a bot write-identity degrades to the operator's
-    personal login (e.g. a bot-token mint fails and the write silently falls
-    back), the write still lands under an accepted self-login, so no existing
-    arm notices. Here a write the ledger recorded performing whose landed
-    author is a self-login OTHER than `intended_write_identity` is attribution
-    drift. Pure authorship verification against our own ledger -- it needs no
-    signal from the identity wrapper that minted (or failed to mint) the token.
-
-    Coverage is bounded to the write class the mutation ledger records with a
-    recoverable landed author: review-trigger comments (`request_history` /
-    `request_attempt_history`, keyed by `comment_id`). Reactions, classification
-    replies, and branch pushes are not yet ledgered with authorship, so drift on
-    them is out of reach until the ledger records their identifiers (tracked as
-    a follow-up). Dormant when no `intended_write_identity` is configured, so an
-    unconfigured classifier never fires false positives.
-    """
     intended = config.intended_write_identity.casefold()
     self_logins = normalize_self_logins(config.self_logins)
     if not intended or not self_logins:
@@ -791,7 +690,6 @@ def classify_pr(
     inputs: ClassifyInputs = DEFAULT_CLASSIFY_INPUTS,
     config: ClassifyConfig = DEFAULT_CLASSIFY_CONFIG,
 ) -> dict[str, Any]:
-    """`inputs.checks` is `classify_checks` of the PR's rollup when the caller already ran it."""
     quiet_recheck_seconds = validated_max_quiet_recheck_seconds(
         config.max_quiet_recheck_seconds
     )
@@ -1023,7 +921,6 @@ def prev_head_ref_unique(
 
 
 def is_head_ref_alias_error(message: str) -> bool:
-    """True for an advisory head-ref alias cross-check failure (valid snapshot)."""
     return HEAD_REF_ALIAS_ERROR_MARKER in message
 
 
@@ -1033,8 +930,6 @@ def annotate_queue_head_refs(
     errors: list[str] | None = None,
     previous_prs: dict[str, Any] | None = None,
 ) -> None:
-    """Prove branch uniqueness globally for each distinct watched head ref."""
-
     def guard(pr: dict[str, Any], checked: bool, matches: list[str]) -> None:
         apply_head_ref_guard(
             pr,

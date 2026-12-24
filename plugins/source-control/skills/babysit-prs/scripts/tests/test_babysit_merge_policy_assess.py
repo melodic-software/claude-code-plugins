@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Entry hold labels and local-babysit `assess` gate composition tests."""
 
 from __future__ import annotations
 
@@ -13,27 +12,21 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_controls as policy_controls  # noqa: E402
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
-import babysit_merge_policy_eligibility as policy_eligibility  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_lane as policy_lane  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-import babysit_postmerge  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_controls as policy_controls
+import babysit_merge_policy_demotion as policy_demotion
+import babysit_merge_policy_dependabot as policy_dependabot
+import babysit_merge_policy_eligibility as policy_eligibility
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_lane as policy_lane
+import babysit_merge_policy_queue as policy_queue
+import babysit_postmerge
+from babysit_merge_policy_fixtures import (
     ENABLED_AT,
     HUMANS,
     IDENTITY,
@@ -70,8 +63,6 @@ REVOKED = [
 
 
 class EntryHold(fixtures.VouchHoldMixin, unittest.TestCase):
-    """D3: a hold that lands on a queued identity entry after the enqueue."""
-
     def fake(self, **pr: Any) -> GhFake:
         gh = GhFake().install(self)
         gh.graphql["PolicyEntryHold"] = {
@@ -313,8 +304,6 @@ class EntryHold(fixtures.VouchHoldMixin, unittest.TestCase):
 
 
 class Assess(fixtures.AssessMixin, unittest.TestCase):
-    """The readers composed for one pull request, in the wiring order."""
-
     def test_every_input_good_permits_the_merge(self) -> None:
         self.readable()
         self.all_clear()
@@ -410,7 +399,10 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
     ) -> None:
         self.readable()
         seen: list[Any] = []
-        verified = lambda _merge: True  # noqa: E731
+
+        def verified(_merge: Any) -> bool:
+            return True
+
         ineligible = policy.Eligibility(False, "fork")
         with (
             mock.patch.object(

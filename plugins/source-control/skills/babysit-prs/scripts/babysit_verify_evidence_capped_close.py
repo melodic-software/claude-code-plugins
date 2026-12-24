@@ -1,5 +1,3 @@
-"""Capped-close orchestration and CLI handler for verifier and feedback caps."""
-
 from __future__ import annotations
 
 import argparse
@@ -96,8 +94,6 @@ def _write_close_and_records(
 
 
 def capped_close(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """Close a lanes App pull request the verifier refuses for good
-    (`VERIFY_FINAL`) or stopped as not converging at `head`."""
     req = _CappedCloseRequest(*args, **kwargs)
     ve = _ve()
     mp = ve.merge_policy
@@ -169,10 +165,6 @@ def capped_close_options(
     roles: tuple[str, ...],
     read_hold_states: Callable[[str], tuple[str, ...]],
 ) -> dict[str, Any]:
-    """`capped_close`'s issue holds, Work status and admission label under
-    `config`, the hold role names `roles` and the tracker binding, whose
-    `hold_states` are read only when Work status is set. An unreadable binding
-    raises `PostMergeReadError`: a default could miss the mapped label."""
     ve = _ve()
     mp = ve.merge_policy
     pm = ve.postmerge
@@ -197,8 +189,6 @@ def capped_close_options(
 
 
 def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
-    """`capped-close`: `capped_close` under the config at `--base-sha` and
-    the default branch, as one JSON line; exit 1 with `error` on failure."""
     ve = _ve()
     mp = ve.merge_policy
     pm = ve.postmerge

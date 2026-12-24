@@ -1,18 +1,4 @@
 # test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
-"""The gate's risk hold enable-auto-merge reads (`lane_risk_refusal`).
-
-Expected values come from the gate's own scoring rules in diff_risk.py,
-which native auto-merge would otherwise skip: only a regular file that stays
-regular may rate below HIGH (`_mode_problems`), so a symlink or a submodule
-pointer holds; the security lane's open CRITICAL findings hold
-(`security-finding`); a lane whose evidence is not bound to the head holds;
-claude-review's open findings are reported only; and a plain documentation
-change by the lane merges. A read that fails holds. With the HIGH path floor
-on, as this repository's pr-pipeline.yaml sets it, a manifest change the
-gate reviews holds (`manifest-review-required`, the classes #9280 set) and a
-plugin.json userConfig default does not (#9483); native auto-merge has no
-manifest hold path of its own, so this is the check that holds it.
-"""
 
 from __future__ import annotations
 
@@ -448,10 +434,6 @@ RUN = "https://github.com/example-org/example-repo/actions/runs/9"
 
 
 class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
-    """`evidence --lane-queue`: the gate's `merge.max-queue-ejections` cap
-    (default 2) on a head the merge queue keeps removing for failed checks,
-    which native auto-merge would otherwise re-arm without end."""
-
     def cli(
         self,
         queue: dict[str, object] | Exception,
@@ -619,9 +601,6 @@ class _ParityCase:
 
 
 class LaneReviewsMatchesMergeGate(unittest.TestCase):
-    """Parity between `ve.lane_risk_refusal` and `babysit_merge.score_unattended`
-    through the shared `babysit_risk_gate` input builder and cost rescore."""
-
     def _run_both(
         self,
         **kwargs: Any,

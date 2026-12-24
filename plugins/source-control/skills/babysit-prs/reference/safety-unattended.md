@@ -90,32 +90,22 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    label after the edit, and an issue the lanes App both filed and admitted refuses as
    `issue-not-vouched:labeler-not-human` until a person re-adds the label. The same switch
    decides whether a bot or App applying the opt-in label refuses as
-   `opt-in-label:labeler-not-human` or `opt-in-label:labeler-via-app`. A LOW score merges, and so does a MED one whose
-   every reason is a size or reported review-finding reason (`diff_risk.holds`): an open claude-review finding and an IMPORTANT
-   or SUGGESTION security finding are reported and do not hold; an unbound or missing review
-   lane, an unread file listing and every HIGH reason hold. The security lane holds only on a
-   CRITICAL finding, and a change adding or widening a trusted-actors entry scores HIGH as
-   `trust-gate:trusted-actors`. The HIGH path floor holds only the takeover set
-   `diff_risk.py`'s docstring names, and only while `merge.diff-check.path-holds` is true; the
-   manifest review below holds only while `merge.diff-check.high-path-floor` is true, and both
-   are off when absent, with each skipped hold listed in `risk.pathHoldsSkipped`. A plugin or marketplace manifest change scores HIGH as
-   `manifest-review-required` only when it installs or runs something new: an executable
-   `plugin.json` key, or a marketplace plugin added, removed, renamed or re-sourced. A change that could start
-   a real new charge scores HIGH as `cost-review-required` in both lanes, floor or not, until the body
+   `opt-in-label:labeler-not-human` or `opt-in-label:labeler-via-app`. [diff-risk.md](diff-risk.md) says which scores
+   merge, which reasons hold and what counts as each. An unbound or missing review lane and an
+   unread file listing hold. The path floor holds only while `merge.diff-check.path-holds` is true
+   and the manifest review only while `merge.diff-check.high-path-floor` is true; both are off when
+   absent, with each skipped hold listed in `risk.pathHoldsSkipped`. `cost-review-required` holds
+   in both lanes, floor or not, until the body
    links an owner `**Decision recorded.** Cost:` comment on the closing issue or the pull request
    that quotes the owner after `verbatim:` (and links its owner-decisions row when `owner_decisions_record` is configured)
-   (`cost_decision`); subscription or prepaid spend is the reported, non-holding MED `cost-finding`,
-   and a new secrets reference or model leg holds as `secret-exposure-review` or
-   `agent-surface-review`, a workflow token that gains a write scope as
-   `permission-widening-review`, and an added `pull_request_target` or `workflow_run` trigger as
-   `privileged-trigger-review`, all of which a person clears. A pull request that changes a lane
+   (`cost_decision`). Only a person clears `secret-exposure-review`, `agent-surface-review`,
+   `permission-widening-review` and `privileged-trigger-review`. A pull request that changes a lane
    source binds its review lanes only on `pr-review-main.yml`'s verdict from main
    (`babysit_review_evidence._main_bound`); a designed stop that review recorded on the head
    (`verdict=none reason=<reason>`) binds nothing and names the unbound reason
    `main-review-stop:<reason>`; while that review may still come for the head
    (`babysit_review_evidence.main_review_pending`) the reason is `main-review-pending` and the
    security lane carries no CRITICAL count, so the hold waits rather than escalating.
-   Which changes count as which is in that docstring.
 
 Check-only (no `--merge`) writes nothing and reports the whole decision under `unattended`. With
 `--merge`, under the identity only: a kill-switch, unreadable-default-branch, post-merge or rung

@@ -315,9 +315,6 @@ class TheKeyCoversEveryInput(unittest.TestCase):
 
 
 class ARefsPullRequestIsNeverSkipped(unittest.TestCase):
-    """The key carries closing issues' update times only, so a pull request
-    linked by a `Refs:` line has no key and is gated every run."""
-
     def test_a_refs_issue_gives_no_state(self) -> None:
         refs = _node()
         refs["closingIssuesReferences"] = {"totalCount": 0, "nodes": []}
@@ -591,8 +588,6 @@ def _git(root: pathlib.Path, *args: str) -> None:
 
 
 class FilterThenRecordEndToEnd(unittest.TestCase):
-    """The two subcommands on files, with GitHub faked and a real clone."""
-
     def setUp(self) -> None:
         self.dir = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         base = self.dir / "base"

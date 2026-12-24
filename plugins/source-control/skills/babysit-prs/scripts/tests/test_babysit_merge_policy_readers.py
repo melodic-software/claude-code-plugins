@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Shared concern values, file/history readers, checkout config/standards, and cache tests."""
 
 from __future__ import annotations
 
@@ -16,13 +15,32 @@ import unittest
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_standards as policy_standards
+import babysit_merge_policy_yaml as policy_yaml
+from babysit_merge_policy_fixtures import (
+    IDENTITY,
+    MAIN_SHA,
+    PIPELINE,
+    REPO,
+    SHA,
+    SOURCE_CONTROL,
+    STANDARDS_REPO,
+    STANDARDS_SHA,
+    TEAM_YAML,
+    GhFake,
+    config_fake,
+    file_payload,
+    standards_cleared,
+)
+from babysit_util import CommandOptions
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -38,35 +56,8 @@ del _leaked_git_var
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_standards as policy_standards  # noqa: E402
-import babysit_merge_policy_yaml as policy_yaml  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
-    IDENTITY,
-    MAIN_SHA,
-    PIPELINE,
-    REPO,
-    SHA,
-    SOURCE_CONTROL,
-    STANDARDS_REPO,
-    STANDARDS_SHA,
-    TEAM_YAML,
-    GhFake,
-    config_fake,
-    file_payload,
-    standards_cleared,
-)
-from babysit_util import CommandOptions  # noqa: E402
-
 
 class ConcernValuesAnswers(unittest.TestCase):
-    """The shared YAML reader runs once per document and key list in a
-    process: `read_config_at` reads the same few config texts at hundreds of
-    commits per gate run."""
-
     def setUp(self) -> None:
         self.argvs: list[list[str]] = []
         self.fail = False
@@ -130,11 +121,6 @@ class ConcernValuesAnswers(unittest.TestCase):
 
 
 class ConcernValuesMatchTheSharedReader(unittest.TestCase):
-    """A pin: `_read_concern_values` parses a document once and selects every
-    key, and must answer as `parse-concern-value.sh --strict [--list]` run per
-    key does, each run's output read as text: exit 3 or a separator
-    character in any value is a rejection (None), any other failure raises."""
-
     KEYS: ClassVar[list[Any]] = [
         ("a", False),
         ("a.b", False),
@@ -221,9 +207,6 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
 
 
 class FileContents(unittest.TestCase):
-    """The manifest review and the cost hold read each changed manifest or
-    workflow once per side, at the pull request's base and head SHAs."""
-
     PR: ClassVar[dict[str, Any]] = {
         "base": {"sha": "b" * 40},
         "head": {"sha": "c" * 40},
@@ -412,9 +395,6 @@ class HistoryReads(unittest.TestCase):
 
 
 class LaneIdentity(unittest.TestCase):
-    """`lane_identity` names the lane only when the base and the default branch
-    head agree, and never reads the pull request's head (#10763)."""
-
     def _run(self, base_id, main_id, *, base_error=None, main_raises=False):
         base = policy.PipelineConfig(
             SHA, "C2", None, base_id, None, (), None, base_error
@@ -454,11 +434,6 @@ class LaneIdentity(unittest.TestCase):
 
 
 class ConfigFromTheBaseCheckout(unittest.TestCase):
-    """`read_config_at` takes the config files from the checkout
-    `CONFIG_CHECKOUT_ENV` names when its HEAD is the commit read, as
-    ci-status's hold config checkout is in the merge queue; any other commit,
-    and a file the checkout cannot answer, read through the contents API."""
-
     def setUp(self) -> None:
         tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.checkout = tmp / "base-config"
@@ -592,11 +567,6 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
 
 
 class StandardsFromTheJobCheckout(unittest.TestCase):
-    """`standards_file` reads the standards file from the job's standards
-    checkout (`STANDARDS_CHECKOUT_ENV`) only when its HEAD is the commit the
-    API read would use (`standards_sha`); a file the checkout lacks, another
-    commit or no checkout reads through the contents API as before."""
-
     LISTED = '{"version": 1, "actors": [{"id": 7, "login": "octo", "kind": "user"}]}\n'
     CRLF_PATH = "crlf.json"
     CRLF = '{"version": 1,\r\n "actors": []}\r\n'
@@ -694,10 +664,6 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
 
 
 class DefaultBranchFromTheEvent(unittest.TestCase):
-    """`DEFAULT_BRANCH_ENV` answers `_default_branch` for the run's own
-    repository with no read; any other repository, or a name that is not a
-    plain branch name, reads `repos/{repo}`."""
-
     def read(self, env: dict[str, str]) -> tuple[str, list[list[str]]]:
         gh = GhFake().install(self)
         gh.rest[f"repos/{REPO}"] = {"default_branch": "trunk"}
@@ -721,9 +687,6 @@ class DefaultBranchFromTheEvent(unittest.TestCase):
 
 
 class BaseTipsRemembered(unittest.TestCase):
-    """Inside `base_tips_remembered` a branch's tip is read once; outside it
-    `remembered_base_tip` reads every time, as `base_tip` does."""
-
     def setUp(self) -> None:
         self.gh = GhFake().install(self)
         self.endpoint = f"repos/{REPO}/git/ref/heads/main"
@@ -748,18 +711,10 @@ class BaseTipsRemembered(unittest.TestCase):
 
 
 class ListedBaseTip(unittest.TestCase):
-    """`base_tip` lists the branch with one unauthenticated `git ls-remote`
-    of github.com first, by pr-require-checks.yml's ls-remote rule (one
-    refs/heads/<base> line of 40 hex, no tag of the same name); anything else
-    reads `git/ref/heads/<base>` over REST as before."""
-
     OTHER = "b" * 40
 
     @classmethod
     def setUpClass(cls) -> None:
-        """Real `git ls-remote` listings of a throwaway repository: main
-        alone, then beside a branch whose name ends in refs/heads/main and an
-        annotated tag named main."""
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         src = pathlib.Path(tmp.name) / "src"
@@ -925,11 +880,6 @@ class ListedBaseTip(unittest.TestCase):
 
 
 class PassedMainTip(unittest.TestCase):
-    """main's tip the workflow step resolved with git ls-remote (MAIN_TIP_SHA)
-    answers `_GreenMain.main_tip` and the approval and decision carries'
-    tip with no REST read, for its own repository (GITHUB_REPOSITORY) and
-    main only; anything else reads `git/ref/heads/<branch>` as before."""
-
     OTHER = "b" * 40
 
     def setUp(self) -> None:
@@ -987,10 +937,6 @@ class PassedMainTip(unittest.TestCase):
 
 
 class CachedPullRequest(unittest.TestCase):
-    """`cached_pull_request` serves a record the caller already read only for
-    the same repository, number and head; anything else is None, so the
-    caller reads it live."""
-
     def setUp(self) -> None:
         self.path = pathlib.Path(
             self.enterContext(tempfile.TemporaryDirectory()), "pull.json"

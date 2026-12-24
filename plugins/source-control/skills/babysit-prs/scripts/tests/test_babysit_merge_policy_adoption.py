@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
-"""Idle owner PR adoption eligibility, holds, queue, and activity tests."""
 
 from __future__ import annotations
 
@@ -10,19 +9,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_postmerge  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_fixtures as fixtures
+import babysit_postmerge
+from babysit_merge_policy_fixtures import (
     ADOPT_NOW,
     FRESH,
     HEAD,
@@ -45,10 +38,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 
 
 class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
-    """Owner decision Q22: a ready, unheld pull request the owner account
-    opened, idle `adoption.idle-hours` by its trusted activity and its head
-    commit, is adopted by the pr-merge lane."""
-
     def refusal(self, pr: dict[str, Any] | None = None, **kwargs: Any) -> Any:
         args: dict[str, Any] = {
             "idle_hours": 24,
@@ -340,7 +329,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
     RECORDED = datetime(2026, 10, 11, 13, tzinfo=UTC)
 
     def reasons(self, head: str = HEAD, author: str = IDENTITY) -> dict[str, Any]:
-        """A reasons comment recording a whole-review request at `head`."""
         record = policy.whole_review.record_line(head, self.RECORDED)
         return {
             "user": {"login": author, "type": "Bot" if author == IDENTITY else "User"},
@@ -601,7 +589,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
 
     @staticmethod
     def commented(who: Any, at: str, edited: str | None = None) -> dict[str, Any]:
-        """A REST timeline `commented` event."""
         return {
             "event": "commented",
             "actor": who,
@@ -654,7 +641,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         return {} if association is None else {"author_association": association}
 
     def holds(self, association: str | None) -> list[dict[str, Any]]:
-        """A stranger's changes-requested review, written with `association`."""
         return [
             {
                 "event": "reviewed",
@@ -667,8 +653,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         ]
 
     def hold_phrases(self, association: str | None) -> list[dict[str, Any]]:
-        """A stranger's hold-phrase comment, review and inline comment, each
-        written with `association`."""
         tag = self.tag(association)
         events: list[dict[str, Any]] = []
         for body in ("do not merge, this leaks X", "Don't merge yet", "Hold: see #1"):

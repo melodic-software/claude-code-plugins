@@ -1,17 +1,3 @@
-"""The review-settle hold (#1629) in `babysit_merge`.
-
-A reviewer that re-reviews on every push posts minutes after the head moves,
-while GitHub reports the PR mergeable throughout. These tests cover the hold
-that closes that window: it fires only when the configured reviewer owes the
-LIVE head a review, it clears immediately once that review exists, it expires
-with the settle window so an absent reviewer cannot wedge a PR, and -- the
-property that makes the whole feature safe to ship -- it makes no network call
-at all when unconfigured.
-
-Network is stubbed by monkeypatching `babysit_merge`'s gh seams; no real gh
-process is spawned.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -98,8 +84,6 @@ class _EvaluateSpec:
 
 
 class SettleHarness(unittest.TestCase):
-    """Run `evaluate` with the gh seams stubbed and the hold configured."""
-
     def _evaluate(self, **kwargs: Any) -> dict[str, Any]:
         spec = _EvaluateSpec(**kwargs)
         calls: list[list[str]] = []
@@ -245,13 +229,6 @@ class HoldIsBounded(SettleHarness):
 
 
 class ServerClockIsPreferredOverCommitMetadata(SettleHarness):
-    """`commit.committer.date` is written by the pushing client; a CI start is not.
-
-    A commit created long before it is pushed reads as already-settled on the
-    committer date, so the hold would not fire on exactly the push that
-    triggered the review it exists to wait for.
-    """
-
     OLD_COMMIT = "2001-01-01T00:00:00Z"
 
     def test_check_start_wins_over_a_stale_committer_date(self) -> None:
@@ -344,15 +321,6 @@ class ServerClockIsPreferredOverCommitMetadata(SettleHarness):
 
 
 class ARestoredHeadIsNotItsOwnEarlierReview(SettleHarness):
-    """Force-push A -> B -> A with a review of A from its FIRST occurrence.
-
-    GitHub keeps a review against the SHA, not against the head position, so
-    that earlier review still matches `commit_oid == A` when A returns as head.
-    Matching on the SHA alone let it clear the hold before any clock was read,
-    restoring the merge-before-review race through the short-circuit rather than
-    through the clock direction the sibling finding was about.
-    """
-
     def test_a_review_predating_the_fresh_runs_no_longer_clears_the_hold(self) -> None:
         result = self._evaluate(
             reviews=[_review(HEAD, submitted_at="2026-07-26T18:10:00Z")],
@@ -476,8 +444,6 @@ class ReviewCorpusIsFetchedOnce(unittest.TestCase):
 
 
 class PairedConfigurationIsFailClosed(unittest.TestCase):
-    """Either flag alone is a usage error, never a silently-inert hold."""
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
 
@@ -607,13 +573,6 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
 
 
 class RepoSettlePairReachesEvaluate(SettleHarness):
-    """A repository's reviewer/window declaration never reaches the hold.
-
-    The hold clears when any listed reviewer has reviewed the head, so a
-    repository-writable reviewer list would let the repository choose who clears
-    the operator's hold.
-    """
-
     REPO_PAIR = (
         "babysit_review_bot_logins:\n  - github-actions\n"
         "babysit_review_settle_minutes: 5\n"

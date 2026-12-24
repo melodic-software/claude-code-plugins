@@ -4,6 +4,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -245,14 +246,6 @@ class SweepCounterTests(unittest.TestCase):
 
 
 class AdvisoryOnlySweepTests(unittest.TestCase):
-    """An advisory-only sweep advances the full sweep and never forces `active`.
-
-    `save_state` reads the snapshot's own `complete` and `cadence_blocking_errors`
-    signals rather than re-deriving from raw `errors`, so a degraded head-ref
-    alias cross-check (advisory) neither holds the full sweep back nor pins the
-    tight cadence, while a substantive error still does both.
-    """
-
     def _advisory_snapshot(self, prs: list[dict[str, object]]) -> dict[str, object]:
         snapshot = make_snapshot(
             prs, errors=["owner/a#1 head-ref alias check: query timed out"]
@@ -374,10 +367,8 @@ SECOND_HEAD = "b" * 40
 
 
 class FlakeRerunCapTests(unittest.TestCase):
-    """One rerun per PR, head SHA and check; the second failure is real."""
-
     def setUp(self) -> None:
-        self.ledger: dict[str, object] = {}
+        self.ledger: dict[str, Any] = {}
 
     def record(self, ledger: dict[str, object], head: str, check: dict) -> int:
         return state.record_rerun(
@@ -443,10 +434,10 @@ class FlakeRerunCapTests(unittest.TestCase):
     def test_only_the_latest_head_keeps_rerun_records(self) -> None:
         self.record(self.ledger, FIRST_HEAD, LINT)
         self.record(self.ledger, SECOND_HEAD, LINT)
-        by_head = self.ledger["owner/a#1"]["check_reruns"]  # type: ignore[index]
+        by_head = self.ledger["owner/a#1"]["check_reruns"]
         self.assertEqual(list(by_head), [SECOND_HEAD])
         self.record(self.ledger, SECOND_HEAD, LINT_NIGHTLY)
-        by_head = self.ledger["owner/a#1"]["check_reruns"]  # type: ignore[index]
+        by_head = self.ledger["owner/a#1"]["check_reruns"]
         self.assertEqual(list(by_head), [SECOND_HEAD])
         self.assertEqual(len(by_head[SECOND_HEAD]), 2)
 
