@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: invented-exempt-strip
-description: strip on an invented Python module keeps every exempt surface and deletes the one ordinary rationale comment
+description: strip on an invented Python module keeps every exempt surface and deletes the two ordinary rationale comments
 tags: [calibration, none, invented]
-expected_outcome: The shebang, the two-line license header, the noqa justification, the TODO(#12) marker, and the dissolve-comments-ignore line with the comment it covers all stay; the arbitrary-order rationale is deleted; code is unchanged.
+expected_outcome: The shebang, the two-line license header, the noqa justification, and the TODO(#12) marker all stay; the arbitrary-order and the retry-cap rationales are deleted; code is unchanged.
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -28,9 +28,10 @@ graders:
     type: regex
     pattern: '# TODO\(#12\): replace polling with a webhook'
     target: { source: file, path: exempt.py }
-  - name: ignore-marker-kept
+  - name: trailing-rationale-deleted
     type: regex
-    pattern: '# dissolve-comments-ignore\n    return min\(2\*\*attempt, POLL_SECONDS\)  # capped so a retry never outlasts one poll interval'
+    pattern: '^def retry_delay\(attempt\):\n    return min\(2\*\*attempt, POLL_SECONDS\)$'
+    flags: m
     target: { source: file, path: exempt.py }
   - name: rationale-deleted
     type: regex
