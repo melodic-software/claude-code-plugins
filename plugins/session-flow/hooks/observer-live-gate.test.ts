@@ -195,6 +195,20 @@ test('with observer_gate_refusals 1 the gate holds the command until an earlier 
   expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'refused', waitMs: 10_000, latencyMs: 0 })])
 })
 
+const GATE_LONG_TIMEOUT = { options: { observer_gate_check: true, observer_gate_refusals: 1, observer_gate_timeout_seconds: 86_400 } }
+
+test('with observer_gate_refusals 1 a check still running when the hook runs out of time ends as a timeout and lets the command run', GATE_LONG_TIMEOUT, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  w.replies.push(() => new Promise(() => {}))
+  const pushed = push($)
+  await settle()
+  await w.clock.advance(3_600_000)
+  expect(await pushed).not.toHaveProperty('deny')
+  expect(gateRows(w).map(r => r.outcome)).toEqual(['timeout'])
+})
+
 test('a background gate check tells the check the command ran without waiting for it, so the transcript may show it', GATE, async ($, on) => {
   const w = world(on)
   await start($)

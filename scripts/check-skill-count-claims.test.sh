@@ -177,22 +177,21 @@ else
   fail "kappa's claim should appear exactly once: $out"
 fi
 
-out_check="$(run --check)"
-if grep -q 'plugin zeta has zero' <<<"$out_check" &&
-  grep -q 'the number should be zero' <<<"$out_check"; then
+out="$(run --check)"
+rc=$?
+if grep -q 'plugin zeta has zero' <<<"$out" &&
+  grep -q 'the number should be zero' <<<"$out"; then
   ok "zero-skill minus-one FAIL text agrees with itself"
 else
-  fail "zeta's minus-one FAIL should say 'has zero' and 'should be zero': $out_check"
+  fail "zeta's minus-one FAIL should say 'has zero' and 'should be zero': $out"
 fi
 
-rc="$(run_rc --check)"
 if [[ "$rc" -eq 1 ]]; then
   ok "--check fails on a stale count"
 else
   fail "--check should exit 1 with mismatches present (rc=$rc)"
 fi
 
-out="$(run --check)"
 if grep -q 'plugins/beta/README.md' <<<"$out" && grep -q 'Change it to "four"' <<<"$out"; then
   ok "failure names the site and the corrected spelled number"
 else
@@ -249,7 +248,7 @@ fi
 rm -rf "$TMP/plugins/beta" "$TMP/plugins/epsilon" \
   "$TMP/plugins/zeta" "$TMP/plugins/theta"
 out="$(run --check)"
-rc="$(run_rc --check)"
+rc=$?
 if [[ "$rc" -eq 0 ]] && grep -qE 'All [0-9]+ skill-count claim' <<<"$out"; then
   ok "clean tree passes and reports its claim count"
 else

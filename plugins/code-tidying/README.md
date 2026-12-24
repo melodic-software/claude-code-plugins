@@ -11,16 +11,13 @@ Seven skills, one capability:
   that do not earn their keep (a clean tree widens to the branch diff, then to
   the whole repository in safe mode, ranked by exposure and comment
   payload), under a posture: `necessary` (the default) keeps only machine-read
-  directives, license headers, `TODO(#issue)` markers, paired comment-and-test
-  records and a
+  directives, license headers, `TODO(#issue)` markers and a
   [keep list](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md)
-  (shipped: public-API doc comments, verified
-  outside-constraint comments, one-line ADR pointers and a script header's
-  exit-code list; a repository can
-  supply its own), turning every other warning into a reshape flag;
+  (the shipped one is the comment rule: only what is outside the codebase stays, and it cites its
+  source; a repository can supply its own), turning every other warning into a reshape flag;
   `explanatory` (opt-in) keeps every terse,
   load-bearing comment code cannot express; `none` (opt-in) keeps only the
-  first four and public-API doc comments.
+  first three and public-API doc comments.
   Zero-information comments are deleted, code-expressible ones dissolve into
   names and structure via behavior-preserving refactoring first. Deletions and
   function-local renames apply behind a token-level proof (`change-shape.py`, so
@@ -209,8 +206,8 @@ unexpanded, or unrecognized value treats it as `enforce`.
 
 **`comment_posture`.** `explanatory` holds every kept comment to the earn-its-keep test and
 `class_c_max_lines`, rewriting one over the budget terser; `necessary`, the default, keeps only the
-floor (machine-read directives, suppression justifications, license headers, `TODO(#issue)` markers,
-paired records) and the `comment_keep_list` list, deleting every other comment with
+floor (machine-read directives, suppression justifications, license headers, `TODO(#issue)` markers)
+and the `comment_keep_list` list, deleting every other comment with
 its narrative staged and a reshape flag naming the symbol; `none` keeps only the floor and public-API
 doc comments. Old values still resolve: `strict` and `balanced` as `explanatory`, `conservative` as
 `explanatory` with `safe`, `aggressive` as `necessary`. No posture loosens a gate: every applied
@@ -293,10 +290,9 @@ below` is judged. Under
     header still fails.
 
 Under `none`, all but 8 and 10 pass. Any other added comment prints
-`<path>:<line>: comment outside the <posture> posture: delete it, move the reason into the code or
-the commit message, or link the outside constraint; /code-tidying:remove-comments fixes it`. An
-outside-constraint note or ADR pointer the keep list keeps fails until it carries a link or
-`remove-comments-ignore`.
+`<path>:<line>: comment outside the <posture> posture: delete it and hold its rule in a name, a type
+or a test, or cite the outside source that forces this code; /code-tidying:remove-comments fixes it`.
+A cited outside constraint passes through its link or RFC number, an ADR pointer through its record.
 
 The lint also judges paths the comment pass excludes by default, such as a workflow file or a hook
 manager's config. Fix a finding there by hand, or run the pass with its `override` argument.
@@ -339,8 +335,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `hard_exclusions` | string | `"enforce"` | How tidy, remove-comments, and batch-simplify treat the GLOBAL HARD path list. enforce (default) drops a listed path before triage; advisory reports it per path and never blocks, so a run may edit lint config, agent config, CI workflows, and hook chains. |
-| `comment_posture` | string | `"auto"` | Which comments remove-comments keeps. auto (default): necessary. none: only directives, license headers, TODO(#issue), paired records and public doc comments. necessary: those plus the keep list (comment_keep_list). explanatory: whatever passes the earn-its-keep test. |
-| `comment_keep_list` | string | `"default"` | What the necessary posture keeps above the floor. default: the shipped list (public-API doc comments, verified outside-constraint comments, one-line ADR pointers, a script header's exit-code list). A repository-relative path: that file's criteria replace the shipped list; the floor always stays. |
+| `comment_posture` | string | `"auto"` | Which comments remove-comments keeps. auto (default): necessary. none: only directives, license headers, TODO(#issue) and public doc comments. necessary: those plus the keep list (comment_keep_list). explanatory: whatever passes the earn-its-keep test. |
+| `comment_keep_list` | string | `"default"` | What the necessary posture keeps above the floor. default: the shipped list (cited outside constraints, public API doc comments, exit-code lists that a tool or caller reads, and ADR pointers). A repository-relative path: that file's criteria replace the shipped list; the floor always stays. |
 | `comment_edit_scope` | string | `"diff"` | Which comments remove-comments triages on the uncommitted and branch scope rungs. diff (default): only comments on the lines the change adds. files: every comment in each changed file. An explicit target and the repository rung are always whole files. |
 | `encode_constraints_unattended` | boolean | `false` | When true, an unattended remove-comments run may encode a constraint comment as a test, assertion or lint rule without asking, behind its tier's gate. When false (default), it offers the encoding in its report. |
 | `class_c_max_lines` | number, *min 1, max 40* | `2` | Lines a kept (class-C) comment may run before remove-comments rewrites it terser, staging any removed narrative for the commit message. A genuinely load-bearing multi-line contract may exceed it when the report says why. |

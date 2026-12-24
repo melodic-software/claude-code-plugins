@@ -83,6 +83,7 @@ git-hook-time-budget ci-only scripts/check-git-hook-time-budget.sh --base <base>
 evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh <eval sets>
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
 eval-grader-separation ci-only diff-scoped gate, scripts/check-eval-grader-separation.sh <base>
+ratchet-raises ci-only diff-scoped gate, python3 scripts/check-ratchet-raises.py <base>
 eval-raw-transcripts ci-only whole-repo scanner, scripts/check-eval-raw-transcripts.sh --check
 eval-upload-scan ci-only whole-repo scanner, scripts/check-eval-upload-scan.sh --check
 adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check

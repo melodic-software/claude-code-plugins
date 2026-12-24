@@ -194,6 +194,10 @@ def run_git(
         return None
 
 
+def python_name(executable: str) -> str:
+    return "python" if Path(executable).stem == "python" else "python3"
+
+
 def git_toplevel(path: str | os.PathLike) -> Path | None:
     """Resolve the enclosing Git work-tree root for ``path``, walking up if ``path`` does not yet exist."""
     probe = Path(path)
