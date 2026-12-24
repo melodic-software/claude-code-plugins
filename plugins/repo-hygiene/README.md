@@ -116,7 +116,8 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
 ## Requirements
 
 - `shfmt` v3.14.x (v3.14.1 or later, below v3.15.0), which the destructive guard reads commands
-  through. Without it the guard denies the commands it reads, naming the cause. The prerequisites
+  through. Without it the guard denies the commands it reads, naming the cause. It also reads simple
+  zsh words, and refuses other zsh syntax. The prerequisites
   check warns on v3.15.0 and later, which rejects some valid bash
   ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)); use v3.14.x.
 - `jq` 1.6 or later on PATH. Without it the destructive guard blocks every destructive pattern it can

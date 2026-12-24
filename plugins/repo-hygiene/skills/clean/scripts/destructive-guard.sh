@@ -155,6 +155,8 @@ guard_parse() {
   local -a _gp_prev=() _gp_prev_hs=() _gp_feeds=() _gp_subs=() _gp_bodies=()
   local _gp_prev_hd=0 _gp_hd_feed=0 _gp_s _gp_e _gp_start _gp_end
   hook::bash_parse_segments "$1" argv_segment
+  local _gp_text=$1
+  [[ -n "$HOOK_BPS_ZSH_AS" && "$1" == "$HOOK_BPS_ZSH_FOR" ]] && _gp_text=$HOOK_BPS_ZSH_AS
   _gp_bodies=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
   ((_gp_hd_feed)) && _gp_feeds=(${_gp_bodies[@]+"${_gp_bodies[@]}"})
   for _gp_e in ${_gp_feeds[@]+"${_gp_feeds[@]}"}; do
@@ -162,10 +164,10 @@ guard_parse() {
     _gp_start="${_gp_e%% *}"
     _gp_e="${_gp_e#* }"
     _gp_end="${_gp_e%% *}"
-    hook::_c_locale byte_slice_to _gp_e "$1" "$_gp_start" $((_gp_end - _gp_start))
+    hook::_c_locale byte_slice_to _gp_e "$_gp_text" "$_gp_start" $((_gp_end - _gp_start))
     guard_parse "$_gp_e"
   done
-  substitutions_to _gp_subs "$1" ${_gp_bodies[@]+"${_gp_bodies[@]}"}
+  substitutions_to _gp_subs "$_gp_text" ${_gp_bodies[@]+"${_gp_bodies[@]}"}
   for _gp_s in ${_gp_subs[@]+"${_gp_subs[@]}"}; do
     guard_parse "$_gp_s"
   done
@@ -530,6 +532,7 @@ source "$SCRIPT_DIR/hook-bash-parse.sh" || load_failed hook-bash-parse.sh
 # shellcheck source=hook-git-parse.sh
 source "$SCRIPT_DIR/hook-git-parse.sh" || load_failed hook-git-parse.sh
 HOOK_BPS_MEMO=1
+[[ "$TOOL" == Bash ]] && hook::bps_user_shell_runs "$CMD"
 
 if [[ -n "$MARKER_STATE" ]]; then
   if invokes_clean_script "$CMD"; then
