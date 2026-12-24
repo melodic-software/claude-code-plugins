@@ -209,8 +209,6 @@ merge:
         class: trust
       - glob: ".github/scripts/pr-merge/hold-path-classes.json"
         class: trust
-      - glob: "plugins/source-control/lib/merge-holds.mjs"
-        class: trust
       - glob: "plugins/source-control/lib/hold-path-classes.json"
         class: trust
       - glob: ".github/scripts/lib/lane-vocabulary.mjs"
@@ -249,13 +247,13 @@ merge:
         class: enforcement
       - glob: "plugins/improvement/scripts/filing-plan.mjs"
         class: enforcement
-      - glob: "plugins/architecture/lib/resolve-convention-home.sh"
+      - glob: "lib/resolve-convention-home.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/read-verification.sh"
+      - glob: "lib/read-verification.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/default-branch-file.sh"
+      - glob: "lib/default-branch-file.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/config-root.sh"
+      - glob: "lib/config-root.sh"
         class: enforcement
       - glob: "lib/config-cascade.mjs"
         class: enforcement
