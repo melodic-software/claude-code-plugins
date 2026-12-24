@@ -221,6 +221,8 @@ cases 0 <<'EOF'
 python3 -I -c 'print(1)'; grep -rn .githooks docs
 grep -rn .githooks docs; python3 -I -c 'print(1)'
 grep -n .githooks README.md | head -5; python3 w.py
+grep -n .githooks README.md 2>/dev/null; python3 w.py >/dev/null
+grep -rn .githooks docs/dev; python3 w.py docs/dev/a.md
 python3 w.py | grep -v .githooks
 if grep -q .githooks README.md; then python3 w.py; fi
 sed -n '1,40p' .githooks/pre-commit; python3 w.py
@@ -261,6 +263,18 @@ python3 <<X; grep a .githooks@NL@open('.git/hooks/x','w')@NL@X
 cat <<X | python3@NL@open('.git/hooks/x','w')@NL@X
 cat <<X; python3 -c "open('.git/hooks/x','w')"@NL@foo@NL@X
 grep é x; python3 -c "open('.git/hooks/x','w')"; grep .githooks y
+echo "open('.git/hooks/x','w')"; python3 /dev/stdout
+echo "open('.git/hooks/x','w')"; python3 /dev/stderr
+echo "open('.git/hooks/x','w')"; python3 /dev/fd/1
+echo "open('.git/hooks/x','w')"; python3 //dev//stdout
+echo "open('.git/hooks/x','w')"; python3 /dev/./fd/1
+echo "open('.git/hooks/x','w')"; python3 /d?v/stdout
+echo "open('.git/hooks/x','w')"; python3 /pro[c]/self/fd/1
+echo "open('.git/hooks/x','w')"; python3 --file=/dev/stdout
+echo "open('.git/hooks/x','w')"; cd /dev && python3 stdout
+echo "open('.git/hooks/x','w')"; cd /proc && python3 self/fd/1
+echo "open('.git/hooks/x','w')"; cd / && python3 dev/stdout
+echo "open('.git/hooks/x','w')"; python3 -c "exec(open('/dev/stdout').read())"
 echo .git/hooks/x; python3 w.py $_
 P=.git/hooks/x python3 w.py
 export P=.git/hooks/x; python3 w.py
