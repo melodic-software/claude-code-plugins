@@ -110,6 +110,21 @@ else
   fail "ensure-assembled-plugins.sh --from-words failed to assemble plugins/alpha"
 fi
 
+mkdir "$TMP_ROOT/bin"
+cat >"$TMP_ROOT/bin/flock" <<'EOF'
+#!/usr/bin/env bash
+touch .dist/test-root/.assembled-all .dist/test-root/plugins/alpha/in-use
+EOF
+chmod +x "$TMP_ROOT/bin/flock"
+rm "$repo/.dist/test-root/.assembled-all"
+if (cd "$repo" && PATH="$TMP_ROOT/bin:$PATH" PLUGIN_TEST_ASSEMBLED_ROOT=.dist/test-root \
+  bash scripts/ensure-assembled-plugins.sh --from-args plugins/alpha/hooks) &&
+  [[ -e "$repo/.dist/test-root/plugins/alpha/in-use" ]]; then
+  ok "ensure-assembled-plugins.sh keeps the tree that another suite of the run assembled while it waited for the lock"
+else
+  fail "ensure-assembled-plugins.sh rebuilt a tree that another suite of the run was using"
+fi
+
 real="$(cd "$repo" && pwd -P)"
 cat >"$TMP_ROOT/dist.strace" <<EOF
 100 openat(AT_FDCWD<$real>, ".dist/test-root/plugins/alpha/lib/shared.sh", O_RDONLY) = 3<$real/.dist/test-root/plugins/alpha/lib/shared.sh>
