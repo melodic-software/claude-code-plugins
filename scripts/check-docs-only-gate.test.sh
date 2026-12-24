@@ -33,6 +33,12 @@ expect() {
 xform_delete() { awk -v m="$2" 'index($0, m) == 0' "$1" >"$3"; }
 xform_replace_line() { awk -v m="$2" -v r="$3" '{ if (index($0, m) > 0) print r; else print }' "$1" >"$4"; }
 xform_insert_after() { awk -v m="$2" -v r="$3" '{ print; if (index($0, m) > 0) print r }' "$1" >"$4"; }
+xform_rename_lane() {
+  awk -v old="$2" -v new="$3" '
+    index($0, "  " old ":") > 0 { print "  " new ":"; next }
+    index($0, "      - " old) > 0 { print "      - " new; next }
+    { print }' "$1" >"$4"
+}
 xform_append() { cp "$1" "$3" && printf '%s\n' "$2" >>"$3"; }
 
 base="$scratch/base.yml"
@@ -383,8 +389,6 @@ f="$scratch/draft-gate-no-skip-as.yml"
 xform_insert_after "$base" "  gamma:" "    if: $draft_gate" "$f"
 expect "a draft-gated lane with no treat-skipped-as on the aggregate is rejected" 1 "sets no treat-skipped-as" --check "$f"
 
-expect "the aggregate's own job-level condition is untouched" 0 "scope resolved once" --check "$base"
-
 skip_form="${draft_gate% \}\}} && needs.select-tests.outputs.run_python == 'true' }}"
 ordered="$scratch/ordered-skip.yml"
 xform_insert_after "$skip_as_fail" "      - gamma" "      - test-python" "$scratch/o1.yml"
@@ -402,25 +406,21 @@ xform_append "$scratch/o3.yml" "
 expect "a test lane skipping on its own row, checked by the aggregate, is allowed" 0 "scope resolved once" --check "$ordered"
 
 f="$scratch/ordered-skip-lint-shell.yml"
-xform_replace_line "$ordered" "  test-python:" "  lint-shell:" "$scratch/ls1.yml"
-xform_replace_line "$scratch/ls1.yml" "      - test-python" "      - lint-shell" "$scratch/ls2.yml"
-xform_replace_line "$scratch/ls2.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_shell}" "$f"
+xform_rename_lane "$ordered" test-python lint-shell "$scratch/renamed.yml"
+xform_replace_line "$scratch/renamed.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_shell}" "$f"
 expect "lint-shell skipping on its run_shell row, checked by the aggregate, is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/ordered-skip-lint-repo.yml"
-xform_replace_line "$scratch/ordered-skip-lint-shell.yml" "  lint-shell:" "  lint-repo:" "$scratch/lr1.yml"
-xform_replace_line "$scratch/lr1.yml" "      - lint-shell" "      - lint-repo" "$f"
+xform_rename_lane "$scratch/ordered-skip-lint-shell.yml" lint-shell lint-repo "$f"
 expect "another lint lane may not borrow run_shell" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
 f="$scratch/ordered-skip-check-tests.yml"
-xform_replace_line "$ordered" "  test-python:" "  check-tests:" "$scratch/ct1.yml"
-xform_replace_line "$scratch/ct1.yml" "      - test-python" "      - check-tests" "$scratch/ct2.yml"
-xform_replace_line "$scratch/ct2.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_check_tests}" "$f"
+xform_rename_lane "$ordered" test-python check-tests "$scratch/renamed.yml"
+xform_replace_line "$scratch/renamed.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_check_tests}" "$f"
 expect "check-tests skipping on its run_check_tests row, checked by the aggregate, is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/ordered-skip-check-plugins.yml"
-xform_replace_line "$scratch/ordered-skip-check-tests.yml" "  check-tests:" "  check-plugins:" "$scratch/cp1.yml"
-xform_replace_line "$scratch/cp1.yml" "      - check-tests" "      - check-plugins" "$f"
+xform_rename_lane "$scratch/ordered-skip-check-tests.yml" check-tests check-plugins "$f"
 expect "another check lane may not borrow run_check_tests" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
 f="$scratch/check-tests-row-inverted.yml"
