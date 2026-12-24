@@ -536,13 +536,12 @@ def _hunk_is_no_run(old_lines, new_lines, pairs, style, old_start=1):
             )
             if not comment or number in inside
         ]
-        pairs_kept = list(zip(kept, new_lines, strict=False))
         if (
             len(kept) == len(new_lines)
-            and all(new in (line, code) for (line, code), new in pairs_kept)
+            and all(new in kept[i] for i, new in enumerate(new_lines))
             and (
                 len(kept) < len(old_lines)
-                or any(new != line for (line, _), new in pairs_kept)
+                or any(new != kept[i][0] for i, new in enumerate(new_lines))
             )
         ):
             return True
@@ -557,10 +556,10 @@ def _raw_hunks(diff_text):
             return None
         header = HUNK_HEADER_RE.match(line)
         if header:
-            hunks.append((int(header.group(1)), [], []))
-        elif hunks and line.startswith("-") and not line.startswith("---"):
+            hunks.append((header, [], []))
+        elif hunks and line.startswith("-"):
             hunks[-1][1].append(line[1:])
-        elif hunks and line.startswith("+") and not line.startswith("+++"):
+        elif hunks and line.startswith("+"):
             hunks[-1][2].append(line[1:])
     return hunks
 

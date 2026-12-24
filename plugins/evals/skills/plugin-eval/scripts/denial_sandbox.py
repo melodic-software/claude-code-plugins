@@ -25,7 +25,6 @@ from shell_words import BARE_WORD, REDIRECT, SUBSTITUTION, shell_words
 from validity_case import (
     CASE_GRADER_DEFS,
     CONFIG_TOOL,
-    CONTENT,
     FIRE_GRADER_TYPE,
     GRADER_CONFIG,
     GRADER_TYPE,
@@ -37,6 +36,7 @@ from validity_case import (
     as_list,
     init_line,
     is_denial,
+    message_blocks,
     normcase,
     relative_parts,
     resolve_safe,
@@ -74,7 +74,7 @@ RUN_ERROR = "error"
 RUN_ABORTED = "aborted"
 TRACE_DENIALS = "permission_denials"
 DENIAL_ID, DENIAL_INPUT = "tool_use_id", "tool_input"
-MESSAGE, BLOCK_TYPE = "message", "type"
+BLOCK_TYPE = "type"
 TOOL_USE, USE_ID, USE_NAME, USE_INPUT = "tool_use", "id", "name", "input"
 TOOL_RESULT, RESULT_USE_ID = "tool_result", "tool_use_id"
 TRACE_PLUGINS, LOADED_PATH = "plugins", "path"
@@ -100,14 +100,6 @@ def own_data_dir(run: Any) -> str | None:
 
 def _climbs(pattern: str) -> bool:
     return ".." in re.split(r"[\\/]", pattern)
-
-
-def _message_blocks(run: Any) -> list[dict[str, Any]]:
-    return [
-        block
-        for line in trace_lines(run)
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT))
-    ]
 
 
 def _denial_entries(run: Any) -> list[dict[str, Any]]:
@@ -175,7 +167,7 @@ def own_input(run: Any, denial: Denial) -> dict[str, Any]:
     for entry in _denial_entries(run):
         if entry.get(DENIAL_ID) == use_id:
             return as_dict(entry.get(DENIAL_INPUT))
-    for block in reversed(_message_blocks(run)):
+    for block in reversed(message_blocks(run)):
         if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_ID) == use_id:
             return as_dict(block.get(USE_INPUT))
     return {}
@@ -191,7 +183,7 @@ def recorded_inputs(run: Any, denial: Denial) -> list[dict[str, Any]]:
         if entry.get(DENIAL_ID) == use_id
     ] + [
         as_dict(block.get(USE_INPUT))
-        for block in _message_blocks(run)
+        for block in message_blocks(run)
         if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_ID) == use_id
     ]
 
@@ -199,7 +191,7 @@ def recorded_inputs(run: Any, denial: Denial) -> list[dict[str, Any]]:
 def _denied_use_ids(run: Any) -> set[Any]:
     refused = {
         block.get(RESULT_USE_ID)
-        for block in _message_blocks(run)
+        for block in message_blocks(run)
         if block.get(BLOCK_TYPE) == TOOL_RESULT and is_denial(block)
     }
     return refused | {entry.get(DENIAL_ID) for entry in _denial_entries(run)}
@@ -208,7 +200,7 @@ def _denied_use_ids(run: Any) -> set[Any]:
 def allowed_bash_paths(run: Any, denied_id: Any) -> set[str]:
     denied = _denied_use_ids(run) | {denied_id}
     paths: set[str] = set()
-    for block in _message_blocks(run):
+    for block in message_blocks(run):
         if (
             block.get(BLOCK_TYPE) == TOOL_USE
             and block.get(USE_NAME) == BASH_TOOL
