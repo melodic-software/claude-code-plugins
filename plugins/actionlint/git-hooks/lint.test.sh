@@ -282,7 +282,7 @@ done
 nolint_check() {
   (cd "$REPO" && CLAUDECODE=1 PATH="$NOLINT" bash "$CHECK" "$@" 2>&1)
 }
-INSTALL_HINT='the kjanat/actionlint v1.17.0 release asset, checked against its checksums file: https://github.com/kjanat/actionlint/releases/tag/v1.17.0'
+INSTALL_HINT='the kjanat/actionlint v1.17.1 release asset, checked against its checksums file: https://github.com/kjanat/actionlint/releases/tag/v1.17.1'
 new_repo
 stage "$WF/ci.yml" "$BAD"
 out="$(nolint_check)"
