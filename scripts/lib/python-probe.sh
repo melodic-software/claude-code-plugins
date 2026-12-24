@@ -35,23 +35,25 @@ python_probe::require_to() {
   exit 0
 }
 
-python_probe::require_repo_python3() {
-  local _pp_gate="$1" _pp_floor _pp_found
-  _pp_floor="$(sed -n 's/^requires-python = ">=\([0-9]*\.[0-9]*\)"$/\1/p' "${BASH_SOURCE[0]%/*}/../../pyproject.toml")"
+python_probe::require_repo_python_to() {
+  local _pp_gate="$2" _pp_floor _pp_candidate _pp_version _pp_found="no python3 or python on PATH runs"
+  _pp_floor="$(sed -n 's/^requires-python = ">=\([0-9]*\.[0-9]*\)"$/\1/p' "${BASH_SOURCE[0]%/*}/../../pyproject.toml" 2>/dev/null)" || true
   if [[ -z "$_pp_floor" ]]; then
     echo "$_pp_gate: cannot read requires-python in pyproject.toml. Fix: write it as requires-python = \">=3.N\". Removing it is not a fix." >&2
     exit 2
   fi
-  if ! command -v python3 >/dev/null 2>&1; then
-    _pp_found="is not on PATH"
-  elif ! _pp_found="$(python3 -I -c "import sys; print('is Python %d.%d' % sys.version_info[:2]); floor = tuple(int(part) for part in '$_pp_floor'.split('.')); raise SystemExit(sys.version_info < floor)" 2>/dev/null)"; then
-    _pp_found="${_pp_found:-does not run}"
-  else
+  if python_probe::find_to "$1" "$_pp_floor" 2>/dev/null; then
     return 0
   fi
+  for _pp_candidate in python3 python; do
+    if _pp_version="$("$_pp_candidate" -I -c "import sys; sys.stdout.write('%d.%d' % sys.version_info[:2])" 2>/dev/null)"; then
+      _pp_found="$_pp_candidate is Python $_pp_version"
+      break
+    fi
+  done
   cat >&2 <<EOF
-$_pp_gate: python3 $_pp_found. This check needs Python $_pp_floor or later (requires-python in pyproject.toml), so it checked nothing.
-Fix: run \`bash scripts/setup-env.sh\`, then run this check again with .work/venv/bin first on PATH.
+$_pp_gate: $_pp_found. This check needs Python $_pp_floor or later (requires-python in pyproject.toml), so it checked nothing.
+Fix: run \`bash scripts/setup-env.sh\`, then run this check again with .work/venv/bin (.work/venv/Scripts on Windows) first on PATH.
 Not a fix: lowering requires-python, or skipping this check.
 EOF
   exit 2
