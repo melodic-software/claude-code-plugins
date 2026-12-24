@@ -96,7 +96,7 @@ class LaneConfig(unittest.TestCase):
                 " a fix: setting it to false, which only hides this note.",
             ),
         )
-        self.assertEqual(self.diff_check([]).notes, ())
+        self.assertEqual(self.diff_check("").notes, ())
         self.assertFalse(hasattr(config, "c2_contradictions"))
         self.assertEqual(self.diff_check(["c2-contradictions: false"]).notes, ())
 

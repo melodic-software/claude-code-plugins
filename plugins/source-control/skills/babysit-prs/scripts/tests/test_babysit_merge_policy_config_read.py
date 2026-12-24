@@ -22,6 +22,7 @@ import babysit_merge_policy_fixtures as fixtures
 import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_models as policy_models
 import babysit_merge_policy_types as policy_types
+import babysit_merge_policy_yaml as policy_yaml
 from babysit_merge_policy_fixtures import (
     IDENTITY,
     MAIN_SHA,
@@ -385,7 +386,7 @@ class ReadConfigAt(unittest.TestCase):
         merge, diff = "merge:\n  ", "merge:\n  diff-check:\n    "
         dependabot = "merge:\n  dependabot:\n    "
         status = (
-            "models:\n  issue-status:\n    field-id: 1\n"
+            "models:\n  issue-status:\n    field-id: 7\n"
             '    options:\n      "2": ready\n    order:\n      - '
         )
         for setting, bad, fix, good in (
@@ -894,7 +895,7 @@ class IssueStatusConfigRead(unittest.TestCase):
         assert failed is not None
         self.assertIn("no awk", failed.error or "")
         with mock.patch.object(
-            config_read._yaml, "_issue_status_config", return_value=failed
+            policy_yaml, "_issue_status_config", return_value=failed
         ):
             (note,) = config_read.read_config_at(
                 REPO,
