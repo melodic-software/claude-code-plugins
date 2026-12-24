@@ -35,38 +35,51 @@ rdt_outside_git_folder() {
   local name pattern="$1"
   [[ -n "$pattern" && "$pattern" != *[/\$\`\\]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped characters, not a GNU grep word boundary
   for name in .git hooks objects refs logs info worktrees modules branches lfs rebase-merge rebase-apply config HEAD index packed-refs description COMMIT_EDITMSG \
-    . 0a pack heads tags remotes origin main .work reaped; do
+    . pack heads tags remotes origin main .work reaped {{0..9},{a..f}}{{0..9},{a..f}}; do
     # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
     [[ "${name,,}" != ${pattern,,} ]] || return 1
   done
 }
 
+# shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS is read by rdt_git_match_to in own-folders.sh
 rdt_find_by_name() {
-  local j depth=0 not=0 hit=0 inner=1 branch=0 group_not=0 start="${2%/}" pattern
+  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 start="${2%/}" pattern
+  local -a pats=()
   start="${start##*/}"
   RDT_FIND_NAME=""
   for ((j = $1 + 1; j < n; j++)); do
+    if ((! begun)); then
+      case "${words[j]}" in
+        -D)
+          j=$((j + 1))
+          continue
+          ;;
+        -P | -O* | -- | [!-\(\!]*) continue ;;
+        *)
+          [[ ! "${words[j]}" =~ ^-[EPXsx]+$ ]] || continue
+          begun=1
+          ;;
+      esac
+    fi
     case "${words[j]}" in
       '(')
         ((depth++ == 0)) || return 1
-        group_not=$not not=0 inner=1 branch=0
+        group_not=$not outer_named=$named outer_every=$every
+        not=0 named=0 every=1
         continue
         ;;
       ')')
         ((--depth == 0)) || return 1
-        ((inner && branch && ! group_not)) && hit=1
+        ((named && every && ! group_not)) && outer_named=1
+        named=$outer_named every=$outer_every outer_named=0
         ;;
       '!' | -not)
         not=$((! not))
         continue
         ;;
       -o | -or | ,)
-        if ((depth)); then
-          ((branch)) || inner=0
-          branch=0
-        else
-          hit=0
-        fi
+        ((named)) || every=0
+        named=0
         ;;
       -name | -iname)
         j=$((j + 1))
@@ -75,15 +88,38 @@ rdt_find_by_name() {
         [[ "${start,,}" != ${pattern,,} ]] || return 1
         [[ "${words[j - 1]}" == -name && -z "$RDT_FIND_NAME" ]] && RDT_FIND_NAME="$pattern" || RDT_FIND_NAME=/
         if ((! not)) && rdt_outside_git_folder "$pattern"; then
-          if ((depth)); then branch=1; else hit=1; fi
+          named=1
+          pats+=("$pattern")
         fi
         ;;
-      -delete | -exec | -execdir | -ok | -okdir | -print | -print0) break ;;
-      *) ;;
+      -delete | -print | -print0 | -ls | -exec | -execdir | -ok | -okdir | -printf | -fprint | -fprint0 | -fls | -fprintf)
+        ((named || outer_named)) || return 1
+        acted=1
+        case "${words[j]}" in
+          -exec* | -ok*)
+            for ((j++; j < n; j++)); do
+              [[ "${words[j]}" != ';' ]] || break
+              [[ "${words[j]}" != '+' || "${words[j - 1]}" != '{}' ]] || break
+            done
+            ;;
+          -printf | -fprint | -fprint0 | -fls) j=$((j + 1)) ;;
+          -fprintf) j=$((j + 2)) ;;
+          *) ;;
+        esac
+        ;;
+      -path | -ipath | -wholename | -iwholename | -regex | -iregex | -regextype | -lname | -ilname | -samefile | -newer* | -anewer | -cnewer | \
+        -type | -xtype | -size | -perm | -user | -group | -uid | -gid | -[amcB]time | -[amcB]min | -used | -links | -inum | -fstype | -context | \
+        -flags | -maxdepth | -mindepth)
+        j=$((j + 1))
+        ;;
+      -a | -and | -true | -false | -empty | -executable | -readable | -writable | -nouser | -nogroup | -prune | -quit | -depth | -d | \
+        -mount | -xdev | -x | -daystart | -noleaf | -warn | -nowarn | -ignore_readdir_race | -noignore_readdir_race) ;;
+      *) return 1 ;;
     esac
     not=0
   done
-  ((hit && depth == 0))
+  ((depth == 0 && (acted || (named && every)))) || return 1
+  RDT_FIND_PATS+=(${pats[@]+"${pats[@]}"})
 }
 
 # shellcheck disable=SC2034 # false-positive: RDT_FIND_OUT is read by rdt_feed_class

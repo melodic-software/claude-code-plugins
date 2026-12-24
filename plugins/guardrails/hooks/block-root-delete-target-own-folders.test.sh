@@ -21,6 +21,10 @@ if ! rdt_repo "$RDT_S" || ! rdt_repo "$RDT_G/two" || ! rdt_repo "$RDT_AB/beside"
   echo "FAIL: the repositories of this test could not be created"
   exit 1
 fi
+if ! rdt_git "$RDT_S" branch topic-one || ! rdt_repo "$RDT_S/nested/repo" || ! rdt_git "$RDT_S/nested/repo" branch topic-two; then
+  echo "FAIL: the branches of this test could not be created"
+  exit 1
+fi
 jq -n --arg d "$RDT_G" '{permissions: {additionalDirectories: ["relative", "/", "~", $d]}}' >"$RDT_AH/.claude/settings.json"
 
 rdt_added() { expect_both "own folders: $1" "$2" --cwd "$RDT_S" --command "${3//@/$RDT_G}" -- "HOME=$RDT_AH" "${@:4}"; }
@@ -56,6 +60,21 @@ done <<'EOF'
 2|everything but one name in a group|find . -not \( -name keep \) -exec rm -rf {} +
 2|one name or everything else|find . \( -name keep -o -type d \) -exec rm -rf {} +
 2|a name only before the or|find . -name keep -prune -o -exec rm -rf {} +
+2|a printed name before everything else|find . -name keep -print -o -delete
+2|everything else after a harmless command|find . -name keep -exec echo {} \; -o -exec rm -rf {} +
+2|a name in only the last alternative handed to xargs|find . -type d -o -name x \| xargs rm -rf
+2|a delete in a group beside the name|find . \( -name keep -o -delete \)
+2|a name that is the value of another test|find . -newer -name -delete
+2|a test that find does not document|find . -unknown -name x -delete
+0|a name before a printed name|find . -name x -print -o -name y -delete
+0|a name before a group with the delete|find . -name x \( -type f -delete -o -print \)
+0|a name with the errors discarded|find . -name x -delete 2>/dev/null
+2|a folder of git objects by name|find . -name ab -exec rm -rf {} +
+2|a branch by name|find . -name topic-one -exec rm -rf {} +
+2|a branch by a pattern in another letter case|find . -iname 'TOPIC-*' -delete
+2|a branch of a repository below the start folder|find nested -name topic-two -delete
+2|a branch by name handed to xargs|find . -name topic-one \| xargs rm -rf
+0|a branch name below a folder without git data|find src -name topic-one -delete
 2|the git folder by name|find . -name .git -exec rm -rf {} +
 2|the git folder by pattern|find . -name '.g*' -exec rm -rf {} +
 2|any name|find . -name '*' -delete

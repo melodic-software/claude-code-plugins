@@ -531,7 +531,7 @@ expect_both $'engine parity 203 (Bash, engine allow)' 2 "${RDT_CWD[@]}" --comman
 expect_both $'engine parity 204 (Bash, engine allow)' 2 "${RDT_CWD[@]}" --command $'xargs -n 1 rm -rf ./dist'
 expect_both $'engine parity 205 (Bash, engine allow)' 2 "${RDT_CWD[@]}" --command $'xargs -I {} rm -rf '"$RDT_EP_UH"$'/projects/{}'
 expect_both $'engine parity 206 (Bash, engine allow)' 0 "${RDT_CWD[@]}" --command $'xargs ls ~'
-expect_both $'engine parity 207 (Bash, engine allow)' 2 "${RDT_CWD[@]}" --command $'find . -name \'*.tmp\' | xargs rm -rf'
+expect_both $'engine parity 207 (Bash, engine allow)' 0 "${RDT_CWD[@]}" --command $'find . -name \'*.tmp\' | xargs rm -rf'
 expect_both 'engine parity companion: rm -rf "$USERPROFILE" blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf "$USERPROFILE"'
 expect_both 'engine parity companion: cmd /c rd /s /q with a quoted profile path blocks' 2 "${RDT_CWD[@]}" \
   --command "cmd /c rd /s /q '$RDT_EP_WH'"

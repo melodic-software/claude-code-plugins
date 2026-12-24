@@ -85,9 +85,22 @@ rdt_may_move_in() {
   return 1
 }
 
+rdt_git_match_to() {
+  local __gm_left __gm_rc=0 __gm_p
+  local -a __gm_names=()
+  printf -v "$1" ''
+  [[ -d "$2" ]] || return 1
+  for __gm_p in ${RDT_FIND_PATS[@]+"${RDT_FIND_PATS[@]}"}; do __gm_names+=(${__gm_names[@]+-o} -iname "$__gm_p"); done
+  ((${#__gm_names[@]})) || return 1
+  rdt_remaining_to __gm_left
+  rdt_bounded_to "$1" "$__gm_left" find "$2" \( -iname .git -o -ipath '*/.git/*' \) \( "${__gm_names[@]}" \) -print -quit || __gm_rc=$?
+  ((__gm_rc == 124)) && rdt_block "too-slow"
+  [[ -n "${!1}" ]]
+}
+
 # shellcheck disable=SC2154 # false-positive: c, k, p, targets and tw belong to rdt_judge_pending, which calls this
 rdt_found_by_name() {
-  local start="${c%/*}" shown="${tw[k]%"$RDT_FOUND"}" t
+  local start="${c%/*}" shown="${tw[k]%"$RDT_FOUND"}" t held
   [[ -n "$start" ]] || start=/
   ! rdt_is_root "${start,,}" || rdt_block "outside-tree" "$(rdt_named_target "${p%"$RDT_FOUND"}" "" "$shown")"
   for t in ${RDT_PROT_A[@]+"${RDT_PROT_A[@]}"} ${RDT_PROT_B[@]+"${RDT_PROT_B[@]}"} ${RDT_CLAUDEC[@]+"${RDT_CLAUDEC[@]}"}; do
@@ -95,6 +108,7 @@ rdt_found_by_name() {
   done
   [[ "/${start,,}" != */.git ]] || rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), a .git"
   rdt_protected "$c" "${targets[k]}" 0 "" 0 0 && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), $RDT_PROT"
+  rdt_git_match_to held "${targets[k]%/*}" && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), where the name also selects '$held'"
   rdt_in_roots "$start" 0 0 && return 0
   targets[k]="${targets[k]%/*}"
   rdt_allowed "$start" 0 0 || rdt_block "outside-tree" "$(rdt_named_target "${p%/*}" "" "$shown")"

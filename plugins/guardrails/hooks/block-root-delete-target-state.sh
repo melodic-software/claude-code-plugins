@@ -27,6 +27,7 @@ RDT_PL_FULL=""
 RDT_PL_GLOB=""
 RDT_FOUND=.found-by-name
 RDT_FIND_NAME=
+RDT_FIND_PATS=()
 RDT_FIND_SW=()
 RDT_FIND_SQ=()
 RDT_RU_CMDS=()
@@ -151,6 +152,7 @@ rdt_init_state() {
   RDT_PL_ENUM=""
   RDT_PL_MODE=""
   RDT_FIND_OUT=""
+  RDT_FIND_PATS=()
   RDT_BOUND_UNSET=()
   rdt_text_feed=""
   rdt_sink=0
