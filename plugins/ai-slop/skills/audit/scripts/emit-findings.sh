@@ -101,6 +101,7 @@ if [[ -n "$REPO_ROOT" ]]; then
 fi
 
 cat "${FROM_FILES[@]}" | LC_ALL=C awk -v branch="$BRANCH" -v date_utc="$DATE_UTC" -v nchunks="${#FROM_FILES[@]}" \
-  -v repo_root="$REPO_ROOT" -v repo_root_alt="$REPO_ROOT_ALT" -v repo_root_pwd="$REPO_ROOT_PWD" -f "$SCRIPT_DIR/emit-findings.awk" >"$OUT"
+  -v repo_root="$REPO_ROOT" -v repo_root_alt="$REPO_ROOT_ALT" -v repo_root_pwd="$REPO_ROOT_PWD" \
+  -f "${SCRIPT_DIR%/*/*/*}/lib/review-findings-emit.awk" -f "$SCRIPT_DIR/emit-findings.awk" >"$OUT"
 
 echo "$ME: wrote $OUT"

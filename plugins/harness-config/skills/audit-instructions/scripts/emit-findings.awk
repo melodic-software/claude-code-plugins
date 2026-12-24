@@ -7,28 +7,6 @@ BEGIN {
   close(idmap)
 }
 
-function esc(s,    out, i, n, c, run) {
-  out = ""
-  n = length(s)
-  run = 0
-  for (i = 1; i <= n; i++) {
-    c = substr(s, i, 1)
-    if (c == "|" && run % 2 == 0) out = out "\\"
-    out = out c
-    run = (c == "\\") ? run + 1 : 0
-  }
-  return out
-}
-
-function yaml_scalar(s) {
-  if (s ~ /^[-?:,\[\]{}#&*!|>%@`"\x27]/ || s ~ /: / || s ~ / #/ || s ~ /^$/ || s ~ /[ \t]$/) {
-    gsub(/\\/, "\\\\", s)
-    gsub(/"/, "\\\"", s)
-    return "\"" s "\""
-  }
-  return s
-}
-
 function report_declined(counts, reason,   k) {
   for (k in counts)
     printf "Declined candidates: %s count=%d reason=%s\n", k, counts[k], reason

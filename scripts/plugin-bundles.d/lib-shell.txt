@@ -162,3 +162,8 @@ lib/real-tool.sh plugins/python-format/lib/real-tool.sh
 lib/real-tool.sh plugins/repo-hygiene/skills/clean/scripts/lib/real-tool.sh
 lib/real-tool.sh plugins/source-control/lib/real-tool.sh
 lib/real-tool.sh plugins/spelling/lib/real-tool.sh
+lib/review-findings-emit.awk plugins/ai-slop/lib/review-findings-emit.awk
+lib/review-findings-emit.awk plugins/attribution/lib/review-findings-emit.awk
+lib/review-findings-emit.awk plugins/docs-hygiene/lib/review-findings-emit.awk
+lib/review-findings-emit.awk plugins/harness-config/lib/review-findings-emit.awk
+lib/review-findings-emit.awk plugins/testing/lib/review-findings-emit.awk
