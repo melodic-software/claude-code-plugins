@@ -116,7 +116,8 @@ it, before the caller's next call. An access modifier marks a declaration only a
 the start of the line, so `_internalService.Run(x)` and `publicUrl = Build(x)` are calls.
 
 `subject` is the github.com origin repository name when that remote resolves, otherwise the
-directory basename. The helper is inline in `collect-flow.sh`.
+directory basename. The helper is `github_repo_name` in
+`${CLAUDE_PLUGIN_ROOT}/lib/github-remote.sh`.
 
 ## Render
 
