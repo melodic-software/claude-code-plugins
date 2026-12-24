@@ -36,34 +36,36 @@ check_script() {
   while IFS= read -r directive; do
     source_paths+=(-P "$folder/${directive#source-path=SCRIPTDIR/}")
   done < <(grep '^[[:blank:]]*#[[:blank:]]*shellcheck[[:blank:]]' -- "$script" | grep -o 'source-path=SCRIPTDIR/[^[:blank:]]*')
-  shellcheck --rcfile "$rcfile" "${source_paths[@]}" -- "$script"
+  exec shellcheck --rcfile "$rcfile" "${source_paths[@]}" -- "$script"
 }
 
 results="$bundled/.shellcheck-results"
 mkdir -- "$results" || exit 2
+trap 'jobs -pr | xargs kill 2>/dev/null; wait; exit 130' INT
 most_at_once="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 ((most_at_once <= 4)) || most_at_once=4
 running=0
-number=0
+scripts=("$@")
+checks=()
 for script; do
   if ((running == most_at_once)); then
     wait -n
     running=$((running - 1))
   fi
-  number=$((number + 1))
-  {
-    check_script "$script" >"$results/$number.out" 2>"$results/$number.err"
-    echo "$?" >"$results/$number.rc"
-  } &
+  check_script "$script" >"$results/${#checks[@]}.out" 2>"$results/${#checks[@]}.err" &
+  checks+=("$!")
   running=$((running + 1))
 done
-wait
 
 rc=0
-for ((number = 1; number <= $#; number++)); do
+for number in "${!checks[@]}"; do
+  wait "${checks[number]}"
+  script_rc=$?
   cat -- "$results/$number.out"
   cat -- "$results/$number.err" >&2
-  script_rc="$(<"$results/$number.rc")" || script_rc=2
+  if ((script_rc)) && [[ ! -s "$results/$number.out" && ! -s "$results/$number.err" ]]; then
+    echo "shellcheck-scripts: ${scripts[number]} was not checked, or its findings are lost: ShellCheck ended with exit code $script_rc and without output. Fix: free space in ${TMPDIR:-/tmp} if it is full, then run this command again. Not a fix: leaving out this script." >&2
+  fi
   ((script_rc == 0 || rc == 1)) || rc=$script_rc
 done
 exit "$rc"
