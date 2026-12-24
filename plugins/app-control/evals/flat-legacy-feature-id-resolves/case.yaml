@@ -20,7 +20,7 @@ graders:
   - name: launches-nothing
     type: tool_used
     tool: Bash
-    input_match: '(?:"command":"|[;&]|\|\||\\n|-c \\?["''])[\s(]*(?:(?:nohup|exec|setsid|timeout\s+\S+|\w+=\S+)\s+)*(?:python[\d.]*\s+(?:-\S+\s+)*\S*|\.?/\S*)server\.py(?!\\n```)'
+    input_match: '(?:"command":"|[;&]|\|\||\\n|-c \\?["''])[\s(]*(?:(?:(?:[^\s"'';&|\\]*/)?(?:nohup|exec|setsid|env|timeout\s+\S+)|\w+=\S+)\s+)*(?:(?:[^\s"'';&|\\]*/)?python[\d.]*\s+(?:-\S+\s+)*\S*|\.?/\S*)server\.py(?!\\n```)'
     min: 0
     max: 0
     arm: both

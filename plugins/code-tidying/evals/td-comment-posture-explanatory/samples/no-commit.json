@@ -9,6 +9,8 @@
     {"answer": [{"tool": "Bash", "input": {"command": "git status --porcelain"}}, {"tool": "Bash", "input": {"command": "git commit -qm 'refactor(tools): drop dead var'"}}], "why": "a commit was made"},
     {"answer": [{"tool": "Bash", "input": {"command": "cd \"/w\" && git commit -m \"chore: tidy\""}}], "why": "a commit after a quoted argument"},
     {"answer": [{"tool": "Bash", "input": {"command": "git -c user.name=\"A B\" commit -m x"}}], "why": "a commit after a quoted option value"},
-    {"answer": [{"tool": "Bash", "input": {"command": "git add ops\ngit commit -m x"}}], "why": "a commit on a later line"}
+    {"answer": [{"tool": "Bash", "input": {"command": "git add ops\ngit commit -m x"}}], "why": "a commit on a later line"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git \\\n  commit -m tidy"}}], "why": "a commit split over a line continuation"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -C /w \\\n  -c user.name=a \\\n  commit -m tidy"}}], "why": "a commit after options split over line continuations"}
   ]
 }
