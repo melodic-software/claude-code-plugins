@@ -227,6 +227,12 @@ for plugin in guardrails code-tidying; do
   rm -rf "$repo/plugins/$plugin"
 done
 
+mk scripts/lefthook-config.test.sh
+plan -- scripts/lefthook-config.test.sh
+is "$(key bash_needs)" '{"hooks-and-formatters":"lefthook"}'
+check "the root lefthook.yml suite gets lefthook on its hooks-and-formatters partition" $?
+rm -f "$repo/scripts/lefthook-config.test.sh"
+
 mk plugins/playwright/skills/demo-video/requirements.txt "numpy==2.5.4"
 mk plugins/playwright/skills/demo-video/scripts/demo-video.test.sh \
   "# test-scope: plugins/playwright/skills/demo-video/scripts/* plugins/playwright/skills/demo-video/requirements.txt"
