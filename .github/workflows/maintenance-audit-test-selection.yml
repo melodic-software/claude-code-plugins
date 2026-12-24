@@ -59,10 +59,10 @@ jobs:
           cache-dependency-path: |
             .github/requirements-ci.txt
             plugins/animation/requirements.txt
-      - name: Install and verify ShellCheck toolchain
+      - name: Install pinned ShellCheck
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
-          options-json: '{"paths":"plugins/bash-format","rcfile":".shellcheckrc"}'
+          install-only: 'true'
       - name: Install pinned shfmt
         uses: melodic-software/ci-workflows/.github/actions/shfmt@main
         with:

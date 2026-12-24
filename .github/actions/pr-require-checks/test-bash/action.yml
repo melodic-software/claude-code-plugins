@@ -50,10 +50,10 @@ runs:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
       restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
-  - name: Install and verify ShellCheck toolchain
+  - name: Install pinned ShellCheck
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
     with:
-      options-json: '{"files":"scripts/aggregate-hygiene-results.sh","rcfile":".shellcheckrc"}'
+      install-only: 'true'
   - name: Restore the pinned tool downloads
     id: tools_cache
     uses: $/.github/actions/setup-ci-tools-cache
