@@ -665,7 +665,7 @@ class MalformedInputTests(unittest.TestCase):
             "max_changed_lines None",
             {"max_changed_lines": None},
             Risk.MED,
-            "lines-over",
+            "limit-unreadable",
         ),
         ("lanes None", {"lanes": None}, Risk.MED, "evidence-unbound:claude-review"),
         ("high_paths None", {"high_paths": None}, Risk.HIGH, "high-path:**"),
@@ -941,7 +941,7 @@ class LaneSwitchTests(unittest.TestCase):
     def test_no_line_cap_leaves_a_large_diff_low(self):
         files = (_file("plugins/foo/a.md", additions=5000, deletions=0),)
         unread = score(_input(files=files, max_changed_lines=None))
-        self.assertIn("lines-over", _codes(unread))
+        self.assertIn("limit-unreadable", _codes(unread))
         result = score(_input(files=files, max_changed_lines=None, lines_optional=True))
         self.assertEqual(result.score, Risk.LOW, _codes(result))
         capped = score(_input(files=files, max_changed_lines=10, lines_optional=True))

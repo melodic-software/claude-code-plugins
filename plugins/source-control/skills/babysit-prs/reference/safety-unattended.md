@@ -162,6 +162,9 @@ Named residuals:
   never verified are no longer judged. A red-main record cleared by main's green run restarts it
   at that run's creation: the earliest qualifying run of every green schedule and dispatch run
   created since the record, so newer runs never move it.
+- The post-merge check stores what `failing_checks` returned for an attempt and reuses it for up to
+  30 days. A change to what it returns needs a higher `ATTEMPT_JOBS_VERSION`, or old answers are
+  reused.
 - A demotion record transferred out of the repository or deleted stops holding the rung. Only a
   person with write permission can do either; a failure the post-merge check still finds refuses on
   its own and files a new record.

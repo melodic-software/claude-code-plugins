@@ -58,6 +58,7 @@ test-windows-hooks plugins/guardrails/hooks/exec-bash.test.sh
 test-windows-hooks scripts/check-exec-form-windows-probe.sh scripts/check-exec-form-windows-probe.test.sh plugins/guardrails/hooks/exec-bash.test.sh
 test-windows-hooks lib/exec-bash.resolver.test.mjs lib/exec-bash.resolver.test.mjs lib/exec-bash.resolver.test.sh
 test-windows-hooks lib/write-snapshot.test.mjs lib/write-snapshot.test.mjs lib/write-snapshot.test.sh
+test-windows-hooks lib/installed.test.mjs lib/installed.test.mjs lib/installed.test.sh
 test-windows-hooks plugins/developer-experience/skills/setup/scripts/pointer-line.test.sh
 test-windows-hooks lib/install-python-deps.test.sh
 test-windows-hooks lib/node-or-skip.test.sh

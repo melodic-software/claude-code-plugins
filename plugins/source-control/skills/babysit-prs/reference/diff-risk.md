@@ -8,8 +8,9 @@ is in [safety-unattended.md](safety-unattended.md).
 A LOW score merges. So does a MED score whose every reason is a size, a reported review finding, a
 `cost-finding` or a `no-patch:<path>` (`holds`); every other reason holds. Missing or
 unrecognized data rates a holding reason, and input that cannot be read at all rates HIGH as
-`high-path:**`. A size limit is the exception: an unreadable one rates `lines-over` or `files-over`,
-which is reported and does not hold.
+`high-path:**`. A size limit that cannot be read, or a missing line limit in the local babysit lane,
+rates `limit-unreadable`. No lane clears it: it holds until a separate pull request makes the setting
+its text names a count on the default branch.
 
 ## Path floor
 
@@ -91,5 +92,5 @@ Where PyYAML is not installed, the last two are judged from the text alone.
   `no-patch:<path>`, which does not hold, when it is media (`MEDIA_SUFFIXES`), when its blob ids show no unread
   content, or when a review read the change (`ChangedFile.diff_read`).
 - A listing past the files API's cap can never be read whole, so it holds as `files-capped`.
-- Malformed data takes the nearest code: `files-incomplete` for a file or the listing, `lines-over`
-  for a line limit, `high-path:**` for the configured path set or a file mode.
+- Malformed data takes the nearest code: `files-incomplete` for a file or the listing,
+  `limit-unreadable` for a size limit, `high-path:**` for the configured path set or a file mode.

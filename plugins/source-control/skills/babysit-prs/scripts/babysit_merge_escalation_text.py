@@ -36,11 +36,16 @@ def _normalized(text: Any) -> str:
 
 
 def risk_comment_body(risk: diff_risk.RiskResult, head: str) -> str:
+    held = diff_risk.holding(risk)
     wait = (
         "A floor path holds it: a human merges it in person, never an agent or a lane."
         if _floor_held(risk)
         else "This pull request waits for one."
-        if diff_risk.person_reasons(diff_risk.holding(risk))
+        if diff_risk.person_reasons(held)
+        else f"No lane clears `{diff_risk.LIMIT_UNREADABLE_CODE}`: correct the setting "
+        "it names in a separate pull request. The lanes clear any other holding "
+        "reason (a size reason holds nothing); pr-merge judges it again each run."
+        if any(r.code == diff_risk.LIMIT_UNREADABLE_CODE for r in held)
         else "The lanes clear its holding reasons (a size reason holds nothing); "
         "pr-merge judges it again each run."
     )

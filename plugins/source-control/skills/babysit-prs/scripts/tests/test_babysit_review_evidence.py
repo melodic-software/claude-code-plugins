@@ -776,7 +776,7 @@ class ReadOnlyWorkflowTests(Base):
                 risk.RiskInput(
                     files=files,
                     files_complete=True,
-                    max_changed_lines=None,
+                    max_changed_lines=200,
                     high_paths=(),
                     lanes=tuple(lanes[lane] for lane in LANES),
                     lines_optional=True,
@@ -1067,7 +1067,7 @@ jobs:
             risk.RiskInput(
                 files=(),
                 files_complete=True,
-                max_changed_lines=None,
+                max_changed_lines=200,
                 high_paths=(),
                 lanes=tuple(result.values()),
             )
@@ -1270,7 +1270,7 @@ class MainRunReviewTests(Base):
             risk.RiskInput(
                 files=(),
                 files_complete=True,
-                max_changed_lines=None,
+                max_changed_lines=200,
                 high_paths=(),
                 lanes=tuple(result.values()),
             )
@@ -1310,7 +1310,7 @@ class MainRunReviewTests(Base):
             risk.RiskInput(
                 files=(),
                 files_complete=True,
-                max_changed_lines=None,
+                max_changed_lines=200,
                 high_paths=(),
                 lanes=tuple(result.values()),
             )
@@ -1588,7 +1588,7 @@ class MainRunReviewTests(Base):
             risk.RiskInput(
                 files=(),
                 files_complete=True,
-                max_changed_lines=None,
+                max_changed_lines=200,
                 high_paths=(),
                 lanes=tuple(result.values()),
             )
@@ -1642,7 +1642,7 @@ class MainRunReviewTests(Base):
             risk.RiskInput(
                 files=(),
                 files_complete=True,
-                max_changed_lines=None,
+                max_changed_lines=200,
                 high_paths=(),
                 lanes=tuple(result.values()),
             )
@@ -1692,7 +1692,7 @@ class MainRunReviewTests(Base):
             risk.RiskInput(
                 files=(),
                 files_complete=True,
-                max_changed_lines=None,
+                max_changed_lines=200,
                 high_paths=(),
                 lanes=tuple(result.values()),
             )
@@ -4392,7 +4392,7 @@ class CarriedBlockingTests(Base):
                     ),
                 ),
                 files_complete=True,
-                max_changed_lines=None,
+                max_changed_lines=200,
                 high_paths=(),
                 lanes=tuple(lanes[lane] for lane in LANES),
                 lines_optional=True,

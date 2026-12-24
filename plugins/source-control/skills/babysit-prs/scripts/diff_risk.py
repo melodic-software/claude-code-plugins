@@ -14,6 +14,7 @@ from typing import Any, TypeGuard
 
 import babysit_merge_settings as merge_settings
 import babysit_workflow_yaml as workflow_yaml
+from babysit_merge_policy_types import CONFIG_PATH
 
 
 class Risk(enum.IntEnum):
@@ -1944,25 +1945,24 @@ def _size_reasons(inp: RiskInput, files: list[_File] | None) -> list[Reason]:
     if inp.files_capped is True:
         detail = "the listing is past the files API's cap, so it never reads whole"
         reasons.append(Reason(FILES_CAPPED_CODE, Risk.HIGH, detail))
+    unreadable: list[str] = []
     lines = sum(f.lines for f in files)
-    limit = inp.max_changed_lines
-    if limit is None and inp.lines_optional is True:
-        pass
-    elif not _is_count(limit):
-        reasons.append(
-            Reason("lines-over", Risk.MED, f"limit unreadable: {_show(limit)}")
+    for unit, count, limit, optional in (
+        ("lines", lines, inp.max_changed_lines, inp.lines_optional is True),
+        ("files", len(files), inp.max_changed_files, True),
+    ):
+        if _is_count(limit) and count > limit:
+            reasons.append(Reason(f"{unit}-over", Risk.MED, f"{count} > {limit}"))
+        elif not _is_count(limit) and not (limit is None and optional):
+            found = "not set" if limit is None else _show(limit)
+            unreadable.append(f"merge.diff-check.max-changed-{unit} is {found}")
+    if unreadable:
+        detail = (
+            f"{CONFIG_PATH}: {'; '.join(unreadable)}; write a whole number from 1 to"
+            f" {MAX_COUNT} on the default branch, not one raised to pass this change"
         )
-    elif lines > limit:
-        reasons.append(Reason("lines-over", Risk.MED, f"{lines} > {limit}"))
-    cap = inp.max_changed_files
-    if cap is not None and not _is_count(cap):
-        reasons.append(
-            Reason("files-over", Risk.MED, f"limit unreadable: {_show(cap)}")
-        )
-    elif cap is not None and len(files) > cap:
-        reasons.append(Reason("files-over", Risk.MED, f"{len(files)} > {cap}"))
-    reasons.extend(_unread_patch_reasons(files))
-    return reasons
+        reasons.append(Reason(LIMIT_UNREADABLE_CODE, Risk.MED, detail))
+    return reasons + _unread_patch_reasons(files)
 
 
 def blocking(lane: Any) -> Any:
@@ -2106,6 +2106,7 @@ def holding(result: RiskResult) -> list[Reason]:
 
 
 FILES_CAPPED_CODE = "files-capped"
+LIMIT_UNREADABLE_CODE = "limit-unreadable"
 PERSON_CODES = frozenset(
     {
         LANES[_HOLDING_LANE][0],
@@ -2117,10 +2118,7 @@ PERSON_CODES = frozenset(
         FILES_CAPPED_CODE,
     }
 )
-PERSON_PREFIXES = (
-    TRUST_GATE_PREFIX,
-    UNREVIEWED_PATCH_PREFIX,
-)
+PERSON_PREFIXES = (TRUST_GATE_PREFIX, UNREVIEWED_PATCH_PREFIX)
 
 
 def person_reasons(reasons: Iterable[Reason]) -> list[Reason]:
