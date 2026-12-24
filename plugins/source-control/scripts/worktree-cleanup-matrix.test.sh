@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
-# test-scope: plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh plugins/source-control/scripts/worktree-reap.sh
+# test-scope: plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/lib/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
