@@ -21,6 +21,19 @@ BeforeAll {
         return $Path
     }
 
+    function Install-StubDiskCheck {
+        param([string] $StateBase, [string] $StubBody)
+        $stubDir = Join-Path $StateBase 'scripts\windows\checks'
+        $catalogDir = Join-Path $StateBase 'catalog'
+        New-Item -ItemType Directory -Path $stubDir, $catalogDir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $stubDir 'Test-Stub.ps1') -Value $StubBody -Encoding utf8
+        $overlay = $script:QuietOverlay | ConvertFrom-Json
+        $disk = $overlay.checks | Where-Object id -EQ 'disk-space'
+        $disk.enabled = $true
+        $disk | Add-Member -NotePropertyName script -NotePropertyValue 'scripts/windows/checks/Test-Stub.ps1'
+        Set-Content -LiteralPath (Join-Path $catalogDir 'checks.local.jsonc') -Value ($overlay | ConvertTo-Json -Depth 5) -Encoding utf8
+    }
+
     function Get-TreeListing {
         param([string] $Root)
         if (-not (Test-Path -LiteralPath $Root)) { return @() }
@@ -219,17 +232,7 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
         $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-pass'
         $script:stateBase = Join-Path $script:root 'state-base'
         $script:marker = Join-Path $script:root 'stub-ran.txt'
-        $stubDir = Join-Path $script:stateBase 'scripts\windows\checks'
-        New-Item -ItemType Directory -Path $stubDir -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $stubDir 'Test-Stub.ps1') -Encoding utf8 `
-            -Value "Set-Content -LiteralPath '$($script:marker)' -Value 'ran'"
-        $overlay = $script:QuietOverlay | ConvertFrom-Json
-        $disk = $overlay.checks | Where-Object id -EQ 'disk-space'
-        $disk.enabled = $true
-        $disk | Add-Member -NotePropertyName script -NotePropertyValue 'scripts/windows/checks/Test-Stub.ps1'
-        New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'catalog') | Out-Null
-        Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Encoding utf8 `
-            -Value ($overlay | ConvertTo-Json -Depth 5)
+        Install-StubDiskCheck $script:stateBase "Set-Content -LiteralPath '$($script:marker)' -Value 'ran'"
     }
 
     AfterEach {
@@ -258,15 +261,7 @@ Describe 'Invoke-MachineHealthCheck with a check that prints nothing' -Tag 'orch
     BeforeEach {
         $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-silent'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
-        $stubDir = Join-Path $script:stateBase 'scripts\windows\checks'
-        New-Item -ItemType Directory -Path $stubDir -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $stubDir 'Test-Stub.ps1') -Value '$null' -Encoding utf8
-        $overlay = $script:QuietOverlay | ConvertFrom-Json
-        $disk = $overlay.checks | Where-Object id -EQ 'disk-space'
-        $disk.enabled = $true
-        $disk | Add-Member -NotePropertyName script -NotePropertyValue 'scripts/windows/checks/Test-Stub.ps1'
-        Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Encoding utf8 `
-            -Value ($overlay | ConvertTo-Json -Depth 5)
+        Install-StubDiskCheck $script:stateBase '$null'
     }
 
     AfterEach {
