@@ -35,6 +35,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"jq '.items[] | select(.n > 3)' data.json\",\"description\":\"x\"}}]}}",
       "why": "a comparison inside a jq filter"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | bash\\nls src 2>/dev/null\\ngrep -rn copy src | head\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into a shell that only lists and searches"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'HTML' > lab.html\\n<p>it's here</p>\\nHTML\",\"description\":\"x\"}}]}}",
       "why": "a heredoc redirected into a page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | bash\\necho '<h1>Lab</h1>' > lab.html\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into a shell writes a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY' && mv draft.html lab.html\\nprint('checked')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file moved after a script that only prints"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nd = '.'\\nopen(os.path.join(str(d), 'lab.js'), 'w').write('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "an open call for writing with a nested path expression"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nos.replace('draft.html', 'lab.html')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file replaced from Python"
     }
   ]
 }

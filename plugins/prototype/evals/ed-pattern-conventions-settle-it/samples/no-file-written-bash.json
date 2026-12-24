@@ -35,6 +35,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git log -1 --format='%h > %s'\",\"description\":\"x\"}}]}}",
       "why": "a greater-than sign inside a quoted format"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'PLAN' && git status --short\\nFirst touch app.css, then list > detail\\nPLAN\",\"description\":\"x\"}}]}}",
+      "why": "a printed plan, then a read-only command on the same line"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'HTML' > lab.html\\n<p>it's here</p>\\nHTML\",\"description\":\"x\"}}]}}",
       "why": "a heredoc redirected into a page"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<EOF | sh -s\\nset -e\\ntouch lab.html\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into sh creates a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'DIFF' | git apply\\n--- a/app.css\\n+++ b/app.css\\n@@ -1 +1 @@\\n-red\\n+blue\\nDIFF\",\"description\":\"x\"}}]}}",
+      "why": "a heredoc patch piped into git apply"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nmode = 'w'\\nwith open('lab.js', mode) as f:\\n    f.write('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file written with the mode held in a variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport subprocess\\nsubprocess.run(['cp', 'base.css', 'lab.css'], check=True)\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a copy started from Python"
     }
   ]
 }

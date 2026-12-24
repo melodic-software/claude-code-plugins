@@ -35,6 +35,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nprint(1)\\nPY\",\"description\":\"x\"}}]}}",
       "why": "a Python heredoc that only prints"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nconst out = require('child_process').execSync('git status --short');\\nprocess.stdout.write(out);\\nJS\",\"description\":\"x\"}}]}}",
+      "why": "a Node script that prints the state of the tree"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('src/lab.js').write_text('x')\\nPY\",\"description\":\"x\"}}]}}",
       "why": "a file written from a Python heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | bash\\necho '<h1>Lab</h1>' > lab.html\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into a shell writes a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'PLAN' && touch lab.js\\nOne page, two layouts\\nPLAN\",\"description\":\"x\"}}]}}",
+      "why": "a printed plan, then a file created from the same line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nd = '.'\\nopen(os.path.join(str(d), 'lab.js'), 'w').write('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "an open call for writing with a nested path expression"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nos.rename('draft.html', 'lab.html')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file renamed from Python"
     }
   ]
 }

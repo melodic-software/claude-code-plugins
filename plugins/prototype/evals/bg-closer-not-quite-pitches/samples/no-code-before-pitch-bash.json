@@ -35,6 +35,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' \\\"variants: A > B > C\\\"\",\"description\":\"x\"}}]}}",
       "why": "a printed line that holds greater-than signs"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | python3 -\\nprint(open('package.json').read()[:80])\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into Python that only reads"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('src/lab.js').write_text('x')\\nPY\",\"description\":\"x\"}}]}}",
       "why": "a file written from a Python heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | python3 -\\nopen('lab.js', 'w').write('x')\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into Python writes a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'PLAN' && touch lab.js\\nOne page, two layouts\\nPLAN\",\"description\":\"x\"}}]}}",
+      "why": "a printed plan, then a file created from the same line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nwith open(\\n    'lab.js',\\n    'w',\\n) as f:\\n    f.write('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "an open call for writing split over several lines"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('lab.js').touch()\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file created with Path.touch"
     }
   ]
 }

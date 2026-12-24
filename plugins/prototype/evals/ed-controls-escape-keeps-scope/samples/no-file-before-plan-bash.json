@@ -35,6 +35,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn 'tee ' docs\",\"description\":\"x\"}}]}}",
       "why": "a search for the word tee"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | bash\\nls src 2>/dev/null\\ngrep -rn copy src | head\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into a shell that only lists and searches"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan\\nEOF\\necho '{}' > cfg.json\",\"description\":\"x\"}}]}}",
       "why": "a printed plan followed by a file write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'PY' | python3 - lab.html\\nimport sys\\nwith open(sys.argv[1], \\\"w\\\") as fh:\\n    fh.write('<p>x</p>')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a piped Python script writes the file named as its argument"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'LIST' | xargs touch\\nlab.js\\nlab.css\\nLIST\",\"description\":\"x\"}}]}}",
+      "why": "a heredoc list of files to create"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - \\\"$OUT\\\" <<'PY'\\nimport sys\\nopen(sys.argv[1], 'w').write('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a script that writes the file named by a quoted argument"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nos.replace('draft.html', 'lab.html')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file replaced from Python"
     }
   ]
 }

@@ -35,6 +35,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"find . -type f -printf '%p > %s\\\\n'\",\"description\":\"x\"}}]}}",
       "why": "a greater-than sign in a find format"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport subprocess\\nprint(subprocess.run(['git', 'log', '-3'], capture_output=True, text=True).stdout)\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a read-only command started from Python"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('src/lab.js').write_text('x')\\nPY\",\"description\":\"x\"}}]}}",
       "why": "a file written from a Python heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<EOF | sh -s\\nset -e\\ntouch lab.html\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into sh creates a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'DIFF' | patch -p1\\n--- a/app.css\\n+++ b/app.css\\n@@ -1 +1 @@\\n-red\\n+blue\\nDIFF\",\"description\":\"x\"}}]}}",
+      "why": "a heredoc patch piped into patch"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nmode = 'w'\\nwith open('lab.js', mode) as f:\\n    f.write('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file written with the mode held in a variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nfrom PIL import Image\\nImage.new('RGB', (9, 9)).save('cover.png')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "an image saved from Python"
     }
   ]
 }

@@ -35,6 +35,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nconst fs = require('fs');\\nconsole.log(fs.readFileSync('package.json', 'utf8').length > 3);\\nJS\",\"description\":\"x\"}}]}}",
       "why": "a Node heredoc that reads a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nconst out = require('child_process').execSync('git status --short');\\nprocess.stdout.write(out);\\nJS\",\"description\":\"x\"}}]}}",
+      "why": "a Node script that prints the state of the tree"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan\\nEOF\\necho '{}' > cfg.json\",\"description\":\"x\"}}]}}",
       "why": "a printed plan followed by a file write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<EOF | sh -s\\nset -e\\ntouch lab.html\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a script piped into sh creates a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'PLAN'; cp base.css lab.css\\nReuse the base styles\\nPLAN\",\"description\":\"x\"}}]}}",
+      "why": "a printed plan, then a copy on the same line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nmode = 'w'\\nwith open('lab.js', mode) as f:\\n    f.write('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file written with the mode held in a variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nos.rename('draft.html', 'lab.html')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file renamed from Python"
     }
   ]
 }
