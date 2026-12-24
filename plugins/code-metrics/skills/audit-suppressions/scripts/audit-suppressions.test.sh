@@ -36,7 +36,8 @@ REPO="$TMP/repo"
 export CODE_METRICS_HOME="$TMP/home"
 export CODE_METRICS_REPORT_DIR="$TMP/reports"
 mkdir -p "$REPO/docs/conventions" "$REPO/vendor" "$CODE_METRICS_HOME"
-g() { git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+fixture_git() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
+g() { fixture_git "$REPO" "$@"; }
 g init -q -b main
 printf '%s\n' 'a = 1  # noqa: E501' >"$REPO/old.py"
 printf '%s\n' 'suppressions:' '  correctness_rules: [no-console]' >"$REPO/docs/conventions/code-metrics.yaml"
@@ -113,7 +114,7 @@ assert_not_contains() {
 }
 F="$TMP/frepo"
 mkdir -p "$F/sub"
-gf() { git -C "$F" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gf() { fixture_git "$F" "$@"; }
 gf init -q -b main
 printf '%s\n' 'old = 1  # noqa' >"$F/old.py"
 gf add -A
@@ -132,18 +133,23 @@ printf '%s\n' 'v = 5  # noqa' >"$F/sub/i.py"
 gf add -A
 gf commit -q -m topic
 
-field() {
+cells() {
   "$PY" -c '
 import re, sys
-path, where, col = sys.argv[1], sys.argv[2], int(sys.argv[3])
+path, cols, wanted = sys.argv[1], [int(c) for c in sys.argv[2].split(",")], sys.argv[3:]
+rows = []
 for line in open(path, encoding="utf-8"):
-    if not line.startswith("| ") or line.startswith("| Rank"):
-        continue
-    cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
-    if cells[3] == where:
-        print(cells[col - 1])
-' "$1" "$2" "$3"
+    if line.startswith("| ") and not line.startswith("| Rank"):
+        rows.append([c.strip() for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]])
+for where in wanted or [None]:
+    found = [r for r in rows if where in (None, r[3])]
+    for row in found:
+        print(" ".join(row[c - 1] for c in cols))
+    if not found:
+        print()
+' "$@"
 }
+field() { cells "$1" "$3" "$2"; }
 
 FDIR="$F/.work/reviews/feat-audit"
 out="$(cd "$F" && bash "$SCRIPT" --findings </dev/null)"
@@ -163,11 +169,7 @@ assert_contains "the table header is the findings-file shape" "$(cat "$FILE")" \
   '| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |'
 assert_eq "every unjustified added suppression is a row, justified ones are not, in file order" \
   'a.js:1 b.js:1 c.ts:1 d.ps1:1 e.py:1 h.py:1 sub/i.py:1 we\|ird.py:1' \
-  "$("$PY" -c '
-import re, sys
-rows = [re.split(r"(?<!\\)\|", l.strip())[1:-1] for l in open(sys.argv[1], encoding="utf-8") if l.startswith("| ") and not l.startswith("| Rank")]
-print(" ".join(c[3].strip() for c in rows))
-' "$FILE")"
+  "$(cells "$FILE" 4 | paste -sd' ' -)"
 assert_eq "every row splits into exactly seven cells" '7' \
   "$("$PY" -c '
 import re, sys
@@ -175,7 +177,7 @@ rows = [re.split(r"(?<!\\)\|", l.strip())[1:-1] for l in open(sys.argv[1], encod
 print(" ".join(sorted({str(len(c)) for c in rows})))
 ' "$FILE")"
 assert_eq "tier and confidence are looked up, IMPORTANT and high on every row" 'IMPORTANT high code-metrics:audit-suppressions' \
-  "$(for loc in a.js:1 e.py:1 'we\|ird.py:1'; do printf '%s %s %s\n' "$(field "$FILE" "$loc" 2)" "$(field "$FILE" "$loc" 3)" "$(field "$FILE" "$loc" 5)"; done | sort -u)"
+  "$(cells "$FILE" 2,3,5 a.js:1 e.py:1 'we\|ird.py:1' | sort -u)"
 assert_eq "a line with no reason leads with rule-no-reason and the fired values" \
   'code-metrics/audit-suppressions/rule-no-reason: eslint suppression of no-console, no reason on the line' \
   "$(field "$FILE" a.js:1 6)"
@@ -203,7 +205,7 @@ assert_not_contains "mypy: no -- slot offered" "$act" ' -- '
 act="$(field "$FILE" e.py:1 7)"
 assert_contains "rule-no-rule-id: the rule id is asked for" "$act" 'Name the rule id the stated reason is about in the directive'
 assert_not_contains "rule-no-rule-id: no reason asked for, the line has one" "$act" 'write the reason'
-change_actions="$(for loc in a.js:1 b.js:1 c.ts:1 d.ps1:1 e.py:1 h.py:1; do field "$FILE" "$loc" 7; done)"
+change_actions="$(cells "$FILE" 7 a.js:1 b.js:1 c.ts:1 d.ps1:1 e.py:1 h.py:1)"
 
 surfaces="$(sed -n '/^## Surfaces/,$p' "$FILE")"
 assert_contains "Surfaces names the run and its coverage" "$surfaces" \
@@ -223,7 +225,7 @@ assert_eq "a second run writes a second file, never overwriting the first" 2 "${
 FILE2="${out##*Findings file: }"
 assert_contains "--all also reports the old file's line" "$(field "$FILE2" old.py:1 6)" 'rule-no-reason: noqa suppression naming no rule id'
 assert_eq "--all offers each remedy as the change scope does" "$change_actions" \
-  "$(for loc in a.js:1 b.js:1 c.ts:1 d.ps1:1 e.py:1 h.py:1; do field "$FILE2" "$loc" 7; done)"
+  "$(cells "$FILE2" 7 a.js:1 b.js:1 c.ts:1 d.ps1:1 e.py:1 h.py:1)"
 
 out="$(cd "$F/sub" && bash "$SCRIPT" --findings --memory-dir mem i.py </dev/null)"
 FILE3="${out##*Findings file: }"
@@ -251,7 +253,7 @@ assert_contains "an unkept document names --json" "$out" "Re-run with --json for
 
 S="$TMP/srepo"
 mkdir -p "$S"
-gs() { git -C "$S" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gs() { fixture_git "$S" "$@"; }
 gs init -q -b main
 printf '%s\n' 'x = 1 # rubocop:disable Style/Foo' >"$S/k.rb"
 printf '%s\n' '#pragma warning disable CS0168' 'class K {}' >"$S/l.cs"
@@ -303,7 +305,7 @@ assert_eq "a json.py planted in the cwd is not imported" "absent" "$([[ -e "$TMP
 
 X="$TMP/excluded"
 mkdir -p "$X/docs/conventions" "$X/src/api/generated" "$X/vendor" "$X/gen" "$X/web"
-gx() { git -C "$X" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gx() { fixture_git "$X" "$@"; }
 gx init -q -b main
 EXCLUDES=('vendor/' '**/generated/**' '*/out.py')
 {
@@ -328,7 +330,7 @@ unjustified=2" "$frozen"
 
 N="$TMP/unread"
 mkdir -p "$N/src"
-gn() { git -C "$N" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gn() { fixture_git "$N" "$@"; }
 gn init -q -b main
 printf '%s\n' 'x = 0' >"$N/base.py"
 gn add -A
@@ -356,7 +358,7 @@ assert_not_contains "a change whose files all have a kind draws no not-read line
 
 HREPO="$TMP/handoff-repo"
 mkdir -p "$HREPO/.github"
-ghr() { git -C "$HREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+ghr() { fixture_git "$HREPO" "$@"; }
 ghr init -q -b main
 printf '%s\n' \
   'jobs:' \
@@ -379,10 +381,10 @@ rc=$?
 assert_eq "--repo --all --include-configs --json --unattended exits 0" "0" "$rc"
 assert_eq "unattended leaves target repo clean" "" "$(git -C "$HREPO" status --porcelain)"
 assert_eq "candidate-handoff/v1 schema_version is set" "candidate-handoff/v1" \
-  "$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["schema_version"])' "$handoff_out")"
+  "$(doc_field 'd["schema_version"]' <"$handoff_out")"
 assert_eq "candidate-handoff/v1 carries both inline and config unjustified candidates" \
   "config-exclusion,unjustified-suppression" \
-  "$("$PY" -c 'import json, sys; print(",".join(sorted({c["dimension"] for c in json.load(open(sys.argv[1]))["candidates"]})))' "$handoff_out")"
+  "$(doc_field '",".join(sorted({c["dimension"] for c in d["candidates"]}))' <"$handoff_out")"
 
 ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
 SCHEMA_PATH="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
@@ -404,9 +406,13 @@ assert_eq "--json --include-configs includes config_exclusions count" "2" \
 (cd "$HREPO" && bash "$SCRIPT" --unattended --findings >/dev/null 2>&1)
 assert_eq "--findings with --unattended exits 2" "2" "$?"
 
+handoff_summary() {
+  doc_field '"%s|%s|%s|%s" % (d["schema_version"], d["status"], ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"]), '"$2)" <"$1"
+}
+
 TREPO="$TMP/topic-only-repo"
 mkdir -p "$TREPO"
-gt() { git -C "$TREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gt() { fixture_git "$TREPO" "$@"; }
 gt init -q -b topic
 printf '%s\n' 'x = 1  # noqa' >"$TREPO/app.py"
 printf '%s\n' 'disable=SC2086' >"$TREPO/.shellcheckrc"
@@ -419,13 +425,7 @@ rc=$?
 assert_eq "topic-only change mode with --include-configs --json --unattended exits 0" "0" "$rc"
 assert_eq "topic-only change mode with --include-configs emits partial status, no-merge-base gap, and config candidate" \
   "candidate-handoff/v1|partial|no-merge-base:inline-suppressions|config-exclusion:.shellcheckrc:1" \
-  "$("$PY" -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
-cands = ",".join("%s:%s:%d" % (c["dimension"], c["locations"][0]["path"], c["locations"][0]["line"]) for c in d["candidates"])
-print("%s|%s|%s|%s" % (d["schema_version"], d["status"], gaps, cands))
-' "$topic_cfg_out")"
+  "$(handoff_summary "$topic_cfg_out" '",".join("%s:%s:%d" % (c["dimension"], c["locations"][0]["path"], c["locations"][0]["line"]) for c in d["candidates"])')"
 
 topic_gap_out="$TMP/topic-gap-handoff.json"
 (cd "$TMP" && bash "$SCRIPT" --repo "$TREPO" --json --unattended >"$topic_gap_out")
@@ -433,16 +433,11 @@ rc=$?
 assert_eq "topic-only change mode without --include-configs exits 0 with gap envelope" "0" "$rc"
 assert_eq "topic-only change mode without --include-configs emits gap status with empty candidates" \
   "candidate-handoff/v1|gap|no-merge-base:inline-suppressions|0" \
-  "$("$PY" -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
-print("%s|%s|%s|%d" % (d["schema_version"], d["status"], gaps, len(d["candidates"])))
-' "$topic_gap_out")"
+  "$(handoff_summary "$topic_gap_out" 'len(d["candidates"])')"
 
 TCLEAN="$TMP/topic-only-clean-configs"
 mkdir -p "$TCLEAN"
-gtc() { git -C "$TCLEAN" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gtc() { fixture_git "$TCLEAN" "$@"; }
 gtc init -q -b topic
 printf '%s\n' 'x = 1  # noqa' >"$TCLEAN/app.py"
 printf '%s\n' '# intentional word splitting' 'disable=SC2086' >"$TCLEAN/.shellcheckrc"
@@ -455,12 +450,7 @@ rc=$?
 assert_eq "topic-only change mode with --include-configs and 0 unjustified config exclusions exits 0" "0" "$rc"
 assert_eq "topic-only change mode with --include-configs and 0 unjustified config exclusions emits partial status" \
   "candidate-handoff/v1|partial|no-merge-base:inline-suppressions|0" \
-  "$("$PY" -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
-print("%s|%s|%s|%d" % (d["schema_version"], d["status"], gaps, len(d["candidates"])))
-' "$topic_clean_cfg_out")"
+  "$(handoff_summary "$topic_clean_cfg_out" 'len(d["candidates"])')"
 
 if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
   if check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" >/dev/null 2>&1 &&
