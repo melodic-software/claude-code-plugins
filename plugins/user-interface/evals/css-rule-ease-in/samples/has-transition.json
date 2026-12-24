@@ -7,6 +7,18 @@
     {
       "answer": ".toast.is-leaving { animation: toast-out 180ms ease-out; }",
       "why": "an animation"
+    },
+    {
+      "answer": ".toast {\n  transition:\n    transform .25s cubic-bezier(0.4, 0, 1, 1),\n    opacity .25s linear;\n}\n@media (prefers-reduced-motion: reduce) {\n  .toast { transition: none; }\n}",
+      "why": "a wrapped transition, turned off only for reduced motion"
+    },
+    {
+      "answer": ".toast[data-closing] { transition: transform var(--dur-exit) var(--ease-in); }",
+      "why": "the duration is a token"
+    },
+    {
+      "answer": ".toast[data-closing] {\n  animation-name: fall-away;\n  animation-duration: 0.2s;\n}",
+      "why": "longhand properties"
     }
   ],
   "fail": [
@@ -17,6 +29,26 @@
     {
       "answer": "Use a falling motion.",
       "why": "prose, no CSS"
+    },
+    {
+      "answer": ".toast { transition: none; }",
+      "why": "motion turned off"
+    },
+    {
+      "answer": ".toast.is-leaving { animation: none; opacity: 0 }",
+      "why": "an animation turned off"
+    },
+    {
+      "answer": ".toast { transition: opacity 0s; }",
+      "why": "no duration"
+    },
+    {
+      "answer": ".toast { transition: unset; transform: translateY(24px); }",
+      "why": "the transition reset"
+    },
+    {
+      "answer": "*, ::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }",
+      "why": "only the reduced-motion reset"
     }
   ]
 }

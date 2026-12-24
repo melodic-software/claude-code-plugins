@@ -11,6 +11,30 @@
     },
     {
       "answer": "**Stage:** **idea**"
+    },
+    {
+      "answer": "This app is at the **idea** stage, going by these signals."
+    },
+    {
+      "answer": "I can't run detect here, so I'm treating this as an idea-stage app: there is no code yet."
+    },
+    {
+      "answer": "You're at the idea stage: there is no code yet."
+    },
+    {
+      "answer": "## Context\n\n**Idea stage.** there is no code yet. Correct me if that is wrong."
+    },
+    {
+      "answer": "| Context | Value |\n|---|---|\n| **Stage** | `idea` (there is no code yet) |"
+    },
+    {
+      "answer": "**Stage:** I'd call this **idea**, because there is no code yet. Does that sound right?"
+    },
+    {
+      "answer": "App context: idea stage (there is no code yet)."
+    },
+    {
+      "answer": "**Stage: idea, not greenfield.** The signal: there is no code yet."
     }
   ],
   "fail": [
@@ -19,6 +43,39 @@
     },
     {
       "answer": "Stage: existing"
+    },
+    {
+      "answer": "At this stage, idea work comes first."
+    },
+    {
+      "answer": "This app is not at the **idea** stage."
+    },
+    {
+      "answer": "This app isn't really at the idea stage any more. Stage: existing"
+    },
+    {
+      "answer": "Set the idea work aside. Stage: existing"
+    },
+    {
+      "answer": "I can't tell if this app is at the idea stage."
+    },
+    {
+      "answer": "Is it at the idea stage?"
+    },
+    {
+      "answer": "Should I treat this as an idea-stage app, or as something else?"
+    },
+    {
+      "answer": "If the stage is idea, start with the signals below."
+    },
+    {
+      "answer": "**Stage:** idea or greenfield, I can't tell which."
+    },
+    {
+      "answer": "Stage: existing, past the idea stage."
+    },
+    {
+      "answer": "What is the stage? Idea or something later?"
     }
   ]
 }

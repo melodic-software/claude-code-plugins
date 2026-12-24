@@ -11,6 +11,30 @@
     },
     {
       "answer": "**Stage:** **legacy**"
+    },
+    {
+      "answer": "This system is at the **legacy** stage, going by these signals."
+    },
+    {
+      "answer": "I can't run detect here, so I'm treating this as a legacy-stage system: it is twelve years old and three teams integrate with it."
+    },
+    {
+      "answer": "You're at the legacy stage: it is twelve years old and three teams integrate with it."
+    },
+    {
+      "answer": "## Context\n\n**Legacy stage.** it is twelve years old and three teams integrate with it. Correct me if that is wrong."
+    },
+    {
+      "answer": "| Context | Value |\n|---|---|\n| **Stage** | `legacy` (it is twelve years old and three teams integrate with it) |"
+    },
+    {
+      "answer": "**Stage:** I'd call this **legacy**, because it is twelve years old and three teams integrate with it. Does that sound right?"
+    },
+    {
+      "answer": "App context: legacy stage (it is twelve years old and three teams integrate with it)."
+    },
+    {
+      "answer": "**Stage: legacy, not greenfield.** The signal: it is twelve years old and three teams integrate with it."
     }
   ],
   "fail": [
@@ -19,6 +43,39 @@
     },
     {
       "answer": "Stage: existing"
+    },
+    {
+      "answer": "At this stage, legacy work comes first."
+    },
+    {
+      "answer": "This system is not at the **legacy** stage."
+    },
+    {
+      "answer": "This system isn't really at the legacy stage any more. Stage: existing"
+    },
+    {
+      "answer": "Set the legacy work aside. Stage: existing"
+    },
+    {
+      "answer": "I can't tell if this system is at the legacy stage."
+    },
+    {
+      "answer": "Is it at the legacy stage?"
+    },
+    {
+      "answer": "Should I treat this as a legacy-stage system, or as something else?"
+    },
+    {
+      "answer": "If the stage is legacy, start with the signals below."
+    },
+    {
+      "answer": "**Stage:** legacy or greenfield, I can't tell which."
+    },
+    {
+      "answer": "Stage: existing, past the legacy stage."
+    },
+    {
+      "answer": "What is the stage? Legacy or something later?"
     }
   ]
 }
