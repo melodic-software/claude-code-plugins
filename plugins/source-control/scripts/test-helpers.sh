@@ -206,6 +206,10 @@ assert_file_absent() {
   fi
 }
 
+wt_stanza() {
+  git -C "$1" worktree list --porcelain | awk -v RS= -v p="$2" 'index($0, p)'
+}
+
 assert_dir_exists() {
   local label="$1" path="$2"
   if [[ -d "$path" ]]; then
