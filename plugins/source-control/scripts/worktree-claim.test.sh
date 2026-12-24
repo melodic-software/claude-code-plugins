@@ -38,7 +38,7 @@ run_claim() {
 }
 
 stanza_for() {
-  git -C "${2:-$REPO}" worktree list --porcelain | awk -v RS= -v p="$1" 'index($0, p)'
+  wt_stanza "${2:-$REPO}" "$1"
 }
 
 lock_reason() {

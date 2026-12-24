@@ -24,6 +24,25 @@ write_padded_script() {
   } >"$1"
 }
 
+stage_script() {
+  mkdir -p "$(dirname "$1/$2")"
+  printf '#!/usr/bin/env bash\necho %s\n' "${2##*/}" >"$1/$2"
+  git -C "$1" add -- "$2" >/dev/null 2>&1
+}
+
+seed_dropped_bit_rename() {
+  (
+    cd "$1" || exit 1
+    git config core.filemode false
+    stage_script . "$2"
+    git update-index --chmod=+x -- "$2"
+    git commit -qm "seed the executable rename source"
+    git mv "$2" "$3"
+    git rm -q --cached "$3"
+    git add "$3"
+  ) >/dev/null 2>&1
+}
+
 staged_mode() {
   (cd "$1" && git ls-files --stage -- "$2" 2>/dev/null | head -n 1 | cut -d' ' -f1)
 }
@@ -105,11 +124,7 @@ else
 fi
 
 repo5="$(mkrepo)" || exit 2
-(
-  cd "$repo5" || exit 1
-  printf '#!/usr/bin/env bash\necho fixme\n' >fixme.sh
-  git add fixme.sh
-) >/dev/null 2>&1
+stage_script "$repo5" fixme.sh
 
 assert_eq "before --fix the index records 100644" "100644" "$(staged_mode "$repo5" fixme.sh)"
 
@@ -138,12 +153,8 @@ clean_probe="$(bash "$HELPER" --repo-dir "$repo5" --probe 2>/dev/null)"
 assert_eq "probe prints 'none' when clean" "none" "$clean_probe"
 
 repo5b="$(mkrepo)" || exit 2
-(
-  cd "$repo5b" || exit 1
-  git config core.filemode false
-  printf '#!/usr/bin/env bash\necho nofilemode\n' >nofilemode.sh
-  git add nofilemode.sh
-) >/dev/null 2>&1
+(cd "$repo5b" && git config core.filemode false) >/dev/null 2>&1
+stage_script "$repo5b" nofilemode.sh
 
 out5b="$(bash "$HELPER" --repo-dir "$repo5b" --list 2>/dev/null)"
 assert_contains "detects the offender under core.filemode=false" "$out5b" "nofilemode.sh"
@@ -153,24 +164,15 @@ assert_eq "--fix reaches the index under core.filemode=false" \
   "100755" "$(staged_mode "$repo5b" nofilemode.sh)"
 
 repo6="$(mkrepo)" || exit 2
-(
-  cd "$repo6" || exit 1
-  mkdir -p tools other
-  printf '#!/usr/bin/env bash\necho a\n' >tools/a.sh
-  printf '#!/usr/bin/env bash\necho b\n' >other/b.sh
-  git add tools/a.sh other/b.sh
-) >/dev/null 2>&1
+stage_script "$repo6" tools/a.sh
+stage_script "$repo6" other/b.sh
 
 scoped="$(bash "$HELPER" --repo-dir "$repo6" --list -- tools 2>/dev/null)"
 assert_contains "pathspec keeps the in-scope path" "$scoped" "tools/a.sh"
 assert_not_contains "pathspec excludes the out-of-scope path" "$scoped" "other/b.sh"
 
 repo7="$(mkrepo)" || exit 2
-(
-  cd "$repo7" || exit 1
-  printf '#!/usr/bin/env bash\necho spaced\n' >"my script.sh"
-  git add "my script.sh"
-) >/dev/null 2>&1
+stage_script "$repo7" "my script.sh"
 
 out7="$(bash "$HELPER" --repo-dir "$repo7" --list 2>/dev/null)"
 assert_contains "a path containing a space is reported intact" "$out7" "my script.sh"
@@ -196,11 +198,7 @@ bash "$HELPER" --help >/dev/null 2>&1
 assert_exit "--help exits 0" 0 "$?"
 
 repo8b="$(mkrepo)" || exit 2
-(
-  cd "$repo8b" || exit 1
-  printf '#!/usr/bin/env bash\necho scoped\n' >scoped.sh
-  git add scoped.sh
-) >/dev/null 2>&1
+stage_script "$repo8b" scoped.sh
 
 refusal="$(bash "$HELPER" --repo-dir "$repo8b" --fix 2>&1)"
 refuse_rc=$?
@@ -218,11 +216,7 @@ bash "$HELPER" --repo-dir "$repo8b" --fix -- scoped.sh >/dev/null 2>&1
 assert_eq "--fix with an explicit pathspec is allowed" "100755" "$(staged_mode "$repo8b" scoped.sh)"
 
 repo8c="$(mkrepo)" || exit 2
-(
-  cd "$repo8c" || exit 1
-  printf '#!/usr/bin/env bash\necho swept\n' >swept.sh
-  git add swept.sh
-) >/dev/null 2>&1
+stage_script "$repo8c" swept.sh
 
 bash "$HELPER" --repo-dir "$repo8c" --fix --all >/dev/null 2>&1
 assert_eq "--fix --all is the explicit whole-index opt-in" "100755" "$(staged_mode "$repo8c" swept.sh)"
@@ -234,13 +228,8 @@ assert_silent "an empty staged set reports nothing" "$empty"
 assert_exit "an empty staged set exits 0" 0 "$empty_rc"
 
 repo10="$(mkrepo)" || exit 2
-(
-  cd "$repo10" || exit 1
-  mkdir -p sub/nested
-  printf '#!/usr/bin/env bash\necho deep\n' >sub/nested/deep.sh
-  printf '#!/usr/bin/env bash\necho top\n' >toplevel.sh
-  git add sub/nested/deep.sh toplevel.sh
-) >/dev/null 2>&1
+stage_script "$repo10" sub/nested/deep.sh
+stage_script "$repo10" toplevel.sh
 
 from_sub="$(cd "$repo10/sub" && bash "$HELPER" --list 2>/dev/null)"
 assert_contains "run from a subdirectory still sees the root-level offender" "$from_sub" "toplevel.sh"
@@ -282,12 +271,8 @@ else
 fi
 
 repo12="$(mkrepo)" || exit 2
-(
-  cd "$repo12" || exit 1
-  printf '#!/usr/bin/env bash\necho one\n' >one.sh
-  printf '#!/usr/bin/env bash\necho two\n' >two.sh
-  git add one.sh two.sh
-) >/dev/null 2>&1
+stage_script "$repo12" one.sh
+stage_script "$repo12" two.sh
 
 nul_count="$(bash "$HELPER" --repo-dir "$repo12" --list0 2>/dev/null | tr -dc '\0' | wc -c | tr -d ' \r')"
 assert_eq "--list0 emits one NUL terminator per offender" "2" "$nul_count"
@@ -332,12 +317,8 @@ assert_eq "a pathspec (--only) commit LOSES the exec bit under core.filemode=fal
   "100644" "$ps_head"
 
 repo14="$(mkrepo)" || exit 2
-(
-  cd "$repo14" || exit 1
-  git config core.filemode false
-  printf '#!/usr/bin/env bash\necho plain\n' >pl.sh
-  git add pl.sh
-) >/dev/null 2>&1
+(cd "$repo14" && git config core.filemode false) >/dev/null 2>&1
+stage_script "$repo14" pl.sh
 
 bash "$HELPER" --repo-dir "$repo14" --fix -- pl.sh >/dev/null 2>&1
 (cd "$repo14" && git commit -q -m "test: plain") >/dev/null 2>&1
@@ -346,17 +327,7 @@ assert_eq "a plain index commit PRESERVES the exec bit under core.filemode=false
   "100755" "$pl_head"
 
 repo15="$(mkrepo)" || exit 2
-(
-  cd "$repo15" || exit 1
-  git config core.filemode false
-  printf '#!/usr/bin/env bash\necho renamed\n' >src.sh
-  git add src.sh
-  git update-index --chmod=+x -- src.sh
-  git commit -qm "seed the executable source"
-  git mv src.sh moved.sh
-  git rm -q --cached moved.sh
-  git add moved.sh
-) >/dev/null 2>&1
+seed_dropped_bit_rename "$repo15" src.sh moved.sh
 
 rename_status="$(cd "$repo15" && git diff --cached --name-status | head -n 1 | cut -f1)"
 assert_contains "the fixture really is reported as a rename" "$rename_status" "R"
@@ -395,17 +366,7 @@ else
 fi
 
 repo17="$(mkrepo)" || exit 2
-(
-  cd "$repo17" || exit 1
-  git config core.filemode false
-  printf '#!/usr/bin/env bash\necho scoped\n' >from.sh
-  git add from.sh
-  git update-index --chmod=+x -- from.sh
-  git commit -qm "seed the scoped rename source"
-  git mv from.sh to.sh
-  git rm -q --cached to.sh
-  git add to.sh
-) >/dev/null 2>&1
+seed_dropped_bit_rename "$repo17" from.sh to.sh
 
 bash "$HELPER" --repo-dir "$repo17" --fix -- from.sh >/dev/null 2>&1
 assert_eq "a --fix scoped to the rename SOURCE leaves the destination untouched" \
@@ -551,17 +512,7 @@ else
 fi
 
 repo20="$(mkrepo)" || exit 2
-(
-  cd "$repo20" || exit 1
-  git config core.filemode false
-  printf '#!/usr/bin/env bash\necho spaced\n' >"old name.sh"
-  git add "old name.sh"
-  git update-index --chmod=+x -- "old name.sh"
-  git commit -qm "seed the spaced rename source"
-  git mv "old name.sh" "new name.sh"
-  git rm -q --cached "new name.sh"
-  git add "new name.sh"
-) >/dev/null 2>&1
+seed_dropped_bit_rename "$repo20" "old name.sh" "new name.sh"
 
 assert_contains "the spaced fixture really is a rename off a 100755 source" \
   "$(cd "$repo20" && git diff --cached --raw | head -n 1)" ":100755 100644"

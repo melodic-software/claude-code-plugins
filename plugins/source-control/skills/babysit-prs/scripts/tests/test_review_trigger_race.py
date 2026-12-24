@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import pathlib
 import sys
 import unittest
@@ -81,13 +82,55 @@ def configured() -> review_trigger.ReviewTriggerConfig:
 
 
 def declared_non_structural() -> review_trigger.ReviewTriggerConfig:
-    return review_trigger.ReviewTriggerConfig(
-        trigger_phrase="please review",
-        reviewer_logins=frozenset({"reviewbot"}),
-        gate_context="review-gate",
-        ci_gateway_context="ci-gate",
-        extra_bot_logins=frozenset({"reviewbot"}),
+    return dataclasses.replace(configured(), extra_bot_logins=frozenset({"reviewbot"}))
+
+
+def _gate_rollup(state: str = "PENDING") -> list[dict[str, object]]:
+    return [
+        {
+            "__typename": "StatusContext",
+            "context": "review-gate",
+            "state": state,
+            "targetUrl": "",
+        },
+        {"__typename": "CheckRun", "name": "ci-gate", "conclusion": "SUCCESS"},
+    ]
+
+
+def _gate(
+    rollup: list[dict[str, object]],
+    config: review_trigger.ReviewTriggerConfig | None = None,
+) -> dict[str, object]:
+    return review_trigger.review_gate_state(
+        checks.classify_checks(rollup), config or configured()
     )
+
+
+def _open_pr(**overrides: object) -> dict[str, object]:
+    return {
+        "headRefOid": HEAD,
+        "mergeStateStatus": "CLEAN",
+        "mergeable": "MERGEABLE",
+        "state": "OPEN",
+        "isDraft": False,
+        "reviews": [],
+        **overrides,
+    }
+
+
+def _validate(
+    patches: Iterable[contextlib.AbstractContextManager[object]],
+    trigger_state: dict[str, object] | None = None,
+) -> dict[str, object]:
+    with _entered(patches):
+        return request_review.validate_current_candidate(
+            "owner/repo",
+            1,
+            HEAD,
+            request_review.CandidateContext(
+                configured(), frozenset({"owner"}), trigger_state or {}
+            ),
+        )
 
 
 class ConfigTests(unittest.TestCase):
@@ -123,53 +166,19 @@ class TriggerRegexTests(unittest.TestCase):
 
 class ReviewGateStateTests(unittest.TestCase):
     def test_dormant_gate_is_absent_when_unconfigured(self) -> None:
-        rollup = [
-            {
-                "__typename": "StatusContext",
-                "context": "review-gate",
-                "state": "PENDING",
-                "targetUrl": "",
-            }
-        ]
-        gate = review_trigger.review_gate_state(
-            checks.classify_checks(rollup), review_trigger.DEFAULT_REVIEW_TRIGGER_CONFIG
-        )
+        gate = _gate(_gate_rollup()[:1], review_trigger.DEFAULT_REVIEW_TRIGGER_CONFIG)
         self.assertEqual(gate["gate_state"], "absent")
         self.assertFalse(gate["request_signal_pending"])
         self.assertTrue(gate["ci_gateway_green"])
 
     def test_unset_ci_gateway_context_is_treated_as_green(self) -> None:
-        config = review_trigger.ReviewTriggerConfig(
-            trigger_phrase="please review",
-            reviewer_logins=frozenset({"reviewbot"}),
-            gate_context="review-gate",
-            ci_gateway_context="",
-        )
-        rollup = [
-            {
-                "__typename": "StatusContext",
-                "context": "review-gate",
-                "state": "PENDING",
-                "targetUrl": "",
-            }
-        ]
-        gate = review_trigger.review_gate_state(checks.classify_checks(rollup), config)
+        config = dataclasses.replace(configured(), ci_gateway_context="")
+        gate = _gate(_gate_rollup()[:1], config)
         self.assertEqual(gate["gate_state"], "pending")
         self.assertTrue(gate["ci_gateway_green"])
 
     def test_configured_gate_reflects_the_matching_context(self) -> None:
-        rollup = [
-            {
-                "__typename": "StatusContext",
-                "context": "review-gate",
-                "state": "PENDING",
-                "targetUrl": "",
-            },
-            {"__typename": "CheckRun", "name": "ci-gate", "conclusion": "SUCCESS"},
-        ]
-        gate = review_trigger.review_gate_state(
-            checks.classify_checks(rollup), configured()
-        )
+        gate = _gate(_gate_rollup())
         self.assertEqual(gate["gate_state"], "pending")
         self.assertTrue(gate["request_signal_pending"])
         self.assertTrue(gate["ci_gateway_green"])
@@ -177,40 +186,17 @@ class ReviewGateStateTests(unittest.TestCase):
 
 
 class FailingGateIsNotAnEngagementSignalTests(unittest.TestCase):
-    def _rollup(self) -> list[dict[str, object]]:
-        return [
-            {
-                "__typename": "StatusContext",
-                "context": "review-gate",
-                "state": "FAILURE",
-                "targetUrl": "",
-            },
-            {"__typename": "CheckRun", "name": "ci-gate", "conclusion": "SUCCESS"},
-        ]
-
     def test_failing_gate_is_not_a_pending_request_signal(self) -> None:
-        gate = review_trigger.review_gate_state(
-            checks.classify_checks(self._rollup()), configured()
-        )
+        gate = _gate(_gate_rollup("FAILURE"))
         self.assertEqual(gate["gate_state"], "failing")
         self.assertFalse(gate["request_signal_pending"])
         self.assertTrue(gate["ci_gateway_green"])
         self.assertTrue(gate["non_review_checks_green"])
 
     def test_failing_gate_never_becomes_a_candidate(self) -> None:
-        gate = review_trigger.review_gate_state(
-            checks.classify_checks(self._rollup()), configured()
-        )
-        pr = {
-            "headRefOid": HEAD,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-            "state": "OPEN",
-            "isDraft": False,
-            "reviews": [],
-        }
+        gate = _gate(_gate_rollup("FAILURE"))
         result = review_trigger.classify_review_request(
-            pr,
+            _open_pr(),
             gate,
             {},
             "2026-07-10T00:00:00Z",
@@ -224,7 +210,7 @@ class FailingGateIsNotAnEngagementSignalTests(unittest.TestCase):
         self.assertEqual(result["state"], "failing")
 
     def test_failing_gate_surfaces_as_an_ordinary_failing_check(self) -> None:
-        classified = checks.classify_checks(self._rollup())
+        classified = checks.classify_checks(_gate_rollup("FAILURE"))
         self.assertEqual(classified["failing"], ["review-gate"])
 
 
@@ -248,11 +234,8 @@ class ReviewBotItemTests(unittest.TestCase):
         )
 
     def test_declared_login_outside_the_reviewer_set_is_not_a_review_bot(self) -> None:
-        config = review_trigger.ReviewTriggerConfig(
-            trigger_phrase="please review",
-            reviewer_logins=frozenset({"reviewbot"}),
-            gate_context="review-gate",
-            extra_bot_logins=frozenset({"otherbot"}),
+        config = dataclasses.replace(
+            configured(), extra_bot_logins=frozenset({"otherbot"})
         )
         item = {"author": {"__typename": "User", "login": "otherbot"}}
         self.assertFalse(review_trigger.is_review_bot_item(item, config))
@@ -370,29 +353,12 @@ class UserTypedReviewerConsumerTests(unittest.TestCase):
                 scope="pull_request",
                 config=config,
             )
-        rollup = [
-            {
-                "__typename": "StatusContext",
-                "context": "review-gate",
-                "state": "PENDING",
-                "targetUrl": "",
-            },
-            {"__typename": "CheckRun", "name": "ci-gate", "conclusion": "SUCCESS"},
-        ]
-        gate = review_trigger.review_gate_state(checks.classify_checks(rollup), config)
-        pr = {
-            "headRefOid": HEAD,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-            "state": "OPEN",
-            "isDraft": False,
-            "reviews": [],
-        }
+        gate = _gate(_gate_rollup(), config)
         prior = {
             "review_trigger": {"reaction_head_sha": HEAD, "reaction_signal_ids": []}
         }
         result = review_trigger.classify_review_request(
-            pr,
+            _open_pr(),
             gate,
             prior,
             "2026-07-27T00:00:00Z",
@@ -406,43 +372,17 @@ class UserTypedReviewerConsumerTests(unittest.TestCase):
 
 
 class ClassifyReviewRequestTests(unittest.TestCase):
-    def _pr(self) -> dict[str, object]:
-        return {
-            "headRefOid": HEAD,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-            "state": "OPEN",
-            "isDraft": False,
-            "reviews": [],
-        }
-
-    def _gate(self) -> dict[str, object]:
-        rollup = [
-            {
-                "__typename": "StatusContext",
-                "context": "review-gate",
-                "state": "PENDING",
-                "targetUrl": "",
-            },
-            {"__typename": "CheckRun", "name": "ci-gate", "conclusion": "SUCCESS"},
-        ]
-        return review_trigger.review_gate_state(
-            checks.classify_checks(rollup), configured()
-        )
-
     def test_dormant_state_is_gate_absent_when_unconfigured(self) -> None:
-        gate = review_trigger.review_gate_state(
-            checks.classify_checks([]), review_trigger.DEFAULT_REVIEW_TRIGGER_CONFIG
-        )
+        gate = _gate([], review_trigger.DEFAULT_REVIEW_TRIGGER_CONFIG)
         result = review_trigger.classify_review_request(
-            self._pr(), gate, {}, "2026-07-10T00:00:00Z"
+            _open_pr(), gate, {}, "2026-07-10T00:00:00Z"
         )
         self.assertEqual(result["state"], "absent")
 
     def test_first_observation_is_observing_not_yet_eligible(self) -> None:
         result = review_trigger.classify_review_request(
-            self._pr(),
-            self._gate(),
+            _open_pr(),
+            _gate(_gate_rollup()),
             {},
             "2026-07-10T00:00:00Z",
             review_trigger.ReviewRequestSignals(
@@ -462,8 +402,8 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             }
         }
         result = review_trigger.classify_review_request(
-            self._pr(),
-            self._gate(),
+            _open_pr(),
+            _gate(_gate_rollup()),
             prior,
             "2026-07-10T00:05:00Z",
             review_trigger.ReviewRequestSignals(
@@ -483,8 +423,8 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             }
         }
         result = review_trigger.classify_review_request(
-            self._pr(),
-            self._gate(),
+            _open_pr(),
+            _gate(_gate_rollup()),
             prior,
             "2026-07-10T00:05:00Z",
             review_trigger.ReviewRequestSignals(
@@ -497,11 +437,9 @@ class ClassifyReviewRequestTests(unittest.TestCase):
         self.assertEqual(result["missing_head_sha"], "")
 
     def test_dormant_gate_never_produces_a_candidate(self) -> None:
-        gate = review_trigger.review_gate_state(
-            checks.classify_checks([]), review_trigger.DEFAULT_REVIEW_TRIGGER_CONFIG
-        )
+        gate = _gate([], review_trigger.DEFAULT_REVIEW_TRIGGER_CONFIG)
         result = review_trigger.classify_review_request(
-            self._pr(),
+            _open_pr(),
             gate,
             {},
             "2026-07-10T00:05:00Z",
@@ -513,8 +451,8 @@ class ClassifyReviewRequestTests(unittest.TestCase):
     def test_stale_earlier_head_reaction_does_not_suppress_new_window(self) -> None:
         stale = [_reaction("1")]
         result = review_trigger.classify_review_request(
-            self._pr(),
-            self._gate(),
+            _open_pr(),
+            _gate(_gate_rollup()),
             {},
             "2026-07-10T00:00:00Z",
             review_trigger.ReviewRequestSignals(
@@ -533,8 +471,8 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             "review_trigger": {"reaction_head_sha": HEAD, "reaction_signal_ids": []}
         }
         result = review_trigger.classify_review_request(
-            self._pr(),
-            self._gate(),
+            _open_pr(),
+            _gate(_gate_rollup()),
             prior,
             "2026-07-10T00:00:00Z",
             review_trigger.ReviewRequestSignals(
@@ -549,85 +487,29 @@ class ClassifyReviewRequestTests(unittest.TestCase):
 
 class ValidateCurrentCandidateFreshnessTests(unittest.TestCase):
     def test_blocked_head_masking_behind_is_rejected(self) -> None:
-        pr = {
-            "state": "OPEN",
-            "headRefOid": HEAD,
-            "isDraft": False,
-            "mergeStateStatus": "BLOCKED",
-            "mergeable": "MERGEABLE",
-            "_base_compare": {"status": "behind", "behind_by": 2},
-        }
-        with (
-            _entered(_candidate_patches(pr)[:2]),
-            self.assertRaises(RuntimeError) as ctx,
-        ):
-            request_review.validate_current_candidate(
-                "owner/repo",
-                1,
-                HEAD,
-                request_review.CandidateContext(configured(), frozenset({"owner"}), {}),
-            )
+        pr = _open_pr(
+            mergeStateStatus="BLOCKED",
+            _base_compare={"status": "behind", "behind_by": 2},
+        )
+        with self.assertRaises(RuntimeError) as ctx:
+            _validate(_candidate_patches(pr)[:2])
         self.assertIn("not a stable fresh review candidate", str(ctx.exception))
         self.assertIn("BEHIND", str(ctx.exception))
 
     def test_blocked_but_fresh_head_passes_the_freshness_guard(self) -> None:
-        pr = {
-            "state": "OPEN",
-            "headRefOid": HEAD,
-            "isDraft": False,
-            "mergeStateStatus": "BLOCKED",
-            "mergeable": "MERGEABLE",
-        }
-        with _entered(_candidate_patches(pr)):
-            self.assertEqual(
-                request_review.validate_current_candidate(
-                    "owner/repo",
-                    1,
-                    HEAD,
-                    request_review.CandidateContext(
-                        configured(), frozenset({"owner"}), {}
-                    ),
-                ),
-                pr,
-            )
+        pr = _open_pr(mergeStateStatus="BLOCKED")
+        self.assertEqual(_validate(_candidate_patches(pr)), pr)
 
 
 class ValidateCurrentCandidateReactionScopingTests(unittest.TestCase):
-    def _pr(self) -> dict[str, object]:
-        return {
-            "state": "OPEN",
-            "headRefOid": HEAD,
-            "isDraft": False,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-        }
-
     def test_stale_earlier_head_reaction_does_not_block_posting(self) -> None:
-        stale = [_reaction("1")]
-        with _entered(_candidate_patches(self._pr(), stale)):
-            result = request_review.validate_current_candidate(
-                "owner/repo",
-                1,
-                HEAD,
-                request_review.CandidateContext(configured(), frozenset({"owner"}), {}),
-            )
-        self.assertEqual(result, self._pr())
+        patches = _candidate_patches(_open_pr(), [_reaction("1")])
+        self.assertEqual(_validate(patches), _open_pr())
 
     def test_current_head_reaction_still_blocks_posting(self) -> None:
-        reaction = [_reaction("9")]
-        review_trigger_state = {"reaction_head_sha": HEAD, "reaction_signal_ids": []}
-        with (
-            _entered(_candidate_patches(self._pr(), reaction)),
-            self.assertRaises(RuntimeError) as ctx,
-        ):
-            request_review.validate_current_candidate(
-                "owner/repo",
-                1,
-                HEAD,
-                request_review.CandidateContext(
-                    configured(), frozenset({"owner"}), review_trigger_state
-                ),
-            )
+        patches = _candidate_patches(_open_pr(), [_reaction("9")])
+        with self.assertRaises(RuntimeError) as ctx:
+            _validate(patches, {"reaction_head_sha": HEAD, "reaction_signal_ids": []})
         self.assertIn("reviewer reaction signal", str(ctx.exception))
 
 
