@@ -28,6 +28,12 @@ new_repo() {
   REPO="$WORK/r$n"
   git init -q -b main "$REPO"
 }
+seeded_repo() {
+  n=$((n + 1))
+  REPO="$WORK/r$n"
+  git_fixture_init "$REPO"
+  git -C "$REPO" commit -q --allow-empty -m seed
+}
 
 detect() {
   local rows rc
@@ -71,10 +77,7 @@ printf '#!/bin/sh\n# my own commit-msg check\nexit 0\n' >"$REPO/.git/hooks/commi
 printf '#!/bin/sh\nexec my-linter\n' >"$REPO/.git/hooks/pre-commit"
 expect "a user's own hooks at the same paths are not leftovers" "0|" "$(detect)"
 
-new_repo
-git -C "$REPO" config user.name t
-git -C "$REPO" config user.email t@example.invalid
-git -C "$REPO" commit -q --allow-empty -m seed
+seeded_repo
 node "$INSTALL" copy --scope local --repo "$REPO" >/dev/null 2>&1
 expect "install-git-hooks wrote its plain dispatchers" yes \
   "$(test -f "$REPO/.git/hooks/commit-msg" && test -f "$REPO/.git/hooks/pre-commit" && echo yes)"
@@ -83,8 +86,8 @@ expect "the hooks install-git-hooks writes are not leftovers" "0|" "$(detect)"
 RV_ASSETS="hooks/run-guards.sh hooks/abort-boundary.sh hooks/cli-flag-verify.sh
 hooks/skill-reference-verify.sh hooks/stale-path-verify.sh lib/verification/verify-cli-flag.sh
 lib/verification/cli-flag-cache.sh"
-RV_LOCAL=(guardrails-r005 guardrails-r006 guardrails-r007 guardrails-r008 guardrails-r009 guardrails-r010 guardrails-r011 guardrails-r012 guardrails-r013 guardrails-r014)
-RV_SHARED=(guardrails-r015 guardrails-r016 guardrails-r017 guardrails-r018 guardrails-r019 guardrails-r020 guardrails-r021 guardrails-r022 guardrails-r023 guardrails-r024)
+RV_LOCAL=(guardrails-r00{5..9} guardrails-r01{0..4})
+RV_SHARED=(guardrails-r01{5..9} guardrails-r02{0..4})
 reference_verify_install() {
   local d="$1" a
   mkdir -p "$d/pre-push.d" "$d/guardrails"
@@ -133,14 +136,8 @@ expect "the user's own file is still there" yes "$(test -f "$REPO/.git/hooks/gua
 
 SL='/'
 FAKE_LINUX="${SL}home${SL}alice${SL}projects${SL}demo${SL}src${SL}main.sh"
-new_repo
-git init -q --bare -b main "$WORK/r$n.git"
-git -C "$REPO" config user.name t
-git -C "$REPO" config user.email t@example.invalid
-git -C "$REPO" commit -q --allow-empty -m seed
-git -C "$REPO" remote add origin "$WORK/r$n.git"
-git -C "$REPO" push -q --no-verify origin main 2>/dev/null
-git -C "$REPO" remote set-head origin main >/dev/null
+seeded_repo
+git_fixture_origin "$REPO" "$WORK/r$n.git"
 reference_verify_install "$REPO/.git/hooks"
 node "$INSTALL" copy --scope local --repo "$REPO" >/dev/null 2>&1
 expect "a reference-verify install beside the current entries is detected in full (no hook-utils.sh is shipped now)" \
@@ -164,10 +161,7 @@ expect "the next push still runs pre-push-content, which blocks the path" 1 "$pu
 expect "the push names the path finding" yes "$(grep -q 'machine-specific path' <<<"$push_err" && echo yes)"
 expect "the push names no missing registered script" no "$(grep -q 'registered but missing' <<<"$push_err" && echo yes || echo no)"
 
-new_repo
-git -C "$REPO" config user.name t
-git -C "$REPO" config user.email t@example.invalid
-git -C "$REPO" commit -q --allow-empty -m seed
+seeded_repo
 reference_verify_install "$REPO/.git/hooks"
 git -C "$REPO" worktree add -q -b side "$WORK/wt$n" 2>/dev/null
 main_repo="$REPO"
