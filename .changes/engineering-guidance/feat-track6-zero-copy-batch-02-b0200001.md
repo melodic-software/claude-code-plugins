@@ -1,7 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-### Changed
+### Fixed
 
-- Migrate shared canonical copies from committed plugin copies to build-time `dist` bundle assembly (`scripts/plugin-bundles.d/`, ADR 0156); assembled plugin output is unchanged.
+- Resolve `lib/org-standards.sh` from the repository checkout when `plugins/engineering-guidance/scripts/org-standards.sh` is assembled at build time rather than committed in `main`.
