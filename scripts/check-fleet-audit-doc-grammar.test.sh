@@ -11,6 +11,7 @@ SCRIPT="$SELF_DIR/check-fleet-audit-doc-grammar.sh"
 # shellcheck source=lib/changed-files.sh
 . "$SELF_DIR/lib/changed-files.sh"
 
+cd "$SELF_DIR/.." || exit 2
 repo="" hist=""
 
 write_stub_script() {

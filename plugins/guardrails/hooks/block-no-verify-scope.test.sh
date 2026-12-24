@@ -225,7 +225,12 @@ grep -n .githooks README.md 2>/dev/null; python3 w.py >/dev/null
 grep -rn .githooks docs/dev; python3 w.py docs/dev/a.md
 python3 w.py | grep -v .githooks
 rg -n .githooks docs; python3 w.py
+rg --hidden --glob=*.md .githooks docs; python3 w.py
+grep -rn --include=*.md --exclude-dir=node_modules .githooks .; python3 w.py
+diff -u --recursive .githooks a; python3 w.py
+git diff --cached --name-only -- .githooks; python3 w.py
 ls -la .githooks; python3 w.py
+ls --color=never .githooks; python3 w.py
 git log --oneline --follow -5 -- .githooks/pre-commit; python3 w.py
 find . -path ./.githooks -name x; python3 w.py {a,b}.py
 if grep -q .githooks README.md; then python3 w.py; fi
@@ -266,18 +271,17 @@ python3 <<X; grep a .githooks@NL@open('.git/hooks/x','w')@NL@X
 cat <<X | python3@NL@open('.git/hooks/x','w')@NL@X
 cat <<X; python3 -c "open('.git/hooks/x','w')"@NL@foo@NL@X
 grep é x; python3 -c "open('.git/hooks/x','w')"; grep .githooks y
-echo "open('.git/hooks/x','w')"; python3 /dev/stdout
-echo "open('.git/hooks/x','w')"; python3 /dev/stderr
-echo "open('.git/hooks/x','w')"; python3 /dev/fd/1
-echo "open('.git/hooks/x','w')"; python3 //dev//stdout
-echo "open('.git/hooks/x','w')"; python3 /dev/./fd/1
-echo "open('.git/hooks/x','w')"; python3 /d?v/stdout
-echo "open('.git/hooks/x','w')"; python3 /pro[c]/self/fd/1
-echo "open('.git/hooks/x','w')"; python3 --file=/dev/stdout
-echo "open('.git/hooks/x','w')"; cd /dev && python3 stdout
-echo "open('.git/hooks/x','w')"; cd /proc && python3 self/fd/1
-echo "open('.git/hooks/x','w')"; cd / && python3 dev/stdout
-echo "open('.git/hooks/x','w')"; python3 -c "exec(open('/dev/stdout').read())"
+grep .githooks a; python3 /dev/stderr
+grep .githooks a; python3 /dev/fd/1
+grep .githooks a; python3 //dev//stdout
+grep .githooks a; python3 /dev/./fd/1
+grep .githooks a; python3 /d?v/stdout
+grep .githooks a; python3 /pro[c]/self/fd/1
+grep .githooks a; python3 --file=/dev/stdout
+grep .githooks a; cd /dev && python3 stdout
+grep .githooks a; cd /proc && python3 self/fd/1
+grep .githooks a; cd / && python3 dev/stdout
+grep .githooks a; python3 -c "exec(open('/dev/stdout').read())"
 echo "open('.git/hooks/x','w')"; python3 w.py
 printf %s "open('.git/hooks/x','w')"; python3 w.py
 date "+open('.git/hooks/x','w')"; python3 w.py
@@ -306,6 +310,18 @@ grep .githooks a; cd / && python3 proc/self/fd/1
 grep .githooks a; cd ../../dev && python3 stdout
 trap 'python3 -c "$BASH_COMMAND"' DEBUG; grep .githooks a; python3 w.py
 grep() { python3 w.py; }; grep .githooks a
+diff --ifdef="open('.git/hooks/x','w')" a b; python3 w.py
+diff --old-group="open('.git/hooks/x','w')" a b; python3 w.py
+diff --line-f="open('.git/hooks/x','w')" a b; python3 w.py
+diff --unchanged-l="open('.git/hooks/x','w')" a b; python3 w.py
+git log --show-linear-break="open('.git/hooks/x','w')"; python3 w.py
+git ls-tree --f"o=open('.git/hooks/x','w')" HEAD; python3 w.py
+git ls-files --f"o=open('.git/hooks/x','w')"; python3 w.py
+git log --decorate-refs="open('.git/hooks/x','w')"; python3 w.py
+ls --time-st="+open('.git/hooks/x','w')" -l a; python3 w.py
+grep --lab="open('.git/hooks/x','w')" -H x -; python3 w.py
+rg --context-separator="open('.git/hooks/x','w')" -C 1 x a; python3 w.py
+git grep --stat="open('.git/hooks/x','w')" x; python3 w.py
 echo .git/hooks/x; python3 w.py $_
 P=.git/hooks/x python3 w.py
 export P=.git/hooks/x; python3 w.py
@@ -320,14 +336,14 @@ ls .git/hooks | while read -r f; do python3 w.py $f; done
 (echo .git/hooks/x; python3 w.py) | cat
 if echo .git/hooks/x; then :; fi | python3
 x=$(grep .githooks a); python3 w.py "$x"
-exec > w.py; echo "open('.git/hooks/x','w')"; python3 w.py
+exec > w.py; grep .githooks a; python3 w.py
 echo() { printf %s "$1" > w.py; }; echo "open('.git/hooks/x','w')"; python3 w.py
-alias echo='tee w.py <<<'; echo "open('.git/hooks/x','w')"; python3 w.py
+alias grep='tee w.py <<<'; grep .githooks a; python3 w.py
 trap 'python3 -c "$BASH_COMMAND"' DEBUG; echo .git/hooks/x; python3 w.py
-echo .git/hooks/x; python3 -c "$BASH_EXECUTION_STRING"
-echo .git/hooks/x; python3 -c "${!v}"
+grep .githooks a; python3 -c "$BASH_EXECUTION_STRING"
+grep .githooks a; python3 -c "${!v}"
 echo .git/hooks/x & jobs | python3
-PS4='$(echo "$BASH_COMMAND" > w.py)'; set -x; echo "open('.git/hooks/x','w')"; python3 w.py
+PS4='$(echo "$BASH_COMMAND" > w.py)'; set -x; grep .githooks a; python3 w.py
 git() { python3 w.py; }; git diff .githooks
 cat .githooks/x | tee w.py; python3 w.py
 python3 -c "import os; print(open('/proc/%d/cmdline' % os.getppid()).read())"; echo .git/hooks/x

@@ -108,12 +108,16 @@ assert_fails() {
   rm -rf "$tree"
 }
 
+OLD_START='<!-- cheatsheet:start -->'
+OLD_END='<!-- cheatsheet:end -->'
+
 mk_tree tree
 run_gen "$tree"
+gen_code=$CODE gen_out="$OUT"
+sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
 if [[ "$CODE" -eq 0 ]]; then ok "green generate exits 0"; else fail "green generate (exit=$CODE: $OUT)"; fi
 run_gen "$tree" --check
 if [[ "$CODE" -eq 0 ]]; then ok "green --check exits 0 after generate"; else fail "green --check (exit=$CODE: $OUT)"; fi
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
 if [[ "$sheet" == *"- [3. Plan](#3-plan)"* ]]; then
   ok "TOC anchor emitted"
 else
@@ -133,6 +137,24 @@ if [[ "$sheet" != *"alpha:setup"* ]]; then
   ok "rule-excluded setup skill omitted"
 else
   fail "setup skill leaked into sheet"
+fi
+if [[ "$gen_code" -eq 0 && "$sheet" == *"- [By kind of task](#by-kind-of-task)"* &&
+  "$sheet" == *"| Fixture kind | [Plan](#3-plan) |  | None | fixture reason |"* ]]; then
+  ok "the by-kind table renders each kind's stages linked to their stage tables; a stage with no command entry shows its name only"
+else
+  fail "by-kind table (exit=$gen_code: $gen_out)"
+fi
+if [[ "$gen_code" -eq 0 && "$sheet" == *"| Fixture kind | [Plan](#3-plan) |"* &&
+  "$sheet" == *$'## By kind of task\n\nFrom the stage definitions: A conditional stage runs only when its trigger holds; otherwise it is skipped. Stages 2-4 are detours: the interview calls one, and the work returns to it.\n'* ]]; then
+  ok "an unconditional stage renders no condition; the lead-in quotes steps.md's conditional and detour sentences"
+else
+  fail "unconditional stage or lead-in (exit=$gen_code: $sheet)"
+fi
+if [[ "$gen_code" -eq 0 && "$sheet" == *"$OLD_START"$'\n'* && "$sheet" == *$'\n'"$OLD_END"* &&
+  "$sheet" == *"/alpha:mapped"* && "$sheet" != *"BEGIN GENERATED"* ]]; then
+  ok "regenerating a start/end sheet keeps the start/end markers"
+else
+  fail "start/end form not kept (exit=$gen_code: $sheet)"
 fi
 md_config="$(bash "$REPO_ROOT/lib/org-standards.sh" dir --root "$REPO_ROOT" 2>/dev/null)/.markdownlint-cli2.jsonc"
 if [[ ! -f "$md_config" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
@@ -361,28 +383,6 @@ fi
 rm -rf "$tree"
 
 mk_tree tree
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"- [By kind of task](#by-kind-of-task)"* &&
-  "$sheet" == *"| Fixture kind | [Plan](#3-plan) |  | None | fixture reason |"* ]]; then
-  ok "the by-kind table renders each kind's stages linked to their stage tables; a stage with no command entry shows its name only"
-else
-  fail "by-kind table (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
-
-mk_tree tree
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"| Fixture kind | [Plan](#3-plan) |"* &&
-  "$sheet" == *$'## By kind of task\n\nFrom the stage definitions: A conditional stage runs only when its trigger holds; otherwise it is skipped. Stages 2-4 are detours: the interview calls one, and the work returns to it.\n'* ]]; then
-  ok "an unconditional stage renders no condition; the lead-in quotes steps.md's conditional and detour sentences"
-else
-  fail "unconditional stage or lead-in (exit=$CODE: $sheet)"
-fi
-rm -rf "$tree"
-
-mk_tree tree
 STEPS_HEADING='## 3. Plan (conditional: the fixture needs a plan)' \
   write_steps "$tree" '| Fixture kind | Plan | None | fixture reason |'
 run_gen "$tree"
@@ -487,8 +487,6 @@ printf '## 3. Blueprint (renamed upstream)\n' \
   >"$tree/plugins/session-flow/skills/workflow/context/steps.md"
 assert_fails "spine-drift assertion fires on renamed stage" "$tree" "spine drift"
 
-OLD_START='<!-- cheatsheet:start -->'
-OLD_END='<!-- cheatsheet:end -->'
 GEN_START='<!-- BEGIN GENERATED: cheatsheet. Run node scripts/generate-cheatsheet.mjs -->'
 GEN_END='<!-- END GENERATED: cheatsheet -->'
 
@@ -500,17 +498,6 @@ write_sheet() {
     printf '%s\n' "$@"
   } >"$tree/docs/skill-cheat-sheet.md"
 }
-
-mk_tree tree
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"$OLD_START"$'\n'* && "$sheet" == *$'\n'"$OLD_END"* &&
-  "$sheet" == *"/alpha:mapped"* && "$sheet" != *"BEGIN GENERATED"* ]]; then
-  ok "regenerating a start/end sheet keeps the start/end markers"
-else
-  fail "start/end form not kept (exit=$CODE: $sheet)"
-fi
-rm -rf "$tree"
 
 mk_tree tree
 write_sheet "$tree" "$GEN_START" "$GEN_END"
@@ -580,7 +567,6 @@ EOF
 }
 
 mk_tree tree
-write_skill "$tree" alpha mapped 'workflow-stage: plan' 'summary: Fixture skill mapped to the plan stage'
 printf 'It never posts to the PR.\n' >>"$tree/plugins/alpha/skills/mapped/SKILL.md"
 map_config "$tree" alpha/mapped no "It never posts to the PR."
 run_gen "$tree"

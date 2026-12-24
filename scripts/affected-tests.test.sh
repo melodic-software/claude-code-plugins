@@ -896,8 +896,8 @@ if has_line "$OUT" eco/hop/Far.Tests.ps1 && ! has_line "$OUT" eco/hop/far-runner
 else
   fail "R4: the transition budget was not applied (rc=$RC): $OUT"
 fi
-run_sel "$repo" eco/hop/hop-tool.sh
-if ! has_line "$OUT" eco/hop/test_hop_listing.py; then
+run_sel "$repo" --allow-unmapped eco/hop/hop-tool.sh
+if [[ "$RC" -eq 0 ]] && ! has_line "$OUT" eco/hop/test_hop_listing.py; then
   ok "R4: a bare shell-script name in another language is not a dependency"
 else
   fail "R4: a bare .sh name selected a Python suite (rc=$RC): $OUT"
@@ -1480,11 +1480,11 @@ printf '# guide\n' >"$repo/plugins/alpha/fixtures/docs/guide.md"
 run_sel "$repo" README.md
 root_out="$OUT"
 run_sel "$repo" plugins/alpha/README.md
-if has_line "$root_out" zz-root-local.test.sh && ! has_line "$root_out" scripts/zz-root-readme.test.sh &&
+if [[ "$RC" -eq 0 ]] && has_line "$root_out" zz-root-local.test.sh && ! has_line "$root_out" scripts/zz-root-readme.test.sh &&
   ! has_line "$root_out" plugins/alpha/tests/readme.test.sh && ! has_line "$OUT" plugins/alpha/tests/readme.test.sh; then
   ok "ambiguous: a path spelling only the name does not resolve; the file's own directory does"
 else
-  fail "ambiguous: name-only path resolution wrong: [$root_out] [$OUT]"
+  fail "ambiguous: name-only path resolution wrong (rc=$RC): [$root_out] [$OUT]"
 fi
 run_sel "$repo" docs/guide.md
 if [[ "$RC" -eq 0 ]] && ! has_line "$OUT" scripts/zz-root-path.test.sh; then
@@ -1728,7 +1728,7 @@ else
 fi
 rm -rf "$repo"
 
-help_out="$(bash scripts/affected-tests.sh --help)"
+help_out="$(bash "$SCRIPT" --help)"
 if contains "$help_out" '--each-from' && contains "$help_out" 'Exit: 0'; then
   ok "--help lists the flags and the exit codes"
 else

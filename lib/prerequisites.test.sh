@@ -16,7 +16,7 @@ fail() {
   printf 'FAIL: %s\n' "$1" >&2
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 EMPTY="$WORK/empty-path"
 mkdir -p "$EMPTY"

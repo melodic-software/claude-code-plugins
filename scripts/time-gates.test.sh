@@ -6,7 +6,7 @@ TIMER="$ROOT/scripts/time-gates.sh"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf "$scratch"' EXIT
 stub_root="$scratch/tree"
 gates=(

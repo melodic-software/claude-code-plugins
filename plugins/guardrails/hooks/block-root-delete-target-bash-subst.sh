@@ -150,7 +150,13 @@ rdt_scan_body() {
   # shellcheck disable=SC2034 # false-positive: read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
   rdt_names_deleter "${b,,}" || return 0
-  [[ "${rdt_span_gate:-}" == word ]] && rdt_span_prose "$b" && return 0
+  if [[ "${rdt_span_gate:-}" == word ]]; then
+    rdt_span_prose "$b" && return 0
+    if [[ "${2:-}" == tick ]] && ((++RDT_SPANS <= RDT_MAX_SPANS)) && hook::_c_locale rdt_prog_inert; then
+      local HOOK_BPS_MEMO=1
+      rdt_span_unparsable "$b" && return 0
+    fi
+  fi
   local rdt_span_gate=
   rdt_scanned=$((rdt_scanned + ${#b}))
   ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "bodies-too-long"
@@ -165,6 +171,66 @@ rdt_span_prose() {
   st="${lb//[\'\"\`\\]/}"
   [[ "$lb"$'\n'"$st"$'\n'"${st//[$'\n\r']/}" =~ $word_re ]] && return 1
   return 0
+}
+
+# shellcheck disable=SC2034,SC2154 # false-positive: hook::_bps_shfmt_to fills out and sets HOOK_BPS_FAIL
+rdt_span_unparsable() {
+  local out l rdt_span_gate=
+  hook::_bps_shfmt_to out "$1" && return 1
+  [[ "$HOOK_BPS_FAIL" == "shfmt rejects it as bash:"* ]] || return 1
+  [[ "$1" == *$'\n'* ]] || return 0
+  while IFS= read -r l; do
+    rdt_names_deleter "${l,,}" || continue
+    ((++RDT_SPAN_LINES <= RDT_MAX_SPAN_LINES)) || return 1
+    if hook::_bps_shfmt_to out "$l"; then
+      rdt_scanned=$((rdt_scanned + ${#l}))
+      ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "bodies-too-long"
+      rdt_parse "$l"
+    elif [[ "$HOOK_BPS_FAIL" != "shfmt rejects it as bash:"* ]]; then
+      return 1
+    fi
+  done <<<"$1"
+  return 0
+}
+
+RDT_MAX_SPAN_LINES=32
+RDT_SPAN_LINES=0
+RDT_MAX_SPANS=32
+RDT_SPANS=0
+RDT_PY_MODS='(os|os\.path|sys|re|json|pathlib|textwrap|string|datetime|time|math|collections|itertools|functools|shutil|tempfile|glob|fnmatch|csv|io|difflib|hashlib|copy|enum|random|statistics|decimal|fractions|html|urllib\.parse|base64|struct|unicodedata|tomllib|argparse|pprint)'
+RDT_PY_REACH='(^|[^A-Za-z0-9_])_*(system|popen|exec|eval|compile|spawn|posix_spawn|fork|startfile|breakpoint|getattr|setattr|globals|locals|vars|modules|builtins|importlib|inspect|operator|attrgetter|methodcaller|ctypes|subprocess|pty|asyncio|FunctionType|Formatter|getframe|current_frames|[a-z]+_frame|f_builtins|f_globals|f_locals)[A-Za-z0-9_]*'
+RDT_JS_MODS='(node:)?(fs|fs/promises|path|os|util|url|assert|crypto|querystring|buffer|zlib)'
+RDT_JS_REACH='(^|[^A-Za-z0-9_$])_*(eval|Function|AsyncFunction|GeneratorFunction|constructor|child_process|exec|spawn|fork|vm|module|mainModule|binding|process|createRequire|worker_threads|Worker|cluster|global|globalThis|Reflect|Proxy|WebAssembly|getOwn[A-Za-z]*|getPrototypeOf|prototype|__[a-z]+)[A-Za-z0-9_]*'
+RDT_JS_COMPUTED='([]A-Za-z0-9_$)}"'\''`.][[:space:]]*\[[[:space:]]*([^0-9[:space:]]|[0-9]+[^]0-9]))|(\][[:space:]]*:)|([{,][[:space:]]*\[)|\\[ux]'
+
+# shellcheck disable=SC2154 # false-positive: rdt_prog, rdt_prog_lang and rdt_prog_ok belong to rdt_scan_gated
+rdt_prog_inert() {
+  [[ -z "$rdt_prog_ok" ]] || return "$rdt_prog_ok"
+  rdt_prog_ok=1
+  local t="$rdt_prog" l seg name m q
+  for q in $'\xe2\x80' $'\xe2\x86' $'\xe2\x9c'; do t="${t//"$q"[$'\x80'-$'\xbf']/ }"; done
+  [[ "$t" != *[$'\x80'-$'\xff']* ]] || return 1
+  if [[ "$rdt_prog_lang" == py ]]; then
+    name='[A-Za-z_][A-Za-z0-9_]*'
+    local imp="^[[:space:]]*import[[:space:]]+$RDT_PY_MODS([[:space:]]+as[[:space:]]+$name)?([[:space:]]*,[[:space:]]*$RDT_PY_MODS([[:space:]]+as[[:space:]]+$name)?)*[[:space:]]*(#.*)?\$"
+    local from="^[[:space:]]*from[[:space:]]+${RDT_PY_MODS}[[:space:]]+import[[:space:]]+[A-Za-z0-9_,*([:space:])]*(#.*)?\$"
+    [[ ! "$t" =~ \\$'\n'[[:space:]]*import ]] || return 1
+    while IFS= read -r l; do
+      while IFS= read -r seg; do
+        [[ "$seg" =~ (^|[^A-Za-z0-9_])import([^A-Za-z0-9_]|$) ]] || continue
+        [[ "$seg" =~ $imp || "$seg" =~ $from ]] || return 1
+      done <<<"${l//;/$'\n'}"
+    done <<<"$t"
+    for q in __name__ __main__ __file__ 're.compile('; do t="${t//"$q"/ }"; done
+    [[ "$t" != *__* && ! "$t" =~ $RDT_PY_REACH ]] || return 1
+  else
+    for q in stdout stderr stdin argv env exit exitCode cwd platform; do t="${t//process.$q/x }"; done
+    m="(require[[:space:]]*\\([[:space:]]*(\"$RDT_JS_MODS\"|'$RDT_JS_MODS')[[:space:]]*\\))|(^|[[:space:]])import[[:space:]][^\"'\`();]*from[[:space:]]*(\"$RDT_JS_MODS\"|'$RDT_JS_MODS')"
+    while [[ "$t" =~ $m ]]; do t="${t/"${BASH_REMATCH[0]}"/x }"; done
+    [[ ! "$t" =~ (^|[^A-Za-z0-9_$])(require|import)([^A-Za-z0-9_$]|$) ]] || return 1
+    [[ ! "$t" =~ $RDT_JS_REACH && ! "$t" =~ $RDT_JS_COMPUTED ]] || return 1
+  fi
+  rdt_prog_ok=0
 }
 
 rdt_hd_plain() {
@@ -220,11 +286,13 @@ rdt_hd_interp() {
   bq="$before"$'\n'"${bq//[\'\"\`]/}"
   [[ "$bq" == *PATH* || "$bq" == *"$w0"* ]] && return 1
   [[ "$bq" =~ $rebind_re || "$bq" =~ $RDT_LIT_RESERVED_RE || "$bq" =~ $RDT_LIT_FORBID_RE ]] && return 1
-  return 0
+  RDT_HD_INTERP="$w0"
 }
 
+# shellcheck disable=SC2034 # false-positive: read by rdt_prog_inert through dynamic scope
 rdt_scan_gated() {
-  local rdt_span_gate=word
+  local rdt_span_gate=word rdt_prog="$1" rdt_prog_lang=py rdt_prog_ok=""
+  (($2 == 2)) && rdt_prog_lang=js
   rdt_scan_substitutions "$1" nested
 }
 
@@ -271,7 +339,7 @@ rdt_scan_substitutions() {
         if ((${hd_quoted[k]:-0})); then
           :
         elif ((${hd_interp[k]:-0})); then
-          rdt_scan_gated "${hd_body[k]}"
+          rdt_scan_gated "${hd_body[k]}" "${hd_interp[k]}"
         else
           rdt_scan_substitutions "${hd_body[k]}" nested
         fi
@@ -333,7 +401,10 @@ rdt_scan_substitutions() {
         hlit=0 hi=0
         [[ -z "$nested" && hcmt -lt 0 && pd -eq 0 && "${s:hstart:i-hstart}" =~ $hd_word_re ]] && hlit=1
         ((hlit)) && [[ "$pre" == "$hfull" ]] && rdt_hd_plain "$pre" && rdt_hd_reader "$pre" || hq=0
-        ((hlit)) && rdt_hd_interp "$hfull" && hi=1
+        if ((hlit)) && rdt_hd_interp "$hfull"; then
+          hi=1
+          [[ "$RDT_HD_INTERP" == node* ]] && hi=2
+        fi
         hd_delim+=("$hd")
         hd_strip+=("$hs")
         hd_quoted+=("$hq")
@@ -435,7 +506,7 @@ rdt_scan_substitutions() {
           q="${st_q[pd]}"
           sd=$((sd - 1))
           st=${st_start[pd]}
-          rdt_scan_body "${s:st:i-st}"
+          rdt_scan_body "${s:st:i-st}" tick
         else
           sd=$((sd + 1))
           ((sd > MAX_SUBST_DEPTH)) && rdt_block "nesting-too-deep"
@@ -463,6 +534,6 @@ rdt_scan_substitutions() {
   for ((k = 0; k < pd; k++)); do
     ((st_kind[k] == 0)) && continue
     st=${st_start[k]}
-    rdt_scan_body "${s:st}"
+    if ((st_kind[k] == 2)); then rdt_scan_body "${s:st}" tick; else rdt_scan_body "${s:st}"; fi
   done
 }

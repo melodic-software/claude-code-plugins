@@ -143,15 +143,22 @@ run() {
   sleeps=$(paste -sd' ' "$TMP_ROOT/sleeps")
 }
 fresh() { ci_gh_read::reset "$TMP_ROOT" $((NOW + 600)); }
-check() {
+run_matches() {
   if [[ "$rc" -ne "$2" ]]; then
     fail "$1: expected rc=$2 got rc=$rc out='$out'"
   elif [[ "$calls" -ne "$3" ]]; then
     fail "$1: expected $3 call(s) got $calls: '$(cat "$TMP_ROOT/log")'"
-  elif [[ "$sleeps" != "$4" ]]; then
+  elif [[ -n "${4:-}" && "$out" != *"$4"* ]]; then
+    fail "$1: output lacks '$4': '$out'"
+  else
+    return 0
+  fi
+  return 1
+}
+check() {
+  run_matches "$1" "$2" "$3" "${5:-}" || return 0
+  if [[ "$sleeps" != "$4" ]]; then
     fail "$1: expected sleeps '$4' got '$sleeps'"
-  elif [[ -n "${5:-}" && "$out" != *"$5"* ]]; then
-    fail "$1: output lacks '$5': '$out'"
   elif [[ -n "${6:-}" && "$out" == *"$6"* ]]; then
     fail "$1: output has '$6': '$out'"
   else
@@ -284,17 +291,9 @@ jitter() {
   done
   [[ "${1:-}" != -- ]] || want_out="$2"
   read -ra got <<<"$sleeps"
-  if [[ "$rc" -ne "$want_rc" ]]; then
-    fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
-    return
-  elif [[ "$calls" -ne "$want_calls" ]]; then
-    fail "$label: expected $want_calls call(s) got $calls: '$(cat "$TMP_ROOT/log")'"
-    return
-  elif [[ "${#got[@]}" -ne "${#ceilings[@]}" ]]; then
+  run_matches "$label" "$want_rc" "$want_calls" "$want_out" || return 0
+  if [[ "${#got[@]}" -ne "${#ceilings[@]}" ]]; then
     fail "$label: expected ${#ceilings[@]} sleep(s) got '$sleeps'"
-    return
-  elif [[ -n "$want_out" && "$out" != *"$want_out"* ]]; then
-    fail "$label: output lacks '$want_out': '$out'"
     return
   fi
   for i in "${!ceilings[@]}"; do

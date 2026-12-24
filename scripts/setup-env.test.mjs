@@ -55,21 +55,24 @@ function restrictedPath(names) {
   return `${stubs}:${tools}`;
 }
 
+const scriptEnv = (env) => ({
+  ...process.env,
+  PATH: `${stubs}:${process.env.PATH}`,
+  HOME: join(dir, "home"),
+  GITHUB_PATH: "",
+  GITHUB_ENV: "",
+  SETUP_ENV_PLAYWRIGHT: "",
+  SETUP_ENV_TOOL_CACHE: join(dir, "toolcache"),
+  SETUP_ENV_VENV: "",
+  CI: "true",
+  ...env,
+});
+
 function run(args = [], env = {}) {
   writeFileSync(log, "");
   const result = spawnSync(bash, [script, "--root", root, ...args], {
     encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${stubs}:${process.env.PATH}`,
-      HOME: join(dir, "home"),
-      GITHUB_PATH: "",
-      GITHUB_ENV: "",
-      SETUP_ENV_PLAYWRIGHT: "",
-      SETUP_ENV_TOOL_CACHE: join(dir, "toolcache"),
-      CI: "true",
-      ...env,
-    },
+    env: scriptEnv(env),
   });
   return {
     ...result,
@@ -277,13 +280,7 @@ test("a relative --root resolves against the caller's directory", () => {
   const r = spawnSync(bash, [script, "--root", "repo"], {
     cwd: dir,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${stubs}:${process.env.PATH}`,
-      GITHUB_PATH: pathFile,
-      SETUP_ENV_PLAYWRIGHT: "",
-      CI: "true",
-    },
+    env: scriptEnv({ GITHUB_PATH: pathFile }),
   });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(

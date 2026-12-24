@@ -62,6 +62,18 @@ same_as_subst 'stderr is dropped' 'echo err >&2; echo out'
 same_as_subst 'a NUL is dropped' 'printf "a\0b\n"'
 
 shim crlf 'printf "a\r\nb\r\n"'
+shim lost 'echo x >>"$1"; n=$(wc -l <"$1"); echo "run $((n))"; ((n > $2)) || exit 255'
+got="" rc=0
+rdt_bounded_to got 10 "$SHIMS/lost" "$TEST_TMPDIR/lost-once" 1 || rc=$?
+if [[ "$rc:$got" == "0:run 2" ]]; then ok "a status of 255 is asked again"; else no "a status of 255 is asked again" "rc=$rc got=[$got]"; fi
+got="" rc=0
+rdt_bounded_to got 10 "$SHIMS/lost" "$TEST_TMPDIR/lost-always" 99 || rc=$?
+if [[ "$rc:$got" == "255:run 2" ]]; then ok "a status of 255 is asked again only once"; else no "a status of 255 is asked again only once" "rc=$rc got=[$got]"; fi
+shim lost-late 'echo x >>"$1"; n=$(wc -l <"$1"); ((n > 1)) && exec sleep 30; sleep 2; exit 255'
+rc=0
+SECONDS=0
+rdt_bounded_to got 3 "$SHIMS/lost-late" "$TEST_TMPDIR/lost-late" || rc=$?
+if ((rc == 124 && SECONDS <= 4)); then ok "asking again keeps the time limit"; else no "asking again keeps the time limit" "rc=$rc after $SECONDS s"; fi
 rdt_bounded_to got 10 "$SHIMS/crlf"
 if [[ "$got" == $'a\nb' ]]; then ok 'carriage returns removed'; else no 'carriage returns removed' "[$got]"; fi
 
