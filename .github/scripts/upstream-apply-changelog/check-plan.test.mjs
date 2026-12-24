@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
+import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const SCRIPT = new URL("./check-plan.sh", import.meta.url).pathname;
 const RELEASE = "2.1.300";
 const BASE = "a".repeat(40);
 
-function check(t, planText) {
-  const dir = mkdtempSync(join(tmpdir(), "uac-check-plan-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+function check(planText) {
+  const dir = tempDir("uac-check-plan-");
   if (planText !== undefined) writeFileSync(join(dir, "plan.json"), planText);
   const OUT = join(dir, "out");
   const r = spawnSync("bash", [SCRIPT], { env: { PATH: process.env.PATH, IN: dir, OUT, RELEASE, BASE_SHA: BASE }, encoding: "utf8" });
@@ -28,8 +28,8 @@ const plan = (over = {}) =>
     ...over,
   });
 
-test("a valid plan leaves the plan and the text publish posts", (t) => {
-  const { status, log, dir, OUT } = check(t, plan());
+test("a valid plan leaves the plan and the text publish posts", () => {
+  const { status, log, dir, OUT } = check(plan());
   assert.equal(status, 0, log);
   assert.match(log, /1 handoffs/);
   assert.equal(readFileSync(join(OUT, "plan.json"), "utf8"), plan());
@@ -43,8 +43,8 @@ test("each broken input fails the step with its own error and writes no output",
     "a plan that names a branch": [plan({ branches: [{ plugin: "x", branch: "SECRET-NAME" }] }), "::error::ci-plan.json: branches is not empty; this lane opens no pull request"],
   };
   for (const [name, [text, error]] of Object.entries(cases)) {
-    await t.test(name, (t) => {
-      const { status, log, OUT } = check(t, text);
+    await t.test(name, () => {
+      const { status, log, OUT } = check(text);
       assert.equal(status, 1, log);
       assert.ok(log.includes(error), log);
       assert.equal(log.includes("SECRET-NAME"), false);

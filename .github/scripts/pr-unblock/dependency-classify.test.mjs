@@ -48,11 +48,12 @@ const commit = (message, { sha = "d".repeat(40), name = "dependabot[bot]", email
   sha,
   commit: { message, author: { name, email }, ...signed },
 });
+const ACTIONS_BOT = { name: "github-actions[bot]", email: "41898282+github-actions[bot]@users.noreply.github.com" };
 
 const NO_POLICY = { autoMerge: { reviewOnly: [] } };
 
-const tier = (title, { body = "", ref = NPM, ci = "success", commits = [] } = {}) =>
-  classify({ author: "dependabot[bot]", headRef: ref, title, body, labels: [], ciStatus: ci, commits, policy: NO_POLICY });
+const tier = (title, { body = "", ref = NPM, ci = "success", commits = [], policy = NO_POLICY } = {}) =>
+  classify({ author: "dependabot[bot]", headRef: ref, title, body, labels: [], ciStatus: ci, commits, policy });
 
 test("a pull request another author opened is not classified", () => {
   assert.equal(classify({ author: "octocat", title: "bump x from 1.0.0 to 1.0.1" }), null);
@@ -112,8 +113,7 @@ test("an actions update from an unlisted publisher is review", () => {
 const OWN_POLICY = { ...NO_POLICY, fastTrack: { own: ["melodic-software/*"] } };
 const RUN_CLI = "melodic-software/ci-workflows/.github/actions/run-claude-cli";
 const OWN_REF = "dependabot/github_actions/first-party-actions-0a1b2c3d4e";
-const own = (title, { body = "", commits = [], policy = OWN_POLICY } = {}) =>
-  classify({ author: "dependabot[bot]", headRef: OWN_REF, title, body, labels: [], ciStatus: "success", commits, policy });
+const own = (title, options = {}) => tier(title, { ref: OWN_REF, policy: OWN_POLICY, ...options });
 const ownGroup = (...lines) => [`build: Bump the first-party-actions group across 1 directory with ${lines.length} updates`, lines.map(([name, from, to]) => `Updates \`${name}\` from ${from} to ${to}\n`).join("")];
 
 test("an own release's 0.x minor update is auto", () => {
@@ -382,8 +382,7 @@ test("paths another checked commit touched pass", () => {
 
 const ACTIONS_COMMIT = commit("chore(plugins): release bump [dependabot skip]", {
   sha: "e".repeat(40),
-  name: "github-actions[bot]",
-  email: "41898282+github-actions[bot]@users.noreply.github.com",
+  ...ACTIONS_BOT,
 });
 const FIX = commit("fix: adapt [dependabot skip]", { sha: "f".repeat(40), name: "lanes", email: "lanes@example.test" });
 
@@ -462,7 +461,7 @@ test("a Dependabot author GitHub did not verify or commit is review", () => {
 });
 
 test("any github-actions[bot] commit is review, even one touching only covered files", () => {
-  const actions = (message) => commit(message, { sha: H, name: "github-actions[bot]", email: "41898282+github-actions[bot]@users.noreply.github.com" });
+  const actions = (message) => commit(message, { sha: H, ...ACTIONS_BOT });
   const lock = (sha) => (sha === H ? [LOCK.filename] : null);
   for (const message of ["release [dependabot skip]", "release"]) {
     const result = full([commit(""), actions(message)], [LOCK], lock);
