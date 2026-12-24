@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/check-performance-ceilings.sh lib/ratchet.py
+# test-scope: .github/scripts/pr-require-checks/check-performance-ceilings.sh lib/ratchet.py .github/actions/pr-require-checks/check-plugins/action.yml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -105,10 +105,21 @@ fi
 
 write_ceiling 5
 check_against ""
-if [[ "$rc" -eq 0 ]]; then
-  ok "still checks the counters when the lane has no base"
+if [[ "$rc" -eq 0 && "$out" == *"::notice::No lane base"* ]]; then
+  ok "says that raises are not checked when the lane has no base"
 else
-  bad "still checks the counters when the lane has no base" "rc=$rc out=$out"
+  bad "says that raises are not checked when the lane has no base" "rc=$rc out=$out"
+fi
+
+ceilings_step="$(awk '
+  /^  - / { step = "" }
+  { step = step $0 "\n" }
+  /check-performance-ceilings\.sh/ { printf "%s", step }
+' "$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml")"
+if [[ "$ceilings_step" == *"DIFF_BASE: \${{ inputs.lane-base }}"* ]]; then
+  ok "the Check Plugins step passes the lane base"
+else
+  bad "the Check Plugins step passes the lane base" "step=$ceilings_step"
 fi
 
 test_harness::report
