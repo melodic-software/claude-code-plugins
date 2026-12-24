@@ -202,7 +202,6 @@ else
 fi
 
 SCHEMA="$LIB_DIR/../docs/contracts/hook-telemetry/envelope.schema.json"
-[[ -s "$SCHEMA" ]] || SCHEMA="$LIB_DIR/../docs/conventions/hook-telemetry/envelope.schema.json"
 CAP_E="$WORK/cap-e"
 sink_e=$(make_sink "cat >\"$CAP_E\"")
 emit_with_sink "$sink_e" "$WORK"
@@ -239,19 +238,10 @@ expect_envelope pass "an explicit schema-file argument" "$ENV_GOOD" "$SCHEMA"
 HOOK_ENVELOPE_SCHEMA="$SCHEMA" expect_envelope pass "the HOOK_ENVELOPE_SCHEMA override" "$ENV_GOOD"
 
 home_case() {
-  local label="$1" repo="$WORK/home-${RANDOM}" home
-  shift
-  mkdir -p "$repo/lib"
+  local label="$1" repo="$WORK/home-${RANDOM}"
+  mkdir -p "$repo/lib" "$repo/docs/contracts/hook-telemetry"
   cp "$LIB_DIR/hook-test-sink.sh" "$repo/lib/"
-  for home in "$@"; do
-    mkdir -p "$repo/docs/$home/hook-telemetry"
-    cp "$SCHEMA" "$repo/docs/$home/hook-telemetry/envelope.schema.json"
-  done
-  if [[ " $* " == *" contracts "* ]]; then
-    mkdir -p "$repo/docs/conventions/hook-telemetry"
-    printf '{"$ref": "../../contracts/hook-telemetry/envelope.schema.json"}\n' \
-      >"$repo/docs/conventions/hook-telemetry/envelope.schema.json"
-  fi
+  cp "$SCHEMA" "$repo/docs/contracts/hook-telemetry/envelope.schema.json"
   if (
     unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
     git init -q "$repo" &&
@@ -263,8 +253,7 @@ home_case() {
     fail "check_envelope: the default schema should resolve $label: $(<"$WORK/home.err")"
   fi
 }
-home_case "under docs/conventions/ alone (before the move)" conventions
-home_case "under docs/contracts/ past the stub at docs/conventions/ (after the move)" contracts
+home_case "under docs/contracts/"
 
 mapfile -t REQUIRED < <(jq -r '.required[]' "$SCHEMA")
 if ((${#REQUIRED[@]} > 0)); then

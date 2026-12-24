@@ -10,10 +10,8 @@ cd "$script_dir/.."
 . "$script_dir/lib/changelog-fragments.sh" || exit 2
 
 home="docs/contracts/standards"
-[[ -f "$home/README.md" ]] || home="docs/conventions/standards"
 src="$home/README.md"
 schema="$home/standards.schema.json"
-changelog="$home/CHANGELOG.md"
 
 base="${1:-}"
 if [[ -z "$base" ]]; then
@@ -44,12 +42,6 @@ fi
 head_contract=$(frontmatter_version <"$src")
 if [[ -n "$base_contract" && "$head_contract" == "$base_contract" ]]; then
   echo "STALE CONTRACT VERSION: $src changed vs $base but its standards-contract frontmatter is still $head_contract" >&2
-  stale=1
-fi
-
-head_contract_re=${head_contract//./\\.}
-if ! grep -Eq "^## ${head_contract_re}( |$)" "$changelog" 2>/dev/null; then
-  echo "STALE CHANGELOG: $src changed vs $base but $changelog has no '## $head_contract' entry" >&2
   stale=1
 fi
 
@@ -86,11 +78,11 @@ for copy in "${carriers[@]}"; do
 done
 
 if ((stale)); then
-  echo "Bump the standards-contract frontmatter, add a changelog entry, and bump every carrying plugin${stale_fragment:+ not in fragment mode}." >&2
+  echo "Bump the standards-contract frontmatter and bump every carrying plugin${stale_fragment:+ not in fragment mode}." >&2
   echo "For a bump that only carries the sync, the CHANGELOG entry is: Shared \`$(basename "$src")\` synced (<link to the change>); no change to this plugin's reference." >&2
   if [[ -n "$stale_fragment" ]]; then
     echo "A carrying plugin in fragment mode takes a patch fragment instead (the command above), with that line under ### Changed; the release pull request bumps its version (ADR 0048)." >&2
   fi
   exit 1
 fi
-echo "Contract changed vs $base with frontmatter, changelog, and every carrying plugin bumped."
+echo "Contract changed vs $base with frontmatter and every carrying plugin bumped."

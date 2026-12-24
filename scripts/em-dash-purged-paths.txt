@@ -51,14 +51,12 @@ docs/adr/*.md
 docs/contracts/authoring-formats/*.md
 docs/contracts/commit-convention/*.md
 docs/contracts/config-cascade/*.md
-docs/contracts/consumer-config-layering/*.md
 docs/contracts/detector-findings/*.md
 docs/contracts/ecosystem-commands/*.md
 docs/contracts/enforcement-ladder/*.md
 docs/contracts/finding-suppression/*.md
 docs/contracts/hook-budget/*.md
 docs/contracts/hook-config-delivery/*.md
-docs/contracts/hook-input-rewriting/*.md
 docs/contracts/hook-observability/*.md
 docs/contracts/hook-precision/*.md
 docs/contracts/hook-telemetry/*.md
@@ -76,8 +74,6 @@ docs/contracts/retired-conventions/*.md
 docs/contracts/seam-phrasing/*.md
 docs/contracts/shell-test-helpers/*.md
 docs/contracts/standards/*.md
-docs/contracts/standards/examples/*.md
-docs/contracts/tracker-reference-form/*.md
 docs/contracts/type-discipline/*.md
 docs/contracts/untrusted-content/*.md
 docs/contracts/windows-path-emit/*.md

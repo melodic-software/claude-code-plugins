@@ -2382,8 +2382,8 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
             ".claude/agent-memory/x/MEMORY.md",
             "plugins/x/.claude/a/b/c.txt",
             "plugins/x/.claude-lane/profile.json",
-            "docs/conventions/instruction-exception-register/README.md",
-            "docs/conventions/untrusted-content/README.md",
+            "docs/contracts/instruction-exception-register/README.md",
+            "docs/contracts/untrusted-content/README.md",
             "docs/standards/README.md",
         )
         for path in paths:

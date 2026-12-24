@@ -78,12 +78,6 @@ ALLOWLIST = [
         "docs/contracts/enforcement-ladder/v1.md",
         RUNG_LINE,
     ),
-    path(
-        "rung",
-        "docs/conventions/enforcement-ladder/**",
-        "docs/conventions/enforcement-ladder/README.md",
-        RUNG_LINE,
-    ),
     path("rung", "**/enforcement-ladder.md", "docs/enforcement-ladder.md", RUNG_LINE),
     phrase(
         "rung",
@@ -109,12 +103,6 @@ ALLOWLIST = [
         "rung",
         "docs/contracts/loop-lane/**",
         "docs/contracts/loop-lane/v1.md",
-        RUNG_LINE,
-    ),
-    path(
-        "rung",
-        "docs/conventions/loop-lane/**",
-        "docs/conventions/loop-lane/README.md",
         RUNG_LINE,
     ),
     path(
@@ -385,12 +373,6 @@ ALLOWLIST = [
         "tier-precedence",
         "docs/contracts/enforcement-ladder/**",
         "docs/contracts/enforcement-ladder/v1.md",
-        TIER_LINE,
-    ),
-    path(
-        "tier-precedence",
-        "docs/conventions/enforcement-ladder/**",
-        "docs/conventions/enforcement-ladder/README.md",
         TIER_LINE,
     ),
     path(

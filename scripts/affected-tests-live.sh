@@ -51,7 +51,6 @@ select_for() {
 }
 
 standards_src=docs/contracts/standards/README.md
-[[ -f "$standards_src" ]] || standards_src=docs/conventions/standards/README.md
 manifest=scripts/sync-shared-copies.sh
 manifest_rc=0
 manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?

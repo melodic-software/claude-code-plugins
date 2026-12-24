@@ -13474,8 +13474,7 @@ Internal simplification, no behavior change.
   validator (all five review-caught during #975). Absent everywhere → the bundled portable default:
   `Summary` and `Test plan` only (research-grounded across GitHub's
   own guidance, Google's CL-description doc, GitLab's dogfooded default template, and a cross-section
-  of OSS PR templates, see
-  [`docs/conventions/pr-body-convention/README.md`](../../docs/conventions/pr-body-convention/README.md)).
+  of OSS PR templates, see the `pr-body-convention` contract).
   A marketplace-level owner doc lands now, ahead of a future CI/enforcement consumer, following the
   commit-convention README's two-reads prior art.
 

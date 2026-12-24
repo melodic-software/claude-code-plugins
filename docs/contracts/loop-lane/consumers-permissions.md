@@ -1,7 +1,7 @@
 # Permission modes
 
 No lane uses bypass mode or `--dangerously-skip-permissions`, and no hook returns `ask` in a lane
-([hook input rewriting](../hook-input-rewriting/README.md)). This subsection holds which mode each
+([Classifying a hook](../../plugin-philosophy.md#classifying-a-hook)). This subsection holds which mode each
 lane runs in.
 
 - **Local lanes** launch with `--permission-mode auto`. When the auto-mode classifier denies a

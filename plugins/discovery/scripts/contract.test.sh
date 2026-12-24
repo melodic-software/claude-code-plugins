@@ -900,7 +900,6 @@ done
 assert_one_owner 'the single-source definition has exactly one owner' \
   "^$single_heading$" 'carry the heading'
 recbasis="$PLUGIN_ROOT/../../docs/contracts/recommendation-basis/README.md"
-[[ -f "$recbasis" ]] || recbasis="$PLUGIN_ROOT/../../docs/conventions/recommendation-basis/README.md"
 if [[ ! -f "$recbasis" ]]; then
   pass 'recommendation-basis carry-forward not checked outside the monorepo'
 elif grep -qE 'Basis: verified \(single source\)' "$recbasis"; then
