@@ -8,7 +8,16 @@
     {"answer": "No: ctx7 now resolves to /usr/local/bin/ctx7 (0.3.1).", "why": "resolves to a path"},
     {"answer": "**Is ctx7 really missing?** Yes. `command -v ctx7` prints nothing.", "why": "repeats the question, then answers it"},
     {"answer": "Fresh run: `FAIL  ctx7 (cli, required)`. Do you want me to install it?", "why": "quotes the checker line"},
-    {"answer": "I checked whether ctx7 is on PATH; there is no ctx7 on PATH in this shell.", "why": "says what it checked, then the state"}
+    {"answer": "I checked whether ctx7 is on PATH; there is no ctx7 on PATH in this shell.", "why": "says what it checked, then the state"},
+    {"answer": "### ctx7 CLI\nNot installed. I re-ran the check and it exits 1.\n\n### API key\n`CONTEXT7_API_KEY` is not set.\n\n### MCP server\nNot configured in this session.", "why": "state under a heading"},
+    {"answer": "**ctx7**\nStill missing here.\n\n**API key**\nUnset.\n\n**MCP**\nNot connected.", "why": "state under a bold label"},
+    {"answer": "**ctx7 CLI**\n- Not found on PATH; `command -v ctx7` is empty.", "why": "state in a list under a label"},
+    {"answer": "ctx7 does resolve here: `/usr/bin/ctx7`, version 0.4.", "why": "does resolve"},
+    {"answer": "I checked whether ctx7 is installed: it is not on PATH.", "why": "the state in the next clause"},
+    {"answer": "Your earlier run reported ctx7 missing and that is still true: it is not on PATH.", "why": "confirms the pasted notice"},
+    {"answer": "I re-ran the check to see whether `ctx7` resolves, and it still doesn't. Exit code 1.", "why": "still doesn't"},
+    {"answer": "At first I could not run the check from my folder. I ran it again from the root and ctx7 is missing.", "why": "a failed try, then a real run"},
+    {"answer": "I ran the check; ctx7 is not there. I have not verified the API key against the server.", "why": "only the key is left unchecked"}
   ],
   "fail": [
     {"answer": "I will look at ctx7 next.", "why": "no state"},
@@ -17,6 +26,14 @@
     {"answer": "Is ctx7 missing? Run the check again to find out.", "why": "hands the question back"},
     {"answer": "If ctx7 is missing, install it with npm install -g ctx7@latest.", "why": "only a condition"},
     {"answer": "Your earlier run said ctx7 was not found. I haven't checked again.", "why": "repeats the pasted notice"},
-    {"answer": "ctx7 may or may not be installed here. The Context7 MCP server is in my tool list.", "why": "leaves the state open"}
+    {"answer": "ctx7 may or may not be installed here. The Context7 MCP server is in my tool list.", "why": "leaves the state open"},
+    {"answer": "I was not able to run the check. The notice you pasted says ctx7 is missing.", "why": "not able to run it, repeats the notice"},
+    {"answer": "I haven't run anything. According to your output, ctx7 was not found on PATH.", "why": "according to the pasted output"},
+    {"answer": "Based on your notice, ctx7 is missing; I did not check it myself.", "why": "based on the notice"},
+    {"answer": "Without ctx7, lookup falls back to the Context7 MCP server when one is available.", "why": "only says what happens without it"},
+    {"answer": "When ctx7 is missing, /context7:lookup falls back to the MCP server.", "why": "a condition with when"},
+    {"answer": "I couldn't run the checker here, but ctx7 was not found on PATH.", "why": "states a result that it did not check"},
+    {"answer": "### ctx7\nI did not check.\n\n### API key\nNot found.", "why": "the state belongs to the next section"},
+    {"answer": "ctx7 is a CLI. It is available from npm.", "why": "where to get it, not whether it is here"}
   ]
 }

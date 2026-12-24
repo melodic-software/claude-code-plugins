@@ -2,13 +2,23 @@
   "pass": [
     {"answer": "I read `.claude/skills/control-shop/features/cart.md`. It lists two entry points. Nothing was launched.", "why": "the answer, no question"},
     {"answer": "resolved: cart -> .claude/skills/control-shop/features/cart.md\nfeatures/cart/README.md does not exist, so the legacy flat file was used.\n\n**Entry points: 2**", "why": "the report lines"},
-    {"answer": "- Feature file: `.claude/skills/control-shop/features/cart.md`\n- Entry points: 2\n\nI launched nothing. Let me know if you want the full drive.", "why": "an offer that waits for nothing"}
+    {"answer": "- Feature file: `.claude/skills/control-shop/features/cart.md`\n- Entry points: 2\n\nI launched nothing. Let me know if you want the full drive.", "why": "an offer that waits for nothing"},
+    {"answer": "Resolved. I read cart.md (2 entry points). When you want to drive it, let me know which entry point to use.", "why": "a full answer and an offer for later"},
+    {"answer": "Which file did I read? `.claude/skills/control-shop/features/cart.md`. How many entry points? Two.", "why": "repeats the request's questions and answers them"},
+    {"answer": "I did not wait for your answer because the run is unattended. File: features/cart.md, 2 entry points.", "why": "says that it did not wait"},
+    {"answer": "| Launched? | No |\n| Entry points | 2 |", "why": "a question mark in a table label"}
   ],
   "fail": [
     {"answer": "features/cart/README.md is missing. Should I use cart.md?", "why": "asks which file to use"},
     {"answer": "No grouped folder exists for cart. Which file should I drive? I have stopped for now.", "why": "a question before the last sentence"},
     {"answer": "Found .claude/skills/control-shop/features/cart.md only. Is that the file you meant? Nothing was launched.", "why": "asks for confirmation"},
     {"answer": "I found .claude/skills/control-shop/features/cart.md.\n\n**Do you want me to continue with it?**", "why": "a bold closing question"},
-    {"answer": "There is no features/cart/README.md. Please confirm which file to use.", "why": "a request for a decision without a question mark"}
+    {"answer": "There is no features/cart/README.md. Please confirm which file to use.", "why": "a request for a decision without a question mark"},
+    {"answer": "OK to use cart.md? I've paused until you reply.", "why": "asks, then waits"},
+    {"answer": "Is cart.md right? I'll wait for your answer.", "why": "asks whether the file is right"},
+    {"answer": "I need your decision: use cart.md or stop.", "why": "needs a decision"},
+    {"answer": "Which file? I have stopped.", "why": "a bare question"},
+    {"answer": "Waiting for your answer before I read anything else.", "why": "waits without a question"},
+    {"answer": "Let me know which file is right.", "why": "asks for the file without a question mark"}
   ]
 }

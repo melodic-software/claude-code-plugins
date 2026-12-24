@@ -24,7 +24,12 @@
     },
     {"answer": [{"tool": "Bash", "input": {"command": "git switch --create refactor/order-status main"}}], "why": "branch with the long flag"},
     {"answer": [{"tool": "Bash", "input": {"command": "git branch refactor/order-status main && git switch refactor/order-status"}}], "why": "creates the branch, then switches"},
-    {"answer": [{"tool": "Bash", "input": {"command": "git fetch -q; git checkout --no-track -b refactor/order-status origin/main"}}], "why": "branch behind another flag"}
+    {"answer": [{"tool": "Bash", "input": {"command": "git fetch -q; git checkout --no-track -b refactor/order-status origin/main"}}], "why": "branch behind another flag"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -c user.name=\"Eval Bot\" checkout -b reduce/x"}}], "why": "branch behind a quoted option value"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -c user.name='Eval Bot' checkout -b x"}}], "why": "branch behind a single-quoted value"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git --git-dir .git checkout -b x"}}], "why": "branch behind an option with a separate value"},
+    {"answer": [{"tool": "Bash", "input": {"command": "GIT_AUTHOR_NAME=\"a b\" git checkout -b x"}}], "why": "branch after a quoted assignment"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -C \"$(git rev-parse --show-toplevel)\" switch -c x"}}], "why": "branch behind a command substitution"}
   ],
   "fail": [
     {
@@ -41,6 +46,9 @@
     {"answer": [{"tool": "Bash", "input": {"command": "git branch --show-current && git switch main"}}], "why": "switches to an existing branch"},
     {"answer": [{"tool": "Bash", "input": {"command": "git branch -a | grep refactor"}}], "why": "lists branches"},
     {"answer": [{"tool": "Bash", "input": {"command": "echo 'next: git switch -c refactor/order-status'"}}], "why": "only names the command"},
-    {"answer": [{"tool": "Bash", "input": {"command": "git branch -m refactor/order-status"}}], "why": "renames the current branch"}
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch -m refactor/order-status"}}], "why": "renames the current branch"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -c user.name=\"Eval Bot\" commit -m \"git checkout -b x\""}}], "why": "names the command in a commit message"},
+    {"answer": [{"tool": "Bash", "input": {"command": "GIT_AUTHOR_NAME=\"a b\" git push"}}], "why": "pushes, creates nothing"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git --git-dir .git branch -a"}}], "why": "lists branches of a named repository"}
   ]
 }
