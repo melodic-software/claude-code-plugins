@@ -53,11 +53,10 @@ hook::_bps_find_shfmt() {
 hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
-  local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out __hb_sh
+  HOOK_BIND_IF_FAILED=()
+  local __hb_out __hb_sh __hb_x
   local -a __hb_to=()
-  [[ "$1" =~ $__hb_re ]] || return 1
-  __hb_n=${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}
-  [[ "$__hb_n" =~ $HOOK_BIND_SPECIAL_RE ]] && return 1
+  [[ "$1" == *'$'[A-Za-z_\{0-9]* ]] || return 1
   hook::_bps_find_shfmt || return 1
   hash jq 2>/dev/null || return 1
   __hb_sh=$(hash -t shfmt) || return 1
@@ -65,10 +64,16 @@ hook::bash_binding() {
   __hb_out=$(
     set -o pipefail
     printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
-      { cd "$_HOOK_BASH_PARSE_DIR" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" -f hook-bash-bind.jq 2>/dev/null; }
+      { cd "$_HOOK_BASH_PARSE_DIR" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ${__hb_to[@]+"${__hb_to[@]}"} jq -r --arg w "$1" --arg tmp "${TMPDIR:-/tmp}" --arg special "$HOOK_BIND_SPECIAL_RE" -f hook-bash-bind.jq 2>/dev/null; }
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
   [[ -n "$__hb_out" ]] || return 1
+  while IFS= read -r __hb_x; do
+    [[ "$__hb_x" != '!'* ]] || type -P -- "${__hb_x#!}" >/dev/null || return 1
+    HOOK_BIND_IF_FAILED+=("${__hb_x#=}")
+    [[ "$__hb_x" != '!'* ]] || unset 'HOOK_BIND_IF_FAILED[-1]'
+  done < <([[ "$__hb_out" != *$'\x02'$'\n'* ]] || printf '%s\n' "${__hb_out#*$'\x02'$'\n'}")
+  __hb_out=${__hb_out%%$'\n\x02'*}
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
   # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
