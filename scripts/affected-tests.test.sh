@@ -645,13 +645,13 @@ else
 fi
 
 eco_yaml=(plugins/toolchain/reference/ecosystems/zz-probe.yaml
-  docs/contracts/ecosystem-commands/examples/zz-probe.yaml)
+  schemas/ecosystem-commands/examples/zz-probe.yaml)
 mk_repo repo
 for y in "${eco_yaml[@]}"; do
   mkdir -p "$repo/${y%/*}"
   printf 'name: probe\n' >"$repo/$y"
 done
-git_test_config "$repo" add plugins docs >/dev/null
+git_test_config "$repo" add plugins schemas >/dev/null
 git_test_config "$repo" commit -qm eco-yaml >/dev/null
 run_sel_all "$repo" "${eco_yaml[@]}"
 for y in "${eco_yaml[@]}"; do

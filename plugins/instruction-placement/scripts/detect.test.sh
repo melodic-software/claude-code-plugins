@@ -297,7 +297,7 @@ if ! command -v jq >/dev/null 2>&1; then
 else
   _repo_root="$SCRIPT_DIR"
   while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
-  SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+  SCHEMA="$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json"
   validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
   assert_handoff_valid() {
     local file="$TMP/envelope-$CASE_NUM.json" verdict

@@ -11,7 +11,7 @@ cd "$script_dir/.."
 
 home="docs/contracts/standards"
 src="$home/README.md"
-schema="$home/standards.schema.json"
+schema="schemas/standards/standards.schema.json"
 
 base="${1:-}"
 if [[ -z "$base" ]]; then

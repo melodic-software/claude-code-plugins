@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { repoPath } from "#lib/repo-root.mjs";
 
-const SCHEMA_PATH = repoPath("docs/contracts/candidate-handoff/candidate-handoff.schema.json");
+const SCHEMA_PATH = repoPath("schemas/candidate-handoff/candidate-handoff.schema.json");
 const SCHEMA = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
 
 const SEGMENT_RE = new RegExp(SCHEMA.$defs.segment.pattern);

@@ -201,7 +201,8 @@ else
   fail "wait_for_sink tries=1: status $WAIT_RC after $WAIT_MS ms for a written file"
 fi
 
-SCHEMA="$LIB_DIR/../docs/contracts/hook-telemetry/envelope.schema.json"
+SCHEMA="$LIB_DIR/../schemas/hook-telemetry/envelope.schema.json"
+[[ -s "$SCHEMA" ]] || SCHEMA="$LIB_DIR/../docs/conventions/hook-telemetry/envelope.schema.json"
 CAP_E="$WORK/cap-e"
 sink_e=$(make_sink "cat >\"$CAP_E\"")
 emit_with_sink "$sink_e" "$WORK"
@@ -238,10 +239,19 @@ expect_envelope pass "an explicit schema-file argument" "$ENV_GOOD" "$SCHEMA"
 HOOK_ENVELOPE_SCHEMA="$SCHEMA" expect_envelope pass "the HOOK_ENVELOPE_SCHEMA override" "$ENV_GOOD"
 
 home_case() {
-  local label="$1" repo="$WORK/home-${RANDOM}"
-  mkdir -p "$repo/lib" "$repo/docs/contracts/hook-telemetry"
+  local label="$1" repo="$WORK/home-${RANDOM}" home
+  shift
+  mkdir -p "$repo/lib"
   cp "$LIB_DIR/hook-test-sink.sh" "$repo/lib/"
-  cp "$SCHEMA" "$repo/docs/contracts/hook-telemetry/envelope.schema.json"
+  for home in "$@"; do
+    if [[ "$home" == schemas ]]; then
+      mkdir -p "$repo/schemas/hook-telemetry"
+      cp "$SCHEMA" "$repo/schemas/hook-telemetry/envelope.schema.json"
+    else
+      mkdir -p "$repo/docs/$home/hook-telemetry"
+      cp "$SCHEMA" "$repo/docs/$home/hook-telemetry/envelope.schema.json"
+    fi
+  done
   if (
     unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
     git init -q "$repo" &&
@@ -253,7 +263,7 @@ home_case() {
     fail "check_envelope: the default schema should resolve $label: $(<"$WORK/home.err")"
   fi
 }
-home_case "under docs/contracts/"
+home_case "under schemas/" schemas
 
 mapfile -t REQUIRED < <(jq -r '.required[]' "$SCHEMA")
 if ((${#REQUIRED[@]} > 0)); then

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 # test-scope: plugins/harness-memory/skills/audit/scripts/*  # the spy fixture copies the whole scripts dir
 set -uo pipefail
 

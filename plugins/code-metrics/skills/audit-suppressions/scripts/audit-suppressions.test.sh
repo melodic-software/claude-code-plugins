@@ -453,7 +453,7 @@ assert_eq "candidate-handoff/v1 carries both inline and config unjustified candi
   "$(doc_field '",".join(sorted({c["dimension"] for c in d["candidates"]}))' <"$handoff_out")"
 
 ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
-SCHEMA_PATH="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA_PATH="$ROOT_TOP/schemas/candidate-handoff/candidate-handoff.schema.json"
 if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
   if check-jsonschema --schemafile "$SCHEMA_PATH" "$handoff_out" >/dev/null 2>&1; then
     pass "audit-suppressions --json --unattended validates against candidate-handoff.schema.json"

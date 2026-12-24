@@ -19,7 +19,7 @@ function makeOptionFixture({ manifests, baseline, sharedOptions = {}, catalog = 
     return full;
   };
 
-  write("docs/contracts/plugin-option-naming/shared-options.json", `${JSON.stringify(sharedOptions)}\n`);
+  write("schemas/plugin-option-naming/shared-options.json", `${JSON.stringify(sharedOptions)}\n`);
   if (baseline !== undefined) {
     write("scripts/plugin-option-title-baseline.txt", baseline);
   }

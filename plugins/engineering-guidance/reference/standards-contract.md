@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.6
+standards-contract: 2.0.7
 ---
 
 <!-- GENERATED from docs/contracts/standards/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -14,13 +14,13 @@ to SRP-organized standards files; planning-stage and review-stage skills
 resolve through the same index, so work is built to the criteria it will
 be reviewed against.
 
-This directory is the source of truth: this README (index schema, layers,
-precedence, resolution ladder, setup and migration),
-`standards.schema.json` (the tracked concern file's shape), `CHANGELOG.md`
-(version history), `examples/` (one worked index). Consuming plugins carry
-a synced binding copy at `reference/standards-contract.md`, this text under a generated header;
-the `standards-contract` frontmatter key above names the contract version a
-copy or a consumer index conforms to.
+This README is the source of truth for the index schema, layers, precedence,
+resolution ladder, setup and migration (`CHANGELOG.md` holds version history,
+`examples/` holds one worked index, and `schemas/standards/standards.schema.json`
+defines the tracked concern file's shape). Consuming plugins carry a synced binding
+copy at `reference/standards-contract.md`, this text under a generated header; the
+`standards-contract` frontmatter key above names the contract version a copy or a
+consumer index conforms to.
 
 This file is synced into plugin binding copies, its text unchanged under a generated header, so it contains no
 relative markdown links; neighboring files are named in backticks instead.
@@ -82,7 +82,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.6
+standards-contract: 2.0.7
 ---
 
 # Standards index
@@ -555,8 +555,8 @@ standards_repositories:
   - repo: my-org/handbook
 ```
 
-- Shape in `standards.schema.json`; every key optional, absent keys mean
-  the documented defaults.
+- Shape in `schemas/standards/standards.schema.json`; every key optional,
+  absent keys mean the documented defaults.
   - `standards_dir`: the standards root (default `docs/standards`).
   - `guidance_dir`: the folder holding the guidance index (no default; see
     Guidance layer).

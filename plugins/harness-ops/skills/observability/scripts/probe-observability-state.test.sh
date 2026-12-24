@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/observability/SKILL.md
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CC_OTEL_STORE

@@ -6,8 +6,9 @@ ecosystem under `docs/conventions/ecosystems/`, over its organization's optional
 that needs to know "what command builds / tests / lints `<ecosystem>` in this repo" reads those
 files instead of baking its own table.
 
-This directory is the source of truth: `ecosystem.schema.json` (a complete record),
-`ecosystem-override.schema.json` (a file layered over another one), `examples/` (worked fixtures).
+This README owns the contract prose; the schemas and worked fixtures live under
+`schemas/ecosystem-commands/`: `ecosystem.schema.json` (a complete record),
+`ecosystem-override.schema.json` (a file layered over another one), and `examples/` (worked fixtures).
 
 ## Why this contract exists
 
@@ -159,10 +160,10 @@ command.
 ## Schema
 
 A complete record, meaning an org record or an `<ecosystem>.yaml` with no org record beneath it,
-conforms to [`ecosystem.schema.json`](ecosystem.schema.json), which requires `globs`. A
+conforms to [`ecosystem.schema.json`](../../../schemas/ecosystem-commands/ecosystem.schema.json), which requires `globs`. A
 file layered over another one, meaning an `<ecosystem>.yaml` over an org record or an
 `<ecosystem>.local.yaml`, conforms to
-[`ecosystem-override.schema.json`](ecosystem-override.schema.json): the same keys, none required.
+[`ecosystem-override.schema.json`](../../../schemas/ecosystem-commands/ecosystem-override.schema.json): the same keys, none required.
 Command values are **opaque shell strings**: the contract does not parse, template, or interpret
 them beyond the documented placeholders:
 
