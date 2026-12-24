@@ -37,7 +37,7 @@ SCOPE_FILTER="$PLUGIN_ROOT/scripts/scope-filter.py"
 CONFIG=""
 
 usage() {
-  cm_usage_banner --usage "$USAGE"
+  cm_usage_banner "$USAGE"
 }
 
 die_usage() {

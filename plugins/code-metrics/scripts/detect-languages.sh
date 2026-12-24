@@ -16,7 +16,7 @@ EOF
 SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 
 usage() {
-  cm_usage_banner --usage "$USAGE"
+  cm_usage_banner "$USAGE"
 }
 
 # shellcheck source=python-resolve.sh

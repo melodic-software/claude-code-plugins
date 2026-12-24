@@ -66,7 +66,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --help | -h)
-      cm_usage_banner --usage "$USAGE"
+      cm_usage_banner "$USAGE"
       exit 0
       ;;
     *)

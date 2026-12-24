@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
 import re
-import sys
 from pathlib import Path
 
 from parser_paths import norm as _norm
-from parser_paths import require_python
+from parser_paths import run_cli
 
-FORMAT = "go_cover"
 BLOCK = re.compile(
     r"^(?P<file>.+):(?P<start>\d+)\.(?P<start_col>\d+),"
     r"(?P<end>\d+)\.(?P<end_col>\d+) (?P<statements>\d+) (?P<count>\d+)$"
@@ -59,18 +56,5 @@ def parse(path: str) -> dict[str, dict]:
     }
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 1:
-        print("usage: go_cover.py <artifact>", file=sys.stderr)
-        return 2
-    print(json.dumps(parse(argv[0]), indent=2, sort_keys=True))
-    return 0
-
-
 if __name__ == "__main__":
-    require_python("go_cover.py")
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError) as exc:
-        print(f"go_cover.py: {exc}", file=sys.stderr)
-        sys.exit(2)
+    run_cli("go_cover.py", parse, ValueError)
