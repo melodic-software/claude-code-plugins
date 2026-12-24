@@ -35,6 +35,7 @@ usage error or a value outside the subset.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import importlib.util
 import json
 import os
@@ -46,7 +47,7 @@ from collections.abc import Callable
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "scripts"))
-from python_floor import find_git, require_python
+python_floor = importlib.import_module("python_floor")
 
 USAGE = "  setup-apply.py [--dir <repo-root> | --file <path>] [<key>=<value>...]"
 HERE = pathlib.Path(__file__).resolve().parent
@@ -291,7 +292,7 @@ def write_file(target: str, text: str, recheck: Callable[[], bool]) -> None:
 
 
 def _git_root() -> str:
-    git = find_git()
+    git: str | None = python_floor.find_git()
     if git is None:
         return str(pathlib.Path.cwd())
     try:
@@ -467,5 +468,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    require_python("setup-apply.py")
+    python_floor.require_python("setup-apply.py")
     sys.exit(main(sys.argv[1:]))

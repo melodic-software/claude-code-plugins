@@ -13,6 +13,7 @@ Exit 0 on success; 2 for a usage error or unreadable --repo.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -26,7 +27,8 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jsonc_parser import JsoncParseError, parse_jsonc
-from python_floor import find_git, require_python
+
+python_floor = importlib.import_module("python_floor")
 
 PRUNE_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "target", "dist", "build", "__pycache__"}
@@ -748,7 +750,7 @@ def _git_discover_configs(
 
 
 def _discover_config_files(root: Path) -> tuple[list[str], set[str]]:
-    git_bin = find_git()
+    git_bin: str | None = python_floor.find_git()
     if git_bin:
         git_found = _git_discover_configs(git_bin, root)
         if git_found is not None:
@@ -849,7 +851,7 @@ def scan_repo_configs(
 
 
 def resolve_repo_identity(root: Path) -> str:
-    git_bin = find_git()
+    git_bin: str | None = python_floor.find_git()
     raw = _run_git(git_bin, root, ["remote", "get-url", "origin"]) if git_bin else None
     if raw is not None:
         match = re.search(
@@ -970,5 +972,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    require_python("config-exclusion-scan.py")
+    python_floor.require_python("config-exclusion-scan.py")
     sys.exit(main(sys.argv[1:]))
