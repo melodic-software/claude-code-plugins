@@ -13,6 +13,10 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed (this suite reads the script's JSON product)" >&2
   exit 0
 fi
+if ! command -v git >/dev/null 2>&1; then
+  echo "SKIP: git not installed (this suite builds real repositories)" >&2
+  exit 0
+fi
 
 PIP_USER_SITE_HOME="${HOME:-}"
 export HOME="$TEST_TMPDIR/home"

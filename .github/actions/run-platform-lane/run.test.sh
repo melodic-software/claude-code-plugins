@@ -2,6 +2,7 @@
 # test-scope: .github/actions/run-platform-lane/* scripts/test-windows-plan.txt .github/workflows/pr-test-platforms.yml
 # test-scope: lib/hook-*.test.sh lib/hook-bash-parse-oracle-run.sh plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh plugins/guardrails/hooks/*-row-parity.test.sh
 set -euo pipefail
+shopt -s inherit_errexit
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 RUNNER="$ROOT/.github/actions/run-platform-lane/run.sh"

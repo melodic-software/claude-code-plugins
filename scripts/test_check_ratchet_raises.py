@@ -203,6 +203,80 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         self.rebase_onto_checkout()
         self.assert_clean()
 
+    def test_a_removed_counter_needs_an_approval(self) -> None:
+        self.write_counters()
+        self.assert_refused("biome-violations: (counter removed) 0 -> 1")
+        self.approve("biome-violations +1 replaced by a comparison with the merge base")
+        self.assert_clean()
+        self.rebase_onto_checkout()
+        self.assert_clean()
+
+    def test_a_renamed_counter_counts_as_a_removed_one(self) -> None:
+        self.write_ceilings({"lib/a.js": 3}, name="biome-findings")
+        self.approve("biome-findings +3 clearer name")
+        self.assert_refused("biome-violations: (counter removed) 0 -> 1")
+        self.approve(
+            "biome-findings +3 clearer name", "biome-violations +1 clearer name"
+        )
+        self.assert_clean()
+
+    def test_a_changed_measurement_needs_an_approval(self) -> None:
+        base: dict[str, object] = {
+            "name": "biome-violations",
+            "command": "count lib",
+            "field": "violations",
+            "ceilings": {"lib/a.js": 3},
+        }
+        self.write_counters(base)
+        self.rebase_onto_checkout()
+        for key in ("command", "field"):
+            with self.subTest(key):
+                self.write_counters({**base, key: "true"})
+                self.approve()
+                self.assert_refused(f"biome-violations: ({key} changed) 0 -> 1")
+                self.approve("biome-violations +1 counts one more folder")
+                self.assert_clean()
+        self.write_counters({**base, "goal": "Reworded."})
+        self.approve()
+        self.assert_clean()
+
+    def test_a_changed_command_does_not_hide_a_raise(self) -> None:
+        self.write_counters(
+            {
+                "name": "biome-violations",
+                "command": "true",
+                "ceilings": {"lib/a.js": 5},
+            }
+        )
+        self.approve("biome-violations +1 new command")
+        self.assert_refused("biome-violations: raised by 3, approved 1")
+        self.approve("biome-violations +3 new command that finds two more")
+        self.assert_clean()
+
+    def test_the_stated_fix_clears_the_gate(self) -> None:
+        before = (self.root / ".github/lint-ratchets.json").read_text(encoding="utf-8")
+        self.write_counters()
+        _code, _out, err = self.run_gate()
+        for part in ("FIX", "restore", "Not a fix", APPROVALS):
+            self.assertIn(part, err)
+        self.write(".github/lint-ratchets.json", before)
+        self.assert_clean()
+
+    def test_the_stated_fix_clears_a_leftover_approval(self) -> None:
+        self.approve("biome-violations +2 two more findings")
+        self.assert_refused("biome-violations: raised by 0, approved 2")
+        self.assert_refused("Remove a line for a counter that is not raised")
+        self.approve()
+        self.assert_clean()
+
+    def test_the_stated_fix_clears_a_wrong_sum(self) -> None:
+        self.write_ceilings({"lib/a.js": 6})
+        self.approve("biome-violations +1 new rule")
+        self.assert_refused("biome-violations: raised by 3, approved 1")
+        self.assert_refused("Correct a line with a wrong sum")
+        self.approve("biome-violations +3 new rule")
+        self.assert_clean()
+
     def test_a_ceiling_lowered_on_main_later_is_not_a_raise(self) -> None:
         self.write("lib/b.js", "b")
         self.commit()

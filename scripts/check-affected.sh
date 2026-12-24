@@ -710,6 +710,10 @@ local_parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh"
 local_parity_gate "$((ratchet_touched && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
   run_check lint-ratchets "python3 lib/ratchet.py check --file .github/lint-ratchets.json" python3 "$tools/lib/ratchet.py" check --file .github/lint-ratchets.json
 
+pyright_touched="$(grep -cE '(^pyrightconfig\.json|\.pyi?)$' <<<"$all_raw")"
+local_parity_gate "$pyright_touched" "$tools/scripts/lint-ratchet.py" lint-ratchet-pyright "no Python file or pyrightconfig.json changed, or checker absent" &&
+  run_check lint-ratchet-pyright "python3 scripts/lint-ratchet.py pyright --base-ref $merge_base" python3 "$tools/scripts/lint-ratchet.py" pyright --base-ref "$merge_base"
+
 local_parity_gate "$((${#code_files[@]} > 0))" "$tools/scripts/check-dead-code-diff.sh" dead-code-diff "no changed code file or checker absent" &&
   run_check dead-code-diff "bash scripts/check-dead-code-diff.sh --base $merge_base" bash "$tools/scripts/check-dead-code-diff.sh" --base "$merge_base"
 

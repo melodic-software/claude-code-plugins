@@ -59,12 +59,12 @@ assert_eq "record then check: skip" "0:skip unchanged since the last clean pass"
 key_file="$(find "$S/feature-map-upkeep" -type f)"
 assert_eq "the state file holds HEAD" "$(git -C "$OLD" rev-parse HEAD)" "$(cat "$key_file")"
 
+run check --repo "$OLD" --map other/map --state-dir "$S"
+assert_eq "a second map does not read the first map's state" "0:skip no commit within 24h and no state on this host" "$rc:$out"
+
 git -C "$OLD" commit -q --allow-empty -m second
 run check --repo "$OLD" --map "$MAP" --state-dir "$S"
 assert_eq "state SHA differs from HEAD: run" "0:run" "$rc:${out%% *}"
-
-run check --repo "$OLD" --map other/map --state-dir "$S"
-assert_eq "a second map does not read the first map's state" "0:run" "$rc:${out%% *}"
 
 S="$T/state-space"
 run record --repo "$FRESH" --map "docs/my feature map" --state-dir "$S"

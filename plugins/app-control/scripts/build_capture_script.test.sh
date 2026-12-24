@@ -292,10 +292,10 @@ expect_refused "a relative capture path is refused" 2
 build_at "$T/bidi.sh" "$T/"$'\xe2\x80\xae'"txt.sh" --attach-pid "$K" -- rec '<pid>'
 expect_refused "a capture path with a bidi override is refused" 2 "unprintable character"
 
-bash -c 'while :; do sleep 1; done' spawned $'x\ntouch '"$T"$'/pwned\n' &
+bash -c 'printf linebreak >/proc/self/comm; while :; do sleep 1; done' spawned $'x\ntouch '"$T"$'/pwned\n' &
 H=$!
 PIDS+=("$H")
-sleep 0.2
+wait_comm "$H" linebreak
 mapfile -t LA < <(launch_args "$H")
 build "${LA[@]}" -- rec '<pid>'
 printf '%s\n' "$out" | sh >/dev/null 2>&1

@@ -129,6 +129,42 @@ else
   fail "check-affected enforcing args unexpected (rc=$RC) args=$mfl_args out=$OUT err=$ERR"
 fi
 
+printf 'import os, sys\nprint("ABOVE  pyright: stub", *sys.argv[1:])\nsys.exit(int(os.environ.get("STUB_PYRIGHT", "0")))\n' >"$repo/scripts/lint-ratchet.py"
+git_test_config "$repo" add scripts/lint-ratchet.py
+git_test_config "$repo" commit -q -m "feat: add the pyright comparison"
+pyright_base="$(git -C "$repo" rev-parse HEAD)"
+pyright_on_change() {
+  local file="$1"
+  git_test_config "$repo" checkout -q --detach "$pyright_base"
+  mkdir -p "$repo/$(dirname "$file")"
+  printf '{}\n' >"$repo/$file"
+  git_test_config "$repo" add "$file"
+  git_test_config "$repo" commit -q -m "feat: change $file"
+  rc=0
+  err="$(cd "$repo" && STANDARDS_DIR="$std" STUB_PYRIGHT="$2" bash scripts/check-affected.sh --base "$pyright_base" 2>&1)" || rc=$?
+}
+
+for file in lib/new.py lib/new.pyi pyrightconfig.json; do
+  pyright_on_change "$file" 1
+  if ((rc == 1)) && [[ "$err" == *"FAIL lint-ratchet-pyright"* && "$err" == *"ABOVE  pyright: stub pyright --base-ref $pyright_base"* ]]; then
+    ok "a changed $file compares Pyright findings with the merge base and fails on a rise"
+  else
+    fail "a changed $file should fail on a Pyright rise (rc=$rc): $err"
+  fi
+done
+pyright_on_change lib/new.py 0
+if ((rc == 0)) && [[ "$err" != *"SKIP lint-ratchet-pyright"* ]]; then
+  ok "a changed Python file without a Pyright rise passes"
+else
+  fail "a changed Python file without a Pyright rise should pass (rc=$rc): $err"
+fi
+pyright_on_change lib/notes.txt 1
+if ((rc == 0)) && [[ "$err" == *"SKIP lint-ratchet-pyright (no Python file or pyrightconfig.json changed, or checker absent)"* ]]; then
+  ok "a change without Python skips the Pyright comparison and says so"
+else
+  fail "a change without Python should skip the Pyright comparison (rc=$rc): $err"
+fi
+
 foreign_repo="$tmp/foreign-repo"
 git_test_config "$tmp" clone -q "$repo" "$foreign_repo"
 printf '#!/usr/bin/env bash\necho ok\n' >"$foreign_repo/scripts/extra.sh"

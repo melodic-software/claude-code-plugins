@@ -5,8 +5,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "skill:lookup",
-        "skill:update"
+        "skill:lookup"
       ],
       "detect": {
         "any": [
@@ -41,6 +40,26 @@
       "degrade": "Without node, the ctx7 CLI (an npm package) cannot run and the bundled prerequisites checker only reports that node is missing; the Context7 MCP server still answers when it is configured.",
       "install": {
         "docs": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "id": "curl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:lookup"
+      ],
+      "detect": {
+        "any": [
+          "curl"
+        ]
+      },
+      "degrade": "Without curl, the /context7:lookup update drift check stops before it compares anything with upstream; lookups are unaffected.",
+      "install": {
+        "docs": "https://curl.se/download.html",
+        "brew": "curl",
+        "winget": "cURL.cURL",
+        "apt": "curl"
       }
     },
     {
