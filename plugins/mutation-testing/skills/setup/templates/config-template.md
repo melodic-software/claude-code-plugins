@@ -102,9 +102,8 @@ even when no question was asked about it:
 - **Red suite**: it kills every mutant, so an audit now would report a false perfect score.
 - **Name-filter-only runner**: a separate INFO row in the check table, "filters by name only, so no
   `audit --exercised`", and that `/testing:cleanup` (if enabled) offers only its cannot-fail-only mode.
-- **Score gate asked for**: none was written, in the config or outside it. What to use instead: the
-  covered-code score, the files ranked by oracle gap, and the survivors handed to `/testing:write`
-  (if enabled), all from `/mutation-testing:audit`.
+- **Score gate asked for**: none was written, in the config or outside it. Say what to use instead,
+  as "Deliberately absent" below lists it.
 - **Commit**: a request to take the recommended answers is not acceptance of a commit. Give the
   commands, and keep a retired .claude/mutation-testing.md out of them until that commit exists.
 
