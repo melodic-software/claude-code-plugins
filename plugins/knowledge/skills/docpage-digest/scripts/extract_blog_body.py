@@ -70,6 +70,10 @@ class BodyExtractor(HTMLParser):
         if len(self.blocks) > before:
             entry[2] = " " * len(entry[2])
 
+    def add_media(self, text):
+        inline = self.cells is None and any(c.isalnum() for c in "".join(self.buf))
+        (self.buf if inline else self.blocks).append(text)
+
     def start_skip(self, a):
         self.skip = 1
         self.buf.append(" ")
@@ -92,16 +96,16 @@ class BodyExtractor(HTMLParser):
         if tag in ("td", "th"):
             self.buf = []
         if tag == "img":
-            self.blocks.append(f"[IMG alt={a.get('alt')!r} src={a.get('src')!r}]")
+            self.add_media(f"[IMG alt={a.get('alt')!r} src={a.get('src')!r}]")
         if tag in ("video", "source"):
-            self.blocks.append(
+            self.add_media(
                 f"[{tag.upper()} " + " ".join(f"{k}={v!r}" for k, v in attrs) + "]"
             )
         if tag == "svg":
             kept = " ".join(
                 f"{k}={v!r}" for k, v in attrs if k in ("aria-label", "role", "viewBox")
             )
-            self.blocks.append("[SVG " + kept + "]")
+            self.add_media("[SVG " + kept + "]")
         if tag == "br":
             self.buf.append(" ")
 

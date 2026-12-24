@@ -83,6 +83,13 @@ if [[ -f "$R1" && "$(sha12 "$R1")" == "$sum1" ]]; then pass "first record is unt
 if [[ -f "$R3" ]]; then pass "second run wrote its own record"; else fail "second record exists" "file" "$R3"; fi
 assert_eq "no stray staging file in the findings home" "0" "$(find "$HOME_DIR" -name 'tmp.*' | wc -l | tr -d ' ')"
 
+if [[ "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* ]]; then
+  FS="$HOME_DIR/back\\slash.md"
+  cp "$FA" "$FS"
+  RS="$(cd "$REPO" && bash "$REC" --out-dir "$HOME_DIR" --consumed "$FS")"
+  assert_contains "a file name with a backslash keeps its digest" "$(cat "$RS")" "sha256: $(sha12 "$FA")"
+fi
+
 (cd "$REPO" && bash "$REC" --out-dir "$HOME_DIR" >/dev/null 2>&1)
 assert_eq "no --consumed is a usage error" "2" "$?"
 (cd "$REPO" && bash "$REC" --out-dir "$HOME_DIR" --consumed "$TEST_TMPDIR/missing.md" >/dev/null 2>&1)

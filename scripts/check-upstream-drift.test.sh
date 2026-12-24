@@ -315,6 +315,17 @@ no_err "links ok"
 new_root
 {
   page_lines
+  printf -- '- [plus](https://github.com/acme/widgets/tree/%s/skills/c++%%20x)\n' "$PIN"
+} >"$f/$PAGE"
+tree_file "$PIN" "${PIN_TREE[@]}" "$B4 skills/c++ x/SKILL.md"
+set_head "$PIN"
+run --links
+want_rc "a + in a link path is literal" 0
+want_out "a + in a link path is literal" "3 links ok"
+
+new_root
+{
+  page_lines
   printf -- '- [main](https://github.com/acme/widgets/tree/main/skills/alpha)\n'
   printf -- '- [ghost](https://github.com/acme/widgets/tree/%s/skills/ghost)\n' "$PIN"
   printf -- '- [root](https://github.com/acme/widgets/tree/%s)\n' "$PIN"

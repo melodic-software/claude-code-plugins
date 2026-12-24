@@ -54,6 +54,16 @@ base_fixture f ""
 expect_rc "a missing list puts no plugin in fragment mode" 1 $?
 rm -rf "$f"
 
+base_fixture f 'alpha'
+(
+  cd "$f" || exit 1
+  read_list::into() { return 1; }
+  changelog_fragments::in_mode alpha
+  changelog_fragments::in_mode alpha
+)
+expect_rc "a list that cannot be read stays an error on the second call" 2 $?
+rm -rf "$f"
+
 (CHANGELOG_HEAD_REF=release/plugins changelog_fragments::is_release_pr)
 expect_rc "the release branch is the release pull request" 0 $?
 (CHANGELOG_HEAD_REF=feat/release/plugins changelog_fragments::is_release_pr)

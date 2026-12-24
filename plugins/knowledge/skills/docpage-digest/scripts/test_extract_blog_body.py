@@ -119,6 +119,12 @@ class TestExtractBlogBody(unittest.TestCase):
             any(line.startswith("[VIDEO src='/media/valve.mp4'") for line in self.lines)
         )
 
+    def test_media_inside_text_keeps_its_place(self):
+        self.assertIn(
+            "Compare the [IMG alt='north bed' src='/media/north.png'] with the rest.",
+            self.lines,
+        )
+
     def test_import_runs_nothing(self):
         spec = importlib.util.spec_from_file_location("extract_blog_body", EXTRACTOR)
         module = importlib.util.module_from_spec(spec)

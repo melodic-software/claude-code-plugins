@@ -98,7 +98,7 @@ if [[ -z "$BRANCH" ]]; then
 fi
 
 sha12() {
-  { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12
+  { sha256sum 2>/dev/null || shasum -a 256; } <"$1" | cut -c1-12
 }
 
 yaml_scalar() {

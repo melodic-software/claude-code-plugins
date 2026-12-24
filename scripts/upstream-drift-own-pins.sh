@@ -30,10 +30,7 @@ trap 'rm -rf "$TMP"' EXIT
 PIN_RE="https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/blob/([0-9a-f]{40}|[0-9a-f]{64})/[^]#?()<>[:space:]\`\"'|[]+(\\?plain=1)?#L[0-9]+(-L[0-9]+)?"
 LINK_RE='^https://github\.com/([^/]+/[^/]+)/blob/([0-9a-f]+)/([^?#]+)(\?plain=1)?#L([0-9]+)(-L([0-9]+))?$'
 
-url_decode() {
-  local s="${1//+/ }"
-  printf '%b' "${s//%/\\x}"
-}
+url_decode() { printf '%b' "${1//%/\\x}"; }
 
 declare -A HAVE=()
 ensure_commit() {

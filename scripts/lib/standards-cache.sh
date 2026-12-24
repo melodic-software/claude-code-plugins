@@ -155,7 +155,15 @@ standards_cache::hook_jobs() {
 }
 
 standards_cache::glob_to_ere() {
-  awk -v g="$1" 'BEGIN {
+  awk -v g="$1" '
+  function closes(i,   d) {
+    for (; i <= n; i++) {
+      if (substr(g, i, 1) == "{") d++
+      else if (substr(g, i, 1) == "}" && --d == 0) return 1
+    }
+    return 0
+  }
+  BEGIN {
     out = "^"
     n = length(g)
     i = 1
@@ -171,24 +179,13 @@ standards_cache::glob_to_ere() {
         if (c == "*") out = out "[^/]*"
         else if (c == "?") out = out "[^/]"
         else if (c == "{") {
-          depth = 1
-          j = i + 1
-          inner = ""
-          while (j <= n && depth > 0) {
-            ch = substr(g, j, 1)
-            if (ch == "{") depth++
-            else if (ch == "}") depth--
-            if (depth > 0) inner = inner ch
-            j++
-          }
-          if (depth == 0) {
-            gsub(/[.()+^$|\\\[\]]/, "\\\\&", inner)
-            gsub(/,/, "|", inner)
-            out = out "(" inner ")"
-            i = j
-            continue
-          }
-          out = out "\\{"
+          if (closes(i)) { out = out "("; open++ }
+          else out = out "\\{"
+        } else if (open && c == "}") {
+          out = out ")"
+          open--
+        } else if (open && c == ",") {
+          out = out "|"
         } else if (index(".()+^$|\\[]", c) > 0) {
           out = out "\\" c
         } else {

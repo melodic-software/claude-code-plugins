@@ -427,7 +427,8 @@ function main(argv) {
     process.exit(1);
   }
 
-  let epicDir = resolveEpicDir();
+  /** @type {string | undefined} */
+  let epicDir;
   let maxAgeDays = DEFAULT_STALE_DAYS;
   /** @type {string | null} */
   let videoId = null;
@@ -451,6 +452,11 @@ function main(argv) {
     const arg = args[i];
     if (Object.hasOwn(setters, arg) && args[i + 1]) setters[arg](args[++i]);
     else rows.push(arg);
+  }
+  epicDir ??= resolveEpicDir();
+  if (Number.isNaN(maxAgeDays)) {
+    writeStderr("--max-age-days must be a number");
+    process.exit(1);
   }
 
   if (command === "list") {

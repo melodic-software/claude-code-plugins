@@ -341,12 +341,13 @@ describe("awaiting_captions rows", () => {
 });
 
 describe("queue-claim CLI flags", () => {
-  /** @param {string} epicDir @param {string[]} args */
-  function runCli(epicDir, args) {
+  /** @param {string} epicDir @param {string[]} args @param {{ cwd?: string }} [options] */
+  function runCli(epicDir, args, options = {}) {
     const script = path.join(import.meta.dirname, "queue-claim.js");
     return spawnSync(process.execPath, [script, ...args], {
       encoding: "utf8",
-      env: { ...process.env, VIDEO_DIGEST_WORK_ROOT: epicDir },
+      env: { ...process.env, VIDEO_DIGEST_WORK_ROOT: epicDir, YOUTUBE_WORK_ROOT: "", CLAUDE_PLUGIN_DATA: "" },
+      ...options,
     });
   }
 
@@ -369,6 +370,22 @@ describe("queue-claim CLI flags", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("Invalid row: --notes\n");
+  });
+
+  it("rejects a --max-age-days that is not a number", () => {
+    const epicDir = makeEpicDir();
+    const result = runCli(epicDir, ["stale-check", "--epic-dir", epicDir, "--max-age-days", "week"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("--max-age-days must be a number\n");
+  });
+
+  it("lists claims in --epic-dir from outside a git repository", () => {
+    const epicDir = makeEpicDir();
+    const result = runCli("", ["list", "--epic-dir", epicDir], { cwd: epicDir });
+
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({ epicDir, claims: [] });
   });
 
   it("rejects a hold whose times do not parse", () => {

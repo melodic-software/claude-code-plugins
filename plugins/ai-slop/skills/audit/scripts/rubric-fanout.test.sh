@@ -26,7 +26,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=189
+EXPECTED_CASES=190
 
 assert_line_in() {
   if grep -qxF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1" "line: $3" "$(cat "$2" 2>&1)"; fi
@@ -302,6 +302,11 @@ assert_eq "paths: a relative path ignores CDPATH and gets one sidecar line" \
 write_result "$RP" "$(digest_of "$out" 01)" 1
 out="$(cd "$RP/elsewhere" && status_of "$RP")"
 assert_eq "paths: status from another cwd still reads a relative plan complete" "$out" "batch=01 status=complete"
+
+printf 'one two\n' >"$RP/proj/-dash.md"
+printf -- '-dash.md\n' >"$RP/dash.tsv"
+out="$(cd "$RP/proj" && bash "$FANOUT" plan --out "$RP/dash-batches" --order repo "$RP/dash.tsv" 2>&1)"
+assert_contains "paths: a relative path starting with - stays in its batch" "$out" "files=1 words=2 "
 
 if command -v cygpath >/dev/null 2>&1; then
   WP="$TEST_TMPDIR/winpaths"
