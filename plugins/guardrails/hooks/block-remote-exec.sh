@@ -16,6 +16,8 @@ guard::abort_boundary block-remote-exec PreToolUse open 0 2
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+# shellcheck source=command-lex.sh
+source "$_HOOK_SELF/command-lex.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -80,22 +82,6 @@ rex::basename_cmd() {
   _rex_cmd="$w"
 }
 
-rex::_launcher_takes_arg() {
-  case "$1:$2" in
-    sudo:-u | sudo:-g | sudo:-C | sudo:-D | sudo:-h | sudo:-p | sudo:-r | sudo:-t | sudo:-T | sudo:-U | sudo:-R | \
-      sudo:--user | sudo:--group | sudo:--close-from | sudo:--chdir | sudo:--host | sudo:--prompt | sudo:--role | \
-      sudo:--type | sudo:--command-timeout | sudo:--other-user | sudo:--chroot | \
-      doas:-u | doas:-C | \
-      env:-u | env:-C | env:-S | env:--unset | env:--chdir | env:--split-string | \
-      nice:-n | nice:--adjustment | \
-      timeout:-k | timeout:-s | timeout:--kill-after | timeout:--signal | \
-      exec:-a)
-      return 0
-      ;;
-    *) return 1 ;;
-  esac
-}
-
 rex::unwrap_cmd() {
   local -a w=("$@")
   local i=0 n=${#w[@]} _rex_cmd=""
@@ -141,7 +127,7 @@ rex::unwrap_cmd() {
           if [[ "${w[i]}" == -- ]]; then
             ((i++))
             break
-          elif rex::_launcher_takes_arg "$_rex_cmd" "${w[i]}"; then
+          elif guard::launcher_takes_arg "$_rex_cmd" "${w[i]}"; then
             ((i += 2))
           elif [[ "${w[i]}" == -* ]]; then
             ((i++))
@@ -182,7 +168,7 @@ rex::npx_pkgs_allowed() {
 
 rex::check_npx() {
   local -a args=("$@") pkgs=()
-  local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 has_p_flag=0 has_call=0 allow_unsafe_flag=0 a
+  local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 has_p_flag=0 allow_unsafe_flag=0 a
   ((n > 1)) || return 0
   while ((i < n)); do
     a="${args[i]}"
@@ -222,12 +208,12 @@ rex::check_npx() {
         ;;
       -c | --call)
         has_pkg=1
-        has_call=1
+        allow_unsafe_flag=1
         ((i += 2))
         ;;
       --call=*)
         has_pkg=1
-        has_call=1
+        allow_unsafe_flag=1
         ((i++))
         ;;
       --userconfig | --prefix | --cache | --registry | -w | --workspace | --node-options)
@@ -246,7 +232,7 @@ rex::check_npx() {
     esac
   done
   if ((has_pkg && ! has_no_install)); then
-    if ((! has_call && ! allow_unsafe_flag)) && rex::npx_pkgs_allowed ${pkgs[@]+"${pkgs[@]}"}; then
+    if ((! allow_unsafe_flag)) && rex::npx_pkgs_allowed ${pkgs[@]+"${pkgs[@]}"}; then
       return 0
     fi
     rex::block "npx-auto-install" \
@@ -290,10 +276,7 @@ rex::shell_reads_stdin() {
       fi
       al="${a,,}"
       case "$al" in
-        -file | -f)
-          return 1
-          ;;
-        -encodedcommand | -e | -ec)
+        -file | -f | -encodedcommand | -e | -ec)
           return 1
           ;;
         -command | -c)
@@ -458,149 +441,6 @@ rex::scan() {
     fi
   }
 
-  rex::_skip_cmdsubst() {
-    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
-    local sub_start=$((i + 2))
-    tok+="\$("
-    ((i += 2))
-    while ((i < n && sub_depth > 0)); do
-      c2="${s:i:1}"
-      n2="${s:i+1:1}"
-      if [[ -n "$sub_hd" && "$c2" == "$nl" ]]; then
-        tok+="$nl"
-        ((i++))
-        while ((i < n)); do
-          rest2="${s:i}"
-          if [[ "$rest2" == *"$nl"* ]]; then
-            line2="${rest2%%"$nl"*}"
-            tok+="$line2$nl"
-            i=$((i + ${#line2} + 1))
-          else
-            line2="$rest2"
-            tok+="$line2"
-            i=$n
-          fi
-          cmp2="$line2"
-          ((sub_strip)) && cmp2="${cmp2#"${cmp2%%[!"$tab"]*}"}"
-          [[ "$cmp2" == "$sub_hd" ]] && break
-        done
-        sub_hd=""
-        sub_strip=0
-        continue
-      fi
-      case "$c2" in
-        "\\")
-          if [[ "$TOOL_NAME" != PowerShell && $((i + 1)) -lt n ]]; then
-            tok+="${s:i:2}"
-            ((i += 2))
-          else
-            tok+="$c2"
-            ((i++))
-          fi
-          ;;
-        "'")
-          tok+="'"
-          ((i++))
-          rest2="${s:i}"
-          if [[ "$rest2" == *"'"* ]]; then
-            inner2="${rest2%%"'"*}"
-            tok+="$inner2'"
-            i=$((i + ${#inner2} + 1))
-          else
-            tok+="$rest2"
-            i=$n
-          fi
-          ;;
-        '"')
-          tok+='"'
-          ((i++))
-          while ((i < n)); do
-            c2="${s:i:1}"
-            if [[ "$c2" == '"' ]]; then
-              tok+='"'
-              ((i++))
-              break
-            elif [[ "$TOOL_NAME" != PowerShell && "$c2" == "\\" && $((i + 1)) -lt n ]]; then
-              tok+="${s:i:2}"
-              ((i += 2))
-            elif [[ "$TOOL_NAME" == PowerShell && "$c2" == '`' && $((i + 1)) -lt n ]]; then
-              tok+="${s:i:2}"
-              ((i += 2))
-            else
-              tok+="$c2"
-              ((i++))
-            fi
-          done
-          ;;
-        '<')
-          if [[ "${s:i:3}" == '<<<' ]]; then
-            tok+='<<<'
-            ((i += 3))
-          elif [[ "$n2" == '<' ]]; then
-            rest2="${s:i}"
-            if [[ "$rest2" =~ $re_hd ]]; then
-              [[ -n "${BASH_REMATCH[1]}" ]] && sub_strip=1
-              sub_hd="${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
-              tok+="${BASH_REMATCH[0]}"
-              i=$((i + ${#BASH_REMATCH[0]}))
-              continue
-            fi
-            tok+="$c2"
-            ((i++))
-          else
-            tok+="$c2"
-            ((i++))
-          fi
-          ;;
-        '(')
-          ((sub_depth++))
-          tok+='('
-          ((i++))
-          ;;
-        ')')
-          ((sub_depth--))
-          tok+=')'
-          ((i++))
-          ;;
-        *)
-          tok+="$c2"
-          ((i++))
-          ;;
-      esac
-    done
-    if ((sub_depth == 0 && i - 1 > sub_start)); then
-      subs+=("${s:sub_start:i-1-sub_start}")
-    fi
-  }
-
-  rex::_skip_backtick() {
-    local in_dq="$1" bt_body="" c2 n2
-    tok+='`'
-    ((i++))
-    while ((i < n)); do
-      c2="${s:i:1}"
-      n2="${s:i+1:1}"
-      if [[ "$c2" == '`' ]]; then
-        tok+='`'
-        ((i++))
-        break
-      elif [[ "$c2" == "\\" && $((i + 1)) -lt n ]]; then
-        if [[ "$n2" == '$' || "$n2" == '`' || "$n2" == "\\" ]] || { ((in_dq)) && [[ "$n2" == '"' ]]; }; then
-          bt_body+="$n2"
-        else
-          bt_body+="\\$n2"
-        fi
-        tok+="${s:i:2}"
-        ((i += 2))
-      else
-        bt_body+="$c2"
-        tok+="$c2"
-        ((i++))
-      fi
-    done
-    [[ -n "$bt_body" ]] && subs+=("$bt_body")
-  }
-
   rex::_flush_stage() {
     local mode="$1"
     rex::_flush_tok
@@ -756,9 +596,9 @@ rex::scan() {
             ((i++))
             break
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
-            rex::_skip_cmdsubst
+            guard::lex_skip_cmdsubst
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == '`' ]]; then
-            rex::_skip_backtick 1
+            guard::lex_skip_backtick 1
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
             tok+="${s:i+1:1}"
             ((i += 2))
@@ -766,8 +606,7 @@ rex::scan() {
             tok+="${s:i+1:1}"
             ((i += 2))
           else
-            tok+="$c"
-            ((i++))
+            guard::lex_run "$c" '\"$`'
           fi
         done
         ;;
@@ -881,7 +720,7 @@ rex::scan() {
       '`')
         if [[ "$TOOL_NAME" != PowerShell ]]; then
           has_tok=1
-          rex::_skip_backtick 0
+          guard::lex_skip_backtick 0
         else
           tok+="$ch"
           has_tok=1
@@ -889,9 +728,8 @@ rex::scan() {
         fi
         ;;
       *)
-        tok+="$ch"
         has_tok=1
-        ((i++))
+        guard::lex_run "$ch" " $tab$nl#\\'\"\$|;&><()\`"
         ;;
     esac
   done
