@@ -148,7 +148,12 @@ export function buildYtDlpArgs(
     if (!source.omitAutoSubs) {
       args.push("--write-auto-subs");
     }
-    args.push("--sub-langs", source.subLangs ?? YT_DLP_SUB_LANGS, "--sub-format", YT_DLP_SUB_FORMAT);
+    args.push(
+      "--sub-langs",
+      source.subLangs ?? YT_DLP_SUB_LANGS,
+      "--sub-format",
+      YT_DLP_SUB_FORMAT,
+    );
     if (source.convertSubs) {
       args.push("--convert-subs", source.convertSubs);
     }

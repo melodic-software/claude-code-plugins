@@ -139,7 +139,10 @@ export function classifyPreflightFailure(detail, errorPatterns) {
  * @param {{ env?: NodeJS.ProcessEnv, authOverride?: import('./build-yt-dlp-args.js').YtDlpAuthOverride, source?: import('./build-yt-dlp-args.js').YtDlpSourceOptions }} [options]
  * @returns {string[]}
  */
-export function buildPreflightArgs(url, { env = process.env, authOverride = {}, source = {} } = {}) {
+export function buildPreflightArgs(
+  url,
+  { env = process.env, authOverride = {}, source = {} } = {},
+) {
   return [
     "--skip-download",
     "--no-warnings",

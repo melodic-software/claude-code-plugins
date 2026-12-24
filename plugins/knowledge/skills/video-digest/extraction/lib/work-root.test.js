@@ -22,7 +22,8 @@ describe("resolveWorkRoot", () => {
     writeFileSync(gitConfig, "");
     const inherited = Object.fromEntries(
       Object.entries(process.env).filter(
-        ([name]) => name !== "GIT_DIR" && name !== "GIT_WORK_TREE" && !name.startsWith("GIT_CONFIG"),
+        ([name]) =>
+          name !== "GIT_DIR" && name !== "GIT_WORK_TREE" && !name.startsWith("GIT_CONFIG"),
       ),
     );
     execFileSync("git", ["init", "-q"], {

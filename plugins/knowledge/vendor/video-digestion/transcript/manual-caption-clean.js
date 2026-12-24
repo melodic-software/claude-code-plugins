@@ -17,10 +17,7 @@ const HTML_ENTITY_REPLACEMENTS = new Map([
 
 export function stripCaptionHtmlEntities(text) {
   return text
-    .replace(
-      HTML_ENTITY,
-      (entity) => HTML_ENTITY_REPLACEMENTS.get(entity.toLowerCase()) ?? entity,
-    )
+    .replace(HTML_ENTITY, (entity) => HTML_ENTITY_REPLACEMENTS.get(entity.toLowerCase()) ?? entity)
     .replace(WHITESPACE_RUN, " ")
     .trim();
 }
@@ -39,24 +36,16 @@ export function collapseConsecutiveDuplicateWords(text) {
 }
 
 export function collapseRollingDuplicatePhrases(text) {
-  const normalized = collapseConsecutiveDuplicateWords(
-    stripCaptionHtmlEntities(text),
-  );
+  const normalized = collapseConsecutiveDuplicateWords(stripCaptionHtmlEntities(text));
   if (!normalized) return "";
 
   const words = normalized.split(" ");
   if (words.length < 6) return normalized;
 
-  for (
-    let phraseLen = Math.min(12, Math.floor(words.length / 2));
-    phraseLen >= 3;
-    phraseLen--
-  ) {
+  for (let phraseLen = Math.min(12, Math.floor(words.length / 2)); phraseLen >= 3; phraseLen--) {
     for (let start = 0; start + phraseLen * 2 <= words.length; start++) {
       const first = words.slice(start, start + phraseLen).join(" ");
-      const second = words
-        .slice(start + phraseLen, start + phraseLen * 2)
-        .join(" ");
+      const second = words.slice(start + phraseLen, start + phraseLen * 2).join(" ");
       if (first === second) {
         const collapsed = [
           ...words.slice(0, start + phraseLen),
@@ -80,9 +69,7 @@ function applyPhraseCollapse(cues) {
 export function cleanManualCaptions(vttText) {
   const inputCues = parseVttSegment(vttText);
   const progressiveMergeApplied = shouldCleanProgressiveCaptions(vttText);
-  const merged = progressiveMergeApplied
-    ? mergeProgressiveCaptionCues(inputCues)
-    : inputCues;
+  const merged = progressiveMergeApplied ? mergeProgressiveCaptionCues(inputCues) : inputCues;
 
   const collapsed = applyPhraseCollapse(merged);
   const cues = deduplicateCues(collapsed.filter((cue) => cue.text.length > 0));

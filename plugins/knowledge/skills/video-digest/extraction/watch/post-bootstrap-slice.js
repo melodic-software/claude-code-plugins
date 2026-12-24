@@ -16,8 +16,7 @@ export function postBootstrapSlice(sliceDir) {
   let bootstrapSnapshot;
   try {
     bootstrapSnapshot = snapshotBootstrapContactSheets(absSlice);
-  } catch {
-  }
+  } catch {}
 
   return { sheetIndexPath, checklistPath, bootstrapSnapshot };
 }
