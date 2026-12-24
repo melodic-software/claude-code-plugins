@@ -26,7 +26,7 @@ import {
   defaultReadRemoteGroup,
   defaultReadRemoteUrl,
   defaultReadTeamUnpinnedLease,
-  defaultReadTempScratch,
+  defaultReadDiscardLoss,
   extractInheritedLocatingOpts,
 } from "./git-probes.mjs";
 import { preprocessPowerShellCommand } from "./ps-command-classify.mjs";
@@ -81,9 +81,9 @@ function createEvalContext(input) {
       input.readObjectFormat ?? ((loc) => defaultReadObjectFormat(loc, input.spawnSync)),
     readTeamUnpinnedLease:
       input.readTeamUnpinnedLease ?? ((dir) => defaultReadTeamUnpinnedLease(dir, input.spawnSync)),
-    readTempScratch:
-      input.readTempScratch ??
-      ((loc) => defaultReadTempScratch(loc, env, platform, input.spawnSync)),
+    readDiscardLoss:
+      input.readDiscardLoss ?? ((request) => defaultReadDiscardLoss(request, env, input.spawnSync)),
+    frames: [],
     readLocalSourceState:
       input.readLocalSourceState ??
       ((chdirOpts, p, loc, sub) => defaultReadLocalSourceState(chdirOpts, p, loc, input.spawnSync, sub)),
@@ -102,7 +102,6 @@ function createEvalContext(input) {
         return parseBashSegments(cmd, { env, platform, shfmtPath, run: input.spawnSync });
       }),
     oidWidthCache: new Map(),
-    tempScratchCache: new Map(),
     unpinnedCache: null,
     aliasMemo: new Set(),
     aliasWork: 0,
@@ -225,12 +224,15 @@ function evaluateSegment(ctx, words, segMeta = null) {
   if (subCmd !== null) {
     const savedVars = ctx.varState;
     ctx.varState = createShellVarState();
+    ctx.frames.push([subCmd, ...words]);
     evaluateCommandText(ctx, subCmd);
+    ctx.frames.pop();
     ctx.varState = savedVars;
     return;
   }
   const inv = resolveGitInvocation(words, ctx.varState, ctx.platform, segMeta);
   if (!inv) return;
+  inv.segmentWords = words;
   checkDynamicGitArgs(ctx, inv);
   const locatingOpts = collectGitLocatingOpts({
     gi: inv.gi,
@@ -248,19 +250,19 @@ function evaluateSegment(ctx, words, segMeta = null) {
       evaluatePush(ctx, inv.words, inv.subIdx, locatingOpts);
       break;
     case "reset":
-      evaluateReset(ctx, inv.words, inv.subIdx, locatingOpts, inv);
+      evaluateReset(ctx, inv.words, inv.subIdx, inv);
       break;
     case "clean":
-      evaluateClean(ctx, inv.words, inv.subIdx, locatingOpts, inv);
+      evaluateClean(ctx, inv.words, inv.subIdx, inv);
       break;
     case "checkout":
-      evaluateCheckout(ctx, inv.words, inv.subIdx);
+      evaluateCheckout(ctx, inv.words, inv.subIdx, inv);
       break;
     case "switch":
-      evaluateSwitch(ctx, inv.words, inv.subIdx);
+      evaluateSwitch(ctx, inv.words, inv.subIdx, inv);
       break;
     case "restore":
-      evaluateRestore(ctx, inv.words, inv.subIdx);
+      evaluateRestore(ctx, inv.words, inv.subIdx, inv);
       break;
     case "clone":
       evaluateClone(ctx, inv.words, inv.subIdx, locatingOpts);
@@ -335,6 +337,7 @@ export function evaluateDangerousGitCommand(input) {
     }
   }
   if (!ctx.hardStop && textToParse) {
+    ctx.frames.push([textToParse]);
     evaluateCommandText(ctx, textToParse);
   }
 

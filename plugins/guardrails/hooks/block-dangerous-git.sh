@@ -30,6 +30,10 @@ guard::abort_boundary block-dangerous-git PreToolUse open 0 2
 source "$_HOOK_SELF/refuse.sh" || exit 70
 # shellcheck source=dangerous-git-local-source.sh
 source "$_HOOK_SELF/dangerous-git-local-source.sh" || exit 70
+# shellcheck source=discard-loss.sh
+source "$_HOOK_SELF/discard-loss.sh" || exit 70
+# shellcheck source=pinned-lease.sh
+source "$_HOOK_SELF/pinned-lease.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -70,11 +74,17 @@ block() {
   hook::refuse_queue "$2 $3; or the user adds $form to block_dangerous_git_allow."
 }
 
-block_clean_force() {
-  repo_is_temp_scratch && return 0
-  block "clean-force" \
-    "BLOCKED: git clean with a force flag permanently deletes untracked files." \
-    "Preview with git clean -n"
+block_discard() {
+  local kind="$1" form="$2"
+  allowed "$form" && return 0
+  if [[ "$TOOL_NAME" != Bash ]]; then
+    DISCARD_WHY=""
+  elif [[ "$discard_judged" != "$kind" ]]; then
+    discard_judged="$kind"
+    discard::loses_nothing "$kind" "$sub" "${#seg[@]}" "${seg[@]}" ${w[@]+"${w[@]:sub_idx+1}"}
+  fi
+  [[ "$discard_judged" == "$kind" && -z "$DISCARD_WHY" ]] && return 0
+  block "$form" "$3${DISCARD_WHY:+ ${DISCARD_WHY^}}" "$4"
 }
 
 _unpinned_lease_state=""
@@ -112,13 +122,13 @@ check_push_refspec_delete() {
 }
 
 block_checkout_tree_wide() {
-  block "checkout-dot" \
+  block_discard unstaged "checkout-dot" \
     "BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change." \
     "Check out specific paths or stash first"
 }
 
 block_restore_tree_wide() {
-  block "restore-dot" \
+  block_discard "$restore_kind" "restore-dot" \
     "BLOCKED: a worktree-wide git restore pathspec discards every unstaged change." \
     "Restore specific paths or stash first"
 }
@@ -163,46 +173,6 @@ repo_oid_width() {
       _repo_oid_width_key=""
       ;;
   esac
-}
-
-temp_root_persists() {
-  local p="${1%/}/" t
-  case "$p" in
-    /var/tmp/* | /private/var/tmp/*) ;;
-    *) return 1 ;;
-  esac
-  for t in "${TMPDIR:-}" "${TMP:-}" "${TEMP:-}"; do
-    [[ -n "$t" && "$p" == "${t%/}"/* ]] && return 1
-  done
-  return 0
-}
-_temp_scratch_key=""
-_temp_scratch=1
-repo_is_temp_scratch() {
-  local j key out top common unsafe=$'[][;&|\n\r$\\\\\'"`(){}<>*?#]'
-  [[ "$TOOL_NAME" == "Bash" && -n "${HOME:-}" ]] || return 1
-  [[ "$COMMAND" =~ $unsafe ]] && return 1
-  ((gi == 0 && HOOK_ALIAS_DEPTH == 0)) || return 1
-  for ((j = gi + 1; j < sub_idx; j++)); do
-    case "${w[j]}" in
-      -c* | --config*) return 1 ;;
-      *) ;;
-    esac
-  done
-  key="${git_locating_opts[*]}"
-  [[ "$key" == "$_temp_scratch_key" ]] && return "$_temp_scratch"
-  _temp_scratch_key="$key"
-  _temp_scratch=1
-  { out="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute \
-    --show-toplevel --git-common-dir)"; } 2>/dev/null || return 1
-  out="${out//$'\r'/}"
-  top="${out%%$'\n'*}"
-  common="${out#*$'\n'}"
-  [[ -n "$top" && -n "$common" && "$common" != "$out" && "$common" != *$'\n'* ]] || return 1
-  hook::under_temp_root "$top" && hook::under_temp_root "$common" || return 1
-  temp_root_persists "$top" || temp_root_persists "$common" && return 1
-  hook::under_temp_root "$HOME" && return 1
-  _temp_scratch=0
 }
 
 lease_expect_is_immutable() {
@@ -271,43 +241,6 @@ lease_ref_claimed() {
   return 1
 }
 
-is_tree_wide_pathspec() {
-  local magic pattern
-  case "$1" in
-    "." | ":/") return 0 ;;
-    ":("*")"*)
-      magic="${1#:(}"
-      pattern="${magic#*)}"
-      magic="${magic%%)*}"
-      [[ ",${magic}," == *",exclude,"* ]] && return 1
-      [[ -z "$pattern" || "$pattern" =~ ^[./*?]+$ ]]
-      ;;
-    ":/"*)
-      [[ "${1#:/}" =~ ^[./*?]+$ ]]
-      ;;
-    ":!"* | ":^"*) return 1 ;;
-    ":"*)
-      [[ "${1#:}" =~ ^:?[./*?]*$ ]]
-      ;;
-    *)
-      [[ "$1" =~ ^[./*?]+$ ]]
-      ;;
-  esac
-}
-
-is_exclude_pathspec() {
-  local magic
-  case "$1" in
-    ":!"* | ":^"*) return 0 ;;
-    ":("*")"*)
-      magic="${1#:(}"
-      magic="${magic%%)*}"
-      [[ ",${magic}," == *",exclude,"* ]]
-      ;;
-    *) return 1 ;;
-  esac
-}
-
 HOOK_ALIAS_WORK_MAX=128
 
 guard::alias_depth_max
@@ -326,14 +259,17 @@ short_has() {
 }
 
 check_segment() {
-  local -a w=()
+  local -a w=() seg=("$@")
+  local discard_judged=""
   local nseg gi k x rest ch sub sub_idx staged worktree dry forced excl pos opseen
   local if_includes lease_tracking lease_movable lease_width_unknown lease_empty lease_seen lease_ref lease_expect
   local -a git_locating_opts=() transfer_operands=()
   local transfer_all transfer_multiple
 
   if hook::shell_c_operand "$@"; then
+    discard::enter "$HOOK_SHELL_C_OPERAND" "$@"
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
+    discard::leave
     return 0
   fi
 
@@ -444,7 +380,7 @@ check_segment() {
                     lease_expect="${x#*=}"
                     lease_expect="${lease_expect#*:}"
                     [[ -z "$lease_expect" ]] && lease_empty=1
-                    if ! lease_expect_is_immutable "$lease_expect"; then
+                    if ! lease_expect_is_immutable "$lease_expect" && ! discard::or_refuse lease::pins_a_commit "$x" "$lease_expect" "${seg[@]}"; then
                       if ((_lease_oid_width_unknown)); then
                         lease_width_unknown=1
                       else
@@ -468,7 +404,7 @@ check_segment() {
       if ((lease_movable)); then
         block "push-lease-unsafe" \
           "BLOCKED: --force-with-lease=<ref>:<expect> with a name (branch, tag, HEAD, short or wrong-width sha) leases against a moving target." \
-          "Resolve it first (git rev-parse <ref>) and pass =<ref>:<full-sha> literally; a substitution is not evaluated here"
+          "Pass =<ref>:<full-sha>, or use --force-with-lease --force-if-includes without a value"
       fi
       if ((lease_tracking)) && ((! if_includes)); then
         block "push-lease-unsafe" \
@@ -535,7 +471,6 @@ check_segment() {
       done
       ;;
     reset)
-      local reset_soft=0 reset_ref=""
       for ((k = sub_idx + 1; k < nseg; k++)); do
         x="${w[k]}"
         [[ "$x" == "--" ]] && break
@@ -543,29 +478,10 @@ check_segment() {
           ((k++))
           continue
         fi
-        abbrev_match "hard" "$x" 1 && ! repo_is_temp_scratch && block "reset-hard" \
+        abbrev_match "hard" "$x" 1 && block_discard all "reset-hard" \
           "BLOCKED: git reset --hard discards uncommitted work." \
           "Commit or stash first (git stash push -u), or use git reset --keep"
-        if abbrev_match "soft" "$x" 1; then
-          reset_soft=1
-        elif [[ "$x" != -* && -z "$reset_ref" ]]; then
-          reset_ref="$x"
-        fi
       done
-      if ((reset_soft)) && [[ -n "$reset_ref" ]]; then
-        local reset_base="$reset_ref"
-        while [[ "$reset_base" =~ (^.*)(~[0-9]*|\^[0-9]*|\^\{[^}]*\})$ ]]; do
-          reset_base="${BASH_REMATCH[1]}"
-        done
-        case "$reset_base" in
-          refs/remotes/?* | remotes/?* | origin/?* | upstream/?* | *'@{'[uU]'}' | *'@{upstream}' | *'@{push}')
-            ! repo_is_temp_scratch && block "reset-soft-remote" \
-              "BLOCKED: git reset --soft $reset_ref rewinds branch history to a remote ref, collapsing committed work into staged changes." \
-              "Use git revert, git merge, or create a new branch from $reset_ref instead"
-            ;;
-          *) ;;
-        esac
-      fi
       ;;
     clean)
       dry=0
@@ -607,9 +523,9 @@ check_segment() {
         fi
       done
       ((dry)) && return 0
-      for (( ; forced > 0; forced--)); do
-        block_clean_force
-      done
+      ((forced)) && block_discard clean "clean-force" \
+        "BLOCKED: git clean with a force flag permanently deletes untracked files." \
+        "Preview with git clean -n"
       ;;
     checkout)
       excl=0
@@ -629,7 +545,7 @@ check_segment() {
           --pathspec-*)
             rest="${x%%=*}"
             if abbrev_match "pathspec-from-file" "$rest" 11; then
-              block "checkout-dot" \
+              block_discard unstaged "checkout-dot" \
                 "BLOCKED: git checkout --pathspec-from-file can address the whole worktree, and the file cannot be checked." \
                 "Pass explicit paths instead"
               if [[ "$x" == *=* ]]; then ((k++)); else ((k += 2)); fi
@@ -653,7 +569,7 @@ check_segment() {
               continue
             fi
             if short_has "$x" f || abbrev_match "force" "$x" 1; then
-              block "checkout-force" \
+              block_discard all "checkout-force" \
                 "BLOCKED: git checkout -f/--force throws away local modifications." \
                 "Commit or stash first"
             fi
@@ -670,7 +586,7 @@ check_segment() {
         esac
         ((k++))
       done
-      ((excl > 0 && pos == 0)) && block "checkout-dot" \
+      ((excl > 0 && pos == 0)) && block_discard unstaged "checkout-dot" \
         "BLOCKED: an exclude-only git checkout pathspec restores everything outside the excluded set." \
         "Add positive paths to scope the checkout"
       ;;
@@ -691,7 +607,7 @@ check_segment() {
           *)
             if short_has "$x" f || abbrev_match "force" "$x" 1 ||
               abbrev_match "discard-changes" "$x" 2; then
-              block "checkout-force" \
+              block_discard all "checkout-force" \
                 "BLOCKED: git switch -f/--discard-changes throws away local modifications." \
                 "Commit or stash first"
             fi
@@ -732,6 +648,8 @@ check_segment() {
         esac
       done
       if ((staged == 0 || worktree == 1)); then
+        local restore_kind=unstaged
+        ((staged)) && restore_kind=all
         excl=0
         pos=0
         k=$((sub_idx + 1))
@@ -748,7 +666,7 @@ check_segment() {
             --pathspec-*)
               rest="${x%%=*}"
               if abbrev_match "pathspec-from-file" "$rest" 11; then
-                block "restore-dot" \
+                block_discard "$restore_kind" "restore-dot" \
                   "BLOCKED: git restore --pathspec-from-file can address the whole worktree, and the file cannot be checked." \
                   "Pass explicit paths instead"
                 if [[ "$x" == *=* ]]; then ((k++)); else ((k += 2)); fi
@@ -775,7 +693,7 @@ check_segment() {
           esac
           ((k++))
         done
-        ((excl > 0 && pos == 0)) && block "restore-dot" \
+        ((excl > 0 && pos == 0)) && block_discard "$restore_kind" "restore-dot" \
           "BLOCKED: an exclude-only git restore pathspec discards everything outside the excluded set." \
           "Add positive paths to scope the restore"
       fi
@@ -815,6 +733,7 @@ HOOK_ALIAS_DEPTH=0
 HOOK_EFFECTIVE_BASE="${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}"
 HOOK_GIT_INHERITED_LOCATING_OPTS=()
 
+discard::enter "$COMMAND"
 hook::bash_parse_segments "$COMMAND" check_segment
 
 hook::refuse_flush

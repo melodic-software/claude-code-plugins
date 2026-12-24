@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# test-scope: plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/discard-loss.sh plugins/guardrails/hooks/command-folders.sh plugins/guardrails/hooks/command-folders.jq
+set -uo pipefail
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOP=$(git -C "$HOOK_DIR" rev-parse --show-toplevel)
+TOP="${TOP//$'\r'/}"
+mkdir -p "$TOP/.work"
+R="$(mktemp -d "$TOP/.work/bdg-loss-test.XXXXXX")" || exit 2
+T="$(mktemp -d "${TMPDIR:-/var/tmp}/bdg-loss-scratch.XXXXXX")" || exit 2
+TEST_TMPDIR="$R"
+trap 'rm -rf -- "${R:?}" "${T:?}"' EXIT
+
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
+jq_crlf_free
+suite_shard_init
+GUARD_UNDER_TEST="$HOOK_DIR/block-dangerous-git.sh"
+
+make_repo() {
+  git init -q -b main "$1" &&
+    printf 'build/\n*.log\n' >"$1/.gitignore" && mkdir -p "$1/docs" "$1/heads/a" "$1/heads/b" &&
+    echo one >"$1/f" && echo d >"$1/docs/d.md" && echo a >"$1/heads/a/a" && echo b >"$1/heads/b/b" &&
+    git -C "$1" add -A && git -C "$1" commit -q -m one &&
+    echo theirs >"$1/theirs.txt" && printf 'build/\n' >"$1/.gitignore" && git -C "$1" add -A && git -C "$1" commit -q -m two &&
+    git -C "$1" update-ref refs/remotes/origin/main HEAD && git -C "$1" reset -q --hard HEAD~1 &&
+    git -C "$1" branch same && mkdir "$1/build" && echo o >"$1/build/out"
+}
+{
+  printf 'f\ndocs/d.md\n' >"$R/list" && printf 'f\n.\n' >"$R/list-dot" && printf '*.md\n' >"$R/list-glob" &&
+    printf ':/\n' >"$R/list-magic" && printf 'docs\n' >"$R/list-folder" && printf '"docs"\n' >"$R/list-quoted" &&
+    git init -q "$R" && mkdir -p "$R/home" "$R/plain" && echo p >"$R/plain/p" &&
+    make_repo "$R/clean" && make_repo "$R/dirty" && make_repo "$R/fresh" && make_repo "$R/incoming" &&
+    make_repo "$R/staged" && make_repo "$R/marked" && make_repo "$R/logs" && make_repo "$R/host" && make_repo "$R/stashed" &&
+    echo two >"$R/dirty/f" && echo n >"$R/dirty/new.txt" && mkdir "$R/dirty/.stage" &&
+    echo n >"$R/fresh/new.txt" && echo n >"$R/incoming/theirs.txt" &&
+    echo two >"$R/staged/f" && git -C "$R/staged" add f &&
+    git -C "$R/marked" update-index --assume-unchanged f && echo two >"$R/marked/f" &&
+    echo l >"$R/logs/run.log" &&
+    printf 'inner/\n' >>"$R/host/.gitignore" && git -C "$R/host" commit -q -am ignore &&
+    git -C "$R/host" worktree add -q "$R/host/inner/work" -b work && echo two >"$R/host/inner/work/f" &&
+    git -C "$R/host" worktree add -q "$R/host/inner/idle" -b idle &&
+    echo two >"$R/stashed/f" && git -C "$R/stashed" stash push -q &&
+    ln -s "$R/dirty/docs" "$R/link" && ln -s "$R/fresh" "$R/link-fresh" &&
+    make_repo "$R/modules" && git -C "$R/modules" update-index --add --cacheinfo "160000,$(git -C "$R/clean" rev-parse HEAD),sub" &&
+    git -C "$R/modules" commit -q -m sub && mkdir "$R/modules/sub" &&
+    make_repo "$R/autostash" && git -C "$R/autostash" rev-parse HEAD >"$R/autostash/.git/MERGE_AUTOSTASH" &&
+    make_repo "$T/x" && echo two >"$T/x/f" && echo n >"$T/x/new.txt" && mkdir "$T/x/a" &&
+    git -C "$R/host" worktree add -q "$T/linked-idle" -b linked-idle &&
+    git -C "$R/host" worktree add -q "$T/linked-work" -b linked-work && echo two >"$T/linked-work/f"
+} >/dev/null || bad "fixture: could not build the repositories"
+BASE=$(git -C "$R/clean" rev-parse HEAD)
+UNSEEN=$(git -C "$R/clean" commit-tree -p HEAD -m unseen 'HEAD^{tree}')
+NAMED=${UNSEEN:0:9}
+git -C "$R/clean" update-ref refs/remotes/origin/unseen "$UNSEEN"
+git -C "$R/clean" branch "$NAMED" "$UNSEEN"
+
+row=0
+judge() {
+  local want="$1" where="$2" cmd="$3"
+  row=$((row + 1))
+  in_suite_shard "$row" || return 0
+  cmd=${cmd//@T/$T}
+  cmd=${cmd//@R/$R}
+  cmd=${cmd//@BASE/$BASE}
+  cmd=${cmd//@SHORT/${BASE:0:10}}
+  cmd=${cmd//@NAMED/$NAMED}
+  expect "$where: $3" "$want" --command "$cmd" --cwd "$R/$where" --chdir "$R/$where" -- HOME="$R/home"
+}
+passes() { judge 0 "$@"; }
+refused() { judge 2 "$@"; }
+
+case "${TMPDIR:-}|${TMP:-}|${TEMP:-}" in
+  */var/tmp*) ;;
+  *)
+    if [[ -d /var/tmp && -w /var/tmp ]]; then
+      VAR_TMP_REPO="$(mktemp -d /var/tmp/block-dangerous-git-test.XXXXXX)" || exit 2
+      git init -q "$VAR_TMP_REPO" || bad "fixture: could not create the /var/tmp repository"
+      expect "a repository under /var/tmp (allowed)" 0 --command "git reset --hard" --cwd "$VAR_TMP_REPO" --chdir "$VAR_TMP_REPO" -- HOME="$R/home"
+      rm -rf "$VAR_TMP_REPO"
+    fi
+    ;;
+esac
+
+for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' \
+  'git clean -fdq' 'git checkout -f main' 'git switch -f same' 'git checkout -q -- . && git reset -q --hard origin/main' \
+  'cd @R/clean && git checkout -q -- .' 'git -C @R/clean reset --hard' '(cd docs && git checkout -q .)' 'git clean -fdXq build' \
+  'git branch backup && git reset -q --hard origin/main' 'git restore --source=origin/main .' "bash -c 'git reset --hard'" \
+  "try(){ eval \"\$1\"; git diff --stat; git checkout -q -- .; }; try 'sed -i s/a/b/ f'" 'for r in a b; do git -C heads/$r checkout -q -- .; done'; do
+  passes clean "$c"
+done
+for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
+  'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \
+  'cd @R/clean; cd @R/dirty; git reset --hard' 'cd @R/clean && git -C @R/dirty reset --hard' 'cd @R/absent; git reset --hard' 'cd @T/absent; git reset --hard' \
+  '(cd @T/x); git checkout -- .' 'cd @T/x | cat; git reset --hard' 'cd @T/x && git -C @R/dirty reset --hard' 'cd @T/x && git --work-tree=@R/dirty checkout -- .' \
+  'cd "$(cat dir)" && git clean -fdq' 'cd "$1" && git reset --hard' 'cd @T/x & git reset --hard' 'if true; then cd @T/x; fi; git reset --hard' \
+  'git add -A; git reset --hard' 'git stash && git reset --hard && git clean -fd' 'git stash -u || true; echo x > f; git stash drop; git reset --hard' \
+  'git diff > p.patch; git reset --hard' '[ -f a ] && git stash -u; git reset --hard' 'git add -A; git commit -q -m x; git reset --hard' \
+  'git add -A && git commit -q -m x | tail -1 && git reset --hard' 'git stash push -q -u -- docs && git reset --hard main' \
+  'git add -A && T=$(git write-tree) && git reset --hard' 'git add -A && git diff --cached --binary > /dev/null && git reset --hard' \
+  'git reset --soft origin/main && git reset --hard' 'rm -rf @T/c; git clone -q . @T/c; cd @T/c; git reset --hard' \
+  'git worktree add -q @T/w; cd @T/w; git reset --hard' 'git stash push -u -k && git reset --hard' 'git clean -fdq -- . ":!docs"' \
+  "try(){ eval \"\$1\"; git checkout -q -- .; }; try 'sed -i s/a/b/ f'" 'eval "$X"; git reset --hard' 'git -c alias.r="reset --hard" r'; do
+  refused dirty "$c"
+done
+for c in 'cd @T/x && git reset -q --hard' 'cd @T/x && git checkout -q . && git clean -fdq' 'cd @T/x && (sed -i s/a/b/ f; git checkout -q -- .)' \
+  'git clone -q . @T/c && cd @T/c && git checkout -q -- .' 'S=@T/x; cd $S/a; sed -i s/a/b/ ../f; git checkout -q .' \
+  'cd @T/x; for r in a b; do d=heads/$r; git -C $d checkout -q -f main; done' 'cd @T/x; back(){ git checkout -q . && git clean -fdq; }; back' \
+  'D=$(mktemp -d) && git clone -q . "$D/r" && cd "$D/r" && git reset -q --hard' 'cd @T/x && git -C @R/clean reset --hard' \
+  'git stash -q -u && git reset -q --hard main && git stash pop' 'git add -A && git commit -q -m x && git reset -q --hard main' \
+  'git add -A && T=$(git write-tree) && git reset -q --hard && git read-tree "$T"' 'git add -A && git diff --cached --binary > @T/p.patch && git reset -q --hard' \
+  'git clean -nfd' 'git restore f' 'git checkout -- f' 'rm -f f; git checkout -- f' 'git reset --soft HEAD~1'; do
+  passes dirty "$c"
+done
+
+passes fresh 'git reset -q --hard'
+passes fresh 'git checkout -q -- .'
+passes fresh 'git reset -q --hard origin/main'
+passes fresh 'git show main:f > b.yaml; git clean -fq -- b.yaml'
+refused fresh 'git clean -fdq'
+refused fresh 'git add -A; git reset --hard'
+refused incoming 'git reset -q --hard origin/main'
+refused incoming 'git checkout -f origin/main'
+passes incoming 'git reset -q --hard'
+refused fresh 'git fetch -q; git reset -q --hard origin/main'
+refused staged 'git reset -q --hard'
+passes staged 'git checkout -q -- .'
+refused staged 'git reset -q; git checkout -q -- .'
+refused staged 'git restore --staged f; git restore .'
+refused staged 'git restore --staged --worktree .'
+refused marked 'git reset -q --hard'
+refused marked 'git checkout -q -- .'
+passes logs 'git clean -fdq'
+refused logs 'git clean -fdxq'
+refused logs 'git clean -fdXq'
+refused logs 'git clean -fdxq .'
+refused logs "git clean -fdxq -- ':!docs'"
+refused logs 'git checkout -q origin/main && git clean -fdq'
+refused logs 'rm .gitignore; git clean -fdq'
+refused logs 'git -c core.excludesFile=/dev/null clean -fdq'
+refused clean 'mv @R/plain/p . ; git clean -fd'
+refused clean 'ln -s @R/dirty l && cd l && git reset --hard'
+refused clean 'rsync -a --remove-source-files @R/plain/ docs/ ; git clean -fdq'
+refused clean 'GIT_DIR=@R/dirty/.git git reset --hard'
+refused clean 'export GIT_WORK_TREE=@R/dirty; git reset --hard'
+refused clean 'git -c core.worktree=@R/dirty reset --hard'
+refused clean 'cp @R/dirty/f f; mv @R/plain/p docs/; git clean -fdq'
+refused stashed 'git stash pop && git reset --hard'
+refused stashed 'git stash apply && git stash drop && git reset --hard'
+refused host 'cd inner/work && git reset -q --hard'
+refused host 'git -C inner/work checkout -q -- . && git -C inner/work clean -fdq'
+refused host 'git clean -ffdxq inner'
+passes host 'cd inner/idle && git reset -q --hard'
+refused host 'git worktree move inner/work @T/moved && cd @T/moved && git reset --hard'
+refused host 'mv inner/work @T/moved && cd @T/moved && git reset --hard'
+refused host 'cd @T/linked-work && git reset -q --hard'
+passes host 'cd @T/linked-idle && git reset -q --hard'
+refused clean 'env -C @R/dirty git reset --hard'
+refused clean "env -S '-C @R/dirty git reset --hard'"
+refused clean 'env GIT_DIR=@R/dirty/.git git reset --hard'
+refused clean 'sudo git reset --hard'
+refused clean 'D=@R/clean; cd ${D/clean/dirty}; git reset --hard'
+refused clean 'D=@R/clean; git -C "${D%/*}/dirty" reset --hard'
+refused clean 'git config core.worktree @R/dirty; git reset --hard'
+refused clean 'echo "gitdir: @R/dirty/.git" > docs/.git; cd docs; git reset --hard'
+refused clean 'git init -q docs; cd docs; git clean -fdx'
+refused clean 'cd clean dirty; git reset --hard'
+refused clean 'cd - && git reset --hard'
+refused clean 'git(){ command git -C @R/dirty "$@"; }; git reset --hard'
+refused clean 'f(){ cd @R/dirty; }; f; git reset --hard'
+refused clean 'f(){ git -C "$1" reset --hard; }; f @R/clean; f @R/dirty'
+refused clean 'echo @R/dirty | read -r d; cd "$d" && git reset --hard'
+refused clean 'cd @R/clean || true; . ./env.sh; git reset --hard'
+refused clean 'eval "cd @R/dirty"; git reset --hard'
+refused dirty 'git rm -rq --cached .; git clean -fd'
+refused fresh 'git stash -q -u && git stash pop -q && git clean -fd'
+passes clean 'git init -q @T/n && cd @T/n && git clean -fdx'
+passes clean 'mkdir -p new/t && cd new/t && git init -q && echo x > f && git add -A && git reset -q --hard'
+passes clean 'git config user.name x; git reset --hard'
+refused clean "$(printf 'for i%d in 1 2; do cd ..; ' {1..14}) git reset --hard; $(printf 'done; %.0s' {1..14})"
+refused clean 'wsl --cd @R/dirty git reset --hard'
+passes clean 'env -u X git status; env X=1 git reset --hard; command git clean -fd; timeout 5 git checkout .'
+refused clean 'cd @R/link && git -C .. reset --hard'
+refused fresh 'git -C @R/link-fresh add -A; git reset --hard'
+refused clean 'while read -r d; do git -C "$d" checkout -q .; done < l'
+refused clean 'pushd @R/dirty; git reset --hard; popd'
+refused clean 'cd docs; cd "$OLDPWD"; git reset --hard; cd @R/dirty; cd docs; cd -; git clean -fd'
+refused clean 'cd(){ builtin cd @R/dirty; }; cd @T/x; git reset --hard'
+refused staged 'git checkout HEAD -- .'
+refused staged 'git restore -qs HEAD .'
+refused staged 'git restore --so HEAD .'
+refused dirty 'git restore --c merge .'
+refused dirty 'git checkout --c merge HEAD .'
+refused dirty 'git checkout -qfb x'
+refused logs "git clean -fdx -- '*.log'"
+refused logs 'git clean -fdx -- docs/..'
+refused logs 'git clean -fdXq build ":(glob)**/*.log"'
+refused modules 'git reset --hard --recurse-submodules'
+passes modules 'git reset --hard'
+refused autostash 'git merge --abort; git reset --hard'
+refused autostash 'git merge --abort && git checkout -q -- .'
+passes autostash 'git reset --hard'
+refused dirty 'git clone -q bad docs/new; mkdir docs/new; cd docs/new; git reset --hard'
+refused dirty 'cd @T/x; git reset -q --hard; cd @R/dirty; git clean -fdq'
+
+for g in 'git restore' 'git checkout'; do
+  passes clean "$g --pathspec-from-file=absent"
+  passes dirty "$g --pathspec-from-file=@R/list"
+  passes dirty "$g --pathspec-from-file @R/list"
+  passes dirty "wc -l < @R/list; $g --pathspec-from-file=@R/list"
+  passes dirty "git diff --name-only | grep -v -x -e '.github/keep.cjs' -e 'docs/keep.md' > @T/l; wc -l < @T/l; $g --pathspec-from-file=@T/l"
+  passes dirty "git ls-files -m | grep docs/ | sort -u > @T/l && $g --pathspec-from-file=\"@T/l\""
+  refused dirty "$g --pathspec-from-file=absent"
+  refused dirty "$g --pathspec-from-file=-"
+  refused dirty "node gen.mjs | $g --pathspec-from-file=-"
+  refused dirty "echo . > @R/list; $g --pathspec-from-file=@R/list"
+  refused dirty "echo . | tee @R/list; $g --pathspec-from-file=@R/list"
+  refused dirty "L=@R/list; cp all \$L; $g --pathspec-from-file=\$L"
+  refused dirty "git diff --name-only > @T/l; $g --pathspec-from-file=@T/l"
+  refused dirty "git diff --name-only | sort > @T/l; $g --pathspec-from-file=@T/l"
+  refused dirty "git diff --name-only | sed 's/.*/./' | grep xx > @T/l; $g --pathspec-from-file=@T/l"
+  refused dirty "git diff --name-only | grep -v '.*' > @T/l; $g --pathspec-from-file=@T/l"
+  refused dirty "git diff --name-only | grep docs > @T/l; echo . >> @T/l; $g --pathspec-from-file=@T/l"
+  for l in dot glob magic folder quoted; do refused dirty "$g --pathspec-from-file=@R/list-$l"; done
+done
+
+P='git push -q --force-with-lease=b'
+for c in "$P:@BASE origin b" "$P:@SHORT origin b" "old=@BASE; $P:\$old origin b" "old=@BASE && $P:\"\${old}\" origin b" "old=@SHORT; $P:\$old origin b" \
+  "old=\$(git rev-parse origin/main); $P:\$old origin b" "old=\"\$(git rev-parse --verify origin/main)\" && git log -1 && $P:\"\$old\" origin b" \
+  "s=0123456789abcdef0123456789abcdef01234567; $P:\$s" "$P:\$(git rev-parse origin/main) origin b" "old=\$(git rev-parse HEAD); git commit -q --amend --no-edit; $P:\$old origin b" \
+  "cd @R/clean; $P:\$(git rev-parse \"origin/main\") origin b" "$P --force-if-includes origin b" "bash -c 'old=@BASE; $P:\$old origin b'"; do
+  passes clean "$c"
+done
+for c in "$P:origin/b origin b" "$P:HEAD origin b" "$P:main origin b" "$P:0123456 origin b" "$P:@NAMED origin b" "old=@BASE; old=origin/b; $P:\$old origin b" \
+  "read old; $P:\$old origin b" "old=origin/main; $P:\$old origin b" "old=\$(git ls-remote origin b | cut -f1); $P:\$old origin b" \
+  "git fetch -q; old=\$(git rev-parse origin/main); $P:\$old origin b" "git fetch -q && $P:\$(git rev-parse origin/main) origin b" \
+  "old=\$(git -C @R/dirty rev-parse origin/main); $P:\$old origin b" "$P:\$(git rev-parse refs/remotes/origin/unseen) origin b" \
+  "old=\$(git rev-parse origin/unseen); $P:\$old origin b" "$P:\$old origin b" "$P:\$(cat sha) origin b" "git push --force origin b" "git push -f origin b"; do
+  refused clean "$c"
+done
+
+if in_suite_shard 1; then
+  expect "HOME under the temp root: a dirty scratch repository stays refused" 2 --command 'git reset --hard' --cwd "$T/x" --chdir "$T/x" -- HOME="$T"
+  expect "PowerShell keeps the words-only answer" 2 --tool PowerShell --command 'git reset --hard' --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home"
+  guard_invoke --command 'git reset --hard' --cwd "$R/dirty" --chdir "$R/dirty" -- HOME="$R/home"
+  assert_contains "the refusal names what would be lost" "$GUARD_ERR" "Git holds no copy of these in $R/dirty: f."
+fi
+
+report

@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
-import process from "node:process";
+import path from "node:path";
 
 export const TEAM_CONFIG_REL = "docs/conventions/guardrails.yaml";
 export const TEAM_CONFIG_CANDIDATES = Object.freeze([
@@ -49,46 +48,6 @@ export function isExcludePathspec(spec) {
   return false;
 }
 
-function normalizePathForCompare(p, platform = process.platform) {
-  const out = String(p ?? "").replaceAll("\\", "/");
-  if (platform === "win32") {
-    const m = /^\/([a-zA-Z])\/(.*)$/.exec(out) || /^([a-zA-Z]):\/(.*)$/.exec(out);
-    if (m) return `${m[1].toUpperCase()}:/${m[2].toLowerCase()}`;
-  }
-  return out;
-}
-
-function tempRootPersists(p, env) {
-  const norm = `${String(p).replace(/\/+$/, "")}/`;
-  if (!norm.startsWith("/var/tmp/") && !norm.startsWith("/private/var/tmp/")) return false;
-  for (const key of ["TMPDIR", "TMP", "TEMP"]) {
-    const t = env[key];
-    if (t && norm.startsWith(`${t.replace(/\/+$/, "")}/`)) return false;
-  }
-  return true;
-}
-
-function tryRealpath(p) {
-  try {
-    return realpathSync(p);
-  } catch {
-    return p;
-  }
-}
-
-function isUnderTempRoot(target, env, platform) {
-  const normTarget = normalizePathForCompare(target, platform);
-  for (const cand of new Set([env.TMPDIR, env.TMP, env.TEMP, "/tmp", "/var/tmp"])) {
-    if (!cand || !existsSync(cand)) continue;
-    const phys = normalizePathForCompare(tryRealpath(cand), platform);
-    if (phys === "/") return true;
-    const base = phys.replace(/\/+$/, "");
-    if (!base) continue;
-    if (normTarget === base || normTarget.startsWith(`${base}/`)) return true;
-  }
-  return false;
-}
-
 function defaultGitRun(args, run = spawnSync) {
   return run("git", [...GIT_UNTRUSTED_ARGS, ...args], {
     encoding: "utf8",
@@ -111,22 +70,17 @@ export function defaultReadObjectFormat(locatingOpts, run = spawnSync) {
   return { width: 0, error: out || "could not read repository object format" };
 }
 
-export function defaultReadTempScratch(locatingOpts, env, platform, run = spawnSync) {
-  const res = defaultGitRun(
-    [...locatingOpts, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
-    run,
-  );
-  if (res.status !== 0) return false;
-  const lines = String(res.stdout ?? "")
-    .replaceAll("\r", "")
-    .trimEnd()
-    .split("\n");
-  if (lines.length !== 2 || !lines[0] || !lines[1]) return false;
-  const [top, common] = lines;
-  if (!isUnderTempRoot(top, env, platform) || !isUnderTempRoot(common, env, platform)) return false;
-  if (tempRootPersists(top, env) || tempRootPersists(common, env)) return false;
-  if (env.HOME && isUnderTempRoot(env.HOME, env, platform)) return false;
-  return true;
+const DISCARD_LOSS = path.join(import.meta.dirname, "..", "hooks", "discard-loss.sh");
+
+export function defaultReadDiscardLoss(request, env, run = spawnSync) {
+  const res = run("bash", [DISCARD_LOSS], {
+    encoding: "utf8",
+    env,
+    input: JSON.stringify(request),
+    timeout: 30_000,
+    windowsHide: true,
+  });
+  return { safe: res.status === 0, why: String(res.stdout ?? "") };
 }
 
 const TRUE_CONFIG_VALUES = new Set(["", "true", "yes", "on", "1"]);

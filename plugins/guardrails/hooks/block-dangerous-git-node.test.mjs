@@ -85,6 +85,12 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     execFileSync("git", ["init", "-q", "--object-format=sha1", repoSha1], { env: cleanGitEnv });
     execFileSync("git", ["init", "-q", "--object-format=sha256", repoSha256], { env: cleanGitEnv });
     execFileSync("git", ["init", "-q", "--object-format=sha1", repoScratch], { env: cleanGitEnv });
+    for (const repo of [repoSha1, repoSha256]) {
+      writeFileSync(path.join(repo, "tracked"), "one\n");
+      execFileSync("git", ["-C", repo, "add", "tracked"], { env: cleanGitEnv });
+      writeFileSync(path.join(repo, "tracked"), "two\n");
+      writeFileSync(path.join(repo, "untracked"), "new\n");
+    }
 
     lps = path.join(workDir, "local-source");
     const git = (...args) => execFileSync("git", args, { env: cleanGitEnv, encoding: "utf8" });

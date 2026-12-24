@@ -301,7 +301,7 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
       cwd: "/workspace/repo",
       readObjectFormat: () => ({ width: 40, error: "" }),
       readTeamUnpinnedLease: () => ({ state: "unset" }),
-      readTempScratch: () => false,
+      readDiscardLoss: () => ({ safe: false, why: "" }),
       ...extra,
     });
 
@@ -527,6 +527,9 @@ describe("real git repositories and standalone CLI", () => {
     gitInit(repoSha1, ["--object-format=sha1"]);
     gitInit(repoSha256, ["--object-format=sha256"]);
     gitInit(repoScratch, ["--object-format=sha1"]);
+    writeFileSync(path.join(repoSha1, "staged"), "new\n");
+    execFileSync("git", ["-C", repoSha1, "add", "staged"], { env: cleanGitEnv });
+    writeFileSync(path.join(repoSha1, "untracked"), "new\n");
 
     gitInit(repoTeamBlock, ["--object-format=sha1"]);
     mkdirSync(path.join(repoTeamBlock, "docs", "conventions"), { recursive: true });
