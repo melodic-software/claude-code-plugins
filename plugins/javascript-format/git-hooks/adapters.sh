@@ -122,12 +122,13 @@ jf__extended_paths() {
 }
 
 jf__copy_extended_configs() {
-  local config="$1" base="$2" extended file
+  local config="$1" base="$2" extended file copy
   while IFS= read -r extended; do
     file="$(rt_git ls-files --cached --others --full-name -- ":(literal)${config%/*}/$extended" 2>/dev/null | head -n 1)"
-    [[ -f "$file" && ! -f "$base/$file" ]] || continue
-    mkdir -p "$base/${file%/*}"
-    cp "$file" "$base/$file"
+    copy="$base/$file"
+    [[ -f "$file" && ! -f "$copy" ]] || continue
+    mkdir -p "${copy%/*}"
+    cp "$file" "$copy"
     jf__copy_extended_configs "./$file" "$base"
   done < <(jf__extended_paths "$config")
 }

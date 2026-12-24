@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Removes lint comments that suppressed nothing and turns two conditions around; behavior is unchanged.
+### Changed
+
+- Lint comments that suppressed nothing are gone from the extraction code and the vendored `video-digestion` library, and two conditions test the positive case first. Behavior is unchanged.
