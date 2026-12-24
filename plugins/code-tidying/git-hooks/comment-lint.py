@@ -353,6 +353,19 @@ class _FileLayout(_LayoutParts):
     def bodies(self) -> list[int]:
         return [n + 1 for n in self.shebangs] or [1]
 
+    def source_line(self, n: int) -> str:
+        return self.source[n - 1] if n <= len(self.source) else ""
+
+    def opening_run(self, n: int, *, past_set_lines: bool = False) -> list[int]:
+        while n <= len(self.source) and (
+            not self.source[n - 1].strip()
+            or (past_set_lines and SET_LINE.match(self.source[n - 1]))
+        ):
+            n += 1
+        if n >= len(self.lines) or self.lines[n].code:
+            return []
+        return self.run_of.get(n, [])
+
     @functools.cached_property
     def licensed(self) -> set[int]:
         return self._sharing(LICENSE, _groups(self.run_of) + _groups(self.block_of))
@@ -370,6 +383,8 @@ class _FileLayout(_LayoutParts):
     def linked(self) -> set[int]:
         found: set[int] = set()
         for run in _groups(self.run_of):
+            if not any(LINK.search(self.lines[n].comment) for n in run):
+                continue
             linked = [
                 n
                 for paragraph in self._paragraphs_of(run)
@@ -398,10 +413,7 @@ class _FileLayout(_LayoutParts):
 
     @functools.cached_property
     def exit_docs(self) -> set[int]:
-        headers = (
-            _header(self.lines, self.run_of, self.source, body)
-            for body in self.bodies()
-        )
+        headers = (self.opening_run(body) for body in self.bodies())
         return set().union(*(_exit_doc(header, self.lines) for header in headers))
 
 
@@ -488,22 +500,16 @@ def _passes_necessary(n: int, layout: _FileLayout, policy: _Policy) -> bool:
 def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -> bool:
     lines = layout.lines
     ln = lines[n]
-    text = ln.comment
     if (
-        ln.shebang
-        or ln.cgo_export
-        or ln.paired_region
+        _own_shape(n, ln)
         or n in layout.docs.passing
-        or (n <= 2 and COOKIE.match(text))
-        or DIRECTIVE.search(text)
-        or _TODO.TRACKED.search(text)
         or (_TODO.TRACKED.search(lines[run[0]].comment) and not ln.code)
     ):
         return True
     return bool(
         ln.code
         and (
-            PINNED_SHA.match(_code_part(src, text))
+            PINNED_SHA.match(_code_part(src, ln.comment))
             or n in layout.permission_scopes
             or CODE_WAIVER.search(src)
         )
@@ -521,13 +527,13 @@ def _has_untracked_todo(n: int, layout: _FileLayout) -> bool:
 
 
 def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
-    lines, source = layout.lines, layout.source
+    lines = layout.lines
     run = layout.run_of.get(n, [n])
     if _has_untracked_todo(n, layout):
         return False
     if n in layout.licensed:
         return True
-    src = source[n - 1] if n - 1 < len(source) else ""
+    src = layout.source_line(n)
     if (
         _passes_self_or_run(n, run, src, layout)
         or _passes_language(n, layout)
@@ -535,29 +541,9 @@ def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
     ):
         return True
     following = lines[n + 1].comment if n + 1 < len(lines) else ""
-    nxt = source[n] if n < len(source) else ""
+    nxt = layout.source_line(n + 1)
     waived = CODE_WAIVER.search(nxt) and not WARNING_RESTORE.search(nxt)
     return bool(SUPPRESSION.search(following) or waived)
-
-
-def _header(
-    lines: list[_Line], run_of: dict[int, list[int]], source: list[str], start: int
-) -> list[int]:
-    while start <= len(source) and not source[start - 1].strip():
-        start += 1
-    if start >= len(lines) or lines[start].code or not lines[start].covered:
-        return []
-    return run_of.get(start, [])
-
-
-def _opening(
-    lines: list[_Line], run_of: dict[int, list[int]], source: list[str], n: int
-) -> set[int]:
-    while n <= len(source) and (
-        not source[n - 1].strip() or SET_LINE.match(source[n - 1])
-    ):
-        n += 1
-    return set() if n >= len(lines) or lines[n].code else set(run_of.get(n, []))
 
 
 def _shebangs(text: str, template: bool) -> list[int]:
@@ -736,19 +722,18 @@ def _rewrites_failing_run(
 def _failing(
     numbers: list[int], layout: _FileLayout, policy: _Policy
 ) -> Generator[list[str], set[str], list[int]]:
-    lines, source = layout.lines, layout.source
+    lines = layout.lines
     opening: set[int] = set()
     if policy.options.keep_opening:
         opening = opening.union(
-            *(_opening(lines, layout.run_of, source, body) for body in layout.bodies())
+            *(layout.opening_run(body, past_set_lines=True) for body in layout.bodies())
         )
 
     def judged(n: int) -> bool:
         if not lines[n].comment or n in opening:
             return False
-        src = source[n - 1] if n - 1 < len(source) else ""
         return layout.lexer_name != "PowerShell" or not _inside_word(
-            src, lines[n].comment
+            layout.source_line(n), lines[n].comment
         )
 
     failing = [n for n in numbers if judged(n) and not _passes(n, layout, policy)]

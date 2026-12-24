@@ -1,4 +1,4 @@
-commit 515021b3d4a0936b7e49219b7fdf14b92becd415
+commit d5631798149543205cc90bab35a3c868f2800a52
 100755 b1e06588f560c9a6f19950d26bf9e604df821300 components/lefthook/lib/check-lib.sh lib/git-hooks/standards-check-lib.sh
 100644 9140dc5b40d47b30160910438d3001fc8fc997e9 components/lefthook/lib/missing-tool.sh lib/git-hooks/missing-tool.sh
 100644 217ef076370472d49d9b887bd5a36b51a82ad595 components/lefthook/lib/standards-checkout.sh lib/standards-checkout.sh
@@ -35,7 +35,7 @@ commit 515021b3d4a0936b7e49219b7fdf14b92becd415
 100755 2f4d90ad5f6dcb5a6e4e0a0b86a0987b13eee141 components/worktree-reap/lib/worktree-facts.sh plugins/source-control/scripts/lib/worktree-facts.sh
 100755 804fc64f3fd586052baf3c4587c08c00d8936e3a components/worktree-reap/lib/worktree-holders.sh plugins/source-control/scripts/lib/worktree-holders.sh
 100755 49c3831416d9ed56f7172cfa97f953b81f2bd1a3 components/worktree-reap/lib/worktree-in-use.sh plugins/source-control/scripts/lib/worktree-in-use.sh
-100644 7f971538bc79fdd424cdd8180714a9a83900757d components/worktree-reap/lib/worktree-live-targets.pl plugins/source-control/scripts/lib/worktree-live-targets.pl
+100644 3e687c5b130f86176ab1fbd02da635f25c067dca components/worktree-reap/lib/worktree-live-targets.pl plugins/source-control/scripts/lib/worktree-live-targets.pl
 100755 0161a1ac32f875b43cf8fa4b499aec3f6ebed3b9 components/worktree-reap/lib/worktree-path-lib.sh plugins/source-control/scripts/lib/worktree-path-lib.sh
 100755 cc36f2b0ad403ec9e218e6c5181a3db1d1b3449c components/worktree-reap/lib/worktree-reap-cache.sh plugins/source-control/scripts/lib/worktree-reap-cache.sh
 100755 2f88f46cf46b11c5b6346c73909f90aa9da4414e components/worktree-reap/lib/worktree-reap-decide.sh plugins/source-control/scripts/lib/worktree-reap-decide.sh

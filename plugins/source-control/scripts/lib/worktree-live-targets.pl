@@ -18,6 +18,7 @@ while (my $pid = readdir($procs)) {
   next if $pid == $$;
   my $p = "$root/$pid";
   my $owned = -o $p;
+  my $tag = $mode eq "cwd" ? "$p\t" : "";
   my $cwd = readlink("$p/cwd");
   if (!defined $cwd) {
     next unless $owned && -d $p;
@@ -31,12 +32,12 @@ while (my $pid = readdir($procs)) {
     local $/;
     for my $arg (split /\0/, <$args> // "") {
       next unless $arg =~ m{^/};
-      print $mode eq "cwd" ? "$p\t$arg\0" : "$arg\0";
+      print "$tag$arg\0";
     }
     next;
   }
-  if ($mode eq "cwd") { print "$p\t$cwd\0"; next }
-  print "$cwd\0";
+  print "$tag$cwd\0";
+  next if $mode eq "cwd";
   opendir(my $fds, "$p/fd") or do { next unless $owned && -d $p; exit 1 };
   while (my $fd = readdir($fds)) {
     next unless $fd =~ /^\d+$/;
