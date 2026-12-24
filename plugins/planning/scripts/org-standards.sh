@@ -98,7 +98,9 @@ yaml_value() {
     -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
 }
 
-[[ -f "$HERE/org-standards-checkout.sh" ]] || die "org-standards-checkout.sh is missing beside $0"
+for beside in org-standards-checkout.sh org-standards-index.awk org-standards-citations.awk org-standards-records.awk; do
+  [[ -f "$HERE/$beside" ]] || die "$beside is missing beside $0"
+done
 # shellcheck source=org-standards-checkout.sh
 source "$HERE/org-standards-checkout.sh"
 
@@ -314,35 +316,6 @@ index_of() {
 
 first_line() { awk 'NF { sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); print; exit }' "$1"; }
 
-TABLE_CELLS='
-{ gsub(/\r/, "") }
-function cells(s,    n, i) {
-  if (s !~ /^\|.*\|[ \t]*$/ || index(s, "\\|") || index(s, "\037")) return 0
-  n = split(s, C, "|")
-  if (n != 5 || C[5] !~ /^[ \t]*$/) return 0
-  for (i = 2; i <= 4; i++) gsub(/^[ \t]+|[ \t]+$/, "", C[i])
-  return 1
-}'
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
-CLASSIFY="$TABLE_CELLS"'
-index($0, "|") == 0 { state = 0; next }
-!cells($0) { print NR "\037junk"; next }
-state == 0 {
-  if (tolower(C[2]) == "surface" && tolower(C[3]) == "applies when" && tolower(C[4]) == "file") { state = 1; print NR "\037head" }
-  else print NR "\037junk"
-  next
-}
-state == 1 {
-  if (C[2] ~ /^:?-+:?$/ && C[3] ~ /^:?-+:?$/ && C[4] ~ /^:?-+:?$/) { state = 2; print NR "\037head" }
-  else { state = 0; print NR "\037junk" }
-  next
-}
-{
-  f = C[4]
-  if (f ~ /^`[^`]+`$/) f = substr(f, 2, length(f) - 2)
-  gsub(/^[ \t]+|[ \t]+$/, "", f)
-  print NR "\037row\037" C[2] "\037" C[3] "\037" f
-}'
 BAD_CELL='[|`]'
 SURFACE_RE='^[A-Za-z0-9._-]+$'
 
@@ -402,7 +375,7 @@ confine() {
         ;;
       *) note "$index:$line: not a row of the index table; line dropped" ;;
     esac
-  done < <(awk "$CLASSIFY" "$index")
+  done < <(awk -f "$HERE/org-standards-index.awk" "$index")
   key=$(tr ' ' '\n' <<<"$topics" | sort -u | paste -sd+ -)
   out="$STATE/confined/$(printf '%s' "$index" | cache_git hash-object --stdin).${key:-@all}${4:+.$4}.md"
   printf '%s\n' "$text" | write_atomic "$out" || return 1
@@ -410,70 +383,9 @@ confine() {
 }
 
 surfaces() {
-  awk "$CLASSIFY" "$1" | awk -F"$US" '$2 == "row" { print $3 "\t" $5 }' | sort -u
+  awk -f "$HERE/org-standards-index.awk" "$1" | awk -F"$US" '$2 == "row" { print $3 "\t" $5 }' | sort -u
 }
 
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
-CITATIONS='
-function unescape(s,    out, v) {
-  out = ""
-  while (match(s, /%[0-9A-Fa-f][0-9A-Fa-f]/)) {
-    v = HEX[tolower(substr(s, RSTART + 1, 2))]
-    out = out substr(s, 1, RSTART - 1) (v >= 32 && v < 127 ? sprintf("%c", v) : substr(s, RSTART, 3))
-    s = substr(s, RSTART + 3)
-  }
-  return out s
-}
-function check(cite, lo, hi,    n, P, i, k, p, q, l) {
-  sub(/^[ \t]+/, "", cite); sub(/[ \t.,;:!?]+$/, "", cite)
-  if (cite ~ /^[Hh][Tt][Tt][Pp][Ss]?:\/\//) return
-  n = split(cite, P, /[#?]/)
-  for (i = 1; i <= n; i++) {
-    p = P[i]
-    for (k = 0; k < 4 && (q = unescape(p)) != p; k++) p = q
-    sub(/[ \t]+$/, "", p)
-    if (tolower(p) ~ /\.(md|markdown)$/) for (l = lo; l <= hi; l++) print l "\037" cite "\037" p
-  }
-}
-function tokens(s, lo,    n, W, i) {
-  n = split(s, W, /[ \t`()<>"\047\[\]]+/)
-  for (i = 1; i <= n; i++) check(W[i], lo, lo)
-  gsub(/<[^<>]*>/, "", s)
-  n = split(s, W, /[ \t`()<>"\047\[\]]+/)
-  for (i = 1; i <= n; i++) check(W[i], lo, lo)
-}
-function line_of(off, S,    i) {
-  for (i = nb; i > 1 && S[i] > off; i--) ;
-  return N[i]
-}
-function spans(B, S,    J, i, j, r, RP, RL, rest, off, a, A, m, at, len) {
-  J = B[1]; S[1] = 1
-  for (i = 2; i <= nb; i++) { S[i] = length(J) + 2; J = J " " B[i] }
-  r = 0; rest = J; off = 0
-  while (match(rest, /`+/)) { RP[++r] = off + RSTART; RL[r] = RLENGTH; off += RSTART + RLENGTH - 1; rest = substr(rest, RSTART + RLENGTH) }
-  for (i = 1; i < r; i++) for (j = i + 1; j <= r; j++) if (RL[j] == RL[i]) {
-    a = RP[i] + RL[i]; check(substr(J, a, RP[j] - a), line_of(RP[i], S), line_of(RP[j], S)); break
-  }
-  rest = J; off = 0
-  while (match(rest, /<[^<>]*>/)) {
-    at = RSTART; len = RLENGTH; a = off + at
-    m = split(substr(rest, at + 1, len - 2), A, /["\047=]/)
-    for (i = 1; i <= m; i++) check(A[i], line_of(a, S), line_of(a + len - 1, S))
-    off += at + len - 1; rest = substr(rest, at + len)
-  }
-}
-function flush() { if (nb) { spans(B0, S0); spans(B1, S1) } nb = 0 }
-BEGIN { for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i }
-{
-  line = $0
-  gsub(/\037/, " ", line)
-  gsub(/<[A-Za-z0-9_-]+>/, "x", line)
-  if (line ~ /^[ \t\r]*$/) { flush(); next }
-  N[++nb] = NR; B0[nb] = B1[nb] = line
-  gsub(INVISIBLE, "", B0[nb]); gsub(INVISIBLE, " ", B1[nb])
-  tokens(B0[nb], NR); tokens(B1[nb], NR)
-}
-END { flush() }'
 INVISIBLE='\302[\240\255]|\330[\200-\205\234]|\333\235|\334\217|\340\242[\220\221]|\340\243\242|\341\232\200|\341\240\216|\342\200[\200-\217\250-\257]|\342\201[\237-\244\246-\257]|\343\200\200|\357\273\277|\357\277[\271-\273]|\360\221\202\275|\360\221\203\215|\360\223\220[\260-\277]|\360\233\262[\240-\243]|\360\235\205[\263-\272]|\363\240\200[\201\240-\277]|\363\240\201[\200-\277]'
 review_drops() {
   local root=$1 file=$2 line cite path why drop=" "
@@ -488,7 +400,7 @@ review_drops() {
     fi
     note "$file:$line: citation $cite $why; line dropped"
     drop+="$line "
-  done < <(awk -v INVISIBLE="$INVISIBLE" "$CITATIONS" "$file" | sort -s -n -t "$US" -k1,1)
+  done < <(awk -v INVISIBLE="$INVISIBLE" -f "$HERE/org-standards-citations.awk" "$file" | sort -s -n -t "$US" -k1,1)
   printf '%s' "$drop"
 }
 show() { awk -v drop=" ${2:-} " "$ESCAPE"' index(drop, " " FNR " ") { next } { sub(/\r$/, ""); print esc($0, 1) }' "$1"; }
@@ -577,38 +489,7 @@ list_ranges() {
 }
 
 to_records() {
-  awk -F'\t' -v starts="$1" "$VALUE_ON_KEY_LINE"'
-    BEGIN { n = split(starts, S, " ") }
-    FNR == NR { text[FNR] = $0; next }
-    $1 == ".key" { if ($2 == "trusted_owners") tl = $3; next }
-    $1 == "standards-contract" { print "version\t" $2; next }
-    $1 == "trusted_owners" || index($1, "trusted_owners.") == 1 {
-      if ($1 ~ /^trusted_owners\.[0-9]+$/ && text[$NF] ~ /^[ \t]*- /) {
-        if (NF == 3 && $2 !~ /[[:space:]]/) owners[++no] = $2; else print "spaced\t" $NF "\t" $2
-      }
-      else bad = 1
-      next
-    }
-    $1 ~ /^standards_repositories\./ {
-      rest = substr($1, 24); k = rest; sub(/\..*/, "", k); field = substr(rest, length(k) + 2)
-      seen[k] = 1
-      if (field == "") { prob[k] = "an entry is a mapping with a repo key"; next }
-      key = field; sub(/\..*/, "", key); islist = (field != key)
-      if (key == "repo" || key == "ref") { if (islist) prob[k] = key " is a single value"; else v[k, key] = $2; next }
-      if (key == "topics") { prob[k] = "topics was renamed surfaces in standards-contract 2.0.0"; next }
-      if (key == "surfaces" || key == "only_in" || key == "except_in") {
-        if (!islist) prob[k] = key " is a list"
-        else v[k, key] = (v[k, key] == "" ? "" : v[k, key] " ") $2
-        next
-      }
-      prob[k] = "unknown key " key
-    }
-    END {
-      if (bad || (no && !tl) || on_key_line(text[tl])) print "untrusted\t" (tl ? tl : "?")
-      else for (i = 1; i <= no; i++) print "trusted\t" owners[i]
-      for (k = 0; k < n; k++) if (k in seen)
-        printf "%s%c%s%c%s%c%s%c%s%c%s%c%s\n", S[k + 1], 31, v[k, "repo"], 31, v[k, "ref"], 31, v[k, "surfaces"], 31, v[k, "only_in"], 31, v[k, "except_in"], 31, prob[k]
-    }' "$2" -
+  awk -F'\t' -v starts="$1" -f <(printf '%s\n' "$VALUE_ON_KEY_LINE") -f "$HERE/org-standards-records.awk" "$2" -
 }
 
 origin_repo() {

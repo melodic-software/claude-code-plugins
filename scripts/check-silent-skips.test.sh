@@ -410,4 +410,18 @@ else
 fi
 rm -rf "$f"
 
+for program in silent-hook-skips.awk skip-scored-as-pass.awk; do
+  new_fixture f
+  hook_file "$f" alpha check.sh 'exit 0'
+  script_test_file "$f" demo.test.sh 'exit 0'
+  rm "$f/scripts/lib/$program"
+  out="$(run_check "$f" 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 2 && "$out" == *"scripts/lib/$program failed; nothing was checked"* ]]; then
+    ok "a scan that cannot read $program exits 2"
+  else
+    fail "a scan that cannot read $program must exit 2, got rc=$rc: $out"
+  fi
+  rm -rf "$f"
+done
+
 test_harness::report

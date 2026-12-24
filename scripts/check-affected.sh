@@ -342,8 +342,8 @@ while IFS= read -r f; do
       drift_touched=1
       org_tokens_touched=1
       ;;
-    scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
-    scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh) org_tokens_touched=1 ;;
+    scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh | scripts/lib/plugin-file-clusters.awk) drift_touched=1 ;;
+    scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh | scripts/lib/org-repo-tokens-*.awk) org_tokens_touched=1 ;;
     AGENTS.md | */AGENTS.md | */CLAUDE.md)
       bidi_touched=1
       ctx_budget_touched=1

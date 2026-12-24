@@ -74,9 +74,37 @@ printf 'lib/esc.mjs lib/esc-rules.mjs\nlib/esc.mjs lib/esc-deep.mjs\n' >"$root/$
 out="$(run)"
 expect "listing the part under the canonical clears the rejection" 0 $? "$out"
 
+fixture
+printf 'awk -f lib/scan-new-rows.awk\n' >"$root/lib/scan.sh"
+printf '{ print }\n' >"$root/lib/scan-new-rows.awk"
+printf 'lib/scan.sh plugins/alpha/lib/scan.sh\n' >>"$root/scripts/shared-copies.txt"
+LAST_OUTPUT="$(run --check)"
+expect "a program that a copied shell script reads and no list registers is rejected" 2 $? "$LAST_OUTPUT"
+assert_output_contains "the rejection gives the row to add" "add the row 'lib/scan.sh lib/scan-new-rows.awk' to $parts"
+printf 'lib/scan.sh lib/scan-new-rows.awk\n' >>"$root/$parts"
+out="$(run && run --check)"
+expect "adding that row and running the sync clears the rejection" 0 $? "$out"
+if [[ -f "$root/plugins/alpha/lib/scan-new-rows.awk" ]]; then
+  pass "the program lands beside the script's copy"
+else
+  bad "the program lands beside the script's copy" "$out"
+fi
+
+fixture
+printf 'awk -f lib/rows.awk\n' >"$root/lib/scan.sh"
+printf '{ print }\n' >"$root/lib/rows.awk"
+printf '%s\n' 'lib/scan.sh plugins/alpha/lib/scan.sh' 'lib/scan.sh plugins/beta/lib/scan.sh' \
+  'lib/rows.awk plugins/alpha/lib/rows.awk' >>"$root/scripts/shared-copies.txt"
+LAST_OUTPUT="$(run --check)"
+expect "a plugin that carries the script but not its separately registered program is rejected" 2 $? "$LAST_OUTPUT"
+assert_output_contains "the rejection names the plugin without the program" "plugins/beta/ has none"
+printf 'lib/rows.awk plugins/beta/lib/rows.awk\n' >>"$root/scripts/shared-copies.txt"
+out="$(run && run --check)"
+expect "registering the program for that plugin clears the rejection" 0 $? "$out"
+
 fixture_tree::build root --sut sync-shared-copies.sh --label shared-copy-parts-live || exit 2
 mkdir -p "$root/lib" "$root/plugins/fresh"
-cp "$SELF_DIR/shared-copy-parts.txt" "$root/$parts"
+grep -v '\.sh ' "$SELF_DIR/shared-copy-parts.txt" >"$root/$parts"
 cp "$SELF_DIR/../lib/yaml-subset.mjs" "$root/lib/"
 printf 'lib/yaml-subset.mjs plugins/fresh/lib/yaml-subset.mjs\n' >"$root/scripts/shared-copies.txt"
 entries=()
@@ -88,7 +116,7 @@ while read -r entry part; do
   cp "$SELF_DIR/../$entry" "$root/$entry"
   printf '%s plugins/fresh/%s\n' "$entry" "$entry" >>"$root/scripts/shared-copies.txt"
   [[ "$entry" != *.mjs ]] || entries+=("$entry")
-done <"$SELF_DIR/shared-copy-parts.txt"
+done <"$root/$parts"
 out="$(run)"
 expect "a fresh plugin registers only the entry modules" 0 $? "$out"
 for entry in "${entries[@]}"; do

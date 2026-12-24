@@ -12,26 +12,7 @@ TRUSTED_REVIEW_RUN_FILTER='
 # shellcheck disable=SC2034 # read by the scripts that source this file
 COMPLETED_REVIEW_RUN_FILTER=".status == \"completed\" and .conclusion != \"skipped\" and $TRUSTED_REVIEW_RUN_FILTER"
 
-# shellcheck disable=SC2016
-REVIEW_COMPLETED_DEFS='
-def review_stage_completed:
-  .schemaVersion == 1
-  and .eventType == "stage.completed"
-  and .stage == "review"
-  and .status == "completed"
-  and (.repository // "") == $repo
-  and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr);
-def review_run_matches:
-  ((.runRef.id // "") | tostring) == $run_id
-  and ((.runRef.attempt // "") | tostring) == $attempt;
-def review_dispatch_succeeded:
-  .dispatchMetadata.capability == "pull-request-review"
-  and .dispatchMetadata.outcome == "success"
-  and .dispatchMetadata.entityKind == "pr"
-  and ((.dispatchMetadata.entityId // "") | tostring) == $pr
-  and ((.dispatchMetadata.runId // "") | tostring) == $run_id
-  and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt;
-'
+REVIEW_TELEMETRY_QUERY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/review-telemetry.jq"
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
@@ -115,12 +96,8 @@ verdict_telemetry() {
 
 verdict_recorded_base() {
   local telemetry_jsonl="$1" run_id="$2" run_attempt="$3" pr_number="$4" repo="$5"
-  # shellcheck disable=SC2016
-  jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr_number" --arg repo "$repo" "$REVIEW_COMPLETED_DEFS"'
-    [ .[] | select(review_stage_completed and review_dispatch_succeeded and review_run_matches)
-      | (.dispatchMetadata.baseRef // "") | tostring ]
-    | if length == 0 or any(.[]; . == "") then ""
-      else unique | if length == 1 then .[0] else "~several" end end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n'
+  jq -rs --arg answer recorded-base --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr_number" --arg repo "$repo" \
+    -f "$REVIEW_TELEMETRY_QUERY" <<<"$telemetry_jsonl" 2>/dev/null || printf '\n'
 }
 
 resolve_verdict_from_run() {
@@ -175,27 +152,11 @@ resolve_verdict_from_run() {
   fi
 
   local verified
-  # shellcheck disable=SC2016
-  verified="$(jq -rs \
+  verified="$(jq -rs --arg answer passed \
     --arg run_id "$run_id" \
     --arg attempt "$run_attempt" \
     --arg pr "$pr_number" \
-    --arg repo "$repo" "$REVIEW_COMPLETED_DEFS"'
-    (any(.[]; review_stage_completed and review_run_matches and review_dispatch_succeeded)
-    and any(.[];
-      (.resourceSpans[0].scopeSpans[0].spans[0].attributes // []) as $attrs
-      | (($attrs[] | select(.key == "automation.stage") | .value.stringValue) == "review")
-      and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
-      and (($attrs[] | select(.key == "automation.status") | .value.stringValue) == "pass")
-      and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
-      and ([$attrs[] | select(.key == "automation.entity.kind") | .value.stringValue] as $ekinds
-        | ($ekinds | length) == 0 or (($ekinds | length) == 1 and $ekinds[0] == "pr"))
-      and ([$attrs[] | select(.key == "automation.entity.id") | .value.stringValue] as $eids
-        | ($eids | length) == 0 or (($eids | length) == 1 and $eids[0] == $pr))
-      and ([$attrs[] | select(.key == "automation.repository") | .value.stringValue] as $erepos
-        | ($erepos | length) == 0 or (($erepos | length) == 1 and $erepos[0] == $repo))
-      and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
-    | tostring' <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
+    --arg repo "$repo" -f "$REVIEW_TELEMETRY_QUERY" <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
 
   if [[ "$verified" != "true" ]]; then
     printf 'hold\n'

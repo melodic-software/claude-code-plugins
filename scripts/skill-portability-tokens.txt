@@ -100,7 +100,7 @@ origin/(main|master)
 # not a promise: re-run `--all` before acting on one.
 #
 # Before enabling ANY staged class below, beyond the corpus audit:
-#   - Audit and EXTEND `is_guarded()` in check-skill-portability.sh with the
+#   - Audit and EXTEND `is_guarded()` in scripts/lib/skill-portability-scan.awk with the
 #     markers the new class legitimately needs. Markers are CLASS-SCOPED — the
 #     function receives the matched pattern, so the branch class's
 #     symbolic-ref / merge-base / origin/HEAD evidence never excuses a

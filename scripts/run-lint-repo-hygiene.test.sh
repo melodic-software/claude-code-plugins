@@ -136,6 +136,7 @@ mkdir -p "$mg_repo/scripts/lib" "$mg_repo/lib" "$mg_repo/.github" "$mg_repo/docs
 cp "$ROOT/scripts/run-lint-repo-hygiene.sh" "$mg_repo/scripts/"
 cp "$ROOT/scripts/lib/hygiene-runner.sh" "$mg_repo/scripts/lib/"
 cp "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
+cp "$ROOT/scripts/lib/hygiene-output-tail.awk" "$mg_repo/scripts/lib/"
 if [[ -f "$ROOT/scripts/lib/merge-group-diff.sh" ]]; then
   cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
 fi

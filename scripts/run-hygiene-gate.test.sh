@@ -157,4 +157,14 @@ else
   bad 'the aggregator self-test passes' "$OUT"
 fi
 
+mkdir -p "$scratch/own-folder"
+printf 'the finding\n' >"$scratch/own-folder/lint.log"
+OUT=$(cd "$ROOT/scripts" && HYGIENE_OUTPUT_DIR="$scratch/own-folder" CHECK_RESULTS='lint=failure' GITHUB_STEP_SUMMARY=/dev/null \
+  bash aggregate-hygiene-results.sh 2>&1)
+if [[ "$OUT" == *'the finding'* ]]; then
+  ok 'the aggregator started from its own folder still quotes the gate output'
+else
+  bad 'the aggregator started from its own folder still quotes the gate output' "$OUT"
+fi
+
 test_harness::report

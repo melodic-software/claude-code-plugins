@@ -21,13 +21,29 @@ mg_diff::load() {
   return 0
 }
 
+mg_diff::helper_files() {
+  local -a queue=("$@")
+  local i name seen=" "
+  for ((i = 0; i < ${#queue[@]}; i++)); do
+    [[ -f "${queue[i]}" ]] || continue
+    while IFS= read -r name; do
+      [[ -f "scripts/lib/$name" && "$seen" != *" $name "* ]] || continue
+      seen+="$name "
+      queue+=("scripts/lib/$name")
+      printf 'scripts/lib/%s\n' "$name"
+    done < <(grep -oE '[[:alnum:]_.-]+\.(awk|cjs|jq|js|mjs|py|sh)' "${queue[i]}")
+  done
+}
+
 mg_diff::check_gate() {
   local pattern="${MG_DIFF_GLOBAL_WORKFLOW_RE}|$1"
+  shift
   if [[ "${MG_DIFF_ACTIVE:-0}" -ne 1 ]]; then
     MG_DIFF_MATCHED=1
     return 0
   fi
-  if [[ -n "$MG_DIFF_FILES" ]] && grep -qE -- "$pattern" <<<"$MG_DIFF_FILES"; then
+  if [[ -n "$MG_DIFF_FILES" ]] &&
+    { grep -qE -- "$pattern" <<<"$MG_DIFF_FILES" || grep -qxFf <(mg_diff::helper_files "$@") <<<"$MG_DIFF_FILES"; }; then
     MG_DIFF_MATCHED=1
   else
     # shellcheck disable=SC2034 # read by scripts sourcing this library
@@ -39,7 +55,7 @@ mg_diff::check_gate() {
 mg_diff::run_gate() {
   local gate="$1" inputs="$2" pattern="$3"
   shift 3
-  mg_diff::check_gate "$pattern"
+  mg_diff::check_gate "$pattern" "$@"
   if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
     echo "::notice::No $inputs changed since $DIFF_BASE; skipping $gate on merge_group."
     return 0
@@ -49,8 +65,10 @@ mg_diff::run_gate() {
 
 mg_diff::unchanged_since_base() {
   local changed
+  local -a helpers=()
   [[ -n "${DIFF_BASE:-}" ]] || return 1
-  changed="$(git diff --name-only "$DIFF_BASE...HEAD" -- "$@")" || return 1
+  mapfile -t helpers < <(mg_diff::helper_files "$@")
+  changed="$(git diff --name-only "$DIFF_BASE...HEAD" -- "$@" ${helpers[@]+"${helpers[@]}"})" || return 1
   [[ -z "$changed" ]]
 }
 

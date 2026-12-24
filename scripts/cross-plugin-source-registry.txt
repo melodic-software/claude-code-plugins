@@ -196,6 +196,10 @@ lib/fetch-docs.sh -> plugins/*/scripts/fetch-docs.sh
 scripts/docs-cache.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/docs-cache.sh -> plugins/*/scripts/docs-cache.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/docs-cache-sections.awk.
+scripts/docs-cache-sections.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/docs-cache-sections.awk -> plugins/*/scripts/docs-cache-sections.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/html2md.py.
 scripts/html2md.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -212,6 +216,10 @@ lib/fetch-docs-generic.sh -> plugins/*/scripts/fetch-docs-generic.sh
 scripts/docs-cache-notes.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/docs-cache-notes.sh -> plugins/*/scripts/docs-cache-notes.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/docs-cache-notes.jq.
+scripts/docs-cache-notes.jq
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/docs-cache-notes.jq -> plugins/*/scripts/docs-cache-notes.jq
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/docs-fetcher-gate.mjs.
 lib/docs-fetcher-gate.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -232,6 +240,18 @@ docs/contracts/standards/README.md -> plugins/*/reference/standards-contract.md
 scripts/org-standards.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/org-standards.sh -> plugins/*/scripts/org-standards.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-index.awk.
+scripts/org-standards-index.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/org-standards-index.awk -> plugins/*/scripts/org-standards-index.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-citations.awk.
+scripts/org-standards-citations.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/org-standards-citations.awk -> plugins/*/scripts/org-standards-citations.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-records.awk.
+scripts/org-standards-records.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/org-standards-records.awk -> plugins/*/scripts/org-standards-records.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-checkout.sh.
 scripts/org-standards-checkout.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.

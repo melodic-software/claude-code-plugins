@@ -200,6 +200,15 @@ run STUB_CHECK_CROSS_PLUGIN_SOURCE_DRIFT=1 -- --base base
 check "a changed registry runs cross-plugin-source-drift" \
   '[[ $RC == 1 && $ERR == *"FAIL cross-plugin-source-drift"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
+mkdir -p "$repo/scripts/lib"
+for program in plugin-file-clusters.awk org-repo-tokens-check.awk; do
+  printf '# fixture\n' >"$repo/scripts/lib/$program"
+done
+commit_all "$repo" check-programs
+run STUB_CHECK_CROSS_PLUGIN_SOURCE_DRIFT=1 STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
+check "a changed awk program runs the check that reads it" \
+  '[[ $RC == 1 && $ERR == *"FAIL cross-plugin-source-drift"* && $ERR == *"FAIL org-repo-tokens"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_drift"
 
 run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
 check "a diff with no plugin file or org-repo-tokens input skips org-repo-tokens" \
@@ -644,7 +653,7 @@ check "a copy run elsewhere takes the typos exclusions from the checked tree's a
 
 if command -v markdownlint-cli2 >/dev/null 2>&1; then
   mkdir -p "$tmp/standards" "$tools/lib"
-  cp "$SELF_DIR/../lib/org-standards.sh" "$SELF_DIR/../lib/org-standards-checkout.sh" "$tools/lib/"
+  cp "$SELF_DIR/../lib/org-standards.sh" "$SELF_DIR/../lib/org-standards-checkout.sh" "$SELF_DIR"/../lib/org-standards-*.awk "$tools/lib/"
   printf '{ "config": { "MD013": false, "MD047": false } }\n' >"$tmp/standards/.markdownlint-cli2.jsonc"
   printf '{ "overrides": [] }\n' >"$tools/.markdownlint-cli2.jsonc"
   export STANDARDS_DIR="$tmp/standards"
@@ -704,7 +713,7 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint.json (refused:"*"extends"* ]]'
   git_test_config "$repo" reset -q --hard "$pre_md"
   unset STANDARDS_DIR
-  rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools/.markdownlint-cli2.jsonc"
+  rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools"/lib/org-standards-*.awk "$tools/.markdownlint-cli2.jsonc"
 else
   ok "SKIP markdown copy cases (markdownlint-cli2 not installed)"
 fi

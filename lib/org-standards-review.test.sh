@@ -294,4 +294,14 @@ ctl_free=$(
 assert_eq "a control character in the cache path stops no command that needs no cache: no org layer and no subscription read as usual" \
   "$(printf '# Local\nexit=0\nexit=0\nexit=0\n# Local\nexit=0')" "$ctl_free"
 
+mkdir -p "$TEST_TMPDIR/partial"
+for program in org-standards-index.awk org-standards-citations.awk org-standards-records.awk; do
+  cp "$SCRIPT_DIR"/org-standards.sh "$SCRIPT_DIR"/org-standards-checkout.sh "$SCRIPT_DIR"/org-standards-*.awk "$TEST_TMPDIR/partial/"
+  rm "$TEST_TMPDIR/partial/$program"
+  rc=0
+  out=$(bash "$TEST_TMPDIR/partial/org-standards.sh" review --root "$ctl_plain" 2>&1) || rc=$?
+  assert_eq "a copy without $program stops before it prints any layer" \
+    "2 org-standards: $program is missing beside $TEST_TMPDIR/partial/org-standards.sh" "$rc $out"
+done
+
 finish
