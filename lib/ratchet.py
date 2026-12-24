@@ -106,22 +106,44 @@ NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
 WARN_END_DATE = re.compile(r"\bwarn until (\d{4}-\d{2}-\d{2}), then error\b", re.I)
-CLAUSE_END = r"(?=\s*(?:[;,.:)]|$|(?:but|for\ now|pending|then|until|while|with)\b))"
-WARN_STEP = re.compile(
+WARN = (
+    r"""["'`]?(?<![\w./-])warn(?:ing)?"""
+    r"""(?![\w(/]|\.\w|-(?!only|level|severity))["'`]?"""
+)
+COUNTED = (
+    r"(?:findings?|diagnostics?|issues?|problems?|alerts?|events?|spans?|traces?|calls?"
+    r"|annotations?|messages?|records?|entries|logs?|lines?|statements?)"
+)
+WARN_IN_ANOTHER_SENSE = re.compile(
     rf"""
-    \b(?:(?:at|is|as|stays|remains|(?:set|moved?|changed|switched)\ to)\s+
-        |(?:severity|level)\s+)
-        ["'`]?warn(?:ing)?["'`]?(?:[ ](?:severity|level))?{CLAUSE_END}
-    | \bwarn(?:ing)?[ -](?:severity|level){CLAUSE_END}
-    | (?:^|[;:=(])\s*["'`]?warn["'`]?{CLAUSE_END}
-    | \bwarn\ until\ (?:[<\d]|[^;]*\bthen\ error\b)
+    \b(?:{COUNTED}|(?:no|fewer|of)\ (?:(?:new|more)\ )?rules?)
+        (?:[\s=:]+(?:at|of|with|to|on|in|as|set|left|reported|the|level|severity))*
+        [\s=:]+{WARN}
+        (?!.*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
+    | {WARN}(?:[\s-](?:only|level|severity))?\s+(?:rules|{COUNTED})\b
+    | (?:\b(?:not|never|no\ longer)|n't)\s+(?:(?:be|stay|set|kept|left|moved)\s+)?
+        (?:(?:at|on|to)\s+)?{WARN}
+    | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
+    | \bmode\s*[=:]?\s*{WARN}
+    | (?<!\brule\ is\ in\ )(?<!\brule\ runs\ in\ ){WARN}\s+(?:mode|path|branch)\b
+    | \b(?:hooks?|checks?|scripts?|that|which|enough\ to
+        |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
+    | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
+    | {WARN}\s+(?:and|or)\s+(?:info|error|debug|above|higher)\b
     """,
     re.IGNORECASE | re.VERBOSE,
 )
-WARN_IS_NOT_THE_RULE = re.compile(
-    r"(?<![\w-])(?:log(?:s|ged|ger|ging)?(?!.*\brule\b)|mode|rules"
-    r"|(?:no|fewer) (?:new |more )?rule)(?![\w-])",
-    re.IGNORECASE,
+RULE_AT_WARN = re.compile(
+    rf"""
+    (?!["'`]?warning){WARN}
+    | \brule\s+(?:(?:only|currently|still)\s+)?warns\b
+    | \b(?:at|is|are|stays?|remains?|still|(?:set|kept|configured|left)\ as
+        |(?:set|moved?|changed|switched|turned|lowered|downgraded|back|down)\ to)
+        \s+(?:the\s+|an?\s+)?{WARN}
+    | \b(?:severity|level)[\s=:]+(?:of\s+)?{WARN}
+    | {WARN}[\s-](?:severity|level|only)\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
 )
 
 Number = int | float
@@ -200,20 +222,40 @@ def has_warn_end_date(goal: str) -> bool:
     return False
 
 
-def warn_goal_problem(path: str, counter: CounterEntry) -> str | None:
+def says_rule_at_warn(goal: str) -> bool:
+    return bool(RULE_AT_WARN.search(WARN_IN_ANOTHER_SENSE.sub(" ", goal)))
+
+
+def way_to_error_severity(path: str, counter: CounterEntry, recorded: bool) -> str:
+    if not recorded:
+        return (
+            "with today's count per file as the baseline (add --per-file), and leave "
+            "warn out of the goal"
+        )
+    if "ceilings" in counter:
+        return f"and take warn out of the goal in {path}"
+    return (
+        f"remove this entry from {path}, record the counter again with add --per-file "
+        'and a goal without warn, and say why in "reasons" under '
+        f"{counter['name']!r} (--base-ref asks for it)"
+    )
+
+
+def warn_goal_problem(
+    path: str, counter: CounterEntry, *, recorded: bool = False
+) -> str | None:
     goal: str = counter["goal"]
-    if has_warn_end_date(goal) or not any(
-        WARN_STEP.search(clause) and not WARN_IS_NOT_THE_RULE.search(clause)
-        for clause in goal.split(";")
-    ):
+    if has_warn_end_date(goal) or not says_rule_at_warn(goal):
         return None
     return (
-        f"{path}, counter {counter['name']!r}: the goal {goal!r} puts the rule at warn "
-        "without a real end date, so nothing ever makes it an error. Either ask the "
-        "user for the date and end the goal with 'warn until <YYYY-MM-DD>, then "
-        "error', or run the rule at error severity now, with today's count per file as "
-        "the baseline (add --per-file), and leave warn out of the goal. Inventing a "
-        "date, or dropping the word warn while the rule stays at warn, is not a fix."
+        f"{path}, counter {counter['name']!r}: the goal {goal!r} says that the rule is "
+        "at warn and gives no real end date, so nothing ever makes it an error. "
+        "Either ask the user for the date and end the goal with 'warn until "
+        "<YYYY-MM-DD>, then error', or run the rule at error severity now, "
+        f"{way_to_error_severity(path, counter, recorded)}. If no rule is at warn and "
+        "the goal means what the command counts, say so: 'no new findings at warning "
+        "severity'. Inventing a date, or rewording the goal while the rule stays at "
+        "warn, is not a fix."
     )
 
 
@@ -627,7 +669,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     break_glass: bool = data.get("break_glass", False)
     above = check_against_base(args.file, args.base_ref, data) if args.base_ref else 0
     for counter in counters:
-        problem = warn_goal_problem(args.file, counter)
+        problem = warn_goal_problem(args.file, counter, recorded=True)
         if problem:
             above += 1
             print(f"UNDATED {problem}")
