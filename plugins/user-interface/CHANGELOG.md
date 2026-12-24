@@ -3,6 +3,26 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.5] - 2026-12-24
+
+### Added
+
+- `/user-interface:write-css` knows a way to center content vertically without a wrapper: `align-content` on a block (`vertical-centering-with-align-content`).
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- `check-good-css-drift.sh` names the upstream repository and the pin to update when a vendored copy changed.
+
+- The detect script shares its plugin and MCP list reader with `user-experience`; its output is the same.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.33.4] - 2026-12-23
 
 ### Changed

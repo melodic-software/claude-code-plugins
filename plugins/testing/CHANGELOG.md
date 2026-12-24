@@ -3,6 +3,30 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.6] - 2026-12-24
+
+### Changed
+
+- `/testing:setup apply` keeps every `testing.yaml` key that no flag sets, including `verification`; `/testing:audit`, `/testing:check-visual-parity` and `/testing:setup check` read the convention home the repository binds; Playwright `retries` values that call a function print in full; and `fix-until-green` accepts an absolute path for a file it needs inside the repository.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The detector-findings page names the skill review rules as the home of the stamped-record rule.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared ecosystem-resolution text reads an org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+
 ## [10.6.5] - 2026-12-23
 
 ### Changed

@@ -3,6 +3,22 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.56] - 2026-12-24
+
+### Changed
+
+- The NES palette has its red and blue channels in the right order, Aseprite export draws non-ASCII palette keys, kit legs follow the body bob, and a damaged `sheet.json` no longer stops a render.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- **`capture.py --record`** records a scene whose only canvas has no `screen` id, and when a scene has several it says to give the visible one `id="screen"`.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.7.55] - 2026-12-23
 
 ### Changed

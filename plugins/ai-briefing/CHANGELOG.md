@@ -3,6 +3,22 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.36] - 2026-12-24
+
+### Changed
+
+- The PPTX footer follows `footerTemplate` from the brand. A `brand.json` value may use `{org}`, `{meeting_n}` and `{date}`; the default footer is unchanged.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- An EXTRAS heading that names robotics now makes EXTRAS slides, and its Robotics HIGH, MED and LOW items are no longer dropped.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [2.0.35] - 2026-12-23
 
 ### Changed

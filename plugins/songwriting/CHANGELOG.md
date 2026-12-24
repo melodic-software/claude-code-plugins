@@ -3,6 +3,27 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.2] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The prerequisites check now lists `curl` and `jq` for the co-write, revise and workflow skills too, and says that syllable counts need them.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- **`meter-prosody`**: asked for a finished line over an already-sung melody, the skill now replies with the numbered, bracketed template and offers `/songwriting:co-write` for the line, instead of going on to write it in the same turn.
+- **`revise`**: `diagnose` and `demo` now say whether the section with the main problem is stable or unstable, and whether that serves the emotion of that section.
+
+- The prosody research page says that the passage of patpattison.com it cites for greedy spots was read; the page listed the whole site as unaudited.
+
 ## [3.4.1] - 2026-12-23
 
 ### Changed

@@ -1,5 +1,37 @@
 # Changelog: evals
 
+## [1.0.0] - 2026-12-24
+
+### Changed
+
+- Calibrating a judge: agents write the sample labels, and you check a random part without seeing the label.
+
+- The eval scripts now agree on what they read. `calibrate-judge` finds the same cases as `validate-cases` and reads a `case.yaml` that opens with `---`. `convert-evals-json` recognizes the same commands that a skill runs at load as `validate-cases`, including a fenced one, when it decides to grant Bash. A case file that is not UTF-8 no longer ends in a traceback: `validate-cases` and `check-matchers` report it, `select-cases` stops and names it, and `audit-suite` reads it as empty. In the same way, the long-task `compare.py` reports a row without `prompt_id` or `rep`, and `noise-report` skips a `graders` value that is not a list. `select-cases` counts a changed line that starts with dashes, and `audit-suite --counter legacy_sets` is much faster.
+
+- The case-writing guide of `/evals:plugin-eval` now says that a check must not depend on a note Claude writes between two tool calls, because current models return that note in a block that is empty by default.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- **Breaking:** The scripts need Python 3.10 or later, not 3.8. Python 3.8 and 3.9 are out of support. Migration: put a newer `python3` on `PATH`.
+
+- `validate-cases` accepts the documented `disallowed_tools` key in `prompt.md` and reports a grader whose `type` is a list instead of ending in a traceback; `check-matchers` reports it too. `check-matchers` and `select-cases` read a `case.yaml` the same way as `validate-cases`, so one that opens with `---` passes `check-matchers`. `run-validity` reads quotes, multi-line blocks and trailing comments in `input_match` and `description`.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- **Breaking:** `/evals:plugin-eval select` no longer reads a "Rejected terms" table from the repository glossary, so an edit that only swaps a term for the one such a table decided now runs its cases like any other wording change.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `convert-evals-json.py` no longer turns a case's `expected_output` into a passing sample. That text describes a reply, so the grader looked labeled when it wasn't. The converter now prints a note that asks for one reply that must pass and one that must fail.
+
+- `run-validity.py --count-unread-denials` counts a run whose denied call no `tool_used` grader's `input_match` matches, as "Counted denials" says, instead of failing it because a grader names the same tool. A match on the call's plain text, such as a `git push` on a second line, a pattern or input that Python and JavaScript may read differently, and a denied call whose tool the trace does not name, keep the run INVALID.
+
+- Reference text about built-in Claude Code surfaces no longer points to a record file outside the plugin.
+
 ## [0.40.3] - 2026-12-23
 
 ### Changed

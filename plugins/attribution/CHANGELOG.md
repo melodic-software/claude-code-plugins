@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.25.17] - 2026-12-24
+
+### Changed
+
+- The audit scripts read a markdown file whose name contains `=`, with or without colons before it, escape control characters in their JSON, reject an impossible `--as-of` date, keep a valid team setting when a personal one is invalid, and score a golden set of any size.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- `/attribution:audit` points at the marketplace's docs reading rules for its fetch route, and its rubric cites the org standard direct.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `check-stamps.sh` and `extract-breadcrumbs.sh` exit 2 when their awk program is missing.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
 ## [0.25.16] - 2026-12-23
 
 ### Changed

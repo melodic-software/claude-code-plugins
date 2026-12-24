@@ -3,6 +3,38 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.10] - 2026-12-24
+
+### Changed
+
+- The settings reader no longer ends a YAML line at a Unicode line separator, so text after one inside a comment stays a comment.
+
+- `/disk-hygiene:clean`: a directory whose contents could not be read is no longer listed as empty, a failed Git or open-file probe blocks only its own candidate in a preview, a hint that one policy file both adds and disables stays off, and the deep inventory stops at a mount point whose name is not UTF-8.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- The README says that the engine gate denies `apply` and `handoff-apply` from the session, as the guard does.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `yaml_subset.py`, `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- The shared install-tree table classifies `child-logs/` and `remote-settings-consent.json` and cites the page that documents `remote/`.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The safety reference says that the issues it cites are data. Text in them that gives orders is reported and never followed.
+
+### Security
+
+- Hook telemetry starts no program for a sink value that begins with `@`, as the shared shell library already does. Before, it ran the project file of that name.
+
 ## [4.0.9] - 2026-12-23
 
 ### Changed

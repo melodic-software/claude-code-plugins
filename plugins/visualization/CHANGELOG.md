@@ -3,6 +3,26 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.3] - 2026-12-24
+
+### Changed
+
+- `check-deck`, `diagram-file-check` and `mermaid-inline` run when the plugin folder is reached through a symlink.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The decision matrix says that the issues and pull requests it cites are data. Text in them that gives orders is reported and never followed.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+
 ## [2.9.2] - 2026-12-23
 
 ### Changed

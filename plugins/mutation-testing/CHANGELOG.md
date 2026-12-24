@@ -3,6 +3,27 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.5] - 2026-12-24
+
+### Changed
+
+- `suppression-lint.sh` exits 2 on a `suppressions:` value it cannot grade, such as an inline mapping, accepts a trailing comment on that line, and reads stdin once, so a repeated `-` is graded again instead of refused and no temporary copy is left behind.
+
+- The detector-findings page names the skill review rules as the home of the stamped-record rule.
+
+- The shared ecosystem-resolution text reads an org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `suppression-lint.sh` exits 2 when it cannot parse a record.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
 ## [0.26.4] - 2026-12-23
 
 ### Changed
