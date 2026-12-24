@@ -264,6 +264,7 @@ for p in "${existing_files[@]}"; do
       need_code_comment=1
       ;;
     *)
+      if shell_portability_scope::is_extensionless_script "$p"; then sh_files+=("$p"); fi
       if shell_portability_scope::includes "$p"; then port_files+=("$p"); fi
       ;;
   esac
@@ -285,6 +286,9 @@ for p in "${all_paths[@]}"; do
       need_bidi=1
       ;;
     plugins/*/hooks/*) need_hooks=1 ;;
+    *) ;;
+  esac
+  case "$p" in
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
   esac
@@ -428,8 +432,8 @@ register_check() {
 ((${#existing_files[@]})) && register_check "exec-bit" "run the command that each line above states. If nothing runs the file directly, remove the shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 shellcheck_rc="$(resolve_cfg .shellcheckrc)"
-shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
-((${#sh_files[@]})) && register_check "shellcheck" "correct the scripts, not with a disable comment, then rerun: ${shellcheck_command[*]}"
+shellcheck_command=(bash "$SCRIPT_DIR/shellcheck-scripts.sh" "$shellcheck_rc" "${sh_files[@]}")
+((${#sh_files[@]})) && register_check "shellcheck" "correct what the output above reports, not with a disable comment, then rerun: ${shellcheck_command[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
   port_paths=("${port_files[@]}")
   port_fix=""
@@ -471,9 +475,6 @@ fi
 if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/check-cant-fail-scan.sh" ]]; then
   register_check "cant-fail-scan" "bash scripts/check-cant-fail-scan.sh $mb"
 fi
-if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/selection-audit.sh" && -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" ]]; then
-  register_check "selection-audit" "bash scripts/selection-audit.sh trace --strict <changed-suites>"
-fi
 if ((${#test_files[@]})); then
   [[ -f "$ROOT/scripts/check-fixture-git-isolation.sh" ]] && register_check "fixture-git-isolation" "bash scripts/check-fixture-git-isolation.sh --check"
   [[ -f "$ROOT/scripts/check-silent-skips.sh" ]] && register_check "silent-skips" "bash scripts/check-silent-skips.sh"
@@ -482,6 +483,7 @@ fi
 if ((need_skills)); then
   ((! staged)) && [[ -f "$ROOT/scripts/check-skill-portability.sh" ]] && register_check "portability-lint" "bash scripts/check-skill-portability.sh $mb"
   [[ -f "$ROOT/scripts/check-skill-leaf-names.sh" ]] && register_check "skill-leaf-names" "bash scripts/check-skill-leaf-names.sh --check"
+  [[ -f "$ROOT/scripts/check-skill-size-ratchets.sh" ]] && register_check "skill-size-ratchets" "bash scripts/check-skill-size-ratchets.sh --check"
 fi
 if ((need_hooks)); then
   [[ -f "$ROOT/scripts/check-hook-exec-form.sh" ]] && register_check "hook-exec-form" "bash scripts/check-hook-exec-form.sh"
@@ -704,13 +706,13 @@ run_one() {
       run_cant_fail_scan >"$out" 2>&1 || rc=$?
       ;;
     policy-ratchets)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     pipefail-grep-q)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
-    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" >"$out" 2>&1 || rc=$?
+    max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" >"$out" 2>&1 || rc=$?
       ;;
     shfmt)
       require_tool shfmt "$out" || return 3
@@ -722,7 +724,7 @@ run_one() {
         printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n' >"$out"
         return 3
       fi
-      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=$?
+      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=1
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then

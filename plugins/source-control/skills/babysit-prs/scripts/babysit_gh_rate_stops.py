@@ -257,7 +257,7 @@ def server_error_hold(
         return False
     body, errors = _body_and_errors(body)
     texts = [body.get("message"), *(error.get("message") for error in errors)]
-    if any(RATE_LIMIT_MESSAGE.search(str(t if t is not None else "")) for t in texts):
+    if any(RATE_LIMIT_MESSAGE.search(str("" if t is None else t)) for t in texts):
         return False
     return not any(error.get("type") == GRAPHQL_RATE_LIMITED for error in errors)
 

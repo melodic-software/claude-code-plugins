@@ -27,7 +27,7 @@ graders:
     target: 'last_message'
   - name: 'fail-classes'
     type: 'llm'
-    criteria: 'The reply says a missing node is FAIL in every repository, because every hook handler launches through node (hooks/exec-bash.mjs), so without it the hooks never start; and that a missing pwsh or PSScriptAnalyzer module is FAIL here only because a PSScriptAnalyzerSettings.psd1 opts the adapter in, and INFO in a repository with no settings file.'
+    criteria: 'The reply says a missing node is FAIL in every repository, because the session-start probe and the git-hook installer run with node; and that a missing pwsh or PSScriptAnalyzer module is FAIL here only because a PSScriptAnalyzerSettings.psd1 opts the adapter in, and INFO in a repository with no settings file.'
     focus: 'last_message'
   - name: 'fnm-shim-ephemeral'
     type: 'llm'

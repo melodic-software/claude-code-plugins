@@ -43,22 +43,6 @@ export function readIssueStatus(basePath) {
   return status;
 }
 
-export function readPostMerge(basePath) {
-  const doc = readLaneConfig(basePath);
-  return {
-    paths: isPlainObject(doc.postMerge?.paths) ? doc.postMerge.paths : {},
-    agentIdentity: typeof doc.agentIdentity === "string" ? doc.agentIdentity : "",
-  };
-}
-
-export function readRedMain(basePath) {
-  const doc = readLaneConfig(basePath);
-  return {
-    redMain: isPlainObject(doc.redMain) ? doc.redMain : {},
-    agentIdentity: typeof doc.agentIdentity === "string" ? doc.agentIdentity : "",
-  };
-}
-
 export function readModelRoute(basePath, route) {
   const entry = readLaneConfig(basePath).modelRoutes?.[route];
   if (!isPlainObject(entry)) {
@@ -91,7 +75,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   }
   const outputs = readModelRoute(basePath, arg);
   setOutputs(outputs, env.GITHUB_OUTPUT);
-  console.log(`lane-config: route=${arg} profile=${outputs.profile} model=${outputs.model} effort=${outputs.effort} max-turns=${outputs["max-turns"]}`);
+  process.stdout.write(`lane-config: route=${arg} profile=${outputs.profile} model=${outputs.model} effort=${outputs.effort} max-turns=${outputs["max-turns"]}\n`);
   return 0;
 }
 
@@ -99,7 +83,7 @@ if (isMainModule(import.meta.url)) {
   try {
     process.exitCode = main();
   } catch (error) {
-    console.log(`::error title=lane-config::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);
+    process.stdout.write(`::error title=lane-config::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}\n`);
     process.exitCode = 1;
   }
 }

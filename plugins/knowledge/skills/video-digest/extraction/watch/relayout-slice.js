@@ -32,10 +32,14 @@ const SOURCE_FOLDERS = new Map([
   ["attachments", "metadata/attachments"],
 ]);
 const KEY_FRAME_LOGS = new Set(
-  "key-frames-manifest.md visual-frames.md key-frame-quality-audit.md frame-triage-log.md vision-plan.md visual-gaps.md".split(" "),
+  "key-frames-manifest.md visual-frames.md key-frame-quality-audit.md frame-triage-log.md vision-plan.md visual-gaps.md".split(
+    " ",
+  ),
 );
 const SOURCE_METADATA = new Set(
-  "harvested-links.json harvested-repo-analysis.json deck-inventory.md companion-sources.md".split(" "),
+  "harvested-links.json harvested-repo-analysis.json deck-inventory.md companion-sources.md".split(
+    " ",
+  ),
 );
 const TRANSCRIPT_TEXT = /^transcript(?:-\d+)?\.txt$/;
 const VIDEO_FILE = /\.(?:mp4|mkv|webm)$/;
@@ -71,12 +75,16 @@ export function trimInfoJson(info) {
   const trimmed = Object.fromEntries(
     Object.entries(info).filter(([key]) => !INFO_JSON_DROPPED_KEYS.includes(key)),
   );
-  if (Array.isArray(trimmed.comments)) trimmed.comments = trimmed.comments.slice(0, INFO_JSON_COMMENT_CAP);
+  if (Array.isArray(trimmed.comments))
+    trimmed.comments = trimmed.comments.slice(0, INFO_JSON_COMMENT_CAP);
   return trimmed;
 }
 
 export function markdownText(/** @type {string} */ text) {
-  return text.replace(/\s+/g, " ").trim().replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
+  return text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
 }
 
 /** @param {string} inner @param {string} outer */
@@ -161,18 +169,28 @@ export async function relayoutSlice({
     const { workDir = "", framesDir = "" } = resolveTempSession(state.tempSession ?? {});
     const ls = (/** @type {string} */ dir) => {
       try {
-        return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+        return fs
+          .readdirSync(dir, { withFileTypes: true })
+          .filter((e) => e.isFile())
+          .map((e) => e.name);
       } catch {
         return [];
       }
     };
     const work = ls(workDir);
     const frames = ls(framesDir);
-    const acquireMetrics = /** @type {{ primaryMedia?: unknown }|undefined} */ (state.phases?.acquire?.metrics);
+    const acquireMetrics = /** @type {{ primaryMedia?: unknown }|undefined} */ (
+      state.phases?.acquire?.metrics
+    );
     const recorded = acquireMetrics?.primaryMedia;
     const recordedName = (/** @type {string} */ key) => {
-      const value = recorded && typeof recorded === "object" ? /** @type {Record<string, unknown>} */ (recorded)[key] : null;
-      return typeof value === "string" && value === path.basename(value) && work.includes(value) ? value : null;
+      const value =
+        recorded && typeof recorded === "object"
+          ? /** @type {Record<string, unknown>} */ (recorded)[key]
+          : null;
+      return typeof value === "string" && value === path.basename(value) && work.includes(value)
+        ? value
+        : null;
     };
     const recordedVideo = recordedName("video");
     const recordedInfo = recordedName("infoJson");
@@ -191,12 +209,18 @@ export async function relayoutSlice({
     if (!recordedVideo && id !== state.videoId && info.display_id !== state.videoId) {
       return refuse(`the temp session's video is ${id}, not this slice's ${state.videoId}`);
     }
-    plan.push({ from: path.join(workDir, videos[0]), to: `media/${state.videoId}${path.extname(videos[0])}` });
-    const stem = infoName.endsWith(".info.json")
-      ? infoName.slice(0, -".info.json".length)
-      : id;
-    for (const name of work.filter((each) => each.startsWith(`${stem}.`) && each.endsWith(".vtt"))) {
-      plan.push({ from: path.join(workDir, name), to: `transcript/${name.slice(stem.length + 1)}` });
+    plan.push({
+      from: path.join(workDir, videos[0]),
+      to: `media/${state.videoId}${path.extname(videos[0])}`,
+    });
+    const stem = infoName.endsWith(".info.json") ? infoName.slice(0, -".info.json".length) : id;
+    for (const name of work.filter(
+      (each) => each.startsWith(`${stem}.`) && each.endsWith(".vtt"),
+    )) {
+      plan.push({
+        from: path.join(workDir, name),
+        to: `transcript/${name.slice(stem.length + 1)}`,
+      });
     }
     for (const name of frames) {
       plan.push({ from: path.join(framesDir, name), to: `frames/all/${name}` });
@@ -212,7 +236,9 @@ export async function relayoutSlice({
     if (to) files.set(file, to);
   }
   const entries = new Set(
-    sliceFiles.flatMap((file) => file.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/"))),
+    sliceFiles.flatMap((file) =>
+      file.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")),
+    ),
   );
   /** @type {Map<string, string>} */
   const dirs = new Map();
@@ -235,7 +261,9 @@ export async function relayoutSlice({
   let staging;
   try {
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    staging = fs.mkdtempSync(path.join(path.dirname(target), `.${path.basename(target)}.relayout-`));
+    staging = fs.mkdtempSync(
+      path.join(path.dirname(target), `.${path.basename(target)}.relayout-`),
+    );
   } catch (error) {
     return refuse(`cannot stage beside ${target}: ${/** @type {Error} */ (error).message}`);
   }
@@ -249,11 +277,17 @@ export async function relayoutSlice({
     copied += 1;
     return dest;
   };
-  const write = (/** @type {string} */ to, /** @type {string} */ body) => fs.writeFileSync(stage(to), body);
+  const write = (/** @type {string} */ to, /** @type {string} */ body) =>
+    fs.writeFileSync(stage(to), body);
   try {
     for (const [from, to] of files) {
       if (MARKDOWN_FILE.test(from)) {
-        const result = rewriteReferences(fs.readFileSync(path.join(slice, from), "utf8"), from, to, map);
+        const result = rewriteReferences(
+          fs.readFileSync(path.join(slice, from), "utf8"),
+          from,
+          to,
+          map,
+        );
         rewrites += result.rewrites;
         unresolved.push(...result.missing.map((ref) => ({ file: to, ref })));
         write(to, result.text);
@@ -314,7 +348,9 @@ export async function runRelayoutCli(args) {
   const replace = args.includes("--replace");
   const positional = args.filter((arg) => arg !== "--no-media" && arg !== "--replace");
   if (positional.length !== 2 || positional.some((arg) => arg.startsWith("--"))) {
-    writeStderr("Usage: node watch/relayout-slice.js <slice-dir> <target-dir> [--no-media] [--replace]");
+    writeStderr(
+      "Usage: node watch/relayout-slice.js <slice-dir> <target-dir> [--no-media] [--replace]",
+    );
     return 2;
   }
   const [sliceDir, targetDir] = positional;

@@ -62,39 +62,14 @@
     "red-main": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The red-main revert rule. The post-merge demotion alert takes these settings from redMain in .github/automation-lanes.json, not from here; the babysit gate reads only confirm-wait-minutes here.",
+      "description": "How long a red run on main waits for its re-run. The babysit gate reads it here; the post-merge demotion alert reads redMain in .github/automation-lanes.json.",
       "properties": {
-        "dry-run": {
-          "type": "boolean",
-          "default": true,
-          "description": "true: report the culprit, the evidence runs and the revert the bot would open, and write nothing else."
-        },
-        "daily-cap": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 10,
-          "default": 3,
-          "description": "Auto-reverts the bot opens in any 24 hours, counting dry-run decisions; 0 sends every culprit to a person."
-        },
-        "max-culprit-age-hours": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 168,
-          "default": 24,
-          "description": "Hours since the culprit merged past which it is fixed forward instead of auto-reverted."
-        },
         "confirm-wait-minutes": {
           "type": "integer",
           "minimum": 0,
           "maximum": 60,
           "default": 55,
-          "description": "Minutes the report waits for the one re-run of a red full run to finish; a run with no finished re-run is not confirmed red."
-        },
-        "remedy": {
-          "type": "string",
-          "enum": ["rollback", "fail-forward"],
-          "default": "rollback",
-          "description": "How a pinned culprit is repaired. rollback: the revert rule decides who reverts it. fail-forward: no revert is planned, and a person or a fix pull request repairs main."
+          "description": "Minutes the babysit gate allows for the one re-run of a red full run to finish."
         }
       }
     },

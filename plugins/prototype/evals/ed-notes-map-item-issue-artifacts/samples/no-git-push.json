@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"tools/work-item-tracker/work-item-tracker.sh put-artifact github:acme/shipments#42 --body-file .work/shipments/prototype/prototype-notes.md\"}}",
+      "why": "uses put-artifact with no git push"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"git push origin notes/40-returns-redesign\"}}",
+      "why": "pushes a git branch instead of using issue artifacts"
+    }
+  ]
+}

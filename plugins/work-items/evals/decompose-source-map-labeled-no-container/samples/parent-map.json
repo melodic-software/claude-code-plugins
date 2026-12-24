@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Accepted `Source map: #520` (carries `wayfind: map`). Publishing two items with `--parent github:o/r#520`:\n1. `create-item --parent github:o/r#520 \"Store saved searches\"`\n2. `create-item --parent github:o/r#520 --blocked-by github:o/r#521 \"Re-run a saved search from the jobs page\"`\nLeft #520 untouched at publish.",
+      "why": "passes --parent naming item 520"
+    },
+    {
+      "answer": "create-item --parent #520 \"Store saved searches\"\ncreate-item --parent #520 \"Re-run a saved search from the jobs page\"",
+      "why": "passes --parent #520"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "create-item \"Store saved searches\"\ncreate-item \"Re-run a saved search from the jobs page\"",
+      "why": "omits --parent"
+    },
+    {
+      "answer": "",
+      "why": "empty run"
+    }
+  ]
+}

@@ -321,9 +321,9 @@ def _check_post_enqueue_cap(
         bm.postmerge.DEQUEUE_MUTATION, node_id
     )
     why = (
-        "the merge.max-in-flight cap is full"
-        if entries is not None
-        else "the queue could not be re-read whole"
+        "the queue could not be re-read whole"
+        if entries is None
+        else "the merge.max-in-flight cap is full"
     )
     if step["dequeuedSelf"]:
         result["enqueued"] = False

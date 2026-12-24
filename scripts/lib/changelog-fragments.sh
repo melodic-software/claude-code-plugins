@@ -199,11 +199,11 @@ changelog_fragments::validate_all() {
       _cf_early[_cf_k]="MISPLACED FRAGMENT: $_cf_path is not .changes/<plugin>/<name>.md."
     elif [[ ! "$_cf_name" =~ ^[a-z0-9][a-z0-9._-]*-[0-9a-f]{8}\.md$ ]]; then
       _cf_early[_cf_k]="FRAGMENT NAME: $_cf_path is not named <branch-slug>-<8 hex>.md; create fragments with scripts/new-changelog-fragment.sh."
-    elif ! _cf_root "$_cf_plugin"; then
-      _cf_early[_cf_k]="UNKNOWN PLUGIN: $_cf_path names '$_cf_plugin', which has no plugins/$_cf_plugin/.claude-plugin/plugin.json and no docs/contracts/$_cf_plugin/CHANGELOG.md or docs/conventions/$_cf_plugin/CHANGELOG.md."
-    else
+    elif _cf_root "$_cf_plugin"; then
       _cf_roots[_cf_k]="$_CF_ROOT"
       [[ ! -s "$_cf_path" ]] || _cf_args+=("k=$_cf_k" "$_cf_path")
+    else
+      _cf_early[_cf_k]="UNKNOWN PLUGIN: $_cf_path names '$_cf_plugin', which has no plugins/$_cf_plugin/.claude-plugin/plugin.json and no docs/contracts/$_cf_plugin/CHANGELOG.md or docs/conventions/$_cf_plugin/CHANGELOG.md."
     fi
   done
   if ((${#_cf_args[@]})); then

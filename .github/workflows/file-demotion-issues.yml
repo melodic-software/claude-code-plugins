@@ -108,26 +108,13 @@ jobs:
       group: post-merge-demotion-alert-${{ github.event.workflow_run.name || 'PR Require Checks' }}-${{ github.event.workflow_run.event || 'workflow_dispatch' }}-${{ github.event.workflow_run.head_sha || inputs['head-sha'] }}
       cancel-in-progress: false
     outputs:
-      name: ${{ steps.run.outputs.name }}
-      event: ${{ steps.run.outputs.event }}
-      conclusion: ${{ steps.run.outputs.conclusion }}
-      branch: ${{ steps.run.outputs.branch }}
-      repo: ${{ steps.run.outputs.repo }}
       sha: ${{ steps.run.outputs.sha }}
-      url: ${{ steps.run.outputs.url }}
-      id: ${{ steps.run.outputs.id }}
-      workflow-id: ${{ steps.run.outputs.workflow-id }}
-      created: ${{ steps.run.outputs.created }}
-      recovered: ${{ steps.file.outputs.recovered }}
-      excused: ${{ steps.file.outputs.excused }}
       revert-title: ${{ steps.file.outputs.revert-title }}
       revert-body: ${{ steps.file.outputs.revert-body }}
       revert-commits: ${{ steps.file.outputs.revert-commits }}
       revert-filer: ${{ steps.file.outputs.revert-filer }}
-      merged-prs: ${{ steps.file.outputs.merged-prs }}
       reverted-prs: ${{ steps.file.outputs.reverted-prs }}
       tip: ${{ steps.tip.outputs.sha }}
-      should-report-red-main: ${{ steps.report-gate.outputs.should-report-red-main }}
     env:
       API_BUDGET_TOKEN: github-token
     steps:
@@ -186,12 +173,6 @@ jobs:
           RUN_COMMIT_MESSAGE: ${{ steps.run.outputs.commit-message }}
         run: bash .base/.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 
-      - name: Evaluate red-main report eligibility
-        id: report-gate
-        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
-        env: { RUN_WORKFLOW: "${{ steps.run.outputs.name }}", RUN_EVENT: "${{ steps.run.outputs.event }}", RUN_CONCLUSION: "${{ steps.run.outputs.conclusion }}", RUN_BRANCH: "${{ steps.run.outputs.branch }}", RUN_REPO: "${{ steps.run.outputs.repo }}", RECOVERED: "${{ steps.file.outputs.recovered }}", EXCUSED: "${{ steps.file.outputs.excused }}", SENDER_ID: "${{ github.event.sender.id }}", APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}" }
-        run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts evaluate-report
-
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -199,28 +180,33 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
         with: { mode: report, tokens: github-token }
 
-  label-paths:
-    name: Label The Merge Paths
+  label-reverted:
+    name: Label Reverted Pull Requests
     needs: [file-demotion-issue]
-    if: ${{ !cancelled() && (needs.file-demotion-issue.outputs.merged-prs != '' || needs.file-demotion-issue.outputs.reverted-prs != '') }}
+    if: ${{ !cancelled() && needs.file-demotion-issue.outputs.reverted-prs != '' }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
       issues: write
       pull-requests: write
-    env:
-      API_BUDGET_TOKEN: github-token
     steps:
       - name: Load the API budget library
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-      - name: Check out the default branch tip
+      - name: Check out the label script
         uses: actions/checkout@v7
-        with: { ref: "${{ needs.file-demotion-issue.outputs.tip }}", path: .base, persist-credentials: false }
-      - name: Label the merge paths
+        with:
+          ref: ${{ needs.file-demotion-issue.outputs.tip }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/log-api-budget/api-budget.bash
+            /.github/scripts/post-merge-demotion-alert/label-reverted.sh
+          sparse-checkout-cone-mode: false
+      - name: Label the reverted pull requests
         timeout-minutes: 5
-        env: { GH_TOKEN: "${{ github.token }}", BASE_PATH: .base, MERGED_PRS: "${{ needs.file-demotion-issue.outputs.merged-prs }}", REVERTED_PRS: "${{ needs.file-demotion-issue.outputs.reverted-prs }}" }
-        run: node .base/.github/scripts/post-merge-demotion-alert/merge-path.mjs label --merged "$MERGED_PRS" --reverted "$REVERTED_PRS"
+        env: { GH_TOKEN: "${{ github.token }}", REVERTED_PRS: "${{ needs.file-demotion-issue.outputs.reverted-prs }}" }
+        run: bash .base/.github/scripts/post-merge-demotion-alert/label-reverted.sh
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -268,181 +254,6 @@ jobs:
         if: steps.check.outputs.already-listed != 'true'
         env: { GH_TOKEN: "${{ github.token }}", RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}", REVERT_TITLE: "${{ needs.file-demotion-issue.outputs.revert-title }}", REVERT_BODY: "${{ needs.file-demotion-issue.outputs.revert-body }}" }
         run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts file
-
-  report-red-main:
-    name: Report The Red-Main Culprit
-    needs: [file-demotion-issue]
-    if: >-
-      !cancelled()
-      && needs.file-demotion-issue.outputs.should-report-red-main == 'true'
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
-    timeout-minutes: 75
-    permissions:
-      actions: read
-      checks: read
-      contents: read
-      issues: write
-      pull-requests: read
-    concurrency:
-      group: red-main-report
-      cancel-in-progress: false
-    outputs: { tip: "${{ steps.tip.outputs.sha }}", should-revert: "${{ steps.report.outputs.should-revert }}", log-number: "${{ steps.report.outputs.log-number }}", record-number: "${{ steps.report.outputs.record-number }}", culprit-sha: "${{ steps.report.outputs.culprit-sha }}", culprit-number: "${{ steps.report.outputs.culprit-number }}", revert-branch: "${{ steps.report.outputs.revert-branch }}", revert-title: "${{ steps.report.outputs.revert-title }}", reinstate-title: "${{ steps.report.outputs.reinstate-title }}", failing-checks: "${{ steps.report.outputs.failing-checks }}", run-attempt: "${{ steps.report.outputs.run-attempt }}", verdict-reason: "${{ steps.report.outputs.verdict-reason }}" }
-    steps:
-      - name: Resolve main's tip
-        id: tip
-        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
-        with:
-          branch: main
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.tip.outputs.sha }}
-          path: .base
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with: { node-version-file: .base/.node-version }
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          options-json: ${{ format('{{"value":{0},"repo-value":{1},"stop-notice":"the lanes kill switch stops this report (reason {{reason}}); nothing read or written"}}', toJSON(vars.AUTOMATION_LANES_ENABLED), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
-      - name: Report the culprit and the revert it would open
-        id: report
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          API_BUDGET_TOKEN: github-token
-          REPOSITORY: ${{ github.repository }}
-          BASE_PATH: .base
-          CALL_BUDGET: "300"
-          RUN_ID: ${{ needs.file-demotion-issue.outputs.id }}
-          RUN_SHA: ${{ needs.file-demotion-issue.outputs.sha }}
-          RUN_URL: ${{ needs.file-demotion-issue.outputs.url }}
-          RUN_WORKFLOW_ID: ${{ needs.file-demotion-issue.outputs.workflow-id }}
-          RUN_CREATED: ${{ needs.file-demotion-issue.outputs.created }}
-        run: node .base/.github/scripts/post-merge-demotion-alert/report.mjs
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token }
-
-  push-red-main-revert:
-    name: Push Red-Main Revert Branch
-    needs: [file-demotion-issue, report-red-main]
-    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    concurrency: { group: "red-main-revert-push-${{ needs.report-red-main.outputs.culprit-sha }}", cancel-in-progress: false }
-    outputs: { head-sha: "${{ steps.push.outputs.head-sha }}", skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
-    env:
-      API_BUDGET_TOKEN: lanes-app
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, fetch-depth: 0, persist-credentials: false, set-safe-directory: false }
-      - name: Setup the revert branch push
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: file-demotion-issues
-          activity: push-red-main-revert
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
-      - name: Push the signed revert branch
-        id: push
-        if: steps.prepare.outputs.token != ''
-        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}", REPOSITORY: "${{ github.repository }}", BASE_PATH: .base, CULPRIT_SHA: "${{ needs.report-red-main.outputs.culprit-sha }}", REVERT_BRANCH: "${{ needs.report-red-main.outputs.revert-branch }}", REVERT_TITLE: "${{ needs.report-red-main.outputs.revert-title }}", RUN_URL: "${{ needs.file-demotion-issue.outputs.url }}", FAILING_CHECKS: "${{ needs.report-red-main.outputs.failing-checks }}" }
-        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs push
-      - name: Revoke the lane token
-        if: always() && steps.prepare.outputs.token != ''
-        continue-on-error: true
-        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}" }
-        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: lanes-app github-token }
-
-  open-red-main-revert-pr:
-    name: Open Red-Main Revert Pull Request
-    needs: [file-demotion-issue, report-red-main, push-red-main-revert]
-    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.push-red-main-revert.result == 'success' && needs.push-red-main-revert.outputs.skip-reason == '' && needs.push-red-main-revert.outputs.head-sha != '' }}
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    concurrency: { group: "red-main-revert-publish-${{ needs.report-red-main.outputs.culprit-sha }}", cancel-in-progress: false }
-    outputs: { skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
-    env:
-      API_BUDGET_TOKEN: lanes-app
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
-      - name: Setup the revert pull request publish
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: file-demotion-issues
-          activity: open-red-main-revert-pr
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
-      - name: Open the revert pull request
-        id: publish
-        if: steps.prepare.outputs.token != ''
-        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}", REPOSITORY: "${{ github.repository }}", BASE_PATH: .base, REVERT_BRANCH: "${{ needs.report-red-main.outputs.revert-branch }}", CULPRIT_SHA: "${{ needs.report-red-main.outputs.culprit-sha }}", CULPRIT_NUMBER: "${{ needs.report-red-main.outputs.culprit-number }}", REVERT_TITLE: "${{ needs.report-red-main.outputs.revert-title }}", REINSTATE_TITLE: "${{ needs.report-red-main.outputs.reinstate-title }}", FAILING_CHECKS: "${{ needs.report-red-main.outputs.failing-checks }}", RUN_ID: "${{ needs.file-demotion-issue.outputs.id }}", RUN_ATTEMPT: "${{ needs.report-red-main.outputs.run-attempt }}", RUN_URL: "${{ needs.file-demotion-issue.outputs.url }}", VERDICT_REASON: "${{ needs.report-red-main.outputs.verdict-reason }}", RECORD_NUMBER: "${{ needs.report-red-main.outputs.record-number }}", LOG_NUMBER: "${{ needs.report-red-main.outputs.log-number }}" }
-        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs publish
-      - name: Revoke the lane token
-        if: always() && steps.prepare.outputs.token != ''
-        continue-on-error: true
-        env: { GH_TOKEN: "${{ steps.prepare.outputs.token }}" }
-        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: lanes-app github-token }
-
-  report-red-main-revert-failure:
-    name: Report Failed Red-Main Revert
-    needs: [file-demotion-issue, report-red-main, push-red-main-revert, open-red-main-revert-pr]
-    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with: { node-version-file: .base/.node-version }
-      - name: Escalate rollback failure to the red-main log
-        env: { GITHUB_TOKEN: "${{ github.token }}", REPOSITORY: "${{ github.repository }}", LOG_NUMBER: "${{ needs.report-red-main.outputs.log-number }}", CULPRIT_SHA: "${{ needs.report-red-main.outputs.culprit-sha }}", CULPRIT_NUMBER: "${{ needs.report-red-main.outputs.culprit-number }}", REVERT_BRANCH: "${{ needs.report-red-main.outputs.revert-branch }}", RUN_ID: "${{ needs.file-demotion-issue.outputs.id }}", RUN_ATTEMPT: "${{ needs.report-red-main.outputs.run-attempt }}", RUN_URL: "${{ needs.file-demotion-issue.outputs.url }}", PUSH_RESULT: "${{ needs.push-red-main-revert.result }}", PUSH_SKIP_REASON: "${{ needs.push-red-main-revert.outputs.skip-reason }}", PUSH_HEAD_SHA: "${{ needs.push-red-main-revert.outputs.head-sha }}", PUBLISH_RESULT: "${{ needs.open-red-main-revert-pr.result }}", PUBLISH_SKIP_REASON: "${{ needs.open-red-main-revert-pr.outputs.skip-reason }}" }
-        run: node .base/.github/scripts/post-merge-demotion-alert/revert.mjs escalate
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token }
 
   close-cleared:
     name: Close The Records Main Cleared

@@ -11,7 +11,9 @@ const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "course-dir-g
 const home = path.join(base, "home");
 const bin = path.join(base, "bin");
 const gitConfig = path.join(base, "gitconfig");
-const withoutGit = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_")));
+const withoutGit = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_")),
+);
 const gitEnv = { ...withoutGit, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: "1" };
 
 const loose = path.join(base, "loose");
@@ -29,11 +31,21 @@ function repo(at, remote) {
 }
 
 function run(args, ghAnswer = "") {
-  const result = spawnSync(process.execPath, [path.join(dir, "run.mjs"), "validate-extraction.js", ...args], {
-    encoding: "utf8",
-    timeout: 20000,
-    env: { ...withoutGit, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_GH_ANSWER: ghAnswer },
-  });
+  const result = spawnSync(
+    process.execPath,
+    [path.join(dir, "run.mjs"), "validate-extraction.js", ...args],
+    {
+      encoding: "utf8",
+      timeout: 20000,
+      env: {
+        ...withoutGit,
+        HOME: home,
+        XDG_CONFIG_HOME: path.join(home, ".config"),
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        FAKE_GH_ANSWER: ghAnswer,
+      },
+    },
+  );
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
@@ -42,7 +54,9 @@ beforeAll(() => {
   fs.mkdirSync(home);
   fs.mkdirSync(loose);
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nprintf "%s\\n" "$FAKE_GH_ANSWER"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nprintf "%s\\n" "$FAKE_GH_ANSWER"\n', {
+    mode: 0o755,
+  });
   repo(noRemote);
   repo(elsewhere, "https://gitlab.com/acme/corpus.git");
   repo(onGitHub, "https://github.com/acme/corpus");
@@ -66,19 +80,25 @@ describe("run.mjs course directory guard", () => {
     expect(output).toContain(`${REFUSED} ${target}: it reads unknown`);
   });
 
-  it.skipIf(process.platform === "win32")("refuses an --output-dir in a repository GitHub reports public", () => {
-    const { status, output } = run(["--output-dir", onGitHub], "public");
-    expect(status).toBe(1);
-    expect(output).toContain(`${REFUSED} ${onGitHub}: it reads public`);
-    expect(output).not.toContain(CHILD_RAN);
-  });
+  it.skipIf(process.platform === "win32")(
+    "refuses an --output-dir in a repository GitHub reports public",
+    () => {
+      const { status, output } = run(["--output-dir", onGitHub], "public");
+      expect(status).toBe(1);
+      expect(output).toContain(`${REFUSED} ${onGitHub}: it reads public`);
+      expect(output).not.toContain(CHILD_RAN);
+    },
+  );
 
-  it.skipIf(process.platform === "win32")("launches the script for a repository GitHub reports private", () => {
-    const { status, output } = run(["--course-dir", onGitHub], "private");
-    expect(output).not.toContain(REFUSED);
-    expect(output).toContain(CHILD_RAN);
-    expect(status).toBe(1);
-  });
+  it.skipIf(process.platform === "win32")(
+    "launches the script for a repository GitHub reports private",
+    () => {
+      const { status, output } = run(["--course-dir", onGitHub], "private");
+      expect(output).not.toContain(REFUSED);
+      expect(output).toContain(CHILD_RAN);
+      expect(status).toBe(1);
+    },
+  );
 
   it("launches the script outside git and in a repository with no remote", () => {
     for (const target of [loose, noRemote]) {
@@ -88,9 +108,12 @@ describe("run.mjs course directory guard", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")("refuses when any one of several course directories reads public", () => {
-    const { status, output } = run(["--course-dir", loose, "--output-dir", onGitHub], "public");
-    expect(status).toBe(1);
-    expect(output).toContain(`${REFUSED} ${onGitHub}`);
-  });
+  it.skipIf(process.platform === "win32")(
+    "refuses when any one of several course directories reads public",
+    () => {
+      const { status, output } = run(["--course-dir", loose, "--output-dir", onGitHub], "public");
+      expect(status).toBe(1);
+      expect(output).toContain(`${REFUSED} ${onGitHub}`);
+    },
+  );
 });

@@ -107,6 +107,13 @@
       "default": 48,
       "min": 1
     },
+    "worktree_gone_after_hours": {
+      "type": "number",
+      "title": "Gone-branch reap age (hours)",
+      "description": "Hours since last commit before worktree-reap.sh removes a landed worktree whose upstream branch is gone. Default 1. worktree-cleanup.sh uses it only when set; unset, it uses worktree_reap_after_hours.",
+      "default": 1,
+      "min": 1
+    },
     "worktree_held_release_days": {
       "type": "number",
       "title": "Held worktree release age (days)",

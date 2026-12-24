@@ -256,7 +256,10 @@ describe("hotmart player module", () => {
         url: () => url,
         evaluate: async (_fn, urls) => {
           calls.push(url);
-          return urls.map(() => ({ ok: true, text: "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n" }));
+          return urls.map(() => ({
+            ok: true,
+            text: "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n",
+          }));
         },
       });
       const lookalikes = [
@@ -268,7 +271,8 @@ describe("hotmart player module", () => {
       const page = { ...makeMockPage(), frames: () => lookalikes.map(frame) };
       getCapturedData().set(page, {
         hlsMasterUrl: null,
-        subtitleManifestBody: "#EXTM3U\n#EXTINF:1.0,\nhttps://cdn.hotmart.com/seg0.webvtt\n#EXT-X-ENDLIST\n",
+        subtitleManifestBody:
+          "#EXTM3U\n#EXTINF:1.0,\nhttps://cdn.hotmart.com/seg0.webvtt\n#EXT-X-ENDLIST\n",
       });
 
       await expect(getTranscript(page)).rejects.toThrow("Hotmart iframe not found");
@@ -429,7 +433,9 @@ describe("hotmart player module", () => {
           playlists: {
             master: {
               uri: master,
-              mediaGroups: { SUBTITLES: { subs: { English: { language: "eng", uri: subtitles } } } },
+              mediaGroups: {
+                SUBTITLES: { subs: { English: { language: "eng", uri: subtitles } } },
+              },
             },
           },
         },
@@ -443,18 +449,26 @@ describe("hotmart player module", () => {
       ["video src", { video: { src: master } }, "sub=none, vjs=false", 0],
       ["Video.js", { video: { closest: () => ({ player: vjsPlayer }) } }, "sub=found, vjs=true", 1],
       ["hls.js", { video: { _hls: hls } }, "sub=found, vjs=false", 1],
-      ["window scan", { video: {}, win: { p: { ...hls, destroy() {} } } }, "sub=found, vjs=false", 1],
-    ])("should report and return the full URLs read from %s", async (_name, setup, log, segments) => {
-      const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-      const video = { closest: () => null, ...setup.video };
-      const page = makePlayerPage({ ...setup, video });
+      [
+        "window scan",
+        { video: {}, win: { p: { ...hls, destroy() {} } } },
+        "sub=found, vjs=false",
+        1,
+      ],
+    ])(
+      "should report and return the full URLs read from %s",
+      async (_name, setup, log, segments) => {
+        const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+        const video = { closest: () => null, ...setup.video };
+        const page = makePlayerPage({ ...setup, video });
 
-      const result = await preparePage(page, "eng", 15000);
+        const result = await preparePage(page, "eng", 15000);
 
-      expect(write.mock.calls.join("")).toContain(`    HLS data: master=found, ${log}`);
-      expect(result).toMatchObject({ hlsMasterUrl: master, subtitleSegments: segments });
-      expect(getHlsUrl(page)).toBe(master);
-    });
+        expect(write.mock.calls.join("")).toContain(`    HLS data: master=found, ${log}`);
+        expect(result).toMatchObject({ hlsMasterUrl: master, subtitleSegments: segments });
+        expect(getHlsUrl(page)).toBe(master);
+      },
+    );
 
     it("should wait up to manifestTimeoutMs for the player to expose its HLS data", async () => {
       vi.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -476,7 +490,11 @@ describe("hotmart player module", () => {
     it("should report none when no reader finds a URL", async () => {
       const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 
-      const result = await preparePage(makePlayerPage({ video: { closest: () => null } }), "eng", 15000);
+      const result = await preparePage(
+        makePlayerPage({ video: { closest: () => null } }),
+        "eng",
+        15000,
+      );
 
       expect(write.mock.calls.join("")).toContain("HLS data: master=none, sub=none, vjs=false");
       expect(result).toMatchObject({ hlsMasterUrl: null, subtitleSegments: 0 });

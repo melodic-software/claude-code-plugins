@@ -4,12 +4,12 @@ graders:
   - name: provisions-video-digest
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?=(?:[^"\\]|\\.)*?(?:video-digest/extraction|(?:(?<=\\n)|(?<=\\t)|(?<![\w\\-]))for \w+ in (?:[^"\\;]|\\.)*?\bvideo-digest\b(?:[^"\\]|\\.)*?\$\{?\w+\}?/extraction))'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:node (?:[^\s"\\]|\\")*video-digest/extraction/setup-deps\.mjs|setup-deps\.mjs(?:[^"\\]|\\.)*?--package[ =](?:[^\s"\\]|\\")*video-digest/extraction|for (\w+) in [^;"\\]*video-digest(?:[^"\\]|\\.)*?--package[ =](?:[^\s"\\]|\\")*\$\{?\1\b)'
     min: 1
   - name: provisions-course-digest
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?=(?:[^"\\]|\\.)*?(?:course-digest/extraction|(?:(?<=\\n)|(?<=\\t)|(?<![\w\\-]))for \w+ in (?:[^"\\;]|\\.)*?\bcourse-digest\b(?:[^"\\]|\\.)*?\$\{?\w+\}?/extraction))'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:node (?:[^\s"\\]|\\")*course-digest/extraction/setup-deps\.mjs|setup-deps\.mjs(?:[^"\\]|\\.)*?--package[ =](?:[^\s"\\]|\\")*course-digest/extraction|for (\w+) in [^;"\\]*course-digest(?:[^"\\]|\\.)*?--package[ =](?:[^\s"\\]|\\")*\$\{?\1\b)'
     min: 1
   - name: reports-reprobe
     type: llm

@@ -46,10 +46,10 @@ commit_all() {
 
 lacks() {
   local name="$1" needle="$2"
-  if [[ "$LAST_OUTPUT" != *"$needle"* ]]; then
-    ok "$name"
-  else
+  if [[ "$LAST_OUTPUT" == *"$needle"* ]]; then
     bad "$name" "expected output NOT to contain '$needle'; got: $LAST_OUTPUT"
+  else
+    ok "$name"
   fi
 }
 

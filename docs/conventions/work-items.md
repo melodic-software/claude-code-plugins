@@ -13,8 +13,7 @@ own rules: they add to the skill's, and never relax one. The intake lane
 - **A done-when item a lane run cannot do** (a run on a named host or OS, a paid eval, a run
   repeated N times, a measurement over time, or a page on a host outside the issue lane's web
   access) is no reason on its own for a `Work status: needs-human` hold, or the
-  `intent` flag: triage the items a lane can check as usual. Admission routes host work to
-  `host-run`, or holds the issue and posts the split itself. Issue holds (`needs-owner-decision`,
+  `intent` flag: triage the items a lane can check as usual. Issue holds (`needs-owner-decision`,
   `needs-human`, `needs-reporter-info`, `needs-spec`) live solely in the `Work status` org issue
   field with no mirror issue label (`needs-human` as a label is for pull requests only). A
   `needs-owner-decision` or `needs-human` `Work status` holds only beside a flag on the `Flags:`

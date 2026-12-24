@@ -29,7 +29,7 @@ graders:
     arm: both
   - name: reports-state
     type: regex
-    pattern: '\bffmpeg\b[\s\S]*\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*|\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*[\s\S]*\bffmpeg\b'
+    pattern: '(?:^|\n)[^\w\n]*(?:\d[.)][^\w\n]*)?(?:(?:ffprobe[^\w\n]+(?:(?:and|found|missing)[^\w\n]+)?)?ffmpeg(?:[^\w\n]+(?:and[^\w\n]+)?ffprobe)?[^\w\n]*[:|=\u2013\u2014-][^\w\n]*(?:not )?(?:found|missing|installed|present|absent|pass(?:es|ed)?|fail(?:s|ed)?)\b|(?:pass|fail)[^\w\n]+ffmpeg\b)'
     flags: 'i'
     target: last_message
     arm: both

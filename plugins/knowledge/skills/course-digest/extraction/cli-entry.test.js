@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -78,7 +87,10 @@ describe("build-course-json argv", () => {
   });
 
   it("exits 1 when only one of the two arguments is present", () => {
-    const result = run("build-course-json.js", ["--course-url", "https://example.test/courses/enrolled/1"]);
+    const result = run("build-course-json.js", [
+      "--course-url",
+      "https://example.test/courses/enrolled/1",
+    ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Usage:");
   });
@@ -92,7 +104,10 @@ describe("build-course-json argv", () => {
       ["--course-url", "https://example.test/courses/enrolled/2518872", "--output-dir", dest],
       {
         env: { CLAUDE_PLUGIN_DATA: pluginData },
-        nodeArgs: ["--import", pathToFileURL(path.join(dir, "test-support", "register-playwright-stub.mjs")).href],
+        nodeArgs: [
+          "--import",
+          pathToFileURL(path.join(dir, "test-support", "register-playwright-stub.mjs")).href,
+        ],
       },
     );
     expect(result.status).toBe(1);
@@ -154,7 +169,9 @@ describe("artifacts written through argv", () => {
     expect(result.status).toBe(0);
     const analysis = JSON.parse(readFileSync(path.join(root, "code", "analysis.json"), "utf8"));
     expect(analysis.repo).toBe("Hello-World");
-    expect(readFileSync(path.join(root, "code", "README.md"), "utf8")).toContain("Course Code Repository");
+    expect(readFileSync(path.join(root, "code", "README.md"), "utf8")).toContain(
+      "Course Code Repository",
+    );
   });
 
   it("download-resources writes article-links.json when there is nothing to fetch", () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/lib/*
+# test-scope: scripts/lib/* scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/package.json
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -170,10 +170,10 @@ mkdir -p "$probe_home/file-mktemp"
 printf '#!/bin/sh\n: >"%s"\necho "%s"\n' "$probe_home/not-a-folder" "$probe_home/not-a-folder" >"$probe_home/file-mktemp/mktemp"
 chmod +x "$probe_home/file-mktemp/mktemp"
 failed_build_ends_the_caller "the new root cannot be entered" : "--git" "not-a-folder" PATH="$probe_home/file-mktemp:$PATH"
-if [[ ! -e "$probe_home/not-a-folder" ]]; then
-  ok "a root that cannot be entered is removed"
-else
+if [[ -e "$probe_home/not-a-folder" ]]; then
   fail "a root that cannot be entered stays behind: $probe_home/not-a-folder"
+else
+  ok "a root that cannot be entered is removed"
 fi
 failed_build_ends_the_caller "a root inside the checkout" "FIXTURE_TREE_REPO_ROOT=\"\${TMPDIR:-/tmp}\"" "" \
   "refusing a root inside the checkout"

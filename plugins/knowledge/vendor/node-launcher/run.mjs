@@ -13,7 +13,11 @@ export function resolvePluginData(flagValue, env) {
   }
   // https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves
   const inherited = env.CLAUDE_PLUGIN_DATA;
-  const lastSegment = inherited?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const lastSegment =
+    inherited
+      ?.replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() ?? "";
   return /^knowledge(-|$)/.test(lastSegment) ? inherited : undefined;
 }
 

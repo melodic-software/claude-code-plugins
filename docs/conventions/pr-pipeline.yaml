@@ -4,7 +4,7 @@ version: 2
 activities:
   resolve-issue:
     applies-when:
-      labels-absent: [needs-human, needs-owner-decision, needs-reporter-info, attended, host-run, "security: outside-actor"]
+      labels-absent: [needs-human, needs-owner-decision, needs-reporter-info, "security: outside-actor"]
 
 models:
   issue-dimensions:
@@ -74,11 +74,7 @@ loop:
   findings-after-first-review: blocking-only
 
 red-main:
-  dry-run: false
-  daily-cap: 3
-  max-culprit-age-hours: 24
   confirm-wait-minutes: 55
-  remedy: rollback
 
 adoption:
   idle-hours: 2

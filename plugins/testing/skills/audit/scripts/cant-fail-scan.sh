@@ -154,6 +154,7 @@ require_readable "$LOADER" 'adapter loader'
 require_readable "$CLASSIFY_AWK" 'file classifier'
 JSON_AWK="$SCRIPT_DIR/findings-json.awk"
 require_readable "$JSON_AWK" 'JSON report program'
+FINDINGS_LIB_AWK="${SCRIPT_DIR%/*/*/*}/lib/review-findings-emit.awk"
 ADAPTER_DIR="$SCRIPT_DIR/../adapters"
 
 if ((list_blocks || brief)) && [[ "$mode" != report ]]; then
@@ -1295,40 +1296,15 @@ ctx_text() {
 }
 
 esc_cell() {
-  printf '%s' "${1//|/\\|}"
+  [[ "$1" == *'|'* ]] || {
+    printf '%s' "$1"
+    return 0
+  }
+  V="$1" LC_ALL=C awk -v emit_helper=esc -f "$FINDINGS_LIB_AWK" </dev/null
 }
 
 yaml_scalar() {
-  local s="$1" needs_quote=0
-  case "${s:0:1}" in
-    '-' | '?' | ':' | ',' | '[' | ']' | '{' | '}' | '#' | '&' | '*' | '!' | '|' | '>' | '%' | '@' | '`' | '"' | "'")
-      needs_quote=1
-      ;;
-    *) ;;
-  esac
-  case "$s" in
-    *': '* | *' #'*) needs_quote=1 ;;
-    *) ;;
-  esac
-  if [[ -z "$s" || "$s" == *[$' \t'] ]]; then needs_quote=1; fi
-  case "$s" in
-    true | True | TRUE | false | False | FALSE | yes | Yes | YES | no | No | NO | \
-      on | On | ON | off | Off | OFF | null | Null | NULL | '~')
-      needs_quote=1
-      ;;
-    *) ;;
-  esac
-  if [[ "$s" =~ ^[+-]?[0-9]+$ || "$s" =~ ^[+-]?[0-9]*\.[0-9]+([eE][+-]?[0-9]+)?$ ||
-    "$s" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2} || "$s" =~ ^0[xXoObB][0-9a-fA-F_]+$ ]]; then
-    needs_quote=1
-  fi
-  if ((needs_quote)); then
-    s="${s//\\/\\\\}"
-    s="${s//\"/\\\"}"
-    printf '"%s"' "$s"
-  else
-    printf '%s' "$s"
-  fi
+  V="$1" LC_ALL=C awk -v emit_helper=yaml_scalar -f "$FINDINGS_LIB_AWK" </dev/null
 }
 
 emit_findings_file() {

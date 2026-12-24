@@ -111,7 +111,7 @@ def _resolve_loop_merge(
             _unread_note(_types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH, str(exc))
         )
         return None
-    team, note = _team_loop_merge(team_text) if team_text is not None else (None, None)
+    team, note = (None, None) if team_text is None else _team_loop_merge(team_text)
     if note:
         notes.append(note)
         return None

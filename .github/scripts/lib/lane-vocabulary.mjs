@@ -8,8 +8,6 @@ export const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform githu
 
 export const AGENT_READY = "agent-ready";
 export const NEEDS_PROTOTYPE = "needs-prototype";
-export const ATTENDED = "attended";
-export const HOST_RUN = "host-run";
 export const NEEDS_HUMAN = "needs-human";
 
 export const REFINE_MARKER = "<!-- intake-triage refinement -->";

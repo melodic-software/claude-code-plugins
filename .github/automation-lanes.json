@@ -28,20 +28,8 @@
       "needs-triage"
     ]
   },
-  "postMerge": {
-    "paths": {
-      "owner-agent": {
-        "mode": "record",
-        "enqueuers": ["kyle-sexton"]
-      }
-    }
-  },
   "redMain": {
-    "dry-run": true,
-    "daily-cap": 3,
-    "max-culprit-age-hours": 24,
-    "confirm-wait-minutes": 55,
-    "remedy": "rollback"
+    "confirm-wait-minutes": 55
   },
   "modelRoutes": {
     "apply-changelog": {

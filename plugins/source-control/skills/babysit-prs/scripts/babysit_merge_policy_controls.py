@@ -85,7 +85,7 @@ def read_rung_cap(repo: str) -> RungCap:
     value = _config.rung_code(value)
     if status == 200 and value in _types.RUNG_RANK:
         return RungCap(value, "cap-set")
-    return RungCap("off", "cap-unreadable" if status != 200 else "cap-invalid")
+    return RungCap("off", "cap-invalid" if status == 200 else "cap-unreadable")
 
 
 def rung_cap(repo: str, *, authority: str, lane_value: str | None = None) -> RungCap:

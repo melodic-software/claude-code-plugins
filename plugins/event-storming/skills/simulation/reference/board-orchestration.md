@@ -337,7 +337,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 - Now open the floor for hot spots (problems) and opportunities
 - Facilitator provides full board summary (events + people + systems) to each persona
 - Each persona generates 3 problems (red) and 2 opportunities (green)
-- Place hot spots above their related events, opportunities below
+- Place hot spots in the Problems section and opportunities in the Opportunities section
 - Arrow voting: each persona picks their top 2 problems, then the facilitator tallies
 - **Personas should react to each other's problems**: "The Attendee flagged X, but the Organizer sees that differently because..."
 

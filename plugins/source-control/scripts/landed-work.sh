@@ -341,44 +341,20 @@ L_BASE=""
 L_REASON=""
 
 classify_landed() {
-  local p="$1" base base_sha mb range_id branch_expected branch_count
+  local p="$1" range_id branch_expected branch_count
   local base_ids branch_ids touched
+  local base_sha="" mb="" base_col="" base_reason="worker-result-missing"
   L_STATE="?"
   L_METHOD="none"
-  L_BASE=""
-  L_REASON=""
-
-  if ! base=$(resolve_base "$p"); then
-    L_REASON="no-base-ref"
-    return 0
-  fi
-  local base_err="$WORKDIR/base-resolve.err"
-  if ! base_sha=$(git -C "$p" rev-parse --verify "$base^{commit}" 2>"$base_err"); then
-    L_REASON="base-unresolvable:$base"
-    return 0
-  fi
-  if [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; then
-    L_REASON="base-ref-ambiguous:$base"
-    return 0
-  fi
-  L_BASE="$base@${base_sha:0:12}"
-  local mb_count
-  mb=$(git -C "$p" merge-base --all "$base_sha" HEAD 2>/dev/null) || mb=""
-  if [[ -z "$mb" ]]; then
-    L_REASON="no-merge-base"
-    return 0
-  fi
-  mb_count=$(printf '%s\n' "$mb" | grep -c .)
-  if [[ "$mb_count" -ne 1 ]]; then
-    L_REASON="ambiguous-merge-base-$mb_count-candidates"
-    return 0
-  fi
+  load_kv "$WORKDIR/base.env"
+  L_BASE="$base_col"
+  L_REASON="$base_reason"
+  [[ -z "$L_REASON" ]] || return 0
 
   local base_commits="$WORKDIR/base.range" base_pairs="$WORKDIR/base.pairs" base_expected base_count
   local pairs_src="${SHARED_BASE_PAIRS:-$WORKDIR/base-window.pairs}"
   base_ids="$WORKDIR/base.ids"
-  if ! git -C "$p" rev-list --no-merges "$mb..$base_sha" >"$base_commits.raw" 2>/dev/null ||
-    ! sort "$base_commits.raw" >"$base_commits"; then
+  if ! sort "$WORKDIR/need-base.commits" >"$base_commits"; then
     L_REASON="base-range-unreadable"
     return 0
   fi
@@ -856,16 +832,14 @@ if [[ "$DO_PEERS" == "true" ]]; then
     fi
   done
   if ((${#stranded_idxs[@]} * ${#T_PATH[@]} <= 2500)); then
+    run_bounded_pool "$JOBS" peer_worker "${stranded_idxs[@]}"
     for idx in "${stranded_idxs[@]}"; do
-      for ((jdx = 0; jdx < ${#T_PATH[@]}; jdx++)); do
-        if [[ $jdx -eq $idx || "${R_NOTGIT[$jdx]}" == "yes" || -z "${T_HEAD[$jdx]}" ]]; then
-          continue
-        fi
-        if [[ "${T_HEAD[$idx]}" == "${T_HEAD[$jdx]}" ]] ||
-          git -C "${T_PATH[$idx]}" merge-base --is-ancestor "${T_HEAD[$idx]}" "${T_HEAD[$jdx]}" 2>/dev/null; then
-          PEERS[idx]="${PEERS[$idx]:+${PEERS[$idx]},}${T_PATH[$jdx]}"
-        fi
-      done
+      peers=""
+      if load_kv "$WORKDIR/peers.$idx"; then
+        PEERS[idx]="$peers"
+      else
+        R_REASON[idx]="${R_REASON[$idx]:+${R_REASON[$idx]}; }peer-result-missing"
+      fi
     done
   else
     printf '%s: peer detection skipped — %s stranded x %s targets exceeds ancestry budget\n' \
