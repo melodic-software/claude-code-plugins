@@ -1,6 +1,4 @@
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/**
-"""Redaction, excerpt-cap, retention, entrypoint, and timing tests split from test_collect.py."""
-
 from __future__ import annotations
 
 import json

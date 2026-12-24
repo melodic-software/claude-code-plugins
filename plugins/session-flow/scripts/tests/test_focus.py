@@ -1,12 +1,4 @@
 # test-scope: plugins/session-flow/hooks/run-focus-hook.sh plugins/session-flow/hooks/hooks.json
-"""Contract tests for focus.py: the per-session focus file the PreCompact hook prints.
-
-Every case runs the CLI as a subprocess with a temp HOME and a temp plugin data root, so no real
-plugin data is read or written. Hook payloads follow the documented shapes
-(https://code.claude.com/docs/en/hooks#precompact-input, #userpromptsubmit-input); the raw
-`"prompt":"/goal <condition>"` shape is the one the handoff behavior probe P2 recorded.
-"""
-
 from __future__ import annotations
 
 import json

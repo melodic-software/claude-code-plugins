@@ -1,35 +1,4 @@
 #!/usr/bin/env python3
-"""List a process's descendant tree and flag processes waiting on stdin.
-
-Usage: check-child-input-wait.py <root-pid>
-
-Prints one JSON object on stdout:
-  {"root": <pid>, "platform": "...", "processes": [{"pid", "ppid", "depth",
-   "command", "waiting_on_input", "stdin"}], "waiting": [<pid>...], "unknown": [<pid>...]}
-
-``waiting_on_input`` is "yes", "no" or "unknown". ``stdin`` is where fd 0 points on
-Linux (``/dev/null``, ``pipe:[N]``, a tty path), and null when unreadable or on
-another platform. "unknown" means the platform
-gave no readable signal for that process (an elevated process the session
-cannot inspect, or a platform with no signal); it is never reported as "no".
-
-Exit codes:
-  0 - tree listed, every process answered "no"
-  1 - at least one process is waiting on input ("yes")
-  2 - bad arguments, or the root pid is not running
-  3 - the process table could not be read
-  4 - none waiting, but at least one verdict is "unknown"
-
-Signals: Linux reads /proc/<pid>/syscall and reports "yes" when the process is
-blocked in read(2) on fd 0. Where that file is unreadable (a non-ancestor
-checker under Yama ptrace_scope>=1) it falls back to /proc/<pid>/wchan, which
-answers "yes" only for n_tty_read and "unknown" for any other wait, since it
-cannot see the fd; kernels that report a tty read as wait_woken therefore give
-"unknown", not "yes". macOS reads the
-table with ps and answers "no" for a running or zombie process, else "unknown".
-Windows lists the tree through PowerShell and answers "unknown" throughout.
-"""
-
 from __future__ import annotations
 
 import json
@@ -51,7 +20,6 @@ TTY_READ_WCHAN = "n_tty_read"
 
 
 def _stat_fields(pid: int | str) -> list[str]:
-    """/proc/<pid>/stat after the command name: state, then ppid."""
     with pathlib.Path(f"/proc/{pid}/stat").open("rb") as fh:
         return fh.read().decode("utf-8", "replace").rsplit(")", 1)[1].split()
 
@@ -113,7 +81,6 @@ def _linux_verdict(pid: int) -> str:
 
 
 def _linux_stdin(pid: int) -> str | None:
-    """Where fd 0 points (a tty, a pipe, /dev/null), or None when unreadable."""
     try:
         return str(pathlib.Path(f"/proc/{pid}/fd/0").readlink())
     except OSError:
@@ -124,7 +91,7 @@ def _ps_table() -> tuple[dict[int, tuple[int, str]], dict[int, str]]:
     ps_bin = shutil.which("ps")
     if ps_bin is None:
         raise FileNotFoundError("ps not found on PATH")
-    out = subprocess.run(  # noqa: S603 -- runs resolved ps with fixed argv
+    out = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [ps_bin, "-axo", "pid=,ppid=,stat=,command="],
         capture_output=True,
         text=True,
@@ -149,7 +116,7 @@ def _windows_table() -> dict[int, tuple[int, str]]:
     ps_bin = shutil.which("powershell")
     if ps_bin is None:
         raise FileNotFoundError("powershell not found on PATH")
-    out = subprocess.run(  # noqa: S603 -- runs resolved powershell with fixed read-only script
+    out = subprocess.run(  # noqa: S603  # false-positive: the script is a constant
         [ps_bin, "-NoProfile", "-Command", script],
         capture_output=True,
         text=True,

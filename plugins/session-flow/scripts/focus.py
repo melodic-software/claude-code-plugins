@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""The per-session focus file the PreCompact hook prints to steer compaction.
-
-One file per Claude Code session, `<plugin data>/focus/<session>.md`: a fixed lead line and up to
-five `## ` sections (Goal, Handoff, Task file, Posture, Note), each replaced only by its own flag.
-This script is the only code that opens `focus/`.
-
-CLI, every command keyed by `--session <id>`:
-
-    set [--goal TEXT] [--handoff PATH] [--task-file PATH] [--posture orchestrator|off] [--note TEXT]
-        [--enabled VALUE]
-    clear (--goal | --handoff | --task-file | --posture | --note | --all)
-    print
-    hook PreCompact|UserPromptSubmit   (hook input on stdin)
-
-The data root is `--data-root` when given (the Bash tool lacks `CLAUDE_PLUGIN_DATA`), else
-`plugin_paths.data_root`. `compact_focus_enabled` gates every write and every print to the
-PreCompact hook: the user's own value (`--enabled`, else `CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED`)
-wins when set, else `session-flow.yaml` in the repository's convention home (`docs/conventions`,
-where setup writes it, when the home is declined), else on
-(docs/contracts/hook-enablement/README.md, "Precedence"). `print` is read-only and exits 0.
-`hook` always exits 0, prints only the focus file on PreCompact, and logs to stderr only.
-Exit codes elsewhere: 0 done or skipped, 2 usage, invalid session id or no data root.
-Stdlib only; Python 3.10+.
-"""
+"""The per-session focus file the PreCompact hook prints to steer compaction."""
 
 from __future__ import annotations
 
@@ -51,7 +28,7 @@ CAP = 9000
 LOCK_WAIT_SECONDS = 2.0
 SWEEP_AGE_SECONDS = 14 * 86400
 GOAL_CUT = " (cut; full condition in the handoff file)"
-# Pointer: https://code.claude.com/docs/en/goal#clear-a-goal
+# https://code.claude.com/docs/en/goal#clear-a-goal
 GOAL_CLEAR_ALIASES = frozenset({"clear", "stop", "off", "reset", "none", "cancel"})
 GOAL_DIRECTIVE = re.compile(r"/goal\s+(?P<argument>.*)", re.DOTALL)
 
@@ -123,11 +100,6 @@ def _boolean(value: str) -> bool | None:
 
 
 def _user_value(given: str | None, env: Mapping[str, str]) -> str | None:
-    """The user layer, or None when unset. From a skill's `${user_config.<key>}`, the literal
-    placeholder and a value equal to the default `true` both count as unset, since a rendered
-    default cannot be told from no choice (reference/config.md, Resolution). Claude Code exports
-    `CLAUDE_PLUGIN_OPTION_<KEY>` only for an option the user set
-    (docs/contracts/hook-config-delivery/README.md, fact 3)."""
     if given is not None:
         return None if given in ("", "true") or given.startswith("${") else given
     return env.get(OPTION_ENV) or None
@@ -165,8 +137,6 @@ def setting_enabled(
     project_dir: Path,
     log: Callable[..., None],
 ) -> bool:
-    """`setting` from the user's value, else the repository's, else on; an invalid value is logged
-    and dropped."""
     if user is not None:
         decided = _boolean(user)
         if decided is not None:
@@ -258,8 +228,6 @@ def read_sections(path: Path) -> dict[str, str]:
 
 
 def update(root: Path, session: str, changes: Mapping[str, str | None]) -> bool:
-    """Apply `changes` (section name to rendered text, or None to remove) under the lock; False
-    when the lock wait ran out and nothing was written."""
     path, lock = focus_paths(root, session)
     with locked(lock) as held:
         if not held:
@@ -345,8 +313,6 @@ def cmd_print(args: argparse.Namespace, root: Path) -> int:
 
 
 def goal_change(prompt: str) -> str | bool | None:
-    """The Goal text a typed prompt sets, None when it clears the goal, False when it is no
-    `/goal <argument>` directive."""
     match = GOAL_DIRECTIVE.match(prompt)
     if match is None:
         return False
@@ -404,7 +370,7 @@ def posture_text(value: str) -> str:
 
 
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="focus.py", description=__doc__.split("\n\n")[0])
+    top = argparse.ArgumentParser(prog="focus.py", description=__doc__)
     commands = top.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--session", required=True)

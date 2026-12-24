@@ -69,7 +69,6 @@ def to_shape4(path: Path) -> None:
 
 
 def hop_values(k: int) -> dict[str, str]:
-    """Slot values that tell hop `k` apart from every other hop."""
     values = {
         "observations": f"- Hop {k} observation: the run took {k} minutes.",
         "did": f"did hop {k}",
@@ -85,9 +84,6 @@ def pointer(root: str, k: int, sid: str, title: str) -> str:
 
 
 def move(hot: Path, root: str, k: int, sid: str, title: str) -> None:
-    """Move hop `k`'s `title` section to its archive file, and point the copy the
-    next hop's file holds at it, as a writer that moved it before the next hop
-    copied the handoff file would leave both."""
     handoffs = hot.parent
     body = f"\n{pointer(root, k, sid, title)}\n"
     moved = replace_section(hot, title, body).strip("\n")
@@ -107,8 +103,6 @@ def s4_chain(
     moves: tuple[str, ...] = ("Observations",),
     shape3_hops: int = 0,
 ) -> list[Path]:
-    """A chain of `hops` handoff files: the first `shape3_hops` stay shape 3, the
-    rest are shape 4 with `moves` moved to their archive files."""
     paths: list[Path] = []
     for k in range(1, hops + 1):
         paths.append(

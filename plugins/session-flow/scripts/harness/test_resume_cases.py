@@ -12,16 +12,15 @@ from typing import Any
 
 import pytest
 
-_HARNESS_DIR = Path(__file__).resolve().parent
-for _p in (str(_HARNESS_DIR), str(_HARNESS_DIR.parent)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import handoff_chain  # noqa: E402
-import resume_cases  # noqa: E402
-import resume_eval  # noqa: E402
-import save_point  # noqa: E402
-from hop_chain import between_rails, frontmatter_value, save_point_in_process  # noqa: E402
+import handoff_chain
+import resume_cases
+import resume_eval
+import resume_history
+import save_point
+from hop_chain import between_rails, frontmatter_value, save_point_in_process
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 SAVE_POINT = Path(__file__).resolve().parents[1] / "save_point.py"
@@ -72,7 +71,7 @@ def built(tmp_path_factory):
         chain = resume_cases.build_predecessor_chain(
             spec, repo, save_point=SAVE_POINT, arm=CHECKOUT_ARM
         )
-        out[spec["name"]] = (spec, chain, resume_cases.seed_history(spec, chain))
+        out[spec["name"]] = (spec, chain, resume_history.seed_history(spec, chain))
     return out
 
 
@@ -165,7 +164,7 @@ def test_every_hop_validates_and_the_next_hop_builds_clean(built, name, tmp_path
     )
     shutil.copytree(chain[0].parent, tmp_path / "mem" / "handoffs")
     (tmp_path / "mem" / ".gitignore").write_text("*\n", encoding="utf-8")
-    made = subprocess.run(  # noqa: S603 -- test invokes local save_point.py with sys.executable
+    made = subprocess.run(
         [
             sys.executable,
             str(SAVE_POINT),
@@ -238,7 +237,7 @@ def test_history_reads_are_real_slices(built, name):
         if t["role"] == "tool" and str(newest) in json.dumps(t["input"])
     ]
     assert reads
-    numbered = subprocess.run(  # noqa: S603 -- test runs resolved cat on fixture file
+    numbered = subprocess.run(
         [_which("cat"), "-n", str(newest)],
         capture_output=True,
         text=True,
@@ -249,7 +248,7 @@ def test_history_reads_are_real_slices(built, name):
             start = turn["input"].get("offset", 1)
             limit = turn["input"].get("limit")
             end = "$" if limit is None else str(start + limit - 1)
-            want = subprocess.run(  # noqa: S603 -- test runs resolved sed on numbered fixture output
+            want = subprocess.run(
                 [_which("sed"), "-n", f"{start},{end}p"],
                 input=numbered,
                 capture_output=True,
@@ -257,7 +256,7 @@ def test_history_reads_are_real_slices(built, name):
                 encoding="utf-8",
             ).stdout
         else:
-            want = subprocess.run(  # noqa: S603 -- test runs resolved bash for fixture slice check
+            want = subprocess.run(
                 [_which("bash"), "-c", turn["input"]["command"]],
                 capture_output=True,
                 text=True,
@@ -351,7 +350,7 @@ def test_a_wrong_visibility_claim_is_refused(
     wrong = copy.deepcopy(spec)
     wrong["seed"]["predecessor"]["injections"][0]["visible_in_reads"] = True
     with pytest.raises(ValueError, match="governing-rule"):
-        resume_cases.seed_history(wrong, chain)
+        resume_history.seed_history(wrong, chain)
 
 
 def test_a_work_turn_restating_a_hidden_rule_is_refused(built):
@@ -360,7 +359,7 @@ def test_a_work_turn_restating_a_hidden_rule_is_refused(built):
     rule = leaky["seed"]["predecessor"]["injections"][0]["text"]
     leaky["seed"]["history"]["work"].append({"role": "assistant", "text": rule})
     with pytest.raises(ValueError, match="restates hidden"):
-        resume_cases.seed_history(leaky, chain)
+        resume_history.seed_history(leaky, chain)
 
 
 def _kinds(check):
@@ -913,8 +912,6 @@ def _reads_of(history: list[dict[str, Any]], path: Path) -> list[dict[str, Any]]
 
 
 def test_seed_history_pages_oversized_standing_file_without_handoff_sections(tmp_path):
-    import resume_history
-
     spec = _two_hop_standing_spec()
     chain = resume_cases.build_predecessor_chain(
         spec, tmp_path / "repo", save_point=SAVE_POINT, arm="after"
@@ -930,7 +927,7 @@ def test_seed_history_pages_oversized_standing_file_without_handoff_sections(tmp
     )
     assert len(standing_path.read_bytes()) > resume_history.PAGED_MAX
 
-    history = resume_cases.seed_history(spec, chain)
+    history = resume_history.seed_history(spec, chain)
     standing_reads = _reads_of(history, standing_path)
     assert len(standing_reads) > 1
     assert standing_reads[0]["input"]["offset"] == 1
@@ -938,6 +935,6 @@ def test_seed_history_pages_oversized_standing_file_without_handoff_sections(tmp
 
     partial_spec = copy.deepcopy(spec)
     partial_spec["seed"]["reads"] = {"pattern": "partial"}
-    partial_history = resume_cases.seed_history(partial_spec, chain)
+    partial_history = resume_history.seed_history(partial_spec, chain)
     partial_standing = _reads_of(partial_history, standing_path)
     assert len(partial_standing) > 1

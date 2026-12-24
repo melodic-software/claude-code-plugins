@@ -1,7 +1,5 @@
 # test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/save_point_*.py plugins/session-flow/skills/handoff/SKILL.md plugins/session-flow/reference/sibling-session-delivery.md
 # test-scope: plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py
-"""Unit tests for opt-in --relay sibling handoff auto-launch in save_point.py."""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +13,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "save_point.py"
 
 
 def run_sp(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, "-X", "utf8", str(SCRIPT), *args],
         cwd=cwd,
         capture_output=True,
@@ -227,7 +225,7 @@ def test_emit_relay_handles_multi_kb_prompt_with_tiny_pointer_argv_and_tty_stdin
         stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@"\ncat\n', encoding="utf-8")
         stub.chmod(0o755)
         env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
-        ran = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        ran = subprocess.run(
             [bash, "-c", posix.stdout.splitlines()[1]],
             cwd=tmp_path,
             env=env,
@@ -248,7 +246,7 @@ def usable_pwsh() -> str | None:
     pwsh_bin = shutil.which("pwsh")
     if pwsh_bin is None:
         return None
-    probe = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    probe = subprocess.run(
         [pwsh_bin, "-NoProfile", "-Command", "exit 0"],
         capture_output=True,
         check=False,
@@ -289,7 +287,7 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
         assert f"{expected_cmd} '{pointer}'" in line
         assert "PSVersionTable.PSVersion" not in line
         if pwsh_bin:
-            parsed = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            parsed = subprocess.run(
                 [
                     pwsh_bin,
                     "-NoProfile",

@@ -65,7 +65,6 @@ stands when it matches A or B; otherwise the field is `unclear`, or null when th
 label's `rule_family`. Labels with no value for the field are left out.
 
 Prints one JSON envelope (schema `audit-sessions.observer-extract/v1`). Exit 0 pass, 2 error.
-Stdlib only; Python 3.10+.
 """
 
 from __future__ import annotations
@@ -162,7 +161,6 @@ def as_list(value: object) -> list[object]:
 
 
 def read_rows(path: Path) -> list[Row]:
-    """JSON-object lines; a line that does not parse as an object is skipped."""
     rows: list[Row] = []
     try:
         with path.open(encoding="utf-8", errors="replace") as fh:
@@ -264,7 +262,6 @@ def _digest_items(lines: list[str]) -> list[Item]:
 
 
 def parse_items(text: str) -> list[Item]:
-    """The findings a delivered note or digest block names, `@` escapes undone."""
     lines = text.replace("@\u200b", "@").split("\n")
     if DIGEST_NOTE in lines:
         at = lines.index(DIGEST_NOTE)
@@ -445,7 +442,6 @@ def _ledger_sections(text: str) -> list[Row]:
 
 
 def read_ledgers(dirs: list[Path]) -> dict[tuple[str, str], Row]:
-    """(session, finding key) to the first ledger section naming that finding."""
     out: dict[tuple[str, str], Row] = {}
     for root in dirs:
         for path in sorted(root.glob("*.md")):
@@ -482,7 +478,6 @@ def _in_window(at: object, since: date | None, until: date | None) -> bool:
 
 
 def _sent_row(d: Delivery, sent: list[Row], used: set[int]) -> Row | None:
-    """The `auto_sent` row of this delivery: same kind, naming one of its findings, nearest in time."""
     keys = {i.key for i in d.items}
     written, at = epoch(d.written) or 0.0, epoch(d.at) or 0.0
     best: tuple[float, int] | None = None
@@ -596,13 +591,10 @@ REFUSABLE_URGENCY = ("now", "missing", "invalid")
 
 @dataclass
 class Refusals:
-    """The `observer_defer_kinds` and `observer_route_ceilings` refusals run under."""
-
     defer_kinds: set[str] = field(default_factory=lambda: set[str]())
     band: set[str] = field(default_factory=lambda: set[str]())
 
     def eligible(self, row: Row) -> bool:
-        """Would a refusal act on this gate finding, as the mod decides it."""
         outcome = row.get("outcome")
         if outcome != "observed":
             return outcome == "refused"
@@ -749,8 +741,6 @@ class Redactor(Protocol):
 
 
 class _CachedRedactor:
-    """Packets repeat one event's text, so each string is redacted once."""
-
     def __init__(self, redactor: Redactor) -> None:
         self.fail_closed = redactor.fail_closed
         self._redact = functools.lru_cache(maxsize=1024)(redactor.redact)
@@ -760,7 +750,6 @@ class _CachedRedactor:
 
 
 def _redactor() -> Redactor:
-    """The store's secret redactor, plugin-level scripts/redact.py."""
     if _PLUGIN_SCRIPTS not in sys.path:
         sys.path.insert(0, _PLUGIN_SCRIPTS)
     redactor: Redactor = importlib.import_module("redact").load_redactor()
@@ -777,7 +766,6 @@ def _redacted(row: Row, fields: tuple[str, ...], redactor: Redactor) -> Row:
 
 
 def _packet_item(item: Row, redactor: Redactor) -> Row:
-    """Redacted before it is cut, so no secret is left half-matched at the cut."""
     out = _redacted(item, ITEM_TEXT_FIELDS, redactor)
     limits = {
         "text": INPUT_MAX if item.get("k") == "tool_err" else TEXT_MAX,
@@ -1059,7 +1047,8 @@ def emit(command: str, status: str, summary: str, data: Row, code: int) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Observer events, labeling packets and label adjudication."
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("events", help="one event per shown and gate observed row")

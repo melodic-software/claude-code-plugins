@@ -1,7 +1,4 @@
 # test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh
-"""Contract tests for away.py's orchestrator posture: the away_orchestrate setting stored by
-`start`, shown by `status`, and named in the Stop and UserPromptSubmit hook notes."""
-
 from __future__ import annotations
 
 import json

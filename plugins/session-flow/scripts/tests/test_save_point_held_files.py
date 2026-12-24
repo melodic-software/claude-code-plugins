@@ -1,8 +1,5 @@
+# test-scope: plugins/session-flow/scripts/tests/test_save_point_shape4.py plugins/session-flow/scripts/tests/test_save_point_shape4_moved.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 # test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/scripts/tests/shape4_chain.py
-"""`fill` and `amend` while another program holds a handoff file open: Windows
-refuses the replace with PermissionError until the reader lets go. A short hold
-is waited out, and a rollback that cannot put a file back says so."""
-
 from __future__ import annotations
 
 import contextlib
@@ -33,8 +30,6 @@ Refuses = Callable[[Path, int], OSError | None]
 
 @dataclass(frozen=True)
 class Command:
-    """A command line, the hot file it replaces last, the other two files it replaces, and the one it creates."""
-
     argv: tuple[str, ...]
     hot: Path
     standing: Path
@@ -45,7 +40,6 @@ class Command:
         return [p.read_bytes() for p in (self.hot, self.standing, self.hop)]
 
     def run(self, refuses: Refuses) -> tuple[int, str]:
-        """Exit code and stderr with `os.replace` raising what `refuses(target, nth attempt on it)` returns."""
         real = os.replace
         attempts: Counter[Path] = Counter()
 
@@ -67,7 +61,6 @@ class Command:
 
 
 def commands(tmp_path: Path) -> list[Command]:
-    """A `fill` and an `amend`, each retiring [D1] in a repository of its own."""
     retire = [{"ref": "[D1]", "reason": "superseded"}]
 
     def command(first: Path, hot: Path, number: int, *argv: str) -> Command:

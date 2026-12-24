@@ -1,7 +1,5 @@
 # test-scope: plugins/session-flow/schemas/session-flow.schema.json plugins/session-flow/reference/config.md
 # test-scope: plugins/session-flow/skills/*/SKILL.md plugins/session-flow/skills/*/reference/*.md plugins/session-flow/prerequisites.json
-"""The setup skill, the config reference and prerequisites.json agree with the schema and the skills."""
-
 import json
 import re
 from collections.abc import Callable

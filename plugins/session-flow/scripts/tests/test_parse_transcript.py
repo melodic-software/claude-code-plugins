@@ -11,7 +11,7 @@ SESSION_ID = "test-session"
 
 
 def _run_multi(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -229,11 +229,6 @@ def test_except_syntax_handles_non_string_timestamp(tmp_path: Path) -> None:
 
 
 def test_turn_durations_derived_from_assistant_timestamps(tmp_path):
-    """N assistant events yield N-1 turn durations derived from timestamp deltas.
-
-    Replaces reliance on CC's sparse system.turn_duration events
-    (empirically 0-5 per session vs hundreds of assistant turns).
-    """
     events = [
         {
             "type": "assistant",
@@ -405,7 +400,6 @@ def _write_records(
 
 
 def test_fork_sharing_chain_records_is_offered_not_added(tmp_path):
-    """A fork copies its parent's records, so uuid overlap is the only link back."""
     _write_records(tmp_path, "sid-chain", ["u1", "u2", "u3"])
     _write_records(tmp_path, "sid-fork", ["u1", "u2", "u9"])
     _write_records(tmp_path, "sid-other", ["u7"])
@@ -440,7 +434,6 @@ def test_unreadable_unrelated_transcript_is_skipped(tmp_path, monkeypatch):
 
 
 def test_chain_from_scopes_available_to_the_handoff_topic(tmp_path):
-    """A $HOME-launched chain shares its project dir with unrelated work."""
     handoffs = tmp_path / "handoffs"
     handoffs.mkdir()
     handoff = handoffs / "20260923T045501Z-handoff-ci-perf.md"
@@ -465,12 +458,6 @@ def test_chain_from_scopes_available_to_the_handoff_topic(tmp_path):
 
 
 def test_multi_session_comma_joined(tmp_path):
-    """--sessions a,b resolves the same list a space-separated invocation does.
-
-    argparse took the whole comma-joined string as ONE token, which matched no
-    transcript file — so a chain whose transcripts all exist reported zero found
-    instead of erroring on the caller's shape.
-    """
     _write_assistant_event(tmp_path, "sid-curr")
     _write_assistant_event(tmp_path, "sid-prev")
     result = _run_multi(["--sessions", "sid-curr,sid-prev", "--base", str(tmp_path)])
@@ -713,8 +700,6 @@ def test_plugin_usage_counts_plugin_skills_only(tmp_path):
 
 
 def test_plugin_usage_counts_user_typed_commands(tmp_path):
-    """A typed `/<plugin>:<skill>` never reaches the Skill tool but still counts."""
-
     def typed(name):
         return (
             f"<command-message>x</command-message>\n<command-name>{name}</command-name>"

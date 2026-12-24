@@ -15,14 +15,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import resume_eval
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
-
-import resume_eval  # noqa: E402
 
 PLUGIN = resume_eval.HERE.parents[1]
 SHIPPED_SANDBOX_WRITABLE = resume_eval.SANDBOX_WRITABLE
@@ -88,16 +87,12 @@ def _case(name: str) -> dict[str, Any]:
 
 @pytest.fixture(autouse=True)
 def _tmp_is_not_shared(monkeypatch: Any) -> None:
-    """pytest's `tmp_path` is under /tmp, which the harness refuses as a place a run's
-    sandbox can write; a test that checks that refusal sets `SANDBOX_WRITABLE` itself."""
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
     monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
 
 
 @pytest.fixture(autouse=True)
 def _no_installed_plugins(monkeypatch: Any, tmp_path_factory: Any) -> None:
-    """A batch reads the plugins Claude Code would load from its configuration directory;
-    tests start from an empty one instead of the machine's."""
     config = tmp_path_factory.mktemp("claude-config")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
 
@@ -211,8 +206,9 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "GH_TOKEN": "g",
         "GITHUB_TOKEN": "g2",
         "CLAUDE_CODE_PROJECT_DIR_NAME": "pinned",
-        "TMPDIR": "/tmp",
+        "TMPDIR": resume_eval.SHARED_TMP,
     }
+    untouched = dict(parent)
     env = resume_eval.child_env(
         parent,
         tmpdir="/e/t",
@@ -231,7 +227,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         assert key not in env
     assert env["TMPDIR"] == "/e/t" and env["GH_CONFIG_DIR"] == "/e/gh"
     assert env["PATH"] == "/e/bin:/usr/bin" and env["HOME"] == "/h"
-    assert parent["GH_TOKEN"] == "g"
+    assert parent == untouched
     for tool in (
         "WebFetch",
         "WebSearch",
@@ -774,8 +770,8 @@ def test_resource_guard_names_every_floor_it_breaks():
     )
     assert resume_eval.resource_stops(bad) == [
         "root disk under 50 GB free",
-        "/tmp under 500 MB free",
-        "/tmp under 50,000 free inodes",
+        f"{resume_eval.SHARED_TMP} under 500 MB free",
+        f"{resume_eval.SHARED_TMP} under 50,000 free inodes",
         "MemAvailable under 8 GiB",
         "swap in use over 6 GiB",
         "--root or --tmpdir filesystem under 10 GB free",
@@ -1068,9 +1064,6 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
 
 
 def _recorded(run: str) -> list[dict[str, Any]]:
-    """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API, with
-    ids, times and its address replaced; of a Claude Code run, the result event without its token
-    counts."""
     path = Path(__file__).parent / "fixtures" / "cli-run-events.json"
     return json.loads(path.read_text(encoding="utf-8"))[run]
 
@@ -1192,8 +1185,6 @@ def test_graded_events_cut_only_a_run_the_harness_stopped() -> None:
 def _codex_read(
     tmp_path: Path, reader_turn: list[dict[str, Any]], followup: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """`read_stage` for a Codex reader whose reader turn and follow-up print the given events
-    and are stopped at the time limit."""
     case = _case("re-late-event")
     turns = iter((reader_turn, followup))
 
@@ -1258,7 +1249,6 @@ def test_a_codex_failure_after_its_last_completed_turn_excludes_the_read(
 
 
 def _errored(subtype: str, *errors: str) -> list[dict[str, Any]]:
-    """The recorded turn-cap event with another subtype and errors, which were not recorded."""
     [event] = _recorded("claude-max-turns")
     return [event | {"subtype": subtype, "errors": list(errors)}]
 
@@ -1305,9 +1295,6 @@ def _folders(root: Path, tmpdir: Path) -> resume_eval.BatchFolders:
 def _hanging_call(
     pid_file: Path, on_term: str = "cleans", says: str = '{"type": "assistant"}'
 ) -> list[str]:
-    """A child that starts another and waits. `cleans` gives that one its own process group and
-    ends it on SIGTERM, as Claude Code does with a running Bash command; `ignores` ignores SIGTERM."""
-
     return [
         sys.executable,
         "-c",
@@ -1990,8 +1977,6 @@ def test_report_keeps_the_last_row_per_run_and_counts_runs_whose_last_row_is_exc
 
 
 def _claude_folder_kept(cmd: list[str], cwd: str) -> list[bool]:
-    """For a `claude` call, whether its `--settings` keep its sandbox off an existing
-    `.claude` in `cwd`; nothing for another program."""
     if cmd[0] != "claude":
         return []
     if "--settings" not in cmd:
@@ -2802,10 +2787,10 @@ def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
 
 
 def test_shape3_history_sees_live_amendments_and_not_retired_entries(tmp_path):
-    import resume_cases
+    import resume_history
 
     spec, chain = _shape3_chain(tmp_path)
-    turns = resume_cases.seed_history(spec, chain)
+    turns = resume_history.seed_history(spec, chain)
     seen = "\n".join(t["result"] for t in turns if t["role"] == "tool")
     assert BINDING.split("\n")[1] in seen
     assert SUPERSEDED not in seen and RETIRED_DECISION not in seen
@@ -3909,9 +3894,6 @@ def test_hook_blocked_rise_past_the_hook_margin_fails_apart_from_non_delivery(
 
 
 def _claude_status(method: str) -> str:
-    """`claude auth status` output captured from Claude Code 2.1.348 for each `authMethod` the
-    CLI reference lists (https://code.claude.com/docs/en/cli-reference#cli-commands), with
-    every account value replaced by `placeholder`."""
     name = method.replace(".", "-").replace("_", "-")
     path = Path(__file__).parent / "fixtures" / f"claude-auth-status-{name}.json"
     return path.read_text(encoding="utf-8")
@@ -3994,7 +3976,6 @@ def _stub_cli(
 def _logins(
     tmp_path: Path, monkeypatch: Any, claude: tuple[int, str], codex: tuple[int, str]
 ) -> Path:
-    """Stub `claude` and `codex` first on the harness's PATH, answering their status commands."""
     log = tmp_path / "cli-calls.log"
     bin_dir = tmp_path / "clis"
     _stub_cli(bin_dir, "claude", log, (claude[1], "", claude[0]))
@@ -4138,9 +4119,6 @@ def test_a_root_the_sandboxes_can_write_refuses_the_batch(
 
 
 def _leaving_call(pid_file: Path, *, hangs: bool) -> list[str]:
-    """A child that starts a command in a session of its own, as Codex does (setsid in
-    codex-rs/core/src/spawn.rs), then either waits and exits on SIGTERM without ending it, or exits."""
-
     return [
         sys.executable,
         "-c",
@@ -4269,8 +4247,6 @@ def _relink(folder: Path, target: Path) -> None:
 
 
 def _swap_git(repo: Path, *, file: bool | None) -> None:
-    """Put a gitfile or a link where `repo`'s `.git` folder was, or nothing when `file` is None."""
-
     shutil.rmtree(repo / ".git")
     if file is None:
         return
@@ -4721,8 +4697,6 @@ def test_a_kept_copy_never_writes_through_a_link(tmp_path: Path) -> None:
 def _stub_run_once(
     tmp_path: Path, monkeypatch: Any, read: Callable[..., dict[str, Any]]
 ) -> tuple[Any, dict[str, Any]]:
-    """`run_once` with a seeded repository, a writer that wrote nothing and `read` as the
-    reader stage; returns its configuration and case."""
     repo = tmp_path / "run" / "repo"
     repo.mkdir(parents=True)
     run: dict[str, Any] = {
@@ -4867,8 +4841,6 @@ def _config() -> Path:
 def _plugin_folder(
     root: Path, name: str, hooks: Path, /, *, inline: bool = False, **manifest: Any
 ) -> Path:
-    """A plugin folder whose hooks are a real plugin's `hooks/hooks.json`, as that file or
-    inline in `plugin.json` as its bare event map."""
     (root / ".claude-plugin").mkdir(parents=True)
     manifest = {"name": name, **manifest}
     if inline:
@@ -4891,8 +4863,6 @@ def _install(
     inline: bool = False,
     **manifest: Any,
 ) -> Path:
-    """Install `key` in the test's Claude configuration with a record shaped like the
-    captured `installed_plugins.json` sample in fixtures."""
     name, market = key.split("@")
     root = _plugin_folder(
         _config() / "plugins" / "cache" / market / name / "1.0.0",
@@ -4920,8 +4890,6 @@ def _install(
 
 
 def _marketplace(name: str, entries: list[dict[str, Any]], **metadata: Any) -> Path:
-    """A marketplace clone known to the test's configuration, recorded like the captured
-    `known_marketplaces.json` sample in fixtures."""
     market = _config() / "plugins" / "marketplaces" / name
     (market / ".claude-plugin").mkdir(parents=True)
     catalog: dict[str, Any] = {"name": name, "plugins": entries}
@@ -4946,8 +4914,6 @@ def _marketplace(name: str, entries: list[dict[str, Any]], **metadata: Any) -> P
 
 @dataclass(frozen=True)
 class BatchSpy:
-    """What `_batch` runs the jobs with, and the list each base snapshot it builds is added to."""
-
     jobs: Callable[..., int] = _no_jobs
     built: list[Path] | None = None
 
@@ -4959,8 +4925,6 @@ def _batch(
     *extra: str,
     spy: BatchSpy | None = None,
 ) -> int:
-    """`run` with the base snapshot enabling `enabled`, its jobs and built snapshots as `spy`
-    says."""
     spy = spy or BatchSpy()
     jobs, built = spy.jobs, spy.built
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
@@ -5393,8 +5357,6 @@ def test_a_project_skills_plugin_in_the_base_snapshot_is_not_refused(
 
 
 def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:
-    """`Path.resolve` as Python 3.10 to 3.12 run it, raising on a link loop."""
-
     def resolve(self: Path, strict: bool = False) -> Path:
         try:
             self.stat()
@@ -5804,8 +5766,6 @@ def test_the_recheck_compares_with_what_the_batch_checked(tmp_path: Path) -> Non
 
 
 def _move_install(key: str, version: str) -> None:
-    """Point `key`'s install record at a copy of its folder under `version`, as an update
-    that keeps every hook command would."""
     records_file = _config() / "plugins" / "installed_plugins.json"
     records = json.loads(records_file.read_text(encoding="utf-8"))
     (record,) = records["plugins"][key]
@@ -5823,8 +5783,6 @@ def _edit_record(key: str, **fields: Any) -> None:
 
 
 def _rechecked(enabled: dict[str, bool]) -> tuple[Any, list[list[str]], Any]:
-    """A recheck started on the plugins `enabled` loads now, the calls it let through, and
-    the hooks and pins it started with."""
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:

@@ -1,6 +1,3 @@
-"""The writer's turns in `resume_eval.write_stage`: which calls each arm makes, and how a
-turn that gives no result is labeled."""
-
 import json
 from pathlib import Path
 from typing import Any
@@ -30,8 +27,6 @@ def _events(text: str, used: int) -> str:
 
 
 class _Cli:
-    """A stand-in for `claude` that exits 1 on its call number `fail_at`."""
-
     def __init__(self, fail_at: int | None = None) -> None:
         self.fail_at = fail_at
         self.commands: list[list[str]] = []

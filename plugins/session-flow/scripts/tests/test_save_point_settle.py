@@ -1,9 +1,4 @@
 # test-scope: plugins/session-flow/scripts/tests/fixtures/projects/-work-repo/*.jsonl plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
-"""The settle clause on the UNVERIFIED marks `new` writes (the tool's strings stay
-matchable by older validators). A shape-2 hop carried past a
-predecessor that failed validation passes head's validator and the shape-3 validator
-at 18f6e56faa, the commit on main this branch's shape-4 work starts from."""
-
 from __future__ import annotations
 
 import os
@@ -39,8 +34,7 @@ REPO = SCRIPTS.parents[2]
 
 
 def base_validator(tmp_path: Path) -> Path:
-    """save_point.py and the modules it imports, as they were at BASE."""
-    present = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    present = subprocess.run(
         [
             shutil.which("git") or "git",
             "-C",
@@ -56,7 +50,7 @@ def base_validator(tmp_path: Path) -> Path:
     dst = tmp_path / "base-scripts"
     dst.mkdir()
     for name in ("save_point.py", "io_streams.py", "plugin_paths.py"):
-        shown = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        shown = subprocess.run(
             [
                 shutil.which("git") or "git",
                 "-C",
@@ -160,8 +154,6 @@ def test_a_forged_carried_mark_past_a_missing_predecessor_needs_its_own_settle(
 
 
 def forged_past_a_missing_predecessor(tmp_path: Path) -> Path:
-    """Hop 2 written past a deleted hop 1, with a hand-added settle comment and
-    an `[h1]` mark in the tool's carried form."""
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()

@@ -1,10 +1,4 @@
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json
-"""The condensed permission log: friction_scan's uncapped rows, collect's separate store file and its retention.
-
-Transcript records are synthetic, built from the shapes transcript_reader documents and the field
-names a Claude Code 2.1.323 transcript carries (`permissionDecision.reasonCode`, `toolDenialKind`).
-"""
-
 from __future__ import annotations
 
 import json

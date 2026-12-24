@@ -1,9 +1,3 @@
-"""Workflow-agent transcripts (`<session>/subagents/workflows/wf_*/agent-*.jsonl`) in a session record.
-
-Records are synthetic, written from the transcript shapes `transcript_reader` documents: a Workflow
-agent has no meta file and its records carry no timestamps.
-"""
-
 from __future__ import annotations
 
 import importlib.util

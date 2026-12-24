@@ -29,8 +29,8 @@ check() {
 check "permission_prompts_args" "permission_prompts_args" -c '
 import hop_chain
 import claude_cli
-assert hop_chain.parse_claude_version("2.1.282 (Claude Code)") == (2, 1, 282)
-assert hop_chain.parse_claude_version("nope") is None
+assert claude_cli.parse_claude_version("2.1.282 (Claude Code)") == (2, 1, 282)
+assert claude_cli.parse_claude_version("nope") is None
 claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 259)
 assert hop_chain.permission_prompts_args("claude") == ["--permission-prompts", "none"]
 claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 258)

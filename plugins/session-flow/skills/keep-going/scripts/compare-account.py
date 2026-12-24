@@ -1,26 +1,7 @@
 #!/usr/bin/env python3
 """Compare the Claude account at a handoff with the account active now.
 
-Prints one JSON object:
-
-  stop    {"org_id", "source", "reason"}: the orgId the handoff's
-          Environment section recorded, or null with the reason
-  active  {"org_id", "source", "reason"}: the orgId field of the whole
-          `claude auth status --json` output, or null with the reason
-  state   unchanged (both known and equal), changed (both known, different)
-          or unknown (either side null)
-
-Only orgId is read; no email or other identity field is printed.
-
-Usage:
-  compare-account.py [--handoff <file>] [--auth-status <file>]
-
-Without --handoff the stop side is unknown. --auth-status reads a saved
-`claude auth status --json` output instead of running claude.
-
-Exit codes:
-  0 - compared; the JSON object is on stdout (state may be unknown)
-  2 - usage error
+Exit: 0 compared (state may be unknown); 2 usage error.
 """
 
 from __future__ import annotations
@@ -30,11 +11,9 @@ import json
 import sys
 from pathlib import Path
 
-_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
-import claude_cli  # noqa: E402  (plugin-level scripts/claude_cli.py)
+import claude_cli
 
 
 def _read(path: str) -> tuple[str | None, str]:
@@ -49,7 +28,7 @@ def _side(org_id: str | None, source: str, reason: str) -> dict[str, str | None]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--handoff", help="handoff file written by save_point.py new")
     parser.add_argument(
         "--auth-status", help="saved `claude auth status --json` output"

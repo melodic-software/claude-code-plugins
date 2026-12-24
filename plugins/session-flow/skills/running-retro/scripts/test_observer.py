@@ -27,12 +27,14 @@ from re import Pattern
 from typing import Any
 from unittest import mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+import claude_cli
+
 _SPEC = importlib.util.spec_from_file_location(
     "observer", str(Path(__file__).with_name("observer.py"))
 )
 observer = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(observer)
-import claude_cli  # noqa: E402  (observer.py put the plugin scripts dir on sys.path)
 
 
 def make_observer(tmp: Path, **overrides: Any) -> Any:
@@ -101,7 +103,6 @@ class Distillation(unittest.TestCase):
         )
 
     def test_assistant_no_tools_omits_grouping_fields(self):
-        """A text-only turn has nothing to group/preview -- no mid/calls noise."""
         out = observer.summarize_record(
             {
                 "type": "assistant",
@@ -116,8 +117,6 @@ class Distillation(unittest.TestCase):
         self.assertNotIn("mid", out)
 
     def test_assistant_missing_message_id_omits_mid(self):
-        """A record with no API message id makes that pair's ordering uncomputable --
-        the field is simply absent, never a placeholder that looks computed."""
         out = observer.summarize_record(
             {
                 "type": "assistant",
@@ -130,10 +129,6 @@ class Distillation(unittest.TestCase):
         self.assertIn("calls", out)
 
     def test_assistant_two_tool_uses_in_one_record_share_one_mid(self):
-        """Two tool_use blocks in ONE assistant record is a schema-level case the
-        code must still handle correctly, even though a scan of real transcripts
-        for #1485 found zero examples of it in practice (see test below for the
-        pattern that IS common) -- both calls carry the SAME mid regardless."""
         out = observer.summarize_record(
             {
                 "type": "assistant",
@@ -166,18 +161,6 @@ class Distillation(unittest.TestCase):
     def test_assistant_one_message_spans_multiple_tool_bearing_records_shares_one_mid(
         self,
     ):
-        """The pattern real transcripts actually exhibit (verified for #1485: of
-        6352 tool-bearing message ids across 200 live session transcripts, 1412
-        (~22%) span 2+ tool-bearing records -- confirmed again as a positive
-        control against this repo's OWN session transcripts, 580/5431, ~11%): a
-        SINGLE API message's tool calls are frequently split across MULTIPLE
-        assistant records rather than packed into one record's content list.
-        `mid` is what makes these recognizable as the SAME batched turn -- record
-        adjacency alone is NOT reliable, since other records (tool results, text-
-        only records) interleave. This is the invariant the analysis prompt's
-        batching computation actually depends on, so both records here carry a
-        tool_use (not one text-only + one tool-bearing, which wouldn't exercise
-        cross-record mid-sharing between two calls at all)."""
         r1 = observer.summarize_record(
             {
                 "type": "assistant",
@@ -247,9 +230,6 @@ class Distillation(unittest.TestCase):
         self.assertTrue(s["turn_boundary"])
 
     def test_user_tool_result_content_as_block_list(self):
-        """A real transcript's tool_result.content is a list of content blocks
-        about as often as a plain string (verified for #1485) -- the preview
-        must extract the text, not JSON-dump the block wrapper structure."""
         u = observer.summarize_record(
             {
                 "type": "user",
@@ -279,12 +259,6 @@ class Distillation(unittest.TestCase):
         self.assertNotIn("tool_results", u)
 
     def test_user_bare_string_in_content_list_is_a_human_message(self):
-        """`content: ["next request"]` is a human prompt for the observer, though
-        the shared reader skips the shape. Extracting only dict `text`
-        blocks emitted neither `human` nor `turn_boundary`, so in a session with
-        no `stop_hook_summary` records the analysis prompt's "same user turn"
-        precondition saw no boundary at all and calls answering prompts on either
-        side of it became a candidate pair (#1485 review)."""
         u = observer.summarize_record(
             {"type": "user", "message": {"content": ["next request"]}}
         )
@@ -300,13 +274,6 @@ class Distillation(unittest.TestCase):
         self.assertEqual(u["human"], "first second")
 
     def test_non_tool_result_user_content_is_a_turn_boundary(self):
-        """The boundary is structural, not text-dependent. An image- or
-        document-only prompt yields no readable `human` narration at all, so
-        keying the boundary off extractable text let the dependency check span a
-        new human request in transcripts with no `stop_hook_summary` at that
-        point (#1485 review). Anything in a user record that is not a
-        `tool_result` is the human speaking -- including a block type that does
-        not exist yet."""
         for content in (
             [{"type": "image", "source": {"type": "base64", "data": "..."}}],
             [{"type": "document", "source": {"type": "base64", "data": "..."}}],
@@ -322,9 +289,6 @@ class Distillation(unittest.TestCase):
                 self.assertTrue(u.get("turn_boundary"))
 
     def test_tool_result_only_user_record_is_not_a_turn_boundary(self):
-        """The counterpart: a pure tool-result record is the harness answering a
-        call, not the human speaking. Marking it a boundary would split every
-        genuinely batched turn and suppress real findings."""
         u = observer.summarize_record(
             {
                 "type": "user",
@@ -347,14 +311,6 @@ class Distillation(unittest.TestCase):
         self.assertNotIn("turn_boundary", u)
 
     def test_sequencing_and_dependency_round_trip(self):
-        """Builds observations from real transcript-shaped records for a genuinely
-        DEPENDENT sequential pair (a Write, then a Read of a path the Write's own
-        result content names) and checks that the distilled fields alone -- without
-        the raw transcript -- let a reader (a) tell the two calls were sequential
-        (different `mid`s) and (b) find the dependency (the second call's `in`
-        preview overlaps the first result's `out` preview), covering both acceptance
-        criteria for #1485 in one round trip.
-        """
         write_call = observer.summarize_record(
             {
                 "type": "assistant",
@@ -365,7 +321,7 @@ class Distillation(unittest.TestCase):
                             "type": "tool_use",
                             "id": "call_w",
                             "name": "Write",
-                            "input": {"file_path": "/tmp/out/report.md"},
+                            "input": {"file_path": "/work/out/report.md"},
                         },
                     ],
                 },
@@ -379,7 +335,7 @@ class Distillation(unittest.TestCase):
                         {
                             "type": "tool_result",
                             "tool_use_id": "call_w",
-                            "content": "wrote /tmp/out/report.md",
+                            "content": "wrote /work/out/report.md",
                         }
                     ]
                 },
@@ -395,7 +351,7 @@ class Distillation(unittest.TestCase):
                             "type": "tool_use",
                             "id": "call_r",
                             "name": "Read",
-                            "input": {"file_path": "/tmp/out/report.md"},
+                            "input": {"file_path": "/work/out/report.md"},
                         },
                     ],
                 },
@@ -405,12 +361,10 @@ class Distillation(unittest.TestCase):
         self.assertNotEqual(write_call["mid"], read_call["mid"])
         later_in = read_call["calls"][0]["in"]
         earlier_out = write_result["results"][0]["out"]
-        self.assertIn("/tmp/out/report.md", later_in)
-        self.assertIn("/tmp/out/report.md", earlier_out)
+        self.assertIn("/work/out/report.md", later_in)
+        self.assertIn("/work/out/report.md", earlier_out)
 
     def test_preview_bounded_for_large_input(self):
-        """No meaningful token-cost regression: an oversized tool input/result is
-        truncated to the bounded preview limit, not carried in full."""
         big = observer.summarize_record(
             {
                 "type": "assistant",
@@ -436,18 +390,12 @@ class Distillation(unittest.TestCase):
         self.assertEqual(observer._preview("y" * 500, limit=10), ("y" * 10, True))
 
     def test_preview_extracts_text_from_content_block_list(self):
-        """A real tool_result.content is a list of blocks about as often as a
-        plain string (verified for #1485) -- the text must be extracted, not
-        the block wrapper JSON-dumped, or the preview budget is spent on
-        `{"type":"text","text":...}` syntax instead of the actual content."""
         self.assertEqual(
             observer._preview([{"type": "text", "text": "hello world"}]),
             ("hello world", False),
         )
 
     def test_preview_list_with_no_text_blocks_falls_back_to_json(self):
-        """A block list with nothing extractable (e.g. only an image block)
-        still gets SOME preview rather than an empty string."""
         preview, _ = observer._preview([{"type": "image", "source": "x"}])
         self.assertIn("image", preview)
 
@@ -471,9 +419,6 @@ class Distillation(unittest.TestCase):
         self.assertNotIn("cut", out["calls"][0])
 
     def test_truncated_entry_carries_cut_flag(self):
-        """A cut preview must be DISTINGUISHABLE from a short, complete one -- a
-        silent slice would make a dependency-bearing value past the limit look
-        like a clean 'no match' rather than 'unknown', see #1485 Codex review."""
         out = observer.summarize_record(
             {
                 "type": "assistant",
@@ -494,10 +439,6 @@ class Distillation(unittest.TestCase):
         self.assertEqual(len(out["calls"][0]["in"]), observer._PREVIEW_LIMIT)
 
     def test_value_ending_in_ellipsis_is_not_reported_cut(self):
-        """An in-band trailing marker is ambiguous: a complete tool result that
-        naturally ends in `...` would read as truncated and wrongly suppress an
-        otherwise computable sequencing finding, see #1485 Codex review. The
-        cut signal is out-of-band, so a literal trailing `...` is just text."""
         u = observer.summarize_record(
             {
                 "type": "user",
@@ -516,10 +457,6 @@ class Distillation(unittest.TestCase):
         self.assertNotIn("cut", u["results"][0])
 
     def test_failed_tool_result_carries_err_flag(self):
-        """A failed call's own output is routinely empty or generic, so without
-        `err` a retry reads as an independent unbatched sibling rather than a
-        call that could only be chosen after the failure, see #1485 Codex
-        review."""
         u = observer.summarize_record(
             {
                 "type": "user",
@@ -544,9 +481,6 @@ class Distillation(unittest.TestCase):
         self.assertNotIn("err", u["results"][1])
 
     def test_mixed_block_result_reported_incomplete(self):
-        """Text alongside an image block keeps only the text -- the omitted
-        block could carry the dependency, so the preview is not complete even
-        though it fits the limit, see #1485 Codex review."""
         u = observer.summarize_record(
             {
                 "type": "user",
@@ -568,7 +502,6 @@ class Distillation(unittest.TestCase):
         self.assertTrue(u["results"][0]["cut"])
 
     def test_text_only_block_list_not_reported_incomplete(self):
-        """The mixed-block rule must not fire on an all-text block list."""
         u = observer.summarize_record(
             {
                 "type": "user",
@@ -589,8 +522,6 @@ class Distillation(unittest.TestCase):
         self.assertNotIn("cut", u["results"][0])
 
     def test_narration_cut_flag(self):
-        """The dependency check reads `say` for a control/resource/side-effect
-        dependency, so a silently cut narration would read as showing none."""
         short = observer.summarize_record(
             {
                 "type": "assistant",
@@ -614,10 +545,6 @@ class Distillation(unittest.TestCase):
         self.assertEqual(len(long["say"]), observer._NARRATION_LIMIT)
 
     def test_mid_preserved_for_falsy_but_not_none_id(self):
-        """`mid` must be omitted only when the record truly carries none -- a
-        `mid: 0` (an integer id format) or `mid: ""` must NOT be dropped by an
-        `if mid:` truthy guard, see #1485 code review finding #1. `_short_id`
-        stringifies (`0` -> `"0"`), so compare against the same helper."""
         out = observer.summarize_record(
             {
                 "type": "assistant",
@@ -632,11 +559,6 @@ class Distillation(unittest.TestCase):
 
 
 class ShortId(unittest.TestCase):
-    """`_short_id` trades the full verbatim id for a bounded correlation key --
-    measured against a real transcript for #1485 to cut the new fields' token
-    cost roughly in half without losing the ability to match a result back to
-    the call that produced it (see summarize_record()'s docstring)."""
-
     def test_none_passes_through(self):
         self.assertIsNone(observer._short_id(None))
 
@@ -650,8 +572,6 @@ class ShortId(unittest.TestCase):
         self.assertTrue(full.endswith(short))
 
     def test_deterministic_for_correlation(self):
-        """The SAME full id must always shorten to the SAME short id, or a
-        call's `calls[].id` could never be matched to its `results[].id`."""
         full = "toolu_01AbCdEfGhIjKlMnOpQrSt"
         # cant-fail-ok: determinism contract
         self.assertEqual(observer._short_id(full), observer._short_id(full))
@@ -661,13 +581,6 @@ class ShortId(unittest.TestCase):
 
 
 class AnalysisPrompt(unittest.TestCase):
-    """The headless run has no delegation prompt to fall back on, so the
-    compute-don't-assert rule (#1473) must be inline in this prompt text itself,
-    not only documented in checkpoint.md's Method section -- and the prompt must
-    reference the distilled fields #1485 added, otherwise the analyzer has the
-    capability but is never told to use it, which reproduces the original "can
-    only ever drop the finding" gap under a different cause."""
-
     def setUp(self):
         self.prompt = observer._analysis_prompt(
             observations="/obs.ndjson", checkpoint="/checkpoint.md", session_id="sid"
@@ -683,10 +596,6 @@ class AnalysisPrompt(unittest.TestCase):
         self.assertIn("drop the claim", self.prompt)
 
     def test_absent_grouping_key_reads_as_uncomputable(self):
-        """`summarize_record()` carries a message id as `mid`, but only when
-        the raw record has one -- so the prompt must still say that an ABSENT
-        grouping key makes the claim uncomputable rather than licensing an
-        assertion from impression."""
         self.assertIn('NO "mid" at all', self.prompt)
         self.assertIn("UNCOMPUTABLE", self.prompt)
         rec = observer.summarize_record(
@@ -715,10 +624,6 @@ class AnalysisPrompt(unittest.TestCase):
         self.assertIn("dependency", self.prompt)
 
     def test_references_cut_flags_as_unknown_not_absent(self):
-        """A cut value must be treated as UNKNOWN, never a clean 'no dependency'
-        -- otherwise the silent-slice gap Codex flagged reproduces the exact
-        asserted-and-wrong finding this whole prompt exists to stop. The rule
-        must key off the out-of-band flags, not off how a preview ends."""
         self.assertIn('"cut": true', self.prompt)
         self.assertIn('"say_cut"', self.prompt)
         self.assertIn('"human_cut"', self.prompt)
@@ -726,16 +631,9 @@ class AnalysisPrompt(unittest.TestCase):
         self.assertIn("never by how a preview happens to end", self.prompt)
 
     def test_missing_grouping_key_is_not_asserted_sequential(self):
-        """The no-`mid` case must NOT also be listed as "ran sequentially" --
-        the same clause asserting sequential execution and the drop rule calling
-        it uncomputable are contradictory instructions, see #1485 Codex review."""
         self.assertIn("never evidence of sequential execution", self.prompt)
 
     def test_candidate_pair_confined_to_one_user_turn(self):
-        """Calls answering two different human prompts have different `mid`s but
-        could never have been batched -- the later request didn't exist yet. The
-        turn-boundary gate must run before the dependency test, see #1485 Codex
-        review. Both signals it names are real distilled fields."""
         self.assertIn("ONE user turn", self.prompt)
         self.assertIn('"turn_boundary": true', self.prompt)
         boundary = observer.summarize_record(
@@ -748,9 +646,6 @@ class AnalysisPrompt(unittest.TestCase):
         self.assertIn("human", human)
 
     def test_error_retry_treated_as_control_dependent(self):
-        """An error-then-retry pair sits in two `mid` groups with no data
-        dependency to find, so without an explicit rule it routes as a missed
-        batch, see #1485 Codex review."""
         self.assertIn('"err": true', self.prompt)
         self.assertIn("retry", self.prompt)
         self.assertIn("control-dependent", self.prompt)
@@ -759,22 +654,12 @@ class AnalysisPrompt(unittest.TestCase):
         self.assertIn("UNKNOWN, not independent", self.prompt)
 
     def test_state_wide_consumer_after_a_mutation_is_dependent(self):
-        """`Edit foo.py` then `Bash pytest` shares no path, echoes nothing, and
-        need not be narrated, yet the test had to observe the edit -- the most
-        common sequential pair in a coding session, and the one the resource
-        check (which needs a shared named resource) structurally cannot see
-        (#1485 review)."""
         self.assertIn("STATE-WIDE CONSUMER", self.prompt)
         self.assertIn("MUTATED state", self.prompt)
         self.assertIn("whether the earlier call mutated anything", self.prompt)
         self.assertIn("all five of these places", self.prompt)
 
     def test_resource_dependency_compares_call_inputs(self):
-        """A side-effecting call (`mkdir /tmp/out` before `Write /tmp/out/x.md`)
-        returns nothing and narrates nothing, so comparing the later input only
-        against earlier RESULTS and narration reads a required sequence as a
-        missed batch -- the earlier call's own input must be in the comparison,
-        see #1485 Codex review."""
         self.assertIn('against the later call\'s "calls[].in"', self.prompt)
         self.assertIn("creates or mutates", self.prompt)
 
@@ -941,8 +826,7 @@ class Redaction(unittest.TestCase):
         local = "l" * 64
         domain = ".".join(["d" * 63] * 3) + ".example"
         self.assertEqual("<REDACTED: email>", r(f"{local}@{domain}"))
-        # A 4096-bit RSA PKCS#8 PEM is about 3.2 KB in 64-character lines
-        # (RFC 7468); this body spells FAKE.
+        # 64-character lines: RFC 7468, section 2
         body = "\n".join(["FAKE" * 16] * 52)
         for label in ("", "RSA ", "OPENSSH "):
             with self.subTest(label=label):
@@ -1076,14 +960,6 @@ class Locking(unittest.TestCase):
 
 @contextlib.contextmanager
 def fake_tasklist(stdout: bytes, captured: dict | None = None):
-    """Force `_pid_alive`'s "nt" branch with a canned `tasklist` stdout.
-
-    Forcing the branch regardless of the host platform keeps these assertions
-    from being skipped on Linux/mac CI. `observer.os` IS the `os` module, so
-    `os.name` is patched process-wide until the `finally` restores it. Pass
-    `captured` to record the kwargs `_pid_alive` handed `subprocess.run`.
-    """
-
     class FakeProc:
         pass
 
@@ -1183,17 +1059,6 @@ def fake_analysis_run(
     stdout: str | None = None,
     on_run: Callable[[], None] | None = None,
 ):
-    """Drive `_run_analysis` against a stubbed `claude -p`, recording the call.
-
-    Patches `_find_claude` (so no CLI need exist) and `subprocess.run` (so
-    nothing is spawned), recording the command list under `cmd` and every
-    kwarg the analysis run passes, so a caller can assert on the command
-    shape, the stdin prompt, or the subprocess kwargs. `version` is what
-    `claude --version` reports to the flag gate (None: unparsable). `stdout`
-    replaces the completed run's JSON body. `captured["runs"]` counts the
-    calls, and `on_run`, when given, is called on each before it returns.
-    """
-
     class FakeProc:
         returncode = 0
         stderr = ""
@@ -1987,7 +1852,6 @@ class CatchUpLauncher(unittest.TestCase):
 
 
 def wait_for(path: Path, pid: int, timeout: float = 15.0) -> None:
-    """Wait for a detached child to exit (reaping it on POSIX), then for `path`."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         if os.name != "nt":
@@ -2011,12 +1875,8 @@ HOOK = Path(__file__).resolve().parents[3] / "hooks" / "observer-catchup.sh"
     "needs bash and jq",
 )
 class CatchUpHook(unittest.TestCase):
-    """Each guard stops the hook before any launch; with none tripped it launches."""
-
     @staticmethod
     def real_home_tools(root: Path) -> Path:
-        """A version-manager shim (mise, asdf) reads its config and trust under HOME, which
-        the temp HOME below would break: wrap each tool the hook runs to keep the real HOME."""
         bin_dir = root / "bin"
         if not bin_dir.exists():
             bin_dir.mkdir()
@@ -2056,7 +1916,7 @@ class CatchUpHook(unittest.TestCase):
             **stdin,
         }
         bash = shutil.which("bash") or "bash"
-        proc = subprocess.run(  # noqa: S603 -- test runs resolved bash on local hook script
+        proc = subprocess.run(
             [bash, str(HOOK)],
             input=json.dumps({k: v for k, v in payload.items() if v is not None}),
             env={k: v for k, v in {**base, **env}.items() if v is not None},

@@ -1,20 +1,5 @@
+# test-scope: plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/drift/*
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json
-"""Drift guard tests: census.py's aggregate and classifier, and the `census`/`drift` subcommands.
-
-Classifier cases build store records in memory; the CLI cases read the synthetic store
-`drift/store/` (records `drift-s1.json`, `drift-s2.json`, `drift-s3.json`, `drift-s4.json`, census
-and unknown blocks only), and the collector case ingests the hand-written
-`drift/usage/proj-u/usage-0001.jsonl`: msg_M's second record carries usage merged from a cumulative
-message_delta (input and cache counts up), msg_D dips on input and recovers on its last record, and
-msg_R's last record is below its first on input tokens. The denial-kind and subagent-file cases
-collect transcripts they write under `tmp_path`. The observer canary cases collect
-`drift/observer-0001.jsonl`, three transcript lines copied from the observer harness fixtures
-`hooks/observer-harness.hook-timing.ts` and `hooks/observer-harness.transcript.ts` (a hook_success
-attachment, a Stop hook summary and a credential_org attachment), as is and with the watched key
-removed. The bundled
-`reference/canaries.json` is checked for shape.
-"""
-
 from __future__ import annotations
 
 import json
