@@ -140,7 +140,8 @@ rm "$REPO/Hidden.cs"
 printf 'x=1 # TODO(#12): tidy\n' >"$REPO/a.sh"
 git -C "$REPO" add -A
 err="$(git -C "$REPO" commit -q -m clean 2>&1)"
-expect "git commit with only allowed comments passes" "0|" "$?|$err"
+rc=$?
+expect "git commit with only allowed comments passes" "0|" "$rc|$(grep -vE '^comment-lint: pygments .* is installed' <<<"$err")"
 
 printf 'comment_lint: off\n' >"$REPO/docs/conventions/comment-policy.yaml"
 printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"block"}}}\n' >"$REPO/automation.json"

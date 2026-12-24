@@ -38,9 +38,9 @@ Arguments: `$ARGUMENTS`
 Each key resolves through four layers, lowest first, a later one winning: the default below,
 `userConfig`, the team layer, and the personal override. For the comment policy keys
 (`comment_posture`, `comment_keep_list`, `class_c_max_lines`) the team layer is
-`<home>/comment-policy.yaml` over the org baseline, whose posture it may only tighten, and a key under
-`conventions.commentPolicy` in the root `automation.json` wins over that file; the personal override is
-`<home>/comment-policy.local.yaml`; for the others it is `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
+`conventions.commentPolicy` in the root `automation.json`, then `<home>/comment-policy.yaml`, over the
+org baseline, whose posture it may only tighten, and the personal override is
+`<home>/comment-policy.local.yaml`; the others use `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
 repository's bound convention home, else `docs/conventions` (the settings line above, from
 `${CLAUDE_SKILL_DIR}/scripts/settings.sh`). A policy key a comment-policy file does not set is read
 from the same layer's code-tidying file, and a `comment-settings:` line in the settings output names

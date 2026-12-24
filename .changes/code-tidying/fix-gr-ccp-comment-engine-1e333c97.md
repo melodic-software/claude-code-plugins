@@ -1,10 +1,10 @@
 ---
-bump: minor
+bump: major
 ---
 
 ### Changed
 
-- **The comment lint is stricter by default.** It now runs the comment engine of
+- **Breaking:** the comment lint is stricter by default. It now runs the comment engine of
   [`melodic-software/standards`](https://github.com/melodic-software/standards/tree/main/components/lefthook/comment-lint)
   unchanged, so a commit hook and that repository's CI judge a comment alike. These comments passed
   before and fail now on a line a change adds:
@@ -25,10 +25,13 @@ bump: minor
     `{{/* */}}`.
   - A comment in more file types, among them `.jq`, `.zsh`, `.service`, `.timer` and `.globalconfig`.
   - With `doc_scope: public`, a Go doc comment under `internal/` or on a member of `package main`.
+  Migration: fix each comment as its finding says. For text that a tool reads, add a
+  `comment_lint_allow` pattern with a source for it.
 - A closing line after the findings names what is not a fix.
 - A tool failure, such as a file the comment reader cannot read, exits 2 under `report` and `block`.
-- `standards_repository` in `source-control.yaml` wins over the repository's own
-  `comment-policy.org.yaml`, and one that differs is named. `STANDARDS_DIR` counts only for
+- **Breaking:** `standards_repository` in `source-control.yaml` wins over the repository's own
+  `comment-policy.org.yaml`, and one that differs is named. Migration: move your own entries to
+  `comment-policy.yaml` and delete the org file. `STANDARDS_DIR` counts only for
   `melodic-software/standards`.
 - A key under `conventions.commentPolicy` in the root `automation.json` wins over the same key in
   `comment-policy.yaml`, and `conventions.standardsRepository` over `standards_repository`.

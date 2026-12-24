@@ -82,6 +82,15 @@ for suite in plugin flat; do
   run_gate "$clone"
   check "$suite: a branch cannot lower its own level" '1|1' "$(found)"
 
+  clone="$(new_clone rehomed "$TEAM" 'comment_lint: block')"
+  mkdir "$clone/team"
+  printf 'comment_lint: off\n' >"$clone/team/comment-policy.yaml"
+  printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in %s.\n<!-- END GENERATED: convention-home -->\n' "\`team\`" >"$clone/AGENTS.md"
+  git -C "$clone" rm -q "$TEAM"
+  commit_all "$clone" 'the convention home moved'
+  run_gate "$clone"
+  check "$suite: a branch cannot point the lint at a convention home of its own" '1|1' "$(found)"
+
   clone="$(new_clone encoded "$TEAM" 'comment_lint: block')"
   printf 'docs/conventions/* working-tree-encoding=UTF-16LE-BOM\n' >"$clone/.gitattributes"
   commit_all "$clone" 'the policy files re-encoded'
