@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/* plugins/docs-naming/skills/audit-file-names/scripts/inventory.sh plugins/docs-naming/skills/audit-file-names/scripts/emit-findings.sh
-# test-scope: plugins/docs-naming/scripts/root-scopes.jq
+# test-scope: plugins/docs-naming/scripts/root-scopes.jq plugins/docs-naming/skills/audit-file-names/scripts/judge-file-names.awk plugins/docs-naming/skills/audit-file-names/scripts/file-name-candidates.jq
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
