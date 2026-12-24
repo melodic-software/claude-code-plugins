@@ -51,7 +51,6 @@ guard::_ps_segment() {
   return "$rc"
 }
 
-# shellcheck disable=SC2016 # false-positive: literal backticks
 guard::_ps_refuse() {
   ((_GUARD_PS_IN_CB || ${HOOK_BPS_FAIL_OPEN:-0})) && guard::_bps_refuse_base
   local why="${HOOK_BPS_FAIL-}" what="" advice="" arr=0 text="" rest pre q

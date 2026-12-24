@@ -67,7 +67,6 @@ BCD_TAB=$'\t'
 BCD_CWD_DOMAIN=""
 BCD_HOME=""
 BCD_HOME_FOLD=""
-# shellcheck disable=SC2016 # false-positive: spellings matched as text, never expanded
 BCD_HOME_SPELLINGS=('~' '$home' '${home}' '$env:home' '${env:home}' '$env:userprofile' '${env:userprofile}' '%userprofile%')
 BCD_RECORDS=()
 BCD_ROOT=()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016,SC2034,SC2329 # false-positive: used by the test parts that source this file; command strings are text the guard reads
+# shellcheck disable=SC2034,SC2329 # false-positive: used by the test parts that source this file
 
 set -uo pipefail
 

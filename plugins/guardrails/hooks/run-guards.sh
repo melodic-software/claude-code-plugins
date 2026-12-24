@@ -259,7 +259,7 @@ run_guards::count_subst() {
   _rg_subst=$((_rg_subst + (${#t} - ${#rest} + 1) / 2))
 }
 
-# shellcheck disable=SC2016,SC1003 # false-positive: regexes and literal spellings, not expansions
+# shellcheck disable=SC1003 # false-positive: a backslash in a pattern is literal text
 run_guards::counted_text() {
   local LC_ALL=C rest="$1" out="" m d t re_end ws=1 dq=0 br=0 hd=0 n=0
   local nl=$'\n' tab=$'\t'

@@ -502,7 +502,7 @@ parity "dispatched parity: renamed-away path" 'Run `tools/legacy-emit.sh` to bui
 
 load_spv_functions() {
   source "$HOOK_DIR/hook-json.sh"
-  eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
+  eval "$(sed -n '/^spv__plain() {/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
 }
 TWIN_CASES=(
   'See `docs/gone.md` and `a b` here' '``x`' 'a`b`c`d' '`unclosed docs/gone.md' '````' '` `'

@@ -334,7 +334,7 @@ rdt_ix_until() {
   return 0
 }
 
-# shellcheck disable=SC1003,SC2016 # false-positive: literal text and backslash; invoked from rdt_ix_lex
+# shellcheck disable=SC1003 # false-positive: the backslash is literal text
 rdt_ix_decode() {
   local v="$3" bs='\' apos="'" dq='"' bt='`' sl='/' dl='$' ob='{' hs='#' k=s
   case "$1" in

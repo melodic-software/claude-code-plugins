@@ -148,6 +148,13 @@ run_win "export spelling in a heredoc body still blocks (residual, deliberate)" 
 run_win "export on the second line of a multi-line command (blocked)" \
   $'cd /tmp\nexport MSYS_NO_PATHCONV=1\ngit worktree add /d/worktrees/x' 2
 
+SHELL_NAMED_FILE_DIR="$TEST_TMPDIR/shell-named-file"
+mkdir "$SHELL_NAMED_FILE_DIR" && : >"$SHELL_NAMED_FILE_DIR/bash"
+for command in 'grep "export MSYS_NO_PATHCONV=1" *' 'MSYS_NO_PATHCONV=1 *'; do
+  expect "a glob is judged as written beside a file named bash: $command (allowed)" 0 \
+    --hook "$HOOK" --chdir "$SHELL_NAMED_FILE_DIR" --command "$command" -- OSTYPE=msys
+done
+
 run_win "ordinary git worktree add with an MSYS path (allowed)" \
   'git worktree add --detach /d/worktrees/x origin/main' 0
 run_win "ordinary command (allowed)" 'ls -la /c/Users' 0

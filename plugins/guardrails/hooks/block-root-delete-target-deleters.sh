@@ -261,7 +261,7 @@ rdt_git_worktree_check() {
   for k in ${op[@]+"${op[@]}"}; do
     w="${words[k]//\\//}"
     if ((rel && RDT_ARM)); then
-      # shellcheck disable=SC2016,SC2088 # false-positive: matching the literal text of the operand
+      # shellcheck disable=SC2088 # false-positive: matching the literal text of the operand
       case "$w" in
         '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}' | '${HOME}/'*) ;;
         *) rdt_is_abs "$w" || rdt_block "unplaceable" "'${words[k]}' (a worktree named relative to a repository the command selects)" ;;

@@ -158,7 +158,7 @@ rdt_root_like() {
   [[ "$1" == / || "$1" =~ ^[A-Za-z]:/?$ || "$1" =~ ^/[A-Za-z]$ ]]
 }
 
-# shellcheck disable=SC2016,SC2034 # false-positive: `$HOME` is literal text; RDT_PL_* outputs are read by judge.sh
+# shellcheck disable=SC2034 # false-positive: RDT_PL_* outputs are read by judge.sh
 rdt_place_to() {
   local __rp_t="${2//\\//}" __rp_q="$3" __rp_dir="" __rp_last __rp_pre __rp_rest __rp_slash=0
   RDT_PL_ABS=0

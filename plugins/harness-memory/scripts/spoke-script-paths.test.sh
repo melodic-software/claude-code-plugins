@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # false-positive: the dollar-brace tokens are literal text
 # test-scope: plugins/harness-memory/skills/*
 set -uo pipefail
 

@@ -55,7 +55,6 @@ allowed() {
   [[ "$list" == *,"$tok",* ]]
 }
 
-# shellcheck disable=SC2016 # false-positive: literal `$` patterns
 msg_value_interpolates() {
   local v="$1" esc d body re_hd hd rest pre close depth i
   if [[ -n "${PS_HERESTRING_PLACEHOLDER+x}" && "$v" == "$PS_HERESTRING_PLACEHOLDER" ]]; then

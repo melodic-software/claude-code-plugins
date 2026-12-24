@@ -247,11 +247,9 @@ segment_destination_operand_to() {
   local -i __dt_npos=0 __dt_target=0 __dt_verb=0 __dt_install=0
   local __dt_strict="${3:-0}"
   local -a __dt_tokens=()
-  if ((__dt_strict)); then
-    local -
-    set -f
-  fi
-  # shellcheck disable=SC2206 # false-positive: the split into words is wanted
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"
@@ -364,7 +362,9 @@ quoted_text_to_word_to() {
 segment_downloader_output_operand_to() {
   local __dt_dest="$1" __dt_tok __dt_out="" __dt_expect=0 __dt_pre __dt_rest
   local -a __dt_tokens=()
-  # shellcheck disable=SC2206 # false-positive: the split into words is wanted
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"

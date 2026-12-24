@@ -608,6 +608,12 @@ run_win "wget -O /tmp/a.html (blocked)" 'wget -O /tmp/a.html https://example.com
 run_win "wget --output-document /tmp/a.html (blocked)" \
   'wget --output-document /tmp/a.html https://example.com' 2
 run_win "curl -o /c/tmp/x (blocked)" 'curl -o /c/tmp/x https://example.com' 2
+OPTION_NAMED_FILE_DIR="$TEST_TMPDIR/option-named-file"
+mkdir "$OPTION_NAMED_FILE_DIR" && : >"$OPTION_NAMED_FILE_DIR/-o"
+for command in 'curl -T * C:/tmp/x' 'cp C:/tmp/x *'; do
+  expect "a glob is judged as written beside a file named -o: $command (allowed)" 0 \
+    --hook "$HOOK" --chdir "$OPTION_NAMED_FILE_DIR" --command "$command" -- OSTYPE=msys
+done
 run_win "curl https://example.com (allowed — no dest flag)" 'curl -sS https://example.com' 0
 run_win "curl -o ./out.html (allowed)" 'curl -o ./out.html https://example.com' 0
 run_win "curl URL containing /tmp (allowed — URL is not dest)" \
