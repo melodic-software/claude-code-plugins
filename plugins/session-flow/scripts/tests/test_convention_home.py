@@ -33,3 +33,19 @@ def test_reads_extra_concern_dirs_from_convention_home(tmp_path: Path) -> None:
     )
     cfg2 = convention_home.read_session_flow_yaml(custom, home)
     assert cfg2.get("extra_concern_dirs") == ["bench", "artifacts"]
+
+
+def test_parses_quotes_and_unindented_lists(tmp_path: Path) -> None:
+    config = tmp_path / "repo" / "docs" / "conventions" / "session-flow.yaml"
+    config.parent.mkdir(parents=True)
+    cases: list[tuple[str, object]] = [
+        ("dirs: don't x # note", "don't x"),
+        ("dirs: 'a # b' # note", "a # b"),
+        ("dirs: ['a, b', c]", ["a, b", "c"]),
+        ("dirs: []", []),
+        ("dirs:\n- a\n-\n- b # note\nnext: 1", ["a", "b"]),
+    ]
+    for text, expected in cases:
+        config.write_text(text, encoding="utf-8")
+        parsed = convention_home.read_session_flow_yaml(tmp_path / "repo", tmp_path)
+        assert parsed["dirs"] == expected

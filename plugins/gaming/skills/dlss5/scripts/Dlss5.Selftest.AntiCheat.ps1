@@ -15,6 +15,11 @@ function Test-AntiCheat {
         @($wa.discoveryGaps | Where-Object { $_ -like 'Battle.net:*product.db*' }).Count -eq 1 -and
         -not @($wa.antiCheat.unchecked | Where-Object { $_ -like 'Battle.net:*' }).Count
     )
+    $lockBin = LockDirectory "$tmp\gog\Witcher 3\bin"
+    try { $wl = Assess $wg } finally { $lockBin.Dispose() }
+    Assert 'a parent folder the on-disk scan cannot list is reported as unchecked' (
+        @($wl.antiCheat.unchecked | Where-Object { $_ -like 'on-disk scan:*Witcher 3\bin unreadable*' }).Count -eq 1
+    )
     $eg = "$tmp\m\EgsGame\Binaries"; Put "$tmp\m\EgsGame\.egstore\x.manifest" 'm'; Put "$eg\g.exe" 'exe'
     Assert 'assess names Epic from the .egstore marker' (((Get-Assessment $eg) |
                 ConvertFrom-Json).launcher -eq 'Epic Games Launcher')

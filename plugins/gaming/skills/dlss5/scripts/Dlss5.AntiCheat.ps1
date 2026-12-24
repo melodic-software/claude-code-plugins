@@ -22,7 +22,7 @@ function Find-AntiCheat {
             for ($i = 0; $i -lt 4; $i++) {
                 $p = Split-Path $p -Parent
                 if (-not $p -or $p.Length -le 3) { break }
-                Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue
+                Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue -ErrorVariable +err
             }
         }
     )
