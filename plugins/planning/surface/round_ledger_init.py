@@ -10,8 +10,6 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
-if not sys.dont_write_bytecode:
-    sys.dont_write_bytecode = True
 if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 

@@ -33,6 +33,7 @@ HOSTNAME = re.compile(
 )
 START_SECONDS = 30.0
 RETIRE_SECONDS = 600.0
+# TUNNEL_TOKEN takes precedence over --token-file: https://github.com/cloudflare/cloudflared/blob/2026.9.3/cmd/cloudflared/tunnel/subcommands.go
 TOKEN_ENV = (
     "TUNNEL_TOKEN",
     "TUNNEL_TOKEN_FILE",
@@ -95,6 +96,7 @@ def token_file_problem(path, what="tunnel token file", option="tunnel_token_file
     return None
 
 
+EVERYONE = "S-1-1-0"
 WINDOWS_ALLOWED = ("S-1-5-18", "S-1-5-32-544", "S-1-3-4")
 
 
@@ -192,7 +194,8 @@ def _windows_acl(path):
     ):
         return None
     if not present.value or not acl.value:
-        return me, ["S-1-1-0"]
+        # https://learn.microsoft.com/en-us/windows/win32/secauthz/null-dacls-and-empty-dacls
+        return me, [EVERYONE]
     sids = []
     for i in range(ctypes.c_uint16.from_address(acl.value + 4).value):
         ace = ctypes.c_void_p()

@@ -244,7 +244,7 @@ def open_link(d, url):
     try:
         if opener:
             return (
-                subprocess.run(  # noqa: S603
+                subprocess.run(  # noqa: S603  # false-positive: no shell, and the user's SHARED_BROWSER variable names the program
                     [opener, page.as_uri()],
                     check=False,
                     timeout=30,
