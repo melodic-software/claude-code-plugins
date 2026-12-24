@@ -31,9 +31,8 @@ rdt_many=""
 for ((rdt_i = 0; rdt_i < 40; rdt_i++)); do rdt_many+="$rdt_span $rdt_i "; done
 rdt_py 'more unparsable spans than the guard reads blocks' 2 "print(\"$rdt_many\")"
 rdt_py 'a root delete after more unparsable spans than the guard reads blocks' 2 "print(\"$rdt_many\")"$'\nimport shutil\nshutil.rmtree("/")'
-rdt_many=""
-for ((rdt_i = 0; rdt_i < 40; rdt_i++)); do rdt_many+=$'rm (x)\n'; done
-rdt_py 'more unparsable lines than the guard reads blocks' 2 "print(\"\"\"\`${rdt_many:0:98}\` \`${rdt_many:0:98}\` \`${rdt_many:0:98}\`\"\"\")"
+rdt_lines=$(rdt_rep $'rm (x)\n' 40)
+rdt_py 'more unparsable lines than the guard reads blocks' 2 "print(\"\"\"\`${rdt_lines:0:98}\` \`${rdt_lines:0:98}\` \`${rdt_lines:0:98}\`\"\"\")"
 rdt_py 'a span that parses as a root delete blocks' 2 'print("`rm -rf /`")'
 rdt_py 'a root delete on one line of an unparsable span blocks' 2 $'print("""`rm -rf /\nrm (x)`""")'
 rdt_py 'a root delete after an unparsable span blocks' 2 "print(\"$rdt_span \`rm -rf /\`\")"

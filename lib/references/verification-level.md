@@ -141,5 +141,5 @@ runs at every level.
 
 ## Named readers
 
-- `docs/plugin-philosophy.md`, `docs/contracts/config-cascade/README.md`
+- `docs/plugin-philosophy.md`, `lib/references/config-cascade.md`
 - Verification-gated plugins (`plugins/*/schemas/*.schema.json`, `plugins/*/reference/config.md`, `plugins/*/README.md`, `plugins/*/skills/*/SKILL.md`)

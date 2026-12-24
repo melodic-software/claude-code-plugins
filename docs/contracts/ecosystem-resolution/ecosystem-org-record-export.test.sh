@@ -19,14 +19,14 @@ expect "a record of a branch checked out in the clone supplies no command" "0|$R
 STANDARDS_DIR="$CLONE" run bash
 expect "nor does it when STANDARDS_DIR names that clone" "0|$RECORDED" "$(printed_record)"
 run
-expect "a record that only that branch has is not listed" "0|bash cross-cutting" "$RC|$(cut -f1 <<<"$OUT" | xargs)"
+expect "a record that only that branch has is not listed" "0|bash cross-cutting" "$(listed)"
 run bash
 printf 'check-cmd: "edited"\n' >"$(cut -f2 <<<"$OUT")"
 run bash
 expect "an edit of the printed file does not last" "0|$RECORDED" "$(printed_record)"
 printf 'globs: ["*.sh"]\n' >"$(folder "$CLONE")/planted.org.yaml"
 run
-expect "a file added beside it is not listed" "0|bash cross-cutting" "$RC|$(cut -f1 <<<"$OUT" | xargs)"
+expect "a file added beside it is not listed" "0|bash cross-cutting" "$(listed)"
 git -C "$CLONE" switch -q main
 
 export TMPDIR="$WORK/tmp"

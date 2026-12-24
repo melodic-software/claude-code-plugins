@@ -32,23 +32,34 @@ copy() {
   if checkout=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null); then
     printf '%s\n' "$checkout" >"$dest.checkout"
     plugin_name="$(basename "$1")"
+    local has_bundles=0
     if [[ -n "${PLUGIN_BUNDLE_ROOT:-}" ]] && declare -F overlay_plugin_bundles >/dev/null; then
       overlay_plugin_bundles "$dest" "$plugin_name" "$PLUGIN_BUNDLE_ROOT"
-    elif [[ -f "$checkout/scripts/plugin-bundles.txt" && -f "$trusted_root/scripts/assemble-plugins.sh" && -d "$checkout/plugins/$plugin_name" ]]; then
-      local rel_out=".dist/eval-copy.$$" err_out=""
-      rm -rf "${checkout:?}/${rel_out:?}"
-      if ! err_out="$(bash "$trusted_root/scripts/assemble-plugins.sh" --plugin "$plugin_name" --out-dir "$rel_out" --root "$checkout" 2>&1)"; then
-        rm -rf "${checkout:?}/${rel_out:?}"
-        echo "::error::assemble-plugins.sh failed for $plugin_name: $err_out" >&2
-        exit 1
+    else
+      if [[ -f "$trusted_root/scripts/lib/plugin-bundle-manifests.sh" ]]; then
+        # shellcheck source=scripts/lib/plugin-bundle-manifests.sh
+        . "$trusted_root/scripts/lib/plugin-bundle-manifests.sh"
+        plugin_bundle_manifests::check "$checkout"
+        has_bundles=$PLUGIN_BUNDLE_MANIFESTS_PRESENT
+      elif [[ -f "$checkout/scripts/plugin-bundles.txt" ]]; then
+        has_bundles=1
       fi
-      if [[ ! -d "$checkout/$rel_out/plugins/$plugin_name" ]]; then
+      if ((has_bundles)) && [[ -f "$trusted_root/scripts/assemble-plugins.sh" && -d "$checkout/plugins/$plugin_name" ]]; then
+        local rel_out=".dist/eval-copy.$$" err_out=""
         rm -rf "${checkout:?}/${rel_out:?}"
-        echo "::error::assemble-plugins.sh produced no directory at $checkout/$rel_out/plugins/$plugin_name" >&2
-        exit 1
+        if ! err_out="$(bash "$trusted_root/scripts/assemble-plugins.sh" --plugin "$plugin_name" --out-dir "$rel_out" --root "$checkout" 2>&1)"; then
+          rm -rf "${checkout:?}/${rel_out:?}"
+          echo "::error::assemble-plugins.sh failed for $plugin_name: $err_out" >&2
+          exit 1
+        fi
+        if [[ ! -d "$checkout/$rel_out/plugins/$plugin_name" ]]; then
+          rm -rf "${checkout:?}/${rel_out:?}"
+          echo "::error::assemble-plugins.sh produced no directory at $checkout/$rel_out/plugins/$plugin_name" >&2
+          exit 1
+        fi
+        cp -a "$checkout/$rel_out/plugins/$plugin_name/." "$dest/"
+        rm -rf "${checkout:?}/${rel_out:?}"
       fi
-      cp -a "$checkout/$rel_out/plugins/$plugin_name/." "$dest/"
-      rm -rf "${checkout:?}/${rel_out:?}"
     fi
   fi
 }

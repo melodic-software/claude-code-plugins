@@ -50,7 +50,7 @@ hooks plugin bundles many hooks of one concern. One-unit-per-plugin is not the n
 plugin per hook.
 
 - **Skills group by capability.** Distinct capabilities are distinct plugins; a single capability's
-  always-together facets bundle (e.g. a prototyping capability's `logic` and `ui` skills ship together).
+  always-together facets bundle (e.g. `prototype`'s `pressure-test` and `explore-directions` skills ship together).
 - **A skill splits only on distinct discovery intent, never per subcommand.** Two skills are
   warranted when their trigger vocabularies differ, because a user reaching for each says different
   things; a capability's subcommands stay action arguments of one skill. The restraint has a
@@ -82,8 +82,8 @@ procedure before choosing plugin and skill directories:
 3. **Name the focused skills by kind.** Action skills take focused action verbs; knowledge skills
    take focused noun phrases. When the split is facets-of-one-capability, keep the parent concept as
    the plugin name and move only the focused leaves below it. `prototype` is the worked precedent:
-   one throwaway-prototyping capability, distinct `logic` and `ui` discovery intents, shared
-   discipline at plugin scope.
+   one throwaway-prototyping capability, distinct `pressure-test` and `explore-directions` discovery
+   intents, shared discipline at plugin scope.
 4. **Preserve common policy once.** Put genuinely shared instructions/assets at plugin scope and
    have each sibling skill cite them. Do not duplicate a former mega-skill preamble into every leaf.
 5. **Prove trigger continuity.** Build a migration table mapping every old trigger phrase to one
@@ -397,7 +397,7 @@ against the plugin you actually invoked. Then:
    default action, run with `skills_root` pointed at `<root>` via `/skill-quality:setup`) flags a
    *missing* eval file only for action-router-shaped skills, because its check fires on a `## Actions`
    heading, so a warranted non-router skill (e.g. `debug`) passes `check` without flagging the gap. Rely on the
-   direct file check or the coverage snapshot, not a green `check`, to confirm presence.
+   direct file check, not a green `check`, to confirm presence.
 2. **Schema + quality lint.** `/evals:validate plugins/<plugin>/evals` checks suite cases. For a
    legacy file, `/skill-quality:check validate-evals <skill>` (same `skills_root`)
    validates `evals/evals.json` against the bundled schema, then runs the deterministic
@@ -448,7 +448,7 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   For a shared `lib/` file, `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch`
   writes one body for every carrier in fragment mode. `bump: none` does not pass for a carrier: CI's
   `scripts/sync-shared-copies.sh --check-bump origin/main` refuses it, and no Git hook runs that. A
-  plugin not yet on the list bumps its `version` and adds its `CHANGELOG.md` entry in the pull request.
+  new plugin's author adds its name to `scripts/fragment-plugins.txt`.
 - **Fragment format.** Front matter holds one key, `bump: major`, `minor`, `patch` or `none`. The body
   uses `###` sections named Added, Changed, Deprecated, Removed, Fixed or Security, each with text and
   no `#` or `##` heading. A `bump: none` fragment needs only a line saying why. A plugin whose shared
@@ -460,9 +460,8 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   as of 2026-10-30; recheck when that list changes the default for other marketplaces or the
   `autoUpdate` key).
 - **Breaking-change / changelog note per plugin.** A change to behavior a consumer depends on, such
-  as a renamed option, a moved config path, or a removed action, is described in the fragment (or,
-  for a plugin not yet in fragment mode, the `CHANGELOG.md` entry), and the release writes it into
-  the plugin's own `CHANGELOG.md`, so a consumer updating deliberately sees what shifted. A change
+  as a renamed option, a moved config path, or a removed action, is described in the fragment, and
+  the release writes it into the plugin's own `CHANGELOG.md`, so a consumer updating deliberately sees what shifted. A change
   that adds a new trust surface additionally re-triggers the plugin-acceptance security review below.
 - **A breaking change bumps major at 1.0 or above, and minor at 0.x** with a `**Breaking:**` note
   leading its entry, as item 4 of the
@@ -490,12 +489,9 @@ Claude Code loads the plugin in place or from a copy
 fetched 2026-10-04; recheck when that section changes which sources load in place):
 
 - **A marketplace added from a local path** (`claude plugin marketplace add <clone>`, or a
-  `directory` source in checked-in settings): every plugin here has a relative-path source
-  (`./plugins/<name>`), and such a plugin loads in place from the clone. Edits take effect at the
-  next session start or `/reload-plugins` with no version change. Claude Code still writes a
-  `cache/<marketplace>/<plugin>/<version>/` entry and a `gitCommitSha` in `installed_plugins.json`,
-  but `claude plugin list --json` reports the clone as `readFromFolder` (measured on Claude Code
-  2.1.289 with a throwaway local marketplace). No drift.
+  `directory` source in checked-in settings): only a relative-path source loads in place, and
+  every plugin here has a `git-subdir` source pinned to a commit on `dist`. The install is a copy of
+  that published commit, so edits in the clone do not reach it. Use "Local iteration" below.
 - **A Git-hosted marketplace** (`melodic-software/claude-code-plugins` from GitHub, the normal
   consumer install): Claude Code copies the plugin into `cache/<marketplace>/<plugin>/<version>/`
   and loads the copy. The manifest `version` comes first when it computes the version, so a later
@@ -508,8 +504,7 @@ fetched 2026-10-04; recheck when that section changes which sources load in plac
 For a copied install:
 
 - **Ship a release** when the merged result must reach consumers: a fragment, then the release pull
-  request (or a version bump, for a plugin not yet in fragment mode). It is the only delivery
-  vehicle (see bullets above).
+  request. It is the only delivery vehicle (see bullets above).
 - **Force a fresh copy:** `claude plugin uninstall <name>@<marketplace> --keep-data` then
   `install` again, then `enable`. `uninstall` drops enabled state, so skipping `enable` leaves
   the plugin silently absent rather than silently stale. `--keep-data` keeps
@@ -582,8 +577,7 @@ Tool-search deferral hides the tool *schema* from context until first use but do
 stdio spawn or the connect. That auto-start cost is why **no** marketplace plugin ships MCP:
 first-party custom servers (`miro`, `sql-server`) live in
 [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers), and third-party
-remote HTTP servers (like Suno) are registered directly by users. A credentialed SHIP additionally
-ships `defaultEnabled: false`, so its server does not auto-start for consumers who never opt in.
+remote HTTP servers (like Suno) are registered directly by users.
 
 **Uniform discriminator, applied to every server with no exemptions:**
 
@@ -598,16 +592,14 @@ ships `defaultEnabled: false`, so its server does not auto-start for consumers w
 2. **No CLI + plugin is *useless* without the server → SHIP.** Bundle it and map each secret to
    `userConfig` `sensitive` (below). "Useless" is a high bar met by a **dedicated** server-wrapper
    plugin (its entire capability *is* the server); a plugin that runs in a reduced mode without the
-   server is *degraded-but-functional* (rule 3), not a SHIP. A stdio SHIP owns its spawn: an `npx`
-   command needs a `cmd /c` wrapper on Windows (#58510 below), so prefer invoking a bundled
-   `node <server>`, which sidesteps #58510 entirely. The plugin ships the server's own source with
+   server is *degraded-but-functional* (rule 3), not a SHIP. A stdio SHIP owns its spawn: prefer
+   invoking a bundled `node <server>` over `npx` (see the Windows bullet below). The plugin ships the server's own source with
    its `package.json` and `package-lock.json`, and the server installs its third-party packages on
    first launch, as [on-demand dependencies](../lib/references/on-demand-dependencies.md) requires.
    Commit no `node_modules` and no bundle of third-party code: start it via a bundled `node` launcher
    that runs `npm ci --omit=dev --ignore-scripts` into a lockfile-keyed directory under
    `${CLAUDE_PLUGIN_DATA}` and then starts the server, exiting with cause and repair command on
-   failure, and verify two stdio starts in CI. (First-party custom MCP servers moved to
-   [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers).)
+   failure, and verify two stdio starts in CI.
 
    A SHIP that connects to a **credentialed external service** ships `defaultEnabled: false`. It
    installs disabled and the consumer opts in, so enabling the marketplace does not auto-start a
@@ -727,10 +719,9 @@ For each skill/hook/agent being migrated:
    delivery" above.
 11. **Publish.** Set `keywords` and `metadata.category` (from [catalog-taxonomy.md](catalog-taxonomy.md))
     in `plugin.json`, add an entry with `name` and `source` to `.claude-plugin/marketplace.json`, and run
-    `node scripts/generate-marketplace.mjs`, which writes the entry's `category` and `tags`. The plugin `source` is the
-    `./`-prefixed relative path (e.g. `./plugins/<name>`). Bare names fail `claude plugin validate --strict`
-    even with `metadata.pluginRoot` set, despite the marketplaces-doc example to the contrary (verified
-    2026-06-23). Then run `claude plugin validate --strict <repo-root>` to validate the **catalog manifest
+    `node scripts/generate-marketplace.mjs`, which projects the entry's other fields from `plugin.json`. The published `source` is a
+    `git-subdir` object: the repository's HTTPS `.git` `url`, `path` `plugins/<name>`, `ref` `dist`, and
+    the `sha` of a `dist` commit, which each release of the plugin updates. Then run `claude plugin validate --strict <repo-root>` to validate the **catalog manifest
     itself**: a bad entry surfaces only there, not in per-plugin validation. The catalog page
     (`docs/catalog.md`) regenerates from the manifests, so run `node scripts/generate-catalog.mjs`.
 
@@ -856,8 +847,8 @@ interpolation, or what a plugin may bundle.
      and [Distribute through organization settings](https://code.claude.com/docs/en/plugins/host-marketplace#distribute-through-organization-settings).
      As of 2026-10-07. Recheck when the archive section makes `sha256` required or changes the URL
      rules, or when organization sync starts accepting `archive`. Enforced by `scripts/validate-plugin-contracts.mjs`
-     over `.claude-plugin/marketplace.json`. This marketplace publishes every plugin as a relative path
-     (`"source": "./plugins/<name>"`), so no entry uses `archive` today; the rule governs the first that
+     over `.claude-plugin/marketplace.json`. This marketplace publishes every plugin as a `git-subdir`
+     source pinned to a `dist` commit, so no entry uses `archive` today; the rule governs the first that
      does.
 7. **Main-thread and PATH surfaces.** A plugin `settings.json` `agent` entry takes over the
    consumer's main thread, and is prohibited by default per the component stance table in
@@ -880,12 +871,12 @@ authority.
 | Feature | Position | Rationale |
 |---|---|---|
 | `strict` per entry | adopt default (`true`; omit the field) | No entry in `.claude-plugin/marketplace.json` sets `strict`. Every plugin here ships `plugin.json`. Default `strict: true` keeps that file the component authority. `strict: false` with entry component fields is rejected: that is marketplace-entry-as-definition, which this catalog does not use. Source: [strict mode](https://code.claude.com/docs/en/plugins/marketplace-reference#strict-mode). |
-| `renames` | reject | `.claude-plugin/marketplace.json` carries no `renames` map. A rename is a clean break: an old-name install gets `Plugin "<name>" not found in marketplace` and the consumer re-enables the new name. Source: [migrate users with a renames map](https://code.claude.com/docs/en/plugins/host-marketplace#migrate-users-with-a-renames-map). |
+| `renames` | reject | `.claude-plugin/marketplace.json` carries no `renames` map. See "Version pinning and update delivery" above. Source: [migrate users with a renames map](https://code.claude.com/docs/en/plugins/host-marketplace#migrate-users-with-a-renames-map). |
 | `userConfig` | adopt | Sanctioned mechanism for tokens, paths, and toggles. Declare `sensitive: true` for credentials. Already in use. Source: [user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration). |
 | `channels` | defer | Component-stances Wait: no fleet gap. Re-verify before a plugin binds a message channel. Source: the Channels row of [Component stances](plugin-philosophy.md#component-stances). |
-| Relative-path sources vs a URL marketplace add | design-around | Relative `./plugins/<name>` sources resolve only when Claude Code has the marketplace files (`github`, `git`, `file`, `directory`). A marketplace `url` fetch of `marketplace.json` alone cannot resolve them. This catalog stays a GitHub git marketplace; do not publish it as a JSON URL. Source: [relative path plugin source](https://code.claude.com/docs/en/plugins/marketplace-reference#relative-path-plugin-source) for the source types and [avoid relative-path entries in a URL-hosted marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#avoid-relative-path-entries-in-a-url-hosted-marketplace), as of 2026-10-30; recheck when either section changes which marketplace sources resolve relative paths. |
+| Relative-path sources vs a URL marketplace add | design-around | No entry uses a relative path today; the constraint applies if one returns. Relative `./plugins/<name>` sources resolve only when Claude Code has the marketplace files (`github`, `git`, `file`, `directory`). A marketplace `url` fetch of `marketplace.json` alone cannot resolve them. This catalog stays a GitHub git marketplace; do not publish it as a JSON URL. Source: [relative path plugin source](https://code.claude.com/docs/en/plugins/marketplace-reference#relative-path-plugin-source) for the source types and [avoid relative-path entries in a URL-hosted marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#avoid-relative-path-entries-in-a-url-hosted-marketplace), as of 2026-10-30; recheck when either section changes which marketplace sources resolve relative paths. |
 | `command` plugin source | reject | None in this catalog. Claude Code shows the user the command and runs it only once they accept it, then runs it at every install and update and once per session; an administrator blocks the source with `disableCommandPluginSources`. Source: [command plugin source](https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source) and, for accepting the command, [install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell), as of 2026-10-30; recheck when either section changes how the command is accepted or when it runs. |
-| `headersHelper` | reject | Requires `strict: false` on the entry and takes effect only on an `archive` source. Background auto-update skips it. This catalog is relative-path, not archive. Sources, as of 2026-10-30: [add a headersHelper to a plugin entry](https://code.claude.com/docs/en/plugins/host-marketplace#add-a-headershelper-to-a-plugin-entry) for `strict: false`, [validation messages](https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages) for the `archive`-only effect, and [which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update) for the skip. Recheck when one of those sections changes the fact cited from it. |
+| `headersHelper` | reject | Requires `strict: false` on the entry and takes effect only on an `archive` source. Background auto-update skips it. This catalog is `git-subdir`, not archive. Sources, as of 2026-10-30: [add a headersHelper to a plugin entry](https://code.claude.com/docs/en/plugins/host-marketplace#add-a-headershelper-to-a-plugin-entry) for `strict: false`, [validation messages](https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages) for the `archive`-only effect, and [which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update) for the skip. Recheck when one of those sections changes the fact cited from it. |
 | Version computation | adopt as constraint | Rung order: `plugin.json` `version`, then the entry `version`, then source-type (git SHA, archive digest, or unknown). This catalog pins `version` in every `plugin.json` so updates are explicit. Do not omit it to track SHA. Source: [how Claude Code computes the version](https://code.claude.com/docs/en/plugins/loading#how-claude-code-computes-the-version). |
 | `bin/` under org-managed distribution | adopt as constraint: no plugin but `external-agents` ships a top-level `bin/` | Documented constraint ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#distribute-through-organization-settings), fetched 2026-09-29; repeated on [sync your organization's plugins](https://claude.com/docs/plugins/org-sync#keep-executables-out-of-the-top-level-bin-directory)): "**Top-level `bin/` directory**: claude.ai rejects a plugin that has one and syncs the rest of the marketplace. The error message starts with `Plugin contains a top-level bin/ directory`. Keep executables in another directory, such as `scripts/`, and reference them as `${CLAUDE_PLUGIN_ROOT}/scripts/<name>` from your hooks or MCP server configs". The `source-control` wrappers live under `plugins/source-control/scripts/` and `babysit-prs` invokes them by their `${CLAUDE_PLUGIN_ROOT}/scripts/` paths, and `scripts/check-plugin-manifest-presence.sh` fails any other plugin that adds a `bin/`. `external-agents` ships its public command there, so organization sync skips it: see the `bin/` row of [Component stances](plugin-philosophy.md#component-stances). |
 | Submit plugins to `claude-community` | reject | This repository is the distribution channel. `claude-community` is Anthropic's third-party catalog with a separate submission bar. Forks may list there; this fleet does not. This is a decision, not a permanent ban: revisit it if a specific plugin gets outside demand. Source: [Anthropic's marketplaces](https://code.claude.com/docs/en/plugins/anthropic-marketplaces#anthropic%E2%80%99s-marketplaces). |
@@ -965,18 +956,13 @@ Reintegration (below) covers a repo that already ran an in-repo copy and now swi
    install <plugin>@<marketplace> --scope project --config KEY=VALUE …` (repeatable, schema-validated).
    Where the values are stored, whatever the enable scope, is in
    [Configuration ownership and scope](plugin-philosophy.md#configuration-ownership-and-scope).
-   Re-running that command later against an already-installed plugin prints `already installed`
-   **and still writes the value** (smoke-test C), so a headless reconfiguration is another `--config`
-   install rather than an uninstall/reinstall. The verified-version record, which covers a
-   same-scope `--scope project` rerun of a `string` option, lives in the
-   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#verified-version-record).
-   A rejected value still exits 0, so read the stored value back rather than assuming the write
-   landed. For a non-sensitive option, read it
-   from where that storage rule puts it, not from the project
-   settings this command names; a `sensitive` value is absent from settings entirely (smoke-test A)
-   and cannot be verified this way. Interactively, `/plugin configure` owns personal
-   `userConfig`; an explicit setup skill owns any separate tracked project configuration declared by
-   the plugin.
+   To change a value later, follow the
+   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#the-routes).
+   On an install rerun, a rejected value still exits 0, so read the stored value back rather than
+   assuming the write landed. For a non-sensitive option, read it from where that storage rule puts
+   it, not from the project settings this command names; a `sensitive` value is absent from settings
+   entirely (smoke-test A) and cannot be verified this way.
+   An explicit setup skill owns any separate tracked project configuration declared by the plugin.
 4. **Headless prompting caveat.** Install never prompts non-interactively, and a required `userConfig`
    option left unset does **not** block the install; it stays advisory until set (smoke-test C). Seed
    every required option on the install command so the plugin does not run unconfigured.
@@ -1022,17 +1008,9 @@ options to a published plugin for a single consumer's low-value nicety.
    marketplace does not install its plugins, so do both explicitly at project scope: `claude plugin
    marketplace add <repo> --scope project` then `claude plugin install <plugin>@<marketplace> --scope
    project --config KEY=VALUE …`, seeding every
-   non-default `userConfig` toggle on that install command. Re-running it later against an
-   already-installed plugin prints `already installed` **and still writes the value** (smoke-test C),
-   so a headless reconfiguration is another `--config` install, not an uninstall/reinstall. The
-   verified-version record, which covers a same-scope `project` rerun of a `string` option (the
-   scope this step uses), lives in the
-   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#verified-version-record).
-   A rejected value still exits 0, so read the stored value back before reporting a
-   project-scope reconfiguration as applied. For a non-sensitive option, read it from where
-   [Configuration ownership and scope](plugin-philosophy.md#configuration-ownership-and-scope) puts it whatever the enable
-   scope, not from the project settings this command names; a
-   `sensitive` value is absent from settings entirely (smoke-test A) and cannot be verified this way.
+   non-default `userConfig` toggle on that install command. To change a value
+   later, and to read it back before reporting it as applied, follow step 3 of
+   [Fresh-consumer onboarding](#fresh-consumer-onboarding).
    **Exception:** a `directory`/`file` relative-path entry in checked-in project settings resolves
    against the repo checkout (cloud sessions included). See
    [`docs/cloud-sessions.md`](cloud-sessions.md). Otherwise the marketplace is known but the plugin is absent, and step 3's

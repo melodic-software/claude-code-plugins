@@ -3,11 +3,10 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { listAllBundleManifestFiles } from "./plugin-bundles/manifest-files.ts";
 
 const REGISTRY = "lib/view-registry.mjs";
 const EXEMPTIONS = "scripts/view-medium-list-exemptions.txt";
-const BUNDLES = "scripts/plugin-bundles.txt";
-const SHARED = "scripts/shared-copies.txt";
 const SHARED_SOURCE = "lib/rendered-view.md";
 const SKIP_FILES = new Set(["CHANGELOG.md", "README.md"]);
 const SKIP_DIRS = new Set([".git", "node_modules"]);
@@ -73,10 +72,7 @@ const listRows = (file) =>
     : [];
 
 function loadSkipSet(root) {
-  const manifestRows = [BUNDLES, SHARED]
-    .map((rel) => path.join(root, rel))
-    .filter((full) => existsSync(full))
-    .flatMap((full) => listRows(full));
+  const manifestRows = listAllBundleManifestFiles(root).flatMap((rel) => listRows(path.join(root, rel)));
   return new Set(
     manifestRows
       .map((l) => l.split(/\s+/))
@@ -94,7 +90,7 @@ export function collect(root) {
   for (const producerId of producers) {
     const dir = producerDir(producerId);
     if (!existsSync(path.join(root, dir))) continue;
-    for (const rel of walk(root, dir, skip).sort()) {
+    for (const rel of walk(root, dir, skip).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
       for (const { line, ids: hit } of listings(rel, readFileSync(path.join(root, rel), "utf8"), ids)) {
         if (!flagged.has(producerId)) flagged.set(producerId, []);
         flagged.get(producerId).push(`${rel}:${line}: ${hit.map((id) => `\`${id}\``).join(", ")}`);
@@ -133,7 +129,13 @@ function validateExemptionRows(rows, producers, flagged) {
   return { findings, exempt };
 }
 
-export function main(argv, out = { log: console.log, error: console.error }) {
+export function main(
+  argv,
+  out = {
+    log: (m) => process.stdout.write(`${m}\n`),
+    error: (m) => process.stderr.write(`${m}\n`),
+  },
+) {
   const root = parseRootArg(argv);
   if (!root) {
     out.error("usage: check-view-medium-lists.mjs [--root <repo>]");

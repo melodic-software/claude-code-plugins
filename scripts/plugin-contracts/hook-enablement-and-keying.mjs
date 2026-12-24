@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { parseBundleManifest } from "../plugin-bundles/bundle-manifest.ts";
+import { listAllBundleManifestFiles } from "../plugin-bundles/manifest-files.ts";
 import { emptyResult } from "./context.mjs";
 
 const PLUGIN_ROOT_TOKEN = "$" + "{CLAUDE_PLUGIN_ROOT}";
@@ -119,18 +119,21 @@ function checkHookEnablement(ctx, fail) {
 }
 
 function loadBundledStateKeyPlugins(ctx) {
-  const manifestFull = join(ctx.root, "scripts", "plugin-bundles.txt");
-  if (!existsSync(manifestFull)) {
+  const primaryFiles = listAllBundleManifestFiles(ctx.root, { includeLegacy: false });
+  if (primaryFiles.length === 0) {
     return new Set();
   }
-  const manifest = parseBundleManifest(ctx.read(manifestFull), "scripts/plugin-bundles.txt");
   const bundled = new Set();
-  for (const entry of manifest.entries) {
-    if (
-      entry.canonical === "lib/state-key.sh" &&
-      entry.destination === `plugins/${entry.plugin}/lib/state-key.sh`
-    ) {
-      bundled.add(entry.plugin);
+  for (const rel of primaryFiles) {
+    const manifestFull = join(ctx.root, ...rel.split("/"));
+    const manifest = parseBundleManifest(ctx.read(manifestFull), rel);
+    for (const entry of manifest.entries) {
+      if (
+        entry.canonical === "lib/state-key.sh" &&
+        entry.destination === `plugins/${entry.plugin}/lib/state-key.sh`
+      ) {
+        bundled.add(entry.plugin);
+      }
     }
   }
   return bundled;

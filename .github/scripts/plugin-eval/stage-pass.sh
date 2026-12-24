@@ -17,9 +17,18 @@ case "$DIR" in
   */plugins/*) checkout="$(cd "${DIR%/plugins/*}" 2>/dev/null && pwd || true)" ;;
   *) checkout="" ;;
 esac
+checkout_has_bundles=0
+if [[ -n "$checkout" && -f .base/scripts/lib/plugin-bundle-manifests.sh ]]; then
+  # shellcheck source=scripts/lib/plugin-bundle-manifests.sh
+  . .base/scripts/lib/plugin-bundle-manifests.sh
+  plugin_bundle_manifests::check "$checkout"
+  checkout_has_bundles=$PLUGIN_BUNDLE_MANIFESTS_PRESENT
+elif [[ -n "$checkout" && -f "$checkout/scripts/plugin-bundles.txt" ]]; then
+  checkout_has_bundles=1
+fi
 if [[ "$DIR" == .head/* || "$DIR" == */.head/* ]]; then
   bundle_root=".base"
-elif [[ -n "$checkout" && -f "$checkout/scripts/plugin-bundles.txt" ]]; then
+elif ((checkout_has_bundles)); then
   bundle_root="$checkout"
 else
   bundle_root=".base"

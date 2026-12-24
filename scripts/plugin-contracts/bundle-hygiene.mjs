@@ -3,10 +3,10 @@ import { join } from "node:path";
 
 import { createNodeFsPort } from "../plugin-bundles/adapters.ts";
 import { loadBundleManifest } from "../plugin-bundles/assembler.ts";
-import { PRIMARY_MANIFEST_PATH } from "../plugin-bundles/bundle-manifest.ts";
+import { PRIMARY_MANIFEST_DIR } from "../plugin-bundles/bundle-manifest.ts";
+import { listAllBundleManifestFiles } from "../plugin-bundles/manifest-files.ts";
 import { emptyResult, escapeRegExp } from "./context.mjs";
 
-const BUNDLE_MANIFEST_REL = PRIMARY_MANIFEST_PATH;
 const MARKETPLACE_REL = ".claude-plugin/marketplace.json";
 const EMBEDDED_PROGRAM_RE = /[A-Za-z0-9_.-]+\.(?:awk|jq)/gu;
 
@@ -19,7 +19,7 @@ function joinPosix(dir, file) {
   return dir.length > 0 ? `${dir}/${file}` : file;
 }
 
-function verifyBundledPluginsPinnedInCatalog(ctx, entries, fail) {
+function verifyBundledPluginsPinnedInCatalog(ctx, entries, manifestLabel, fail) {
   const marketplaceFull = join(ctx.root, ...MARKETPLACE_REL.split("/"));
   if (!existsSync(marketplaceFull)) {
     return;
@@ -48,7 +48,7 @@ function verifyBundledPluginsPinnedInCatalog(ctx, entries, fail) {
     if (typeof source !== "object" || source === null || source.source !== "git-subdir") {
       fail(
         marketplaceFull,
-        `plugin "${plugin}" has entries in ${BUNDLE_MANIFEST_REL} but its catalog source is not a git-subdir pin (cut over ${MARKETPLACE_REL} to git-subdir before migrating copies out of main)`,
+        `plugin "${plugin}" has entries in ${manifestLabel} but its catalog source is not a git-subdir pin (cut over ${MARKETPLACE_REL} to git-subdir before migrating copies out of main)`,
       );
     }
   }
@@ -74,7 +74,11 @@ function findReferencedSiblingPrograms(ctx, canonical) {
   return [...siblings.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-function verifyProgramRegistered({ entry, programRel, allowsLib, combinedDestinations, manifestFull, fail }) {
+function entryManifestPath(ctx, entry, fallbackManifestFull) {
+  return entry.sourceFile ? join(ctx.root, ...entry.sourceFile.split("/")) : fallbackManifestFull;
+}
+
+function verifyProgramRegistered({ ctx, entry, programRel, allowsLib, combinedDestinations, manifestFull, fail }) {
   const programName = programRel.slice(programRel.lastIndexOf("/") + 1);
   const beside = joinPosix(posixDirname(entry.destination), programName);
   const inLib = `plugins/${entry.plugin}/lib/${programName}`;
@@ -83,8 +87,8 @@ function verifyProgramRegistered({ entry, programRel, allowsLib, combinedDestina
   if (!matchedBeside && !matchedLib) {
     const expected = allowsLib ? `${beside} or ${inLib}` : beside;
     fail(
-      manifestFull,
-      `${entry.destination} reads ${programRel}, but no copy is registered as ${expected} in scripts/plugin-bundles.txt or scripts/shared-copies.txt`,
+      entryManifestPath(ctx, entry, manifestFull),
+      `${entry.destination} reads ${programRel}, but no copy is registered as ${expected} in ${PRIMARY_MANIFEST_DIR}/*.txt or scripts/shared-copies.txt`,
     );
   }
 }
@@ -105,17 +109,17 @@ function verifyBundledShellProgramsRegistered({
       referencedByCanonical.set(entry.canonical, referenced);
     }
     for (const [programRel, allowsLib] of referenced) {
-      verifyProgramRegistered({ entry, programRel, allowsLib, combinedDestinations, manifestFull, fail });
+      verifyProgramRegistered({ ctx, entry, programRel, allowsLib, combinedDestinations, manifestFull, fail });
     }
   }
 }
 
-function verifyBundleDestinationsUncommitted(ctx, entries, fail) {
+function verifyBundleDestinationsUncommitted(ctx, entries, manifestFull, manifestLabel, fail) {
   for (const entry of entries) {
     const canonicalFull = join(ctx.root, ...entry.canonical.split("/"));
     if (!existsSync(canonicalFull)) {
       fail(
-        join(ctx.root, ...BUNDLE_MANIFEST_REL.split("/")),
+        entryManifestPath(ctx, entry, manifestFull),
         `canonical source "${entry.canonical}" for "${entry.destination}" does not exist`,
       );
     }
@@ -123,7 +127,7 @@ function verifyBundleDestinationsUncommitted(ctx, entries, fail) {
     if (ctx.pluginFileSet.has(destFull) || existsSync(destFull)) {
       fail(
         destFull,
-        `committed bundle copy exists under plugins/ while ${BUNDLE_MANIFEST_REL} is active (assembled at build time from "${entry.canonical}")`,
+        `committed bundle copy exists under plugins/ while ${manifestLabel} is active (assembled at build time from "${entry.canonical}")`,
       );
     }
   }
@@ -131,18 +135,20 @@ function verifyBundleDestinationsUncommitted(ctx, entries, fail) {
 
 export function checkBundleHygiene(ctx) {
   const result = emptyResult();
-  const manifestFull = join(ctx.root, ...BUNDLE_MANIFEST_REL.split("/"));
-  if (!existsSync(manifestFull)) {
+  const primaryFiles = listAllBundleManifestFiles(ctx.root, { includeLegacy: false });
+  if (primaryFiles.length === 0) {
     return result;
   }
 
+  const manifestLabel = primaryFiles.length === 1 ? primaryFiles[0] : `${PRIMARY_MANIFEST_DIR}/*.txt`;
+  const manifestFull = join(ctx.root, ...primaryFiles[0].split("/"));
   const fail = (filePath, message) => result.failures.push(ctx.formatPath(filePath, message));
   const fsPort = createNodeFsPort(ctx.root);
 
   let manifest;
   let combined;
   try {
-    ({ manifest } = loadBundleManifest(fsPort, BUNDLE_MANIFEST_REL));
+    ({ manifest } = loadBundleManifest(fsPort, primaryFiles));
     ({ manifest: combined } = loadBundleManifest(fsPort));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -150,7 +156,7 @@ export function checkBundleHygiene(ctx) {
     return result;
   }
 
-  verifyBundledPluginsPinnedInCatalog(ctx, manifest.entries, fail);
+  verifyBundledPluginsPinnedInCatalog(ctx, manifest.entries, manifestLabel, fail);
   verifyBundledShellProgramsRegistered({
     ctx,
     entries: manifest.entries,
@@ -158,6 +164,6 @@ export function checkBundleHygiene(ctx) {
     manifestFull,
     fail,
   });
-  verifyBundleDestinationsUncommitted(ctx, manifest.entries, fail);
+  verifyBundleDestinationsUncommitted(ctx, manifest.entries, manifestFull, manifestLabel, fail);
   return result;
 }

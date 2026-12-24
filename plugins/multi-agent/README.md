@@ -64,9 +64,9 @@ lines, and the hook below confines its fetches. The
 workflow returns findings and, for the defaults, a proposed diff; applying any
 of it is a reviewed edit.
 
-The `docs-fetcher`, `drift-checker`, `registry-fetcher` and `registry-judge` definitions set `omitClaudeMd: true`:
-each reads untrusted pages and follows only the prompt its workflow gives it,
-so all four opt out of the CLAUDE.md instruction hierarchy. The pointer sits
+The `board-reader`, `docs-fetcher`, `drift-checker`, `registry-fetcher` and `registry-judge` definitions set `omitClaudeMd: true`:
+each reads untrusted pages and follows only the prompt its workflow or skill gives it,
+so all five opt out of the CLAUDE.md instruction hierarchy. The pointer sits
 here, not in the agent bodies, so none spends a fetch on it.
 
 - **Pointer**: when you need what the field drops and what still loads, fetch

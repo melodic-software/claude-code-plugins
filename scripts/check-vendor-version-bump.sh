@@ -11,6 +11,8 @@ self="$(basename "$0")"
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 
 if ! jq --version >/dev/null 2>&1; then
   echo "$self: jq is required to read manifest versions; refusing to pass without it" >&2
@@ -36,11 +38,11 @@ if ! changed_files::into changed_paths "$mb" --include-deleted --no-renames -- p
 fi
 
 declare -A bundle_dests=()
-if [[ -f scripts/plugin-bundles.txt ]]; then
+if plugin_bundle_manifests::exists .; then
   while read -r _src _dest _; do
     [[ -n "$_src" && "$_src" != \#* && -n "${_dest:-}" ]] || continue
     bundle_dests["$_dest"]=1
-  done <scripts/plugin-bundles.txt
+  done < <(plugin_bundle_manifests::cat .)
 fi
 
 changed_plugins=()

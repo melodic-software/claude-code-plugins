@@ -27,6 +27,7 @@ jobs:
       schedule-path: .github/recurring-schedule.json
       call-budget: "50"
       checkout-ref: ${{ github.sha }}
+      dead-suppressions-prepare-script: .github/scripts/maintenance-file-recurring-issues/add-plugin-bundles.sh
       dead-suppressions-exclude: |
         [
           {

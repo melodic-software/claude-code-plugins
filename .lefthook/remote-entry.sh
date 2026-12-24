@@ -46,8 +46,18 @@ assemble_remote_plugin() {
   _rel=${_s#"$_root"/}
   _after=${_rel#plugins/}
   _plugin=${_after%%/*}
-  _manifest="$_root/scripts/plugin-bundles.txt"
-  if [ ! -f "$_manifest" ]; then
+  _has_manifest=0
+  if [ -f "$_root/scripts/plugin-bundles.txt" ]; then
+    _has_manifest=1
+  elif [ -d "$_root/scripts/plugin-bundles.d" ]; then
+    for _m in "$_root/scripts/plugin-bundles.d"/*.txt; do
+      if [ -f "$_m" ]; then
+        _has_manifest=1
+        break
+      fi
+    done
+  fi
+  if [ "$_has_manifest" -eq 0 ]; then
     return 0
   fi
   _cache_root="$_root/.dist/remote-hooks"
@@ -70,7 +80,7 @@ assemble_remote_plugin() {
   if [ -n "$_head" ] && [ "$_is_lefthook_remote" -eq 0 ] && command -v git >/dev/null 2>&1; then
     _dirty=$(
       unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY
-      git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts scripts/plugin-bundles.txt scripts/plugin-bundle-parts.txt scripts/shared-copy-parts.txt 2>/dev/null || true
+      git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts scripts/plugin-bundles.txt scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt scripts/shared-copy-parts.txt 2>/dev/null || true
     )
     if [ -n "$_dirty" ]; then
       _head=""
@@ -88,19 +98,23 @@ assemble_remote_plugin() {
     _target=""
   fi
   _has_bundle=0
-  while IFS=' 	' read -r _src _dst _rest; do
-    case "$_src" in
-      '' | '#'*) continue ;;
-      *) ;;
-    esac
-    case "$_dst" in
-      "plugins/$_plugin/"*)
-        _has_bundle=1
-        break
-        ;;
-      *) ;;
-    esac
-  done <"$_manifest"
+  for _manifest in "$_root/scripts/plugin-bundles.txt" "$_root/scripts/plugin-bundles.d"/*.txt; do
+    [ -f "$_manifest" ] || continue
+    while IFS=' 	' read -r _src _dst _rest; do
+      case "$_src" in
+        '' | '#'*) continue ;;
+        *) ;;
+      esac
+      case "$_dst" in
+        "plugins/$_plugin/"*)
+          _has_bundle=1
+          break
+          ;;
+        *) ;;
+      esac
+    done <"$_manifest"
+    [ "$_has_bundle" -eq 1 ] && break
+  done
   if [ "$_has_bundle" -eq 0 ]; then
     return 0
   fi
@@ -112,44 +126,47 @@ assemble_remote_plugin() {
     return 1
   }
   _cr=$(printf '\r')
-  while IFS=' 	' read -r _src _dst _rest; do
-    case "$_src" in
-      '' | '#'*) continue ;;
-      *) ;;
-    esac
-    _dst=${_dst%"$_cr"}
-    [ -n "$_dst" ] || continue
-    case "$_dst" in
-      "plugins/$_plugin/"*)
-        _sub=${_dst#"plugins/$_plugin/"}
-        _dst_dir="$_stage/${_sub%/*}"
-        mkdir -p "$_dst_dir" || {
-          rm -rf "$_stage"
-          return 1
-        }
-        cp -p "$_root/$_src" "$_stage/$_sub" || {
-          rm -rf "$_stage"
-          return 1
-        }
-        for _parts in "$_root/scripts/plugin-bundle-parts.txt" "$_root/scripts/shared-copy-parts.txt"; do
-          [ -f "$_parts" ] || continue
-          while IFS=' 	' read -r _p_can _p_part _p_rest; do
-            case "$_p_can" in
-              '' | '#'*) continue ;;
-              *) ;;
-            esac
-            _p_part=${_p_part%"$_cr"}
-            [ "$_p_can" = "$_src" ] && [ -n "$_p_part" ] || continue
-            cp -p "$_root/$_p_part" "$_dst_dir/${_p_part##*/}" || {
-              rm -rf "$_stage"
-              return 1
-            }
-          done <"$_parts"
-        done
-        ;;
-      *) ;;
-    esac
-  done <"$_manifest"
+  for _manifest in "$_root/scripts/plugin-bundles.txt" "$_root/scripts/plugin-bundles.d"/*.txt; do
+    [ -f "$_manifest" ] || continue
+    while IFS=' 	' read -r _src _dst _rest; do
+      case "$_src" in
+        '' | '#'*) continue ;;
+        *) ;;
+      esac
+      _dst=${_dst%"$_cr"}
+      [ -n "$_dst" ] || continue
+      case "$_dst" in
+        "plugins/$_plugin/"*)
+          _sub=${_dst#"plugins/$_plugin/"}
+          _dst_dir="$_stage/${_sub%/*}"
+          mkdir -p "$_dst_dir" || {
+            rm -rf "$_stage"
+            return 1
+          }
+          cp -p "$_root/$_src" "$_stage/$_sub" || {
+            rm -rf "$_stage"
+            return 1
+          }
+          for _parts in "$_root/scripts/plugin-bundle-parts.txt" "$_root/scripts/shared-copy-parts.txt"; do
+            [ -f "$_parts" ] || continue
+            while IFS=' 	' read -r _p_can _p_part _p_rest; do
+              case "$_p_can" in
+                '' | '#'*) continue ;;
+                *) ;;
+              esac
+              _p_part=${_p_part%"$_cr"}
+              [ "$_p_can" = "$_src" ] && [ -n "$_p_part" ] || continue
+              cp -p "$_root/$_p_part" "$_dst_dir/${_p_part##*/}" || {
+                rm -rf "$_stage"
+                return 1
+              }
+            done <"$_parts"
+          done
+          ;;
+        *) ;;
+      esac
+    done <"$_manifest"
+  done
   if [ -n "$_target" ]; then
     if [ -d "$_target" ]; then
       rm -rf "$_stage"

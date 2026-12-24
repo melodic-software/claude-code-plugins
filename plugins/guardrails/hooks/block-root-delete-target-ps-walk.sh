@@ -11,7 +11,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 rdt_ps_walk() {
   local __s="$1" __n=${#1} __i=0
   local -a __words=() __sv=() __svn=() __svp=() __svk=() __svd=() __sf=() __sfn=()
-  local __word="" __in=0 __q="" __c __nxt __cont=0
+  local __word="" __in=0 __q="" __c __nxt __cont=0 __run __win
   local rdt_ps_piped=0 rdt_ps_dec=0 rdt_ps_lvl_dec=0 rdt_ps_pipe_dec=0 rdt_ps_after_pipe=0
   local rdt_ps_item=0 rdt_ps_lvl_item=0 rdt_ps_call=0 rdt_ps_nst=0 rdt_ps_pass=0 rdt_ps_feed_in=0
   local -a rdt_ps_feed=() rdt_ps_grp=()
@@ -123,8 +123,17 @@ rdt_ps_walk() {
   }
 
   while ((__i < __n)); do
-    __c="${__s:__i:1}"
-    __nxt="${__s:__i+1:1}"
+    __win="${__s:__i:64}"
+    __run="${__win%%[!A-Za-z0-9_.:=/\\-]*}"
+    if [[ -n "$__run" ]]; then
+      __word+="$__run"
+      __in=1
+      __cont=0
+      __i=$((__i + ${#__run}))
+      continue
+    fi
+    __c="${__win:0:1}"
+    __nxt="${__win:1:1}"
     if [[ -n "$__q" ]]; then
       if [[ "$__q" == "'" ]]; then
         if [[ "$__c" == "'" ]]; then

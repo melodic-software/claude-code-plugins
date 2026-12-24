@@ -33,16 +33,17 @@ function isolatedGitEnv(): NodeJS.ProcessEnv {
 function initTempGitRepo(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-bundles-adapters-"));
   const env = isolatedGitEnv();
-  execFileSync("git", ["init", "-q"], { cwd: dir, env });
-  execFileSync("git", ["config", "user.name", "Test"], { cwd: dir, env });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, env });
-  execFileSync("git", ["config", "commit.gpgsign", "false"], { cwd: dir, env });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env });
+  git("init", "-q");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  git("config", "commit.gpgsign", "false");
   fs.mkdirSync(path.join(dir, "plugins", "alpha"), { recursive: true });
   fs.writeFileSync(path.join(dir, ".gitignore"), ".env\n");
   fs.writeFileSync(path.join(dir, "plugins", "alpha", "keep.txt"), "tracked\n");
   fs.writeFileSync(path.join(dir, "plugins", "alpha", ".env"), "SECRET=1\n");
-  execFileSync("git", ["add", ".gitignore", "plugins/alpha/keep.txt"], { cwd: dir, env });
-  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir, env });
+  git("add", ".gitignore", "plugins/alpha/keep.txt");
+  git("commit", "-q", "-m", "init");
   return dir;
 }
 

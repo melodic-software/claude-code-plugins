@@ -1,4 +1,5 @@
 export const PRIMARY_MANIFEST_PATH = "scripts/plugin-bundles.txt";
+export const PRIMARY_MANIFEST_DIR = "scripts/plugin-bundles.d";
 export const FALLBACK_MANIFEST_PATH = "scripts/shared-copies.txt";
 export const PRIMARY_PARTS_PATH = "scripts/plugin-bundle-parts.txt";
 export const LEGACY_PARTS_PATH = "scripts/shared-copy-parts.txt";
@@ -12,6 +13,7 @@ export interface BundleEntry {
   readonly plugin: string;
   readonly pluginRelPath: string;
   readonly lineNumber: number;
+  readonly sourceFile?: string;
 }
 
 export interface BundlePart {
@@ -53,18 +55,54 @@ function joinDirAndBase(dir: string, base: string): string {
   return dir.length > 0 ? `${dir}/${base}` : base;
 }
 
-export function resolveManifestPath(exists: (relPath: string) => boolean): string {
-  if (exists(PRIMARY_MANIFEST_PATH)) {
-    return PRIMARY_MANIFEST_PATH;
+export type ListFilesFn = (relDir: string) => readonly string[];
+
+function listPrimaryManifestDirFiles(
+  exists: (relPath: string) => boolean,
+  listFiles?: ListFilesFn,
+): readonly string[] {
+  if (!listFiles || !exists(PRIMARY_MANIFEST_DIR)) {
+    return [];
   }
-  return FALLBACK_MANIFEST_PATH;
+  const prefix = `${PRIMARY_MANIFEST_DIR}/`;
+  return listFiles(PRIMARY_MANIFEST_DIR)
+    .filter((relPath) => {
+      if (!relPath.startsWith(prefix) || !relPath.endsWith(".txt")) {
+        return false;
+      }
+      return !relPath.slice(prefix.length).includes("/");
+    })
+    .sort(compareCodePoints);
 }
 
-export function resolveManifestPaths(exists: (relPath: string) => boolean): readonly string[] {
+export function resolvePrimaryManifestPaths(
+  exists: (relPath: string) => boolean,
+  listFiles?: ListFilesFn,
+): readonly string[] {
   const paths: string[] = [];
   if (exists(PRIMARY_MANIFEST_PATH)) {
     paths.push(PRIMARY_MANIFEST_PATH);
   }
+  paths.push(...listPrimaryManifestDirFiles(exists, listFiles));
+  return Object.freeze(paths);
+}
+
+export function resolveManifestPath(
+  exists: (relPath: string) => boolean,
+  listFiles?: ListFilesFn,
+): string {
+  const primary = resolvePrimaryManifestPaths(exists, listFiles);
+  if (primary.length > 0) {
+    return primary[0] ?? PRIMARY_MANIFEST_PATH;
+  }
+  return FALLBACK_MANIFEST_PATH;
+}
+
+export function resolveManifestPaths(
+  exists: (relPath: string) => boolean,
+  listFiles?: ListFilesFn,
+): readonly string[] {
+  const paths = [...resolvePrimaryManifestPaths(exists, listFiles)];
   if (exists(FALLBACK_MANIFEST_PATH)) {
     paths.push(FALLBACK_MANIFEST_PATH);
   }
@@ -177,7 +215,14 @@ function parseManifestLine(
     );
   }
   const { plugin, pluginRelPath } = parsePluginTarget(destination, sourceLabel, lineNumber);
-  return Object.freeze({ canonical, destination, plugin, pluginRelPath, lineNumber });
+  return Object.freeze({
+    canonical,
+    destination,
+    plugin,
+    pluginRelPath,
+    lineNumber,
+    sourceFile: sourceLabel,
+  });
 }
 
 function appendToMapList<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -287,10 +332,11 @@ function registerManifestEntry(
   sourceLabel: string,
   contextNote?: string,
 ): void {
+  const entrySource = entry.sourceFile ?? sourceLabel;
   const suffix = contextNote ? ` (${contextNote})` : "";
   if (state.canonicalByDestination.has(entry.destination)) {
     throw new Error(
-      `${sourceLabel}:${entry.lineNumber}: duplicate destination "${entry.destination}"${suffix}`,
+      `${entrySource}:${entry.lineNumber}: duplicate destination "${entry.destination}"${suffix}`,
     );
   }
   if (
@@ -298,7 +344,7 @@ function registerManifestEntry(
     state.canonicalByDestination.has(entry.canonical)
   ) {
     throw new Error(
-      `${sourceLabel}:${entry.lineNumber}: path cannot be both a canonical source and a bundle destination ("${entry.canonical} ${entry.destination}")${suffix}`,
+      `${entrySource}:${entry.lineNumber}: path cannot be both a canonical source and a bundle destination ("${entry.canonical} ${entry.destination}")${suffix}`,
     );
   }
 
@@ -365,6 +411,7 @@ export function expandBundleManifestWithParts(
         plugin: entry.plugin,
         pluginRelPath,
         lineNumber: entry.lineNumber,
+        ...(entry.sourceFile === undefined ? {} : { sourceFile: entry.sourceFile }),
       });
       registerManifestEntry(state, partEntry, manifestSourceLabel, `part ${partRow.part}`);
     }

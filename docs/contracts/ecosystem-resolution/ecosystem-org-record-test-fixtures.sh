@@ -64,6 +64,7 @@ run() {
 folder() { printf '%s/.git/ecosystem-org-records/%s' "$1" "$(git -C "$1" rev-parse "origin/main:$RECORDS")"; }
 row() { printf '%s\t%s/%s.org.yaml\tacme/standards:%s/%s.org.yaml' "$1" "$(folder "$2")" "$1" "$RECORDS" "$1"; }
 printed_record() { printf '%s|%s' "$RC" "$(cat "$(cut -f2 <<<"$OUT")")"; }
+listed() { printf '%s|%s' "$RC" "$(cut -f1 <<<"$OUT" | xargs)"; }
 
 CLONE="$HOME/ghq/github.com/acme/standards"
 standards "$CLONE"

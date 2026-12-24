@@ -6,13 +6,16 @@ import {
   expandBundleManifestWithParts,
   FALLBACK_MANIFEST_PATH,
   LEGACY_PARTS_PATH,
+  PRIMARY_MANIFEST_DIR,
   PRIMARY_MANIFEST_PATH,
   PRIMARY_PARTS_PATH,
   parseBundleManifest,
   parseBundleParts,
   renderPrintManifest,
   resolveManifestPath,
+  resolveManifestPaths,
   resolvePartsPath,
+  resolvePrimaryManifestPaths,
 } from "./bundle-manifest.ts";
 
 describe("resolveManifestPath and resolvePartsPath", () => {
@@ -39,6 +42,41 @@ describe("resolveManifestPath and resolvePartsPath", () => {
       resolvePartsPath(() => false),
       null,
     );
+  });
+
+  it("discovers sorted scripts/plugin-bundles.d/*.txt files and ignores non-txt or nested entries", () => {
+    const dirFiles = [
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/README.md`,
+      `${PRIMARY_MANIFEST_DIR}/nested/sub.txt`,
+    ];
+    const exists = (p: string) => p === PRIMARY_MANIFEST_DIR || p === FALLBACK_MANIFEST_PATH;
+    const listFiles = (dir: string) => (dir === PRIMARY_MANIFEST_DIR ? dirFiles : []);
+    assert.deepEqual(resolvePrimaryManifestPaths(exists, listFiles), [
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+    ]);
+    assert.equal(resolveManifestPath(exists, listFiles), `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`);
+    assert.deepEqual(resolveManifestPaths(exists, listFiles), [
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+      FALLBACK_MANIFEST_PATH,
+    ]);
+
+    const existsBoth = (p: string) =>
+      p === PRIMARY_MANIFEST_PATH || p === PRIMARY_MANIFEST_DIR || p === FALLBACK_MANIFEST_PATH;
+    assert.deepEqual(resolvePrimaryManifestPaths(existsBoth, listFiles), [
+      PRIMARY_MANIFEST_PATH,
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+    ]);
+    assert.deepEqual(resolveManifestPaths(existsBoth, listFiles), [
+      PRIMARY_MANIFEST_PATH,
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+      FALLBACK_MANIFEST_PATH,
+    ]);
   });
 });
 

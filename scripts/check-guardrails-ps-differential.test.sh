@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/* scripts/assemble-plugins.sh scripts/plugin-bundles/*
+# test-scope: plugins/guardrails/* scripts/assemble-plugins.sh scripts/plugin-bundles/* scripts/plugin-bundles.d/*.txt scripts/lib/plugin-bundle-manifests.sh
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
@@ -10,6 +10,8 @@ REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 . "$SELF_DIR/lib/test-harness.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SELF_DIR/lib/plugin-bundle-manifests.sh"
 
 f=""
 
@@ -180,7 +182,7 @@ z=""
 fixture_tree::build z --sut check-guardrails-ps-differential.sh --git --plugins --label ps-diff-zc || exit 1
 cp -R "$REPO_ROOT/plugins/guardrails" "$z/plugins/" || exit 1
 {
-  [[ -f "$REPO_ROOT/scripts/plugin-bundles.txt" ]] && grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/' "$REPO_ROOT/scripts/plugin-bundles.txt"
+  plugin_bundle_manifests::cat "$REPO_ROOT" | grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/'
   [[ -f "$REPO_ROOT/scripts/shared-copies.txt" ]] && grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/' "$REPO_ROOT/scripts/shared-copies.txt"
 } | awk '!seen[$0]++' >"$z/scripts/plugin-bundles.txt"
 [[ -s "$z/scripts/plugin-bundles.txt" ]] || {

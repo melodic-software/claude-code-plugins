@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 declare -a SCOPE_GLOBS SCOPE_SUITES
 AFFECTED_SYNC_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugin-bundle-manifests.sh
+. "$AFFECTED_SYNC_LIB_DIR/plugin-bundle-manifests.sh"
 
 register_sync_block() {
   local script="$1" src="$2" patterns="$3" pattern match plugin_dir
@@ -57,7 +59,7 @@ build_sync_map() {
     [[ -f "$script" && "$script" != *.test.sh ]] || continue
     manifest_scripts+=("$script")
   done
-  if [[ -f scripts/assemble-plugins.sh && (-f scripts/plugin-bundles.txt || -f scripts/shared-copies.txt) ]]; then
+  if [[ -f scripts/assemble-plugins.sh ]] && { plugin_bundle_manifests::exists || [[ -f scripts/shared-copies.txt ]]; }; then
     manifest_scripts+=(scripts/assemble-plugins.sh)
   fi
   for script in "${manifest_scripts[@]}"; do

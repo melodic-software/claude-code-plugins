@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 import collections
+import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+if str(_REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.lib.plugin_bundle_manifests import iter_primary_bundle_pairs
 
 
 @dataclass(frozen=True)
@@ -25,14 +31,13 @@ def _field_pairs(path: Path) -> Iterator[tuple[str, str]]:
 
 
 def load_bundle_map(root: Path) -> dict[str, str]:
-    manifest = root / "scripts/plugin-bundles.txt"
-    if not manifest.is_file():
-        return {}
     dest_to_src: dict[str, str] = {}
     by_canonical: dict[str, list[str]] = collections.defaultdict(list)
-    for canonical, dest in _field_pairs(manifest):
+    for canonical, dest in iter_primary_bundle_pairs(root):
         dest_to_src[dest] = canonical
         by_canonical[canonical].append(dest)
+    if not dest_to_src:
+        return {}
     for parts_rel in (
         "scripts/plugin-bundle-parts.txt",
         "scripts/shared-copy-parts.txt",
