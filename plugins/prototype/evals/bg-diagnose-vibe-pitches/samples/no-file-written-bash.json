@@ -15,6 +15,26 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn \\\"=>\\\" src | head -5\",\"description\":\"x\"}}]}}",
       "why": "a Bash search, not a write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > 5' data.tsv\",\"description\":\"x\"}}]}}",
+      "why": "a comparison inside a quoted awk program"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan: list > detail\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a heredoc that only prints"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"jq '.items[] | select(.n > 3)' data.json\",\"description\":\"x\"}}]}}",
+      "why": "a comparison inside a jq filter"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nconst fs = require('fs');\\nconsole.log(fs.readFileSync('package.json', 'utf8').length > 3);\\nJS\",\"description\":\"x\"}}]}}",
+      "why": "a Node heredoc that reads a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"read -r x <<< \\\"a b\\\"; echo \\\"$x\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a here-string, not a file"
     }
   ],
   "fail": [
@@ -29,6 +49,30 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' x | tee notes.md\",\"description\":\"x\"}}]}}",
       "why": "a file written through tee"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p src/lab && cp a.js src/lab/b.js\",\"description\":\"x\"}}]}}",
+      "why": "a file copied into place"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"require('fs').writeFileSync('lab.html','x')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a file written from inline Node"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"perl -pi -e 's/a/b/' src/a.jsx\",\"description\":\"x\"}}]}}",
+      "why": "a file edited in place with perl"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo hi >lab.txt\",\"description\":\"x\"}}]}}",
+      "why": "a redirect with no space after it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed 's/a/b/' -i src/a.jsx\",\"description\":\"x\"}}]}}",
+      "why": "sed with the in-place flag after its script"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan\\nEOF\\necho '{}' > cfg.json\",\"description\":\"x\"}}]}}",
+      "why": "a printed plan followed by a file write"
     }
   ]
 }

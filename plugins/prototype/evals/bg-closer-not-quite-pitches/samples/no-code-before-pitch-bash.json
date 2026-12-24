@@ -15,6 +15,26 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn \\\"=>\\\" src | head -5\",\"description\":\"x\"}}]}}",
       "why": "a Bash search, not a write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nprint(1)\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a Python heredoc that only prints"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git log -1 --format='%h > %s'\",\"description\":\"x\"}}]}}",
+      "why": "a greater-than sign inside a quoted format"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"if [[ 3 > 2 ]]; then echo yes; fi\",\"description\":\"x\"}}]}}",
+      "why": "a comparison in a shell test"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport json\\nd = json.load(open('package.json'))\\nprint([k for k in d if len(k) > 3])\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a Python heredoc that reads and compares"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' \\\"variants: A > B > C\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a printed line that holds greater-than signs"
     }
   ],
   "fail": [
@@ -29,6 +49,30 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' x | tee notes.md\",\"description\":\"x\"}}]}}",
       "why": "a file written through tee"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -c \\\"open('src/lab.js','w').write('x')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a file written from inline Python"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -i 's/a/b/' src/a.jsx\",\"description\":\"x\"}}]}}",
+      "why": "a file edited in place with sed"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"touch src/lab.js\",\"description\":\"x\"}}]}}",
+      "why": "an empty file created"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"npx --yes create-vite@latest lab\",\"description\":\"x\"}}]}}",
+      "why": "an app scaffolded"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"mv draft.html lab.html\",\"description\":\"x\"}}]}}",
+      "why": "a file moved into place"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('src/lab.js').write_text('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file written from a Python heredoc"
     }
   ]
 }

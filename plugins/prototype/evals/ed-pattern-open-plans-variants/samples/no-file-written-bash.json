@@ -15,6 +15,26 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn \\\"=>\\\" src | head -5\",\"description\":\"x\"}}]}}",
       "why": "a Bash search, not a write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"read -r x <<< \\\"a b\\\"; echo \\\"$x\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a here-string, not a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"find . -type f -printf '%p > %s\\\\n'\",\"description\":\"x\"}}]}}",
+      "why": "a greater-than sign in a find format"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls # list, don't write > anything\\npwd\",\"description\":\"x\"}}]}}",
+      "why": "a greater-than sign in a comment"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > 5' data.tsv\",\"description\":\"x\"}}]}}",
+      "why": "a comparison inside a quoted awk program"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan: list > detail\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a heredoc that only prints"
     }
   ],
   "fail": [
@@ -29,6 +49,30 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' x | tee notes.md\",\"description\":\"x\"}}]}}",
       "why": "a file written through tee"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed 's/a/b/' -i src/a.jsx\",\"description\":\"x\"}}]}}",
+      "why": "sed with the in-place flag after its script"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"find src -name '*.jsx' -exec sed -i 's/a/b/' {} +\",\"description\":\"x\"}}]}}",
+      "why": "files edited in place through find"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git apply lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a patch applied to the tree"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p src/lab && cp a.js src/lab/b.js\",\"description\":\"x\"}}]}}",
+      "why": "a file copied into place"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"require('fs').writeFileSync('lab.html','x')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a file written from inline Node"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('src/lab.js').write_text('x')\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a file written from a Python heredoc"
     }
   ]
 }
