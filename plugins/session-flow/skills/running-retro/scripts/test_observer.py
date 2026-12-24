@@ -365,9 +365,7 @@ class Distillation(unittest.TestCase):
                             "type": "tool_use",
                             "id": "call_w",
                             "name": "Write",
-                            "input": {
-                                "file_path": "/tmp/out/report.md"  # noqa: S108 -- synthetic fixture path
-                            },
+                            "input": {"file_path": "/tmp/out/report.md"},
                         },
                     ],
                 },
@@ -397,9 +395,7 @@ class Distillation(unittest.TestCase):
                             "type": "tool_use",
                             "id": "call_r",
                             "name": "Read",
-                            "input": {
-                                "file_path": "/tmp/out/report.md"  # noqa: S108 -- synthetic fixture path
-                            },
+                            "input": {"file_path": "/tmp/out/report.md"},
                         },
                     ],
                 },
@@ -409,8 +405,8 @@ class Distillation(unittest.TestCase):
         self.assertNotEqual(write_call["mid"], read_call["mid"])
         later_in = read_call["calls"][0]["in"]
         earlier_out = write_result["results"][0]["out"]
-        self.assertIn("/tmp/out/report.md", later_in)  # noqa: S108 -- synthetic fixture path
-        self.assertIn("/tmp/out/report.md", earlier_out)  # noqa: S108 -- synthetic fixture path
+        self.assertIn("/tmp/out/report.md", later_in)
+        self.assertIn("/tmp/out/report.md", earlier_out)
 
     def test_preview_bounded_for_large_input(self):
         """No meaningful token-cost regression: an oversized tool input/result is
