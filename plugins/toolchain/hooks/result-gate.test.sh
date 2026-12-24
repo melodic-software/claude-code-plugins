@@ -221,6 +221,7 @@ layered() { stop false CLAUDE_PROJECT_DIR="$R" "$@"; }
 for repo in true false; do
   set_options '{"result_gate_enabled": false}'
   set_repo "$repo"
+  record check "Overall: FAIL (1 of 1 ecosystems failed)"
   expect "user layer false keeps the hook quiet with repository $repo" "0|" "$(layered)"
 done
 rm -f "$CONFIG/settings.json"

@@ -84,7 +84,7 @@ run
 assert_eq "and takes only off, warn or error" 2 "$rc"
 printf 'rules:\n  rule-weak-oracle: loud\n' >"$TY"
 run
-assert_contains "a rule level other than off, warn or error is refused" "$rc $out" "2 "
+assert_eq "a rule level other than off, warn or error is refused" 2 "$rc"
 printf 'adapters:\n  disable: [js-nope]\n' >"$TY"
 run
 assert_eq "an unknown adapter id exits 2" 2 "$rc"
