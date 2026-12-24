@@ -135,9 +135,8 @@ mkdir -p "$PLAIN"
 git -C "$PLAIN" init -q
 PLAIN_TARGET="$PLAIN/notes.md"
 : >"$PLAIN_TARGET"
-OUT=$(CLAUDE_PROJECT_DIR="$PLAIN" bash "$HOOK" <<<"$(write_json "$PLAIN_TARGET" 'Run `/alpha:nonexistent`.')" 2>&1)
-RC=$?
-assert_exit "no plugins/ tree → exit 0" 0 "$RC"
+REPO="$PLAIN" run_payload "$(write_json "$PLAIN_TARGET" 'Run `/alpha:nonexistent`.')"
+assert_exit "no plugins/ tree → exit 0" 0 "$?"
 assert_silent "no plugins/ tree → silent (no local authority)" "$OUT"
 
 EMPTY="$TEST_TMPDIR/empty-market"
@@ -145,49 +144,44 @@ mkdir -p "$EMPTY/plugins/whatever"
 git -C "$EMPTY" init -q
 EMPTY_TARGET="$EMPTY/notes.md"
 : >"$EMPTY_TARGET"
-OUT=$(CLAUDE_PROJECT_DIR="$EMPTY" bash "$HOOK" <<<"$(write_json "$EMPTY_TARGET" 'Run `/alpha:nonexistent`.')" 2>&1)
-RC=$?
-assert_exit "plugins/ with no manifests → exit 0" 0 "$RC"
+REPO="$EMPTY" run_payload "$(write_json "$EMPTY_TARGET" 'Run `/alpha:nonexistent`.')"
+assert_exit "plugins/ with no manifests → exit 0" 0 "$?"
 assert_silent "plugins/ with no manifests → silent" "$OUT"
 
 SCRIPT="$REPO/tool.sh"
 : >"$SCRIPT"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(write_json "$SCRIPT" 'echo `/alpha:nonexistent`')" 2>&1)
-RC=$?
-assert_exit "non-markdown file → exit 0" 0 "$RC"
+run_payload "$(write_json "$SCRIPT" 'echo `/alpha:nonexistent`')"
+assert_exit "non-markdown file → exit 0" 0 "$?"
 assert_silent "non-markdown file → not scanned" "$OUT"
 
 OUTSIDE="$TEST_TMPDIR/outside.md"
 : >"$OUTSIDE"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(write_json "$OUTSIDE" 'Run `/alpha:nonexistent`.')" 2>&1)
-RC=$?
-assert_exit "file outside project dir → exit 0" 0 "$RC"
+run_payload "$(write_json "$OUTSIDE" 'Run `/alpha:nonexistent`.')"
+assert_exit "file outside project dir → exit 0" 0 "$?"
 assert_silent "file outside project dir → silent" "$OUT"
 
 CL="$REPO/plugins/alpha/CHANGELOG.md"
 : >"$CL"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(write_json "$CL" 'Renamed the `/alpha:nonexistent` skill to `/alpha:audit`.')" 2>&1)
-RC=$?
-assert_exit "CHANGELOG.md → exit 0" 0 "$RC"
+run_payload "$(write_json "$CL" 'Renamed the `/alpha:nonexistent` skill to `/alpha:audit`.')"
+assert_exit "CHANGELOG.md → exit 0" 0 "$?"
 assert_silent "CHANGELOG.md is historical by contract → silent" "$OUT"
 
 NOTCL="$REPO/docs-CHANGELOG-notes.md"
 : >"$NOTCL"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(write_json "$NOTCL" 'Run `/alpha:nonexistent`.')" 2>&1)
+run_payload "$(write_json "$NOTCL" 'Run `/alpha:nonexistent`.')"
 assert_contains "CHANGELOG-in-name but not a CHANGELOG → still adjudicated" "$OUT" \
   "  /alpha:nonexistent"
 
 PARTIAL="$REPO/partial.md"
 printf 'Run `/alpha:ghost-partial` to begin.\n' >"$PARTIAL"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$PARTIAL" 'ghost-partial')" 2>&1)
-RC=$?
-assert_exit "bare-word Edit hunk → exit 0" 0 "$RC"
+run_payload "$(edit_json "$PARTIAL" 'ghost-partial')"
+assert_exit "bare-word Edit hunk → exit 0" 0 "$?"
 assert_contains "bare-word Edit hunk → containing reference recovered" "$OUT" \
   "  /alpha:ghost-partial"
 
 PARTIAL2="$REPO/partial2.md"
 printf 'Stale `/alpha:untouched-ghost` here.\nRun `/alpha:ghost-two` to begin.\n' >"$PARTIAL2"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$PARTIAL2" 'ghost-two')" 2>&1)
+run_payload "$(edit_json "$PARTIAL2" 'ghost-two')"
 assert_contains "reconstruction reports the edited reference" "$OUT" \
   "  /alpha:ghost-two"
 assert_absent "reconstruction does NOT report an untouched neighbor" "$OUT" \
@@ -196,29 +190,24 @@ assert_absent "reconstruction does NOT report an untouched neighbor" "$OUT" \
 SEGSHARE="$REPO/segshare.md"
 printf 'Stale `/alpha:ghost-legacy` here.\nThe legacy naming convention was updated today.\n' \
   >"$SEGSHARE"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(edit_json "$SEGSHARE" 'The legacy naming convention was updated today.')" 2>&1)
-RC=$?
-assert_exit "prose hunk sharing a word token → exit 0" 0 "$RC"
+run_payload "$(edit_json "$SEGSHARE" 'The legacy naming convention was updated today.')"
+assert_exit "prose hunk sharing a word token → exit 0" 0 "$?"
 assert_silent "hunk sharing only a token does not drag in an untouched broken reference" "$OUT"
 
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$SEGSHARE" 'legacy')" 2>&1)
-RC=$?
-assert_exit "bare-token hunk matching several lines → exit 0" 0 "$RC"
+run_payload "$(edit_json "$SEGSHARE" 'legacy')"
+assert_exit "bare-token hunk matching several lines → exit 0" 0 "$?"
 assert_silent "ambiguous anchor is dropped, not unioned" "$OUT"
 
 SAMELINE="$REPO/sameline.md"
 printf 'Run `/alpha:ghost-sameline` and note the sameline convention.\n' >"$SAMELINE"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$SAMELINE" 'sameline')" 2>&1)
-RC=$?
-assert_exit "anchor occurring twice on one line → exit 0" 0 "$RC"
+run_payload "$(edit_json "$SAMELINE" 'sameline')"
+assert_exit "anchor occurring twice on one line → exit 0" 0 "$?"
 assert_silent "two occurrences on a single line are ambiguous, not unique" "$OUT"
 
 REPLALL="$REPO/replall.md"
 printf 'First `/alpha:ghost-one` here.\nSecond `/alpha:ghost-two` there.\n' >"$REPLALL"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(replall_json "$REPLALL" 'ghost')" 2>&1)
-RC=$?
-assert_exit "replace_all Edit → exit 0" 0 "$RC"
+run_payload "$(replall_json "$REPLALL" 'ghost')"
+assert_exit "replace_all Edit → exit 0" 0 "$?"
 assert_contains "replace_all → first edited reference reported" "$OUT" \
   "  /alpha:ghost-one"
 assert_contains "replace_all → second edited reference reported" "$OUT" \
@@ -242,9 +231,8 @@ patch_one() {
     '+Run `/alpha:ghost` now.' \
     ' Legacy `/alpha:ghost-old` stays.'
 }
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(patch_one "$UNTOUCHED")" 2>&1)
-RC=$?
-assert_exit "replace_all + structuredPatch → exit 0" 0 "$RC"
+run_payload "$(patch_one "$UNTOUCHED")"
+assert_exit "replace_all + structuredPatch → exit 0" 0 "$?"
 assert_contains "replace_all + patch → the WRITTEN reference is still reported" \
   "$OUT" '  /alpha:ghost (no such skill'
 assert_absent "replace_all + patch → the UNTOUCHED reference is not reported" \
@@ -252,16 +240,16 @@ assert_absent "replace_all + patch → the UNTOUCHED reference is not reported" 
 
 EMPTYT="$REPO/replall-empty.md"
 : >"$EMPTYT"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(patch_one "$EMPTYT")" 2>&1)
+run_payload "$(patch_one "$EMPTYT")"
 assert_silent "replace_all + patch → empty target yields nothing at all" "$OUT"
 
 BOTHW="$REPO/replall-both.md"
 printf 'First `/alpha:ghost-one` here.\nSecond `/alpha:ghost-two` there.\n' >"$BOTHW"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(replall_patch_json "$BOTHW" 'ghost' \
+run_payload "$(replall_patch_json "$BOTHW" 'ghost' \
   '-First `/alpha:setup-one` here.' \
   '-Second `/alpha:setup-two` there.' \
   '+First `/alpha:ghost-one` here.' \
-  '+Second `/alpha:ghost-two` there.')" 2>&1)
+  '+Second `/alpha:ghost-two` there.')"
 assert_contains "replace_all + patch → first genuinely written ref survives" "$OUT" \
   "  /alpha:ghost-one"
 assert_contains "replace_all + patch → second genuinely written ref survives" "$OUT" \
@@ -269,7 +257,7 @@ assert_contains "replace_all + patch → second genuinely written ref survives" 
 
 REFLOW="$REPO/replall-reflow.md"
 printf 'Run  `/alpha:ghost`  now.\nLegacy `/alpha:ghost-old` stays.\n' >"$REFLOW"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(patch_one "$REFLOW")" 2>&1)
+run_payload "$(patch_one "$REFLOW")"
 assert_contains "reflowed line → the written reference still surfaces" \
   "$OUT" '  /alpha:ghost (no such skill'
 assert_absent "reflowed line → the untouched reference is still suppressed" \
@@ -277,13 +265,13 @@ assert_absent "reflowed line → the untouched reference is still suppressed" \
 
 STALE="$REPO/replall-stale.md"
 printf -- '- Run `/alpha:ghost` now (moved).\nLegacy `/alpha:ghost-old` stays.\n' >"$STALE"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(patch_one "$STALE")" 2>&1)
+run_payload "$(patch_one "$STALE")"
 assert_contains "stale witness → written reference still reported" \
   "$OUT" '  /alpha:ghost (no such skill'
 assert_contains "stale witness → gate abstains rather than muting" \
   "$OUT" "  /alpha:ghost-old"
 
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$PARTIAL2" 'Run `/alpha:ghost-three` now.')" 2>&1)
+run_payload "$(edit_json "$PARTIAL2" 'Run `/alpha:ghost-three` now.')"
 assert_contains "full-command hunk → scanned directly" "$OUT" \
   "  /alpha:ghost-three"
 assert_absent "full-command hunk → no disk reconstruction leakage" "$OUT" \
@@ -291,20 +279,19 @@ assert_absent "full-command hunk → no disk reconstruction leakage" "$OUT" \
 
 SUBST="$REPO/substr.md"
 printf 'Run `/alpha:sethost` to begin.\n' >"$SUBST"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$SUBST" 'host')" 2>&1)
+run_payload "$(edit_json "$SUBST" 'host')"
 assert_contains "substring Edit inside a segment → recovered" "$OUT" \
   "  /alpha:sethost"
 
 MIXED="$REPO/mixed.md"
 printf 'First `/alpha:ghost-mixed` here.\nSecond `/alpha:audit` is fine.\n' >"$MIXED"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(edit_json "$MIXED" $'ghost-mixed\nAlso now cites `/alpha:ghost-direct`.')" 2>&1)
+run_payload "$(edit_json "$MIXED" $'ghost-mixed\nAlso now cites `/alpha:ghost-direct`.')"
 assert_contains "mixed hunk → direct reference reported" "$OUT" \
   "  /alpha:ghost-direct"
 assert_contains "mixed hunk → reconstructed reference also reported" "$OUT" \
   "  /alpha:ghost-mixed"
 
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$MIXED" 'Run `/alpha:ghost-mixed` again.')" 2>&1)
+run_payload "$(edit_json "$MIXED" 'Run `/alpha:ghost-mixed` again.')"
 assert_contains "reference reachable both ways → reported" "$OUT" \
   "  /alpha:ghost-mixed"
 mixed_ctx=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$OUT" 2>/dev/null)
@@ -314,33 +301,29 @@ assert_eq "reference reachable both ways → listed once" 1 \
 ONELINE="$REPO/oneline.md"
 printf 'Stale `/alpha:ghost-legacy` here. The legacy naming convention was updated today.\n' \
   >"$ONELINE"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(edit_json "$ONELINE" 'The legacy naming convention was updated today.')" 2>&1)
-RC=$?
-assert_exit "unique anchor beside an untouched reference → exit 0" 0 "$RC"
+run_payload "$(edit_json "$ONELINE" 'The legacy naming convention was updated today.')"
+assert_exit "unique anchor beside an untouched reference → exit 0" 0 "$?"
 assert_silent "a reference the anchor does not overlap is not reported" "$OUT"
 
 ONELINE2="$REPO/oneline2.md"
 printf 'Stale `/alpha:ghost-legacy` here. The legacy naming convention was updated today.\n' \
   >"$ONELINE2"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$ONELINE2" 'ghost-legacy')" 2>&1)
+run_payload "$(edit_json "$ONELINE2" 'ghost-legacy')"
 assert_contains "an anchor inside the reference still reports it" "$OUT" \
   "  /alpha:ghost-legacy"
 
 SHORT="$REPO/short.md"
 printf 'Run `/alpha:setxx` to begin.\n' >"$SHORT"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$SHORT" 'xx')" 2>&1)
-RC=$?
-assert_exit "two-character Edit hunk → exit 0" 0 "$RC"
+run_payload "$(edit_json "$SHORT" 'xx')"
+assert_exit "two-character Edit hunk → exit 0" 0 "$?"
 assert_contains "two-character Edit hunk → containing reference recovered" "$OUT" \
   "  /alpha:setxx"
 
 UTF8="$REPO/utf8.md"
 printf 'Préambule des conventions — rien à voir ici.\nExécutez `/alpha:ghost-cafe` après le déploiement — voilà.\n' \
   >"$UTF8"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$UTF8" 'ghost-cafe')" 2>&1)
-RC=$?
-assert_exit "multibyte content around the anchor → exit 0" 0 "$RC"
+run_payload "$(edit_json "$UTF8" 'ghost-cafe')"
+assert_exit "multibyte content around the anchor → exit 0" 0 "$?"
 assert_contains "a reference reconstructed out of multibyte content is intact" "$OUT" \
   "  /alpha:ghost-cafe"
 
@@ -376,7 +359,7 @@ fi
 
 SHORT2="$REPO/short2.md"
 printf 'Run `/alpha:setxx` and note the xx convention.\n' >"$SHORT2"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$SHORT2" 'xx')" 2>&1)
+run_payload "$(edit_json "$SHORT2" 'xx')"
 assert_silent "a short anchor occurring twice is still ambiguous" "$OUT"
 
 BIGDOC="$REPO/big.md"
@@ -391,8 +374,7 @@ BIGHUNK="$TEST_TMPDIR/bighunk.txt"
   printf 'Run `/alpha:ghost-big` at the end.\n'
 } >"$BIGDOC"
 big_start=$SECONDS
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(edit_json "$BIGDOC" "$(cat "$BIGHUNK")")" 2>&1)
+run_payload "$(edit_json "$BIGDOC" "$(cat "$BIGHUNK")")"
 RC=$?
 big_elapsed=$((SECONDS - big_start))
 assert_exit "1000-line Edit hunk → exit 0" 0 "$RC"
@@ -404,19 +386,16 @@ fi
 
 SPLIT="$REPO/split.md"
 printf 'First edited line.\n\nSecond line with `/alpha:ghost-split`.\n' >"$SPLIT"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(edit_json "$SPLIT" 'First edited line.
-Second line with `/alpha:ghost-split`.')" 2>&1)
-RC=$?
-assert_exit "hunk no longer contiguous on disk → exit 0" 0 "$RC"
+run_payload "$(edit_json "$SPLIT" 'First edited line.
+Second line with `/alpha:ghost-split`.')"
+assert_exit "hunk no longer contiguous on disk → exit 0" 0 "$?"
 assert_contains "per-line fallback still recovers the reference" "$OUT" \
   "  /alpha:ghost-split"
 
 PAIR="$REPO/pair.md"
 printf 'shared line\nother\nshared line\ntail with `/alpha:ghost-pair`.\n' >"$PAIR"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(edit_json "$PAIR" 'shared line
-tail with `/alpha:ghost-pair`.')" 2>&1)
+run_payload "$(edit_json "$PAIR" 'shared line
+tail with `/alpha:ghost-pair`.')"
 assert_contains "a unique whole hunk resolves lines that individually repeat" "$OUT" \
   "  /alpha:ghost-pair"
 
@@ -437,9 +416,8 @@ FBIGHUNK="$TEST_TMPDIR/fallback-hunk.txt"
     printf 'Filler paragraph %s padding this file toward the reconstruction cap.\n' "$i"
   done
 } >"$FBIG"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" <<<"$(edit_json "$FBIG" "$(cat "$FBIGHUNK")")" 2>&1)
-RC=$?
-assert_exit "large file forced onto the fallback path → exit 0" 0 "$RC"
+run_payload "$(edit_json "$FBIG" "$(cat "$FBIGHUNK")")"
+assert_exit "large file forced onto the fallback path → exit 0" 0 "$?"
 assert_contains "the capped fallback still reports the reference it admits" "$OUT" \
   "  /alpha:ghost-fallback"
 assert_absent "the fallback stops at the anchor cap instead of walking the hunk" "$OUT" \
@@ -452,10 +430,8 @@ OVER="$REPO/over-cap.md"
     printf 'Filler paragraph %s pushing this file past the reconstruction cap.\n' "$i"
   done
 } >"$OVER"
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(edit_json "$OVER" 'Complete reference `/alpha:ghost-over` written by this edit.')" 2>&1)
-RC=$?
-assert_exit "file past RECONSTRUCT_MAX_CHARS → exit 0" 0 "$RC"
+run_payload "$(edit_json "$OVER" 'Complete reference `/alpha:ghost-over` written by this edit.')"
+assert_exit "file past RECONSTRUCT_MAX_CHARS → exit 0" 0 "$?"
 assert_contains "the direct scan still reports a complete reference above the cap" "$OUT" \
   "  /alpha:ghost-over"
 
@@ -504,10 +480,8 @@ run 'Run `/zeta:zeta-root`.'
 assert_contains "root SKILL.md beside a populated skills/ is not auto-loaded" "$OUT" \
   "  /zeta:zeta-root"
 
-OUT=$(CLAUDE_PROJECT_DIR="$REPO" CLAUDE_PLUGIN_OPTION_SKILL_REFERENCE_VERIFY_ENABLED=false \
-  bash "$HOOK" <<<"$(write_json "$TARGET" 'Run `/alpha:nonexistent`.')" 2>&1)
-RC=$?
-assert_exit "kill switch → exit 0" 0 "$RC"
+CLAUDE_PLUGIN_OPTION_SKILL_REFERENCE_VERIFY_ENABLED=false run 'Run `/alpha:nonexistent`.'
+assert_exit "kill switch → exit 0" 0 "$?"
 assert_silent "kill switch → silent" "$OUT"
 
 OUT=$(bash "$HOOK" </dev/null 2>&1)
@@ -656,8 +630,7 @@ rm -rf "$REPO/plugins/broken"
 
 TEL="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
 SINK="$(make_sink "cat >\"$TEL\"")"
-CLAUDE_PROJECT_DIR="$REPO" HOOK_TELEMETRY_SINK="$SINK" \
-  bash "$HOOK" <<<"$(write_json "$TARGET" 'Run `/alpha:nonexistent`.')" >/dev/null 2>&1 || true
+HOOK_TELEMETRY_SINK="$SINK" run 'Run `/alpha:nonexistent`.'
 if wait_for_sink "$TEL"; then
   assert_contains "telemetry: hook id" "$(jq -r '.hook' "$TEL")" "skill-reference-verify"
   assert_contains "telemetry: status ok" "$(jq -r '.status' "$TEL")" "ok"

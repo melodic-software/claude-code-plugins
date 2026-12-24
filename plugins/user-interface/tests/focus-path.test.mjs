@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 import { focusPath } from "../scripts/focus-path.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "../scripts/focus-path.mjs");
@@ -126,14 +126,9 @@ test("malformed stops are refused", () => {
 });
 
 function withInput(content, fn) {
-  const dir = mkdtempSync(join(tmpdir(), "focus-path-"));
-  try {
-    const file = join(dir, "stops.json");
-    writeFileSync(file, content);
-    return fn(file);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const file = join(tempDir("focus-path-"), "stops.json");
+  writeFileSync(file, content);
+  return fn(file);
 }
 
 test("the CLI prints the path as JSON and exits 1 when it flags an issue", () => {

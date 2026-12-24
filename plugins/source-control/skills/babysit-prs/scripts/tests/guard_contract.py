@@ -78,8 +78,8 @@ class Refusal:
     argv: tuple[str, ...]
     exit_code: int
     error_contains: tuple[str, ...]
-    refused_by: str
     enforced_at: str
+    refused_by: str = PYTHON_CLI
     envelope_fields: tuple[tuple[str, object], ...] = ()
     gh_free: bool = False
 
@@ -132,6 +132,14 @@ class DocCommandSource:
     doc: str
 
 
+OWNER_ALLOWED = ("owner/repo#1", "--allowed-owners", "owner")
+LEDGER_TARGET = (
+    "--pr",
+    "owner/repo#1",
+    "--expected-head-sha",
+    "0123456789abcdef0123456789abcdef01234567",
+)
+
 REFUSALS: tuple[Refusal, ...] = (
     Refusal(
         id="merge.allowlist-absent",
@@ -143,7 +151,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=("allowed-owners",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -158,7 +165,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1", "--allowed-owners", "someone-else"),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -179,7 +185,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -191,17 +196,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "error at exit 2, never a loose prefix match against the live head."
         ),
         entry_point=MERGE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--merge",
-            "--expected-head",
-            "abc",
-        ),
+        argv=(*OWNER_ALLOWED, "--merge", "--expected-head", "abc"),
         exit_code=2,
         error_contains=("expected-head",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -214,7 +211,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("not-a-ref", "--allowed-owners", "owner"),
         exit_code=2,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -226,15 +222,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "repository, so that set is checked once the repository's policy is read."
         ),
         entry_point=MERGE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--autopilot-merge-tier",
-        ),
+        argv=(*OWNER_ALLOWED, "--autopilot-merge-tier"),
         exit_code=3,
         error_contains=("--lane-logins", "--approver-bot-logins"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         gh_free=True,
     ),
@@ -246,9 +236,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=MERGE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--autopilot-merge-tier",
             "--lane-logins",
             "lane",
@@ -257,7 +245,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=3,
         error_contains=("--approver-bot-logins",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         gh_free=True,
     ),
@@ -268,10 +255,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "exit 2, never a silent no-op that reads as configured."
         ),
         entry_point=MERGE_CLI,
-        argv=("owner/repo#1", "--allowed-owners", "owner", "--lane-logins", "lane"),
+        argv=(*OWNER_ALLOWED, "--lane-logins", "lane"),
         exit_code=2,
         error_contains=("--autopilot-merge-tier",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -348,16 +334,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "resolved override."
         ),
         entry_point=MERGE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--merge",
-            "--allow-unpinned-hea",
-        ),
+        argv=(*OWNER_ALLOWED, "--merge", "--allow-unpinned-hea"),
         exit_code=2,
         error_contains=("--allow-unpinned-hea",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -370,7 +349,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=("allowed-owners",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -383,7 +361,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -396,16 +373,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "eligible thread."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--expected-comment-count",
-            "3",
-        ),
+        argv=(*OWNER_ALLOWED, "--expected-comment-count", "3"),
         exit_code=2,
         error_contains=("thread-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -415,16 +385,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "the same silent-bulk-fallthrough reason as the count pin."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--expected-last-updated",
-            "2026-07-17T10:00:00Z",
-        ),
+        argv=(*OWNER_ALLOWED, "--expected-last-updated", "2026-07-17T10:00:00Z"),
         exit_code=2,
         error_contains=("thread-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -434,17 +397,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "usage error at exit 2 naming both missing flags."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--resolve",
-            "--thread-id",
-            "PRRT_abc",
-        ),
+        argv=(*OWNER_ALLOWED, "--resolve", "--thread-id", "PRRT_abc"),
         exit_code=2,
         error_contains=("--expected-comment-count", "--expected-last-updated"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -456,16 +411,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "the finding was addressed."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--autonomous",
-            "--resolve",
-        ),
+        argv=(*OWNER_ALLOWED, "--autonomous", "--resolve"),
         exit_code=2,
         error_contains=("thread-id", "bulk-resolve"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -477,9 +425,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--autonomous",
             "--resolve",
             "--thread-id",
@@ -488,7 +434,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("allow-unpinned-thread",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -499,16 +444,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "can never wear the independent resolver's exemption from isOutdated."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--independent-resolver",
-            "--autonomous",
-        ),
+        argv=(*OWNER_ALLOWED, "--independent-resolver", "--autonomous"),
         exit_code=2,
         error_contains=("--independent-resolver", "--autonomous"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -521,9 +459,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--independent-resolver",
             "--disposition",
             "incorrect",
@@ -532,7 +468,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--thread-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -543,15 +478,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "evidence to validate."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--independent-resolver",
-        ),
+        argv=(*OWNER_ALLOWED, "--independent-resolver"),
         exit_code=2,
         error_contains=("--disposition",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -563,9 +492,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--independent-resolver",
             "--disposition",
             "deferred",
@@ -574,7 +501,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--tracker-item",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -585,16 +511,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "to the caller as a checked one."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--fix-commit",
-            "abc1234",
-        ),
+        argv=(*OWNER_ALLOWED, "--fix-commit", "abc1234"),
         exit_code=2,
         error_contains=("--independent-resolver",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -605,16 +524,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "the explicit or independent-resolver modes."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--own-pr-lane-logins",
-            "lane",
-        ),
+        argv=(*OWNER_ALLOWED, "--own-pr-lane-logins", "lane"),
         exit_code=2,
         error_contains=("--autonomous",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -627,7 +539,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -640,9 +551,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_WRAPPER,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--autonomous",
             "--resolve",
             "--thread-id",
@@ -651,7 +560,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("allow-unpinned-thread",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -663,10 +571,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "dispose",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--feedback-id",
             "F1",
             "--reason",
@@ -677,7 +582,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("lease token",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -692,10 +596,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-advisory-round",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--lease-token",
@@ -704,7 +605,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--finding-class",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -718,10 +618,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-worker-checkin",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--finding-class",
@@ -729,7 +626,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--finding-class",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -743,10 +639,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-rerun",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--lease-token",
@@ -755,7 +648,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--check-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -769,10 +661,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-rerun",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--check-id",
@@ -780,7 +669,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--check-id must be",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -793,10 +681,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-worker-checkin",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--check-id",
@@ -804,7 +689,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--check-id is only valid",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -817,7 +701,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("--state-dir", "{state_dir}"),
         exit_code=2,
         error_contains=("--root",),
-        refused_by=PYTHON_CLI,
         enforced_at="prune_babysit_worktrees.py::main",
     ),
     Refusal(
@@ -830,7 +713,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("reap",),
         exit_code=2,
         error_contains=("--state-dir",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_babysit_lease.py::main",
     ),
     Refusal(
@@ -843,7 +725,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("acquire", "--state-dir", "{state_dir}"),
         exit_code=2,
         error_contains=("--scope",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_babysit_lease.py::main",
     ),
 )

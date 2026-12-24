@@ -357,12 +357,8 @@ auto_query_key() {
   if [[ -n "${!cached_rc:-}" ]]; then
     return "${!cached_rc}"
   fi
-  if ((AUTOMATION_HAS_POLICY == 0)); then
-    cache_automation "$key" 1 ""
-    return 1
-  fi
   auto_policy_path "$key"
-  if [[ -z "$auto_path" ]]; then
+  if ((AUTOMATION_HAS_POLICY == 0)) || [[ -z "$auto_path" ]]; then
     cache_automation "$key" 1 ""
     return 1
   fi
@@ -582,6 +578,7 @@ list_items() {
   local -a values
   layer_for "$POLICY" "$1"
   for file in "$ORG" "$layer"; do
+    values=()
     if [[ "$file" == "$AUTOMATION_FILE" ]]; then
       auto_rc=0
       auto_query_key "$1" || auto_rc=$?
@@ -589,52 +586,44 @@ list_items() {
         report_unread "$1 read as empty" "$AUTOMATION_FILE ${!cached}" "$AUTOMATION_FILE ${!cached%%, because *}"
         continue
       fi
-      values=()
       while IFS= read -r rec; do
         rec="${rec%/}"
         [[ -z "$rec" ]] || values+=("$rec")
       done <<<"${!cached}"
-      for rec in ${values[@]+"${values[@]}"}; do
-        [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
-        seen+="$rec"$'\n'
-        printf '%s%s\n' "$2" "$rec"
-      done
-      continue
-    fi
-    load "$file"
-    case "${FILE_STATE[slot]}" in
-      absent)
-        [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
-        if [[ -n "$ORG_NAMED_IN" ]]; then
-          report_unread "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" \
-            "$AUTOMATION_FILE $ORG_MISSING" "$AUTOMATION_FILE ${ORG_MISSING%%, because *}"
-        else
-          printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
-        fi
-        continue
-        ;;
-      unparsed)
-        if [[ -n "$lint" ]]; then
-          report_unparsed "$file"
+    else
+      load "$file"
+      case "${FILE_STATE[slot]}" in
+        absent)
+          [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
+          if [[ -n "$ORG_NAMED_IN" ]]; then
+            report_unread "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" \
+              "$AUTOMATION_FILE $ORG_MISSING" "$AUTOMATION_FILE ${ORG_MISSING%%, because *}"
+          else
+            printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
+          fi
           continue
-        fi
-        report_unread "$1 read as empty" \
-          "$file ${FILE_PARSE_PROBLEM[slot]}. Fix: ${FILE_PARSE_FIX[slot]}. Not a fix: deleting the file or its entries" \
-          "$file ${FILE_PARSE_PROBLEM[slot]%% at line *}"
-        continue
-        ;;
-      *) ;;
-    esac
-    values=()
-    while IFS= read -r rec; do
-      path="${rec%%$'\t'*}"
-      [[ "$path" == "$1".* && "${path#"$1".}" =~ ^[0-9]+$ ]] || continue
-      rec="${rec#*$'\t'}"
-      rec="${rec%/}"
-      [[ -z "$rec" ]] || values+=("$rec")
-    done <<<"${FILE_RECORDS[slot]}"
-    ((${#values[@]})) || continue
-    for rec in "${values[@]}"; do
+          ;;
+        unparsed)
+          if [[ -n "$lint" ]]; then
+            report_unparsed "$file"
+            continue
+          fi
+          report_unread "$1 read as empty" \
+            "$file ${FILE_PARSE_PROBLEM[slot]}. Fix: ${FILE_PARSE_FIX[slot]}. Not a fix: deleting the file or its entries" \
+            "$file ${FILE_PARSE_PROBLEM[slot]%% at line *}"
+          continue
+          ;;
+        *) ;;
+      esac
+      while IFS= read -r rec; do
+        path="${rec%%$'\t'*}"
+        [[ "$path" == "$1".* && "${path#"$1".}" =~ ^[0-9]+$ ]] || continue
+        rec="${rec#*$'\t'}"
+        rec="${rec%/}"
+        [[ -z "$rec" ]] || values+=("$rec")
+      done <<<"${FILE_RECORDS[slot]}"
+    fi
+    for rec in ${values[@]+"${values[@]}"}; do
       [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
       seen+="$rec"$'\n'
       printf '%s%s\n' "$2" "$rec"

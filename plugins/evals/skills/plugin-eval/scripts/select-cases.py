@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import collections
-import importlib.util
 import json
 import re
 import shutil
@@ -33,25 +32,20 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import select_classifier
+import select_mapping
+
 MIN_PYTHON = (3, 10)
 DEFAULT_RUNS = 3
-ARMS = 2
 
 EVAL_DIR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 PAID_RE = re.compile(r"""\btype["']?\s*:\s*["']?(?:llm|baseline)\b""", re.IGNORECASE)
 GRADERS_HEADER_RE = re.compile(r"^graders[ \t]*:[ \t]*(?:#.*)?\r?$")
 
 TRIGGER_TAGS = frozenset(["triggering", "no-trigger", "no-fire"])
-PLUGIN_SCRIPT_DIRS = frozenset(["scripts", "lib", "tests"])
-PLUGIN_DOC_FILES = frozenset(["README.md", "CHANGELOG.md"])
 
-HERE = Path(__file__).resolve().parent
-CASE_SKILLS_PY = str(HERE.parents[2] / "scripts" / "case_skills.py")
-CASE_COVERS_PY = str(Path(CASE_SKILLS_PY).with_name("case_covers.py"))
-VALIDATE_CASES_PY = str(HERE.parents[1] / "validate" / "scripts" / "validate-cases.py")
-SELECT_MAPPING_PY = str(HERE / "select_mapping.py")
-SELECT_CLASSIFIER_PY = str(HERE / "select_classifier.py")
-EVAL_VISIBILITY_PY = str(HERE / "eval_visibility.py")
 SELECT_PLUGINS_MJS = (".github", "scripts", "plugin-eval", "select-plugins.mjs")
 COMPARE_ARMS_SH = (".github", "scripts", "plugin-eval", "compare-arms.sh")
 SELECT_PLUGINS_HEADER = "a selected plugin changes more than"
@@ -75,22 +69,9 @@ ADDED_TEXT_ADVICE = (
 )
 
 
-def _load_module(name, path):
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-case_skills = _load_module("evals_case_skills", CASE_SKILLS_PY)
-case_covers: Any = _load_module("evals_case_covers", CASE_COVERS_PY)
-validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
-select_mapping = _load_module("evals_select_mapping", SELECT_MAPPING_PY)
-select_classifier = _load_module("evals_select_classifier", SELECT_CLASSIFIER_PY)
-eval_visibility = _load_module("evals_eval_visibility", EVAL_VISIBILITY_PY)
+validate_cases = select_mapping.validate_cases
+case_skills = validate_cases.case_skills
+case_covers = select_mapping.case_covers
 
 NO_SIBLINGS: frozenset[str] = frozenset()
 
@@ -304,7 +285,7 @@ def _load_case_sources(
 
     if yaml_path.is_file():
         try:
-            yaml_data = select_mapping._parse_case_yaml_text(
+            yaml_data = select_mapping.parse_case_yaml_text(
                 _read_case_text(str(yaml_path))
             )
         except (OSError, validate_cases.ParseError):
@@ -319,7 +300,7 @@ def _load_case_sources(
 
     if prompt_path.is_file():
         try:
-            block, body = select_mapping._split_frontmatter_loose(
+            block, body = select_mapping.split_frontmatter_loose(
                 _read_case_text(str(prompt_path))
             )
             prompt = body.strip() or prompt
@@ -533,7 +514,9 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     return refused
 
 
-def select_cases(repo_root, diff_base, merge_base, refusals=True):
+def select_cases(
+    repo_root: str, diff_base: str, merge_base: str, refusals: bool = True
+) -> dict[str, dict[str, Any]] | None:
     entries = select_mapping.changed_entries(repo_root, diff_base)
     if entries is None:
         return None
@@ -550,21 +533,13 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             "warning: select-plugins.mjs gave no readable result; compare-mode refusals are unchecked\n"
         )
         refused = {}
-    deps = select_classifier.SelectionDeps(
-        load_all_suites=load_all_suites,
-        select_mapping=select_mapping,
-        case_covers=case_covers,
-        eval_visibility=eval_visibility,
-        arms=ARMS,
-        plugin_script_dirs=PLUGIN_SCRIPT_DIRS,
-        plugin_doc_files=PLUGIN_DOC_FILES,
+    ctx = select_classifier.SelectionContext(
+        repo_root, diff_base, merge_base, *load_all_suites(repo_root)
     )
-    ctx = select_classifier.SelectionContext(repo_root, diff_base, merge_base, deps)
-    typed_entries = cast("list[tuple[str, str, str | None]]", entries)
-    state = select_classifier.SelectionState(ctx, typed_entries)
-    for code, rel_path in state.expand_entries(typed_entries):
+    state = select_classifier.SelectionState(ctx, entries)
+    for code, rel_path in state.expand_entries(entries):
         state.classify_entry(code, rel_path)
-    select_mapping._pair_unmatched_agent_renames(
+    select_mapping.pair_unmatched_agent_renames(
         repo_root,
         merge_base,
         select_mapping.AgentRenameCandidates(

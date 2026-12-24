@@ -3,37 +3,14 @@
 
 set -uo pipefail
 
-unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR GIT_DIR GIT_WORK_TREE GIT_CONFIG \
-  CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_ENTRYPOINT
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR CLAUDE_CODE_SESSION_ATTENDED
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$SCRIPT_DIR/settings-write-ask.sh"
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOOK="$HOOK_DIR/settings-write-ask.sh"
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
 
-PASS=0
-FAIL=0
-fail() {
-  echo "FAIL: $*" >&2
-  FAIL=$((FAIL + 1))
-}
-ok() {
-  echo "ok: $*"
-  PASS=$((PASS + 1))
-}
-assert_denies() {
-  if grep -q '"permissionDecision":"deny"' <<<"$1"; then
-    ok "$2"
-  else
-    fail "$2 — no deny in output: $1"
-  fi
-}
-assert_silent() {
-  if [[ -z "$1" ]]; then
-    ok "$2"
-  else
-    fail "$2 — unexpected output: $1"
-  fi
-}
+assert_denies() { assert_contains "$1" "$2" '"permissionDecision":"deny"'; }
 
 WORK="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK"; }
@@ -54,93 +31,85 @@ run() {
   env HOME="$FAKEHOME" "$@" bash "$HOOK" <<<"$payload"
 }
 
-assert_denies "$(run Write "$REPO/.claude/settings.json")" \
-  "project settings.json write denies with CLAUDE_CODE_SESSION_ATTENDED unset"
+assert_denies "project settings.json write denies with CLAUDE_CODE_SESSION_ATTENDED unset" \
+  "$(run Write "$REPO/.claude/settings.json")"
 
-assert_denies "$(run Edit "$REPO/.claude/settings.local.json")" \
-  "settings.local.json edit denies"
+assert_denies "settings.local.json edit denies" \
+  "$(run Edit "$REPO/.claude/settings.local.json")"
 
-assert_denies "$(run Edit "$REPO/.claude/settings.local.json" "$REPO/sub")" \
-  "settings at the git toplevel denies from a subdirectory cwd"
+assert_denies "settings at the git toplevel denies from a subdirectory cwd" \
+  "$(run Edit "$REPO/.claude/settings.local.json" "$REPO/sub")"
 
-assert_denies "$(run Edit "$REPO/.claude/settings.local.json" "$WORK/wt")" \
-  "the main checkout's settings.local.json denies from a linked worktree cwd"
+assert_denies "the main checkout's settings.local.json denies from a linked worktree cwd" \
+  "$(run Edit "$REPO/.claude/settings.local.json" "$WORK/wt")"
 
-assert_denies "$(run Write "$WORK/pf/ClaudeCode/managed-settings.json" "$REPO" "PROGRAMFILES=$WORK/pf")" \
-  "managed-settings.json under a relocated PROGRAMFILES denies"
+assert_denies "managed-settings.json under a relocated PROGRAMFILES denies" \
+  "$(run Write "$WORK/pf/ClaudeCode/managed-settings.json" "$REPO" "PROGRAMFILES=$WORK/pf")"
 
-assert_denies "$(run Write "$WORK/elsewhere/.claude/settings.json" "$REPO" "CLAUDE_PROJECT_DIR=$WORK/elsewhere")" \
-  "settings under CLAUDE_PROJECT_DIR denies"
+assert_denies "settings under CLAUDE_PROJECT_DIR denies" \
+  "$(run Write "$WORK/elsewhere/.claude/settings.json" "$REPO" "CLAUDE_PROJECT_DIR=$WORK/elsewhere")"
 
-assert_denies "$(run Write "/etc/claude-code/managed-settings.json")" \
-  "managed-settings.json in the managed directory denies"
+assert_denies "managed-settings.json in the managed directory denies" \
+  "$(run Write "/etc/claude-code/managed-settings.json")"
 
-assert_denies "$(run Write "/etc/claude-code/managed-settings.d/10-team.json")" \
-  "a managed-settings.d drop-in denies"
+assert_denies "a managed-settings.d drop-in denies" \
+  "$(run Write "/etc/claude-code/managed-settings.d/10-team.json")"
 
-out=$(run Write "$FAKEHOME/.claude/settings.json")
-if grep -q 'show the owner the file and the exact change' <<<"$out"; then
-  ok "the deny reason hands the change to the owner"
-else
-  fail "owner hand-off missing: $out"
-fi
+assert_contains "the deny reason hands the change to the owner" \
+  "$(run Write "$FAKEHOME/.claude/settings.json")" 'show the owner the file and the exact change'
 
-assert_denies "$(run Write "$WORK/cfg/settings.json" "$REPO" "CLAUDE_CONFIG_DIR=$WORK/cfg")" \
-  "settings in CLAUDE_CONFIG_DIR denies"
+assert_denies "settings in CLAUDE_CONFIG_DIR denies" \
+  "$(run Write "$WORK/cfg/settings.json" "$REPO" "CLAUDE_CONFIG_DIR=$WORK/cfg")"
 
-assert_silent "$(run Write "$REPO/tests/fixtures/.claude/settings.json")" \
-  "a fixture .claude/settings.json below the project root passes silently"
+assert_silent "a fixture .claude/settings.json below the project root passes silently" \
+  "$(run Write "$REPO/tests/fixtures/.claude/settings.json")"
 
-assert_silent "$(run Write "$REPO/sub/.claude/settings.local.json")" \
-  "a nested .claude/settings.local.json outside cwd and root passes silently"
+assert_silent "a nested .claude/settings.local.json outside cwd and root passes silently" \
+  "$(run Write "$REPO/sub/.claude/settings.local.json")"
 
-assert_silent "$(run Write "$REPO/.claude/settings.json" "$REPO/sub")" \
-  "a repository-root settings.json passes silently from a subdirectory cwd"
+assert_silent "a repository-root settings.json passes silently from a subdirectory cwd" \
+  "$(run Write "$REPO/.claude/settings.json" "$REPO/sub")"
 
-assert_silent "$(run Write "$FAKEHOME/.claude/settings.local.json")" \
-  "settings.local.json in the user settings directory passes silently"
+assert_silent "settings.local.json in the user settings directory passes silently" \
+  "$(run Write "$FAKEHOME/.claude/settings.local.json")"
 
-assert_silent "$(run Write "$REPO/docs/managed-settings.json")" \
-  "a managed-settings.json outside the managed directory passes silently"
+assert_silent "a managed-settings.json outside the managed directory passes silently" \
+  "$(run Write "$REPO/docs/managed-settings.json")"
 
-assert_silent "$(run Write "$REPO/src/settings.json")" \
-  "a non-.claude settings.json passes silently"
+assert_silent "a non-.claude settings.json passes silently" \
+  "$(run Write "$REPO/src/settings.json")"
 
-assert_silent "$(run Write "$REPO/.claude/skills/x/SKILL.md")" \
-  "other .claude files pass silently"
+assert_silent "other .claude files pass silently" \
+  "$(run Write "$REPO/.claude/skills/x/SKILL.md")"
 
-assert_silent "$(run Read "$REPO/.claude/settings.json")" \
-  "non-mutating tools pass silently"
+assert_silent "non-mutating tools pass silently" \
+  "$(run Read "$REPO/.claude/settings.json")"
 
-assert_silent "$(run Write "$REPO/.claude/settings.json" "$REPO" "CLAUDE_PLUGIN_OPTION_SETTINGS_WRITE_ASK_ENABLED=false")" \
-  "kill switch disables the checkpoint"
+assert_silent "kill switch disables the checkpoint" \
+  "$(run Write "$REPO/.claude/settings.json" "$REPO" "CLAUDE_PLUGIN_OPTION_SETTINGS_WRITE_ASK_ENABLED=false")"
 
 out=$(printf 'not json at all' | bash "$HOOK")
-rc=$?
-if [[ $rc -eq 0 && -z "$out" ]]; then
-  ok "garbage input fails open (exit 0, no output)"
-else
-  fail "garbage input: rc=$rc out=$out"
-fi
+assert_exit "garbage input fails open" 0 "$?"
+assert_silent "garbage input prints nothing" "$out"
 
-assert_denies "$(run Write "$REPO/.claude/Settings.json")" \
-  "case-variant settings path still denies (case-insensitive filesystems)"
+assert_denies "case-variant settings path still denies (case-insensitive filesystems)" \
+  "$(run Write "$REPO/.claude/Settings.json")"
 
-assert_denies "$(run Edit "$REPO/.claude/settings.LOCAL.json")" \
-  "case-variant settings.local path still denies"
+assert_denies "case-variant settings.local path still denies" \
+  "$(run Edit "$REPO/.claude/settings.LOCAL.json")"
 
 # portability-ok: the doubled backslashes are literal JSON escapes for printf, not a GNU regex class
-assert_denies "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\repo\\\\.claude\\\\settings.json"}}' | CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK")" \
-  "backslash paths normalize and deny"
+assert_denies "backslash paths normalize and deny" \
+  "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\repo\\\\.claude\\\\settings.json"}}' | CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK")"
 
 WIN_HOME_DIR="Users/example"
-assert_denies "$(printf '{"tool_name":"Write","cwd":"C:/repo","tool_input":{"file_path":"C:/%s/.claude/settings.json"}}' "$WIN_HOME_DIR" | OSTYPE=msys HOME="/c/$WIN_HOME_DIR" bash "$HOOK")" \
-  "MSYS HOME matches Windows drive-letter user settings.json"
+assert_denies "MSYS HOME matches Windows drive-letter user settings.json" \
+  "$(printf '{"tool_name":"Write","cwd":"C:/repo","tool_input":{"file_path":"C:/%s/.claude/settings.json"}}' "$WIN_HOME_DIR" | OSTYPE=msys HOME="/c/$WIN_HOME_DIR" bash "$HOOK")"
 
 WIN_HOME_BS='Users\\example'
 # portability-ok: doubled backslashes are literal JSON escapes for printf
-assert_denies "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\%s\\\\.claude\\\\settings.json"}}' "$WIN_HOME_BS" | OSTYPE=msys HOME="/c/$WIN_HOME_DIR" bash "$HOOK")" \
-  "MSYS HOME matches Windows backslash user settings.json"
+assert_denies "MSYS HOME matches Windows backslash user settings.json" \
+  "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\%s\\\\.claude\\\\settings.json"}}' "$WIN_HOME_BS" | OSTYPE=msys HOME="/c/$WIN_HOME_DIR" bash "$HOOK")"
 
 NO_JQ_BIN="$WORK/no-jq-bin"
 mkdir -p "$NO_JQ_BIN"
@@ -148,37 +117,38 @@ for _cmd in bash env git grep printf tr; do
   _p=$(command -v "$_cmd" 2>/dev/null || true)
   [[ -n "$_p" ]] && ln -sf "$_p" "$NO_JQ_BIN/$_cmd"
 done
-assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
-  "missing jq: small settings.json payload still denies via fast path"
+assert_silent "missing jq: jq_crlf_free defines no jq function" \
+  "$(
+    unset -f jq
+    PATH="$NO_JQ_BIN" OSTYPE=msys jq_crlf_free
+    declare -F jq
+  )"
+assert_denies "missing jq: small settings.json payload still denies via fast path" \
+  "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")"
 LARGE_PAD=$(printf '%05000d' 0)
-assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json","content":"%s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
-  "missing jq: large >4KB settings.json payload fails closed"
-assert_silent "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/src/app.js","content":"%s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
-  "missing jq: large non-settings payload passes silently"
-assert_silent "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/docs/setup.md","content":"Edit .claude/settings.json %s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")" \
-  "missing jq: large non-settings payload mentioning settings.json in content passes silently"
+assert_denies "missing jq: large >4KB settings.json payload fails closed" \
+  "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json","content":"%s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")"
+assert_silent "missing jq: large non-settings payload passes silently" \
+  "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/src/app.js","content":"%s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")"
+assert_silent "missing jq: large non-settings payload mentioning settings.json in content passes silently" \
+  "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/docs/setup.md","content":"Edit .claude/settings.json %s"}}' "$REPO" "$REPO" "$LARGE_PAD" | env PATH="$NO_JQ_BIN" HOME="$FAKEHOME" bash "$HOOK")"
 
-assert_denies "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | HOME="$FAKEHOME" bash "$HOOK")" \
-  "CLAUDE_CODE_SESSION_ATTENDED unset denies"
+assert_denies "CLAUDE_CODE_SESSION_ATTENDED unset denies" \
+  "$(printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/.claude/settings.json"}}' "$REPO" "$REPO" | HOME="$FAKEHOME" bash "$HOOK")"
 
-assert_denies "$(run Write "$REPO/.claude/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=0")" \
-  "CLAUDE_CODE_SESSION_ATTENDED=0 (claude -p, --bg) denies"
+assert_denies "CLAUDE_CODE_SESSION_ATTENDED=0 (claude -p, --bg) denies" \
+  "$(run Write "$REPO/.claude/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=0")"
 
-assert_silent "$(run Write "$REPO/src/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=0")" \
-  "an unmatched path still passes silently"
+assert_silent "an unmatched path still passes silently" \
+  "$(run Write "$REPO/src/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=0")"
 
 matcher=$(node -e '
   const h = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   const row = h.hooks.PreToolUse.find((r) =>
     r.hooks.some((c) => JSON.stringify(c).includes("settings-write-ask")));
   process.stdout.write(row ? row.matcher : "");
-' "$SCRIPT_DIR/hooks.json")
-if [[ "$matcher" == "Write|Edit|NotebookEdit" ]]; then
-  ok "hooks.json routes exactly Write, Edit and NotebookEdit to the hook"
-else
-  fail "hooks.json matcher is '$matcher'"
-fi
+' "$HOOK_DIR/hooks.json")
+assert_eq "hooks.json routes exactly Write, Edit and NotebookEdit to the hook" \
+  "Write|Edit|NotebookEdit" "$matcher"
 
-echo
-echo "passed: $PASS, failed: $FAIL"
-[[ $FAIL -eq 0 ]] || exit 1
+report

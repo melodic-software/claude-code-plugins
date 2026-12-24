@@ -1,26 +1,23 @@
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any, cast
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 import exporters as _exporters
+from round_ledger import run_script
 from round_register import round_entries, scope_line
 from round_render import (
     FenceState,
     fence_step,
     question_id,
 )
-from round_store import read_input, replace_text
+from round_store import read_input, replace_text, require_positive
 
 exporters: Any = _exporters
 
+HERE = Path(__file__).resolve().parent
 ROUND_CHECK = HERE.parent / "scripts" / "check-round-codes.sh"
 ROUND_FIX = re.compile(r"^(bare|emphasis|missing)=([0-9]+)(?::(\S+))?$")
 SCOPE_LINE = re.compile(r"^[^ -~]*[ \t]*(?:\*\*|__)?Scope check(?:\*\*|__)?:")
@@ -123,16 +120,8 @@ def _run_round_check(path: Path, a: Any) -> str:
         *(["--pacing", a.pacing] if a.pacing else []),
         str(path),
     ]
-    bash = shutil.which("bash") or "bash"
     try:
-        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and bash runs this plugin's own script
-            [bash, str(ROUND_CHECK), *args],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        r = run_script(ROUND_CHECK, *args)
     except OSError as e:
         sys.exit(f"check-round-codes.sh did not run: {e}")
     if r.returncode == 2:
@@ -218,8 +207,7 @@ def _apply_check_fixes(
 
 
 def cmd_fmt(_d: Path | None, a: Any) -> None:
-    if a.round < 1:
-        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    require_positive("--round", a.round)
     path = Path(a.round_file)
     text: str = cast(str, read_input(path, "round file", newline=""))
     ledger: str = cast(str, read_input(a.ledger, "ledger"))

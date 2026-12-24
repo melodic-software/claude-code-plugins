@@ -100,7 +100,7 @@ output), and `2` for an unknown product.
 gitignored), `<home>` being the repository's convention home, by default `docs/conventions`. Keys
 are in [`schemas/external-agents.schema.json`](schemas/external-agents.schema.json); layers and
 precedence are in the
-[config-cascade contract](../../lib/references/config-cascade.md). An unset model, effort or
+[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md). An unset model, effort or
 profile leaves the CLI's own configuration in charge.
 
 The task and investigate modes can also be set once per machine, for every repository, through the

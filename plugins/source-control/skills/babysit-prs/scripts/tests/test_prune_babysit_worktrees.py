@@ -10,8 +10,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Iterator
+from collections.abc import Callable, Generator, Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -76,6 +77,40 @@ def add_worktree(main: pathlib.Path, root: pathlib.Path, name: str) -> pathlib.P
     return wt
 
 
+def registered(repo: pathlib.Path) -> str:
+    return git("-C", str(repo), "worktree", "list", "--porcelain")
+
+
+def worktree_at(path: pathlib.Path, number: int) -> prune.Worktree:
+    return prune.Worktree(path=path, owner="owner", repo="repo", number=number)
+
+
+def seed_lease(tmp: pathlib.Path, key: str, record: str = "{}") -> pathlib.Path:
+    path = leases.lease_path(tmp / "state", "worker", key)
+    path.parent.mkdir(parents=True)
+    path.write_text(record, encoding="utf-8")
+    return path
+
+
+@contextlib.contextmanager
+def on_second_scan(action: Callable[[], object]) -> Generator[None]:
+    real_iterdir = pathlib.Path.iterdir
+    scans = []
+
+    def iterdir(self: pathlib.Path) -> Iterator[pathlib.Path]:
+        scans.append(self)
+        if len(scans) == 2:
+            action()
+        return real_iterdir(self)
+
+    with mock.patch.object(pathlib.Path, "iterdir", iterdir):
+        yield
+
+
+def unreadable() -> None:
+    raise OSError("directory unreadable mid-scan")
+
+
 def run_main(
     root: pathlib.Path, state_dir: pathlib.Path, *extra: str
 ) -> tuple[int, dict]:
@@ -136,20 +171,19 @@ class RemoveWorktreeIsHermetic(unittest.TestCase):
             main = make_repo(tmp)
             root = tmp / "root"
             wt = add_worktree(main, root, "owner__repo__pr-1")
-            worktree = prune.Worktree(path=wt, owner="owner", repo="repo", number=1)
+            worktree = worktree_at(wt, 1)
 
             prune.remove_worktree(worktree, root)
 
             self.assertFalse(wt.exists())
-            listed = git("-C", str(main), "worktree", "list", "--porcelain")
-        self.assertNotIn(str(wt), listed)
+            self.assertNotIn(str(wt), registered(main))
 
     def test_refuses_to_remove_a_worktree_outside_the_babysit_root(self) -> None:
         with scratch_dir() as tmp:
             main = make_repo(tmp)
             actual_root = tmp / "root"
             wt = add_worktree(main, actual_root, "owner__repo__pr-2")
-            worktree = prune.Worktree(path=wt, owner="owner", repo="repo", number=2)
+            worktree = worktree_at(wt, 2)
             unrelated_root = tmp / "elsewhere"
             unrelated_root.mkdir()
 
@@ -164,7 +198,7 @@ class RemoveWorktreeIsHermetic(unittest.TestCase):
             main = make_repo(tmp)
             root = tmp / "root"
             wt = add_worktree(main, root, "owner__repo__pr-3")
-            worktree = prune.Worktree(path=wt, owner="owner", repo="repo", number=3)
+            worktree = worktree_at(wt, 3)
 
             info = prune.remove_worktree(worktree, root)
 
@@ -175,7 +209,7 @@ class RemoveWorktreeIsHermetic(unittest.TestCase):
             main = make_repo(tmp)
             root = tmp / "root"
             wt = add_worktree(main, root, "owner__repo__pr-4")
-            worktree = prune.Worktree(path=wt, owner="owner", repo="repo", number=4)
+            worktree = worktree_at(wt, 4)
 
             with mock.patch.object(
                 prune, "attempt_directory_removal", return_value=False
@@ -303,15 +337,14 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
             main = make_repo(tmp)
             root = tmp / "root"
             wt = add_worktree(main, root, "owner__repo__pr-7")
-            worktree = prune.Worktree(path=wt, owner="owner", repo="repo", number=7)
+            worktree = worktree_at(wt, 7)
             for child in wt.iterdir():
                 if child.name != ".git":
                     child.unlink()
             self.assertEqual(
                 prune.registered_repo_from_gitdir_pointer(wt), main.resolve()
             )
-            listed = git("-C", str(main), "worktree", "list", "--porcelain")
-            self.assertIn(wt.name, listed)
+            self.assertIn(wt.name, registered(main))
 
             state_dir = tmp / "state"
             lease_path = leases.lease_path(state_dir, "worker", worktree.key)
@@ -322,9 +355,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
             self.assertTrue(info["directory_removed"])
             self.assertEqual(info["registration_pruned"], "pruned")
             self.assertFalse(wt.exists())
-            self.assertNotIn(
-                wt.name, git("-C", str(main), "worktree", "list", "--porcelain")
-            )
+            self.assertNotIn(wt.name, registered(main))
             git("-C", str(main), "worktree", "add", "-q", str(wt), "-b", "feat/redo")
             self.assertTrue(wt.exists())
 
@@ -366,16 +397,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
         with scratch_dir() as tmp:
             root, wt, pointer, owner_repo = self._orphan_with_pointer(tmp)
 
-            real_iterdir = pathlib.Path.iterdir
-            scans = []
-
-            def failing_rescan(self: pathlib.Path):
-                scans.append(self)
-                if len(scans) == 2:
-                    raise OSError("directory unreadable mid-scan")
-                return real_iterdir(self)
-
-            with mock.patch.object(pathlib.Path, "iterdir", failing_rescan):
+            with on_second_scan(unreadable):
                 removed = prune.remove_empty_orphan_directory(wt, root)
 
             self.assertFalse(removed)
@@ -388,16 +410,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
             root, wt, pointer, owner_repo = self._orphan_with_pointer(tmp)
             stray = wt / "appeared.txt"
 
-            real_iterdir = pathlib.Path.iterdir
-            scans = []
-
-            def racing_rescan(self: pathlib.Path):
-                scans.append(self)
-                if len(scans) == 2:
-                    stray.write_text("x", encoding="utf-8")
-                return real_iterdir(self)
-
-            with mock.patch.object(pathlib.Path, "iterdir", racing_rescan):
+            with on_second_scan(lambda: stray.write_text("x", encoding="utf-8")):
                 removed = prune.remove_empty_orphan_directory(wt, root)
 
             self.assertFalse(removed)
@@ -409,16 +422,8 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
         with scratch_dir() as tmp:
             root, wt, pointer, _owner_repo = self._orphan_with_pointer(tmp)
 
-            real_iterdir = pathlib.Path.iterdir
             real_exists = pathlib.Path.exists
-            scans = []
             probes = []
-
-            def failing_rescan(self: pathlib.Path):
-                scans.append(self)
-                if len(scans) == 2:
-                    raise OSError("directory unreadable mid-scan")
-                return real_iterdir(self)
 
             def denying_exists(self: pathlib.Path, **kwargs):
                 if self == pointer:
@@ -427,7 +432,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
                 return real_exists(self, **kwargs)
 
             with (
-                mock.patch.object(pathlib.Path, "iterdir", failing_rescan),
+                on_second_scan(unreadable),
                 mock.patch.object(pathlib.Path, "exists", denying_exists),
             ):
                 removed = prune.remove_empty_orphan_directory(wt, root)
@@ -462,7 +467,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
                 prune.prune_repo_worktree_records(main.resolve(), target), "pruned"
             )
 
-            listed = git("-C", str(main), "worktree", "list", "--porcelain")
+            listed = registered(main)
             self.assertNotIn(target.name, listed)
             self.assertIn(bystander.name, listed)
 
@@ -479,7 +484,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
                 prune.prune_repo_worktree_records(bare.resolve(), target), "pruned"
             )
 
-            listed = git("-C", str(bare), "worktree", "list", "--porcelain")
+            listed = registered(bare)
             self.assertNotIn(target.name, listed)
             self.assertIn(bystander.name, listed)
 
@@ -505,9 +510,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
                 prune.prune_repo_worktree_records(main.resolve(), wt), "skipped"
             )
             self.assertTrue(keeper.is_file())
-            self.assertIn(
-                wt.name, git("-C", str(main), "worktree", "list", "--porcelain")
-            )
+            self.assertIn(wt.name, registered(main))
 
     def test_a_corrupted_pointer_is_an_orphan_not_an_error(self) -> None:
         with scratch_dir() as tmp:
@@ -537,27 +540,32 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
 class DropOrphanedWorktreeTests(unittest.TestCase):
     def _orphan(
         self, tmp: pathlib.Path, number: int, *, parent: str = "root"
-    ) -> tuple[pathlib.Path, pathlib.Path, prune.Worktree]:
-        root = tmp / "root"
-        root.mkdir()
+    ) -> tuple[pathlib.Path, prune.Worktree]:
+        (tmp / "root").mkdir()
         orphan_dir = tmp / parent / f"owner__repo__pr-{number}"
         orphan_dir.mkdir(parents=True)
-        worktree = prune.Worktree(
-            path=orphan_dir, owner="owner", repo="repo", number=number
+        return orphan_dir, worktree_at(orphan_dir, number)
+
+    def _drop(
+        self,
+        tmp: pathlib.Path,
+        worktree: prune.Worktree,
+        *,
+        preserve_lease: bool = False,
+    ) -> dict[str, object]:
+        return prune.drop_orphaned_worktree(
+            worktree,
+            leases.lease_path(tmp / "state", "worker", worktree.key),
+            tmp / "root",
+            preserve_lease=preserve_lease,
         )
-        return root, orphan_dir, worktree
 
     def test_drops_the_lease_record_and_removes_the_empty_directory(self) -> None:
         with scratch_dir() as tmp:
-            root, orphan_dir, worktree = self._orphan(tmp, 9)
-            state_dir = tmp / "state"
-            lease_path = leases.lease_path(state_dir, "worker", worktree.key)
-            lease_path.parent.mkdir(parents=True)
-            lease_path.write_text("{}", encoding="utf-8")
+            orphan_dir, worktree = self._orphan(tmp, 9)
+            lease_path = seed_lease(tmp, worktree.key)
 
-            info = prune.drop_orphaned_worktree(
-                worktree, lease_path, root, preserve_lease=False
-            )
+            info = self._drop(tmp, worktree)
 
         self.assertEqual(
             info,
@@ -572,12 +580,9 @@ class DropOrphanedWorktreeTests(unittest.TestCase):
 
     def test_is_a_no_op_when_no_lease_record_exists(self) -> None:
         with scratch_dir() as tmp:
-            root, _orphan_dir, worktree = self._orphan(tmp, 10)
-            lease_path = leases.lease_path(tmp / "state", "worker", worktree.key)
+            _orphan_dir, worktree = self._orphan(tmp, 10)
 
-            info = prune.drop_orphaned_worktree(
-                worktree, lease_path, root, preserve_lease=False
-            )
+            info = self._drop(tmp, worktree)
 
         self.assertEqual(
             info,
@@ -592,14 +597,10 @@ class DropOrphanedWorktreeTests(unittest.TestCase):
         self,
     ) -> None:
         with scratch_dir() as tmp:
-            root, orphan_dir, worktree = self._orphan(tmp, 13)
-            lease_path = leases.lease_path(tmp / "state", "worker", worktree.key)
-            lease_path.parent.mkdir(parents=True)
-            lease_path.write_text("{}", encoding="utf-8")
+            orphan_dir, worktree = self._orphan(tmp, 13)
+            lease_path = seed_lease(tmp, worktree.key)
 
-            info = prune.drop_orphaned_worktree(
-                worktree, lease_path, root, preserve_lease=True
-            )
+            info = self._drop(tmp, worktree, preserve_lease=True)
 
             self.assertEqual(
                 info,
@@ -614,14 +615,11 @@ class DropOrphanedWorktreeTests(unittest.TestCase):
 
     def test_never_deletes_content_from_a_non_empty_orphan_directory(self) -> None:
         with scratch_dir() as tmp:
-            root, orphan_dir, worktree = self._orphan(tmp, 11)
+            orphan_dir, worktree = self._orphan(tmp, 11)
             stray_file = orphan_dir / "uncommitted-work.txt"
             stray_file.write_text("do not delete me", encoding="utf-8")
-            lease_path = leases.lease_path(tmp / "state", "worker", worktree.key)
 
-            info = prune.drop_orphaned_worktree(
-                worktree, lease_path, root, preserve_lease=False
-            )
+            info = self._drop(tmp, worktree)
 
             self.assertFalse(info["directory_removed"])
             self.assertTrue(orphan_dir.exists())
@@ -629,12 +627,9 @@ class DropOrphanedWorktreeTests(unittest.TestCase):
 
     def test_refuses_to_remove_an_orphan_directory_outside_root(self) -> None:
         with scratch_dir() as tmp:
-            root, outside_dir, worktree = self._orphan(tmp, 12, parent="elsewhere")
-            lease_path = leases.lease_path(tmp / "state", "worker", worktree.key)
+            outside_dir, worktree = self._orphan(tmp, 12, parent="elsewhere")
 
-            info = prune.drop_orphaned_worktree(
-                worktree, lease_path, root, preserve_lease=False
-            )
+            info = self._drop(tmp, worktree)
 
             self.assertFalse(info["directory_removed"])
             self.assertTrue(outside_dir.exists())
@@ -642,18 +637,19 @@ class DropOrphanedWorktreeTests(unittest.TestCase):
 
 class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
     def run_orphan_prune(
-        self, tmp: pathlib.Path, *extra_argv: str
-    ) -> tuple[int, dict[str, object], pathlib.Path, pathlib.Path]:
-        root = tmp / "root"
-        root.mkdir()
-        orphan_dir = root / "owner__repo__pr-9"
-        orphan_dir.mkdir()
-        state_dir = tmp / "state"
-        lease_path = leases.lease_path(state_dir, "worker", "owner/repo#9")
-        lease_path.parent.mkdir(parents=True)
-        lease_path.write_text("{}", encoding="utf-8")
+        self,
+        tmp: pathlib.Path,
+        *extra_argv: str,
+        lease: str = "{}",
+        stray: str | None = None,
+    ) -> tuple[int, dict[str, Any], pathlib.Path, pathlib.Path]:
+        orphan_dir = tmp / "root" / "owner__repo__pr-9"
+        orphan_dir.mkdir(parents=True)
+        if stray:
+            (orphan_dir / stray).write_text("keep", encoding="utf-8")
+        lease_path = seed_lease(tmp, "owner/repo#9", lease)
 
-        exit_code, report = run_main(root, state_dir, *extra_argv)
+        exit_code, report = run_main(tmp / "root", tmp / "state", *extra_argv)
         return exit_code, report, orphan_dir, lease_path
 
     def test_orphan_dropped_action_with_exit_code_zero(self) -> None:
@@ -675,33 +671,21 @@ class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
         self,
     ) -> None:
         with scratch_dir() as tmp:
-            root = tmp / "root"
-            root.mkdir()
-            orphan_dir = root / "owner__repo__pr-9"
-            orphan_dir.mkdir()
-            state_dir = tmp / "state"
-            lease_path = leases.lease_path(state_dir, "worker", "owner/repo#9")
-            lease_path.parent.mkdir(parents=True)
             expires_at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
-            lease_path.write_text(
-                json.dumps(
+            exit_code, report, orphan_dir, lease_path = self.run_orphan_prune(
+                tmp,
+                "--pr",
+                "owner/repo#9",
+                "--lease-token",
+                "caller-token",
+                "--apply",
+                lease=json.dumps(
                     {
                         "token": "caller-token",
                         "run_id": "run-1",
                         "expires_at": expires_at,
                     }
                 ),
-                encoding="utf-8",
-            )
-
-            exit_code, report = run_main(
-                root,
-                state_dir,
-                "--pr",
-                "owner/repo#9",
-                "--lease-token",
-                "caller-token",
-                "--apply",
             )
 
             self.assertFalse(orphan_dir.exists())
@@ -716,15 +700,10 @@ class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
 
     def test_a_non_empty_orphan_is_reported_unfinished_not_dropped(self) -> None:
         with scratch_dir() as tmp:
-            root = tmp / "root"
-            root.mkdir()
-            orphan_dir = root / "owner__repo__pr-9"
-            orphan_dir.mkdir()
-            (orphan_dir / "uncommitted-work.txt").write_text("keep", encoding="utf-8")
-            state_dir = tmp / "state"
-
             with contextlib.redirect_stderr(io.StringIO()) as warnings:
-                exit_code, report = run_main(root, state_dir, "--apply")
+                exit_code, report, orphan_dir, _lease_path = self.run_orphan_prune(
+                    tmp, "--apply", stray="uncommitted-work.txt"
+                )
 
             self.assertTrue(orphan_dir.exists())
 
@@ -734,7 +713,7 @@ class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
         self.assertFalse(row["dropped"])
         self.assertFalse(row["directory_removed"])
         self.assertTrue(row["residual_directory"])
-        self.assertIn("not", warnings.getvalue())
+        self.assertIn("is not empty and was left in place", warnings.getvalue())
         self.assertIn(str(orphan_dir), warnings.getvalue())
 
     def test_dry_run_reports_the_orphan_without_mutating_it(self) -> None:

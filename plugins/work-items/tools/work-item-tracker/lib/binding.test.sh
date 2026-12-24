@@ -13,7 +13,11 @@ write_binding() {
   printf '%s\n' "$2" >"$1"
 }
 
-VALID='{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
+github_config() {
+  printf '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24%s}}' "${1:+,$1}"
+}
+
+VALID="$(github_config)"
 VALID_YAML='tracker:
   schema_version: "1.0"
   provider: github
@@ -104,6 +108,13 @@ assert_rejected() {
   assert_fails "$label" "failure" "success" wit_read_binding "$BINDING"
 }
 
+read_config() {
+  write_binding "$BINDING" "$(github_config "$@")"
+  wit_read_binding "$BINDING"
+}
+
+assert_config_rejected() { assert_rejected "$1" "$(github_config "$2")"; }
+
 assert_rejected "non-JSON rejected" 'not json'
 assert_rejected "major-version 2 rejected" '{"schema_version":"2.0","provider":"github","config":{"lease_ttl_hours":24}}'
 assert_rejected "missing provider rejected" '{"schema_version":"1.0","config":{"lease_ttl_hours":24}}'
@@ -129,102 +140,86 @@ OUT="$(cd "$STORAGE_ROOT/deep/nested" && wit_read_binding "$STORAGE_ROOT/binding
 assert_eq "relative storage_dir roots against binding dir, not CWD" \
   "$STORAGE_ROOT/.work-items" "$OUT"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
-wit_read_binding "$BINDING"
+read_config
 assert_eq "human-gated label defaults to needs-human when unset" "needs-human" "$WIT_HUMAN_GATED_LABEL"
 assert_eq "autonomous-eligible label defaults to agent-ready when unset" "agent-ready" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
 assert_eq "recurring-maintenance label defaults to recurring when unset" "recurring" "$WIT_RECURRING_MAINTENANCE_LABEL"
 assert_eq "container label defaults to spec-container when unset" "spec-container" "$WIT_CONTAINER_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"do-not-auto-pick"}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"human-gated":"do-not-auto-pick"}'
 assert_eq "human-gated label honors configured remap" "do-not-auto-pick" "$WIT_HUMAN_GATED_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"autonomous-eligible":"ready-bot","recurring-maintenance":"maint"}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"autonomous-eligible":"ready-bot","recurring-maintenance":"maint"}'
 assert_eq "autonomous-eligible label honors configured remap" "ready-bot" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
 assert_eq "recurring-maintenance label honors configured remap" "maint" "$WIT_RECURRING_MAINTENANCE_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"autonomous-eligible":" human-review "}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"autonomous-eligible":" human-review "}'
 assert_eq "a padded role label is trimmed, as babysit's role_label trims it" "human-review" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":null}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"human-gated":null}'
 assert_eq "a null role label keeps the default" "needs-human" "$WIT_HUMAN_GATED_LABEL"
 
-assert_rejected "an empty autonomous-eligible role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"autonomous-eligible":""}}}'
-assert_rejected "an empty session-owned role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"session-owned":""}}}'
-assert_rejected "a numeric role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":5}}}'
+assert_config_rejected "an empty autonomous-eligible role label rejected" '"role_labels":{"autonomous-eligible":""}'
+assert_config_rejected "an empty session-owned role label rejected" '"role_labels":{"session-owned":""}'
+assert_config_rejected "a numeric role label rejected" '"role_labels":{"human-gated":5}'
 
-assert_rejected "a role label with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"x\nagent-ready"}}}'
-assert_rejected "a role label with a DEL character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"x\u007fy"}}}'
-assert_rejected "a role label with a C1 control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":"x\u0085y"}}}'
-assert_rejected "a hold label with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["x\nagent-ready"]}}'
-assert_rejected "a hold state with a C1 control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["x\u0085y"]}}'
-assert_rejected "a dot role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"."}}}'
-assert_rejected "a dot-dot role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":".."}}}'
-assert_rejected "a role label with a comma rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"a,b"}}}'
-assert_rejected "a role label with a double quote rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"a\"b"}}}'
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"v1.2"}}}'
-wit_read_binding "$BINDING"
+assert_config_rejected "a role label with a control character rejected" '"role_labels":{"human-gated":"x\nagent-ready"}'
+assert_config_rejected "a role label with a DEL character rejected" '"role_labels":{"human-gated":"x\u007fy"}'
+assert_config_rejected "a role label with a C1 control character rejected" '"role_labels":{"owner-decision":"x\u0085y"}'
+assert_config_rejected "a hold label with a control character rejected" '"hold_labels":["x\nagent-ready"]'
+assert_config_rejected "a hold state with a C1 control character rejected" '"hold_states":["x\u0085y"]'
+assert_config_rejected "a dot role label rejected" '"role_labels":{"human-gated":"."}'
+assert_config_rejected "a dot-dot role label rejected" '"role_labels":{"owner-decision":".."}'
+assert_config_rejected "a role label with a comma rejected" '"role_labels":{"human-gated":"a,b"}'
+assert_config_rejected "a role label with a double quote rejected" '"role_labels":{"human-gated":"a\"b"}'
+read_config '"role_labels":{"human-gated":"v1.2"}'
 assert_eq "a role label with a dot inside it is kept" "v1.2" "$WIT_HUMAN_GATED_LABEL"
-assert_rejected "a whitespace-only role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":" \t"}}}'
+assert_config_rejected "a whitespace-only role label rejected" '"role_labels":{"human-gated":" \t"}'
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"recurring-maintenance":""}}}'
-ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
+ERR="$(read_config '"role_labels":{"recurring-maintenance":""}' 2>&1 >/dev/null)"
 assert_contains "an empty role label names its key" "$ERR" 'invalid config.role_labels.recurring-maintenance: ""'
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":"oops"}}'
-ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
+ERR="$(read_config '"role_labels":"oops"' 2>&1 >/dev/null)"
 assert_contains "a non-map role_labels names the parent key" "$ERR" 'invalid config.role_labels: "oops"'
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":"decision-map"}}'
-wit_read_binding "$BINDING"
+read_config '"container_label":"decision-map"'
 assert_eq "container label honors configured remap" "decision-map" "$WIT_CONTAINER_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":""}}'
-wit_read_binding "$BINDING"
+read_config '"container_label":""'
 assert_eq "configured-empty container label falls back to the default" "spec-container" "$WIT_CONTAINER_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":" decision map ","wayfind_label_prefix":" map: "}}'
-wit_read_binding "$BINDING"
+read_config '"container_label":" decision map ","wayfind_label_prefix":" map: "'
 assert_eq "a padded container_label is trimmed" "decision map" "$WIT_CONTAINER_LABEL"
 assert_eq "a wayfind prefix loses its leading whitespace and keeps its trailing one" "map: " "$WIT_WAYFIND_PREFIX"
-assert_rejected "numeric container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":5}}'
-assert_rejected "boolean container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":true}}'
-assert_rejected "object container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":{"a":1}}}'
-assert_rejected "whitespace-only container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":"  "}}'
-assert_rejected "a container_label with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":"map\nagent-ready"}}'
-assert_rejected "a wayfind_label_prefix with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":"map:\u0085"}}'
+assert_config_rejected "numeric container_label rejected" '"container_label":5'
+assert_config_rejected "boolean container_label rejected" '"container_label":true'
+assert_config_rejected "object container_label rejected" '"container_label":{"a":1}'
+assert_config_rejected "whitespace-only container_label rejected" '"container_label":"  "'
+assert_config_rejected "a container_label with a control character rejected" '"container_label":"map\nagent-ready"'
+assert_config_rejected "a wayfind_label_prefix with a control character rejected" '"wayfind_label_prefix":"map:\u0085"'
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
-wit_read_binding "$BINDING"
+read_config
 assert_eq "owner-decision label defaults when unset" "needs-owner-decision" "$WIT_OWNER_DECISION_LABEL"
 assert_eq "hold labels default when unset" '["needs-owner-decision","needs-reporter-info","needs-spec"]' "$WIT_HOLD_LABELS_JSON"
 assert_eq "hold states default when unset" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "wayfind prefix defaults when unset" "wayfind:" "$WIT_WAYFIND_PREFIX"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":"awaiting-owner"}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"owner-decision":"awaiting-owner"}'
 assert_eq "an owner-decision remap reaches the hold label defaults" '["needs-owner-decision","needs-reporter-info","needs-spec","awaiting-owner"]' "$WIT_HOLD_LABELS_JSON"
 assert_eq "an owner-decision remap reaches the hold state defaults" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","awaiting-owner"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "session-owned label defaults when unset" "session-owned" "$WIT_SESSION_OWNED_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":[" on hold ","parked"],"hold_states":[" parked "]}}'
-wit_read_binding "$BINDING"
+read_config '"hold_labels":[" on hold ","parked"],"hold_states":[" parked "]'
 assert_eq "padded hold labels are trimmed, as babysit's hold_labels trims them" '["on hold","parked"]' "$WIT_HOLD_LABELS_JSON"
 assert_eq "padded hold states are trimmed" '["parked"]' "$WIT_HOLD_STATES_JSON"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["parked","needs spec"],"hold_states":["parked"]}}'
-wit_read_binding "$BINDING"
+read_config '"hold_labels":["parked","needs spec"],"hold_states":["parked"]'
 assert_eq "hold labels without control characters are read as written" '["parked","needs spec"]' "$WIT_HOLD_LABELS_JSON"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"held","owner-decision":"held"}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"human-gated":"held","owner-decision":"held"}'
 assert_eq "two roles remapped to one name add it to the hold states once" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","held"]' "$WIT_HOLD_STATES_JSON"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
+write_binding "$BINDING" "$VALID"
 ERR="$( (
   # shellcheck disable=SC2329 # false-positive: wit_read_binding calls the stub
   wit_default_hold_labels_json() { return 1; }
@@ -233,38 +228,33 @@ ERR="$( (
 assert_contains "a default hold list that cannot be built names that, not a binding key" "$ERR" "could not build the default hold lists"
 assert_not_contains "a default hold list that cannot be built blames no binding key" "$ERR" "invalid config.hold_labels"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"-s","owner-decision":"--slurp"}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"human-gated":"-s","owner-decision":"--slurp"}'
 assert_eq "a role remap that starts with a dash joins the default hold labels" '["needs-owner-decision","needs-reporter-info","needs-spec","--slurp"]' "$WIT_HOLD_LABELS_JSON"
 assert_eq "a role remap that starts with a dash joins the default hold states" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","-s","--slurp"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "a role name that reads as a jq option is still a list entry" '["a","-s"]' "$(printf '["a"]' | wit_with_role_names -s)"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"session-owned":"mine"}}}'
-wit_read_binding "$BINDING"
+read_config '"role_labels":{"session-owned":"mine"}'
 assert_eq "a session-owned remap is exported" "mine" "$WIT_SESSION_OWNED_LABEL"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["on hold"],"hold_states":["parked"],"wayfind_label_prefix":"map:"}}'
-wit_read_binding "$BINDING"
+read_config '"hold_labels":["on hold"],"hold_states":["parked"],"wayfind_label_prefix":"map:"'
 assert_eq "hold labels honor configured list" '["on hold"]' "$WIT_HOLD_LABELS_JSON"
 assert_eq "hold states honor configured list" '["parked"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "wayfind prefix honors configured value" "map:" "$WIT_WAYFIND_PREFIX"
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":[],"wayfind_label_prefix":""}}'
-wit_read_binding "$BINDING"
+read_config '"hold_states":[],"wayfind_label_prefix":""'
 assert_eq "an empty hold-state list keeps the default" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "an empty wayfind prefix keeps the default" "wayfind:" "$WIT_WAYFIND_PREFIX"
 
-assert_rejected "scalar hold_labels rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":"on hold"}}'
-assert_rejected "hold_states with an empty entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked",""]}}'
-assert_rejected "hold_labels with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["on hold"," "]}}'
-assert_rejected "hold_states with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked"," "]}}'
-assert_rejected "hold_labels with a null-like entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["on hold","~"]}}'
-assert_rejected "hold_states with a null-like entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked","null"]}}'
-assert_rejected "non-string wayfind_label_prefix rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":["map:"]}}'
-assert_rejected "whitespace-only wayfind_label_prefix rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":"  "}}'
+assert_config_rejected "scalar hold_labels rejected" '"hold_labels":"on hold"'
+assert_config_rejected "hold_states with an empty entry rejected" '"hold_states":["parked",""]'
+assert_config_rejected "hold_labels with a whitespace-only entry rejected" '"hold_labels":["on hold"," "]'
+assert_config_rejected "hold_states with a whitespace-only entry rejected" '"hold_states":["parked"," "]'
+assert_config_rejected "hold_labels with a null-like entry rejected" '"hold_labels":["on hold","~"]'
+assert_config_rejected "hold_states with a null-like entry rejected" '"hold_states":["parked","null"]'
+assert_config_rejected "non-string wayfind_label_prefix rejected" '"wayfind_label_prefix":["map:"]'
+assert_config_rejected "whitespace-only wayfind_label_prefix rejected" '"wayfind_label_prefix":"  "'
 
-write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":" "}}'
-ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
+ERR="$(read_config '"wayfind_label_prefix":" "' 2>&1 >/dev/null)"
 assert_contains "a whitespace-only wayfind prefix names its key" "$ERR" 'invalid config.wayfind_label_prefix: " "'
 
 OROOT="$TEST_TMPDIR/override-repo"

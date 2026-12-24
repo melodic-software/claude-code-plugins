@@ -40,12 +40,7 @@ stub_key() {
 }
 
 if [[ "${1:-}" == "plugin" && "${2:-}" == "list" ]]; then
-  [[ "${STUB_LIST_FAIL:-0}" == 1 ]] && exit 1
-  if [[ "${STUB_LIST_SHAPE:-object}" == "array" ]]; then
-    jq -c '.' "$STUB_STATE"
-  else
-    jq -c '{installed: .}' "$STUB_STATE"
-  fi
+  jq -c '{installed: .}' "$STUB_STATE"
   exit 0
 fi
 
@@ -251,14 +246,19 @@ SHIM
     git -C "$main" worktree add -q --detach "$1"
   }
   new_repo() { new_linked "$1" tracked; }
+  run_with_settings() {
+    local dir="$1"
+    shift
+    seed_state "$(jq -n --arg wt "$(native_of "$dir")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
+    reset_log
+    : >"$GIT_LOG"
+    STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$dir" --worktree-path "$dir" "$@"
+  }
 
   GWT="$TEST_TMPDIR/gwt-clean"
   new_repo "$GWT"
   cp "$GWT/.claude/settings.json" "$TEST_TMPDIR/settings.orig"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "a reap that rewrote a clean tracked settings file still exits 0" 0 "$RC"
   if cmp -s "$TEST_TMPDIR/settings.orig" "$GWT/.claude/settings.json"; then same=yes; else same=no; fi
   assert_eq "the tracked settings file is restored byte-for-byte" "yes" "$same"
@@ -270,10 +270,7 @@ SHIM
   GWT="$TEST_TMPDIR/gwt-modified"
   new_repo "$GWT"
   printf '{"edited": true}\n' >"$GWT/.claude/settings.json"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "a pre-modified settings file does not change the exit code" 0 "$RC"
   assert_contains "a pre-modified settings file is named in a warn: line" "$OUT" "warn: the uninstall CLI changed .claude/settings.json"
   assert_not_contains "a pre-modified settings file is not restored" "$OUT" "info: restored"
@@ -285,10 +282,7 @@ SHIM
   printf '{"staged": true}\n' >"$GWT/.claude/settings.json"
   git -C "$GWT" add .claude/settings.json
   printf '%s\n' "$ORIGINAL_SETTINGS" >"$GWT/.claude/settings.json"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "a staged-only change does not change the exit code" 0 "$RC"
   assert_contains "the staged change survives the pass" \
     "$(git -C "$GWT" show :.claude/settings.json 2>/dev/null)" '"staged": true'
@@ -300,10 +294,7 @@ SHIM
     new_repo "$GWT"
     git -C "$GWT" update-index "--$flag" .claude/settings.json
     printf '{"hidden": true}\n' >"$GWT/.claude/settings.json"
-    seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-    reset_log
-    : >"$GIT_LOG"
-    STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+    run_with_settings "$GWT"
     assert_exit "a $flag settings file does not change the exit code" 0 "$RC"
     assert_not_contains "a $flag settings file is not restored" "$OUT" "info: restored"
     assert_not_contains "no git restore runs over a $flag file" "$(cat "$GIT_LOG")" "restore"
@@ -314,10 +305,7 @@ SHIM
   new_linked "$GWT"
   mkdir -p "$GWT/.claude"
   printf '%s\n' "$ORIGINAL_SETTINGS" >"$GWT/.claude/settings.json"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "an untracked settings file does not change the exit code" 0 "$RC"
   assert_contains "an untracked settings file is warned about" "$OUT" "git does not track it here"
   assert_not_contains "no git restore runs on an untracked file" "$(cat "$GIT_LOG")" "restore"
@@ -328,10 +316,7 @@ SHIM
   if (cd "$NOGIT" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
     skip_case "the test temp dir sits inside a git work tree — the no-git case is unpinned here"
   else
-    seed_state "$(jq -n --arg wt "$(native_of "$NOGIT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-    reset_log
-    : >"$GIT_LOG"
-    STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$NOGIT" --worktree-path "$NOGIT"
+    run_with_settings "$NOGIT"
     assert_exit "outside a git work tree the reap still exits 0" 0 "$RC"
     assert_not_contains "outside a git work tree no error is printed" "$OUT" "error:"
     assert_contains "outside a git work tree a changed file is warned about" "$OUT" "not inside a git work tree"
@@ -341,10 +326,7 @@ SHIM
 
   GWT="$TEST_TMPDIR/gwt-dry"
   new_repo "$GWT"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT" --dry-run
+  run_with_settings "$GWT" --dry-run
   assert_exit "--dry-run with a tracked settings file exits 0" 0 "$RC"
   assert_not_contains "--dry-run restores nothing" "$OUT" "restored"
   assert_eq "--dry-run makes no git call beyond the main-tree check" "" \

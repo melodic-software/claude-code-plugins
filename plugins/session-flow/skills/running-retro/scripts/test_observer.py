@@ -73,25 +73,38 @@ def ledger_of(ob):
 USER_RECORD = json.dumps({"type": "user", "message": {"content": "hi"}}) + "\n"
 
 
+def text_block(text: str) -> dict[str, Any]:
+    return {"type": "text", "text": text}
+
+
+def tool_use(
+    call_id: str, name: str, tool_input: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    block: dict[str, Any] = {"type": "tool_use", "id": call_id, "name": name}
+    return block if tool_input is None else {**block, "input": tool_input}
+
+
+def tool_result(call_id: str, content: Any, **extra: Any) -> dict[str, Any]:
+    return {"type": "tool_result", "tool_use_id": call_id, "content": content, **extra}
+
+
+def assistant(*content: Any, **message: Any) -> dict[str, Any]:
+    return {"type": "assistant", "message": {**message, "content": list(content)}}
+
+
+def user(*content: Any) -> dict[str, Any]:
+    return {"type": "user", "message": {"content": list(content)}}
+
+
 class Distillation(unittest.TestCase):
     def test_assistant(self):
         out = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_01ABC",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_1",
-                            "name": "Bash",
-                            "input": {"command": "ls"},
-                        },
-                        {"type": "text", "text": "x" * 300},
-                    ],
-                    "stop_reason": "tool_use",
-                },
-            }
+            assistant(
+                tool_use("call_1", "Bash", {"command": "ls"}),
+                text_block("x" * 300),
+                id="msg_01ABC",
+                stop_reason="tool_use",
+            )
         )
         self.assertEqual(out["tools"], ["Bash"])
         self.assertEqual(out["stop_reason"], "tool_use")
@@ -103,53 +116,23 @@ class Distillation(unittest.TestCase):
         )
 
     def test_assistant_no_tools_omits_grouping_fields(self):
-        out = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_01ABC",
-                    "content": [{"type": "text", "text": "hi"}],
-                },
-            }
-        )
+        out = observer.summarize_record(assistant(text_block("hi"), id="msg_01ABC"))
         self.assertNotIn("tools", out)
         self.assertNotIn("calls", out)
         self.assertNotIn("mid", out)
 
     def test_assistant_missing_message_id_omits_mid(self):
-        out = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "content": [{"type": "tool_use", "id": "call_1", "name": "Bash"}]
-                },
-            }
-        )
+        out = observer.summarize_record(assistant(tool_use("call_1", "Bash")))
         self.assertNotIn("mid", out)
         self.assertIn("calls", out)
 
     def test_assistant_two_tool_uses_in_one_record_share_one_mid(self):
         out = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_batch",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_1",
-                            "name": "Read",
-                            "input": {"file_path": "a.py"},
-                        },
-                        {
-                            "type": "tool_use",
-                            "id": "call_2",
-                            "name": "Read",
-                            "input": {"file_path": "b.py"},
-                        },
-                    ],
-                },
-            }
+            assistant(
+                tool_use("call_1", "Read", {"file_path": "a.py"}),
+                tool_use("call_2", "Read", {"file_path": "b.py"}),
+                id="msg_batch",
+            )
         )
         self.assertEqual(out["tools"], ["Read", "Read"])
         self.assertEqual(
@@ -162,59 +145,24 @@ class Distillation(unittest.TestCase):
         self,
     ):
         r1 = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_shared",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_1",
-                            "name": "Read",
-                            "input": {"file_path": "a.py"},
-                        }
-                    ],
-                },
-            }
+            assistant(
+                tool_use("call_1", "Read", {"file_path": "a.py"}), id="msg_shared"
+            )
         )
         r2 = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_shared",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_2",
-                            "name": "Read",
-                            "input": {"file_path": "b.py"},
-                        }
-                    ],
-                },
-            }
+            assistant(
+                tool_use("call_2", "Read", {"file_path": "b.py"}), id="msg_shared"
+            )
         )
         self.assertEqual(r1["mid"], r2["mid"])
         self.assertEqual(r1["mid"], observer._short_id("msg_shared"))
 
     def test_user_and_system(self):
         u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_1",
-                            "content": "file contents here",
-                        },
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_2",
-                            "content": "more content",
-                        },
-                    ]
-                },
-            }
+            user(
+                tool_result("call_1", "file contents here"),
+                tool_result("call_2", "more content"),
+            )
         )
         self.assertNotIn("tool_results", u)
         self.assertEqual(
@@ -231,46 +179,21 @@ class Distillation(unittest.TestCase):
 
     def test_user_tool_result_content_as_block_list(self):
         u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_1",
-                            "content": [
-                                {"type": "text", "text": "the actual result text"}
-                            ],
-                        }
-                    ]
-                },
-            }
+            user(tool_result("call_1", [text_block("the actual result text")]))
         )
         self.assertEqual(u["results"][0]["out"], "the actual result text")
 
     def test_user_no_tool_results_omits_results_field(self):
-        u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {"content": [{"type": "text", "text": "go ahead"}]},
-            }
-        )
+        u = observer.summarize_record(user(text_block("go ahead")))
         self.assertNotIn("results", u)
         self.assertNotIn("tool_results", u)
 
     def test_user_bare_string_in_content_list_is_a_human_message(self):
-        u = observer.summarize_record(
-            {"type": "user", "message": {"content": ["next request"]}}
-        )
+        u = observer.summarize_record(user("next request"))
         self.assertEqual(u["human"], "next request")
 
     def test_user_bare_string_and_text_block_mix(self):
-        u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {"content": ["first", {"type": "text", "text": "second"}]},
-            }
-        )
+        u = observer.summarize_record(user("first", text_block("second")))
         self.assertEqual(u["human"], "first second")
 
     def test_non_tool_result_user_content_is_a_turn_boundary(self):
@@ -279,7 +202,7 @@ class Distillation(unittest.TestCase):
             [{"type": "document", "source": {"type": "base64", "data": "..."}}],
             [{"type": "some_future_block"}],
             ["a bare string"],
-            [{"type": "text", "text": "plain text"}],
+            [text_block("plain text")],
             "a plain string content",
         ):
             with self.subTest(content=content):
@@ -290,72 +213,25 @@ class Distillation(unittest.TestCase):
 
     def test_tool_result_only_user_record_is_not_a_turn_boundary(self):
         u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_1",
-                            "content": "ok",
-                        },
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_2",
-                            "content": "ok",
-                        },
-                    ]
-                },
-            }
+            user(tool_result("call_1", "ok"), tool_result("call_2", "ok"))
         )
         self.assertNotIn("turn_boundary", u)
 
     def test_sequencing_and_dependency_round_trip(self):
         write_call = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_1",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_w",
-                            "name": "Write",
-                            "input": {"file_path": "/work/out/report.md"},
-                        },
-                    ],
-                },
-            }
+            assistant(
+                tool_use("call_w", "Write", {"file_path": "/work/out/report.md"}),
+                id="msg_1",
+            )
         )
         write_result = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_w",
-                            "content": "wrote /work/out/report.md",
-                        }
-                    ]
-                },
-            }
+            user(tool_result("call_w", "wrote /work/out/report.md"))
         )
         read_call = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_2",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_r",
-                            "name": "Read",
-                            "input": {"file_path": "/work/out/report.md"},
-                        },
-                    ],
-                },
-            }
+            assistant(
+                tool_use("call_r", "Read", {"file_path": "/work/out/report.md"}),
+                id="msg_2",
+            )
         )
 
         self.assertNotEqual(write_call["mid"], read_call["mid"])
@@ -366,20 +242,9 @@ class Distillation(unittest.TestCase):
 
     def test_preview_bounded_for_large_input(self):
         big = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_big",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_big",
-                            "name": "Write",
-                            "input": {"content": "x" * 10_000},
-                        },
-                    ],
-                },
-            }
+            assistant(
+                tool_use("call_big", "Write", {"content": "x" * 10_000}), id="msg_big"
+            )
         )
         self.assertLessEqual(len(big["calls"][0]["in"]), observer._PREVIEW_LIMIT)
 
@@ -391,7 +256,7 @@ class Distillation(unittest.TestCase):
 
     def test_preview_extracts_text_from_content_block_list(self):
         self.assertEqual(
-            observer._preview([{"type": "text", "text": "hello world"}]),
+            observer._preview([text_block("hello world")]),
             ("hello world", False),
         )
 
@@ -401,159 +266,60 @@ class Distillation(unittest.TestCase):
 
     def test_untruncated_entry_omits_cut_flag(self):
         out = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_1",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_1",
-                            "name": "Bash",
-                            "input": {"command": "ls"},
-                        }
-                    ],
-                },
-            }
+            assistant(tool_use("call_1", "Bash", {"command": "ls"}), id="msg_1")
         )
         self.assertNotIn("cut", out["calls"][0])
 
     def test_truncated_entry_carries_cut_flag(self):
         out = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_1",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "call_1",
-                            "name": "Write",
-                            "input": {"content": "x" * 10_000},
-                        }
-                    ],
-                },
-            }
+            assistant(
+                tool_use("call_1", "Write", {"content": "x" * 10_000}), id="msg_1"
+            )
         )
         self.assertTrue(out["calls"][0]["cut"])
         self.assertEqual(len(out["calls"][0]["in"]), observer._PREVIEW_LIMIT)
 
     def test_value_ending_in_ellipsis_is_not_reported_cut(self):
         u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_1",
-                            "content": "Processing complete...",
-                        }
-                    ]
-                },
-            }
+            user(tool_result("call_1", "Processing complete..."))
         )
         self.assertEqual(u["results"][0]["out"], "Processing complete...")
         self.assertNotIn("cut", u["results"][0])
 
     def test_failed_tool_result_carries_err_flag(self):
         u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_1",
-                            "content": "",
-                            "is_error": True,
-                        },
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_2",
-                            "content": "ok",
-                        },
-                    ]
-                },
-            }
+            user(tool_result("call_1", "", is_error=True), tool_result("call_2", "ok"))
         )
         self.assertTrue(u["results"][0]["err"])
         self.assertNotIn("err", u["results"][1])
 
     def test_mixed_block_result_reported_incomplete(self):
         u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_1",
-                            "content": [
-                                {"type": "text", "text": "see attached"},
-                                {"type": "image", "source": "x"},
-                            ],
-                        }
-                    ]
-                },
-            }
+            user(
+                tool_result(
+                    "call_1",
+                    [text_block("see attached"), {"type": "image", "source": "x"}],
+                )
+            )
         )
         self.assertEqual(u["results"][0]["out"], "see attached")
         self.assertTrue(u["results"][0]["cut"])
 
     def test_text_only_block_list_not_reported_incomplete(self):
         u = observer.summarize_record(
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "call_1",
-                            "content": [
-                                {"type": "text", "text": "a"},
-                                {"type": "text", "text": "b"},
-                            ],
-                        }
-                    ]
-                },
-            }
+            user(tool_result("call_1", [text_block("a"), text_block("b")]))
         )
         self.assertNotIn("cut", u["results"][0])
 
     def test_narration_cut_flag(self):
-        short = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_1",
-                    "content": [{"type": "text", "text": "brief"}],
-                },
-            }
-        )
+        short = observer.summarize_record(assistant(text_block("brief"), id="msg_1"))
         self.assertNotIn("say_cut", short)
-        long = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": "msg_2",
-                    "content": [{"type": "text", "text": "z" * 500}],
-                },
-            }
-        )
+        long = observer.summarize_record(assistant(text_block("z" * 500), id="msg_2"))
         self.assertTrue(long["say_cut"])
         self.assertEqual(len(long["say"]), observer._NARRATION_LIMIT)
 
     def test_mid_preserved_for_falsy_but_not_none_id(self):
-        out = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {
-                    "id": 0,
-                    "content": [{"type": "tool_use", "id": "call_1", "name": "Bash"}],
-                },
-            }
-        )
+        out = observer.summarize_record(assistant(tool_use("call_1", "Bash"), id=0))
         self.assertIn("mid", out)
         self.assertEqual(out["mid"], observer._short_id(0))
 
@@ -598,12 +364,7 @@ class AnalysisPrompt(unittest.TestCase):
     def test_absent_grouping_key_reads_as_uncomputable(self):
         self.assertIn('NO "mid" at all', self.prompt)
         self.assertIn("UNCOMPUTABLE", self.prompt)
-        rec = observer.summarize_record(
-            {
-                "type": "assistant",
-                "message": {"content": [{"type": "tool_use", "name": "Read"}]},
-            }
-        )
+        rec = observer.summarize_record(assistant({"type": "tool_use", "name": "Read"}))
         self.assertNotIn("mid", rec)
 
     def test_dependency_check_before_batching_finding_present(self):
@@ -1578,28 +1339,15 @@ class OneShotRun(unittest.TestCase):
     def test_distill_decodes_through_shared_reader_and_keeps_streamed_message_whole(
         self,
     ):
-        def tool_use(call_id: str) -> str:
-            return json.dumps(
-                {
-                    "type": "assistant",
-                    "message": {
-                        "id": "msg_stream",
-                        "content": [
-                            {
-                                "type": "tool_use",
-                                "id": call_id,
-                                "name": "Bash",
-                                "input": {},
-                            }
-                        ],
-                    },
-                }
-            )
+        def streamed_line(call_id: str) -> str:
+            return json.dumps(assistant(tool_use(call_id, "Bash", {}), id="msg_stream"))
 
         with tempfile.TemporaryDirectory() as d:
             ob = make_observer(Path(d))
             ob.transcript.write_text(
-                "\n".join([tool_use("c1"), "{not json", "[1]", tool_use("c2")]),
+                "\n".join(
+                    [streamed_line("c1"), "{not json", "[1]", streamed_line("c2")]
+                ),
                 encoding="utf-8",
             )
             self.assertTrue(ob._distill())

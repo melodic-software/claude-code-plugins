@@ -11,8 +11,13 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 export READY_VERIFY_DIR="$TEST_TMPDIR/state"
-HEAD_A=$(printf 'a%.0s' $(seq 40))
-HEAD_B=$(printf 'b%.0s' $(seq 40))
+sha_of() {
+  local s
+  printf -v s '%40s' ''
+  printf '%s' "${s// /$1}"
+}
+HEAD_A=$(sha_of a)
+HEAD_B=$(sha_of b)
 
 out=$(bash "$SCRIPT" check --head "$HEAD_A" 2>&1)
 assert_exit "a missing result refuses the flip" 2 "$?"
@@ -40,7 +45,7 @@ bash "$SCRIPT" record --head "$HEAD_A" --result fail
 bash "$SCRIPT" check --head "$HEAD_A" >/dev/null 2>&1
 assert_exit "a later failure replaces an earlier pass" 3 "$?"
 
-HEAD_C=$(printf 'c%.0s' $(seq 40))
+HEAD_C=$(sha_of c)
 printf 'garbage\n' >"$READY_VERIFY_DIR/$HEAD_C"
 bash "$SCRIPT" check --head "$HEAD_C" >/dev/null 2>&1
 assert_exit "an unknown recorded value refuses the flip" 2 "$?"
@@ -104,8 +109,8 @@ from_config() {
   local head="$1" base="$2"
   PATH="$STUB_DIR:$PATH" bash "$SCRIPT" record --from-pre-ready --repo acme/app --base "$base" --head "$head" --dir "$WT"
 }
-HEAD_D=$(printf 'd%.0s' $(seq 40)) HEAD_E=$(printf 'e%.0s' $(seq 40)) HEAD_F=$(printf 'f%.0s' $(seq 40))
-HEAD_9=$(printf '9%.0s' $(seq 40))
+HEAD_D=$(sha_of d) HEAD_E=$(sha_of e) HEAD_F=$(sha_of f)
+HEAD_9=$(sha_of 9)
 
 config false
 : >"$TEST_TMPDIR/calls"
@@ -180,20 +185,20 @@ not ok 9 - todo thing # TODO later
 OUT
 exit 1
 EOF
-commit() { git -C "$RR" add -A && git -C "$RR" -c user.name=t -c user.email=t@t commit -q -m "$1" && git -C "$RR" rev-parse HEAD; }
+commit() { git -C "$1" add -A && git -C "$1" -c user.name=t -c user.email=t@t commit -q -m "$2" && git -C "$1" rev-parse HEAD; }
 : >"$RR/failures.txt"
 echo 0 >"$RR/code.txt"
-C0=$(commit c0)
+C0=$(commit "$RR" c0)
 printf 'a\nb\n' >"$RR/failures.txt"
 echo 5 >"$RR/code.txt"
-C1=$(commit c1)
+C1=$(commit "$RR" c1)
 echo feature >"$RR/feature.md"
-C2=$(commit c2)
+C2=$(commit "$RR" c2)
 printf 'a\nb\nc\n' >"$RR/failures.txt"
 echo 7 >"$RR/code.txt"
-C3=$(commit c3)
+C3=$(commit "$RR" c3)
 printf 'a\n' >"$RR/failures.txt"
-C4=$(commit c4)
+C4=$(commit "$RR" c4)
 git -C "$RR" worktree add -q --detach "$RT" "$C2"
 run_at() {
   local head="$1" base="$2"
@@ -260,11 +265,9 @@ probe() {
   local r="$TEST_TMPDIR/probe-$1"
   git init -q -b main "$r"
   printf '%s\n' "$2" >"$r/t.sh"
-  git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -q -m base
-  PB=$(git -C "$r" rev-parse HEAD)
+  PB=$(commit "$r" base)
   printf '%s\n' "$3" >"$r/t.sh"
-  git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -q -m head
-  PH=$(git -C "$r" rev-parse HEAD)
+  PH=$(commit "$r" head)
   shift 3
   PROBE_OUT=$(bash "$SCRIPT" run --dir "$r" --head "$PH" --base "$PB" -- "$@" 2>&1)
   PROBE_RC=$?
@@ -286,8 +289,8 @@ probe exit-fallback-diff 'echo "mise: config not trusted"; exit 1' 'echo "Syntax
 assert_exit "unnamed failures with the same exit but different output record fail" 3 "$PROBE_RC"
 assert_contains "the refusal says the output differs" "$PROBE_OUT" "output differs"
 
-probe exit-fallback-same "printf '%s took 12ms at %s\n' \"\$PWD\" $(printf 'f%.0s' $(seq 40)); exit 1" \
-  "printf '%s took 30ms at %s\n' \"\$PWD\" $(printf 'e%.0s' $(seq 40)); exit 1" bash t.sh
+probe exit-fallback-same "printf '%s took 12ms at %s\n' \"\$PWD\" $(sha_of f); exit 1" \
+  "printf '%s took 30ms at %s\n' \"\$PWD\" $(sha_of e); exit 1" bash t.sh
 assert_exit "unnamed failures whose output differs only in tree path, sha and duration record base-fail" 0 "$PROBE_RC"
 
 probe exit2-infra 'echo "cannot compute the merge-base" >&2; exit 2' 'echo "origin/main names no commit" >&2; exit 2' bash t.sh
@@ -295,6 +298,7 @@ assert_exit "an exit 2 with no test names records fail" 3 "$PROBE_RC"
 assert_contains "the refusal says the command could not run" "$PROBE_OUT" "exit 2 means the command could not run"
 
 REF="$SCRIPT_DIR/../reference/ready-for-review-publish.md"
+REF_TEXT=$(tr '\n' ' ' <"$REF" | tr -s ' ')
 RUNNER=$(grep -oE 'rc=0; step\(\) \{ .*rc=1; \}; \};' "$REF" | head -n 1)
 assert_contains "the ready reference prescribes the step runner" "$RUNNER" 'echo "FAIL $n (exit $r)"'
 probe and-chain 'case $1 in env) echo "FAILED tests/t.py::test_env - mise"; exit 1 ;; *) exit 0 ;; esac' \
@@ -309,12 +313,12 @@ assert_exit "the same name with a different reason still matches by name" 0 "$PR
 assert_contains "the base-fail line shows both details" "$PROBE_OUT" "tests/t.py::test_x [head: AssertionError: the PR broke it; base: mise not trusted]"
 out=$(bash "$SCRIPT" check --head "$PH" --dir "$TEST_TMPDIR/probe-same-name-new-reason" 2>&1)
 assert_contains "check prints the same details from the record" "$out" "[head: AssertionError: the PR broke it; base: mise not trusted]"
-assert_contains "the ready reference states the name-only limit" "$(tr '\n' ' ' <"$REF" | tr -s ' ')" "the comparison is by name only"
+assert_contains "the ready reference states the name-only limit" "$REF_TEXT" "the comparison is by name only"
 
 probe unrecognized-format 'echo "FAILED tests/t.py::test_env - mise"; exit 1' \
   'echo "FAILED tests/t.py::test_env - mise"; echo "  1) mocha suite new regression:"; exit 1' bash t.sh
 assert_exit "a new failure in an unread form beside a shared named one is not caught" 0 "$PROBE_RC"
-assert_contains "the ready reference states that only the listed forms are compared" "$(tr '\n' ' ' <"$REF" | tr -s ' ')" "A failure printed in any other form is not compared"
+assert_contains "the ready reference states that only the listed forms are compared" "$REF_TEXT" "A failure printed in any other form is not compared"
 
 probe osc-noise 'printf "not ok 1 - \033]8;;file://%s/a\033\\\\a\033]8;;\033\\\\\n" "$PWD"; exit 1' \
   'printf "not ok 1 - \033]8;;file://%s/a\033\\\\a\033]8;;\033\\\\\n" "$PWD"; true; exit 1' bash t.sh
@@ -359,7 +363,7 @@ probe step-signal-both 'echo "not ok 1 - a"; echo "ok 2 - b"; kill -SEGV $$' 'ec
   bash -c "$RUNNER step tests bash t.sh; exit \$rc"
 assert_exit "a step killed by a signal on both runs records fail" 3 "$PROBE_RC"
 assert_contains "the refusal says a step was killed" "$PROBE_OUT" "a step was killed by a signal"
-assert_contains "the ready reference warns against fail-fast steps" "$(tr '\n' ' ' <"$REF" | tr -s ' ')" "Give no step a fail-fast flag"
+assert_contains "the ready reference warns against fail-fast steps" "$REF_TEXT" "Give no step a fail-fast flag"
 
 mkdir -p "$TEST_TMPDIR/shim"
 cat >"$TEST_TMPDIR/shim/awk" <<EOF

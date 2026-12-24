@@ -10,9 +10,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 import exporters as _exporters
 from interview_store import LINE_CAP
 from round_store import (
@@ -25,6 +22,7 @@ from round_store import (
     now,
     read_input,
     replace_text,
+    require_positive,
     save,
     sidecar_lock,
     warn,
@@ -32,6 +30,8 @@ from round_store import (
 )
 
 exporters: Any = _exporters
+
+HERE = Path(__file__).resolve().parent
 
 
 def cmd_export(d: Path, a: Any) -> None:
@@ -216,6 +216,18 @@ def cmd_sync_ledger(d: Path, a: Any) -> None:
     report_notes(notes, ("conflict",))
 
 
+def run_script(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    bash = shutil.which("bash") or "bash"
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and bash runs this plugin's own script
+        [bash, str(script), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+
+
 def edit_ledger(
     ledger: str | Path, label: str, edit: Callable[[str, str], str]
 ) -> None:
@@ -230,16 +242,8 @@ def edit_ledger(
     replace_text(path, new)
     print(f"updated {label} in {path} (backup {backup})")
     check = HERE.parent / "scripts" / "check-open-questions.sh"
-    bash = shutil.which("bash") or "bash"
     try:
-        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and bash runs this plugin's own script
-            [bash, str(check), "--ledger", str(path)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        r = run_script(check, "--ledger", str(path))
     except OSError as e:
         print(f"check-open-questions.sh did not run: {e}", file=sys.stderr)
         return
@@ -288,8 +292,7 @@ def cmd_reopen(_d: Path | None, a: Any) -> None:
         sys.exit(
             "refused: reopen needs Q<N>, --round and --fact-file, or --rechecked Q<N>..."
         )
-    if a.round < 1:
-        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    require_positive("--round", a.round)
     fact: str = cast(str, read_input(a.fact_file, "fact file"))
     marked: list[str] = []
 

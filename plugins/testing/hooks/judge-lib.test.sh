@@ -27,6 +27,28 @@ assert_contains "without its jq program the judge does not run and the attempt n
   "$(cat "$TMP/data/attempts/k1" 2>/dev/null)" \
   "cannot read $TMP/plugin/hooks/judge-verdicts.jq, so the judge did not run; reinstall the testing plugin"
 
+mkdir -p "$TMP/repo/config"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/plugin/hooks/s.sh"
+chmod +x "$TMP/plugin/hooks/s.sh"
+printf 'judge: v1\n' >"$TMP/repo/config/testing.yaml"
+k1="$(judge_lib 'HOOK_DIR="$TMP/plugin/hooks" DATA="$TMP/data" SCANNER="$TMP/plugin/hooks/s.sh" JUDGE_SCAN_TIMEOUT=5
+  mkdir -p "$DATA/derive"
+  judge::derive "$(jq -cn --arg f "$TMP/repo/a.test.sh" "{file: \$f, whole: 0, base_ok: 0, lines: [], names: []}")" >/dev/null 2>&1 || true
+  ls "$DATA/derive" 2>/dev/null | head -n1')"
+rm -rf "$TMP/data/derive"
+printf 'judge: v2\n' >"$TMP/repo/config/testing.yaml"
+k2="$(judge_lib 'HOOK_DIR="$TMP/plugin/hooks" DATA="$TMP/data" SCANNER="$TMP/plugin/hooks/s.sh" JUDGE_SCAN_TIMEOUT=5
+  mkdir -p "$DATA/derive"
+  judge::derive "$(jq -cn --arg f "$TMP/repo/a.test.sh" "{file: \$f, whole: 0, base_ok: 0, lines: [], names: []}")" >/dev/null 2>&1 || true
+  ls "$DATA/derive" 2>/dev/null | head -n1')"
+if [[ -n "$k1" && -n "$k2" && "$k1" != "$k2" ]]; then
+  PASS=$((PASS + 1))
+  printf 'PASS: config/testing.yaml is hashed into the derive cache key\n'
+else
+  FAIL=$((FAIL + 1))
+  printf 'FAIL: config/testing.yaml cache keys did not differ (k1=%s k2=%s)\n' "$k1" "$k2"
+fi
+
 echo
 echo "$PASS passed, $FAIL failed"
 ((FAIL == 0))

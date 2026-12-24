@@ -234,3 +234,68 @@ test("a probes compare skips the check of evals/ and keeps every refusal of the 
     assert.deepEqual(r.values, { refused: "true" });
   }
 });
+
+test("compare-arms reads bundled graders from MAIN_SHA and refuses PR edits to bundled canonicals or plugin bundle entries", () => {
+  const repo = join(ROOT, `r${repos++}`);
+  mkdirSync(repo);
+  git(repo, "init", "-q", "-b", "main");
+  const base = commit(
+    repo,
+    {
+      [SKILL]: skillText("Old rule."),
+      [CASE]: 'plugins: ["../.."]\nname: c1\n',
+      "lib/bash-grader.md": "---\ntype: tool_used\ntool: Bash\n---\n",
+      "lib/helper.sh": "#!/usr/bin/env bash\necho base\n",
+      "lib/helper-part.awk": "BEGIN { print 1 }\n",
+      "scripts/plugin-bundles.txt": `${[
+        "lib/bash-grader.md plugins/p/evals/c1/graders/bash-grader.md",
+        "lib/helper.sh plugins/p/lib/helper.sh",
+      ].join("\n")}\n`,
+      "scripts/plugin-bundle-parts.txt": "lib/helper.sh lib/helper-part.awk\n",
+    },
+    "base",
+  );
+  git(repo, "switch", "-q", "-c", "pr-skill-only");
+  const headSkillOnly = commit(repo, NEW_RULE, "pr edits skill only");
+  const bundledGrader = run({ repo, main: base, head: headSkillOnly });
+  assert.equal(bundledGrader.status, 4, bundledGrader.stdout);
+  assert.deepEqual(bundledGrader.values, { refused: "tool-not-granted" });
+
+  git(repo, "switch", "-q", "-c", "pr-tamper", base);
+  const headTamper = commit(
+    repo,
+    {
+      ...NEW_RULE,
+      "scripts/plugin-bundles.txt": "lib/helper.sh plugins/other/lib/helper.sh\n",
+    },
+    "pr changes plugin bundle entries",
+  );
+  const tampered = run({ repo, main: base, head: headTamper });
+  assert.equal(tampered.status, 3, tampered.stdout);
+  assert.deepEqual(tampered.values, { refused: "true" });
+  assert.match(tampered.stdout, /bundle manifest entries for plugins\/p/);
+
+  git(repo, "switch", "-q", "-c", "pr-unrelated-manifest", base);
+  const headUnrelated = commit(
+    repo,
+    {
+      ...NEW_RULE,
+      "scripts/plugin-bundles.txt": `${[
+        "lib/bash-grader.md plugins/p/evals/c1/graders/bash-grader.md",
+        "lib/helper.sh plugins/p/lib/helper.sh",
+        "lib/helper.sh plugins/other/lib/helper.sh",
+      ].join("\n")}\n`,
+    },
+    "pr adds unrelated plugin bundle entry",
+  );
+  const unrelated = run({ repo, main: base, head: headUnrelated });
+  assert.equal(unrelated.status, 4, unrelated.stdout);
+  assert.deepEqual(unrelated.values, { refused: "tool-not-granted" });
+
+  git(repo, "switch", "-q", "-c", "pr-canon", base);
+  const headCanon = commit(repo, { ...NEW_RULE, "lib/helper-part.awk": "BEGIN { print 2 }\n" }, "pr edits bundled part");
+  const canonChanged = run({ repo, main: base, head: headCanon });
+  assert.equal(canonChanged.status, 3, canonChanged.stdout);
+  assert.deepEqual(canonChanged.values, { refused: "true" });
+  assert.match(canonChanged.stdout, /bundled canonicals lib\/helper-part\.awk/);
+});

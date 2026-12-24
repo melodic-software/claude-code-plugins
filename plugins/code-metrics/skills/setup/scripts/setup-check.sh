@@ -113,10 +113,11 @@ check_layer() {
   elif git -C "$REPO_ROOT" check-ignore -q "$rel" 2>/dev/null; then
     row PASS "layer $name ignored" "the personal override is gitignored"
   else
-    row WARN "layer $name ignored" "the personal override is NOT gitignored; recommended consumer .gitignore line: docs/conventions/**/*.local.* (the plugin never edits your .gitignore)"
+    row WARN "layer $name ignored" "the personal override is NOT gitignored; recommended consumer .gitignore line: ${rel%/*}/**/*.local.* (the plugin never edits your .gitignore)"
   fi
 }
-personal_file="$REPO_ROOT/docs/conventions/code-metrics.local.yaml"
+personal_file="$REPO_ROOT/config/code-metrics.local.yaml"
+[[ -f "$personal_file" ]] || personal_file="$REPO_ROOT/docs/conventions/code-metrics.local.yaml"
 user_warn="$(mktemp)"
 user_file="$("${PY[@]}" -I -c '
 import importlib.util, sys
@@ -136,7 +137,8 @@ else
   check_layer "userConfig" "$user_file" n/a
 fi
 rm -f "$user_warn"
-team_file="$REPO_ROOT/docs/conventions/code-metrics.yaml"
+team_file="$REPO_ROOT/config/code-metrics.yaml"
+[[ -f "$team_file" ]] || team_file="$REPO_ROOT/docs/conventions/code-metrics.yaml"
 retired_file="$REPO_ROOT/.claude/code-metrics.yaml"
 if [[ -f "$retired_file" && ! "$retired_file" -ef "$HOME_DIR/.claude/code-metrics.yaml" ]]; then
   if [[ -f "$team_file" ]]; then
