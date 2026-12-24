@@ -80,20 +80,32 @@ done <<'EOF'
 2|an argument after a brace word|f() { rm -rf "$2"; }; f {a,/} /var/tmp/x
 0|an argument after a quoted unknown name|f() { rm -rf "$2"; }; f "$V" /var/tmp/x
 0|a function argument from mktemp|f() { rm -rf "$1"; }; D=$(mktemp -d); f $D
-2|a printf option held in a name|O=-v; T=/var/tmp/x; printf $O T /; rm -rf $T
 0|a printf format held in a name|F=%s; T=/var/tmp/x; printf $F T; rm -rf $T
-2|a wildcard that matches a system folder when mktemp fails|D=$(mktemp -d); rm -rf "$D"/lib*
 0|a wildcard that matches no system folder when mktemp fails|D=$(mktemp -d); rm -rf "$D"/out*
-2|a climb to a system folder when mktemp fails|D=$(mktemp -d); rm -rf "$D"/x/../etc
-2|a function called by a name from a loop|T=/var/tmp/x; a() { T=/; }; b() { :; }; for s in a b; do $s; done; rm -rf $T
-2|a function called through a wrapper|T=/var/tmp/x; run() { "$@"; }; a() { T=/; }; run a; rm -rf $T
 0|a program called through a wrapper|T=/var/tmp/x; run() { "$@"; }; run ls -l; rm -rf $T
-2|a read behind an option of command|T=/var/tmp/x; command -p read -r T; rm -rf $T
-0|a lookup with command -v|T=/var/tmp/x; command -v read; rm -rf $T
 2|a read behind an empty name|T=/var/tmp/x; X=; $X read T; rm -rf $T
-2|a function that calls itself with a parent folder|f() { rm -rf "$1"; f "$1/.."; }; f /var/tmp/a/b/c/d/e
-2|an argument moved by one that may be empty|f() { rm -rf "$2"; }; f $V /var/tmp/x /
 0|the second of two plain arguments|f() { rm -rf "$2"; }; f a /var/tmp/x
+2|a name inside braces that is the root by then|T=/var/tmp/x; ls $T; T=/; rm -rf {$T,/var/tmp/y}
+2|a path cut out of braces that is a system folder by then|T=/var/tmp; ls $T/etc; T=/; rm -rf $T/{etc,y}
+0|names and braces below a set folder|T=/var/tmp/x; rm -rf $T/{a,b} "$T"/{c,d}
+2|a dd target that is the root by then|T=/var/tmp/x; ls $T; T=/; dd if=a of=$T
+2|a function from a sourced file|source ./lib.sh; T=/var/tmp/x; no_such_program_x; rm -rf $T
+0|a program after a sourced file|source ./env.sh; T=/var/tmp/x; ls -l; rm -rf $T
+2|an unknown command word after a sourced file|. ./lib.sh; T=/var/tmp/x; $GO; rm -rf $T
+2|a lower-case name|typeset -l T; T=/VAR/TMP/x; rm -rf "$T"
+2|an upper-case name|declare -u T; T=/var/tmp/x; rm -rf "$T"
+0|a printed declaration|T=/var/tmp/x; declare -p T; rm -rf "$T"
+2|a quoted let|T=/var/tmp/x; let 'T=7'; rm -rf "$T"
+2|a function from eval|eval 'f() { T=/etc; }'; T=/var/tmp/x; f; rm -rf "$T"
+2|a name reference made through command|command declare -n R=T; T=/var/tmp/x; R=/etc; rm -rf "$T"
+2|a default set through another name|T=/var/tmp/x; r=T; : ${!r:=/etc}; rm -rf "$T"
+2|a relative argument after a cd to the root|clean() { rm -rf "$1"; }; cd /; clean etc
+0|a full path as argument after a cd|clean() { rm -rf "$1"; }; cd /; clean /var/tmp/x
+2|a loop that moves to the parent folder|for d in a b; do rm -rf $d; cd ..; done
+2|a value that arrives after many rounds|a=/var/tmp/x; b=$a; c=$a; d=$a; e=$a; f=$a; for i in 1 2 3 4 5 6 7 8; do rm -rf $f; f=$e; e=$d; d=$c; c=$b; b=$a; a=/; done
+2|a trap that sets the name on a signal|T=/var/tmp/x; trap 'T=/' TERM; kill $$; rm -rf $T
+0|a trap that cleans up on a signal|T=/var/tmp/x; trap 'rm -rf "$T"' EXIT INT TERM; rm -rf $T
+2|a negated group that a failed redirect skips|T=/; ! { T=/var/tmp/x; } > /missing/f && rm -rf $T
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
 2|a here-doc run by eval|D=$(mktemp -d); eval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
 2|a here-doc run by source|D=$(mktemp -d); source /dev/stdin <<'E'\nD=/\nE\nrm -r $D

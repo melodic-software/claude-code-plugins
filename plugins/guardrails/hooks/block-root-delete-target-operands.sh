@@ -270,18 +270,34 @@ rdt_lit_case_bind() {
   rdt_lit_shape "$c"
 }
 
-rdt_check_operand() {
-  local v
-  # shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this
-  if [[ "$TOOL_NAME" != "PowerShell" && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)); then
-    if hook::bash_binding "$1" "$COMMAND"; then
-      for v in "${HOOK_BIND_VALUES[@]}"; do
-        rdt_check_reading "$v" "$2" "$v" "" ""
-      done
-      return 0
-    fi
+rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || compgen -G "$1" >/dev/null; }
+
+# shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this, HOOK_BIND_* to hook-bash-parse.sh
+rdt_check_known() {
+  local word="${3:-}$1" v x
+  local -a known=() failed=()
+  [[ "$TOOL_NAME" != "PowerShell" && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) || return 1
+  if ! hook::bash_binding "$word" "$COMMAND"; then
     [[ "$HOOK_BIND_KIND" == unset ]] && ((${2:-0} < 2)) && rdt_block "bare-variable" "$1"
+    return 1
   fi
+  known=("${HOOK_BIND_VALUES[@]}")
+  failed=(${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"})
+  for v in "${known[@]}"; do
+    v="${v#"${3:-}"}"
+    RDT_BX=("$v")
+    [[ "$v" != *'{'* ]] || rdt_brace_expand "$v" || rdt_block "brace" "'$1'"
+    for x in "${RDT_BX[@]}"; do
+      [[ -z "$x" ]] || rdt_check_reading "$x" "$2" "$x" "" ""
+    done
+  done
+  for v in ${failed[@]+"${failed[@]}"}; do
+    ! rdt_on_disk "${v#"${3:-}"}" || rdt_block "bare-variable" "$1"
+  done
+}
+
+rdt_check_operand() {
+  ((${rdt_cut:-0})) || ! rdt_check_known "$1" "$2" "${3:-}" || return 0
   rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
   [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0
   rdt_check_case "$1" "$2" set "$RDT_LIT_SET_NAME" "$RDT_LIT_SET_VAL"
@@ -408,7 +424,7 @@ rdt_brace_rec() {
 }
 
 rdt_delete_operand() {
-  local w="$1" q="$2" x
+  local w="$1" q="$2" x rdt_cut="${rdt_cut:-0}"
   local -a bx=()
   [[ "$w" == "$RDT_IX_HOLE" ]] && rdt_block "interp-unplaceable" "a path the code computes"
   if [[ -z "$w" ]]; then
@@ -423,15 +439,17 @@ rdt_delete_operand() {
     ((${#w} > MAX_BRACE_WORD || ${#x} > MAX_BRACE_OPEN)) && rdt_block "brace-too-large" "of ${#w} bytes with ${#x} braces"
     rdt_brace_expand "$w" || rdt_block "brace" "'$w'"
     if ((${#RDT_BX[@]} != 1)) || [[ "${RDT_BX[0]}" != "$w" ]]; then
-      ((q == 1)) && rdt_block "brace" "'$w'"
       bx=(${RDT_BX[@]+"${RDT_BX[@]}"})
+      ((rdt_cut)) || ! rdt_check_known "$w" "$q" "${3:-}" || return 0
+      ((q == 1)) && rdt_block "brace" "'$w'"
+      rdt_cut=1
       for x in ${bx[@]+"${bx[@]}"}; do
         [[ -n "$x" ]] && rdt_check_operand "$x" 0
       done
       return 0
     fi
   fi
-  rdt_check_operand "$w" "$q"
+  rdt_check_operand "$w" "$q" "${3:-}"
 }
 
 rdt_init_lit() {

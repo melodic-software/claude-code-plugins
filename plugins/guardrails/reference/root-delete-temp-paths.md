@@ -30,14 +30,18 @@ path were written out, and refuses it when one value is dangerous.
 - **Kept:** a subshell, an `if`, a loop, a function call, a `cd`, a heredoc and an unrelated `export`
   do not end the reading.
 - **Lost:** `read`, `unset`, `eval`, `source`, and a value that comes from another program, such as
-  `$(cat file)`. After these, the delete is refused.
+  `$(cat file)`. After these, the delete is refused, unless the command sets the name again. After
+  `eval` or `source`, a command word that is no program on `PATH` also loses every value, because it
+  can be a function that the guard has not seen.
 - **A `cd` that can skip the assignment:** in `cd dir && D=$(mktemp -d); rm -r "$D"` a failed `cd`
   skips the assignment, and the delete runs with an older `D`. So this is refused. Join the delete
   with `&&` too, or write `cd dir || exit` first.
 - **A redirect on a group:** `{ D=$(mktemp -d); } > file` can fail before `mktemp` runs, so the name
   keeps no reading after it.
 - **A `mktemp` that fails:** the name is then empty. `rm -rf "$D/"` after a `;` is refused, because it
-  would mean `/`.
+  would mean `/`. `rm -rf "$D/x"` is refused when `/x` is a system folder or exists on the machine.
+- **A relative value in a function or loop:** it is refused when a later `cd` has run before the delete,
+  because the value then names another folder.
 - **Not read:** a variable in a nested `bash -c` script, `$PWD`, and a loop over a file pattern.
 - **Python:** a name that Python code takes from `tempfile` is not read, so `os.unlink(f.name)` stays
   refused. Reading Python variables would add a second parser to this guard for a rare case.

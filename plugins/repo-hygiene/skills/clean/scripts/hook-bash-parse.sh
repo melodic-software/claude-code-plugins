@@ -53,7 +53,8 @@ hook::_bps_find_shfmt() {
 hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
-  local __hb_out __hb_sh
+  HOOK_BIND_IF_FAILED=()
+  local __hb_out __hb_sh __hb_x
   local -a __hb_to=()
   [[ "$1" == *'$'[A-Za-z_\{0-9]* ]] || return 1
   hook::_bps_find_shfmt || return 1
@@ -67,6 +68,12 @@ hook::bash_binding() {
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
   [[ -n "$__hb_out" ]] || return 1
+  while IFS= read -r __hb_x; do
+    [[ "$__hb_x" != '!'* ]] || type -P -- "${__hb_x#!}" >/dev/null || return 1
+    HOOK_BIND_IF_FAILED+=("${__hb_x#=}")
+    [[ "$__hb_x" != '!'* ]] || unset 'HOOK_BIND_IF_FAILED[-1]'
+  done < <([[ "$__hb_out" != *$'\x02'$'\n'* ]] || printf '%s\n' "${__hb_out#*$'\x02'$'\n'}")
+  __hb_out=${__hb_out%%$'\n\x02'*}
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
   # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
