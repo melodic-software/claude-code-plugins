@@ -278,7 +278,7 @@ Nothing below is needed to write a prompt. It is the maintainer surface for this
 
 ## What this skill does not do
 
-- **Prompt for retired models.** It targets the models [What music models are available on Suno?](https://help.suno.com/en/articles/13924737) lists.
+- **Prompt for retired models.** It targets [current models](#purpose).
 - **Make rights or commercial-use determinations.** Point at the
   [Rights & Ownership](https://help.suno.com/en/categories/550145) collection. Pages disagree on what
   grants commercial rights: [9601665](https://help.suno.com/en/articles/9601665),
