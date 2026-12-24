@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-test-platforms.yml
+# test-scope: .github/workflows/pr-test-platforms.yml scripts/test-windows-inert-paths.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -438,6 +438,29 @@ plan -- plugins/a/a.css plugins/b/b.sh
 is "$(suites bash | tr '\n' ' ')" "plugins/a/a.test.sh plugins/b/b.test.sh " &&
   is "$(key windows_jobs)" '["win-b"]' && is "$(key windows_steps)" '["plugins/b/b.test.sh"]'
 check "beside an inert path, a path the list does not name still starts its Windows step" $?
+
+# Real repo inert list covers Markdown prose (*.md) so markdown-only diffs skip Windows
+# while keeping Linux suites and non-markdown Windows triggers intact.
+grep -qx '\*\.md' "$REPO_ROOT/scripts/test-windows-inert-paths.txt"
+check "repo test-windows-inert-paths.txt marks *.md as Windows-inert" $?
+
+cp "$repo/scripts/test-windows-plan.txt" "$scratch/test-windows-plan.bak"
+cp "$repo/scripts/test-windows-inert-paths.txt" "$scratch/test-windows-inert-paths.bak"
+printf '*.md # markdown prose has no Windows-only branch\n' >>"$repo/scripts/test-windows-inert-paths.txt"
+mk plugins/a/guide.md "# Guide"
+mk plugins/a/a-doc.test.sh $'# test-scope: plugins/a/guide.md\necho ok'
+printf 'test-windows-doc plugins/a/a-doc.test.sh\n' >>"$repo/scripts/test-windows-plan.txt"
+plan -- plugins/a/guide.md
+is "$(suites bash)" "plugins/a/a-doc.test.sh" && is "$(key windows_jobs)" "[]" && is "$(key run_windows)" "false"
+check "a markdown-only change runs its Linux suite and starts no Windows job" $?
+
+plan -- plugins/a/guide.md plugins/b/b.sh
+is "$(suites bash | tr '\n' ' ')" "plugins/a/a-doc.test.sh plugins/b/b.test.sh " &&
+  is "$(key windows_jobs)" '["win-b"]' && is "$(key windows_steps)" '["plugins/b/b.test.sh"]'
+check "a markdown file alongside a shell script still starts the script's Windows job" $?
+rm -f "$repo/plugins/a/guide.md" "$repo/plugins/a/a-doc.test.sh"
+mv "$scratch/test-windows-plan.bak" "$repo/scripts/test-windows-plan.txt"
+mv "$scratch/test-windows-inert-paths.bak" "$repo/scripts/test-windows-inert-paths.txt"
 
 plan -- scripts/test-windows-inert-paths.txt
 is "$(key windows_jobs)" '["win-a","win-b"]'

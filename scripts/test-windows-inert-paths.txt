@@ -3,6 +3,14 @@
 # them runs no Windows job; any path not listed here selects as usual. One glob per line,
 # matched against the repo-relative path, `*` crossing `/`. Keep the reason beside each entry.
 
+# Markdown prose — docs, contracts, skill instructions, references, READMEs, and
+# .changes/ fragments. None of these reaches a Windows-only branch; Linux lanes
+# (test-bash, test-python, test-node, check-skills, lint-repo) still select and
+# run every suite that references them, while markdown-only diffs start no
+# Windows or macOS platform shards (e.g. test-windows-hook-budget-* or
+# test-windows-session-*).
+*.md
+
 # The planning page's browser assets and browser suites. The Windows steps for
 # plugins/planning/shared run its Python session API (detached processes, locks, the tunnel);
 # none of these files reaches a Windows-only branch, and the Linux lanes run them as usual.
@@ -21,4 +29,3 @@ plugins/planning/shared/tests/align-run.sh
 plugins/planning/shared/tests/align-[a-z].test.sh
 plugins/planning/shared/tests/align-require-browser.test.sh
 plugins/planning/shared/tests/ui-require-browser.test.sh
-plugins/planning/shared/README.md
