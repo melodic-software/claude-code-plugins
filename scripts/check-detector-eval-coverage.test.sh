@@ -57,7 +57,7 @@ run_gate() {
   local outf errf
   outf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
   errf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-  (cd "$root" && DETECTOR_EVAL_COVERAGE_PAIRS="$pairs" bash scripts/check-detector-eval-coverage.sh "$@") >"$outf" 2>"$errf"
+  (cd "$root" && PATH="${GATE_PATH:-$PATH}" DETECTOR_EVAL_COVERAGE_PAIRS="$pairs" bash scripts/check-detector-eval-coverage.sh "$@") >"$outf" 2>"$errf"
   RC=$?
   OUT="$(cat "$outf")"
   ERR="$(cat "$errf")"
@@ -65,6 +65,15 @@ run_gate() {
 }
 
 pair() { printf 'surfaces/%s|surfaces/%s|%s' "$1" "$2" "$ID_RE"; }
+
+gate_on() {
+  local eval_text="$1"
+  shift
+  mk_tree
+  mk_detector det.sh "$@"
+  mk_evals evals.json "$(evals_json "$eval_text")"
+  run_gate "$(pair det.sh evals.json)" --check
+}
 
 mk_tree
 mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P2 SRC "message"' 'emit error P4 SRC "message"'
@@ -174,17 +183,21 @@ rm -rf "$root"
 
 NO_TOOL_PATH=""
 path_without() {
-  local tool="$1" d exe mirror
-  local -a kept=()
+  local tool="$1" d exe mirror i
+  local -a kept=() links
   while IFS= read -r d; do
     if [[ ! -e "$d/$tool" && ! -e "$d/$tool.exe" ]]; then
       kept+=("$d")
       continue
     fi
     mirror="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
+    links=()
     for exe in "$d"/*; do
       [[ -f "$exe" && "${exe##*/}" != "$tool" && "${exe##*/}" != "$tool.exe" ]] || continue
-      MSYS=winsymlinks:nativestrict ln -s "$exe" "$mirror/"
+      links+=("$exe")
+    done
+    for ((i = 0; i < ${#links[@]}; i += 500)); do
+      MSYS=winsymlinks:nativestrict ln -s "${links[@]:i:500}" "$mirror/"
     done
     kept+=("$mirror")
   done < <(printf '%s\n' "${PATH//:/$'\n'}")
@@ -195,13 +208,7 @@ mk_tree
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'names P1')"
 path_without jq
-outf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-errf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-(cd "$root" && PATH="$NO_TOOL_PATH" DETECTOR_EVAL_COVERAGE_PAIRS="$(pair det.sh evals.json)" bash scripts/check-detector-eval-coverage.sh --check) >"$outf" 2>"$errf"
-RC=$?
-OUT="$(cat "$outf")"
-ERR="$(cat "$errf")"
-rm -f "$outf" "$errf"
+GATE_PATH="$NO_TOOL_PATH" run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 2 && "$ERR" == *"jq not found"* && -z "$OUT" ]]; then
   ok "a missing jq exits 2 with a diagnostic on stderr and nothing on stdout"
 else
@@ -213,13 +220,7 @@ mk_tree
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'names P1')"
 path_without shfmt
-outf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-errf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-(cd "$root" && PATH="$NO_TOOL_PATH" DETECTOR_EVAL_COVERAGE_PAIRS="$(pair det.sh evals.json)" bash scripts/check-detector-eval-coverage.sh --check) >"$outf" 2>"$errf"
-RC=$?
-OUT="$(cat "$outf")"
-ERR="$(cat "$errf")"
-rm -f "$outf" "$errf"
+GATE_PATH="$NO_TOOL_PATH" run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 2 && "$ERR" == *"shfmt not found"* && -z "$OUT" ]]; then
   ok "a missing shfmt exits 2 with a diagnostic on stderr and nothing on stdout"
 else
@@ -229,13 +230,7 @@ fi
 stub="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho v3.12.0\n' >"$stub/shfmt"
 chmod +x "$stub/shfmt"
-outf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-errf="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-(cd "$root" && PATH="$stub:$PATH" DETECTOR_EVAL_COVERAGE_PAIRS="$(pair det.sh evals.json)" bash scripts/check-detector-eval-coverage.sh --check) >"$outf" 2>"$errf"
-RC=$?
-OUT="$(cat "$outf")"
-ERR="$(cat "$errf")"
-rm -f "$outf" "$errf"
+GATE_PATH="$stub:$PATH" run_gate "$(pair det.sh evals.json)" --check
 rm -rf "$stub"
 if [[ $RC -eq 2 && "$ERR" == *"v3.12.0 is older than v3.13.0"* && -z "$OUT" ]]; then
   ok "an shfmt below the v3.13.0 floor exits 2 with a diagnostic on stderr and nothing on stdout"
@@ -495,10 +490,7 @@ rm -rf "$root"
 p3b_case() {
   local label="$1"
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
   if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* ]]; then
     ok "P3b: $label arms no heredoc"
   else
@@ -522,10 +514,7 @@ p3b_case 'a `<<` inside a parameter expansion' 'x=${v//y/<<EOF}'
 parsed_span_case() {
   local label="$1"
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$@"
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@"
   if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"emit call site"* ]]; then
     ok "P3b: $label is parsed, and the call after it is still seen"
   else
@@ -561,10 +550,7 @@ p3b_case 'a comment opened after `(`' 'f() (#<<EOF' ':' ')'
 p3b_arms() {
   local label="$1"
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
   if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"P9"* ]]; then
     ok "P3b: $label arms the body skip and closes it"
   else
@@ -604,12 +590,9 @@ p3b_arms 'an unquoted hyphenated delimiter' 'usage() { cat <<USAGE-1' \
   'emit error P9 SRC "someday"' 'USAGE-1' '}'
 early_close_case() {
   local label="$1" fake="$2" true_term="$3" opener="$4"
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' \
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' \
     "usage() { cat $opener" 'body' "$fake" 'cat <<HELP' 'emit error P9 SRC "someday"' \
     "$true_term" '}' 'emit error P4 SRC "message"' 'HELP'
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
   if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"P9"* ]]; then
     ok "P3b: $label does not close the skip early"
   else
@@ -624,10 +607,7 @@ early_close_case 'a plain `<<` terminator indented by a tab' '	USAGE' 'USAGE' '<
 
 p3b_samecase() {
   local label="$1" shape="$2"
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$shape"
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$shape"
   if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* ]]; then
     ok "P3b: $label does not truncate the line"
   else
@@ -641,10 +621,7 @@ p3b_samecase 'a `#` after a backtick' 'echo `printf a`#tag; emit error P4 SRC "x
 unclosed_case() {
   local label="$1"
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$@"
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@"
   if [[ $RC -eq 2 && "$ERR" == *"emit call site"* ]]; then
     ok "P3b: $label is exit 2, not a clean finish"
   else
@@ -779,10 +756,7 @@ rm -rf "$root"
 parser_sees_p1() {
   local label="$1"
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P2 SRC "message"' "$@"
-  mk_evals evals.json "$(evals_json 'exercises P2 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P2 classification' 'emit warning P2 SRC "message"' "$@"
   if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P1"* && "$ERR" != *"P9"* && "$ERR" != *"emit call site"* ]]; then
     ok "parser: $label"
   else
@@ -817,10 +791,7 @@ rm -rf "$root"
 
 wrapper_unresolved() {
   local label="$1" wrapped="$2"
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$wrapped"
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$wrapped"
   if [[ $RC -eq 2 && "$ERR" == *"emit call site"* && "$ERR" == *"line 4: ${wrapped%% *} ... emit"* && -z "$OUT" ]]; then
     ok "wrapper: $label is UNRESOLVED and named"
   else
@@ -874,10 +845,7 @@ wrapper_unresolved 'a wrapped call with a word after a forwarder' 'command -- em
 unresolved_case() {
   local label="$1" n=4 named=1
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$@"
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@"
   for _ in "$@"; do
     [[ "$ERR" == *"unparsed: line $n:"* ]] || named=0
     n=$((n + 1))
@@ -893,10 +861,7 @@ unresolved_case() {
 not_a_site_case() {
   local label="$1"
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$@"
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@"
   if [[ $RC -eq 0 && -z "$ERR" ]]; then
     ok "not a site: $label"
   else
@@ -977,10 +942,7 @@ nested_ids_case() {
     n=$((n + 1))
     lines+=("${shape//@ID@/P$n}")
   done
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "${lines[@]}"
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "${lines[@]}"
   for ((k = 11; k <= n; k++)); do
     [[ "$ERR" == *"UNCOVERED CHECK ID: P$k "* ]] || missing+=" [${shapes[k - 11]}]"
   done
@@ -1009,10 +971,7 @@ nested_ids_case 'a call inside each compound command, expansion and redirection'
 unparsable_case() {
   local label="$1"
   shift
-  mk_tree
-  mk_detector det.sh 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
-  mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-  run_gate "$(pair det.sh evals.json)" --check
+  gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "$@" 'emit error P4 SRC "message"'
   if [[ $RC -eq 2 && "$ERR" == *"shfmt could not parse"* && -z "$OUT" ]]; then
     ok "unparsable: $label is exit 2, not a guess"
   else
