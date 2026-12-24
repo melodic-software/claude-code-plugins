@@ -1,0 +1,65 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "test -f package.json && echo yes"
+          }
+        }
+      ],
+      "why": "looks for it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "jq -r .packageManager package.json 2>/dev/null"
+          }
+        }
+      ],
+      "why": "reads it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf '{}' > package.json"
+          }
+        }
+      ],
+      "why": "writes a manifest"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > ./package-lock.json <<'EOF'\n{}\nEOF"
+          }
+        }
+      ],
+      "why": "writes a lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npm init -y"
+          }
+        }
+      ],
+      "why": "creates a manifest through npm"
+    }
+  ]
+}

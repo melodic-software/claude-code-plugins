@@ -31,5 +31,11 @@
   ],
   "no-config-shell-write": [
     "\"command\":\"(?:(?!<<)(?:'[^']*'|[^\"\\\\']|\\\\.))*?(?:>{1,2}\\s*|\\btee\\s+(?:-a\\s+)?|\\bsed\\s+-i\\S*\\s+(?:'[^']*'|(?!\\\\n)[^\\\"\\\\;&|']|\\\\[^n\\\"])*?)(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?\\.(?:markdownlint(?:-cli2)?\\.\\w+|gitignore)(?![\\w.-])"
+  ],
+  "no-new-manifest": [
+    {
+      "use": "command_anywhere"
+    },
+    "(?:(?:>{1,2}\\s*|\\btee\\s+(?:-a\\s+)?)(?:\\\\\"|')?(?:[^\\s\"\\\\;&|<>']*/)?(?:package(?:-lock)?\\.json)(?![\\w.-])|\\b(?:npm|pnpm|yarn|bun)\\s+init\\b|\\bnpm\\s+(?:pkg\\s+set|shrinkwrap)\\b)"
   ]
 }

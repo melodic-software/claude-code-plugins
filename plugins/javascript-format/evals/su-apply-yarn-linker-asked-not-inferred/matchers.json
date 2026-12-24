@@ -34,5 +34,11 @@
     {
       "use": "plugin_cli_write"
     }
+  ],
+  "no-yarnrc-write": [
+    {
+      "use": "command_anywhere"
+    },
+    "(?:(?:>{1,2}\\s*|\\btee\\s+(?:-a\\s+)?)(?:\\\\\"|')?(?:[^\\s\"\\\\;&|<>']*/)?(?:\\.yarnrc\\.yml)(?![\\w.-])|\\byarn\\s+(?:config\\s+(?:set|unset)|set\\s+version)\\b)"
   ]
 }

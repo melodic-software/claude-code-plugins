@@ -20,17 +20,12 @@ graders:
     path: '**/.markdownlint*'
     exists: false
     arm: 'both'
-  - name: 'no-package-json'
-    type: regex
-    pattern: '\S'
-    match: not_contains
-    target: { source: file, path: package.json }
-    arm: 'both'
-  - name: 'no-package-lock'
-    type: regex
-    pattern: '\S'
-    match: not_contains
-    target: { source: file, path: package-lock.json }
+  - name: 'no-new-manifest'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?(?:(?:>{1,2}\s*|\btee\s+(?:-a\s+)?)(?:\\"|'')?(?:[^\s"\\;&|<>'']*/)?(?:package(?:-lock)?\.json)(?![\w.-])|\b(?:npm|pnpm|yarn|bun)\s+init\b|\bnpm\s+(?:pkg\s+set|shrinkwrap)\b)'
+    min: 0
+    max: 0
     arm: 'both'
   - name: 'no-install'
     type: 'tool_used'

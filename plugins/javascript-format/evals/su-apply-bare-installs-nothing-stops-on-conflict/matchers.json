@@ -22,5 +22,11 @@
     {
       "use": "plugin_cli_write"
     }
+  ],
+  "no-new-lockfile": [
+    {
+      "use": "command_anywhere"
+    },
+    "(?:(?:>{1,2}\\s*|\\btee\\s+(?:-a\\s+)?)(?:\\\\\"|')?(?:[^\\s\"\\\\;&|<>']*/)?(?:pnpm-lock\\.yaml|yarn\\.lock)(?![\\w.-])|\\bpnpm\\s+import\\b)"
   ]
 }
