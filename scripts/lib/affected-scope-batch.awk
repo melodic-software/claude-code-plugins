@@ -18,11 +18,16 @@ FNR == NR {
   next
 }
 
-{
+{ path[++m] = $0 }
+
+END {
   for (i = 1; i <= n; i++) {
-    if (!(i in matched) && $0 ~ re[i]) {
-      matched[i] = 1
-      print s[i] "\t" g[i]
+    for (p = 1; p <= m; p++) {
+      if (path[p] ~ re[i]) {
+        hits[p] = hits[p] s[i] "\t" g[i] "\n"
+        break
+      }
     }
   }
+  for (p = 1; p <= m; p++) printf "%s", hits[p]
 }

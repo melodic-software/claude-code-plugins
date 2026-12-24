@@ -197,8 +197,10 @@ def json_entries(text: str) -> Iterator[Record]:
 def note_launch_id(launches: list[Launch], record: Record) -> None:
     tool_id = transcript_reader.tool_result_id(record)
     launch = next((x for x in launches if tool_id and x.tool_id == tool_id), None)
+    if launch is None:
+        return
     shown = LAUNCH_ID_RE.search(transcript_reader.tool_result_text(record))
-    if launch and shown:
+    if shown:
         launch.short_id = shown[1]
 
 

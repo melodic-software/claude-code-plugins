@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import collections
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,41 +15,33 @@ class MigratedCopyCheck:
     working_tree: bool
 
 
+def _field_pairs(path: Path) -> Iterator[tuple[str, str]]:
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        fields = raw_line.split("#", 1)[0].split()
+        if len(fields) >= 2:
+            yield fields[0], fields[1]
+
+
 def load_bundle_map(root: Path) -> dict[str, str]:
     manifest = root / "scripts/plugin-bundles.txt"
     if not manifest.is_file():
         return {}
     dest_to_src: dict[str, str] = {}
     by_canonical: dict[str, list[str]] = collections.defaultdict(list)
-    for raw_line in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = raw_line.split("#", 1)[0].strip()
-        if not line:
-            continue
-        fields = line.split()
-        if len(fields) >= 2:
-            dest_to_src[fields[1]] = fields[0]
-            by_canonical[fields[0]].append(fields[1])
+    for canonical, dest in _field_pairs(manifest):
+        dest_to_src[dest] = canonical
+        by_canonical[canonical].append(dest)
     for parts_rel in (
         "scripts/plugin-bundle-parts.txt",
         "scripts/shared-copy-parts.txt",
     ):
-        parts = root / parts_rel
-        if not parts.is_file():
-            continue
-        for raw_line in parts.read_text(
-            encoding="utf-8", errors="replace"
-        ).splitlines():
-            line = raw_line.split("#", 1)[0].strip()
-            if not line:
-                continue
-            fields = line.split()
-            if len(fields) >= 2:
-                parent, part_src = fields[0], fields[1]
-                part_name = Path(part_src).name
-                for parent_dest in by_canonical.get(parent, ()):
-                    dest_to_src[
-                        f"{Path(parent_dest).parent.as_posix()}/{part_name}"
-                    ] = part_src
+        for parent, part_src in _field_pairs(root / parts_rel):
+            part_name = Path(part_src).name
+            for parent_dest in by_canonical.get(parent, ()):
+                part_dest = f"{Path(parent_dest).parent.as_posix()}/{part_name}"
+                dest_to_src[part_dest] = part_src
     return dest_to_src
 
 
@@ -94,14 +86,8 @@ def strip_generated_banner(text: str, rel_path: str = "") -> str:
         return _strip_markdown_banner(lines)
     if suffix == ".html":
         start = 1 if lines[0].lower().startswith("<!doctype ") else 0
-        if _is_banner_pair(lines, start):
-            return "".join(lines[:start] + lines[start + 2 :])
-        return text
-    if suffix == ".css":
-        if _is_banner_pair(lines, 0):
-            return "".join(lines[2:])
-        return text
-    start = 1 if lines[0].startswith("#!") else 0
+    else:
+        start = 1 if suffix != ".css" and lines[0].startswith("#!") else 0
     if _is_banner_pair(lines, start):
         return "".join(lines[:start] + lines[start + 2 :])
     return text

@@ -7,9 +7,6 @@ from typing import Any, cast
 
 from eval_grader_yaml import JUDGED_GRADER_TYPES, ParseError
 
-DETERMINISTIC_GRADER_TYPES = frozenset(
-    {"regex", "tool_used", "tool_order", "file_exists"}
-)
 VACUOUS_REGEX_PATTERNS = frozenset(
     {
         "",
@@ -40,6 +37,20 @@ BULLET_SHRINK_RATIO = 0.85
 class Weakening:
     path: str
     reason: str
+
+
+def _became_vacuous(base: str, head: str) -> bool:
+    return base not in VACUOUS_REGEX_PATTERNS and head in VACUOUS_REGEX_PATTERNS
+
+
+def _compare_input_match(
+    label: str, what: str, base_im: str, head_im: str
+) -> list[str]:
+    if base_im and not head_im:
+        return [f"{label}: removed {what} constraint"]
+    if _became_vacuous(base_im, head_im):
+        return [f"{label}: replaced {what} with vacuous '{head_im}'"]
+    return []
 
 
 def _count_positive_lookaheads(pattern: str) -> int:
@@ -121,16 +132,9 @@ def _compare_tool_used(
     head_im = str(head_g.get("input_match") or "").strip()
     is_prohibition = eff_base_min == 0 and base_max is not None
     if not is_prohibition:
-        if base_im and not head_im:
-            reasons.append(f"{label}: removed tool_used input_match constraint")
-        elif (
-            base_im
-            and base_im not in VACUOUS_REGEX_PATTERNS
-            and head_im in VACUOUS_REGEX_PATTERNS
-        ):
-            reasons.append(
-                f"{label}: replaced tool_used input_match with vacuous '{head_im}'"
-            )
+        reasons.extend(
+            _compare_input_match(label, "tool_used input_match", base_im, head_im)
+        )
     elif not base_im and head_im:
         reasons.append(
             f"{label}: narrowed prohibited tool_used with input_match filter"
@@ -156,16 +160,9 @@ def _compare_tool_order(
             reasons.append(
                 f"{label}: changed tool_order {side} tool ('{b_tool}' -> '{h_tool}')"
             )
-        if b_im and not h_im:
-            reasons.append(f"{label}: removed tool_order {side} input_match constraint")
-        elif (
-            b_im
-            and b_im not in VACUOUS_REGEX_PATTERNS
-            and h_im in VACUOUS_REGEX_PATTERNS
-        ):
-            reasons.append(
-                f"{label}: replaced tool_order {side} input_match with vacuous '{h_im}'"
-            )
+        reasons.extend(
+            _compare_input_match(label, f"tool_order {side} input_match", b_im, h_im)
+        )
     return reasons
 
 
@@ -198,11 +195,7 @@ def _compare_regex(
     head_pat = str(head_g.get("pattern") or "").strip()
     if base_pat and not head_pat:
         reasons.append(f"{label}: emptied regex pattern")
-    elif (
-        base_pat
-        and base_pat not in VACUOUS_REGEX_PATTERNS
-        and head_pat in VACUOUS_REGEX_PATTERNS
-    ):
+    elif _became_vacuous(base_pat, head_pat):
         reasons.append(f"{label}: replaced regex pattern with vacuous '{head_pat}'")
     elif not base_neg and not head_neg:
         base_la = _count_positive_lookaheads(base_pat)
@@ -274,31 +267,33 @@ def _compare_file_exists(
     return reasons
 
 
+_DETERMINISTIC_COMPARERS = {
+    "tool_used": _compare_tool_used,
+    "tool_order": _compare_tool_order,
+    "regex": _compare_regex,
+    "file_exists": _compare_file_exists,
+}
+
+
 def _compare_grader_by_type(
     label: str, base_g: dict[str, Any], head_g: dict[str, Any]
 ) -> list[str]:
     base_type = str(base_g.get("type") or "").strip()
     head_type = str(head_g.get("type") or "").strip()
-    if base_type in DETERMINISTIC_GRADER_TYPES and head_type in JUDGED_GRADER_TYPES:
-        return [
-            f"{label}: downgraded deterministic grader ({base_type} -> {head_type})"
-        ]
-    if (
-        base_type in DETERMINISTIC_GRADER_TYPES
-        and head_type in DETERMINISTIC_GRADER_TYPES
-        and base_type != head_type
-    ):
-        return [
-            f"{label}: changed deterministic grader type ({base_type} -> {head_type})"
-        ]
-    if base_type == "tool_used" and head_type == "tool_used":
-        return _compare_tool_used(label, base_g, head_g)
-    if base_type == "tool_order" and head_type == "tool_order":
-        return _compare_tool_order(label, base_g, head_g)
-    if base_type == "regex" and head_type == "regex":
-        return _compare_regex(label, base_g, head_g)
-    if base_type == "file_exists" and head_type == "file_exists":
-        return _compare_file_exists(label, base_g, head_g)
+    compare = _DETERMINISTIC_COMPARERS.get(base_type)
+    if compare is not None:
+        if head_type in JUDGED_GRADER_TYPES:
+            return [
+                f"{label}: downgraded deterministic grader ({base_type} -> {head_type})"
+            ]
+        if head_type not in _DETERMINISTIC_COMPARERS:
+            return []
+        if base_type != head_type:
+            return [
+                f"{label}: changed deterministic grader type "
+                f"({base_type} -> {head_type})"
+            ]
+        return compare(label, base_g, head_g)
     if base_type in JUDGED_GRADER_TYPES and head_type in JUDGED_GRADER_TYPES:
         return compare_rubric_text(
             label,
@@ -398,16 +393,26 @@ def _compare_legacy_case(
     return weakenings
 
 
-def check_evals_json_weakening(
+def _load_json_objects(
     rel_path: str, base_text: str, head_text: str
-) -> list[Weakening]:
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
     try:
         base_obj = _as_dict(json.loads(base_text))
         head_obj = _as_dict(json.loads(head_text))
     except ValueError as exc:
         raise ParseError(f"{rel_path}: invalid JSON: {exc}") from exc
     if base_obj is None or head_obj is None:
+        return None
+    return base_obj, head_obj
+
+
+def check_evals_json_weakening(
+    rel_path: str, base_text: str, head_text: str
+) -> list[Weakening]:
+    pair = _load_json_objects(rel_path, base_text, head_text)
+    if pair is None:
         return []
+    base_obj, head_obj = pair
     base_evals = _as_list(base_obj.get("evals"))
     head_evals = _as_list(head_obj.get("evals"))
     if base_evals is None or head_evals is None:
@@ -443,13 +448,10 @@ def check_evals_json_weakening(
 def check_samples_json_weakening(
     rel_path: str, base_text: str, head_text: str
 ) -> list[Weakening]:
-    try:
-        base_obj = _as_dict(json.loads(base_text))
-        head_obj = _as_dict(json.loads(head_text))
-    except ValueError as exc:
-        raise ParseError(f"{rel_path}: invalid JSON: {exc}") from exc
-    if base_obj is None or head_obj is None:
+    pair = _load_json_objects(rel_path, base_text, head_text)
+    if pair is None:
         return []
+    base_obj, head_obj = pair
     weakenings: list[Weakening] = []
     for bucket in ("fail", "pass"):
         b_items = _as_list(base_obj.get(bucket))
@@ -469,13 +471,10 @@ def check_samples_json_weakening(
 def check_matchers_json_weakening(
     rel_path: str, base_text: str, head_text: str
 ) -> list[Weakening]:
-    try:
-        base_obj = _as_dict(json.loads(base_text))
-        head_obj = _as_dict(json.loads(head_text))
-    except ValueError as exc:
-        raise ParseError(f"{rel_path}: invalid JSON: {exc}") from exc
-    if base_obj is None or head_obj is None:
+    pair = _load_json_objects(rel_path, base_text, head_text)
+    if pair is None:
         return []
+    base_obj, head_obj = pair
     weakenings: list[Weakening] = []
     for key in sorted(base_obj):
         if key not in head_obj:
