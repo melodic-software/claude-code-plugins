@@ -1,6 +1,6 @@
 # System Landscape
 
-Generated on 2026-12-23 from current repository plus reference graph. Remote facts: not used.
+Generated on 2026-12-24 from current repository plus reference graph. Remote facts: not used.
 
 Every fact traces to the file the probe named. Every edge is typed by the
 syntax that carries it and labeled with how many references support it.
@@ -37,14 +37,14 @@ C4Context
 
   Rel(melodic_software_claude_code_plugins, addyosmani_agent_skills, "cites (261)")
   Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (122)")
-  Rel(melodic_software_claude_code_plugins, cursor_plugins, "cites (241)")
+  Rel(melodic_software_claude_code_plugins, cursor_plugins, "cites (249)")
   Rel(melodic_software_claude_code_plugins, mattpocock_skills, "cites (119)")
   Rel(melodic_software_claude_code_plugins, melodic_software__github, "cites (4)")
   Rel(melodic_software_claude_code_plugins, melodic_software_agent_prompts, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_architecture, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_automation_core, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_ci_runner, "cites (2)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (432)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (437)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (1)")
@@ -54,9 +54,9 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_mcp_servers, "cites (31)")
   Rel(melodic_software_claude_code_plugins, melodic_software_medley, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (7)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (188)")
-  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (62)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (278)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (190)")
+  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (63)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (276)")
 ```
 
 212 external repositories are referenced but not drawn; the record carries

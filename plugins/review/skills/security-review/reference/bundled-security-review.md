@@ -23,7 +23,8 @@ the wrapper owning posting and this skill owning what to hunt for. The native co
 single pass a developer runs on a branch before pushing, and it cannot run under the Actions
 checkout at all. Neither wraps the other. The Claude Security plugin and the managed products are
 further surfaces this lane does not wrap either: a request for a deep scan or repository
-monitoring routes to them, not here.
+monitoring routes to them, not here. The `claude-security` GitHub Action does not run in our CI, for the
+reasons in [the ci-workflows record](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0001-keep-write-tokens-and-pull-request-settings-away-from-agents.md).
 
 ## Presence
 
