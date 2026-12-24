@@ -179,18 +179,34 @@ expect "empty corpus" 2 "corpus holds no command"
 z=""
 fixture_tree::build z --sut check-guardrails-ps-differential.sh --git --plugins --label ps-diff-zc || exit 1
 cp -R "$REPO_ROOT/plugins/guardrails" "$z/plugins/" || exit 1
-grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/' "$REPO_ROOT/scripts/plugin-bundles.txt" >"$z/scripts/plugin-bundles.txt"
-awk 'NR == FNR { c[$1] = 1; next } $1 in c' "$z/scripts/plugin-bundles.txt" "$REPO_ROOT/scripts/plugin-bundle-parts.txt" >"$z/scripts/plugin-bundle-parts.txt"
+{
+  [[ -f "$REPO_ROOT/scripts/plugin-bundles.txt" ]] && grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/' "$REPO_ROOT/scripts/plugin-bundles.txt"
+  [[ -f "$REPO_ROOT/scripts/shared-copies.txt" ]] && grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/' "$REPO_ROOT/scripts/shared-copies.txt"
+} | awk '!seen[$0]++' >"$z/scripts/plugin-bundles.txt"
+[[ -s "$z/scripts/plugin-bundles.txt" ]] || {
+  echo "FAIL: zero-copy guardrails fixture manifest is empty" >&2
+  exit 1
+}
+{
+  [[ -f "$REPO_ROOT/scripts/plugin-bundle-parts.txt" ]] && cat "$REPO_ROOT/scripts/plugin-bundle-parts.txt"
+  [[ -f "$REPO_ROOT/scripts/shared-copy-parts.txt" ]] && cat "$REPO_ROOT/scripts/shared-copy-parts.txt"
+} | awk 'NR == FNR { c[$1] = 1; next } $1 in c && !seen[$0]++' "$z/scripts/plugin-bundles.txt" - >"$z/scripts/plugin-bundle-parts.txt"
 cp "$REPO_ROOT/scripts/assemble-plugins.sh" "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" "$z/scripts/" || exit 1
 cp -R "$REPO_ROOT/scripts/plugin-bundles" "$z/scripts/" || exit 1
-while read -r zsrc _zdst _zrest; do
+while read -r zsrc zdst _zrest; do
   [[ -n "$zsrc" && "$zsrc" != \#* ]] || continue
+  rm -f "$z/$zdst"
   mkdir -p "$z/$(dirname "$zsrc")" && cp -p "$REPO_ROOT/$zsrc" "$z/$zsrc" || exit 1
   while read -r pcan ppart _prest; do
     [[ "$pcan" == "$zsrc" && -n "$ppart" ]] || continue
+    rm -f "$z/$(dirname "$zdst")/$(basename "$ppart")"
     mkdir -p "$z/$(dirname "$ppart")" && cp -p "$REPO_ROOT/$ppart" "$z/$ppart" || exit 1
   done <"$z/scripts/plugin-bundle-parts.txt"
 done <"$z/scripts/plugin-bundles.txt"
+[[ ! -f "$z/plugins/guardrails/hooks/hook-stdin.sh" ]] || {
+  echo "FAIL: zero-copy fixture still contains committed plugins/guardrails/hooks/hook-stdin.sh" >&2
+  exit 1
+}
 printf '"git reset --hard"\n"git status"\n' >"$z/corpus.jsonl"
 git_test_config "$z" add -A >/dev/null &&
   git_test_config "$z" commit -q -m zero-copy-base >/dev/null

@@ -323,9 +323,10 @@ if [[ -z "$root" && -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
   bash "$script_dir/ensure-assembled-plugins.sh" --should-use || assembled_rc=$?
   case "$assembled_rc" in
     0)
+      unset PLUGIN_TEST_ASSEMBLED_ROOT
+      bash "$script_dir/ensure-assembled-plugins.sh" --from-args "${tests[@]}" || exit 2
       PLUGIN_TEST_ASSEMBLED_ROOT="$(bash "$script_dir/ensure-assembled-plugins.sh" --print-root)"
       export PLUGIN_TEST_ASSEMBLED_ROOT
-      bash "$script_dir/ensure-assembled-plugins.sh" --from-args "${tests[@]}" || exit 2
       ;;
     1)
       unset PLUGIN_TEST_ASSEMBLED_ROOT

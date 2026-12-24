@@ -72,20 +72,23 @@ const listRows = (file) =>
         .filter((l) => l && !l.startsWith("#"))
     : [];
 
-export function collect(root) {
-  const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
-  if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
-  const manifestRows = [];
-  for (const rel of [BUNDLES, SHARED]) {
-    const full = path.join(root, rel);
-    if (existsSync(full)) manifestRows.push(...listRows(full));
-  }
-  const skip = new Set(
+function loadSkipSet(root) {
+  const manifestRows = [BUNDLES, SHARED]
+    .map((rel) => path.join(root, rel))
+    .filter((full) => existsSync(full))
+    .flatMap((full) => listRows(full));
+  return new Set(
     manifestRows
       .map((l) => l.split(/\s+/))
       .filter(([src]) => src === SHARED_SOURCE)
       .map(([, dest]) => dest),
   );
+}
+
+export function collect(root) {
+  const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
+  if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
+  const skip = loadSkipSet(root);
   const ids = new Set(mediums);
   const flagged = new Map();
   for (const producerId of producers) {

@@ -48,11 +48,7 @@ assemble_remote_plugin() {
   _after=${_rel#plugins/}
   _plugin=${_after%%/*}
   _manifest="$_root/scripts/plugin-bundles.txt"
-  _parts="$_root/scripts/plugin-bundle-parts.txt"
-  if [ ! -f "$_parts" ] && [ -f "$_root/scripts/shared-copy-parts.txt" ]; then
-    _parts="$_root/scripts/shared-copy-parts.txt"
-  fi
-  if [ -f "$_root/plugins/$_plugin/lib/git-hooks/check-lib.sh" ] || [ ! -f "$_manifest" ]; then
+  if [ ! -f "$_manifest" ]; then
     return 0
   fi
   _cache_root="$_root/.dist/remote-hooks"
@@ -75,7 +71,7 @@ assemble_remote_plugin() {
   if [ -n "$_head" ] && [ "$_is_lefthook_remote" -eq 0 ] && command -v git >/dev/null 2>&1; then
     _dirty=$(
       unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY
-      git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts scripts/plugin-bundles.txt scripts/plugin-bundle-parts.txt 2>/dev/null || true
+      git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts scripts/plugin-bundles.txt scripts/plugin-bundle-parts.txt scripts/shared-copy-parts.txt 2>/dev/null || true
     )
     if [ -n "$_dirty" ]; then
       _head=""
@@ -91,6 +87,23 @@ assemble_remote_plugin() {
   else
     _stage_parent="$_cache_root/dirty/plugins"
     _target=""
+  fi
+  _has_bundle=0
+  while IFS=' 	' read -r _src _dst _rest; do
+    case "$_src" in
+      '' | '#'*) continue ;;
+      *) ;;
+    esac
+    case "$_dst" in
+      "plugins/$_plugin/"*)
+        _has_bundle=1
+        break
+        ;;
+      *) ;;
+    esac
+  done <"$_manifest"
+  if [ "$_has_bundle" -eq 0 ]; then
+    return 0
   fi
   mkdir -p "$_stage_parent" || return 1
   _stage="$_stage_parent/.${_plugin}.$$"
@@ -119,7 +132,8 @@ assemble_remote_plugin() {
           rm -rf "$_stage"
           return 1
         }
-        if [ -f "$_parts" ]; then
+        for _parts in "$_root/scripts/plugin-bundle-parts.txt" "$_root/scripts/shared-copy-parts.txt"; do
+          [ -f "$_parts" ] || continue
           while IFS=' 	' read -r _p_can _p_part _p_rest; do
             case "$_p_can" in
               '' | '#'*) continue ;;
@@ -132,7 +146,7 @@ assemble_remote_plugin() {
               return 1
             }
           done <"$_parts"
-        fi
+        done
         ;;
       *) ;;
     esac

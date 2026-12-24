@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+declare -a SCOPE_GLOBS SCOPE_SUITES
+AFFECTED_SYNC_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 register_sync_block() {
   local script="$1" src="$2" patterns="$3" pattern match plugin_dir
@@ -109,6 +111,19 @@ build_sync_map() {
 
 sync_manifest_destinations() {
   printf '%s' ${SYNC_SRC_COPIES[@]+"${SYNC_SRC_COPIES[@]}"}
+}
+
+select_scoped_batch() {
+  local i glob suite
+  ((${#SCOPE_GLOBS[@]} > 0 && $# > 0)) || return 0
+  while IFS=$'\t' read -r suite glob; do
+    [[ -n "$suite" ]] || continue
+    add_suite "$suite" "test-scope $glob" || true
+  done < <(
+    awk -F'\t' -f "$AFFECTED_SYNC_LIB_DIR/affected-scope-batch.awk" \
+      <(for i in "${!SCOPE_GLOBS[@]}"; do printf '%s\t%s\n' "${SCOPE_SUITES[i]}" "${SCOPE_GLOBS[i]}"; done) \
+      <(printf '%s\n' "$@")
+  )
 }
 
 select_scoped_with_sync() {

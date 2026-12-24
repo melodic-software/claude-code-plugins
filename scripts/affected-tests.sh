@@ -682,19 +682,6 @@ select_scoped() {
   done
 }
 
-select_scoped_batch() {
-  local i glob suite
-  ((${#SCOPE_GLOBS[@]} > 0 && $# > 0)) || return 0
-  while IFS=$'\t' read -r suite glob; do
-    [[ -n "$suite" ]] || continue
-    add_suite "$suite" "test-scope $glob" || true
-  done < <(
-    awk -F'\t' -f "$SCRIPT_DIR/lib/affected-scope-batch.awk" \
-      <(for i in "${!SCOPE_GLOBS[@]}"; do printf '%s\t%s\n' "${SCOPE_SUITES[i]}" "${SCOPE_GLOBS[i]}"; done) \
-      <(printf '%s\n' "$@")
-  )
-}
-
 declare -a NO_SUITE_PATTERNS=()
 load_no_suite_patterns() {
   if [[ ! -f "$NO_SUITE_LIST" ]]; then

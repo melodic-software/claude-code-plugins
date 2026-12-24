@@ -153,7 +153,7 @@ export function loadBundleManifest(
 ): LoadedManifest {
   const exists = (p: string) => fs.lstat(p) !== null;
   const manifestPaths =
-    explicitManifestPath !== undefined ? [explicitManifestPath] : resolveManifestPaths(exists);
+    explicitManifestPath === undefined ? resolveManifestPaths(exists) : [explicitManifestPath];
   const manifestPath = manifestPaths.join(" + ");
   const combinedEntries: BundleEntry[] = [];
   for (const candidatePath of manifestPaths) {

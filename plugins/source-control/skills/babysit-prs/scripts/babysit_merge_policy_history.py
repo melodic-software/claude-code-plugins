@@ -255,6 +255,11 @@ CHECK_CODE_PATHS = (
     "lib/parse-concern-value.sh",
 )
 
+CHECK_CODE_OPTIONAL_PATHS = (
+    "plugins/source-control/lib/yaml-subset.awk",
+    "plugins/source-control/lib/parse-concern-value.sh",
+)
+
 
 CHECK_CODE_EXCLUDES = ("plugins/source-control/skills/babysit-prs/scripts/tests",)
 
@@ -347,6 +352,7 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
             "HEAD",
             "--",
             *CHECK_CODE_PATHS,
+            *CHECK_CODE_OPTIONAL_PATHS,
             *(f":(exclude){path}" for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML),
         )
         if done.returncode:
@@ -362,6 +368,7 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
 
 __all__ = (
     "CHECK_CODE_EXCLUDES",
+    "CHECK_CODE_OPTIONAL_PATHS",
     "CHECK_CODE_PATHS",
     "CHECK_CODE_ROOT",
     "CHECK_CODE_YAML",

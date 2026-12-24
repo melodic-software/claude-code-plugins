@@ -130,11 +130,14 @@ budget="${CHECK_AFFECTED_JOBS:-$width}"
 ((width <= budget)) || width=$budget
 
 ASSEMBLED_ROOT=""
-if [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+if ((! foreign)) && [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
   bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
   bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
   ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
   export PLUGIN_TEST_ASSEMBLED_ROOT="$PWD/$ASSEMBLED_ROOT"
+else
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
 fi
 
 mods=""
