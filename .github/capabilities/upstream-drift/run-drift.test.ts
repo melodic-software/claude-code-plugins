@@ -129,7 +129,7 @@ test("a changed copy is reported as drift and reaches the issue filer", (t) => {
     fileDriftIssues(env, (report) => {
       const run = spawnSync("bash", [path.join(repoRoot, "scripts/upstream-drift-issues.sh"), "--dry-run", report], {
         encoding: "utf8",
-        env: { ...process.env, RUNNER_TEMP: "", PATH: `${bin}${path.delimiter}${process.env["PATH"] ?? ""}` },
+        env: { ...process.env, RUNNER_TEMP: "", PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` },
       });
       actions = run.stdout;
       return run.status ?? 2;
