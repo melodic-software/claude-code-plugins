@@ -137,12 +137,16 @@ Decisions-so-far pointer: see the Decisions-so-far / Out-of-scope sections in
 
 After `/discovery:research` returns for a research item:
 
-1. Copy the findings file and its sidecars into the item's folder on the map's dossier branch,
-   creating the branch on first use and linking it from the map's Notes (SKILL.md "Shared files").
-2. Commit and push with the push sequence in SKILL.md "Shared files".
-3. Post the resolution comment in the research shape ([`map-anatomy.md`](map-anatomy.md)
-   "Resolution comments"), linking the findings file on the branch.
-4. Add the Decisions-so-far pointer and close the item, steps 2 and 3 of "In scope" above.
+1. Publish the findings file (`RESEARCH.md`) and any sidecar documents as native issue artifacts on
+   the research item via `/work-items:track artifact put <item-id> --body-file <path> --name <name> --type generic`
+   (invoked via the Skill tool; SKILL.md "Shared files"). That action runs the repository's secrets
+   and machine-data check before uploading and publishes nothing if the check fails. When the
+   adapter reports issue artifacts unavailable (exit `6`), or a `work-items` release predates the
+   `artifact` action (showing the action table or calling it unknown), fall back to summarizing in
+   the resolution comment.
+2. Post the resolution comment in the research shape ([`map-anatomy.md`](map-anatomy.md)
+   "Resolution comments"), linking the published artifact URL(s).
+3. Add the Decisions-so-far pointer and close the item, steps 2 and 3 of "In scope" above.
 
 ## Close the map (frontier empty ∧ all items closed ∧ Not-yet-specified empty)
 
