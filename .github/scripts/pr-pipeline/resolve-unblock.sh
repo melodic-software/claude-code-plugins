@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
@@ -71,7 +72,9 @@ check_review_pipeline_in_progress() {
   fi
   candidates="$(jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
     "[.workflow_runs // [] | .[] | select($COMPLETED_REVIEW_RUN_FILTER)] | sort_by(.id) | reverse | .[]" <<<"$runs_json")"
+  set +e
   latest_verdict_from_candidates "$candidates" "$repo" "$pr_number"
+  set -e
   if [[ "$fp_outcome" == "pass" ]]; then
     fp_latest_passed="true"
   fi
@@ -440,7 +443,10 @@ if [[ "$event" == "workflow_run" ]]; then
     fi
   fi
   if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_conclusion" == "success" ]]; then
-    verdict_outcome="$(resolve_verdict_from_run --allow-noop-skipped "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+    verdict_outcome="$(
+      set +e
+      resolve_verdict_from_run --allow-noop-skipped "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion"
+    )"
     if [[ "$verdict_outcome" == "skipped" ]]; then
       skip "On Pull Request Review skipped Review Pull Request (no-op twin or exempt PR)"
     fi

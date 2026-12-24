@@ -361,4 +361,26 @@ res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_P
   "${WR_CHECKS_FAILED[@]}")"
 assert_has "$res" "proceed=true" "unblock ignores newer no-op review twin so it cannot mask an older failed review run"
 
+PR_ARMED="$(jq '.auto_merge = {"enabled_by":{"login":"kyle-sexton"},"merge_method":"squash"} | .labels = []' "$PR_VALID" | write_json pr-armed.json)"
+UNREADABLE="$TMP_ROOT/unreadable.json"
+MALFORMED="$(printf 'not json\n' | write_json malformed.json)"
+for bad_file in "$UNREADABLE" "$MALFORMED"; do
+  for bad_read in MOCK_JOBS_FILE MOCK_CHECKS_FILE; do
+    bad="$bad_read=${bad_file##*/}"
+    res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_ARMED" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" "$bad_read=$bad_file" "${WR_REVIEW[@]}")"
+    assert_has "$res" "pipeline-outcome=fail" "merge fails the verdict of an armed PR on $bad"
+    assert_has "$res" "verify-hold=true" "merge disarms an armed PR on $bad"
+    res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_ARMED" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" "${PASS_MOCKS[@]}" "$bad_read=$bad_file" EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+    assert_has "$res" "pipeline-outcome=fail" "merge workflow_dispatch fails the verdict of an armed PR on $bad"
+    assert_has "$res" "verify-hold=true" "merge workflow_dispatch disarms an armed PR on $bad"
+    res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" "$bad_read=$bad_file" "${WR_REVIEW[@]}" WR_EVENT=pull_request)"
+    assert_has "$res" "proceed=true" "unblock proceeds on $bad"
+  done
+  res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" MOCK_ARTIFACTS_FILE="$bad_file" "${WR_REVIEW[@]}")"
+  assert_has "$res" "pipeline-outcome=hold" "merge holds on MOCK_ARTIFACTS_FILE=${bad_file##*/}"
+  assert_has "$res" "verify-hold=true" "merge sets verify-hold=true on MOCK_ARTIFACTS_FILE=${bad_file##*/}"
+  res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" "${PASS_MOCKS[@]}" MOCK_CHECKS_FILE="$bad_file" "${WR_CHECKS_FAILED[@]}")"
+  assert_has "$res" "proceed=true" "unblock proceeds from failed checks on MOCK_CHECKS_FILE=${bad_file##*/}"
+done
+
 test_harness::report

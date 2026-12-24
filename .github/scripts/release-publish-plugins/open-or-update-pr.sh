@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 MAIN_SHA="${MAIN_SHA:-}"
