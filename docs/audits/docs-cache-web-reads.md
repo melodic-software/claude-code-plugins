@@ -68,9 +68,9 @@ their text moved to those files.
 | firecrawl | `skills/update/scripts/update.sh:60` | curl of the upstream `SKILL.md` | kept | Drift check against a baseline; a skill source file, not a docs page |
 | firecrawl | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | gaming | `skills/dlss5/reference/upstream-watch.md:56` | WebFetch on NVIDIA's GeForce news index | kept | News index read for new title names, not a docs page |
-| gaming | `skills/dlss5/scripts/Invoke-Dlss5Mod.ps1:97` | `Invoke-WebRequest` for release metadata | kept | API call with request headers, not a page |
-| gaming | `skills/dlss5/scripts/Invoke-Dlss5Mod.ps1:1110` | `Invoke-WebRequest` download of a pinned zip | kept | Binary download |
-| gaming | `skills/dlss5/scripts/Invoke-Dlss5Mod.ps1:1175` | `Invoke-WebRequest` download of a release file | kept | Binary download |
+| gaming | `skills/dlss5/scripts/Dlss5.Paths.ps1:9` | `Invoke-WebRequest` for release metadata | kept | API call with request headers, not a page |
+| gaming | `skills/dlss5/scripts/Dlss5.Builds.ps1:142` | `Invoke-WebRequest` download of a pinned zip | kept | Binary download |
+| gaming | `skills/dlss5/scripts/Dlss5.Builds.ps1:211` | `Invoke-WebRequest` download of a release file | kept | Binary download |
 | guardrails | `hooks/cloud-shfmt.sh:42` | curl download of the pinned `shfmt` binary | kept | Binary download checked against a SHA-256 |
 | harness-config | `skills/audit/scripts/check-plugin-drift.sh:206` | curl of a marketplace's `marketplace.json` | kept | JSON manifest compared against installed state, so it must be fresh; not a page |
 | harness-ops | `skills/audit-plugin-landscape/SKILL.md:92` | Fallback page read when the discovery plugin is not enabled | migrated | Now reads through `scripts/fetch-docs.sh --cache --profile generic` |
