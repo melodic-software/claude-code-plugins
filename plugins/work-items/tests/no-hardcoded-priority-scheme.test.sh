@@ -18,14 +18,9 @@ fail() {
 
 PATTERN='(^|[^a-z0-9])p[0-3]-[a-z]+'
 
-fixture_dir="$(mktemp -d)"
-trap 'rm -rf "$fixture_dir"' EXIT
-
 assert_detects() {
-  local label="$1" body="$2" file
-  file="$fixture_dir/$(printf '%s' "$label" | tr -c 'a-z0-9' '-').md"
-  printf '%s\n' "$body" >"$file"
-  if grep -qE "$PATTERN" "$file"; then
+  local label="$1" body="$2"
+  if grep -qE "$PATTERN" <<<"$body"; then
     ok "detector matches $label"
   else
     fail "detector matches $label" "regex did not match: $body"
@@ -40,10 +35,8 @@ assert_detects 'a bare flag-value listing' \
   '`--priority <p>` -- Priority label (e.g., `p0-critical`, `p2-medium`, `p3-low`)'
 
 assert_clean() {
-  local label="$1" body="$2" file
-  file="$fixture_dir/clean-$(printf '%s' "$label" | tr -c 'a-z0-9' '-').md"
-  printf '%s\n' "$body" >"$file"
-  if grep -qE "$PATTERN" "$file"; then
+  local label="$1" body="$2"
+  if grep -qE "$PATTERN" <<<"$body"; then
     fail "detector does not false-positive on $label" "regex matched: $body"
   else
     ok "detector does not false-positive on $label"
