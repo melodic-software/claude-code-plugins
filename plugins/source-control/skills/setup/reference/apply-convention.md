@@ -244,7 +244,8 @@ With no argument in an interactive session, run the interview:
      list, not merely to restate the default").
 5. **Write the config.** For `layer=team`, update `REPO_ROOT/docs/conventions/source-control.yaml` in
    place (create it with the `# yaml-language-server: $schema=../../plugins/source-control/schemas/source-control.schema.json`
-   (in a repository other than the plugin's own, `$schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/source-control/schemas/source-control.schema.json`)
+   (in a repository other than the plugin's own, `$schema=` followed by the `$id` URL in
+   [source-control.schema.json](../../../schemas/source-control.schema.json))
    header line when absent), carrying every key already there such as `pr_open_state` and `pre_ready`:
 
    ```yaml
