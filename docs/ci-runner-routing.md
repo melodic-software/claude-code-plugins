@@ -274,9 +274,9 @@ no-suite list.
 
 #### Ambiguous names
 
-A basename two or more files carry, and the structural docs (`README.md`,
-`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), name a specific file only
-when the mention resolves to it. Any mention from the file's own directory
+A basename two or more files carry, the structural docs (`README.md`,
+`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), and `index.ts` name a
+specific file only when the mention resolves to it. Any mention from the file's own directory
 resolves. A bare name resolves from a directory above the file when no other
 file of that name sits below that directory (`FIXTURES / "questions.json"`),
 and never otherwise. A path resolves when it ends in the shortest suffix of the

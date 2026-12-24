@@ -43,8 +43,7 @@ import { plain } from "../plain.js";'
 write other/rules.test.ts 'import { rules } from "./rules.js";'
 write one/index.ts 'export const one = 1;'
 write one/first.test.ts 'import { one } from "./index.js";'
-write two/index.ts 'export const two = 2;'
-write two/second.test.ts 'import { two } from "./index.js";'
+write two/seed.test.sh 'echo index.ts'
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m base
 
@@ -85,7 +84,7 @@ for source in rules.ts panel.tsx store.mts legacy.cts plain.d.ts; do
 done
 expect_only "a JavaScript extension resolves from the importing file's own directory" \
   tool/checks/emitted.test.ts tool/rules.ts
-expect_only "a JavaScript extension names one of two TypeScript files with the same name" \
+expect_only "an index.ts file is selected through its path, not through its bare name elsewhere" \
   one/first.test.ts one/index.ts
 
 test_harness::report
