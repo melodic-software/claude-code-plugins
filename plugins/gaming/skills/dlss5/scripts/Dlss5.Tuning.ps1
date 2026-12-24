@@ -67,14 +67,9 @@ function Save-CapturedPreset {
             foreach ($h in @($grp.Group | Where-Object { $_.key -cin $took.Keys })) {
                 $hit = $true
                 $others = @($grp.Group | Where-Object key -cne $h.key | ForEach-Object text) -join ' and '
-                $c = $cur[$h.key]
-                $keeps = if ($c -and $c.value -ne 'auto') {
-                    "$($c.value) ($($c.source))"
-                } else {
-                    "$($HotkeyDefaults[$h.key]) (default)"
-                }
+                $c = Get-HotkeyBinding $cur $h.key
                 $left += "$($took[$h.key]) (conflict: the game's ini binds the same key as $others; the preset keeps " +
-                "$($h.key)=$keeps. Rebind one of them, then capture again)"
+                "$($h.key)=$($c.value) ($($c.source)). Rebind one of them, then capture again)"
                 if ($oldIni.Contains($h.key)) { $ini[$h.key] = $oldIni[$h.key] } else { $ini.Remove($h.key) }
                 $took.Remove($h.key)
             }

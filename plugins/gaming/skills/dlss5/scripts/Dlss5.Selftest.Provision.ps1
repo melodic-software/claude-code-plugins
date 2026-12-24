@@ -6,13 +6,13 @@ function Test-Provisioning {
     $script:RuntimeDll = "$tmp\other.dll"; Put $script:RuntimeDll 'unknown-runtime'
     Assert 'unknown-hash runtime refused' (Throws { Install-Mod "$w\f\Win64" } '*runtime DLL refused*')
 
-    $aa = (Get-Assessment "$tmp\ac\a\b\c") | ConvertFrom-Json
+    $aa = Assess "$tmp\ac\a\b\c"
     Assert 'assess reports on-disk anti-cheat as a signal needing acknowledgement' (
         $aa.antiCheat.status -eq 'signals' -and
         $aa.acknowledgementRequired -and
         @($aa.antiCheat.signals | Where-Object { $_ -like 'on disk:*EasyAntiCheat' }).Count -eq 1
     )
-    $ca = (Get-Assessment "$w\c\Win64") | ConvertFrom-Json
+    $ca = Assess "$w\c\Win64"
     Assert 'assess lists dxgi.dll collision, not as a free proxy' (
         'dxgi.dll' -in $ca.proxyCollisions -and
         'dxgi.dll' -notin $ca.freeProxies
@@ -21,13 +21,13 @@ function Test-Provisioning {
     Put "$np\game.exe" 'exe'
     Put "$np\nvngx_dlss.dll" 'dlss'
     foreach ($x in $ProxyNames) { Put "$np\$x" 'own' }
-    $npa = (Get-Assessment $np) | ConvertFrom-Json
+    $npa = Assess $np
     Assert 'assess: every proxy name taken is unknown with a reason' (
         $npa.verdict -eq 'unknown' -and
         @($npa.refusals | Where-Object { $_ -like 'no free proxy name*' }).Count -eq 1
     )
-    $k = "$w\clean\Win64"; Put "$k\game.exe" 'exe'; Put "$k\nvngx_dlss.dll" 'dlss'
-    $ka = (Get-Assessment $k) | ConvertFrom-Json
+    $k = "$w\clean\Win64"; PutGame $k
+    $ka = Assess $k
     Assert 'assess: clean fixture from no known launcher is eligible, anti-cheat unknown' (
         $ka.verdict -eq 'eligible' -and
         $ka.launcher -eq 'unknown' -and
@@ -106,7 +106,7 @@ function Test-Provisioning {
     Put "$tmp\data\builds\noac\OptiScaler.dll" 'p'
     Put "$tmp\data\builds\noac\OptiScaler.ini" "[DlssNr]`nEnabled=auto`n"
     $script:Build = 'noac'
-    $n = "$w\noac\Win64"; Put "$n\game.exe" 'exe'; Put "$n\nvngx_dlss.dll" 'dlss'
+    $n = "$w\noac\Win64"; PutGame $n
     $before = Tree $n
     Ack $n
     Assert 'missing AutoCapture key aborts apply' (Throws { Install-Mod $n } '*AutoCapture*')

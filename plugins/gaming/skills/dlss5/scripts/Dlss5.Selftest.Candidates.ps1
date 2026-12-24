@@ -28,21 +28,21 @@ function Test-Candidate {
         (SameTree (Tree $nc) $before) -and
         -not (Test-Path -LiteralPath (StateDir $nc))
     )
-    $nca = (Get-Assessment $nc) | ConvertFrom-Json
+    $nca = Assess $nc
     Assert 'assess: no upscaler DLL is not-a-candidate with a reason' (
         $nca.verdict -eq 'not-a-candidate' -and
         @($nca.refusals | Where-Object { $_ -like '*no upscaler to hook*' }).Count -eq 1 -and
         @($nca.upscalers).Count -eq 0
     )
     $fs = "$w\fsr\Win64"; Put "$fs\game.exe" 'exe'; Put "$fs\AMD_FidelityFX_DX12.dll" 'fsr'
-    $fsa = (Get-Assessment $fs) | ConvertFrom-Json
+    $fsa = Assess $fs
     Assert 'assess: FSR-only fixture is eligible' (
         $fsa.verdict -eq 'eligible' -and
         @($fsa.upscalers).Count -eq 1 -and
         $fsa.upscalers[0].family -eq 'FSR'
     )
     $xs = "$w\xess\Win64"; Put "$xs\game.exe" 'exe'; Put "$xs\sub\libxess.dll" 'xess'
-    $xsa = (Get-Assessment $xs) | ConvertFrom-Json
+    $xsa = Assess $xs
     Assert 'assess: XeSS-only fixture is eligible' (
         $xsa.verdict -eq 'eligible' -and
         $xsa.upscalers[0].family -eq 'XeSS' -and
@@ -61,7 +61,7 @@ function Test-Candidate {
     $x86 = "$w\pe\x86"
     PutPe "$x86\AI.exe" -Magic 0x10b -Machine 0x14C -Imports 'KERNEL32.dll', 'd3d11.dll', 'dxgi.dll'
     Put "$x86\nvngx_dlss.dll" 'dlss'
-    $xa = (Get-Assessment $x86) | ConvertFrom-Json
+    $xa = Assess $x86
     Assert 'assess: a PE32 x86 exe is not-a-candidate for its bitness alone' (
         $xa.verdict -eq 'not-a-candidate' -and
         $xa.bitness -eq '32-bit' -and
@@ -77,7 +77,7 @@ function Test-Candidate {
         -not (Test-Path -LiteralPath (StateDir $x86))
     )
     $wi = "$w\pe\bin\x64_dx12"; PutPe "$wi\witcher3.exe" -Imports 'KERNEL32.dll', 'd3d12.dll', 'dxgi.dll'
-    $wa = (Get-Assessment $wi) | ConvertFrom-Json
+    $wa = Assess $wi
     Assert 'assess: an x64 exe importing d3d12.dll is dx12 with no d3d12*.dll beside it' (
         $wa.dx12 -eq $true -and
         $wa.bitness -eq '64-bit' -and
@@ -87,7 +87,7 @@ function Test-Candidate {
     $me = "$w\pe\Game\ME1\Binaries\Win64"
     PutPe "$me\MassEffect1.exe" -Imports 'd3d11.dll', 'dxgi.dll', 'WINMM.dll'
     Put "$me\d3d12.dll" 'proxy'
-    $ma = (Get-Assessment $me) | ConvertFrom-Json
+    $ma = Assess $me
     Assert 'assess: a D3D11 exe under Binaries\Win64 beside a d3d12.dll is not dx12' (
         $ma.dx12 -eq $false -and
         $ma.bitness -eq '64-bit' -and
@@ -103,14 +103,14 @@ function Test-Candidate {
     $ag = "$w\pe\agility"
     PutPe "$ag\game.exe" -Imports 'dxgi.dll' -Exports 'NvOptimusEnablement', 'D3D12SDKVersion',
     'AmdPowerXpressRequestHighPerformance', 'D3D12SDKPath'
-    $aa = (Get-Assessment $ag) | ConvertFrom-Json
+    $aa = Assess $ag
     Assert 'assess: a D3D12SDKVersion export is dx12 (Agility SDK)' (
         $aa.dx12 -eq $true -and
         $aa.executables[0].dx12Basis -eq 'exports D3D12SDKVersion (Agility SDK)'
     )
     $rl = "$w\pe\runtime"
     PutPe "$rl\game.exe" -Imports 'KERNEL32.dll', 'dxgi.dll' -Exports 'NvOptimusEnablement', 'D3D12SDKPath'
-    $ra = (Get-Assessment $rl) | ConvertFrom-Json
+    $ra = Assess $rl
     Assert 'assess: dxgi.dll alone with no D3D12SDKVersion export is dx12 unknown, with its basis' (
         $null -eq $ra.dx12 -and
         $ra.executables[0].dx12Basis -like '*may load at run time'
@@ -119,7 +119,7 @@ function Test-Candidate {
     PutPe "$mx\game.exe" -Imports 'd3d11.dll'
     PutPe "$mx\helper32.exe" -Magic 0x10b -Machine 0x14C
     Put "$mx\nvngx_dlss.dll" 'dlss'
-    $xm = (Get-Assessment $mx) | ConvertFrom-Json
+    $xm = Assess $mx
     Assert 'assess: a 32-bit helper beside a 64-bit game is mixed, not refused; one unknown exe leaves dx12 unknown' (
         $xm.bitness -eq 'mixed' -and
         $xm.verdict -eq 'eligible' -and
@@ -127,14 +127,14 @@ function Test-Candidate {
         @($xm.executables).Count -eq 2
     )
     $cl = "$w\pe\clr"; PutPe "$cl\game.exe" -Magic 0x10b -Machine 0x14C -Clr; Put "$cl\nvngx_dlss.dll" 'dlss'
-    $ca = (Get-Assessment $cl) | ConvertFrom-Json
+    $ca = Assess $cl
     Assert 'assess: a managed PE32 exe is bitness unknown, not refused' (
         $ca.bitness -eq 'unknown' -and
         $ca.verdict -eq 'eligible' -and
         $ca.executables[0].managed -eq $true
     )
     $arm = "$w\pe\arm64"; PutPe "$arm\game.exe" -Machine 0xAA64 -Imports 'd3d12.dll'; Put "$arm\nvngx_dlss.dll" 'dlss'
-    $am = (Get-Assessment $arm) | ConvertFrom-Json
+    $am = Assess $arm
     Assert 'assess: an ARM64 PE32+ exe is 64-bit and not refused' (
         $am.bitness -eq '64-bit' -and
         $am.verdict -eq 'eligible' -and
@@ -143,14 +143,14 @@ function Test-Candidate {
     $tr = "$w\pe\trunc"
     PutPe "$tr\game.exe" -Imports 'd3d12.dll'
     [IO.File]::WriteAllBytes("$tr\game.exe", [byte[]][IO.File]::ReadAllBytes("$tr\game.exe")[0..0x5F])
-    $ta = (Get-Assessment $tr) | ConvertFrom-Json
+    $ta = Assess $tr
     Assert 'assess: a truncated PE is unknown with its reason, not an error' (
         $null -eq $ta.dx12 -and
         $ta.bitness -eq 'unknown' -and
         $ta.executables[0].dx12Basis -like 'unreadable: truncated*'
     )
 
-    $a = "$tmp\ac\a\b\c"; Put "$a\game.exe" 'exe'; Put "$a\nvngx_dlss.dll" 'dlss'
+    $a = "$tmp\ac\a\b\c"; PutGame $a
     New-Item -ItemType Directory -Force -Path "$tmp\ac\EasyAntiCheat" | Out-Null
     $script:AcceptAntiCheatRisk = $null
     Assert 'EasyAntiCheat three levels above the exe dir refuses without an acknowledgement' (Throws {
@@ -164,7 +164,7 @@ function Test-Candidate {
     $x = "$w\noexe"; Put "$x\readme.txt" 'r'
     Assert 'directory with no *.exe refuses' (Throws { Install-Mod $x } '*no `*.exe*')
 
-    $f = "$w\f\Win64"; Put "$f\game.exe" 'exe'; Put "$f\nvngx_dlss.dll" 'dlss'
+    $f = "$w\f\Win64"; PutGame $f
     $before = Tree $f
     $script:Proxy = '..\escape.dll'
     Assert 'proxy outside the allow-list refuses' (Throws { Install-Mod $f } '*unknown proxy*')
