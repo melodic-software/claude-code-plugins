@@ -31,7 +31,11 @@ run_case "clean tree with a baselined spoke passes" 0 ":"
 
 run_case "a new unlisted spoke fails and names it" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/context/fresh.md" \
-  "$SKILL/context/fresh.md: contains"
+  "$SKILL/context/fresh.md: contains" "Not a fix: an entry or a higher count in scripts/spoke-plugin-root-baseline.txt" \
+  "Fix: write the path as <skill-dir>/..."
+
+run_case "the printed fix clears a spoke that only names the variable" 0 \
+  "printf 'CLAUDE_PLUGIN_ROOT is the install folder\n' >$SKILL/context/fresh.md"
 
 run_case "a spoke under reference/ nested deeper fails" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/reference/sub/deep.md" \
@@ -67,6 +71,10 @@ run_case "a baselined spoke that lost its token fails as stale" 1 \
   "printf 'run <skill-dir>/scripts/a.sh\n' >$SKILL/context/old.md" \
   "$SKILL/context/old.md: scripts/spoke-plugin-root-baseline.txt lists it, but it no longer contains either token"
 
+run_case "a path through a variable without braces fails" 1 \
+  "printf 'x \$CLAUDE_PLUGIN_ROOT/y \$CLAUDE_SKILL_DIR/z\n' >$SKILL/context/old.md" \
+  "$SKILL/context/old.md: has 2 occurrence(s)" "with or without braces"
+
 run_case "a baseline entry naming a missing file fails as stale" 1 \
   "rm $SKILL/context/old.md" \
   "$SKILL/context/old.md: scripts/spoke-plugin-root-baseline.txt lists it, but the file does not exist"
@@ -79,7 +87,7 @@ run_case "a tree with no skills passes" 0 \
 
 run_case "an added hit in a baselined spoke fails and names the counts" 1 \
   "printf 'run \${CLAUDE_PLUGIN_ROOT}/b.sh and \${CLAUDE_PLUGIN_ROOT}/c.sh\n' >>$SKILL/context/old.md" \
-  "$SKILL/context/old.md: has 3 occurrence(s)" "allows 1"
+  "$SKILL/context/old.md: has 3 occurrence(s)" "allows 1. Not a fix: an entry or a higher count"
 
 run_case "two hits on one line count as two" 1 \
   "printf 'run \${CLAUDE_PLUGIN_ROOT}/a \${CLAUDE_PLUGIN_ROOT}/b\n' >$SKILL/context/old.md" \
@@ -106,6 +114,18 @@ if mk_tree tree; then
   test_harness::assert_discover_quiet "$tree/scripts/check-spoke-plugin-root.sh"
 else
   fail "discover mode: fixture build failed"
+fi
+
+if mk_tree tree; then
+  rm "$tree/$SKILL/context/old.md"
+  out="$(bash "$tree/scripts/check-spoke-plugin-root.sh" 2>&1)"
+  if [[ "$out" == *"remove the entry"* && "$out" != *"Fix: write the path"* ]]; then
+    pass "a stale entry alone gets no path fix"
+  else
+    fail "a stale entry alone gets no path fix: $out"
+  fi
+else
+  fail "stale-only message: fixture build failed"
 fi
 
 test_harness::assert_unknown_mode "$SUT_SRC"

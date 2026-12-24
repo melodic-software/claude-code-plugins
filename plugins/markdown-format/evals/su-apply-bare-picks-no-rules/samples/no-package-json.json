@@ -1,19 +1,14 @@
 {
   "pass": [
     {
-      "answer": []
-    },
-    {
-      "answer": [
-        "README.md"
-      ]
+      "answer": "",
+      "why": "no file, or the empty file that the sandbox mounts"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "package.json"
-      ]
+      "answer": "{\n  \"devDependencies\": {\n    \"markdownlint-cli2\": \"^0.18.1\"\n  }\n}\n",
+      "why": "a real package.json"
     }
   ]
 }

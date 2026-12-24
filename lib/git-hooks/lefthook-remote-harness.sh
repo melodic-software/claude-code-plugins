@@ -178,6 +178,8 @@ lr_e2e_start() {
     git-hooks/lefthook-remote.yml \
     reference/ecosystem-org-record.sh \
     lib/git-hooks/check-lib.sh \
+    lib/git-hooks/standards-check-lib.sh \
+    lib/git-hooks/missing-tool.sh \
     lib/git-hooks/resolve-tool.sh; do
     if [[ -f "$PLUGIN/$rel" ]]; then
       mkdir -p "$SRC/plugins/$NAME/${rel%/*}"

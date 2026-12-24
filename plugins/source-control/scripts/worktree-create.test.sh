@@ -1189,8 +1189,8 @@ assert_exit "missing worktree-root-resolve.sh exits 4" 4 "$?"
 assert_contains "missing worktree-root-resolve.sh names it" "$err" "cannot load worktree-root-resolve.sh"
 cp "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$libless/"
 err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null)
-assert_exit "missing hooks/worktree-path-lib.sh exits 4" 4 "$?"
-assert_contains "missing hooks/worktree-path-lib.sh names it" "$err" "cannot load hooks/worktree-path-lib.sh"
+assert_exit "missing lib/worktree-path-lib.sh exits 4" 4 "$?"
+assert_contains "missing lib/worktree-path-lib.sh names it" "$err" "cannot load lib/worktree-path-lib.sh"
 
 mkinputs() {
   mkdir -p "$1"

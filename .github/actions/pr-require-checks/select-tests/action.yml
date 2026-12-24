@@ -177,7 +177,6 @@ runs:
           .node-version
           .npmrc
           .python-version
-          .shellcheckrc
         skill_checker:
           plugins/skill-quality/scripts/**
           scripts/check-all-skills-verb-contract*.sh

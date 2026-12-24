@@ -12,8 +12,10 @@ with `-c`, so that SHA-shaped hex is not read as a misspelling) merges with it t
 keys. Pointer: the Sources list in [typos' configuration reference](https://github.com/crate-ci/typos/blob/master/docs/reference.md#sources).
 
 A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
-(`<owner>/<repo>`) uses that repository's `_typos.toml`, read from a local checkout: `STANDARDS_DIR`
+(`<owner>/<repo>`) uses that repository's `_typos.toml`, read from origin's default branch in a
+local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+Nothing is fetched. A `STANDARDS_DIR` with no such branch, as CI downloads it, is read as it is.
 It is the `-c` base in place of the bundled file, and the repository's own typos config
 still merges over it: it can add words, but a key the base sets wins. To drop the base, skip
 the `spelling-remote-lint` job in your `lefthook.yml` and run typos your own way. With no such checkout or file, the bundled file stays the base.

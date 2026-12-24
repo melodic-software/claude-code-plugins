@@ -79,6 +79,11 @@ done
   exit 2
 }
 
+# shellcheck source=lib/worktree-plugin.sh
+. "$SCRIPT_DIR/lib/worktree-plugin.sh" 2>/dev/null || {
+  printf '%s: lib/worktree-plugin.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || {
   printf '%s: lib/worktree-verdicts.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
@@ -131,7 +136,7 @@ esac
 
 repo="$(git -C "$path" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
 [[ -n "$repo" ]] || refuse "$path is not a git worktree"
-lane_current_key "$scripts" "$repo" "$path" "$reason"
+lane_current_key "$scripts" "$repo" "$path" "$reason" "$SCRIPT_DIR/lib/yaml-subset.awk"
 case $? in
   0) ;;
   2) refuse "the held-file check for $path failed (exit $held_rc)" ;;

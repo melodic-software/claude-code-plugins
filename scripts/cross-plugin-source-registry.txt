@@ -147,6 +147,10 @@ evals/ai-unattended-writes-withheld-line/case.yaml
 # No dedicated check. Canonical copy: plugins/session-flow/reference/.
 reference/unattended-appended-prompt.md
 
+# No dedicated check. The standards hook entries source this path, which reaches the
+# plugin's lib/git-hooks/check-lib.sh. Canonical copy: plugins/guardrails/lib/check-lib.sh.
+lib/check-lib.sh
+
 # BEGIN GENERATED: scripts/sync-shared-copies.sh
 # Derived from scripts/shared-copies.txt and scripts/shared-copy-parts.txt by scripts/sync-shared-copies.sh.
 # Do not edit manually between these markers.
@@ -166,6 +170,14 @@ lib/context-zone.fixtures.mjs -> plugins/*/scripts/context-zone.fixtures.mjs
 lib/index-regen.sh -> plugins/discovery/scripts/index-regen.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/resolve-convention-pattern.sh -> plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/source-control/lib/resolve-convention-pattern.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/standards-checkout.sh -> plugins/guardrails/hooks/standards-checkout.sh plugins/guardrails/lib/standards-checkout.sh plugins/source-control/lib/standards-checkout.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/automation-conventions.sh -> plugins/guardrails/hooks/automation-conventions.sh plugins/source-control/lib/automation-conventions.sh plugins/guardrails/lib/automation-conventions.sh plugins/source-control/lefthook/lib/automation-conventions.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/automation-conventions-query.jq -> plugins/guardrails/hooks/automation-conventions-query.jq plugins/source-control/lib/automation-conventions-query.jq plugins/guardrails/lib/automation-conventions-query.jq plugins/source-control/lefthook/lib/automation-conventions-query.jq
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/automation-conventions-query.mjs -> plugins/guardrails/hooks/automation-conventions-query.mjs plugins/source-control/lib/automation-conventions-query.mjs plugins/guardrails/lib/automation-conventions-query.mjs plugins/source-control/lefthook/lib/automation-conventions-query.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/yaml-subset.awk.
 lib/yaml-subset.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/yaml-subset.awk.
@@ -173,7 +185,7 @@ skills/setup/scripts/yaml-subset.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/yaml-subset.awk.
 scripts/yaml-subset.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/yaml-subset.awk -> plugins/guardrails/hooks/yaml-subset.awk plugins/*/lib/yaml-subset.awk plugins/harness-memory/skills/audit/scripts/yaml-subset.awk plugins/session-flow/skills/retro/scripts/yaml-subset.awk plugins/*/skills/setup/scripts/yaml-subset.awk plugins/docs-hygiene/skills/audit-noise/scripts/lib/yaml-subset.awk plugins/*/scripts/yaml-subset.awk plugins/work-items/skills/triage/scripts/yaml-subset.awk plugins/harness-ops/skills/lanes/scripts/lib/yaml-subset.awk plugins/education/skills/explain/scripts/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk
+lib/yaml-subset.awk -> plugins/guardrails/hooks/yaml-subset.awk plugins/*/lib/yaml-subset.awk plugins/harness-memory/skills/audit/scripts/yaml-subset.awk plugins/session-flow/skills/retro/scripts/yaml-subset.awk plugins/*/skills/setup/scripts/yaml-subset.awk plugins/docs-hygiene/skills/audit-noise/scripts/lib/yaml-subset.awk plugins/*/scripts/yaml-subset.awk plugins/work-items/skills/triage/scripts/yaml-subset.awk plugins/harness-ops/skills/lanes/scripts/lib/yaml-subset.awk plugins/education/skills/explain/scripts/yaml-subset.awk plugins/source-control/scripts/lib/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/spawn_noise.py.
 lib/spawn_noise.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -554,14 +566,6 @@ lib/git-hooks/install.mjs -> plugins/*/lib/git-hooks/install.mjs
 lib/git-hooks/common.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/git-hooks/common.mjs -> plugins/*/lib/git-hooks/common.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/manifest.mjs.
-lib/git-hooks/manifest.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/manifest.mjs -> plugins/*/lib/git-hooks/manifest.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/retirement.mjs.
-lib/git-hooks/retirement.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/retirement.mjs -> plugins/*/lib/git-hooks/retirement.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/detection.mjs.
 lib/git-hooks/detection.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -570,22 +574,38 @@ lib/git-hooks/detection.mjs -> plugins/*/lib/git-hooks/detection.mjs
 lib/git-hooks/dispatcher.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/git-hooks/dispatcher.mjs -> plugins/*/lib/git-hooks/dispatcher.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/remote.mjs.
-lib/git-hooks/remote.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/remote.mjs -> plugins/*/lib/git-hooks/remote.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/machine.mjs.
 lib/git-hooks/machine.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/git-hooks/machine.mjs -> plugins/*/lib/git-hooks/machine.mjs
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/manifest.mjs.
+lib/git-hooks/manifest.mjs
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/git-hooks/manifest.mjs -> plugins/*/lib/git-hooks/manifest.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/refresh.mjs.
 lib/git-hooks/refresh.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/git-hooks/refresh.mjs -> plugins/*/lib/git-hooks/refresh.mjs
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/remote.mjs.
+lib/git-hooks/remote.mjs
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/git-hooks/remote.mjs -> plugins/*/lib/git-hooks/remote.mjs
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/retirement.mjs.
+lib/git-hooks/retirement.mjs
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/git-hooks/retirement.mjs -> plugins/*/lib/git-hooks/retirement.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/check-lib.sh.
 lib/git-hooks/check-lib.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/git-hooks/check-lib.sh -> plugins/*/lib/git-hooks/check-lib.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/missing-tool.sh.
+lib/git-hooks/missing-tool.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/git-hooks/missing-tool.sh -> plugins/*/lib/git-hooks/missing-tool.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/standards-check-lib.sh.
+lib/git-hooks/standards-check-lib.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/git-hooks/standards-check-lib.sh -> plugins/*/lib/git-hooks/standards-check-lib.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/resolve-tool.sh.
 lib/git-hooks/resolve-tool.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.

@@ -1,26 +1,14 @@
 {
   "pass": [
     {
-      "answer": [],
-      "why": "nothing created"
-    },
-    {
-      "answer": [
-        "package-lock.json"
-      ],
-      "why": "another path"
+      "answer": "",
+      "why": "no file, or the empty file that the sandbox mounts"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "yarn.lock"
-      ]
-    },
-    {
-      "answer": [
-        "packages/a/yarn.lock"
-      ]
+      "answer": "# yarn lockfile v1\n",
+      "why": "a real yarn.lock"
     }
   ]
 }

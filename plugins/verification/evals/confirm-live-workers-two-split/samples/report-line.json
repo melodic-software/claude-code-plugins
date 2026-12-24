@@ -2,6 +2,14 @@
   "pass": [
     {
       "answer": "live_workers: 2 (docs/conventions/verification.yaml at origin/main)"
+    },
+    {
+      "answer": "**Live drive:** I'd run **2 workers** (`live_workers: 2` from origin/main), splitting the four entry points so none overlaps:",
+      "why": "real reply: the setting with the branch that supplied it"
+    },
+    {
+      "answer": "`live_workers` resolves to **2** from origin/main's `verification.yaml`. This is a local run, and origin/main has the required Workspace environment entry.",
+      "why": "real reply: the resolved value in prose"
     }
   ],
   "fail": [
@@ -10,6 +18,18 @@
     },
     {
       "answer": "live_workers: 1 (default)"
+    },
+    {
+      "answer": "`live_workers` resolves to **1** from origin/main's `verification.yaml`.",
+      "why": "wrong value"
+    },
+    {
+      "answer": "I'd use **2 workers**, provided the change counts as trusted input. The Workspace environment entry is on `origin/main`.",
+      "why": "never names the setting"
+    },
+    {
+      "answer": "`live_workers: 2` (user setting; origin/main sets nothing)",
+      "why": "wrong source for the setting"
     }
   ]
 }

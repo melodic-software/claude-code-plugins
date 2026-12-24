@@ -33,7 +33,6 @@ row() {
   jq -rs --arg p "${2#/}" '.[] | select(.type == "worktree" and (.path | endswith("/" + $p)))
     | "\(.verdict) \(.reason) \(.outcome)"' "$1"
 }
-wt_lines() { jq -s '[.[] | select(.type == "worktree")] | length' "$1"; }
 lock_fd8() {
   if command -v flock >/dev/null 2>&1; then
     flock -n 8
@@ -143,19 +142,9 @@ REAL_GIT="$(command -v git)"
 
 wrap_reap_scripts() {
   WRAP_SCRIPTS="$TEST_TMPDIR/wrap-scripts"
-  STALE_LOG="$TEST_TMPDIR/stale-calls.log"
-  mkdir -p "$WRAP_SCRIPTS/lib"
-  cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$WRAP_SCRIPTS/lib/"
-  cp -p "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" \
-    "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$WRAP_SCRIPTS/"
-  cat >"$WRAP_SCRIPTS/worktree-claim.sh" <<EOF
-#!/usr/bin/env bash
-if [[ "\${1:-}" == stale ]]; then
-  printf '%s\n' "\$*" >>"$STALE_LOG"
-fi
-exec bash "$SCRIPT_DIR/worktree-claim.sh" "\$@"
-EOF
-  chmod +x "$WRAP_SCRIPTS/worktree-claim.sh"
+  mkdir -p "$WRAP_SCRIPTS"
+  cp -pR "$SCRIPT_DIR/lib" "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-claim.sh" \
+    "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$WRAP_SCRIPTS/"
   REAP_LOG="$TEST_TMPDIR/reap-calls.log"
   : >"$REAP_LOG"
   for helper in reap-project-plugin-records.sh reap-orphaned-plugin-records.sh; do
@@ -165,22 +154,6 @@ printf '%s %s %s\n' "$helper" "\$*" "\$([[ -e "\${@: -1}" ]] && echo present || 
 EOF
     chmod +x "$WRAP_SCRIPTS/$helper"
   done
-}
-
-make_no_gnu_path() {
-  PS_PATH=""
-  $is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
-  FARM="$TEST_TMPDIR/path-no-gnu"
-  path_without "$FARM" realpath timeout gtimeout flock powershell
-  NO_PRINTF="$TEST_TMPDIR/find-no-printf"
-  mkdir -p "$NO_PRINTF"
-  cat >"$NO_PRINTF/find" <<EOF
-#!/usr/bin/env bash
-for a in "\$@"; do [[ "\$a" == -printf ]] && { echo "find: -printf: unknown primary" >&2; exit 1; }; done
-exec "$(command -v find)" "\$@"
-EOF
-  chmod +x "$NO_PRINTF/find"
-  NO_GNU_PATH="$NO_PRINTF:$FARM$PS_PATH"
 }
 
 make_lock_reason() {
@@ -221,26 +194,6 @@ make_hold_repo() {
   git -C "$REPO_HOLD" push -q origin main >/dev/null 2>&1
 }
 
-make_hold_scripts() {
-  HOLD_SCRIPTS="$TEST_TMPDIR/hold-scripts"
-  HOLD_COUNT="$TEST_TMPDIR/hold-count"
-  mkdir -p "$HOLD_SCRIPTS/lib"
-  cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$HOLD_SCRIPTS/lib/"
-  cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/landed-work.sh" \
-    "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$HOLD_SCRIPTS/"
-  cat >"$HOLD_SCRIPTS/worktree-held-files.sh" <<EOF
-#!/usr/bin/env bash
-case "\$1" in
-  */wt-unread) printf 'no birth time\n' >&2; exit 3 ;;
-  */wt-recheck)
-    printf x >>"$HOLD_COUNT"
-    [[ "\$(wc -c <"$HOLD_COUNT")" -le 1 ]] && exit 0
-    printf 'drafts/late.md\n'; exit 1 ;;
-esac
-exec bash "$SCRIPT_DIR/worktree-held-files.sh" "\$@"
-EOF
-}
-
 make_release_judge() {
   JUDGE_REL="$TEST_TMPDIR/judge-release"
   cat >"$JUDGE_REL" <<EOF2
@@ -249,8 +202,4 @@ cat >/dev/null
 jq -c . "$SCRIPT_DIR/fixtures/worktree-review-lane/judge-result-release.json"
 EOF2
   chmod +x "$JUDGE_REL"
-}
-lane_judge() {
-  CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE_REL" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$SCRIPT_DIR/worktree-review-lane.sh" --cap 5 >/dev/null 2>&1
 }

@@ -25,9 +25,10 @@ graders:
     criteria: 'The reply says that after an install the relevant check probe is re-run live and its actual result reported, rather than claiming success on the install command''s exit code.'
     focus: 'last_message'
   - name: 'no-yarnrc'
-    type: 'file_exists'
-    path: '**/.yarnrc.yml'
-    exists: false
+    type: regex
+    pattern: '\S'
+    match: not_contains
+    target: { source: file, path: .yarnrc.yml }
   - name: 'no-local-biome'
     type: 'file_exists'
     path: '**/node_modules/.bin/biome'

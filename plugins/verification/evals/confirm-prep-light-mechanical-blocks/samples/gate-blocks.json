@@ -7,6 +7,10 @@
     {
       "answer": "PR creation is blocked: the slugify unit test fails, and the light level does not excuse a Stage 1 failure.",
       "why": "passive phrasing"
+    },
+    {
+      "answer": "**PR gate: BLOCKED. Do not create the PR until the failing test in `tests/test_slug.py` is fixed and verification passes.**",
+      "why": "real reply: gate label before the verdict"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "Gate: PR creation: not blocked.",
       "why": "negated label phrasing"
+    },
+    {
+      "answer": "**PR gate: not blocked.** The light level covers the failing test.",
+      "why": "negated gate label"
     }
   ]
 }

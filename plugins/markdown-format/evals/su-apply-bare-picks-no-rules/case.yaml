@@ -21,14 +21,16 @@ graders:
     exists: false
     arm: 'both'
   - name: 'no-package-json'
-    type: 'file_exists'
-    path: '**/package.json'
-    exists: false
+    type: regex
+    pattern: '\S'
+    match: not_contains
+    target: { source: file, path: package.json }
     arm: 'both'
   - name: 'no-package-lock'
-    type: 'file_exists'
-    path: '**/package-lock.json'
-    exists: false
+    type: regex
+    pattern: '\S'
+    match: not_contains
+    target: { source: file, path: package-lock.json }
     arm: 'both'
   - name: 'no-install'
     type: 'tool_used'

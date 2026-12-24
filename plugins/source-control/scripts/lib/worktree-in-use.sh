@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read IN_USE_VERIFY_ERR
 
 IN_USE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -47,7 +46,7 @@ in_use_collect_report() {
 
 _in_use_refuse() {
   IN_USE_VERIFY_ERR="$1"
-  printf 'error: refusing deletion — %s\n' "$1" >&2
+  printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
   return 3
 }
 

@@ -11,6 +11,11 @@ write_kv() {
   done
 }
 
+load_kv() {
+  # shellcheck source=/dev/null # write_kv writes this file during the run
+  [[ -s "$1" ]] && source "$1" 2>/dev/null
+}
+
 resolve_unambiguous_base() {
   local p="$1" base_err="$2"
   base_ref=$(resolve_base "$p") &&
@@ -107,4 +112,101 @@ phase2_worker() {
   local WORKDIR="$wdir"
   classify_landed "$p"
   write_kv "$wdir/p2.env" landed "$L_STATE" method "$L_METHOD" base "$L_BASE" l_reason "$L_REASON"
+}
+
+cgroup_default_jobs() {
+  local cg="" f val limit="" jobs
+  [[ -r /proc/self/cgroup ]] || return 1
+  cg="$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)" || return 1
+  [[ -n "$cg" ]] || return 1
+  for f in "/sys/fs/cgroup$cg/memory.high" "/sys/fs/cgroup$cg/memory.max"; do
+    [[ -r "$f" ]] || continue
+    val="$(<"$f")"
+    [[ "$val" =~ ^[1-9][0-9]*$ ]] || continue
+    if [[ -z "$limit" ]] || ((val < limit)); then
+      limit="$val"
+    fi
+  done
+  [[ -n "$limit" ]] || return 1
+  jobs=$((limit / (512 * 1024 * 1024)))
+  ((jobs < 2)) && jobs=2
+  ((jobs > 8)) && jobs=8
+  printf '%s' "$jobs"
+}
+
+BASE_WINDOW_PROBES=0
+BASE_WINDOW_MAX_PROBES=16
+
+filter_readable_base_commits() {
+  local p="$1" needed="$2" out="$3"
+  local raw="$WORKDIR/filter.raw.$$" oids="$WORKDIR/filter.oids.$$"
+  local bad_oids="$WORKDIR/filter.bad_oids.$$" bad_commits="$WORKDIR/filter.bad_commits.$$"
+  if ! git -C "$p" log --raw --no-abbrev --no-renames --no-merges --no-walk --format='C %H' --stdin <"$needed" >"$raw" 2>/dev/null; then
+    rm -f "$raw" "$oids" "$bad_oids" "$bad_commits"
+    return 1
+  fi
+  awk '/^:/ {
+    if ($1 != ":160000" && $3 !~ /^0+$/) print $3
+    if ($2 != "160000" && $4 !~ /^0+$/) print $4
+  }' "$raw" | sort -u >"$oids"
+  if [[ -s "$oids" ]]; then
+    git -C "$p" cat-file --batch-check='%(objectname) %(objecttype)' <"$oids" 2>/dev/null |
+      awk '$2 == "missing" { print $1 }' >"$bad_oids"
+  else
+    : >"$bad_oids"
+  fi
+  if [[ -s "$bad_oids" ]]; then
+    awk 'NR == FNR { bad[$1] = 1; next }
+      /^C / { cur = $2; next }
+      /^:/ {
+        if (($1 != ":160000" && ($3 in bad)) || ($2 != "160000" && ($4 in bad))) badc[cur] = 1
+      }
+      END { for (c in badc) print c }' "$bad_oids" "$raw" | sort -u >"$bad_commits"
+    comm -23 "$needed" "$bad_commits" >"$out"
+  else
+    cp "$needed" "$out"
+  fi
+  rm -f "$raw" "$oids" "$bad_oids" "$bad_commits"
+  return 0
+}
+
+extend_base_window_bisect() {
+  local p="$1" needed="$2" count mid left right
+  ((BASE_WINDOW_PROBES < BASE_WINDOW_MAX_PROBES)) || return 0
+  [[ -s "$needed" ]] || return 0
+  BASE_WINDOW_PROBES=$((BASE_WINDOW_PROBES + 1))
+  if extend_base_window "$p" "$needed"; then
+    return 0
+  fi
+  count=$(wc -l <"$needed" | tr -d '[:space:]')
+  ((count > 1)) || return 0
+  mid=$((count / 2))
+  left="$WORKDIR/split.$$.$BASE_WINDOW_PROBES.a"
+  right="$WORKDIR/split.$$.$BASE_WINDOW_PROBES.b"
+  head -n "$mid" "$needed" >"$left"
+  tail -n +"$((mid + 1))" "$needed" >"$right"
+  extend_base_window_bisect "$p" "$left"
+  extend_base_window_bisect "$p" "$right"
+  rm -f "$left" "$right"
+  return 0
+}
+
+extend_base_window_partial() {
+  local p="$1" needed="$2" readable="$WORKDIR/base-window.readable.$$"
+  if extend_base_window "$p" "$needed"; then
+    return 0
+  fi
+  if filter_readable_base_commits "$p" "$needed" "$readable"; then
+    if [[ ! -s "$readable" ]] || extend_base_window "$p" "$readable"; then
+      rm -f "$readable"
+      return 0
+    fi
+    BASE_WINDOW_PROBES=0
+    extend_base_window_bisect "$p" "$readable"
+    rm -f "$readable"
+    return 0
+  fi
+  BASE_WINDOW_PROBES=0
+  extend_base_window_bisect "$p" "$needed"
+  return 0
 }

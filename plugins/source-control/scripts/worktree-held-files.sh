@@ -24,10 +24,11 @@ them can set ctime.
 Regenerable folders, skipped at any depth: $(printf '%s ' "${DEFAULT_REGENERABLE[@]}")
 --regenerable NAME adds a folder name (repeatable): letters, digits, '.', '_'
 and '-' only, not '.' or '..'.
+WORKTREE_ARCHIVED_REGENERABLE adds folder names too, separated by spaces: their
+files hold no worktree, and the reap's recovery archive still takes them.
 --print-regenerable prints every regenerable folder name, one per line, and exits.
---print-archive-excluded prints the default regenerable names excluded from the
-reap's recovery archive (dependency caches and build output, omitting ${ARCHIVED_REGENERABLE[*]}
-which still go into the recovery archive), one per line, and exits.
+--print-archive-excluded prints the dependency caches and build output, the only
+folders left out of the reap's recovery archive, one per line, and exits.
 --print-build-output prints the build-output names among them (${BUILD_OUTPUT[*]}),
 one per line, and exits; the reap's recovery archive keeps these unless it would
 pass its size cap.
@@ -44,15 +45,11 @@ EOF
 }
 
 BUILD_OUTPUT=(bin obj dist build out target coverage)
-ARCHIVED_REGENERABLE=(.work)
-CACHE_REGENERABLE=(
+read -r -a ARCHIVED_REGENERABLE <<<"${WORKTREE_ARCHIVED_REGENERABLE:-}"
+DEFAULT_REGENERABLE=(
   node_modules .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox .nox
   .cache .next .turbo .parcel-cache .nyc_output .gradle .terraform
-)
-DEFAULT_REGENERABLE=(
-  "${CACHE_REGENERABLE[@]}"
   "${BUILD_OUTPUT[@]}"
-  "${ARCHIVED_REGENERABLE[@]}"
 )
 
 die() {
@@ -60,8 +57,14 @@ die() {
   exit "${2:-3}"
 }
 
+folder_name_ok() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != . && "$1" != .. ]]; }
+
 wt="" main_root="" newest_flag=false print_regen=false
 regenerable=("${DEFAULT_REGENERABLE[@]}")
+for name in ${ARCHIVED_REGENERABLE[@]+"${ARCHIVED_REGENERABLE[@]}"}; do
+  folder_name_ok "$name" || die "WORKTREE_ARCHIVED_REGENERABLE holds an invalid folder name: $name" 2
+  regenerable+=("$name")
+done
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --main-root)
@@ -70,7 +73,8 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --regenerable)
-      [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9._-]+$ && "$2" != . && "$2" != .. ]] || usage
+      [[ $# -ge 2 ]] || usage
+      folder_name_ok "$2" || usage
       regenerable+=("$2")
       shift 2
       ;;
@@ -83,7 +87,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --print-archive-excluded)
-      printf '%s\n' "${CACHE_REGENERABLE[@]}" "${BUILD_OUTPUT[@]}"
+      printf '%s\n' "${DEFAULT_REGENERABLE[@]}"
       exit 0
       ;;
     --print-build-output)

@@ -5,9 +5,9 @@
 set -u
 
 readonly CC_ERE='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+'
-# shellcheck disable=SC2016  # backticks are a literal part of the deferral marker, not a substitution
 readonly PR_DEFERRAL='Same as `subject_pattern`.'
 
+readonly AUTOMATION_JSON_REL="automation.json"
 readonly TEAM_YAML_REL="docs/conventions/source-control.yaml"
 readonly PERSONAL_YAML_REL="docs/conventions/source-control.local.yaml"
 readonly WELL_KNOWN_NEUTRAL="docs/conventions/source-control/commit-convention.yml"
@@ -20,7 +20,8 @@ Resolve the enforcement pattern for a source-control convention key to a POSIX E
 Usage: resolve-convention-pattern.sh [--layer] <repo_root> <subject_pattern|pr_title_pattern>
   --layer  print the repo-relative file that supplied the key's value instead of the pattern
            (an absolute path when a linked worktree reads the main checkout's personal file;
-           "<path> of <owner>/<repo>" when the repository standards_repository names supplies it)
+           "<path> of <owner>/<repo>" when the organization convention supplies it: the one this
+           script ships with, else the one of the repository that standards_repository names)
 Exit status:
   0  a pattern was emitted (enforce it)
   1  no enforcement (unresolved, or not expressible in ERE; stdout empty)
@@ -56,7 +57,16 @@ case "$0" in
   */*) self_dir="${0%/*}" ;;
   *) self_dir=. ;;
 esac
-readonly YAML_PARSER="$self_dir/yaml-subset.awk"
+HELPERS="$self_dir"
+[ -f "$HELPERS/yaml-subset.awk" ] || HELPERS="$self_dir/../lib"
+readonly YAML_PARSER="$HELPERS/yaml-subset.awk"
+AUTOMATION_HELPER=0
+if [ -f "$HELPERS/automation-conventions.sh" ]; then
+  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$HELPERS/automation-conventions.sh"
+  AUTOMATION_HELPER=1
+fi
 
 nl='
 '
@@ -149,6 +159,39 @@ load_yaml() {
   fi
 }
 
+AUTOMATION_ACTIVE=0
+if [ "$AUTOMATION_HELPER" -eq 1 ] && tracked_file "$AUTOMATION_JSON_REL"; then
+  in_repo_or_exit "$AUTOMATION_JSON_REL" "the automation file"
+  AUTOMATION_ACTIVE=1
+fi
+
+automation_key_path() {
+  case "$1" in
+    subject_pattern) AK_PATH="conventions.sourceControl.subjectPattern" ;;
+    pr_title_pattern) AK_PATH="conventions.sourceControl.prTitlePattern" ;;
+    standards_repository) AK_PATH="conventions.standardsRepository" ;;
+    *) AK_PATH="" ;;
+  esac
+}
+
+automation_lookup() {
+  HAS=0
+  VAL=""
+  [ "$AUTOMATION_ACTIVE" -eq 1 ] || return 0
+  automation_key_path "$1"
+  [ -n "$AK_PATH" ] || return 0
+  al_rc=0
+  VAL="$(automation_conventions_get "$repo_root/$AUTOMATION_JSON_REL" "$AK_PATH")" || al_rc=$?
+  case "$al_rc" in
+    0) HAS=1 ;;
+    1)
+      VAL=""
+      HAS=0
+      ;;
+    *) disable "enforcement disabled: $AUTOMATION_JSON_REL $(automation_conventions_unread_reason "$al_rc")." ;;
+  esac
+}
+
 if tracked_file "$TEAM_YAML_REL"; then
   load_yaml "$TEAM_YAML_REL" "the team file"
 fi
@@ -226,8 +269,12 @@ check_neutral_key() {
 }
 
 team_value() {
-  lookup "$YAML_RECORDS" "$1"
-  TV_LAYER="$TEAM_YAML_REL"
+  automation_lookup "$1"
+  TV_LAYER="$AUTOMATION_JSON_REL"
+  if [ "$HAS" -eq 0 ]; then
+    lookup "$YAML_RECORDS" "$1"
+    TV_LAYER="$TEAM_YAML_REL"
+  fi
   if [ "$HAS" -eq 0 ]; then
     lookup "$NEUTRAL_RECORDS" "$1"
     TV_LAYER="$NEUTRAL_REL"
@@ -242,20 +289,28 @@ is_non_ere() {
   esac
 }
 
-check_yaml_key "$key"
-lookup "$YAML_RECORDS" "$key"
-key_in_yaml="$HAS"
-subject_in_yaml=1
-if [ "$key" = "pr_title_pattern" ] &&
-  { [ "$HAS" -eq 0 ] || [ "$VAL" = "$PR_DEFERRAL" ]; }; then
-  check_yaml_key subject_pattern
-  lookup "$YAML_RECORDS" subject_pattern
-  subject_in_yaml="$HAS"
+automation_lookup "$key"
+key_in_team="$HAS"
+if [ "$key_in_team" -eq 0 ]; then
+  check_yaml_key "$key"
+  lookup "$YAML_RECORDS" "$key"
+  key_in_team="$HAS"
 fi
-if [ "$key_in_yaml" -eq 0 ] || [ "$subject_in_yaml" -eq 0 ]; then
+subject_in_team=1
+if [ "$key" = "pr_title_pattern" ] &&
+  { [ "$key_in_team" -eq 0 ] || [ "$VAL" = "$PR_DEFERRAL" ]; }; then
+  automation_lookup subject_pattern
+  subject_in_team="$HAS"
+  if [ "$subject_in_team" -eq 0 ]; then
+    check_yaml_key subject_pattern
+    lookup "$YAML_RECORDS" subject_pattern
+    subject_in_team="$HAS"
+  fi
+fi
+if [ "$key_in_team" -eq 0 ] || [ "$subject_in_team" -eq 0 ]; then
   resolve_neutral
-  [ "$key_in_yaml" -eq 1 ] || check_neutral_key "$key"
-  [ "$subject_in_yaml" -eq 1 ] || check_neutral_key subject_pattern
+  [ "$key_in_team" -eq 1 ] || check_neutral_key "$key"
+  [ "$subject_in_team" -eq 1 ] || check_neutral_key subject_pattern
 fi
 
 resolve_value() {
@@ -292,32 +347,39 @@ strip_cr() {
   done
 }
 
-NO_CHECKOUT=""
-read_standards() {
-  lookup "$YAML_RECORDS" standards_repository
-  case "$VAL" in
-    ?*/?*) ;;
-    *) return 0 ;;
-  esac
-  rs_dir="${STANDARDS_DIR:-}"
-  if [ -z "$rs_dir" ]; then
-    rs_common="$(rcp_git_clean -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || rs_common="$repo_root/.git"
-    strip_cr "$rs_common"
-    rs_dir="$SC_OUT/info/lefthook-remotes/${VAL##*/}-main"
-  fi
-  if [ ! -d "$rs_dir" ]; then
-    NO_CHECKOUT="$TEAM_YAML_REL names $VAL, the source of $key here, but this clone has no checkout of it; enforcement disabled. Fix: run \`lefthook install\`, which fetches it, or set STANDARDS_DIR to a checkout. Looked in $rs_dir"
-    return 0
-  fi
-  [ -f "$rs_dir/$SHIPPED_NEUTRAL" ] || return 0
-  read_neutral "$rs_dir/$SHIPPED_NEUTRAL" "$SHIPPED_NEUTRAL of $VAL"
+read_shipped() {
+  [ -f "$1" ] || return 0
+  read_neutral "$1" "$SHIPPED_NEUTRAL of $2"
   check_neutral_key "$key"
   resolve_value
   [ -n "$value" ] || check_neutral_key subject_pattern
 }
-if [ -z "$value" ]; then
-  read_standards
-fi
+
+NO_CHECKOUT=""
+read_named() {
+  named_src="$AUTOMATION_JSON_REL"
+  automation_lookup standards_repository
+  if [ "$HAS" -eq 0 ]; then
+    named_src="$TEAM_YAML_REL"
+    lookup "$YAML_RECORDS" standards_repository
+  fi
+  case "$VAL" in
+    ?*/?*) ;;
+    *) return 0 ;;
+  esac
+  if [ ! -f "$HELPERS/standards-checkout.sh" ]; then
+    disable "cannot find the checkout of $VAL: standards-checkout.sh is not beside the resolver; enforcement disabled."
+  fi
+  # shellcheck source=../lib/standards-checkout.sh
+  . "$HELPERS/standards-checkout.sh"
+  if find_standards_checkout "$repo_root" "$VAL" "$SHIPPED_NEUTRAL"; then
+    read_shipped "$STANDARDS_CHECKOUT/$SHIPPED_NEUTRAL" "$STANDARDS_REPOSITORY"
+  else
+    NO_CHECKOUT="$key comes from $VAL ($named_src), and enforcement is disabled: $STANDARDS_PROBLEM"
+  fi
+}
+[ -n "$value" ] || read_shipped "$self_dir/../../${SHIPPED_NEUTRAL#components/}" melodic-software/standards
+[ -n "$value" ] || read_named
 
 main_checkout() {
   MAIN_ROOT=""
