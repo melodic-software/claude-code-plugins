@@ -492,14 +492,35 @@ function formatFile {
     }
 }
 
+function analysisPasses {
+    param([string]$text)
+    if (-not $text.Contains('Export-ModuleMember', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ Settings = $settings }
+    }
+    $exportReadersUnsafeInParallel = 'PSReservedCmdletChar', 'PSProvideCommentHelp'
+    @{ Settings = $settings; ExcludeRule = $exportReadersUnsafeInParallel }
+    foreach ($rule in $exportReadersUnsafeInParallel) {
+        if (-not $sd['IncludeRules'] -or ($sd['IncludeRules'] | Where-Object { $rule -like $_ })) {
+            $alone = $sd.Clone()
+            $alone['IncludeRules'] = @($rule)
+            @{ Settings = $alone }
+        }
+    }
+}
+
 function lintFile {
     param([string]$file, [string]$rel)
-    if ($null -eq (readSource $file)) { return }
+    $source = readSource $file
+    if ($null -eq $source) { return }
     $pathNotWildcard = [System.Management.Automation.WildcardPattern]::Escape($file)
-    foreach ($r in @(Invoke-ScriptAnalyzer -Path $pathNotWildcard -Settings $settings)) {
-        $text = ($r.Message -replace '\s+', ' ').Trim()
-        "${rel}:$($r.Line): [$($r.Severity)] $($r.RuleName): $text"
+    $records = foreach ($pass in analysisPasses $source.Text) {
+        Invoke-ScriptAnalyzer -Path $pathNotWildcard @pass -ErrorVariable failures -ErrorAction SilentlyContinue
+        if ($failures) { throw $failures[0] }
     }
+    $records | ForEach-Object {
+        $text = ($_.Message -replace '\s+', ' ').Trim()
+        "${rel}:$($_.Line): [$($_.Severity)] $($_.RuleName): $text"
+    } | Select-Object -Unique
 }
 
 function errorLine {

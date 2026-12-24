@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/lib/standards-cache.sh
+# test-scope: scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -133,5 +133,15 @@ pre-push:
 YAML
 same "exclude_tags reads past comments and blank lines, in block and flow lists, with the hook of each name" \
   "$(standards_cache::exclude_tags "$TMP/exclude.yml")" $'pre-commit\tone\npre-commit\ttwo\npre-push\tthree\npre-push\tfour'
+
+mkdir "$TMP/lib"
+cp "$SELF_DIR"/standards-cache*.* "$TMP/lib/"
+rm "$TMP/lib/standards-cache-hook-jobs.awk"
+got="$(bash -c '. "$1"' _ "$TMP/lib/standards-cache.sh" 2>&1)" && fail "the library loads without one of its awk programs"
+if [[ "$got" == *"standards-cache-hook-jobs.awk is missing beside it. Fix: "* ]]; then
+  ok "the library does not load without one of its awk programs, and names the file"
+else
+  fail "a missing awk program is not named: $got"
+fi
 
 test_harness::report

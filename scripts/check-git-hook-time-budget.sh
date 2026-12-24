@@ -329,7 +329,7 @@ not_timed() {
   echo "WARNING: lefthook.yml: $what, so their time is not measured. $fix"
 }
 ((${#unread[@]} == 0)) || not_timed "this gate can read no hook entry in ${unread[*]}" \
-  "Fix: write a remote as '- git_url: <url>' with 'configs:' and one '- <path>' a line under it. For a file in a form standards_cache::hook_jobs in scripts/lib/standards-cache.sh does not read, such as extends, teach it that form. Not a fix: removing the remote or the file."
+  "Fix: write a remote as '- git_url: <url>' with 'configs:' and one '- <path>' a line under it. For a file in a form scripts/lib/standards-cache-hook-jobs.awk does not read, such as extends, teach it that form. Not a fix: removing the remote or the file."
 ((${#other_remotes[@]} == 0)) || not_timed "it loads hooks from ${other_remotes[*]}, and this gate times only the melodic-software/standards remote" \
   "Fix: move the hooks to melodic-software/standards, or make this gate find that remote. Not a fix: a form of the remote this gate does not see."
 if ((${#not_found[@]})) && [[ -n "$std_dir" ]]; then

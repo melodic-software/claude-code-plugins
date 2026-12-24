@@ -194,6 +194,7 @@ git -C "$REPO" add a.py
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NORUFF" bash "$CHECK" 2>&1)"
 expect "missing ruff: an agent fails with the install command and the skip key" \
   "1|FAIL: ruff missing. Install: pip install ruff, or another method at https://docs.astral.sh/ruff/installation/
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while ruff is missing: git -c checks.skipmissing=ruff commit ..." "$?|$out"
 out="$(cd "$REPO" && PATH="$NORUFF" bash "$CHECK" 2>&1)"
 expect "missing ruff: a person gets a notice and exit 0" "0|NOTICE: ruff missing, so this check did not run. Install: pip install ruff, or another method at https://docs.astral.sh/ruff/installation/" "$?|$out"
