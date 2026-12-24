@@ -1,38 +1,17 @@
 #!/usr/bin/env python3
-"""Adapter for `gocyclo` (fzipp/gocyclo), the Go language's native collector.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`gocyclo -over 0 <files>` prints one line per function,
-
-    <ccn> <package> <function> <file>:<line>:<column>
-
-with no end line (probed 2026-09-05 against gocyclo v0.6.0; the capture in
-fixtures/tool-output/gocyclo.txt is the reference shape). Rows therefore
-carry `end_line: null` and the label `start-line-only`, which is what makes
-`audit-coverage` report `go/crap: not-applicable` when this rung is the one
-that resolved rather than `lizard` (design T7).
-
-v0.6.0 understands no version flag, so `probe` tries `-version` and then
-`--version`, prints `unknown-version` when neither answers, and still exits 0
-because the tool itself resolved.
-"""
-
 from __future__ import annotations
 
 import shutil
-import subprocess
 import sys
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     normalize,
     path_probe,
     require_python,
+    run_captured,
 )
 
 NAME = "gocyclo"
@@ -45,7 +24,6 @@ def probe() -> int:
 
 
 def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
-    """Rows for the requested files. Raises ValueError when no line parsed."""
     wanted_norm = {normalize(p): p for p in wanted}
     rows: list[dict] = []
     parsed = 0
@@ -91,12 +69,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
-        [exe, "-over", "0", *map(argv_path, files)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = run_captured([exe, "-over", "0"], files)
     return emit_parsed(
         NAME,
         NAME,

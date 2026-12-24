@@ -248,8 +248,7 @@ inside_repo() {
 git_listing() {
   local out="$1"
   shift
-  # core.quotePath=false stops git quoting bytes above 0x80 in output paths.
-  # https://git-scm.com/docs/git-config
+  # core.quotePath: https://git-scm.com/docs/git-config#Documentation/git-config.txt-corequotePath
   if ! git -c core.quotePath=false "$@" >"$out"; then
     die_usage "the repository file listing failed: git $1 (see the message above)"
   fi
@@ -506,8 +505,7 @@ S_VERSION=()
 
 reap_one() {
   if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3))); then
-    # wait -n needs bash 4.3.
-    # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
+    # wait -n: https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
     wait -n
   else
     wait "${PIDS[0]}"

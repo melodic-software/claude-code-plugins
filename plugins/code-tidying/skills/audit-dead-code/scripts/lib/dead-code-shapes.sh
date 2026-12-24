@@ -345,7 +345,7 @@ dc_symbol_defs() {
             [[ "${BASH_REMATCH[1]}" == protected ]] && shape='cs-unreferenced-symbol'
             rest="${BASH_REMATCH[2]}"
           done
-          # shellcheck disable=SC2295  # cs_cut is a glob pattern on purpose
+          # shellcheck disable=SC2295 # false-positive: cs_cut is a glob pattern
           head="${rest%%$cs_cut}"
           head="${head%"${head##*[![:space:]]}"}"
           [[ "$head" == *'>' ]] && head="${head%<*}"

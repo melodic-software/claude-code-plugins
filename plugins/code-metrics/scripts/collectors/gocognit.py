@@ -1,28 +1,4 @@
 #!/usr/bin/env python3
-"""Adapter for `gocognit` (uudashr/gocognit), cognitive complexity for Go.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`gocognit -json -over 0 <files>` prints a list of
-
-    {"PkgName", "FuncName", "Complexity", "Pos": {"Filename", "Line", ...}}
-
-with no end line (probed 2026-09-05 against gocognit v1.2.1; the capture in
-fixtures/tool-output/gocognit.json is the reference shape). Rows carry
-`end_line: null` and the label `start-line-only` (design T7).
-
-Go is the only language with a maintained cognitive-complexity collector besides
-TypeScript's `eslint-plugin-sonarjs`; Python and Bash report the gap instead
-(design T11). The measure is Campbell's (SonarSource) and no standard sets a
-threshold for it.
-
-v1.2.1 understands no version flag, so `probe` tries `-version` and then
-`--version`, falls back to the version `go install` stamped into the binary
-(`go version -m`), prints `version unavailable (gocognit has no version flag)`
-when nothing answers, and still exits 0 because the tool itself resolved.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,12 +8,12 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
-    argv_path,
     dispatch,
     emit_parsed,
     normalize,
     path_probe,
     require_python,
+    run_captured,
     version_in,
 )
 
@@ -57,14 +33,11 @@ def probe() -> int:
 
 
 def module_version(exe: str) -> str | None:
-    """The version stamped into the binary by `go install`, read with
-    `go version -m`, whose `mod` line names the module and its version. A
-    binary built some other way, or a machine with no `go`, yields nothing."""
     go = shutil.which("go")
     if not go:
         return None
     try:
-        out = subprocess.run(  # noqa: S603  # trusted go executable resolved via shutil.which
+        out = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is go and version only reads the file
             [go, "version", "-m", exe],
             capture_output=True,
             text=True,
@@ -118,12 +91,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
-        [exe, "-json", "-over", "0", *map(argv_path, files)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = run_captured([exe, "-json", "-over", "0"], files)
     return emit_parsed(
         NAME,
         NAME,

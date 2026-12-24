@@ -1,8 +1,3 @@
-"""Write the unjustified rows of a `code-metrics/suppressions/v1` document as a review-findings file.
-
-Usage: suppression_findings.py <document> <branch> <repository root> <memory dir>
-"""
-
 from __future__ import annotations
 
 import datetime

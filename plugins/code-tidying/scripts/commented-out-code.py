@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""Find commented-out code by reparsing each comment with the file's own grammar.
-
-A comment is commented-out code when its body, markers stripped, parses
-cleanly in the language of the file it sits in AND shows structure that prose
-does not: an assignment, a call, a block, an expansion, a mapping. The second
-condition is what keeps this precise, because a bare word parses as an
-identifier in most grammars and any sentence parses as a command in Bash.
-
-This is the cross-language class-A input beside Ruff's Python-only ERA001.
-Findings are advisory: rows are printed and the exit code is 0 either way, so
-the caller decides. Consecutive single-line comments are grouped into one
-block before reparsing, since commented-out code usually spans lines.
-
-Directive comments (shellcheck, noqa, type:, pragma, eslint, region markers,
-`#Requires`, PowerShell comment-based-help keywords) are skipped before
-reparsing: they are machine input, not candidates.
-
-`.ps1` and `.psm1` are read by PowerShell's own parser through `ps-tokens.ps1`
-under `pwsh`; those files are skipped when no host resolves.
-
-Usage: commented-out-code.py [--json] FILE ...
-Exit: 0 ran (findings or none); 3 tree-sitter or the grammar unavailable; 2 usage.
-"""
+"""Find commented-out code by reparsing each comment with the file's own grammar."""
 
 from __future__ import annotations
 

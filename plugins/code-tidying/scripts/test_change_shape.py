@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/code-tidying/scripts/ps-tokens.ps1
-"""Black-box tests for change-shape.py.
-
-Runs the script as a subprocess so the exit-code contract a shell gate relies
-on is what gets asserted, not an internal function. Grammar-dependent cases
-skip VISIBLY when tree-sitter or a grammar is absent; the degradation case
-always runs, because a suite that can be entirely skipped proves nothing.
-"""
-
 from __future__ import annotations
 
 import os
@@ -670,10 +662,7 @@ Write-Output $old
 
 @unittest.skipUnless(powershell_available(), "no PowerShell host (pwsh) on PATH")
 class PowerShellRenames(unittest.TestCase):
-    """A variable inside an expandable string is a reference the rename must reach."""
-
     def bare_only(self, src: str) -> str:
-        """Rename only the occurrences that are not inside a string."""
         return src.replace("$old = 1", "$new = 1").replace(
             "Write-Output $old", "Write-Output $new"
         )
@@ -757,8 +746,6 @@ class PowerShellRenames(unittest.TestCase):
 
 
 class Degradation(unittest.TestCase):
-    """Always runs: proves the unavailable path is loud and distinct."""
-
     def test_missing_tree_sitter_exits_3_with_reason(self):
         with tempfile.TemporaryDirectory() as tmp:
             b = Path(tmp, "a.py")

@@ -1,38 +1,4 @@
 #!/usr/bin/env python3
-"""Collapse the rows a sanctioned-replication registry accounts for.
-
-    replica-collapse.py [--prefix <git show-prefix>] [--registry <file>]... [< report.json]
-
-Reads a `code-metrics/v3` document on stdin and prints it back with every set
-of per-file or per-function rows that a registry line sanctions collapsed
-into one row. A repository that vendors one file into several plugins
-measures that file's functions once per copy, and every copy over a reference
-is counted again, so the copies bury the rows that are not copies. The
-registry is the repository's own declaration that those copies are deliberate
-(the same file `registry-filter.py` reads for clone groups), so the report
-shows the function once and says how many files the row stands for.
-
-A registry is a text file with one path-within-plugin per line, `#` comments
-and blank lines ignored. A row belongs to a registry line when its `file`,
-made root-relative through `--prefix` (the `git rev-parse --show-prefix` of
-the directory the audit ran from) and written with forward slashes, is that
-line or ends with `/` plus that line. Rows collapse together when they share
-the registry line, the function name, the start and end line, the collector,
-the language, and every measured value, and sit under distinct carrying prefixes;
-two rows whose numbers differ are two different files whatever the registry
-says, and both stay. Clone-group rows (`instances[]`) are never touched; they
-belong to `registry-filter.py`.
-
-The surviving row is the first by path. It gains the label `replicated` and a
-`replicas` object: `count` (files the row stands for, the survivor included),
-`registry`, `line`, `path` (the registry line's text), and `files` (every
-path collapsed into it). `summary` is left alone: the caller recomputes it
-with `report.py resummarize`.
-
-Exit 0 when the document was printed, 2 on a usage error, which includes a
-registry file that does not exist and a stdin document that is not JSON.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -48,14 +14,6 @@ LABEL = "replicated"
 
 
 def root_relative(path: str, prefix: str) -> str:
-    """The path as the repository root sees it, collapsed lexically.
-
-    The scope is cwd-relative and a registry line is root-relative, so the
-    directory the audit ran from is put back in front. Segments are collapsed
-    in text rather than through the filesystem, so a scoped path need not
-    exist and a symlink cannot move a file out of the directory a registry
-    line names.
-    """
     text = (prefix or "").replace("\\", "/") + (path or "").replace("\\", "/")
     kept: list[str] = []
     for segment in text.split("/"):

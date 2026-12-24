@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the dupl adapter at its command line.
-
-dupl is an unmanaged out-of-process dependency, so it is stubbed: each test
-generates a fake `dupl` in a temporary directory prepended to PATH that prints
-the committed fixture fixtures/tool-output/dupl.txt (design T13; no executable
-is committed). That fixture follows mibk/dupl's text printer and is unverified
-against a live run, which the adapter's docstring records.
-"""
-
 from __future__ import annotations
 
 import json

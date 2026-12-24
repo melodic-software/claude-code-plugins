@@ -1,19 +1,4 @@
 #Requires -Version 7.0
-<#
-.SYNOPSIS
-    Read PowerShell files with the language's own parser, for change-shape.py and
-    commented-out-code.py.
-.DESCRIPTION
-    Default: one record per input path: the parse-error count, every token as
-    [Kind, Text], every comment as [startLine, endLine, startColumn, text], the
-    text the parser decoded, and each comment's [startOffset, endOffset] into
-    that text in UTF-16 code units. The Python side owns the
-    Comment/NewLine/#Requires filtering so both backends share one filter.
-
-    -Bodies <path>: that file holds a JSON array of comment bodies; emits one
-    boolean per body, true when the body parses cleanly and carries structure that
-    prose cannot produce.
-#>
 [CmdletBinding(DefaultParameterSetName = 'Tokens')]
 param(
     [Parameter(ParameterSetName = 'Bodies', Mandatory)][string]$Bodies,

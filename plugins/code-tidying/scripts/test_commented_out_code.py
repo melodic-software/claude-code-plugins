@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/code-tidying/scripts/ps-tokens.ps1
-"""Black-box tests for commented-out-code.py.
-
-Each language gets a prose comment that must NOT be flagged and a commented-out
-block that MUST be, because the failure that matters is deleting prose that
-merely parses. Grammar cases skip visibly; the degradation case always runs.
-"""
-
 from __future__ import annotations
 
 import importlib

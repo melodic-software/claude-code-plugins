@@ -1,5 +1,3 @@
-"""Reader for a sanctioned-replication registry's plain and cluster lines."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +12,6 @@ def clean(path: str) -> str:
 
 
 def read_registry(path: str) -> list[Entry]:
-    """Each line as (number, text, path, members); only a cluster line has members."""
     entries: list[Entry] = []
     with Path(path).open(encoding="utf-8") as handle:
         for number, raw in enumerate(handle, 1):

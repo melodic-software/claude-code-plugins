@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-metrics/scripts/yaml_subset.py
+# test-scope: plugins/code-metrics/scripts/entity_free_xml.py plugins/code-metrics/scripts/yaml_subset.py
 # test-scope: docs/conventions/ecosystems/*.yaml # runs from the repo root, so the config resolver reads its languages
 # test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* docs/conventions/code-metrics.yaml
 set -uo pipefail
@@ -50,9 +50,6 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 mkdir -p "$out"
-# The captures name files from the repository root. A run from a subdirectory
-# sets CM_TEST_SUBDIR (that directory, root-relative, with a trailing slash),
-# and the report names them from there, as jscpd run in that directory would.
 sed "s#\"name\": \"${CM_TEST_SUBDIR:-}#\"name\": \"#" "$CM_TEST_CAPTURE" >"$out/jscpd-report.json"
 exit 1
 STUB

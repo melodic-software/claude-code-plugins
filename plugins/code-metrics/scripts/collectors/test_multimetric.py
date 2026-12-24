@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the multimetric adapter at its command line.
-
-The tool is an unmanaged out-of-process dependency, so it is stubbed: each
-test generates a fake `multimetric` in a temporary directory prepended to
-PATH that replays the committed capture
-fixtures/tool-output/multimetric.json (design T13; no executable is
-committed). The capture keys its files by absolute path, which is what the
-adapter's path mapping has to survive.
-"""
-
 from __future__ import annotations
 
 import json

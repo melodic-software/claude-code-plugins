@@ -1,64 +1,4 @@
 #!/usr/bin/env python3
-"""Resolve the plugin's configuration through the config cascade (design T4).
-
-Layers, in resolution order, each optional, merged by per-key override (a
-later layer replaces an earlier layer's value key by key; a key absent from a
-later layer keeps the earlier value; a list is a closed value and is replaced
-whole):
-
-  0. bundled defaults           scripts/config-defaults.json
-  1. userConfig                 the file the config_file option names (--user-file)
-  2. team                       <repo>/docs/conventions/code-metrics.yaml
-  3. personal override          <repo>/docs/conventions/code-metrics.local.yaml
-
---user-file takes the config_file option's value. Empty, or an unsubstituted
-${user_config.config_file}, is unset; a leading ~/ expands against --home; a
-value still not absolute is skipped with a warning; a file that does not exist
-supplies no layer.
-
-The team file earlier releases read from the repository's .claude directory
-is not read; /code-metrics:setup check reports it and apply moves its keys.
-Old ~/.claude/code-metrics.yaml and .claude/code-metrics.local.yaml files are
-not read.
-
-An invalid layer never stops the run. A file outside the YAML subset is named
-and read as absent. A value of the wrong shape (a scalar where a list or a
-mapping belongs, a quoted number for a reference, a control character, an
-exclude glob the matcher cannot compile) is named with its file, key and value
-and dropped: the key resolves from a valid higher layer, else the bundled
-default, never from a lower layer.
-
-Usage:
-  resolve-config.py [options] [<user.yaml> [<team.yaml> [<local.yaml>]]]
-
-Positional files stand in for the three layers in that order (the suites use
-them); otherwise the layers are discovered from --home (default $HOME) and
---repo-root (default the git top level, else the working directory).
-
-Options:
-  --defaults <file>        bundled defaults (default: config-defaults.json beside this script)
-  --user-file <f>          the config_file option's value: the userConfig layer's file
-  --ladder <file>          validate `languages.<language>.collectors.<measure>` names against the ladder
-  --format json            the resolved document (default): every key, plus `_layers`
-                           (dotted key -> the layer that supplied it), `_provenance`
-                           (dotted key -> {value, layer}), `_files` (the layer files read),
-                           `_ecosystems` (language -> {globs, enabled, layer}), `_warnings`
-  --format dispatch-args   one dispatcher option per line: `--language-globs <language>=<g1,g2>`
-                           for a language whose ecosystem file declares globs, `--disable-language
-                           <language>` for a language resolved to enabled: false
-  --format ladder-overrides
-                           `language<TAB>measure<TAB>tool` rows from `languages.<language>.collectors`
-  --format excludes        one `scope.exclude` glob per line
-  --format registries      one sanctioned-replication registry path per line:
-                           `scope.registries`, or `duplication.registries` when the
-                           scope-level list is empty (the older key is an alias)
-  --from-json <file>       skip resolution and derive the format from a document this
-                           script printed earlier (the dispatcher's `--config` path)
-
-Exit 0 on success, warnings included; 2 for a usage error, or for a
-`--from-json` document whose line-oriented field would break its line.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -75,7 +15,7 @@ from typing import Any
 
 
 class ConfigTypeError(ValueError):
-    """A resolved value has a type the plugin cannot compare (a quoted number)."""
+    pass
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -245,7 +185,7 @@ def repo_root() -> str:
     git_exe = python_floor.find_git()
     if git_exe:
         try:
-            out = subprocess.run(  # noqa: S603  # trusted git executable resolved by find_git
+            out = subprocess.run(  # noqa: S603  # false-positive: no shell, the arguments are fixed and find_git names the program
                 [git_exe, "rev-parse", "--show-toplevel"],
                 capture_output=True,
                 text=True,
@@ -261,7 +201,6 @@ def repo_root() -> str:
 def ecosystem_layer_paths(
     home: str, root: str, language: str, org_records: str, warnings: list[str]
 ) -> list[tuple[str, str]]:
-    """A language record's layers: the convention home, else the legacy .claude/ecosystems."""
     paths = [
         (
             "user-global",
@@ -286,7 +225,6 @@ USER_OPTION = "config_file"
 
 
 def user_file(raw: str | None, home: str, warnings: list[str]) -> str | None:
-    """The userConfig layer's path from the option's value, or None when unset."""
     value = (raw or "").strip()
     if not value or value.startswith("${user_config."):
         return None
@@ -307,7 +245,6 @@ def surface_layer_paths(
     warnings: list[str],
     user_option: str | None,
 ) -> list[tuple[str, str]]:
-    """The plugin's canonical file layers: userConfig option, team YAML, personal override."""
     conventions = Path(root) / "docs" / "conventions"
     user = user_file(user_option, home, warnings)
     layers: list[tuple[str, str]] = []
@@ -468,17 +405,6 @@ def resolve(
 
 
 def _field(config: dict[str, Any], key: str, value: Any, tabs: bool = False) -> str:
-    """One field of a line-oriented output format.
-
-    `dispatch-args`, `ladder-overrides` and `excludes` are read a line at a
-    time (the dispatcher uses `mapfile`, then dispatches on the first word),
-    and the ladder rows are tab separated. The YAML subset's double-quoted
-    scalars support a real `\\n` escape, so without this a layer could write
-    `base: "auto\\n--disable-language python"` and have one scalar key arrive as
-    two directives, the second of them silently narrowing what gets measured.
-    A field that would break out of its line, or out of its column, is refused
-    by key instead of obeyed.
-    """
     text = str(value)
     bad = [
         name
@@ -564,13 +490,6 @@ def excludes(config: dict[str, Any]) -> list[str]:
 
 
 def registries(config: dict[str, Any]) -> list[str]:
-    """The sanctioned-replication registries every audit applies.
-
-    `scope.registries` is the key; `duplication.registries` is its older name
-    and still resolves when the scope-level list is empty, so a team file
-    written before the key moved keeps working unchanged. Both are closed
-    lists; a scalar is refused for the reason `excludes` refuses one.
-    """
     scope_list = (config.get("scope") or {}).get("registries")
     dup_list = (config.get("duplication") or {}).get("registries")
     for key, value in (
@@ -585,12 +504,6 @@ def registries(config: dict[str, Any]) -> list[str]:
 
 
 def emit_or_fail(config: dict[str, Any], fmt: str) -> int:
-    """Write one format, turning a refused field into exit 2 with its message.
-
-    The `--from-json` path never runs `resolve()`, so a field guard that only
-    fired there would be skipped by exactly the caller the dispatcher uses.
-    Both entry points come through here instead.
-    """
     try:
         emit(config, fmt)
     except ConfigTypeError as exc:

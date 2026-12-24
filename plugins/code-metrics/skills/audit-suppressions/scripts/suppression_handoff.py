@@ -1,8 +1,3 @@
-"""Print the unjustified rows of a `code-metrics/suppressions/v1` document as a `candidate-handoff/v1` envelope.
-
-Usage: suppression_handoff.py <document> <config scan> <start ms> <include configs: 0|1> <inline gap> <origin url> <repository root>
-"""
-
 from __future__ import annotations
 
 import json

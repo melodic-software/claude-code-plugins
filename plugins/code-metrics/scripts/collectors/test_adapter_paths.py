@@ -74,6 +74,19 @@ class MatchPathTests(unittest.TestCase):
         self.assertEqual(adapter_paths.match_path(nested, wanted), "src/index.js")
 
 
+class RunCapturedTests(unittest.TestCase):
+    def test_a_file_name_never_reaches_the_tool_as_an_option(self) -> None:
+        show = "import sys; print(sys.argv[1:])"
+        command = [sys.executable, "-c", show, "-j"]
+        for given, received in (
+            (command, "['-j', './--output=x', '/a.py']"),
+            ([*command, "--"], "['-j', '--', '--output=x', '/a.py']"),
+        ):
+            with self.subTest(command=given[3:]):
+                result = adapter_paths.run_captured(given, ["--output=x", "/a.py"])
+                self.assertEqual(result.stdout.strip(), received)
+
+
 class AdapterCommandLineTests(unittest.TestCase):
     def test_the_line_counter_reads_its_files_from_the_listing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

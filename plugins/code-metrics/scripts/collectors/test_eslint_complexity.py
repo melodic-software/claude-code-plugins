@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the eslint-complexity adapter at its command line.
-
-The tool is an unmanaged out-of-process dependency, so it is stubbed: each
-test generates a fake `eslint` in a temporary directory prepended to PATH
-that replays the committed capture fixtures/tool-output/eslint.json and exits
-1, the code ESLint uses whenever it reports anything (design T1: a collector
-succeeds when it produced parseable output).
-"""
-
 from __future__ import annotations
 
 import json

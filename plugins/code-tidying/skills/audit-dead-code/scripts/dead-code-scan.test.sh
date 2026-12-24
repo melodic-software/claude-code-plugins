@@ -59,10 +59,6 @@ case "${1:-}" in
   ;;
 *) ;;
 esac
-# knip reports paths relative to the project root it was invoked in, so a
-# multi-root case needs a different capture per root. `$FAKE_KNIP_OUT.<dirname>`
-# is used when it exists, and the plain capture otherwise — the script under
-# test sees only bytes either way.
 knip_capture="${FAKE_KNIP_OUT:-}"
 if [[ -n "$knip_capture" && -f "$knip_capture.$(basename -- "$PWD")" ]]; then
   knip_capture="$knip_capture.$(basename -- "$PWD")"
@@ -459,7 +455,7 @@ assert_equal "candidates come oldest-untouched first, uncommitted last" \
   $'File: z old.sh\nFile: a-new.sh\nFile: m-uncommitted.sh' "$age_out"
 
 FAKE_GPG="$TEST_TMPDIR/fake-gpg"
-printf '%s\n' '#!/usr/bin/env bash' \
+printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' \
   'printf "\n[GNUPG:] SIG_CREATED \ngpg: Good signature\n" >&2' \
   'printf "%s\n" "-----BEGIN PGP SIGNATURE-----" "-----END PGP SIGNATURE-----"' >"$FAKE_GPG"
 chmod +x "$FAKE_GPG"

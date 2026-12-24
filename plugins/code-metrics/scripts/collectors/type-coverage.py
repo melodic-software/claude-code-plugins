@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""Adapter for `type-coverage`: the share of TypeScript identifiers whose type is not `any`.
-
-reference/collectors.md holds the tool behavior this relies on, and
-skills/audit/actions/type-debt.md says what each reported value means.
-"""
-
 from __future__ import annotations
 
 import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -26,6 +19,7 @@ from adapter_paths import (
     print_version,
     repository_tool,
     require_python,
+    run_captured,
 )
 
 NAME = "type-coverage"
@@ -89,19 +83,13 @@ def resolve_binary() -> str | None:
 
 
 def typescript_resolves() -> bool:
-    """True when `typescript` resolves from the current directory."""
     if (Path("node_modules") / "typescript" / "package.json").is_file():
         return True
     node = shutil.which("node")
     if not node:
         return False
     try:
-        result = subprocess.run(  # noqa: S603 - the user's node resolves a name and runs no module
-            [node, "-e", "require.resolve('typescript')"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = run_captured([node, "-e", "require.resolve('typescript')"])
     except OSError:
         return False
     return result.returncode == 0
@@ -124,9 +112,6 @@ def _key(path: str) -> str:
 
 
 def _under_node_modules(path: str) -> bool:
-    """True when a whole path segment is `node_modules`, the dependency tree
-    the tool itself leaves out; a file whose name merely contains the string
-    (`src/node_modules_helper.ts`) is a source file and stays."""
     return "node_modules" in re.split(r"[\\/]", path)
 
 
@@ -142,17 +127,11 @@ def _row(language: str, file: str | None, values: dict, labels: list[str]) -> di
 
 
 def program_files(exe: str) -> tuple[set[str] | None, str]:
-    """The tsconfig program's files as match keys, or None and why not."""
     node = shutil.which("node")
     if not node:
         return None, "node is not on PATH"
     try:
-        result = subprocess.run(  # noqa: S603 - the user's node and a fixed script
-            [node, "-e", PROGRAM_SCRIPT, str(Path(exe).resolve())],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = run_captured([node, "-e", PROGRAM_SCRIPT, str(Path(exe).resolve())])
     except OSError as exc:
         return None, f"node failed to start: {exc}"
     if result.returncode != 0:
@@ -186,10 +165,6 @@ def translate(
     program: set[str] | None,
     why_no_program: str,
 ) -> tuple[list[dict], list[str]]:
-    """The rows for one capture, the language row first, and the notes for
-    stderr: a row per scope file in the tsconfig program when the tool counted
-    anything; scope files outside the program are named in a note, never
-    given a 0."""
     percent = payload.get("percent")
     details = payload.get("details")
     notes: list[str] = []
@@ -251,11 +226,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(no_tool(NAME), file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows; file names follow --
-        [exe, "--detail", "--json-output", "--show-relative-path", "--", *files],
-        capture_output=True,
-        text=True,
-        check=False,
+    result = run_captured(
+        [exe, "--detail", "--json-output", "--show-relative-path", "--"], files
     )
     try:
         payload = json.loads(result.stdout)

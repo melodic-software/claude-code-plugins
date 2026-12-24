@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the radon adapter at its command line.
-
-The tool is an unmanaged out-of-process dependency, so it is stubbed: each
-test generates a fake `radon` in a temporary directory prepended to PATH that
-answers `--version`, `cc -j` from the committed capture
-fixtures/tool-output/radon-cc.json, and `hal -j` from
-fixtures/tool-output/radon-hal.json (design T13; no executable is committed).
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Normalize a scope listing to the regular text files it names.
-
-    scope-filter.py --paths-from <file>
-
-Reads one path per line and prints the paths that survive, one per line, in
-first-seen order:
-
-- a carriage return is stripped, a backslash becomes a forward slash, and a
-  leading `./` is dropped, so the same file listed two ways is one entry;
-- a repeated path is printed once;
-- a path that is not a regular file (a directory, a dangling symlink, a path
-  git listed that was deleted from the working tree) is dropped;
-- a file whose first 8000 bytes hold a NUL byte is dropped as binary, the same
-  sniff `grep -I` performs without depending on GNU grep.
-
-Exit 0 when the list was filtered, 2 on a usage error.
-"""
-
 from __future__ import annotations
 
 import os

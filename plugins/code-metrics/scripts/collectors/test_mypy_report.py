@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the mypy-report adapter at its command line.
-
-mypy is an unmanaged out-of-process dependency, so it is stubbed: each test
-generates a fake `mypy` in a temporary directory prepended to PATH that copies
-the committed capture fixtures/tool-output/mypy-any-exprs.txt into the report
-directory the adapter asked for (design T13; no executable is committed). The
-table parser is also driven directly, because a capture with zero `Any`
-expressions cannot show that a non-zero count is read from the right column.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -64,17 +54,6 @@ class StubOptions(NamedTuple):
 
 
 def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
-    """Write a `mypy` stub that replays the capture into the report directory.
-
-    With `opts.argv_log` the stub also records every argument it received, one
-    per line and one run after another, so a test can assert on the flags the
-    adapter passes. With `opts.reject_explicit_bases` the stub answers a run
-    carrying `--explicit-package-bases` the way mypy does when the config
-    turns namespace packages off: the usage error on stderr and exit 2,
-    before any report is written. With `opts.refuse=(path, line)` a run given
-    `path` prints `line` to stdout and exits 2 before writing a report, the
-    way mypy stops on a duplicate module name.
-    """
     spec = opts or StubOptions()
     copy = (
         f'cp "{spec.capture}" "$dir/any-exprs.txt"\n'
@@ -643,8 +622,6 @@ def _normcase_resolved(path: str | Path) -> str:
 
 
 class MypyReportModuleNameTests(unittest.TestCase):
-    """`module_name` re-derives mypy's crawl with the cwd as the only base."""
-
     def test_names_follow_mypy_under_explicit_package_bases(self) -> None:
         module = load_module()
         with tempfile.TemporaryDirectory() as tmp:

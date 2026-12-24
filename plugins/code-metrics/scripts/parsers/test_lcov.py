@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for lcov.py, driven at its command line.
-
-The committed fixtures are `../fixtures/coverage/lcov-1x.info` (the classic
-`FN`/`FNDA` pairing, an MC/DC record, a `DA` checksum field and a `BRDA` whose
-taken field is `-`), `lcov-2.2.info` (the `FNL`/`FNA` pair and no `FN` record
-at all) and `lcov-absolute-sf.info` (an absolute `SF:` path). Cases that need a
-shape no fixture carries write a tracefile into a temporary directory.
-"""
-
 from __future__ import annotations
 
 import subprocess

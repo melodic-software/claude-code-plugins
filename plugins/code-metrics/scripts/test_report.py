@@ -842,10 +842,6 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Over reference: file_lines 1.", out)
 
     def test_capped_coverage_table_leads_with_the_highest_crap_function(self) -> None:
-        """In the capped table the first function row is the highest CRAP in scope,
-        function rows with a null CRAP follow, and file rows come after them, least
-        covered first with a null percentage last, whatever the file names sort to."""
-
         def function_row(file: str, name: str, crap, cov, line: int = 1) -> dict:
             return {
                 "file": file,
@@ -1609,8 +1605,6 @@ def function_row(**fields) -> dict:
 
 
 class JoinedRenderTests(unittest.TestCase):
-    """The table joins one function's rows; the JSON keeps one row per collector."""
-
     def test_a_cyclomatic_row_and_a_halstead_row_render_as_one_line(self) -> None:
         rows = [
             function_row(values={"cyclomatic": 4}),
@@ -1806,8 +1800,6 @@ def cwd_relative_doc() -> dict:
 
 
 class AnchorTests(unittest.TestCase):
-    """`anchor` makes measured paths relative to a recorded root."""
-
     def anchor(self, doc: dict, root: str, cwd: str, kind: str = "repository") -> dict:
         result = run(
             "anchor", "--root", root, "--kind", kind, stdin=json.dumps(doc), cwd=cwd

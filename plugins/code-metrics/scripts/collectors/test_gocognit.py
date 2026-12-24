@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the gocognit adapter at its command line.
-
-The tool is an unmanaged out-of-process dependency, so it is stubbed: each
-test generates a fake `gocognit` in a temporary directory prepended to PATH
-that replays the committed capture fixtures/tool-output/gocognit.json (design
-T13; no executable is committed).
-"""
-
 from __future__ import annotations
 
 import json
