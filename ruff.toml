@@ -54,8 +54,8 @@ max-complexity = 12
 max-args = 5
 
 [lint.per-file-ignores]
-# S101: pytest asserts with plain `assert`, https://docs.astral.sh/ruff/rules/assert/
-# S603: "prone to false positives", https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+# false-positive: pytest asserts with plain `assert`, and test calls pass fixed arguments:
+# https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
 "**/tests/**" = ["S101", "S603"]
 "**/test_*.py" = ["S101", "S603"]
 
