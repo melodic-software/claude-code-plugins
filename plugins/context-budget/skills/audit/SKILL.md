@@ -355,7 +355,7 @@ otherwise use the payload's share of the measured window.
 ## Next
 
 - Apply a trim: /context-budget:audit fix.
-- Unused plugins: `/plugin`, **Installed** tab, **Not used recently**.
+- Unused plugins: `/plugin`, **Not used recently**.
 
 ## Related
 
