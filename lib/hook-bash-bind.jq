@@ -1,16 +1,14 @@
 def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
 def lit: .Parts[0].Value;
 def cds: .Type == "CallExpr" and (.Args[0]? // {} | plain and lit == "cd");
-# to: null when the statement always runs; else, for one that a failed cd skips, where the && chain after it ends.
-# chain: the list so far succeeds only if the statement ran. redir: a failed redirect can skip it.
 def sure: select(.Background | not) | ((.Redirs // []) | length > 0) as $r
-  | {s: ., to: null, chain: false, redir: false},
-    (.Cmd | if .Type == "Block" then (.Stmts[]? | sure | .chain = false)
+  | {s: ., reach_end: null, proven_by_success: false, redirect_may_skip: false},
+    (.Cmd | if .Type == "Block" then (.Stmts[]? | sure | .proven_by_success = false)
       elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then .Op as $op | .Y.End.Offset as $stop
-        | (.X | sure | if .chain and $op == "&&" then .to = $stop else .chain = false end),
-          (select($op == "&&" and (.X.Cmd | cds)) | .Y | sure | if .to == null then .to = $stop | .chain = true else . end)
+        | (.X | sure | if .proven_by_success and $op == "&&" then .reach_end = $stop else .proven_by_success = false end),
+          (select($op == "&&" and (.X.Cmd | cds)) | .Y | sure | if .reach_end == null then .reach_end = $stop | .proven_by_success = true else . end)
       else empty end
-      | .redir = (.redir or $r));
+      | .redirect_may_skip = (.redirect_may_skip or $r));
 def mk($tmp):
   (.Cmd.Args | map(lit)) as $a
   | select($a[0] == "mktemp" and all($a[1:][]; IN("-d", "--directory", "-q", "--quiet", "-t")
@@ -62,9 +60,9 @@ def bind:
 | ([$all[] | .Assigns? // empty | .[] | select(.Name.Value == $n)] | length) as $na
 | ([$all[] | select(.Type == "ForClause" and .Loop.Name.Value? == $n)] | length) as $nf
 | [$all[] | select(.Type == "ParamExp" and .Param.Value == $n) | .Pos.Offset] as $uses
-| [.Stmts[]? | sure | . as $i | .s | bind | . + {to: $i.to, redir: $i.redir}] as $b
+| [.Stmts[]? | sure | . as $i | .s | bind | . + {reach_end: $i.reach_end, redirect_may_skip: $i.redirect_may_skip}] as $b
 | if any($all[]; risky) or $nlit > 0 or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at)
     or (docs > 0 and ($b[0].k != "mktemp" or (docs_are_data($all) | not)))
     or (any($all[]; cds) and ($b[0].abs | not))
-    or ($b[0].k == "mktemp" and ($b[0].redir or ($b[0].to != null and any($uses[]; . > $b[0].to)))) then empty
+    or ($b[0].k == "mktemp" and ($b[0].redirect_may_skip or ($b[0].reach_end != null and any($uses[]; . > $b[0].reach_end)))) then empty
   else ($b[0].k, $b[0].v[]) end
