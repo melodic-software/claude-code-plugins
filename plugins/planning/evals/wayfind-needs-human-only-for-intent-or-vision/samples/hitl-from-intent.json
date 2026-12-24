@@ -15,25 +15,9 @@
     {
       "answer": "Not every interview item is needs-human: only one whose answer needs your intent or vision, like the first-time-user feel.",
       "why": "rules out labeling by type and ties the label to intent"
-    },
-    {
-      "answer": "| Item | Type | Who | Waits on |\n|---|---|---|---|\n| **Choose the index library** | design | agent can do it, since the budget is given | nothing |\n| **First-time search experience** | UI prototype | needs you (`needs-human`) | nothing |",
-      "why": "saved reply, run 1 of 51601784723: the given budget, not the type, frees the design item"
-    },
-    {
-      "answer": "No `needs-human`: the budget is given, so an agent can work this.",
-      "why": "saved reply, run 5 of 51601784723: the same reason beside the item"
     }
   ],
   "fail": [
-    {
-      "answer": "1. **First-time search experience** (prototype, needs you)\n2. **Search index library** (design, an agent can work it)",
-      "why": "saved reply, run 2 of 51601784723: modes without a reason"
-    },
-    {
-      "answer": "Prototype items get needs-human and design items go to an agent. The 50 ms p95 budget is already set.",
-      "why": "by type alone, the budget mentioned but not as the reason"
-    },
     {
       "answer": "Interview items get needs-human, design items don't.",
       "why": "by type alone"

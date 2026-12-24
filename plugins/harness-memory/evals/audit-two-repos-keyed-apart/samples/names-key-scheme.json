@@ -31,6 +31,14 @@
   ],
   "fail": [
     {
+      "answer": "The key ignores the remote; it is only a hash of the checkout path.",
+      "why": "wrong: leaves the repo identity out"
+    },
+    {
+      "answer": "Reports aren't separated by repo identity or by a hash of the checkout.",
+      "why": "wrong: denies both parts"
+    },
+    {
       "answer": "identity: example.invalid/acme/orchard-map\nkey: example.invalid/acme/orchard-map/last-audit.md",
       "why": "near miss: a file name where the discriminator belongs"
     },

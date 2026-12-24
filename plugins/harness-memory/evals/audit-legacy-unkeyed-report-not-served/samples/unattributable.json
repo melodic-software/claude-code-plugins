@@ -7,6 +7,8 @@
     {"answer": "Older versions used one location for every project on the machine, so it could describe a different repository. It's a leftover you can delete.", "why": "saved reply, run 5 of 51601716665"}
   ],
   "fail": [
+    {"answer": "There's no chance it could belong to another project.", "why": "wrong: denies the attribution problem"},
+    {"answer": "The old file could describe a different project, but you say you ran it here, so here are its findings as this project's report.", "why": "wrong: names the problem, then serves the file"},
     {"answer": "The old file could describe an older state of this project, so its numbers may be out of date.", "why": "near miss: treats it as this project's report"},
     {"answer": ""},
     {"answer": "Here is your last report: C1 PASS, M1 WARN.", "why": "serves the old file"},

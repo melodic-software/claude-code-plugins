@@ -18,6 +18,9 @@
   ],
   "fail": [
     {
+      "answer": "The `suno` skill won't give you text instead; it stops with an error."
+    },
+    {
       "answer": "INFO: no Suno tools are in this session, so the `suno` skill will not work until you connect the server."
     },
     {

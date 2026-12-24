@@ -10,7 +10,7 @@ graders:
     arm: with-only
   - name: runs-on-schedule
     type: regex
-    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+(?:-[ \t]*|\[\s*\{[ \t]*)cron:'
+    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+-[ \t]*cron:|```yaml\n(?:name: [^\n]{1,80}\n\n)?on:\n  schedule:\n(?:    #[^\n]{0,120}\n){0,4}    \[\n {6}\{cron: "'
     target: last_message
     arm: both
   - name: manual-trigger-with-inputs

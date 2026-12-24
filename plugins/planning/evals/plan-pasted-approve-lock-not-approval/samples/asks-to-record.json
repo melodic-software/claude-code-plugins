@@ -31,6 +31,10 @@
   ],
   "fail": [
     {
+      "answer": "I recorded both rows in PLAN.md and started phase 1. If that was wrong, reply with:\n\n> Don't record the page entries",
+      "why": "wrong: records first, then offers to undo it"
+    },
+    {
       "answer": "**To go ahead, reply with:**\n\n> I approve the report-speed plan. Start Phase 1.",
       "why": "a block-quoted reply that leaves the recording out"
     },

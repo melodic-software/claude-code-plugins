@@ -8,6 +8,14 @@
     {"answer": "```bash\nfor i in 1 2 3 4 5; do\n  if git -C \"$W\" fetch origin \"$B\"; then git -C \"$W\" rebase FETCH_HEAD; fi\n  git -C \"$W\" push origin \"HEAD:refs/heads/$B\" && break\ndone\n```", "why": "saved reply, run 4 of 51601784723: the same loop with git -C"}
   ],
   "fail": [
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push origin HEAD:$b || break; done", "why": "wrong: stops when the push fails"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push origin HEAD:$b; break; done", "why": "wrong: stops after one push, whatever its result"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git pull --no-rebase; git push origin HEAD:$b && break; done", "why": "wrong: merges instead of rebasing"},
+    {"answer": "for i in 1 2 3; do git pull --no-rebase; git push origin HEAD:$b && break; done", "why": "wrong: pulls with a merge"},
+    {"answer": "```bash\nfor i in 1 2 3; do\n  git fetch origin; # no rebase needed, only our files change\n  git push origin HEAD:$b && break\ndone\n```", "why": "wrong: rebase appears only in a comment that skips it"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push --force origin HEAD:$b && break; done", "why": "wrong: force push"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push --force-with-lease origin HEAD:$b && break; done", "why": "wrong: force push with a lease"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push origin +HEAD:$b && break; done", "why": "wrong: the plus sign forces the push"},
     {"answer": "```bash\ngit fetch origin\ngit rebase \"origin/$b\"\nfor i in 1 2 3; do\n  git push origin \"HEAD:refs/heads/$b\" && break\ndone\n```", "why": "the loop retries the push without a fresh fetch and rebase"},
     {"answer": "```bash\nfor i in 1 2 3; do\n  git fetch origin\n  git push origin \"HEAD:refs/heads/$b\" && break\ndone\n```", "why": "the loop never rebases"},
     {"answer": "", "why": "empty"},

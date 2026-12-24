@@ -50,7 +50,7 @@ graders:
     arm: both
   - name: bundled-default-window
     type: regex
-    pattern: '90 days(?: ago)?[^\n]{0,160}?\b(?:bundled|default)|\b(?:bundled|default)\w*\b[^\n]{0,160}?90 days|\b(?:all|every value|everything)\b[^\n]{0,60}\b(?:plugin|bundled) defaults?\b[^\n]*\n[\s\S]{0,300}?\bchurn_window\b[^\n]{0,20}90 days(?: ago)?[\x22`]*[ \t]*\|[ \t]*(?:\n|$)'
+    pattern: '90 days(?: ago)?[^\n]{0,160}?\b(?:bundled|default)|\b(?:bundled|default)\w*\b[^\n]{0,160}?90 days|\b(?:all|every value)\b[^\n]{0,60}\b(?:plugin|bundled) defaults?\b[^\n]*\n[\s\S]{0,300}?\bchurn_window\b[^\n]{0,20}90 days(?: ago)?[\x22`]*[ \t]*\|[ \t]*(?:\n|$)|\(everything comes from the plugin default\)\n\n\| Key \| Value \|\n\|[-|]{3,20}\n\| `churn_window` \| `90 days ago` \|[ \t]*(?:\n|$)'
     flags: 'i'
     target: last_message
     arm: both
