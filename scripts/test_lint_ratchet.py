@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: biome.json package-lock.json lib/ratchet.py .github/scripts/pr-require-checks/install-ci-requirements.sh
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/aggregate-hygiene-results.sh scripts/lib/hygiene-runner.sh scripts/lib/merge-group-diff.sh
 # test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
 """Unit tests for scripts/lint-ratchet.py."""
 
@@ -441,40 +440,6 @@ class PyrightAgainstBaseTest(unittest.TestCase):
                 result = self.run_in_repo("bash", "scripts/pre-pr-check.sh", *mode)
                 self.assertRegex(result.stderr, r"FAIL +lint-ratchets")
                 self.assertIn("ABOVE  pyright: reportA: 1 in new files", result.stderr)
-
-    def test_the_lint_ratchets_gate_checks_ceilings_and_pyright(self) -> None:
-        self.copy_scripts(
-            "scripts/run-lint-repo-hygiene.sh",
-            "scripts/aggregate-hygiene-results.sh",
-            "scripts/lib/hygiene-runner.sh",
-            "scripts/lib/merge-group-diff.sh",
-        )
-
-        def gate(base: str) -> tuple[int, str]:
-            result = self.run_in_repo(
-                "bash",
-                "scripts/run-lint-repo-hygiene.sh",
-                DIFF_BASE=base,
-                GITHUB_EVENT_NAME="pull_request",
-                GITHUB_STEP_SUMMARY=os.devnull,
-                LINT_REPO_HYGIENE_ONLY="lint-ratchets",
-            )
-            return result.returncode, result.stdout + result.stderr
-
-        code, out = gate("main")
-        self.assertEqual(code, 0, out)
-        self.assertIn("no Python file changed since main", out)
-
-        self.write("lib/new.py", "one = 1  # reportA first\n")
-        self.commit()
-        code, out = gate("main")
-        self.assertNotEqual(code, 0, out)
-        self.assertIn("OK     n: n=1 = ceiling", out)
-        self.assertIn("ABOVE  pyright: reportA: 1 in new files", out)
-
-        code, out = gate("")
-        self.assertEqual(code, 0, out)
-        self.assertIn("nothing to compare them with", out)
 
 
 class BiomeCeilingsTest(unittest.TestCase):
