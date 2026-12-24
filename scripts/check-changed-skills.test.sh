@@ -56,6 +56,7 @@ stage_checker() {
   cp "$SELF_DIR/../plugins/skill-quality/scripts/check-skill.sh" \
     "$SELF_DIR/../plugins/skill-quality/scripts/skill-frontmatter.sh" \
     "$1/plugins/skill-quality/scripts/"
+  cp -R "$SELF_DIR/../plugins/skill-quality/scripts/awk" "$1/plugins/skill-quality/scripts/"
   chmod +x "$1/plugins/skill-quality/scripts/"*.sh
 }
 

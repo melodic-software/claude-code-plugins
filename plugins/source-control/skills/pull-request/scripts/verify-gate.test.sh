@@ -366,6 +366,17 @@ assert_exit "a step killed by a signal on both runs records fail" 3 "$PROBE_RC"
 assert_contains "the refusal says a step was killed" "$PROBE_OUT" "a step was killed by a signal"
 assert_contains "the ready reference warns against fail-fast steps" "$(tr '\n' ' ' <"$REF" | tr -s ' ')" "Give no step a fail-fast flag"
 
+mkdir -p "$TEST_TMPDIR/shim"
+cat >"$TEST_TMPDIR/shim/awk" <<EOF
+#!/usr/bin/env bash
+[[ "\$*" == *failing-checks.awk* ]] && exit 2
+exec "$(command -v awk)" "\$@"
+EOF
+chmod +x "$TEST_TMPDIR/shim/awk"
+PATH="$TEST_TMPDIR/shim:$PATH" probe unlisted 'echo "not ok 1 - a"; exit 1' 'echo "not ok 1 - a"; echo "ok 2 - b"; exit 1' bash t.sh
+assert_exit "failing tests that cannot be listed record fail" 3 "$PROBE_RC"
+assert_contains "the refusal says that the tests cannot be listed" "$PROBE_OUT" "cannot list the failing tests of the head"
+
 bash "$SCRIPT" check --head "$C2" --dir "$RT" -- true >/dev/null 2>&1
 assert_exit "a command on check is a usage error" 1 "$?"
 

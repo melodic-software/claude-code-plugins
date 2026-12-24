@@ -116,4 +116,24 @@ else
   fail "#N inside a four-backtick fence should stay unread: $out"
 fi
 
+mkdir -p "$TMP/partial"
+cp -R "$SCRIPT_DIR/check-skill.sh" "$SCRIPT_DIR/skill-frontmatter.sh" "$SCRIPT_DIR/awk" "$TMP/partial/"
+for program in "$SCRIPT_DIR"/awk/*.awk; do
+  mv "$TMP/partial/awk/${program##*/}" "$TMP/held.awk"
+  out="$(bash "$TMP/partial/check-skill.sh" --help 2>&1)"
+  rc=$?
+  mv "$TMP/held.awk" "$TMP/partial/awk/${program##*/}"
+  if ((rc == 2)) && [[ "$out" == *"cannot read"*"${program##*/}"* ]]; then
+    pass "a copy without ${program##*/} refuses to run"
+  else
+    fail "a copy without ${program##*/} should exit 2 and name it, got $rc: $out"
+  fi
+done
+
+if intervals="$(grep -nE '[{][0-9]+(,[0-9]*)?[}]' "$SCRIPT_DIR"/awk/*.awk)"; then
+  fail "some mawk versions stop or match nothing on {n,m}, so the skill passes unread. Fix: repeat the element (x?x?x? for x{0,3}): $intervals"
+else
+  pass "no awk program uses a {n,m} interval"
+fi
+
 ((fails == 0)) || exit 1

@@ -68,7 +68,7 @@ case "$GE_MODE" in
       shell_portability_scope::includes "$f" && files+=("$f")
     done < <(
       {
-        find . -type f \( -name '*.sh' -o -name '*.bash' -o -not -name '*.*' \) -not -path '*/node_modules/*' -not -path '*/.git/*'
+        find . -type f \( -name '*.sh' -o -name '*.bash' -o -name '*.awk' -o -name '*.jq' -o -not -name '*.*' \) -not -path '*/node_modules/*' -not -path '*/.git/*'
         find plugins -type f \( -path 'plugins/*/skills/*' -o -path 'plugins/*/reference/*' \) -name '*.md' -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null
       } | sed 's|^\./||' | sort -u
     )

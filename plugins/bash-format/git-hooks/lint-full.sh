@@ -16,6 +16,10 @@ rt="$here/resolve-tool.sh"
 . "$rt" || exit 1
 # shellcheck source=adapters.sh
 . "$here/adapters.sh" || exit 1
+if [[ ! -r "$BF_UNITS_AWK" ]]; then
+  printf 'bash-format: cannot read %s, so nothing was checked; install the bash-format hooks again, then push again.\n' "$BF_UNITS_AWK" >&2
+  exit 1
+fi
 
 if [[ "${1:-}" == --resolve ]]; then
   shift

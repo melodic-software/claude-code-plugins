@@ -22,7 +22,7 @@ shell_portability_scope::is_registered_copy() {
 shell_portability_scope::includes() {
   case "$1" in
     */vendor/* | */evals/*) return 1 ;;
-    *.sh | *.bash | plugins/*/skills/*.md | plugins/*/reference/*.md) ;;
+    *.sh | *.bash | *.awk | *.jq | plugins/*/skills/*.md | plugins/*/reference/*.md) ;;
     *) shell_portability_scope::is_extensionless_script "$1" || return 1 ;;
   esac
   ! shell_portability_scope::is_registered_copy "$1"

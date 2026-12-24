@@ -14,6 +14,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/dead-code-shapes.sh
 source "$SCRIPT_DIR/lib/dead-code-shapes.sh"
 
+for program in unreferenced-files.awk lib/knip-json.awk; do
+  [[ -r "$SCRIPT_DIR/$program" ]] && continue
+  echo "dead-code-scan.sh: cannot read $SCRIPT_DIR/$program, so nothing was scanned" >&2
+  exit 2
+done
+
 INVOCATION_CWD="$PWD"
 TAB=$'\t'
 
@@ -700,37 +706,7 @@ emit_unreferenced_files() {
   : >"$WORK/refhits.txt"
   list_search_files_z |
     xargs -0 grep -I -H -o -w -F -f "$WORK/filekeys.txt" -- >>"$WORK/refhits.txt" 2>/dev/null || true
-  awk -F '\t' '
-    NR == FNR {
-      key = $1
-      path = $2
-      if (key == "" || path == "") next
-      owners[key, ++nowners[key]] = path
-      want[path] = 1
-      next
-    }
-    {
-      line = $0
-      sub(/\r$/, "", line)
-      best = ""
-      n = length(line)
-      for (i = 1; i <= n; i++) {
-        if (substr(line, i, 1) != ":") continue
-        cand = substr(line, i + 1)
-        if ((cand in nowners) && length(cand) > length(best)) best = cand
-      }
-      if (best == "") next
-      file = substr(line, 1, length(line) - length(best) - 1)
-      sub(/^\.\//, "", file)
-      for (j = 1; j <= nowners[best]; j++) {
-        path = owners[best, j]
-        if (path != file) saved[path] = 1
-      }
-    }
-    END {
-      for (path in want) if (!(path in saved)) print path
-    }
-  ' "$WORK/owners.tsv" "$WORK/refhits.txt" | LC_ALL=C sort -u >"$WORK/unreferenced.txt"
+  awk -F '\t' -f "$SCRIPT_DIR/unreferenced-files.awk" -- "$WORK/owners.tsv" "$WORK/refhits.txt" | LC_ALL=C sort -u >"$WORK/unreferenced.txt"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     add_candidate "$f" 1 'unreferenced-file' \

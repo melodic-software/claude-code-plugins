@@ -471,6 +471,17 @@ else
   fail "an unusable verdict prints no verification= line: $out"
 fi
 
+mkdir -p "$WORK/partial/scripts" "$WORK/partial/lib"
+cp "$SUT" "$WORK/partial/scripts/"
+cp "$SCRIPT_DIR/../lib/opt-value.sh" "$WORK/partial/lib/"
+out="$(bash "$WORK/partial/scripts/check-dispatch-artifact.sh" "$ledgered" --index-name RESEARCH.md 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && "$out" == *"cannot read the run status of"* ]]; then
+  pass "a copy without its awk program cannot grade"
+else
+  fail "a copy without its awk program cannot grade: exit $rc, $out"
+fi
+
 run_raw 0 "--help exits 0" --help
 stdout_raw 0 'Deterministic acceptance gate' "--help prints the header" --help
 stdout_raw 0 '--index-name' "--help documents the required index name" --help

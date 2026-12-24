@@ -330,4 +330,10 @@ assert_eq "the same file given in several spellings is reported as given each ti
 assert_eq "a control character in a directory name is escaped, not replaced" \
   "$(bash "$EXTRACT" --dir "$CONTROL_DIR" | jq -c '.directories[0].dir | endswith("/control\u0001dir")')" "true"
 
+PARTIAL="$TEST_TMPDIR/partial"
+mkdir -p "$PARTIAL"
+cp "$SCRIPT_DIR/lib.sh" "$EXTRACT" "$PARTIAL/"
+bash "$PARTIAL/extract-breadcrumbs.sh" --dir "$DIR_A" >/dev/null 2>&1
+assert_eq "a copy without its awk program refuses to report" "$?" "2"
+
 finish
