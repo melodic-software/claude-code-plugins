@@ -108,6 +108,7 @@ printf 'globs: ["*.dm"]\n' >"$WORK/records/docs/conventions/ecosystems/demo.org.
 git init -q -b main "$WORK/records"
 merge_all "$WORK/records"
 expect "an organization record alone gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(STANDARDS_DIR="$WORK/records" rt_print format "$REPO")"
+expect "an inherited GIT_DIR does not hide it" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(GIT_DIR="$REPO/.git" STANDARDS_DIR="$WORK/records" rt_print format "$REPO")"
 printf 'globs: ["*.none"]\n' >"$WORK/records/docs/conventions/ecosystems/demo.org.yaml"
 merge_all "$WORK/records"
 expect "an organization record whose globs match no file here gets no note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg" "$(STANDARDS_DIR="$WORK/records" rt_print format "$REPO")"

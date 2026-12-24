@@ -225,16 +225,47 @@ for no_clone in "$WORK/home" "$WORK/repo/plain" "$WORK/absent"; do
 done
 
 git -C "$WORK/upstream-standards" config uploadpack.allowFilter true
-git clone -q --filter=blob:none --no-checkout "file://$WORK/upstream-standards" "$WORK/partial"
-STANDARDS_DIR="$WORK/partial" run bash
-expect "a partial clone without the record's content: exit 4" "4|" "$RC|$OUT"
-FETCH="${ERR##*Fix: }"
-FETCH="${FETCH%%, which*}"
-eval "$FETCH" >/dev/null 2>&1
-STANDARDS_DIR="$WORK/partial" run bash
-expect "after the printed command the record is found there" "0" "$RC"
+expect_downloads() {
+  STANDARDS_DIR="$2" run
+  expect "$1: exit 4, one line" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+  expect_error "$1: the line says what is missing" "this partial clone lacks files of $RECORDS at origin/main"
+  FETCH="${ERR##*Fix: }"
+  FETCH="${FETCH%%, which*}"
+  eval "$FETCH" >/dev/null 2>&1
+  STANDARDS_DIR="$2" run
+  expect "$1: one run of the printed command brings every record" "0|bash cross-cutting" "$RC|$(cut -f1 <<<"$OUT" | xargs)"
+}
+for filter in blob:none tree:0; do
+  PARTIAL="$WORK/partial-${filter%:*}"
+  git clone -q --filter="$filter" --no-checkout "file://$WORK/upstream-standards" "$PARTIAL"
+  expect_downloads "a $filter clone" "$PARTIAL"
+done
+printf 'fix-cmd: null\n' >>"$WORK/upstream-standards/$RECORDS/bash.org.yaml"
+publish "$WORK/upstream-standards"
+git -C "$PARTIAL" fetch -q
+expect_downloads "a tree:0 clone after a merged change" "$PARTIAL"
 
 repository acme/standards
+GIT_DIR="$WORK/repo/.git" run bash
+expect "an inherited GIT_DIR does not replace the clone" "0|$(row bash "$CLONE")" "$RC|$OUT"
+
+export TMPDIR="$WORK/tmp"
+OWN="$TMPDIR/ecosystem-org-records-$UID"
+mkdir -p "$TMPDIR" "$WORK/planted"
+rm -rf "$CLONE/.git/ecosystem-org-records"
+: >"$CLONE/.git/ecosystem-org-records"
+ln -s "$WORK/planted" "$OWN"
+if [[ -L "$OWN" ]]; then
+  run bash
+  expect "a link in place of the temporary folder is not used" "4|" "$RC|$OUT"
+  expect_error "and the line names both folders" "Fix: make one of the two writable for this process"
+fi
+rm -rf "$OWN"
+run bash
+expect "a git folder that takes no export: the record is in the temporary folder" "0|$RECORDED" "$RC|$(printed_record)"
+expect "which is that of this user" "$OWN" "$(dirname "$(dirname "$(cut -f2 <<<"$OUT")")")"
+rm "$CLONE/.git/ecosystem-org-records"
+
 git -C "$WORK/repo" update-ref -d refs/remotes/origin/main
 run bash
 expect "no default branch to read the name from: exit 4" "4|" "$RC|$OUT"

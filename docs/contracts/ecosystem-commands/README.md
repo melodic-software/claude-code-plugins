@@ -82,8 +82,8 @@ usage and the exit codes. No reader looks for the file another way.
 - **The clone is `STANDARDS_DIR`, else the one under the `ghq` root,** and the records are read from
   origin's default branch in it, whatever is checked out there. An unmerged branch or an uncommitted
   edit of a record supplies no command. The helper fetches nothing, so a merged change counts once
-  that clone has fetched it. The path it prints is an export in the clone's git folder, not a file to
-  edit.
+  that clone has fetched it. The path it prints is an export, not a file to edit: in the clone's git
+  folder or, where that is read-only, in the user's temporary folder.
 - **Without a name, a clone or a readable record there is no org layer,** and the other layers resolve
   as they would without one. The helper then prints one line, which gives the fix when the repository
   is named.

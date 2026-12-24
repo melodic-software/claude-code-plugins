@@ -18,7 +18,7 @@ standards_checkout() {
   local dir="${STANDARDS_DIR:-}"
   [[ "$1" =~ $ORG_REPOSITORY_RE ]] || return 1
   if [[ -z "$dir" ]]; then
-    dir="$(git config --path --get ghq.root 2>/dev/null)"
+    dir="$(org_git . config --path --get ghq.root)"
     dir="${dir%$'\r'}"
     dir="${dir:-${HOME:-}/ghq}/github.com/$1"
   fi
@@ -27,11 +27,12 @@ standards_checkout() {
 
 org_note() { printf 'ecosystem-org-record: %s\n' "$1" >&2; }
 
-org_git() {
-  local root="$1"
+org_git() (
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+  root="$1"
   shift
   GIT_NO_LAZY_FETCH=1 git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$root" "$@" 2>/dev/null
-}
+)
 
 org_default_branch() {
   local ref
@@ -69,9 +70,13 @@ find_org_records() {
   find_org_tree
 }
 
+org_missing_objects_note() {
+  org_note "no organization records: this partial clone lacks files of $ORG_RECORDS at $ORG_REF. Fix: git -C $(printf '%q' "$ORG_CLONE") grep -c '' $ORG_REF -- $ORG_RECORDS, which downloads all of them. $ORG_COPY_NOTE"
+}
+
 find_org_tree() {
-  local ref mode type oid name
-  ORG_CLONE="" ORG_TREE="" ORG_BLOBS=""
+  local ref files mode type oid name
+  ORG_CLONE="" ORG_REF="" ORG_TREE="" ORG_BLOBS=""
   if ! ORG_CLONE="$(standards_checkout "$ORG_REPOSITORY")" ||
     [[ "$(org_git "$ORG_CLONE" rev-parse --is-inside-work-tree --show-prefix)" != true ]]; then
     if [[ -n "${STANDARDS_DIR:-}" ]]; then
@@ -82,28 +87,43 @@ find_org_tree() {
     return 4
   fi
   ref="$(org_default_branch "$ORG_CLONE")"
-  if ORG_TREE="$(org_git "$ORG_CLONE" rev-parse --verify --quiet "$ref:$ORG_RECORDS")"; then
+  ORG_REF="${ref#refs/remotes/}"
+  if files="$(org_git "$ORG_CLONE" ls-tree -r "$ref" -- "$ORG_RECORDS")"; then
+    ORG_TREE="$(org_git "$ORG_CLONE" rev-parse --verify --quiet "$ref:$ORG_RECORDS")"
     while read -r mode type oid name; do
+      name="${name#"$ORG_RECORDS/"}"
       [[ "$mode $type" != 100*' blob' || "$name" != *.org.yaml || ! "${name%.org.yaml}" =~ $ORG_ECOSYSTEM_RE ]] ||
         ORG_BLOBS+="$oid ${name%.org.yaml}"$'\n'
-    done < <(org_git "$ORG_CLONE" ls-tree "$ORG_TREE")
+    done <<<"$files"
+  elif org_git "$ORG_CLONE" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
+    org_missing_objects_note
+    return 4
   fi
   if [[ -z "$ORG_BLOBS" ]]; then
-    org_note "no organization records: $(printf '%q' "$ORG_CLONE") has no $ORG_RECORDS/*.org.yaml at ${ref#refs/remotes/}, the only place they are read from. Fix: in that clone run $ORG_FETCH. $ORG_COPY_NOTE"
+    org_note "no organization records: $(printf '%q' "$ORG_CLONE") has no $ORG_RECORDS/*.org.yaml at $ORG_REF, the only place they are read from. Fix: in that clone run $ORG_FETCH. $ORG_COPY_NOTE"
     return 4
   fi
 }
 
+org_temp_exports() { printf '%s/ecosystem-org-records-%s' "${TMPDIR:-/tmp}" "$UID"; }
+
 export_org_record() {
-  local folder file tmp
-  folder="$(org_git "$ORG_CLONE" rev-parse --path-format=absolute --git-common-dir)"
-  folder="${folder%$'\r'}/ecosystem-org-records/$ORG_TREE"
+  local git_folder own
+  git_folder="$(org_git "$ORG_CLONE" rev-parse --path-format=absolute --git-common-dir)"
+  export_org_record_into "${git_folder%$'\r'}/ecosystem-org-records" "$@" && return
+  own="$(org_temp_exports)"
+  mkdir -m 700 "$own" 2>/dev/null
+  [[ -O "$own" && ! -L "$own" ]] && export_org_record_into "$own" "$@"
+}
+
+export_org_record_into() {
+  local folder="$1/$ORG_TREE" file tmp
   mkdir -p "$folder" 2>/dev/null
   folder="$(CDPATH='' cd -- "$folder" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })" || return 1
-  file="$folder/$1.org.yaml"
-  if [[ "$(org_git "$ORG_CLONE" hash-object --no-filters "$file")" != "$2" ]]; then
+  file="$folder/$2.org.yaml"
+  if [[ "$(org_git "$ORG_CLONE" hash-object --no-filters "$file")" != "$3" ]]; then
     tmp="$(mktemp "$folder/.tmp.XXXXXX" 2>/dev/null)" || return 1
-    if ! { org_git "$ORG_CLONE" cat-file blob "$2" >"$tmp" && mv -f "$tmp" "$file" 2>/dev/null; }; then
+    if ! { org_git "$ORG_CLONE" cat-file blob "$3" >"$tmp" && mv -f "$tmp" "$file" 2>/dev/null; }; then
       rm -f "$tmp"
       return 1
     fi
@@ -158,7 +178,7 @@ list_org_records() {
     [[ -n "$id" && "${2:-$id}" == "$id" ]] || continue
     rel="$ORG_RECORDS/$id.org.yaml"
     if ! text="$(org_git "$ORG_CLONE" cat-file blob "$oid")"; then
-      org_note "no organization records: this partial clone lacks the content of $rel. Fix: git -C $(printf '%q' "$ORG_CLONE") cat-file blob $oid, which downloads it. $ORG_COPY_NOTE"
+      org_missing_objects_note
       return 4
     fi
     globs="$(org_record_globs <<<"$text")"
@@ -168,7 +188,7 @@ list_org_records() {
     fi
     org_globs_match "$1" "$globs" || continue
     if ! file="$(export_org_record "$id" "$oid")"; then
-      org_note "no organization records: cannot write to ecosystem-org-records in the git folder of $(printf '%q' "$ORG_CLONE"), where readers get $rel. Fix: make that git folder writable for this process. $ORG_COPY_NOTE"
+      org_note "no organization records: cannot write a copy of $rel for its readers, neither in the git folder of $(printf '%q' "$ORG_CLONE") nor in $(printf '%q' "$(org_temp_exports)"). Fix: make one of the two writable for this process. $ORG_COPY_NOTE"
       return 4
     fi
     rows+="$(printf '%s\t%s\t%s:%s' "$id" "$file" "$ORG_REPOSITORY" "$rel")"$'\n'
@@ -193,7 +213,8 @@ The records hold commands that run, so only merged text counts. The repository i
 standards_repository of docs/conventions/source-control.yaml at --ref, never in the work tree.
 The records are those on origin's default branch in its clone, never the files checked out there.
 The clone is STANDARDS_DIR, else the one under the ghq root. Nothing is fetched. The path is an
-export of the record in that clone's git folder: read it, do not edit it.
+export of the record, in that clone's git folder or, where that is read-only, in the temporary
+folder: read it, do not edit it.
 
 Exit 0: printed, or no record matches. 1: no record for <ecosystem>, or its globs match no file.
 2: usage. 3: the repository names no standards repository. 4: it names one whose records cannot
@@ -227,13 +248,12 @@ org_record_main() {
     esac
     shift
   done
-  root="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$root")"
+  root="$(org_git "$root" rev-parse --show-toplevel || printf '%s' "$root")"
   root="${root%$'\r'}"
   find_org_records "$root" "$ref" || return
   list_org_records "$root" "$want"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
   org_record_main "$@"
 fi
