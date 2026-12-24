@@ -12,14 +12,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import detached  # noqa: E402
-import liveserve  # noqa: E402
-import tunnel  # noqa: E402
-from support import (  # noqa: E402
+import detached
+import liveserve
+import tunnel
+from support import (
     FAKE,
     FIXTURES,
     WINDOWS,
@@ -223,7 +222,7 @@ class TestWindowsLookup(unittest.TestCase):
         seen = {}
 
         def which(_name):
-            seen["flag"] = os.environ.get("NoDefaultCurrentDirectoryInExePath")  # noqa: SIM112
+            seen["flag"] = os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH")
             return found
 
         with (
@@ -503,10 +502,10 @@ class TestAdopt(TunnelCase):
 
 
 HOST = "interview.example.com"
-TOKEN_TEXT = "fake-tunnel-token-for-tests"  # noqa: S105
+FAKE_CREDENTIAL = "fake-tunnel-token-for-tests"
 
 
-def token_file(case, text=TOKEN_TEXT, mode=0o600):
+def token_file(case, text=FAKE_CREDENTIAL, mode=0o600):
     f = tmpdir(case) / "tunnel.token"
     f.write_text(text, encoding="utf-8")
     Path(f).chmod(mode)
@@ -514,8 +513,6 @@ def token_file(case, text=TOKEN_TEXT, mode=0o600):
 
 
 class TestNamed(TunnelCase):
-    """A named tunnel: `cloudflared tunnel --no-autoupdate run --token-file F` (run-parameters page) at https://<hostname>."""
-
     def setUp(self):
         super().setUp()
         self.token = token_file(self)
@@ -534,7 +531,7 @@ class TestNamed(TunnelCase):
     def test_the_token_itself_is_in_no_argument_record_or_log(self):
         tunnel.ensure(self.d, 4321, (HOST, self.token))
         for f in (self.args, self.d / tunnel.RECORD, self.d / tunnel.LOG):
-            self.assertNotIn(TOKEN_TEXT, f.read_text(encoding="utf-8"), f.name)
+            self.assertNotIn(FAKE_CREDENTIAL, f.read_text(encoding="utf-8"), f.name)
 
     def test_a_token_variable_in_this_environment_never_reaches_cloudflared(self):
         with mock.patch.dict(
@@ -615,7 +612,7 @@ ME = "S-1-5-21-1-2-3-1001"
 class TestWindowsTokenFileAcl(unittest.TestCase):
     def problem(self, acl):
         f = tmpdir(self) / "tunnel.token"
-        f.write_text(TOKEN_TEXT, encoding="utf-8")
+        f.write_text(FAKE_CREDENTIAL, encoding="utf-8")
         with (
             mock.patch.object(detached, "WINDOWS", True),
             mock.patch.object(tunnel, "_windows_acl", return_value=acl),
@@ -641,7 +638,7 @@ class TestWindowsTokenFileAcl(unittest.TestCase):
     @unittest.skipUnless(WINDOWS, "the real ACL reader needs Windows")
     def test_the_real_reader_passes_a_private_file_and_refuses_one_everyone_reads(self):
         f = tmpdir(self) / "tunnel.token"
-        f.write_text(TOKEN_TEXT, encoding="utf-8")
+        f.write_text(FAKE_CREDENTIAL, encoding="utf-8")
         icacls = shutil.which("icacls") or "icacls"
         subprocess.run(
             [

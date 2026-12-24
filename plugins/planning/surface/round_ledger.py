@@ -10,14 +10,14 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters as _exporters  # noqa: E402
-from interview_store import LINE_CAP  # noqa: E402
-from round_store import (  # noqa: E402
+import exporters as _exporters
+from interview_store import LINE_CAP
+from round_store import (
     EXIT_LEDGER_DIFFERS,
     TEXT_CAP,
     capped_text,
@@ -234,7 +234,7 @@ def edit_ledger(
     check = HERE.parent / "scripts" / "check-open-questions.sh"
     bash = shutil.which("bash") or "bash"
     try:
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and bash runs this plugin's own script
             [bash, str(check), "--ledger", str(path)],
             capture_output=True,
             text=True,

@@ -196,7 +196,7 @@ def resolve_branding(project_root: Path | str | None = None) -> dict:
     else:
         env.pop("CLAUDE_PROJECT_DIR", None)
     try:
-        proc = subprocess.run(  # noqa: S603  # trusted node + repo-bundled VIEW_SETTINGS script
+        proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and node runs this plugin's own script
             cmd,
             cwd=cwd,
             capture_output=True,

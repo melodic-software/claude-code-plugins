@@ -10,13 +10,13 @@ import threading
 import time
 from pathlib import Path
 
-_HERE = Path(__file__).resolve().parent
-for _p in (str(_HERE), str(_HERE.parent)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+if (_TESTS := str(Path(__file__).resolve().parent)) not in sys.path:
+    sys.path.insert(0, _TESTS)
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
+    sys.path.insert(0, _SHARED)
 
-import server  # noqa: E402
-from support import call  # noqa: E402  (sys.path is set just above)
+import server
+from support import call
 
 PEOPLE = 20
 MESSAGES = 500

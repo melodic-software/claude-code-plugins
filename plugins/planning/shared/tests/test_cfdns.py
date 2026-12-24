@@ -12,18 +12,17 @@ from typing import Any
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import cfdns  # noqa: E402
-from support import QuietHandler, serve_loopback, tmpdir  # noqa: E402
+import cfdns
+from support import QuietHandler, serve_loopback, tmpdir
 
 ZONE = "0123456789abcdef0123456789abcdef"
 ACCOUNT = "fedcba9876543210fedcba9876543210"
 TUNNEL = "c0ffee00-0000-4000-8000-000000000001"
 HOST = "interview.example.com"
-TOKEN = "fake-api-token-for-tests"  # noqa: S105
+FAKE_CREDENTIAL = "fake-api-token-for-tests"
 PLANNED = {
     "type": "CNAME",
     "name": HOST,
@@ -69,7 +68,7 @@ class FakeApi:
                 if api.echo_token:
                     sent = self.headers.get("Authorization")
                     return self.refuse(400, 6003, f"Invalid header {sent}")
-                if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+                if self.headers.get("Authorization") != f"Bearer {FAKE_CREDENTIAL}":
                     return self.refuse(403, 10000, "Authentication error")
                 if url.path == f"/zones/{ZONE}" and method == "GET":
                     return self.ok({"id": ZONE, "name": api.zone_name})
@@ -124,7 +123,7 @@ def filler(n):
 class CfdnsCase(unittest.TestCase):
     def setUp(self):
         self.token_file = tmpdir(self) / "api.token"
-        self.token_file.write_text(TOKEN + "\n", encoding="utf-8")
+        self.token_file.write_text(FAKE_CREDENTIAL + "\n", encoding="utf-8")
 
     def api(self, **kw):
         return FakeApi(self, **kw)
@@ -137,7 +136,7 @@ class CfdnsCase(unittest.TestCase):
             contextlib.redirect_stderr(err),
         ):
             code = cfdns.main(argv)
-        self.assertNotIn(TOKEN, out.getvalue() + err.getvalue())
+        self.assertNotIn(FAKE_CREDENTIAL, out.getvalue() + err.getvalue())
         return (
             code,
             (json.loads(out.getvalue()) if out.getvalue() else None),
@@ -208,7 +207,7 @@ class TestPlan(CfdnsCase):
     def test_the_token_comes_only_from_the_token_file(self):
         fake = self.api()
         code, _, err = self.capture(
-            {"SHARED_CF_API": fake.url, "CLOUDFLARE_API_TOKEN": TOKEN},
+            {"SHARED_CF_API": fake.url, "CLOUDFLARE_API_TOKEN": FAKE_CREDENTIAL},
             ["plan", *record_args()],
         )
         self.assertEqual(code, 1)

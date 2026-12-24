@@ -7,19 +7,19 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters as _exporters  # noqa: E402
-from round_register import round_entries, scope_line  # noqa: E402
-from round_render import (  # noqa: E402
+import exporters as _exporters
+from round_register import round_entries, scope_line
+from round_render import (
     FenceState,
     fence_step,
     question_id,
 )
-from round_store import read_input, replace_text  # noqa: E402
+from round_store import read_input, replace_text
 
 exporters: Any = _exporters
 
@@ -127,7 +127,7 @@ def _run_round_check(path: Path, a: Any) -> str:
     ]
     bash = shutil.which("bash") or "bash"
     try:
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and bash runs this plugin's own script
             [bash, str(ROUND_CHECK), *args],
             capture_output=True,
             text=True,

@@ -682,8 +682,7 @@ report_gap() {
 sorted_gaps=""
 [[ -z "$declared_gaps" ]] || sorted_gaps="$(printf '%s' "$declared_gaps" | sort -n -k1,1)"
 prev=0
-# shellcheck disable=SC2086 # deliberate: one id per word
-for n in $(printf '%s\n' $ids_in_order | sort -n); do
+for n in $(tr -s '[:space:]' '\n' <<<"$ids_in_order" | sort -n); do
   [[ "$n" -gt $((prev + 1)) ]] && report_gap $((prev + 1)) $((n - 1))
   prev="$n"
 done

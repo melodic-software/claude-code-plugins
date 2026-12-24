@@ -10,13 +10,13 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from round_ledger import edit_ledger  # noqa: E402
-from round_store import ledger_lock, now, plugin_version, read_input  # noqa: E402
+from round_ledger import edit_ledger
+from round_store import ledger_lock, now, plugin_version, read_input
 
 OWNER_HEADING = "## Owner session"
 OWNER_LINE = re.compile(r"^- ([^\s|=]+) \| ([^\s|=]+) \| (\S+)\s*$")

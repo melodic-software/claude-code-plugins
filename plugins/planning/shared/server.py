@@ -28,17 +28,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import detached  # noqa: E402  (beside this file; sys.path is set just above)
-import liveserve  # noqa: E402
-import session  # noqa: E402
-import session_bridge  # noqa: E402
-import share as share_cli  # noqa: E402  (state() has a local named share)
-import tunnel  # noqa: E402
-from session import DomainError  # noqa: E402
+import detached
+import liveserve
+import session
+import session_bridge
+import share as share_cli
+import tunnel
+from session import DomainError
 
 NAME = "shared"
 SECRETS = share_cli.SECRETS
@@ -999,6 +998,7 @@ def raw_answer(code, reason, body):
 def linger(sock, seconds, limit, read=None):
     read = read or sock.recv
     with contextlib.suppress(OSError, ValueError):
+        # RFC 9112 section 9.6
         sock.shutdown(socket.SHUT_WR)
         deadline = time.monotonic() + seconds
         while limit > 0 and (wait := deadline - time.monotonic()) > 0:

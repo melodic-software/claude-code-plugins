@@ -12,14 +12,13 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import detached  # noqa: E402
-import server  # noqa: E402
-import session  # noqa: E402
-from support import call, tmpdir  # noqa: E402
+import detached
+import server
+import session
+from support import call, tmpdir
 
 PEOPLE = 20
 WRITE_EVERY = 1.05

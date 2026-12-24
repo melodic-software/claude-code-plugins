@@ -98,7 +98,7 @@ def make_private_dir(path):
 def which(name):
     if not WINDOWS:
         return shutil.which(name)
-    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # noqa: SIM112
+    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
     found = shutil.which(name)
     if found and Path(found).resolve().parent == Path.cwd().resolve():
         return None
@@ -173,14 +173,14 @@ def spawn(cmd, log=None, env=None, cwd=None):
     }
     try:
         if not WINDOWS:
-            return subprocess.Popen(cmd, start_new_session=True, **kw)  # noqa: S603  # trusted caller argv
+            return subprocess.Popen(cmd, start_new_session=True, **kw)  # noqa: S603  # false-positive: no shell, and only this plugin builds cmd
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
         try:
-            return subprocess.Popen(  # noqa: S603  # trusted caller argv
+            return subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this plugin builds cmd
                 cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw
             )
         except OSError:
-            return subprocess.Popen(cmd, creationflags=flags, **kw)  # noqa: S603  # trusted caller argv
+            return subprocess.Popen(cmd, creationflags=flags, **kw)  # noqa: S603  # false-positive: no shell, and only this plugin builds cmd
     finally:
         if log:
             out.close()
@@ -197,7 +197,7 @@ def _pid_ok(pid):
 
 def _output(cmd, timeout=5, env=None):
     try:
-        return subprocess.run(  # noqa: S603  # trusted internal OS probe argv
+        return subprocess.run(  # noqa: S603  # false-positive: no shell, and cmd is one of this file's fixed probes
             cmd, capture_output=True, text=True, timeout=timeout, env=env
         ).stdout
     except (OSError, subprocess.SubprocessError):

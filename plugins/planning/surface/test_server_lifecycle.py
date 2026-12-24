@@ -12,12 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import round_store  # noqa: E402
-import server_lifecycle  # noqa: E402
+import round_store
+import server_lifecycle
 
 
 class TestServerLifecycleIsolation(unittest.TestCase):

@@ -13,12 +13,11 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import detached  # noqa: E402  (beside this file; sys.path is set just above)
-import session_bridge  # noqa: E402
+import detached
+import session_bridge
 
 MAX_BYTES = 50 * 1024 * 1024
 MAX_FILES = 2000

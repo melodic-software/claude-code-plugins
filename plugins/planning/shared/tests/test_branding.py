@@ -10,12 +10,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import server  # noqa: E402
-from support import call, tmpdir  # noqa: E402
+import server
+from support import call, tmpdir
 
 for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_git_var, None)

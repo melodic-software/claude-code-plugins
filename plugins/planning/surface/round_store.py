@@ -9,14 +9,14 @@ from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import IO, Any, NoReturn, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import schema as _schema  # noqa: E402
-from file_replace import replace_file  # noqa: E402
-from interview_store import SCHEMA_VERSION, load_json, save_json  # noqa: E402
+import schema as _schema
+from file_replace import replace_file
+from interview_store import SCHEMA_VERSION, load_json, save_json
 
 LOCK_NAME = "questions.json.lock"
 LOCK_SECONDS = 10

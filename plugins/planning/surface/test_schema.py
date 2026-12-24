@@ -7,11 +7,10 @@ import sys
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import schema  # noqa: E402
+import schema
 
 FIXTURES = HERE / "tests" / "fixtures"
 

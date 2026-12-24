@@ -22,7 +22,6 @@ print(*sorted(found))
 
 
 def server_modules_loaded_by(module: str) -> str:
-    """The server-side modules a fresh process loads when it imports module."""
     p = subprocess.run(  # noqa: S603
         [sys.executable, "-c", LOADED, str(HERE), module],
         capture_output=True,

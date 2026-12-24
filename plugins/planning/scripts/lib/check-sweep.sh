@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # check-open-questions.sh sets fence_awk, ledger, seen_ids and trimmed
+# shellcheck disable=SC2154 # false-positive: check-open-questions.sh sets fence_awk, ledger, seen_ids and trimmed
 
 quote_matches_file() {
   local basis="$1" outside="$1" has_url="" readable="" windows="" path line root rest span

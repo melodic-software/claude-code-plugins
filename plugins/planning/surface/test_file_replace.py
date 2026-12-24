@@ -15,13 +15,12 @@ from collections.abc import Callable, Generator
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import interview_server  # noqa: E402
-import round_ledger  # noqa: E402
-import round_store  # noqa: E402
+import interview_server
+import round_ledger
+import round_store
 
 LEDGER = (
     "# Interview ledger\n\n## Open-question register\n\n"

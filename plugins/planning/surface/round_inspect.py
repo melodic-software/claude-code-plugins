@@ -8,20 +8,20 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters as _exporters  # noqa: E402
-from interview_responses import (  # noqa: E402
+import exporters as _exporters
+from interview_responses import (
     proposal_answer,
     release_user_holds,
     unhandled_events,
 )
-from interview_state import derive_states  # noqa: E402
-from interview_store import EMPTY_RESPONSES, load_json  # noqa: E402
-from round_store import load  # noqa: E402
+from interview_state import derive_states
+from interview_store import EMPTY_RESPONSES, load_json
+from round_store import load
 
 exporters: Any = _exporters
 

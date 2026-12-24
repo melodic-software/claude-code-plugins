@@ -77,7 +77,6 @@
     return q.length <= s.max ? s.prefix + q : "";
   }
 
-  /** A pasted reply: trailing "Title - https://..." lines become sources, the rest the summary. */
   function parseReply(text) {
     const lines = String(text ?? "").replace(/\r\n?/g, "\n").trimEnd().split("\n");
     const sources = [];

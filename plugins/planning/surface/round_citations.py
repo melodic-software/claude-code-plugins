@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters as _exporters  # noqa: E402
-from round_render import (  # noqa: E402
+import exporters as _exporters
+from round_render import (
     FenceState,
     eol_of,
     fence_step,
@@ -25,7 +25,7 @@ from round_render import (  # noqa: E402
     render_round,
     write_raw,
 )
-from round_store import read_input  # noqa: E402
+from round_store import read_input
 
 exporters: Any = _exporters
 
@@ -44,7 +44,7 @@ LOOKUP = re.compile(
 def repo_top(folder: Path) -> Path | None:
     git = shutil.which("git") or "git"
     try:
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and the program is git
             [git, "-C", str(folder), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,

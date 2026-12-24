@@ -199,7 +199,7 @@ def repo_root(data_dir):
 
 def run_quiet(cmd):
     try:
-        p = subprocess.run(  # noqa: S603
+        p = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program
             cmd,
             capture_output=True,
             text=True,

@@ -44,20 +44,19 @@ import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import cfdns  # noqa: E402  (beside this file; sys.path is set just above)
-import detached  # noqa: E402
-import session_bridge as bridge  # noqa: E402
-import share_summary  # noqa: E402
-import tunnel  # noqa: E402
-from share_summary import cmd_logs as cmd_logs  # noqa: E402
-from share_summary import log_lines as log_lines  # noqa: E402
-from share_summary import summarize as summarize  # noqa: E402
-from share_summary import summary_sections as summary_sections  # noqa: E402
-from share_summary import summary_text as summary_text  # noqa: E402
+import cfdns
+import detached
+import session_bridge as bridge
+import share_summary
+import tunnel
+from share_summary import cmd_logs as cmd_logs
+from share_summary import log_lines as log_lines
+from share_summary import summarize as summarize
+from share_summary import summary_sections as summary_sections
+from share_summary import summary_text as summary_text
 
 NAME = "shared"
 SECRETS = ".shared-secrets.json"
@@ -346,8 +345,6 @@ def named_config(d, a):
 
 
 def lease_target(hostname):
-    """The connection the lease probe asks https://<hostname> through. SHARED_LEASE_ORIGIN (tests) sends it to a loopback
-    http origin instead, with the same Host."""
     origin = urllib.parse.urlsplit(os.environ.get("SHARED_LEASE_ORIGIN") or "")
     if origin.scheme == "http" and origin.hostname in ("127.0.0.1", "localhost"):
         return http.client.HTTPConnection(
@@ -398,6 +395,7 @@ def link_holder(hostname):
 
 
 def run_token_ids(token_file):
+    # TunnelToken: https://github.com/cloudflare/cloudflared/blob/2026.9.3/connection/connection.go
     try:
         doc = json.loads(
             base64.b64decode(

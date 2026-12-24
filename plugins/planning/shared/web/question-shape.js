@@ -167,8 +167,7 @@
     if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
     window.dispatchEvent(new Event("core-viewport"));
   }
-  // iOS can hand a resize handler an offsetTop of 0 that reads right a moment later
-  // (https://bugs.webkit.org/show_bug.cgi?id=237851), and may send no event after it: measure again two frames on.
+  // iOS offsetTop reads 0 at first: https://bugs.webkit.org/show_bug.cgi?id=237851
   const refit = () => { fitViewport(); requestAnimationFrame(() => requestAnimationFrame(fitViewport)); };
   vv?.addEventListener("resize", refit);
   vv?.addEventListener("scroll", refit);

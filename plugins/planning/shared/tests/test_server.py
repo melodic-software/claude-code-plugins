@@ -19,15 +19,14 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import detached  # noqa: E402
-import server  # noqa: E402
-import session  # noqa: E402
-import tunnel  # noqa: E402
-from support import (  # noqa: E402
+import detached
+import server
+import session
+import tunnel
+from support import (
     CLOSED_ORIGIN,
     FAKE,
     FIXTURES,
@@ -36,6 +35,7 @@ from support import (  # noqa: E402
     call,
     connector,
     free_edge,
+    server_log,
     share,
     tmpdir,
     wait_for,
@@ -2945,18 +2945,11 @@ class TestClientLog(LogCase):
                 },
             )
             guest = {"X-Session-Secret": out["secret"]}
-
-            def log():
-                return (d / "server.log").read_text(encoding="utf-8")
-
             self.assertEqual(
                 call(app.guest_port, "POST", "/api/client-log", self.SUMMARY, guest)[0],
                 200,
             )
-            self.assertTrue(
-                wait_for(lambda: " summary-batch summaries=1 " in log(), seconds=10),
-                log(),
-            )
+            self.wait_for_first_batch(d)
             for gap in (5, 6):
                 self.assertEqual(
                     call(
@@ -2969,9 +2962,18 @@ class TestClientLog(LogCase):
                     200,
                 )
             app.shutdown()
-        self.assertEqual(log().count(" summary-batch summaries=1 "), 1, log())
-        self.assertIn("gap=5", log().splitlines()[-1].replace("\\u0020", " "))
-        self.assertIn(" summary-batch summaries=2 ", log().splitlines()[-1])
+        log = server_log(d)
+        self.assertEqual(log.count(" summary-batch summaries=1 "), 1, log)
+        self.assertIn("gap=5", log.splitlines()[-1].replace("\\u0020", " "))
+        self.assertIn(" summary-batch summaries=2 ", log.splitlines()[-1])
+
+    def wait_for_first_batch(self, folder):
+        self.assertTrue(
+            wait_for(
+                lambda: " summary-batch summaries=1 " in server_log(folder), seconds=10
+            ),
+            server_log(folder),
+        )
 
     def batch(self):
         line = self.entry_for(" summary-batch ")
@@ -3088,11 +3090,7 @@ class TestClientLog(LogCase):
             )
             app.hold_summary("pv=0a1b2c3d gap=5", "safari phone")
             app.serve()
-            log = lambda: (d / "server.log").read_text(encoding="utf-8")  # noqa: E731
-            self.assertTrue(
-                wait_for(lambda: " summary-batch summaries=1 " in log(), seconds=10),
-                log(),
-            )
+            self.wait_for_first_batch(d)
         self.assertGreater(app.sync_tunnel.call_count, 0)
 
     def test_feature_counts_add_up_across_people_with_no_pid_and_no_text(self):

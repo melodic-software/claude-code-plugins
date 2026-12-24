@@ -37,11 +37,10 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import tunnel  # noqa: E402  (beside this file; sys.path is set just above)
+import tunnel
 
 API = "https://api.cloudflare.com/client/v4"
 ID = re.compile(r"[0-9a-f]{32}")
@@ -92,7 +91,7 @@ def api_base():
 def request(token, method, path, query=None, body=None):
     url = api_base() + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(  # noqa: S310  # scheme validated by api_base() to https or loopback http
+    req = urllib.request.Request(  # noqa: S310  # false-positive: api_base() allows only https and loopback http
         url,
         data=data,
         method=method,
@@ -106,7 +105,7 @@ def request(token, method, path, query=None, body=None):
         return Refused(1, f"{method} {path}: {message}".replace(token, "[token]"))
 
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310  # scheme validated by api_base() to https or loopback http
+        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310  # false-positive: api_base() allows only https and loopback http
             doc = json.loads(resp.read())
     except urllib.error.HTTPError as exc:
         try:

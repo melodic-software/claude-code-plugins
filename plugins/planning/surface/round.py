@@ -135,13 +135,13 @@ import shlex
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(HERE))
-import exporters  # noqa: E402
-import schema  # noqa: E402
-import session_bridge as bridge  # noqa: E402
-from interview_responses import (  # noqa: E402
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+import exporters
+import schema
+import session_bridge as bridge
+from interview_responses import (
     chain_end,
     check_alt,
     clear_hold,
@@ -151,27 +151,27 @@ from interview_responses import (  # noqa: E402
     release_user_holds,
     unhandled_events,
 )
-from interview_server import NAME, Settings, repo_root  # noqa: E402
-from interview_state import derive_states, unchecked_constraints  # noqa: E402
-from interview_store import (  # noqa: E402
+from interview_server import NAME, Settings, repo_root
+from interview_state import derive_states, unchecked_constraints
+from interview_store import (
     EMPTY_RESPONSES,
     LINE_CAP,
     load_json,
 )
-from question_shape import restates  # noqa: E402
-from round_citations import (  # noqa: E402
+from question_shape import restates
+from round_citations import (
     LINK_FORMS,
     cmd_measures,
     cmd_show,
 )
-from round_fmt import (  # noqa: E402
+from round_fmt import (
     cmd_fmt,
 )
-from round_inspect import (  # noqa: E402
+from round_inspect import (
     cmd_status,
     newest_round,
 )
-from round_ledger import (  # noqa: E402
+from round_ledger import (
     cmd_export,
     cmd_export_ledger,
     cmd_import_ledger,
@@ -185,10 +185,10 @@ from round_ledger import (  # noqa: E402
     report_notes,
     write_synced_ledger,
 )
-from round_ledger_init import (  # noqa: E402
+from round_ledger_init import (
     cmd_init,
 )
-from round_lint import (  # noqa: E402
+from round_lint import (
     ASKS_USER_LEAD,
     lint_questions,
     rec_asks_user,
@@ -199,18 +199,18 @@ from round_lint import (  # noqa: E402
     warn_rec_visual,
     warn_unreferenced_facts,
 )
-from round_register import (  # noqa: E402
+from round_register import (
     ROW_STATUSES,
     cmd_answer,
     cmd_next_id,
     cmd_register,
     cmd_scope_check,
 )
-from round_render import (  # noqa: E402
+from round_render import (
     LEVELS,
     level_arg,
 )
-from round_store import (  # noqa: E402
+from round_store import (
     CONTEXT_CAP,
     EXIT_REFUSED,
     TEXT_CAP,
@@ -224,11 +224,11 @@ from round_store import (  # noqa: E402
     sidecar_lock,
     warn,
 )
-from round_validate import (  # noqa: E402
+from round_validate import (
     cmd_doctor,
     cmd_validate,
 )
-from server_lifecycle import (  # noqa: E402
+from server_lifecycle import (
     cmd_ensure_running,
     cmd_lease,
     cmd_stop,

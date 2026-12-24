@@ -19,12 +19,11 @@ import unittest
 from pathlib import Path
 from typing import Any, ClassVar
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters  # noqa: E402
-from interview_server import rebuild_responses  # noqa: E402
+import exporters
+from interview_server import rebuild_responses
 
 ROUND = HERE / "round.py"
 CHECK = HERE.parent / "scripts" / "check-open-questions.sh"
@@ -112,7 +111,7 @@ class SessionCase(unittest.TestCase):
         )
 
     def rp(self, *args, d=None):
-        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        p = subprocess.run(
             [sys.executable, str(ROUND), "--dir", str(d or self.dir), *args],
             capture_output=True,
             text=True,
@@ -128,7 +127,7 @@ class SessionCase(unittest.TestCase):
 
     def check(self, *args):
         self.assertIsNotNone(BASH, "bash not on PATH")
-        p = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+        p = subprocess.run(
             [BASH, str(CHECK), *[str(a) for a in args]],
             capture_output=True,
             text=True,
@@ -801,7 +800,7 @@ class TestExportBrief(SessionCase):
             )
         _, plan = self.merged_plan(self.PLAN_HEAD + self.STALE + self.PLAN_TAIL)
         bash_exe = BASH or "bash"
-        org = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+        org = subprocess.run(
             [
                 bash_exe,
                 str(REPO / "lib" / "org-standards.sh"),
@@ -825,7 +824,7 @@ class TestExportBrief(SessionCase):
                 "the standards org layer's .markdownlint-cli2.jsonc could not be read"
             )
         shutil.copy(config, self.tmp)
-        p = subprocess.run(  # noqa: S603  # trusted markdownlint executable resolved via shutil.which
+        p = subprocess.run(
             [MARKDOWNLINT, plan.name],
             cwd=self.tmp,
             capture_output=True,
@@ -4487,7 +4486,7 @@ class TestHeldRowProperty(SessionCase):
         return q
 
     def build(self, seed):
-        rnd = random.Random(seed)  # noqa: S311  # deterministic seeded PRNG for property test
+        rnd = random.Random(seed)  # noqa: S311  # false-positive: a seeded generator repeats each test case
         prefix = "Q" if seed % 2 == 0 else "H"
         qs, rows = [], {}
         expect: dict[str, Any] = {

@@ -15,13 +15,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-SHARED = HERE.parent
-FIXTURES = HERE / "fixtures"
-if str(SHARED) not in sys.path:
+if str(SHARED := Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(SHARED))
 
-import detached  # noqa: E402  (sys.path is set just above)
+import detached
+
+HERE = Path(__file__).resolve().parent
+FIXTURES = HERE / "fixtures"
 
 WINDOWS = os.name == "nt"
 FAKE = str(FIXTURES / ("fake_cloudflared.py" if WINDOWS else "fake-cloudflared.sh"))
@@ -270,6 +270,10 @@ def env(**extra):
     for k in [k for k, v in extra.items() if v is None]:
         out.pop(k, None)
     return out
+
+
+def server_log(folder):
+    return (folder / "server.log").read_text(encoding="utf-8")
 
 
 def share(d, *args, environ=None, timeout=90):

@@ -14,20 +14,19 @@ import unittest
 from pathlib import Path
 from typing import Any, ClassVar
 
-HERE = Path(__file__).resolve().parent
-SHARED = HERE.parent
-SCHEMA_DIR = SHARED / "schema"
-FIXTURES = HERE / "fixtures"
-SURFACE = SHARED.parent / "surface"
-OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
-if str(SURFACE) not in sys.path:
+if str(SURFACE := Path(__file__).resolve().parents[2] / "surface") not in sys.path:
     sys.path.append(str(SURFACE))
 
-import schema  # noqa: E402
+import schema
 
-if str(SHARED) not in sys.path:
+if str(SHARED := Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(SHARED))
-import session  # noqa: E402
+
+import session
+
+SCHEMA_DIR = SHARED / "schema"
+FIXTURES = SHARED / "tests" / "fixtures"
+OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
 
 STATE = schema.load("state", SCHEMA_DIR)
 OPS = schema.load("ops", SCHEMA_DIR)

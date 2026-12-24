@@ -6,13 +6,13 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import question_shape as _question_shape  # noqa: E402
-from round_store import REC_BUDGET, warn  # noqa: E402
+import question_shape as _question_shape
+from round_store import REC_BUDGET, warn
 
 _question_shape_mod: Any = _question_shape
 _withheld: Any = _question_shape_mod.withheld

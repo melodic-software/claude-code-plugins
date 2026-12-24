@@ -12,17 +12,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import detached  # noqa: E402  (beside this file; sys.path is set just above)
+import detached
 
 RECORD = ".shared-tunnel.json"
 LOG = "cloudflared.log"
 LOCK = ".shared-tunnel.lock"
+# https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/
 URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 BANNER = re.compile(r"\|\s+(" + URL.pattern + r")/?\s+\|")
+# https://github.com/cloudflare/cloudflared/blob/2026.9.3/connection/observer.go
 READY = re.compile(r"Registered tunnel connection")
 CONNECTOR = re.compile(
     r"Generated Connector ID: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
@@ -56,6 +57,7 @@ def binary():
 def _command(exe, port, hostname="", token_file=""):
     head = detached.python(exe) if exe.endswith(".py") else [exe]
     if hostname:
+        # https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/
         return [*head, "tunnel", "--no-autoupdate", "run", "--token-file", token_file]
     return [*head, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"]
 
