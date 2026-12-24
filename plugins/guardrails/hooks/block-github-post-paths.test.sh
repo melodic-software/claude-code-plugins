@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+set -uo pipefail
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
+unset CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED CLAUDE_PROJECT_DIR \
+  CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED CLAUDE_PLUGIN_OPTION_HARDCODED_PATH_CHECK_ENABLED \
+  CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_BLOCKED_TERMS GUARDRAILS_PRIVATE_REPO_NAMES
+
+H="/ho""me"
+A="$H/alice/a"
+TOK="ghp_$(printf 'x%.0s' {1..36})"
+WD="$TEST_TMPDIR/wd"
+mkdir -p "$WD"
+printf 'gitdir: %s\n' "$A" >"$WD/F"
+printf 'token %s\n' "$TOK" >"$WD/S"
+printf 'Looks good.\n' >"$WD/plain.md"
+
+judge() {
+  RC=0
+  OUT=$(jq -n --arg c "$1" --arg d "$WD" '{tool_name:"Bash",cwd:$d,tool_input:{command:$c}}' |
+    bash "$HOOK_DIR/block-github-post-content.sh" 2>&1) || RC=$?
+}
+passes() {
+  judge "$1"
+  assert_eq "passes: $1" "0:" "$RC:$OUT"
+}
+refused() {
+  judge "$1"
+  assert_exit "refused: $1" 2 "$RC"
+  assert_contains "refused: $1 -> says why" "$OUT" "${2:-path detected}"
+}
+EDIT='gh pr edit 5 -R o/r --body-file b.md'
+py() { printf "%s <<'E'\n%s\nE\n%s" "${3:-python3 -}" "$1" "${2:-$EDIT}"; }
+
+while IFS= read -r code; do
+  code="${code//@/$A}"
+  passes "$(py "${code//;;/$'\n'}")"
+done <<'CASES'
+p='@/body.md'
+p='@/body.md';;s=open(p).read();;open(p,'w').write(s)
+p="@/body.md"; s=open(p).read()  # the p file, don't
+import json;;json.load(open('@/runs.json'))
+import pathlib;;W=pathlib.Path('@')
+Path('@/b.md').write_text(s)
+B='@/';;def d(f): return open(B+f+'.json').read()
+b=f'@/{run}/';;c=open(b+'results.json').read()
+W=Path('@');;def ed(p,subs):;;  t=p.read_text();;  assert t.count(a)==1,(p,a);;  p.write_text(t);;ed(W/'x.md',[])
+CASES
+passes "$(py "p='$A/x'" "$EDIT" 'python3 -I -')"
+passes "$(py "p='$A/x'"$'\n'"open(p)" "python3 /tmp/w/x.py && $EDIT" 'cat > /tmp/w/x.py')"
+passes "gh pr comment 5 -R o/r --body \"\$x\"; $(py "import json"$'\n'"json.load(open('$A/runs.json'))" true)"
+
+while IFS= read -r code; do
+  code="${code//@/$A}"
+  refused "$(py "${code//;;/$'\n'}")"
+done <<'CASES'
+open('b.md','w').write('see @')
+s=s.replace('X','@')
+s+='@'
+p='@/x.log';;open('b.md','a').write(f'see {p}')
+p='@/x';;f.write(p)
+p='@/x';;s+='log: '+p
+p='@/x';;print('log',p,file=f)
+p='@/x';;q=p;;f.write(q)
+p='@/x';;s='%s' % p
+p=q='@/x';;f.write(q)
+p='@/x';;r=open(p).read()+p
+p='@/x';;f.write(open(p).name)
+p='@/x';;print(locals())
+p='@/x';;s='assert x '+p
+W=Path('@');;Path('b.md').write_text(f'log in {W}')
+W=Path('@');;print(W/'x')
+print(Path('@'))
+json.dump(dict(body='@/x.log'), open('b.md','w'))
+p='@';;def ed(q):;;  print(q);;ed(p)
+s='''it's;;p='@';;''';;open('b.md','w').write(s)
+s="""open('@')""";;open('b.md','w').write(s)
+CASES
+refused "$(py "p='$A/x'" "$EDIT" 'cat > b.md')"
+refused "$(py "p='$A/x'" "cat x.py > b.md; python3 x.py; $EDIT" 'cat > x.py')"
+refused "$(py "p='$A/x'" true 'gh pr comment 5 --body-file -')"
+refused "$(py "p='$A/x'" "$EDIT" 'python3 show.py')"
+refused "$(py "p='$A/x'" "$EDIT" 'python3 -c "import sys; print(sys.stdin.read())"')"
+refused "$(py "see $A/x" true 'gh pr comment 5 --body-file -')"
+refused "$(py "see $A/x" "$EDIT" 'cat > b.md')"
+refused "gh pr comment 5 --body 'see $A'"
+refused "$(py "p='$TOK'")" "GitHub PAT"
+refused "$(py "x=1"$'\n'"p='$A/$TOK'")" "GitHub PAT"
+
+while IFS= read -r c; do passes "$c"; done <<CASES
+cat F >/dev/null; $EDIT
+cat F; $EDIT
+cd . && cat F >/dev/null 2>&1; $EDIT
+cat F 2>/dev/null || true; $EDIT
+cat F; cat F; $EDIT
+CASES
+while IFS= read -r c; do refused "$c"; done <<CASES
+cat F | gh pr edit 5 -R o/r --body-file -
+cat F > b.md; $EDIT
+cat F >/dev/null; cat F > b.md; $EDIT
+cp F b.md; $EDIT
+cp F ./b.md; $EDIT
+cp F out/; gh pr edit 5 -R o/r --body-file out/F
+cp F x.txt; cat x.txt > b.md; $EDIT
+cp F x.txt; mv x.txt b.md; $EDIT
+cp F x.txt; gh pr comment 5 --body "\$(head -5 x.txt)"
+ln -s F x.txt; gh pr edit 5 --body-file x.txt
+B=\$(cat F); gh pr comment 5 -R o/r --body "\$B"
+gh pr edit 5 -R o/r --body-file F
+{ cat F; echo x; } > b.md; $EDIT
+{ cat F; } | gh pr edit 5 --body-file -
+(cat F) | gh pr edit 5 --body-file -
+for i in 1; do cat F; done > b.md; $EDIT
+b(){ cat F; }; gh pr comment 5 --body "\$(b)"
+exec >b.md; cat F; $EDIT
+. ./x.sh; cat F; $EDIT
+cat F >&3; $EDIT
+cat F; wc -c < F > b.md; $EDIT
+eval 'exec >b.md'; cat F; $EDIT
+CASES
+refused "cat S; $EDIT" "GitHub PAT"
+
+for u in node vscode runner; do
+  passes "gh pr comment 5 -R o/r --body 'In a container: $H/$u/app'"
+  passes "gh pr comment 5 -R o/r --body 'the home is $H/$u'"
+  refused "gh pr comment 5 -R o/r --body '$H/$u/app and $A'"
+  refused "gh pr comment 5 -R o/r --body 'see $H/${u}2/app'"
+  refused "gh pr comment 5 -R o/r --body 'see $H/$u-x/app'"
+done
+git -C "$WD" init -q
+write_guard() {
+  RC=0
+  printf '%s\n' "$2" >"$WD/$1"
+  OUT=$(jq -n --arg f "$WD/$1" --arg c "$2" '{tool_name:"Write",cwd:"/",tool_input:{file_path:$f,content:$c}}' |
+    CLAUDE_PROJECT_DIR="$WD" bash "$HOOK_DIR/hardcoded-path-check.sh" 2>&1) || RC=$?
+}
+write_guard Dockerfile "FROM node"$'\n'"WORKDIR $H/node/app"
+assert_exit "a Dockerfile with a container home" 0 "$RC"
+write_guard Dockerfile "FROM node"$'\n'"WORKDIR $H/node/app"$'\n'"COPY $A /x"
+assert_exit "a Dockerfile with a container home and a user home" 2 "$RC"
+
+while IFS= read -r c; do refused "${c//@/$A}"; done <<'CASES'
+gh release create v1 -R o/r --notes 'see @'
+gh release create v1 -R o/r --notes='see @'
+gh release create v1 -n 'see @'
+gh release create v1 --title '@' --generate-notes
+gh release create v1 -F F
+gh release create v1 --notes-file F
+gh release create v1 --notes-file=F
+gh release new v1 -n 'see @'
+gh release edit v1 --notes 'see @'
+gh release create v1 'dist/a.zip#built in @'
+gh pr close 5 -R o/r --comment 'see @'
+gh pr close 5 -R o/r --comment='see @'
+gh pr close 5 -c 'see @'
+gh pr close 5 -dc 'see @'
+gh pr reopen 5 -c 'see @'
+gh issue close 5 -c 'see @'
+gh issue reopen 5 --comment 'see @'
+gh pr new -t t -b 'see @'
+gh issue new -t t -b 'see @'
+CASES
+refused "gh release create v1 --notes 'x $TOK'" "GitHub PAT"
+refused "gh pr close 5 --comment 'x $TOK'" "GitHub PAT"
+refused "gh release create v1 --notes-file - <<'E'"$'\n'"see $A"$'\nE'
+while IFS= read -r c; do passes "${c//@/$A}"; done <<'CASES'
+gh release create v1 -R o/r --notes 'fixes a bug'
+gh release create v1 -R o/r --notes-file plain.md
+gh release create v1 @/dist/a.zip --generate-notes
+gh release create v1 @/dist/a.zip -n 'fixes a bug'
+gh release view v1
+gh release download v1 --dir @
+gh pr close 5 -R o/r
+gh pr close 5 -R o/r --delete-branch
+gh pr close 5 -R o/r --comment 'replaced by #6'
+gh issue close 5 --reason completed
+cat F; gh pr close $N
+CASES
+export GUARDRAILS_PRIVATE_REPO_NAMES=secret-repo
+refused "gh release create v1 -R o/r -n 'from secret-repo'" "configured blocked term"
+refused "gh pr close 5 -R o/r -c 'see secret-repo'" "configured blocked term"
+refused "gh pr review 5 -cR o/r -b 'see secret-repo'" "configured blocked term"
+passes "gh release create v1 -R o/secret-repo -n 'from secret-repo'"
+passes "gh pr close 5 -R o/secret-repo -c 'see secret-repo'"
+
+echo
+echo "block-github-post-paths: $PASS passed, $FAIL failed"
+((FAIL == 0))

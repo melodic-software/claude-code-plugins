@@ -45,6 +45,7 @@ ghpost::reset() {
   GHPOST_HD_PREV=""
   GHPOST_HD_CUR=""
   GHPOST_DEPTH=0
+  GHPOST_PATHS_READ=0
 }
 
 ghpost::_lead_to() {
@@ -176,6 +177,50 @@ ghpost::gh_body() {
       *) ;;
     esac
   done
+}
+
+ghpost::gh_has_comment() {
+  local a
+  for a in "$@"; do
+    [[ "$a" == --comment || "$a" == --comment=* || "$a" =~ ^-[a-z]*c ]] && return 0
+  done
+  return 1
+}
+
+ghpost::gh_release() {
+  local a pos=0 text=0 flags=1
+  GHPOST_WORDS=()
+  while (($#)); do
+    a="$1"
+    shift
+    if ((flags)); then
+      case "$a" in
+        --) flags=0 ;;
+        -F | --notes-file) ghpost::file_operand "${1-}" && text=1 ;;
+        --notes-file=*) ghpost::file_operand "${a#--notes-file=}" && text=1 ;;
+        -F?*) ghpost::file_operand "${a#-F}" && text=1 ;;
+        -n* | -t* | --notes | --notes=* | --title | --title=*) text=1 ;;
+        *) ;;
+      esac
+      if [[ "$a" == -* ]]; then
+        GHPOST_WORDS+=("$a")
+        case "$a" in
+          -F | --notes-file | -n | --notes | -t | --title | -R | --repo | --target | --discussion-category | --notes-start-tag)
+            (($#)) && GHPOST_WORDS+=("$1") && shift
+            ;;
+          *) ;;
+        esac
+        continue
+      fi
+    fi
+    if ((pos++)) && ghpost::_literal_operand "$a"; then
+      GHPOST_ATTACH+=("$a")
+      text=1
+    else
+      GHPOST_WORDS+=("$a")
+    fi
+  done
+  ((text))
 }
 
 ghpost::gh_artifact_body() {
@@ -344,7 +389,7 @@ ghpost::_literal_operand() {
 }
 
 ghpost::segment() {
-  local j cmd form="" seg_repo=""
+  local j cmd form="" seg_repo="" words=0
   ghpost::_heredoc_tie "$@"
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     ((${HOOK_SEG_REDIR_OPAQUE[j]:-0})) && continue
@@ -409,7 +454,7 @@ ghpost::segment() {
       ;;
     gh)
       case "${1-}" in
-        pr | issue | pr-artifact | discussion)
+        pr | issue | pr-artifact | discussion | release)
           local group="$1"
           shift
           while [[ "${1-}" == -R || "${1-}" == --repo ]]; do
@@ -423,9 +468,15 @@ ghpost::segment() {
             *) ;;
           esac
           case "$group:${1-}" in
-            pr:comment | pr:review | pr:create | pr:edit | issue:comment | issue:create | issue:edit | discussion:comment | discussion:create | discussion:edit)
+            pr:comment | pr:review | pr:create | pr:new | pr:edit | issue:comment | issue:create | issue:new | issue:edit | discussion:comment | discussion:create | discussion:edit)
               form="gh-$group-$1"
               ghpost::gh_body "${@:2}"
+              ;;
+            pr:close | pr:reopen | issue:close | issue:reopen)
+              ghpost::gh_has_comment "${@:2}" && form="gh-$group-$1"
+              ;;
+            release:create | release:new | release:edit)
+              ghpost::gh_release "${@:2}" && form="gh-release-$1" words=1
               ;;
             issue:artifact)
               case "${2-}" in
@@ -459,6 +510,7 @@ ghpost::segment() {
     *) ;;
   esac
   [[ -n "$form" ]] || return 0
+  ((words)) && set -- "$1" ${GHPOST_WORDS[@]+"${GHPOST_WORDS[@]}"}
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
   local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
