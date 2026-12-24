@@ -45,6 +45,11 @@ assert_contains "a backtick in a regex literal does not hide a later comment" "$
 tick_nopyg_out="$(PYTHONPATH="$NO_PYG_PY" bash "$DETECT" "$REGEX_TICK")"
 assert_contains "without Pygments, a backtick in a regex literal does not hide a later comment" "$tick_nopyg_out" $'Finding shape: history-narration\n'
 
+SOURCED="$TEST_TMPDIR/sourced"
+printf '# shellcheck shell=bash\nx=1\n# used to be slow\n' >"$SOURCED"
+sourced_out="$(PYTHONPATH="$NO_PYG_PY" bash "$DETECT" "$SOURCED")"
+assert_contains "without Pygments, an extensionless file that names its shell in a shellcheck directive is read" "$sourced_out" $'Finding shape: history-narration\n'
+
 FORMFEED="$TEST_TMPDIR/formfeed.py"
 printf 'x = 1\n\x0c\n# used to buffer\n' >"$FORMFEED"
 ff_out="$(bash "$DETECT" "$FORMFEED")"
