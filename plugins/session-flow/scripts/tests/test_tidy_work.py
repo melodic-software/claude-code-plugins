@@ -99,7 +99,7 @@ def env(tmp_path: Path):
     home.mkdir()
     repo.mkdir()
     git_bin = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603 -- test initializes temp git repo with resolved git
+    subprocess.run(
         [git_bin, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
     )
     write(repo / ".work" / ".gitignore", "*\n")
@@ -169,7 +169,7 @@ def run_tidy(
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     _, home, repo = env
-    return subprocess.run(  # noqa: S603 -- test invokes local tidy_work.py with sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), command, *args],
         cwd=cwd or repo,
         env={**os.environ, "HOME": str(home), **(extra_env or {})},
@@ -629,9 +629,7 @@ def test_memory_root_without_the_self_ignore_guard_is_never_modified(env):
 
 def git(repo: Path, *args: str) -> None:
     git_bin = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603 -- test runs resolved git on temp repo
-        [git_bin, "-C", str(repo), *args], check=True, capture_output=True
-    )
+    subprocess.run([git_bin, "-C", str(repo), *args], check=True, capture_output=True)
 
 
 def test_clean_never_removes_content_git_tracks(env):

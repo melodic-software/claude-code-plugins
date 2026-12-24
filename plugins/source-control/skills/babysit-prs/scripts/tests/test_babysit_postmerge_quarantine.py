@@ -719,7 +719,7 @@ class AffectedSuites(unittest.TestCase):
     )
 
     def git(self, root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [shutil.which("git") or "git", "-C", str(root), *args],
             check=True,
             capture_output=True,

@@ -25,7 +25,7 @@ class MeasureStopGapTests(unittest.TestCase):
         return self.invoke(str(path), now)
 
     def invoke(self, path: str, now: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [sys.executable, "-I", str(SCRIPT), path, "--now", now],
             capture_output=True,
             text=True,

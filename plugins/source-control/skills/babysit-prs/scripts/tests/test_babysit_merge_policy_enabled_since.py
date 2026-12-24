@@ -192,7 +192,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         self, root: pathlib.Path, *args: str, date: str = "", stdin: bytes | None = None
     ) -> str:
         env = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
             check=True, capture_output=True, input=stdin, env={**os.environ, **env},

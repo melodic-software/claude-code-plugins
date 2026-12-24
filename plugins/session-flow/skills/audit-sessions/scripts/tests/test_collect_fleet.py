@@ -119,7 +119,7 @@ def test_gap_retry_recollects_exactly_the_gap(data_dir, fleet, tmp_path):
     assert retry[:2] == ["python3", str(PLUGIN_SCRIPTS / "collect.py")] and retry[
         -2:
     ] == ["--source", "host-b-wsl"]
-    again = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    again = subprocess.run(
         [sys.executable, *retry[1:]],
         capture_output=True,
         text=True,
@@ -384,7 +384,7 @@ def test_windows_cwd_maps_to_automount(tmp_path):
 
     mapped = tmp_path / "mnt" / "c" / "work" / "repo"
     mapped.mkdir(parents=True)
-    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    subprocess.run(
         [shutil.which("git") or "git", "init", "-q", str(mapped)], check=True
     )
     identity = session_record.RepoIdentity(

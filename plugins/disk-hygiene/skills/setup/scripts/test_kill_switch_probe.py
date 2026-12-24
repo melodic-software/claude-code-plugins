@@ -351,8 +351,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         return reported
 
     def run_context(self, plugin_root: Path) -> str:
-        """The guard-values note ``/disk-hygiene:clean`` expands with."""
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [
                 sys.executable,
                 os.fspath(plugin_root / CONTEXT_RELPATH),

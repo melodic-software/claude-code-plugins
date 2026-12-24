@@ -58,7 +58,7 @@ def queue_counts(runs: list[dict[str, Any]]) -> list[bool]:
         " const { records, repo } = JSON.parse(process.argv[1]);"
         " console.log(JSON.stringify(records.map((r) => verdictHold(r, repo) === null)));"
     )
-    proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    proc = subprocess.run(
         [
             shutil.which("node") or "node",
             "--input-type=module",

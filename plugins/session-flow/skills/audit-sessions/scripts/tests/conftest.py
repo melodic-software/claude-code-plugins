@@ -24,7 +24,7 @@ for _path in (str(SCRIPTS), str(PLUGIN_SCRIPTS)):
 def run_script(
     path: Path, *args: str, env: dict[str, str] | None = None, timeout: int = 60
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, str(path), *args],
         capture_output=True,
         text=True,

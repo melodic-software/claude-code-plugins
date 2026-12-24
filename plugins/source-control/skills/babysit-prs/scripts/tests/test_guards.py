@@ -35,7 +35,7 @@ def invoke(entry_point: str, argv: tuple[str, ...]) -> subprocess.CompletedProce
         if entry_point.startswith("scripts/")
         else [sys.executable, str(target), *argv]
     )
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         command,
         capture_output=True,
         text=True,
@@ -199,7 +199,7 @@ class RefusalsFireOnArgumentShape(unittest.TestCase):
             shim_dir = pathlib.Path(tmp)
             sentinel = shim_dir / "gh-was-called"
             write_gh_shim(shim_dir, sentinel)
-            probe = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            probe = subprocess.run(
                 [
                     sys.executable,
                     "-c",
@@ -232,7 +232,7 @@ class RefusalsFireOnArgumentShape(unittest.TestCase):
                     sentinel = shim_dir / "gh-was-called"
                     write_gh_shim(shim_dir, sentinel)
                     env = dict(os.environ, PATH=str(shim_dir))
-                    proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+                    proc = subprocess.run(
                         [
                             sys.executable,
                             str(contract.plugin_path(row.entry_point)),

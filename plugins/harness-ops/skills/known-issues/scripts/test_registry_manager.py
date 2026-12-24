@@ -63,9 +63,7 @@ def check_all_results(
         "RUNNER_TEMP": tmp,
     }
     bash = shutil.which("bash") or "bash"
-    subprocess.run(  # noqa: S603  # trusted bash executable running local test script
-        [bash, str(CHECK_ALL)], env=env, check=True, capture_output=True
-    )
+    subprocess.run([bash, str(CHECK_ALL)], env=env, check=True, capture_output=True)
     return str(work / "check-all-results.tsv")
 
 

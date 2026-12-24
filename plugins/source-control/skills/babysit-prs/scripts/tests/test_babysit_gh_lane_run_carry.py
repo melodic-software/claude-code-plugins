@@ -51,7 +51,7 @@ def carry(source: pathlib.Path, target: pathlib.Path) -> None:
     (the carry path is currently unused by workflows)."""
     node = shutil.which("node")
     assert node is not None
-    subprocess.run(  # noqa: S603 -- test runs trusted carry-run-cache script via resolved node
+    subprocess.run(
         [node, str(CARRY)],
         env={
             **{k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ},
