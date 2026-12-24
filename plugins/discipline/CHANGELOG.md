@@ -1598,7 +1598,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1 (docs/specs/promp
   from a same-day verbatim mirror, labeled it one rung below a primary read, and stated its own
   retirement condition: "any env-vars fetch that reaches the `CLAUDE_CODE_MAX_*` range, which
   retires the mirror basis for a primary one". A verbatim end-to-end read of the page on 2026-08-10
-  through the new [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route)
+  through the new [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route)
   reached it. The row is **unchanged**: "Maximum number of read-only tools and subagents that can
   execute in parallel (default: 10)". No cited value moves. What changes is the standing of the
   citation, from mirror-corroborated to primary, which is the whole point of writing a retirement

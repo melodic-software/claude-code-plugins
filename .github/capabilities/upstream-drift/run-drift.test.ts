@@ -37,6 +37,14 @@ test("runVendoredDriftReport forwards producer stdout annotations and writes sum
   );
 });
 
+test("runVendoredDriftReport fails its step when the producer exits 2", () => {
+  const temp = tempDir("drift-vendored-fail-");
+  const summary = path.join(temp, "summary.md");
+  const env = { RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: summary };
+  assert.equal(runVendoredDriftReport(env, () => ({ status: 2, stdout: "" })), 2);
+  assert.equal(fs.existsSync(summary), false);
+});
+
 test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh producer output", () => {
   const temp = tempDir("drift-file-");
   const dir = path.join(temp, "drift");

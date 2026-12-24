@@ -3239,7 +3239,7 @@ Neither skill declares `allowed-tools`, so no grant changed.
   the retrieved length, because "a truncated fetch cannot fabricate a PRESENCE, only an ABSENCE".
   That asymmetry is this pipeline's own and stays here. What is added is one sentence naming it as
   rung 1 of the
-  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route),
+  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route),
   which the `upstream-drift` convention now owns fleet-wide. This profile's practice was one of two
   surfaces that route was generalized from, so the pointer records provenance rather than importing
   anything. Nothing is duplicated into or out of the profile. Its recorded "451-line, 316-row page"

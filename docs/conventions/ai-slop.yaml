@@ -1,6 +1,8 @@
 thresholds:
   ai_vocabulary: 2.0
   copulative_avoidance: 2.0
+em_dash_allowed_paths:
+  - "docs/upstream/aihero-course.md"
 rule_allowed_paths:
   rule-ai-vocabulary:
     - "plugins/architecture/skills/improve/research/deepening/**"

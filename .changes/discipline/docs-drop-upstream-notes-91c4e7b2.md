@@ -2,4 +2,4 @@
 bump: none
 ---
 
-Only a dead link in the changelog is changed.
+Only dead links in the changelog are changed.

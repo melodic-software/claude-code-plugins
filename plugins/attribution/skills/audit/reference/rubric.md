@@ -20,7 +20,7 @@ the rubric blind; unanimity renders the verdict and any split routes to the huma
 - [Copy rubric: the four criteria](#copy-rubric-the-four-criteria)
 - [Tier mapping](#tier-mapping)
 - [Restated-fact rubric](#restated-fact-rubric)
-- [Org rules this rubric applies, as stamped records](#org-rules-this-rubric-applies-as-stamped-records)
+- [How this rubric reads pointers, records and dates](#how-this-rubric-reads-pointers-records-and-dates)
 
 ## What these rubrics are for, and what they are not
 
@@ -404,10 +404,10 @@ lexical evidence, and unanimity does not manufacture any. A fetched source caps 
 `source-fetched-similar` whatever the fingerprint showed. Every other tier is mapped from evidence
 by the table above, by fixed rule, never from a judge's confidence.
 
-## Org rules this rubric applies, as stamped records
+## How this rubric reads pointers, records and dates
 
-Each entry is how this rubric applies a rule it does not own, stated here because a judge applying
-the rubric offline cannot follow a pointer. Each is pinned so it can be re-derived.
+A judge applying the rubric offline cannot follow a pointer, so the three rules are stated here. The
+first belongs to an org standard and is stamped; the other two are this rubric's own.
 
 **Prefer the pointer over the snapshot.** This rubric treats a pointer read on demand as the end
 state and a stored snapshot as a candidate, and expects a time-bound external claim in durable

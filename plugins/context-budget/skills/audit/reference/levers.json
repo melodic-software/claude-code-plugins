@@ -189,7 +189,7 @@
         "https://code.claude.com/docs/en/env-vars"
       ],
       "verified": "2026-11-21",
-      "recheckTrigger": "Either variable's env-vars row changes, the probe record's recheck trigger fires, or the lean prompt becomes default everywhere (the lever then measures zero universally)."
+      "recheckTrigger": "Either variable's env-vars row changes, the first command in reference/lean-prompt-selector.md prints nothing or the selector no longer reads lean_prompt first, or the lean prompt becomes default everywhere (the lever then measures zero universally)."
     },
     {
       "id": "bare-simple-mode",

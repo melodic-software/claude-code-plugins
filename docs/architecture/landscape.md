@@ -12,13 +12,16 @@ C4Context
   title System Landscape
   Enterprise_Boundary(b0, "melodic-software") {
     System(melodic_software__github, ".github", "not checked out here")
+    System(melodic_software_agent_prompts, "agent-prompts", "not checked out here")
     System(melodic_software_architecture, "architecture", "not checked out here")
     System(melodic_software_automation_core, "automation-core", "not checked out here")
+    System(melodic_software_ci_runner, "ci-runner", "not checked out here")
     System(melodic_software_ci_workflows, "ci-workflows", "not checked out here")
     System(melodic_software_claude_code_account_rotation, "claude-code-account-rotation", "not checked out here")
     System(melodic_software_claude_code_plugins, "claude-code-plugins", "python, >=3.12")
     System(melodic_software_claude_code_plugins_ci, "claude-code-plugins-ci", "not checked out here")
     System(melodic_software_claude_lane_sandbox, "claude-lane-sandbox", "not checked out here")
+    System(melodic_software_control_hub, "control-hub", "not checked out here")
     System(melodic_software_dotfiles, "dotfiles", "not checked out here")
     System(melodic_software_github_iac, "github-iac", "not checked out here")
     System(melodic_software_mcp_servers, "mcp-servers", "not checked out here")
@@ -26,34 +29,37 @@ C4Context
     System(melodic_software_provisioning, "provisioning", "not checked out here")
     System(melodic_software_standards, "standards", "not checked out here")
   }
-  System_Ext(anthropics_claude_code, "anthropics/claude-code", "not checked out here")
-  System_Ext(actions_checkout, "actions/checkout", "not checked out here")
-  System_Ext(actions_cache, "actions/cache", "not checked out here")
+  System_Ext(addyosmani_agent_skills, "addyosmani/agent-skills", "not checked out here")
   System_Ext(cursor_plugins, "cursor/plugins", "not checked out here")
-  System_Ext(cli_cli, "cli/cli", "not checked out here")
+  System_Ext(anthropics_claude_code, "anthropics/claude-code", "not checked out here")
+  System_Ext(mattpocock_skills, "mattpocock/skills", "not checked out here")
+  System_Ext(actions_checkout, "actions/checkout", "not checked out here")
 
-  Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (75)")
-  Rel(melodic_software_claude_code_plugins, cli_cli, "cites (32)")
-  Rel(melodic_software_claude_code_plugins, cursor_plugins, "cites (33)")
+  Rel(melodic_software_claude_code_plugins, addyosmani_agent_skills, "cites (261)")
+  Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (122)")
+  Rel(melodic_software_claude_code_plugins, cursor_plugins, "cites (249)")
+  Rel(melodic_software_claude_code_plugins, mattpocock_skills, "cites (119)")
   Rel(melodic_software_claude_code_plugins, melodic_software__github, "cites (4)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_agent_prompts, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_architecture, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_automation_core, "cites (1)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (412)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (1)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_runner, "cites (2)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (437)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (1)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_dotfiles, "cites (7)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_github_iac, "cites (10)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_control_hub, "cites (1)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_dotfiles, "cites (8)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_github_iac, "cites (11)")
   Rel(melodic_software_claude_code_plugins, melodic_software_mcp_servers, "cites (31)")
   Rel(melodic_software_claude_code_plugins, melodic_software_medley, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (7)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (185)")
-  Rel(melodic_software_claude_code_plugins, actions_cache, "uses-workflow (50)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (190)")
   Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (63)")
   Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (276)")
 ```
 
-195 external repositories are referenced but not drawn; the record carries
+212 external repositories are referenced but not drawn; the record carries
 every one of them.
 
 ## Annotations

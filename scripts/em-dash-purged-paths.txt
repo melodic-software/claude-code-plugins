@@ -39,7 +39,22 @@
 # plugins/*/skills/*/vendor/** (vendored third-party text is upstream content,
 # not this repository's prose), and the eval fixtures under
 # plugins/ai-slop/skills/audit/evals/, which contain the tells they exist to
-# test.
+# test. The per-source ledgers docs/upstream/*.md are unpurged campaign
+# backlog: their own prose is first-party and joins this list once purged, and
+# what they quote from upstream stays byte-exact inside ai-slop-ignore-marked
+# regions. Those that still carry em dashes are named one by one in
+# docs/conventions/ai-slop.yaml em_dash_allowed_paths so the full-repo detector run
+# stays at zero; that entry is a deferral, removed in the change that purges
+# the file and lists it here.
+#
+# docs/upstream/ IS NOT A VENDOR TREE, and the boundary is authorship, not
+# path. Vendored third-party text (plugins/*/skills/*/vendor/** and verbatim
+# upstream quotes) is out of scope. First-party prose under docs/upstream/ is
+# in scope whatever its path. The unlisted ones are unpurged, and the
+# ai-slop.yaml entries defer their purge; they do not exempt them as a class.
+# docs/upstream/claude-code-mods/ is not a third-party ledger: it is this
+# repository's own evidence trail for the mods verdict, so its documents are
+# declared below.
 
 # Root README, purged in #3265.
 README.md
@@ -80,11 +95,21 @@ docs/contracts/standards/examples/*.md
 docs/contracts/tracker-reference-form/*.md
 docs/contracts/type-discipline/*.md
 docs/contracts/untrusted-content/*.md
+docs/contracts/upstream-drift/*.md
 docs/contracts/windows-path-emit/*.md
 # The out-of-scope records were purged whole.
 docs/out-of-scope/*.md
-# The Claude Code mods runbook and experiments, purged in #4288.
+# The Claude Code mods evidence trail, purged in #4288: the cited
+# source index, the go-no-go runbook and the experiments. First-party prose under
+# docs/upstream/, so the rule above puts it on this list rather than off it.
 docs/upstream/claude-code-mods/*.md
+docs/upstream/tlaplus-agentskills.md
+docs/upstream/cursor-pstack.md
+docs/upstream/mattpocock-skills.md
+docs/upstream/aiforui-course.md
+docs/upstream/trailofbits-skills.md
+docs/upstream/addyosmani-agent-skills.md
+docs/upstream/t3dotgg-tstack.md
 
 # Plugin instruction surfaces, purged in the campaign's per-plugin shards. The
 # skills glob is intentionally open: a NEW skill added to one of these plugins

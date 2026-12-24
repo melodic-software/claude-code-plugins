@@ -143,6 +143,7 @@ class FakeGitHub:
         self.issue = issue
         self.files = files
         self.texts = texts or {}
+        self.rows: str | None = ROWS
         self.issue_reads = 0
         self.compares = 0
         self.page_reads: list[str] = []
@@ -160,7 +161,9 @@ class FakeGitHub:
         page = f"repos/{REPO}/contents/"
         if args == ["api", f"{page}{ve.VENDORED_REPORT_PATH}?ref={MAIN_TIP}"]:
             self.page_reads.append(ve.VENDORED_REPORT_PATH)
-            return self._file(args, ROWS)
+            if self.rows is None:
+                return subprocess.CompletedProcess(args, 1, "", "HTTP 404")
+            return self._file(args, self.rows)
         if len(args) == 2 and args[1].startswith(f"{page}plugins/"):
             path, _, ref = args[1].removeprefix(page).partition("?ref=")
             text = self.texts.get(f"{ref}:{path}")
@@ -246,6 +249,7 @@ class _JudgeSpec:
     files: Any = field(default_factory=lambda: SYNC)
     also: list[dict[str, Any]] | None = None
     texts: dict[str, str] | None = None
+    rows: str | None = ROWS
 
 
 def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
@@ -259,6 +263,7 @@ def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
         "editor": spec.edited[1] if spec.edited else None,
     }
     fake = FakeGitHub(issue, spec.files, spec.texts)
+    fake.rows = spec.rows
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
@@ -336,6 +341,10 @@ class ADriftIssueTheWorkflowFiled(unittest.TestCase):
     def test_an_unreadable_compare_is_unreadable(self) -> None:
         with self.assertRaises(ve._Unreadable):
             judge(files=None)
+
+    def test_unreadable_rows_are_unreadable(self) -> None:
+        with self.assertRaises(ve._Unreadable):
+            judge(rows=None)
 
 
 class AVendoredCopyDriftIssue(unittest.TestCase):

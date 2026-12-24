@@ -90,7 +90,7 @@ re-reading the page to find what mattered. **Where the two disagree, the catalog
 because it is the wider one and a staleness signal is not something to resolve by picking the
 narrower authority.
 
-The requirement **binds on touch**, per the convention above: rows predating this rule keep their
+The requirement **binds on touch**: rows predating this rule keep their
 citations as they are and adopt the record parts the next time they change. A missing stamp on an
 older row is therefore not itself a defect in this catalog.
 

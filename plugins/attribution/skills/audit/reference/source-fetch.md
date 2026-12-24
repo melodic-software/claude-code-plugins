@@ -25,8 +25,8 @@ subagent reads the corpus without seeing this file.
 ## Why this file restates a rule it does not own
 
 `docs/official-docs.md` "Reading a page" in the marketplace repository owns this
-route. This plugin ships to consumers who do not have that repository, so a bare pointer cannot
-serve at run time. What follows is the operational subset, restated deliberately
+route, except rung 1b, which is this plugin's own. This plugin ships to consumers who do not have
+that repository, so a bare pointer cannot serve at run time. What follows is the operational subset, restated deliberately
 and carried as a stamped record so the restatement stays honest.
 
 This skill reads a candidate source through the raw-markdown channel first, checks it for

@@ -9,11 +9,10 @@ with the command to type for that stage, what those commands run for you (each c
 skill line that makes the call), and the stages it skips. The command per stage and its claims
 are `STAGE_COMMANDS` in `scripts/cheatsheet-config.mjs`; the arguments each command takes are in
 its stage table. In the stage tables, each row's **Actions** are the action words of the
-skill's `argument-hint` (the first argument's choices), **Arguments** is the whole hint,
-**Upstream** links the upstream attribution table that lists the skill, and **Next** lists the
-skills its `## Next` section names, in order; a cell is empty when the skill has none. Do not
-hand-edit the generated block below. Edit the source SKILL.md or the Task kinds table and
-regenerate.
+skill's `argument-hint` (the first argument's choices), **Arguments** is the whole hint, and
+**Next** lists the skills its `## Next` section names, in order; a cell is empty when the skill has
+none. Do not hand-edit the generated block below. Edit the source SKILL.md or the Task kinds table
+and regenerate.
 
 Grouping axis: this page groups skills by **sequence of use**, the session-flow workflow
 stages you move through while working. The separate what-kind-of-plugin taxonomy axis is
