@@ -13,6 +13,8 @@ All notable changes to the `user-interface` plugin are documented here. Format f
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The extensibility smoke test link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ## [0.33.5] - 2026-12-24
 
 ### Added

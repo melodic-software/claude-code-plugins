@@ -1,20 +1,24 @@
 from __future__ import annotations
 
 import functools
-import importlib.util
 import os
 import re
 import shutil
 import subprocess
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
+
+import case_text
+import diff_hunks
+import no_run_text
+import suite_refs
 
 MIN_PYTHON = (3, 10)
 
 if TYPE_CHECKING:
     CutGroups = list[tuple[str, frozenset[str]]] | None
+    Key = tuple[str, str]
 
 DESC_TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
@@ -55,40 +59,21 @@ PLUGIN_WIDE_FILES = frozenset(
 PLUGIN_WIDE_DIRS = frozenset(["hooks"])
 DESCRIPTION_KEYS = ("description", "when_to_use")
 
-HERE = Path(__file__).resolve().parent
 
-
-def _load_module(name, path):
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-case_text: Any = _load_module("evals_case_text", str(HERE / "case_text.py"))
-diff_hunks: Any = _load_module("evals_diff_hunks", str(HERE / "diff_hunks.py"))
-suite_refs = _load_module("evals_suite_refs", str(HERE / "suite_refs.py"))
 validate_cases = suite_refs.validate_cases
-no_run_text = suite_refs.no_run_text
-case_covers: Any = _load_module(
-    "evals_case_covers",
-    str(HERE.parents[2] / "scripts" / "case_covers.py"),
-)
+case_covers: Any = validate_cases.case_covers
 DIRNAME_INNER_RE = suite_refs.DIRNAME_INNER_RE
 HIDDEN_SCRIPT_EXTS = suite_refs.HIDDEN_SCRIPT_EXTS
 CutHunkOptions = diff_hunks.CutHunkOptions
-_parse_case_yaml_text = suite_refs._parse_case_yaml_text
-_read_text_safe = suite_refs._read_text_safe
-_extract_relative_paths = suite_refs._extract_relative_paths
-_case_suite_files = suite_refs._case_suite_files
-_norm_path = suite_refs._norm_path
+parse_case_yaml_text = suite_refs.parse_case_yaml_text
+read_text_safe = suite_refs.read_text_safe
+extract_relative_paths = suite_refs.extract_relative_paths
+case_suite_files = suite_refs.case_suite_files
+_norm_path = suite_refs.norm_path
 cases_citing_suite_file = suite_refs.cases_citing_suite_file
 
 
-def _git(repo_dir, *args):
+def run_git(repo_dir: str, *args: str) -> subprocess.CompletedProcess[str]:
     git = shutil.which("git") or "git"
     return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git, "-C", repo_dir, "-c", "core.quotepath=false", *list(args)],
@@ -99,8 +84,8 @@ def _git(repo_dir, *args):
     )
 
 
-def resolve_repo_root(repo_dir):
-    done = _git(repo_dir, "rev-parse", "--show-toplevel")
+def resolve_repo_root(repo_dir: str) -> str | None:
+    done = run_git(repo_dir, "rev-parse", "--show-toplevel")
     if done.returncode != 0:
         return None
     root = done.stdout.rstrip("\r\n")
@@ -108,28 +93,30 @@ def resolve_repo_root(repo_dir):
 
 
 @functools.lru_cache(maxsize=256)
-def resolve_merge_base(repo_root, diff_base):
-    verify = _git(
+def resolve_merge_base(repo_root: str, diff_base: str) -> str | None:
+    verify = run_git(
         repo_root, "rev-parse", "--verify", "--quiet", diff_base + "^{commit}"
     )
     if verify.returncode != 0:
         return None
-    base = _git(repo_root, "merge-base", diff_base, "HEAD")
+    base = run_git(repo_root, "merge-base", diff_base, "HEAD")
     if base.returncode != 0:
         return None
     sha = base.stdout.strip()
     return sha or None
 
 
-def has_uncommitted_plugin_changes(repo_root):
-    done = _git(repo_root, "status", "--porcelain", "-z", "--", "plugins")
+def has_uncommitted_plugin_changes(repo_root: str) -> bool | None:
+    done = run_git(repo_root, "status", "--porcelain", "-z", "--", "plugins")
     if done.returncode != 0:
         return None
     return bool(done.stdout)
 
 
-def changed_entries(repo_root, diff_base):
-    done = _git(
+def changed_entries(
+    repo_root: str, diff_base: str
+) -> list[tuple[str, str, str | None]] | None:
+    done = run_git(
         repo_root,
         "diff",
         "--name-status",
@@ -162,8 +149,8 @@ def changed_entries(repo_root, diff_base):
 
 
 @functools.lru_cache(maxsize=256)
-def git_show(repo_root, rev, rel_path):
-    done = _git(repo_root, "show", f"{rev}:{rel_path}")
+def git_show(repo_root: str, rev: str, rel_path: str) -> str | None:
+    done = run_git(repo_root, "show", f"{rev}:{rel_path}")
     if done.returncode != 0:
         return None
     return done.stdout
@@ -260,7 +247,7 @@ def _markdown_literal_lines(rel_path, base_text):
 
 @functools.lru_cache(maxsize=256)
 def _diff_text(repo_root, *sides):
-    done = _git(repo_root, "diff", "-U0", *sides)
+    done = run_git(repo_root, "diff", "-U0", *sides)
     return done.stdout if done.returncode == 0 else None
 
 
@@ -291,14 +278,18 @@ def _file_diff(repo_root, diff_base, rel_path, options, old_path=None):
     )
 
 
-def adds_instruction_text(repo_root, diff_base, merge_base, rel_path, old_path=None):
+def adds_instruction_text(
+    repo_root: str,
+    diff_base: str,
+    merge_base: str,
+    rel_path: str,
+    old_path: str | None = None,
+) -> bool:
     if not rel_path.endswith(".md") or git_show(repo_root, "HEAD", rel_path) is None:
         return False
     base = git_show(repo_root, merge_base, old_path or rel_path) or ""
     skip_ranges = (
-        no_run_text._no_run_section_lines(base)
-        if rel_path.endswith("/SKILL.md")
-        else ()
+        no_run_text.no_run_section_lines(base) if rel_path.endswith("/SKILL.md") else ()
     )
     diff = _file_diff(
         repo_root,
@@ -313,12 +304,14 @@ def adds_instruction_text(repo_root, diff_base, merge_base, rel_path, old_path=N
     return diff is not None and diff_hunks.adds_words(*diff)
 
 
-def diff_has_cut(repo_root, diff_base, rel_path):
+def diff_has_cut(repo_root: str, diff_base: str, rel_path: str) -> bool:
     cuts = diff_cut_hunks(repo_root, diff_base, rel_path)
     return cuts is None or bool(cuts)
 
 
-def diff_blobs_has_cut(repo_root, merge_base, old_path, new_path):
+def diff_blobs_has_cut(
+    repo_root: str, merge_base: str, old_path: str, new_path: str
+) -> bool:
     diff_text = _diff_text(repo_root, f"{merge_base}:{old_path}", f"HEAD:{new_path}")
     if diff_text is None:
         return True
@@ -341,7 +334,7 @@ def _frontmatter_end_line(text):
     return 0
 
 
-def _split_frontmatter_loose(text):
+def split_frontmatter_loose(text: str) -> tuple[str | None, str]:
     end = _frontmatter_end_line(text)
     if not end:
         return None, text
@@ -399,21 +392,23 @@ def _is_subsequence(old_tokens, new_tokens):
     return all(token in it for token in old_tokens)
 
 
-def is_no_run_file_change(repo_root, merge_base, rel_path, hidden=False):
-    done = _git(
+def is_no_run_file_change(
+    repo_root: str, merge_base: str, rel_path: str, hidden: bool = False
+) -> bool:
+    done = run_git(
         repo_root, "diff", "-U0", f"{merge_base}:{rel_path}", f"HEAD:{rel_path}"
     )
     if done.returncode != 0:
         return False
-    hunks = no_run_text._raw_hunks(done.stdout)
+    hunks = no_run_text.raw_hunks(done.stdout)
     style = no_run_text.comment_style(
         rel_path,
         git_show(repo_root, merge_base, rel_path) or "",
         hidden,
-        _parse_case_yaml_text,
+        parse_case_yaml_text,
     )
     return bool(hunks) and all(
-        no_run_text._hunk_is_no_run(old, new, style, int(header.group(1)))
+        no_run_text.hunk_is_no_run(old, new, style, int(header.group(1)))
         for header, old, new in hunks
     )
 
@@ -463,26 +458,28 @@ def _skill_md_cut_hunks(repo_root, diff_base, rel_path, base_text):
         rel_path,
         CutHunkOptions(
             skip_old_lines_upto=_frontmatter_end_line(base_text),
-            skip_old_ranges=no_run_text._no_run_section_lines(base_text),
+            skip_old_ranges=no_run_text.no_run_section_lines(base_text),
             allow_heading_renames=True,
         ),
     )
 
 
-def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
+def classify_skill_md(
+    repo_root: str, diff_base: str, merge_base: str, rel_path: str
+) -> tuple[str | None, str | None, frozenset[str] | None]:
     base_text = git_show(repo_root, merge_base, rel_path)
     head_text = git_show(repo_root, "HEAD", rel_path)
     if head_text is None:
-        base_fm = _parse_frontmatter_loose(_split_frontmatter_loose(base_text or "")[0])
+        base_fm = _parse_frontmatter_loose(split_frontmatter_loose(base_text or "")[0])
         desc = "cut" if any(k in base_fm for k in DESCRIPTION_KEYS) else None
         return "cut", desc, None
     if base_text is None:
-        head_fm = _parse_frontmatter_loose(_split_frontmatter_loose(head_text)[0])
+        head_fm = _parse_frontmatter_loose(split_frontmatter_loose(head_text)[0])
         desc = "additive" if any(k in head_fm for k in DESCRIPTION_KEYS) else None
         return "additive", desc, None
 
-    base_fm_raw, base_body = _split_frontmatter_loose(base_text)
-    head_fm_raw, head_body = _split_frontmatter_loose(head_text)
+    base_fm_raw, base_body = split_frontmatter_loose(base_text)
+    head_fm_raw, head_body = split_frontmatter_loose(head_text)
     base_fm = _parse_frontmatter_loose(base_fm_raw)
     head_fm = _parse_frontmatter_loose(head_fm_raw)
 
@@ -532,15 +529,17 @@ def _without_description(fields):
     return {key: value for key, value in fields.items() if key != "description"}
 
 
-def is_description_only_case_edit(repo_root, merge_base, rel_path, filename):
+def is_description_only_case_edit(
+    repo_root: str, merge_base: str, rel_path: str, filename: str
+) -> bool:
     base_text = git_show(repo_root, merge_base, rel_path)
     head_text = git_show(repo_root, "HEAD", rel_path)
     if base_text is None or head_text is None:
         return False
     try:
         if filename == "case.yaml":
-            base_doc = _parse_case_yaml_text(base_text)
-            head_doc = _parse_case_yaml_text(head_text)
+            base_doc = parse_case_yaml_text(base_text)
+            head_doc = parse_case_yaml_text(head_text)
             if not isinstance(base_doc, dict) or not isinstance(head_doc, dict):
                 return False
             return _without_description(base_doc) == _without_description(
@@ -632,7 +631,7 @@ def _text_cites_plugin_file(text, fpath, p_name, skill_dir, target: _PluginFileT
     if p_name == target.plugin and plugin_root_re.search(text):
         return True
     base_dir = Path(fpath).parent
-    for token in _extract_relative_paths(text):
+    for token in extract_relative_paths(text):
         if _norm_path(str(base_dir / token)) == target.target_abs:
             return True
     if p_name == target.plugin and bare_re.search(text):
@@ -647,7 +646,7 @@ def _skills_matching(repo_root, matches):
     for plugin, skill, skill_dir, fpath in _iter_skill_files(repo_root):
         if (plugin, skill) in matched:
             continue
-        text = _read_text_safe(fpath)
+        text = read_text_safe(fpath)
         if text and matches(text, fpath, plugin, skill_dir):
             matched.add((plugin, skill))
     return matched
@@ -657,7 +656,9 @@ def _plugin_token_re(plugin, name):
     return re.compile(r"(?<![\w:-])" + re.escape(f"{plugin}:{name}") + r"(?![\w-])")
 
 
-def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
+def skills_citing_plugin_file(
+    repo_root: str, plugin: str, rel_in_plugin: str
+) -> set[Key]:
     target = _plugin_file_target(repo_root, plugin, rel_in_plugin)
     return _skills_matching(
         repo_root,
@@ -665,7 +666,7 @@ def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
     )
 
 
-def skills_for_workflow(repo_root, wf_plugin, wf_stem):
+def skills_for_workflow(repo_root: str, wf_plugin: str, wf_stem: str) -> set[Key]:
     token_re = _plugin_token_re(wf_plugin, wf_stem)
     target = _plugin_file_target(repo_root, wf_plugin, f"workflows/{wf_stem}.js")
     return _skills_matching(
@@ -676,7 +677,7 @@ def skills_for_workflow(repo_root, wf_plugin, wf_stem):
     )
 
 
-def skills_for_agent(repo_root, plugin, agent_name):
+def skills_for_agent(repo_root: str, plugin: str, agent_name: str) -> set[Key]:
     token_re = _plugin_token_re(plugin, agent_name)
     matched = _skills_matching(repo_root, lambda text, *_: token_re.search(text))
 
@@ -690,7 +691,7 @@ def skills_for_agent(repo_root, plugin, agent_name):
                 filename = wf_path.name
                 if not filename.endswith(".js"):
                     continue
-                if token_re.search(_read_text_safe(str(wf_path))):
+                if token_re.search(read_text_safe(str(wf_path))):
                     matched.update(
                         skills_for_workflow(
                             repo_root, wf_plugin_dir.name, filename[:-3]
@@ -699,14 +700,14 @@ def skills_for_agent(repo_root, plugin, agent_name):
     return matched
 
 
-def _is_script_path(parts):
+def is_script_path(parts: list[str]) -> bool:
     if "scripts" in parts[:-1]:
         return True
     ext = Path(parts[-1]).suffix.lower()
     return ext in SCRIPT_EXTENSIONS
 
 
-def _is_plugin_wide(rel_in_plugin):
+def is_plugin_wide(rel_in_plugin: str) -> bool:
     if rel_in_plugin in PLUGIN_WIDE_FILES:
         return True
     parts = rel_in_plugin.split("/")
@@ -729,8 +730,8 @@ def skill_md_cut_groups(
     head_text: str | None = git_show(repo_root, "HEAD", rel_path)
     if base_text is None or head_text is None:
         return None
-    base = cast("tuple[str, str]", _split_frontmatter_loose(base_text))
-    head = cast("tuple[str, str]", _split_frontmatter_loose(head_text))
+    base = cast("tuple[str, str]", split_frontmatter_loose(base_text))
+    head = cast("tuple[str, str]", split_frontmatter_loose(head_text))
     base_fm = cast(Any, _parse_frontmatter_loose(base[0]))
     head_fm = cast(Any, _parse_frontmatter_loose(head[0]))
     other: Any = _classify_other_frontmatter(base_fm, head_fm)
@@ -761,7 +762,7 @@ def file_cut_groups(
     return groups
 
 
-def _is_test_script(filename):
+def is_test_script(filename: str) -> bool:
     lower = filename.lower()
     return ".test." in lower or (lower.startswith("test_") and lower.endswith(".py"))
 
@@ -789,28 +790,28 @@ def uncovered_cuts(
     return found
 
 
-def _case_covers_skill(case, skill_key):
+def case_covers_skill(case: Any, skill_key: Key) -> bool:
     plugin, name = skill_key
     return skill_key in case.skills or any(
         rp == plugin and name.startswith(prefix) for rp, prefix in case.skill_prefixes
     )
 
 
-def case_passes_flag(case, flags):
+def case_passes_flag(case: Any, flags: set[str]) -> bool:
     return any(
         re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", case.prompt)
         for flag in flags
     )
 
 
-def _case_covers_agent(case, agent_key):
+def case_covers_agent(case: Any, agent_key: Key) -> bool:
     plugin, name = agent_key
     return agent_key in case.agents or any(
         rp == plugin and name.startswith(prefix) for rp, prefix in case.agent_prefixes
     )
 
 
-def _agent_key_from_path(rel_path):
+def agent_key_from_path(rel_path: str) -> Key | None:
     parts = rel_path.split("/")
     if (
         len(parts) == 4
@@ -822,7 +823,9 @@ def _agent_key_from_path(rel_path):
     return None
 
 
-def note_agent_change(changed_agents, agent_key, is_cut):
+def note_agent_change(
+    changed_agents: dict[Key, str], agent_key: Key, is_cut: bool
+) -> None:
     if changed_agents.get(agent_key) != "cut":
         changed_agents[agent_key] = "cut" if is_cut else "additive"
 
@@ -833,12 +836,12 @@ class AgentRenameCandidates(NamedTuple):
     dispatchers: Sequence[str]
 
 
-def _pair_unmatched_agent_renames(
-    repo_root,
-    merge_base,
+def pair_unmatched_agent_renames(
+    repo_root: str,
+    merge_base: str,
     candidates: AgentRenameCandidates,
-    changed_agents,
-):
+    changed_agents: dict[Key, str],
+) -> None:
     deleted_agents = candidates.deleted
     added_agents = candidates.added
     modified_dispatchers = candidates.dispatchers

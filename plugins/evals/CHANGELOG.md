@@ -10,6 +10,8 @@
 
 - Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
 
+- The script that selects affected eval cases loads its helper files with plain imports; its options and output are the same.
+
 ## [1.0.0] - 2026-12-24
 
 ### Changed

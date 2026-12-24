@@ -13,6 +13,8 @@ All notable changes to the `debugging` plugin are documented here. Format follow
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The verification level link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ## [3.5.2] - 2026-12-24
 
 ### Changed

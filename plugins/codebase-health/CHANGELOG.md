@@ -13,6 +13,8 @@ All notable changes to the `codebase-health` plugin are documented here. Format 
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The verification level link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ### Fixed
 
 - `/codebase-health:audit --fix` edits no audited file. When the remediation skills are absent, it leaves the findings table to the user.

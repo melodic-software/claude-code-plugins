@@ -13,6 +13,8 @@ All notable changes to the `external-agents` plugin are documented here. Format 
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The config-cascade contract link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ## [0.8.25] - 2026-12-24
 
 ### Changed

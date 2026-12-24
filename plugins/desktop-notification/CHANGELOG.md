@@ -15,6 +15,8 @@ All notable changes to the `desktop-notification` plugin are documented here. Fo
 
 - Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
 
+- The telemetry envelope link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ## [2.0.19] - 2026-12-24
 
 ### Changed

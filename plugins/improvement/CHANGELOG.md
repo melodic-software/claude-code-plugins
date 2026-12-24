@@ -22,6 +22,8 @@ All notable changes to the `improvement` plugin are documented here. Format foll
 
 - Read ecosystem records from `automation.json#conventions.ecosystems.*` ahead of legacy `docs/conventions/ecosystems/*.yaml`.
 
+- The cloud sessions link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ### Fixed
 
 - `/improvement:find` drops scan candidates outside a narrowed target before it opens their files.

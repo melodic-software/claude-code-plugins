@@ -11,6 +11,13 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import no_run_text
+
+if TYPE_CHECKING:
+    Site = tuple[str | None, set[str], str | None, str, set[str], bool]
+    SuiteFiles = dict[str, tuple[str, list[Site]]]
 
 
 def norm_path(raw: str) -> str:
@@ -72,28 +79,27 @@ SCRIPT_RUN_RE = re.compile(
     r"""(?P<rest>(?:\s.*)?)$"""
 )
 
-HERE = Path(__file__).resolve().parent
 VALIDATE_CASES_PY = str(
-    HERE.parent.parent / "validate" / "scripts" / "validate-cases.py"
+    Path(__file__).resolve().parents[2] / "validate" / "scripts" / "validate-cases.py"
 )
 
 
-def _load_module(name, path):
+def _load_validate_cases():
+    name = "evals_validate_cases"
     if name in sys.modules:
         return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
+    spec = importlib.util.spec_from_file_location(name, VALIDATE_CASES_PY)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
-no_run_text = _load_module("evals_no_run_text", str(HERE / "no_run_text.py"))
-_parse_case_yaml_text = validate_cases.parse_case_yaml
+validate_cases = _load_validate_cases()
+parse_case_yaml_text = validate_cases.parse_case_yaml
 
 
-def _read_text_safe(path):
+def read_text_safe(path: str) -> str:
     try:
         with Path(path).open("r", encoding="utf-8", errors="ignore") as handle:
             return handle.read()
@@ -101,7 +107,7 @@ def _read_text_safe(path):
         return ""
 
 
-def _extract_relative_paths(text):
+def extract_relative_paths(text: str) -> list[str]:
     paths = []
     seen = set()
     for pat in DELIM_REL_PATH_RES:
@@ -280,7 +286,7 @@ def _line_refs(line, base_dir, var_dirs, eval_norm, wide=None):
 
     for dn_match in DIRNAME_INNER_RE.finditer(line):
         keep(_dirname_resolved(line, dn_match, base_dir))
-    for token in _extract_relative_paths(line):
+    for token in extract_relative_paths(line):
         keep(_norm_path(str(Path(base_dir) / token)))
     for var_name, var_dir in var_dirs.items():
         for match in re.finditer(_var_use_pattern(var_name), line):
@@ -289,7 +295,7 @@ def _line_refs(line, base_dir, var_dirs, eval_norm, wide=None):
     return refs
 
 
-def runs_strings(lines, inside):
+def runs_strings(lines: list[str], inside: frozenset[int]) -> bool:
     """Some code line outside the heredoc and string lines `inside` (1-based) pipes into a shell,
     runs a string (`eval`, `bash -c`, `trap`, `alias`) or sources a stream (`/dev/stdin`, `<(...)`, a here-string), so
     text this reading takes as literal may run."""
@@ -316,7 +322,7 @@ def _case_yaml_context_sites(
     text: str, base_dir: str, eval_norm: str
 ) -> list[tuple[str | None, set[str], str | None, str, set[str], bool]]:
     try:
-        doc = _parse_case_yaml_text(text)
+        doc = parse_case_yaml_text(text)
     except validate_cases.ParseError:
         return []
     context = doc.get("context") if isinstance(doc, dict) else None
@@ -406,7 +412,7 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
     return sites
 
 
-def _case_suite_files(case, eval_norm, visibility=False):
+def case_suite_files(case: Any, eval_norm: str, visibility: bool = False) -> SuiteFiles:
     queue = collections.deque()
     for dirpath, dirnames, filenames in os.walk(case.abs_dir):
         dirnames[:] = sorted(
@@ -425,7 +431,7 @@ def _case_suite_files(case, eval_norm, visibility=False):
         fpath = queue.popleft()
         if fpath in files:
             continue
-        text = _read_text_safe(fpath)
+        text = read_text_safe(fpath)
         sites = _suite_ref_sites(fpath, text, eval_norm, visibility) if text else []
         files[fpath] = (text, sites)
         for site in sites:
@@ -438,13 +444,18 @@ def _case_suite_files(case, eval_norm, visibility=False):
 def _case_suite_references(case, eval_norm):
     return {
         ref
-        for _, sites in _case_suite_files(case, eval_norm).values()
+        for _, sites in case_suite_files(case, eval_norm).values()
         for site in sites
         for ref in site[1]
     }
 
 
-def cases_citing_suite_file(eval_abs, target_abs, suite_cases, ref_cache=None):
+def cases_citing_suite_file(
+    eval_abs: str,
+    target_abs: str,
+    suite_cases: list[Any],
+    ref_cache: dict[str, set[str]] | None = None,
+) -> list[Any]:
     """Cases in `suite_cases` whose files or helper scripts cite `target_abs`."""
     eval_norm = _norm_path(eval_abs)
     target_norm = _norm_path(target_abs)

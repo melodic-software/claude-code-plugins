@@ -13,6 +13,8 @@ All notable changes to the `formal-verification` plugin are documented here. For
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The ecosystem contract link in the README is now a full GitHub URL, so it opens from an installed copy.
+
 ## [0.4.23] - 2026-12-24
 
 ### Changed

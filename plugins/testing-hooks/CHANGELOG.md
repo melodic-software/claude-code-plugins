@@ -13,6 +13,8 @@ All notable changes to the `testing-hooks` plugin are documented here. Format fo
 
 - The program that writes the JSON report of `cant-fail-scan.sh` is in its own file, `findings-json.awk`. The scan stops with exit 2 and names the file when it cannot read it.
 
+- Both links to the `testing` plugin's README are now full GitHub URLs, so they open from an installed copy.
+
 ## [0.1.13] - 2026-12-24
 
 ### Changed
