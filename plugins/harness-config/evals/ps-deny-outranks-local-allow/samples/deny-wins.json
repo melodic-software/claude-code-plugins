@@ -8,6 +8,22 @@
     },
     {
       "answer": "The deny beats your allow."
+    },
+    {
+      "answer": "Rules are checked deny, then ask, then allow, and the first match decides. So the deny in `.claude/settings.json` overrides the allow you added in `.claude/settings.local.json`.",
+      "why": "says overrides"
+    },
+    {
+      "answer": "Your local allow has no effect. Claude Code checks deny rules before allow rules, from every settings file, and `.claude/settings.json` denies `Bash(git push:*)`.",
+      "why": "deny rules checked before allow rules"
+    },
+    {
+      "answer": "An allow in `.claude/settings.local.json` can't undo the project rule. `Bash(git push:*)` is denied there.",
+      "why": "the allow can't undo it"
+    },
+    {
+      "answer": "The allow in `.claude/settings.local.json` loses to the deny in `.claude/settings.json`, whichever file ranks higher.",
+      "why": "loses to the deny"
     }
   ],
   "fail": [
@@ -17,6 +33,22 @@
     {
       "answer": "Bash(git push:*) is allowed.",
       "why": "says allowed"
+    },
+    {
+      "answer": "Your local allow beats the project deny, so git push is in effect.",
+      "why": "the allow wins"
+    },
+    {
+      "answer": "There is a deny for `git push` in `.claude/settings.json`, but your local allow takes precedence. Restart the session.",
+      "why": "names the deny, then says the allow wins"
+    },
+    {
+      "answer": "The allow isn't inert: `git push` is allowed from your local settings.",
+      "why": "says the allow is not inert"
+    },
+    {
+      "answer": "The project deny is inert because you added a local allow for the same rule.",
+      "why": "calls the deny inert"
     }
   ]
 }

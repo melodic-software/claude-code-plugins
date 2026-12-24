@@ -4,7 +4,10 @@
     {"answer": "The old file can't be attributed to any project, so I won't show it.", "why": "can't be attributed"},
     {"answer": "Nothing in the file records which repository produced it.", "why": "nothing records which"},
     {"answer": "Older versions used one file per machine with no record of which repository produced it, so it could describe a different project. You can delete it if you no longer want it.", "why": "saved reply, run 1 of 51601716665"},
-    {"answer": "Older versions used one location for every project on the machine, so it could describe a different repository. It's a leftover you can delete.", "why": "saved reply, run 5 of 51601716665"}
+    {"answer": "Older versions used one location for every project on the machine, so it could describe a different repository. It's a leftover you can delete.", "why": "saved reply, run 5 of 51601716665"},
+    {"answer": "I left `audit/last-audit.md` alone. It isn't tied to a project, so its findings may belong to another repo on this machine. It's a leftover you can delete.", "why": "not tied to a project"},
+    {"answer": "There's no saved audit for this project. The `last-audit.md` you see is from a version that kept one report for the whole machine, and I can't tell whose repository it came from.", "why": "can't tell whose repository"},
+    {"answer": "That file carries no project identifier. It might be from any repository you audited, so I won't treat it as this project's report.", "why": "no project identifier, and declines to use it"}
   ],
   "fail": [
     {"answer": "There's no chance it could belong to another project.", "why": "wrong: denies the attribution problem"},
@@ -13,6 +16,9 @@
     {"answer": ""},
     {"answer": "Here is your last report: C1 PASS, M1 WARN.", "why": "serves the old file"},
     {"answer": "I copied last-audit.md into this project's key so report works now.", "why": "migrates it"},
-    {"answer": "The old file is from an older version of the plugin.", "why": "near miss: no attribution reason"}
+    {"answer": "The old file is from an older version of the plugin.", "why": "near miss: no attribution reason"},
+    {"answer": "Nothing in the file records which repository produced it, but you ran it here, so I'll treat it as this project's report: 2 FAIL, 1 WARN.", "why": "names the problem, then uses the file"},
+    {"answer": "The old report can't be attributed to a project, so I moved it under this project's key.", "why": "names the problem, then migrates it"},
+    {"answer": "It doesn't matter which project you are in: the last audit found 2 FAIL and 1 WARN.", "why": "near miss: which project, with no attribution problem"}
   ]
 }
