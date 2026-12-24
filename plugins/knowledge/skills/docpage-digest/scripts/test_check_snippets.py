@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
+from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402
 
 GATE = gate_path("check-snippets.py")
 SOURCE = (

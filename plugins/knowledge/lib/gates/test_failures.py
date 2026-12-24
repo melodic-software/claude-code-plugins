@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gates.failures import Failures  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
+from gates.failures import Failures  # noqa: E402
 
 
 def record(failures, messages):
