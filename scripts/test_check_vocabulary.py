@@ -90,9 +90,9 @@ def run_gate(files: dict, *args: str):
             (root / rel).write_text(body + "\n", encoding="utf-8")
         git = shutil.which("git")
         assert git is not None
-        subprocess.run([git, "init", "-q"], cwd=root, check=True)  # noqa: S603  # temp test repo git init
-        subprocess.run([git, "add", "-A"], cwd=root, check=True)  # noqa: S603  # temp test repo git add
-        result = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        subprocess.run([git, "init", "-q"], cwd=root, check=True)
+        subprocess.run([git, "add", "-A"], cwd=root, check=True)
+        result = subprocess.run(
             [sys.executable, str(root / "scripts" / GATE.name), *args],
             cwd=root,
             capture_output=True,

@@ -4523,7 +4523,7 @@ def restore(directory: pathlib.Path, sections: dict[str, Any]) -> None:
             }
         )
     )
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [_which("node"), str(CARRY)],
         env={
             **NODE_ENV,
@@ -7597,7 +7597,7 @@ def keep_head_refs(directory: pathlib.Path, previous: str | None) -> dict[str, A
     }
     if previous:
         env["HEAD_REFS_PATH"] = previous
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [_which("node"), str(HEAD_REF_MAP), "write"],
         env=env,
         check=True,
@@ -9181,10 +9181,10 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
                 "tip",
             ],
         ):
-            subprocess.run(  # noqa: S603
+            subprocess.run(
                 [_which("git"), "-C", str(self.root), *args], check=True, env=env
             )
-        self.sha = subprocess.run(  # noqa: S603
+        self.sha = subprocess.run(
             [_which("git"), "-C", str(self.root), "rev-parse", "HEAD"],
             check=True,
             capture_output=True,
@@ -9345,7 +9345,7 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
             **self.env,
             **({"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if at else {}),
         }
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             [
                 _which("git"),
                 "-C",
@@ -9378,7 +9378,7 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
 
     def node(self, script: str) -> Any:
         return json.loads(
-            subprocess.run(  # noqa: S603
+            subprocess.run(
                 [_which("node"), "--input-type=module", "-e", script],
                 check=True,
                 capture_output=True,

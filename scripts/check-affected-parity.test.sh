@@ -15,15 +15,13 @@ tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
 repo="$tmp/repo"
-mkdir -p "$repo/scripts/lib" "$repo/plugins/code-metrics/skills/audit/scripts" "$repo/plugins/guardrails/lib/path-detection" "$repo/.github"
+mkdir -p "$repo/scripts/lib" "$repo/plugins/guardrails/lib/path-detection" "$repo/.github"
 git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
 cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
 cp "$SELF_DIR/../plugins/guardrails/lib/path-detection/machine-path-patterns.sh" "$repo/plugins/guardrails/lib/path-detection/"
 
 write_check_stubs "$repo/scripts" setup-env check-cant-fail-scan check-pipefail-grep-q check-dead-code-diff
-printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/plugins/code-metrics/skills/audit/scripts/audit-size.sh"
-chmod +x "$repo/plugins/code-metrics/skills/audit/scripts/audit-size.sh"
 printf 'import sys\nsys.exit(0)\n' >"$repo/scripts/sync-plugin-options-docs.py"
 : >"$repo/_typos.toml"
 : >"$repo/.shellcheckrc"
@@ -98,13 +96,12 @@ fi
 
 printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/affected-tests.sh"
 chmod +x "$repo/scripts/affected-tests.sh"
-awk 'BEGIN { for (i = 1; i <= 1005; i++) print "line " i }' >"$repo/big.txt"
-git_test_config "$repo" add big.txt scripts/affected-tests.sh
-git_test_config "$repo" commit -q -m "feat: add 1005-line file"
+git_test_config "$repo" add scripts/affected-tests.sh
+git_test_config "$repo" commit -q -m "chore: restore the passing stub"
 
 run STANDARDS_DIR="$std" STUB_MAX_LINES_FAIL=1 -- --base base
 if ((RC == 1)) && [[ "$ERR" == *"FAIL max-file-lines"* && "$ERR" == *"1005 > 1000"* ]]; then
-  ok "max-file-lines triggers when a changed file reaches 1000 physical lines and fails on violations"
+  ok "max-file-lines runs the cached standards CLI on any change and fails on its findings"
 else
   fail "max-file-lines failure unexpected (rc=$RC): $ERR"
 fi
@@ -112,21 +109,46 @@ fi
 mfl_args_file="$tmp/mfl-args.txt"
 run STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" -- --base base
 mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if ((RC == 0)) && [[ "$OUT" == *"passed"* && "$ERR" != *"CI only: policy-ratchets"* && "$ERR" != *"CI only: cant-fail-scan"* && "$ERR" != *"CI only: max-file-lines"* && "$mfl_args" == *"--mode advisory"* && "$mfl_args" != *"--config"* ]]; then
-  ok "clean parity run passes in advisory mode without --config when max-file-lines.json is absent"
+if ((RC == 0)) && [[ "$OUT" == *"passed"* && "$ERR" != *"CI only: policy-ratchets"* && "$ERR" != *"CI only: cant-fail-scan"* && "$ERR" != *"CI only: max-file-lines"* && "$mfl_args" == "--root $repo --mode enforcing --base-ref $(git_test_config "$repo" rev-parse base) " ]]; then
+  ok "clean parity run passes, enforcing max-file-lines against the merge base"
 else
   fail "clean parity run unexpected (rc=$RC) args=$mfl_args out=$OUT err=$ERR"
 fi
 
-printf '{"schemaVersion":1,"ratchets":{}}\n' >"$repo/.github/max-file-lines.json"
-git_test_config "$repo" add .github/max-file-lines.json
-git_test_config "$repo" commit -q -m "chore: add max-file-lines config"
-run STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" -- --base base
-mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if ((RC == 0)) && [[ "$mfl_args" == *"--mode enforcing"* && "$mfl_args" == *"--config $repo/.github/max-file-lines.json"* ]]; then
-  ok "check-affected passes --mode enforcing and --config when .github/max-file-lines.json exists"
+printf 'import os, sys\nprint("ABOVE  pyright: stub", *sys.argv[1:])\nsys.exit(int(os.environ.get("STUB_PYRIGHT", "0")))\n' >"$repo/scripts/lint-ratchet.py"
+git_test_config "$repo" add scripts/lint-ratchet.py
+git_test_config "$repo" commit -q -m "feat: add the pyright comparison"
+pyright_base="$(git -C "$repo" rev-parse HEAD)"
+pyright_on_change() {
+  local file="$1"
+  git_test_config "$repo" checkout -q --detach "$pyright_base"
+  mkdir -p "$repo/$(dirname "$file")"
+  printf '{}\n' >"$repo/$file"
+  git_test_config "$repo" add "$file"
+  git_test_config "$repo" commit -q -m "feat: change $file"
+  rc=0
+  err="$(cd "$repo" && STANDARDS_DIR="$std" STUB_PYRIGHT="$2" bash scripts/check-affected.sh --base "$pyright_base" 2>&1)" || rc=$?
+}
+
+for file in lib/new.py lib/new.pyi pyrightconfig.json; do
+  pyright_on_change "$file" 1
+  if ((rc == 1)) && [[ "$err" == *"FAIL lint-ratchet-pyright"* && "$err" == *"ABOVE  pyright: stub pyright --base-ref $pyright_base"* ]]; then
+    ok "a changed $file compares Pyright findings with the merge base and fails on a rise"
+  else
+    fail "a changed $file should fail on a Pyright rise (rc=$rc): $err"
+  fi
+done
+pyright_on_change lib/new.py 0
+if ((rc == 0)) && [[ "$err" != *"SKIP lint-ratchet-pyright"* ]]; then
+  ok "a changed Python file without a Pyright rise passes"
 else
-  fail "check-affected enforcing args unexpected (rc=$RC) args=$mfl_args out=$OUT err=$ERR"
+  fail "a changed Python file without a Pyright rise should pass (rc=$rc): $err"
+fi
+pyright_on_change lib/notes.txt 1
+if ((rc == 0)) && [[ "$err" == *"SKIP lint-ratchet-pyright (no Python file or pyrightconfig.json changed, or checker absent)"* ]]; then
+  ok "a change without Python skips the Pyright comparison and says so"
+else
+  fail "a change without Python should skip the Pyright comparison (rc=$rc): $err"
 fi
 
 foreign_repo="$tmp/foreign-repo"

@@ -51,6 +51,14 @@ function runHook(hookKind, payload, cwd, envOverrides = {}) {
   });
 }
 
+function runBoth(tool, command, cwd, envOverrides) {
+  const payload = { tool_name: tool, cwd, tool_input: { command } };
+  return {
+    nodeRes: runHook("node", payload, cwd, envOverrides),
+    bashRes: runHook("bash", payload, cwd, envOverrides),
+  };
+}
+
 describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-git.sh", () => {
   let workDir;
   let tempScratchRoot;
@@ -230,8 +238,7 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       "git reset --soft @{u}",
       "git reset --soft HEAD~1",
     ]) {
-      const nodeRes = runHook("node", { tool_name: "Bash", cwd: repoSha1, tool_input: { command: cmd } }, repoSha1);
-      const bashRes = runHook("bash", { tool_name: "Bash", cwd: repoSha1, tool_input: { command: cmd } }, repoSha1);
+      const { nodeRes, bashRes } = runBoth("Bash", cmd, repoSha1);
       assert.equal(nodeRes.status, bashRes.status, `exit parity for: ${cmd}`);
       assert.equal(nodeRes.stderr, bashRes.stderr, `stderr parity for: ${cmd}`);
     }
@@ -509,9 +516,7 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     for (const c of cases) {
       const dir = c.cwd ?? repoSha1;
       const tool = c.tool ?? "Bash";
-      const payload = { tool_name: tool, cwd: dir, tool_input: { command: c.cmd } };
-      const nodeRes = runHook("node", payload, dir, c.env);
-      const bashRes = runHook("bash", payload, dir, c.env);
+      const { nodeRes, bashRes } = runBoth(tool, c.cmd, dir, c.env);
       assert.equal(nodeRes.status, bashRes.status, `exit status mismatch for (${tool}): ${c.cmd}`);
       assert.equal(
         nodeRes.stdout.trim(),

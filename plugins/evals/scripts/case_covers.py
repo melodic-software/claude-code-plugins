@@ -12,7 +12,7 @@ relative to the plugin root, under `skills/<skill>/`, optionally followed by
 A section covers its subsections. The list narrows only cuts to a skill it names a file
 of; a case with no `covers.txt` covers everything, as does any cut outside those skills.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     Groups = list[tuple[str, frozenset[str]]] | None
     Hunk = tuple[int, int, int, int]
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 COVERS_FILE = "covers.txt"
 COVER_ROOT = "skills/"

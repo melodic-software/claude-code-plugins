@@ -43,9 +43,9 @@ function Test-MonthlyRunCurrent {
     $wrapper = Join-Path $StateBase 'scheduler/monthly-run.ps1'
     $settings = Join-Path $StateBase 'scheduler/scheduled-settings.json'
     $wrapperMatches = (Test-Path -LiteralPath $wrapper -PathType Leaf) -and
-        [System.IO.File]::ReadAllText($wrapper) -ceq [System.IO.File]::ReadAllText($script:MonthlyRunTemplate)
+    [System.IO.File]::ReadAllText($wrapper) -ceq [System.IO.File]::ReadAllText($script:MonthlyRunTemplate)
     $settingsMatches = (Test-Path -LiteralPath $settings -PathType Leaf) -and
-        [System.IO.File]::ReadAllText($settings) -ceq [System.IO.File]::ReadAllText($script:ScheduledSettingsTemplate)
+    [System.IO.File]::ReadAllText($settings) -ceq [System.IO.File]::ReadAllText($script:ScheduledSettingsTemplate)
     [pscustomobject]@{
         WrapperCurrent  = $wrapperMatches -and $settingsMatches
         SettingsCurrent = $settingsMatches

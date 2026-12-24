@@ -85,6 +85,7 @@ else
   echo broken >"$t/data/broken.txt"
   echo '{}' >"$t/package.json"
   echo 22 >"$t/.node-version"
+  echo '[project]' >"$t/pyproject.toml"
   echo '*.log' >"$t/.gitignore"
   echo '* text=auto' >"$t/.gitattributes"
   echo '*.tmp' >"$t/data/.gitignore"
@@ -92,7 +93,7 @@ else
   mkdir -p "$t/.github"
   echo 'fetch-retries=1' >"$t/.github/npm-fetch.npmrc"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/hidden.txt data/recorded.txt data/named.txt data/unmapped.txt data/untracked.txt data/broken.txt' \
-    'cat package.json .node-version .gitignore .gitattributes data/.gitignore data/.gitattributes .github/npm-fetch.npmrc' >"$t/suites/reader.test.sh"
+    'cat package.json pyproject.toml .node-version .gitignore .gitattributes data/.gitignore data/.gitattributes .github/npm-fetch.npmrc' >"$t/suites/reader.test.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'true' >"$t/suites/quiet.test.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/unmapped.txt' >"$t/suites/zz-outside.test.sh"
   mkdir -p "$t/plugins/x/evals/fixtures"

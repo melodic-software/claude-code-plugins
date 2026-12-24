@@ -76,17 +76,16 @@ def add_argv(tmp: str, title: str = "t") -> list[str]:
 
 def run(argv: list[str]) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    saved = sys.argv
-    sys.argv = ["registry_manager.py", *argv]
-    try:
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                rm.main()
-                rc = 0
-            except SystemExit as exc:
-                rc = exc.code if isinstance(exc.code, int) else 1
-    finally:
-        sys.argv = saved
+    with (
+        mock.patch.object(sys, "argv", ["registry_manager.py", *argv]),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(err),
+    ):
+        try:
+            rm.main()
+            rc = 0
+        except SystemExit as exc:
+            rc = exc.code if isinstance(exc.code, int) else 1
     return rc, out.getvalue(), err.getvalue()
 
 
@@ -204,13 +203,19 @@ class TestDataDirResolution(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop("CLAUDE_CONFIG_DIR", None)
 
-    def resolve(self, env_value: str, home: Path) -> Path:
+    def resolve(
+        self,
+        env_value: str,
+        home: Path,
+        root: Path = CACHED_ROOT,
+        flag: Path | None = None,
+    ) -> Path:
         with (
             mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": env_value}),
             mock.patch.object(Path, "home", return_value=home),
-            mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
+            mock.patch.object(rm, "PLUGIN_ROOT", root),
         ):
-            return rm.resolve_data_dir(None)
+            return rm.resolve_data_dir(flag)
 
     def test_inherited_value_naming_this_plugin_is_used(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -236,12 +241,7 @@ class TestDataDirResolution(unittest.TestCase):
     def test_outside_the_plugin_cache_the_fallback_is_the_inline_data_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
-            with (
-                mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}),
-                mock.patch.object(Path, "home", return_value=home),
-                mock.patch.object(rm, "PLUGIN_ROOT", Path("/src/plugins/harness-ops")),
-            ):
-                got = rm.resolve_data_dir(None)
+            got = self.resolve("", home, root=Path("/src/plugins/harness-ops"))
             self.assertEqual(
                 got, home / ".claude" / "plugins" / "data" / "harness-ops-inline"
             )
@@ -274,12 +274,7 @@ class TestDataDirResolution(unittest.TestCase):
         self.assertIsNone(args.data_dir)
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
-            with (
-                mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}),
-                mock.patch.object(Path, "home", return_value=home),
-                mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
-            ):
-                got = rm.resolve_data_dir(args.data_dir)
+            got = self.resolve("", home, flag=args.data_dir)
             self.assertEqual(
                 got, home / ".claude" / "plugins" / "data" / "harness-ops-acme"
             )

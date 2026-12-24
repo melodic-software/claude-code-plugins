@@ -354,10 +354,12 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         )
         return gh
 
-    def config(self) -> Any:
+    def judged(self) -> Any:
         self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
-        return result.inputs["config"]
+        return self.lane_assess(post_merge=lambda _floor, _who: gate())
+
+    def config(self) -> Any:
+        return self.judged().inputs["config"]
 
     def assert_strict(self, config: Any, escalation_minutes: int) -> None:
         expected = {
@@ -416,14 +418,12 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         self,
     ) -> None:
         self.moved(LOOSE_PIPELINE, STRICT_PIPELINE)
-        self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.judged()
         self.assertIs(result.details["reportOnly"], True)
 
     def test_main_turning_the_rung_off_refuses(self) -> None:
         self.moved(LOOSE_PIPELINE, LOOSE_PIPELINE.replace("rung: C3", "rung: off"))
-        self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.judged()
         self.assertEqual(result.reason, "rung-off:merge.rung")
 
     def test_main_dropping_the_pipeline_or_identity_stops_the_lane(self) -> None:
@@ -433,8 +433,7 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         ):
             with self.subTest(main=main):
                 self.moved(LOOSE_PIPELINE, main)
-                self.lane_clear()
-                result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+                result = self.judged()
                 self.assertEqual(result.reason, "authority-differs")
                 self.assertEqual(result.inputs["identity"], IDENTITY)
 
@@ -443,8 +442,7 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         for base, main in ((implicit, LOOSE_PIPELINE), (LOOSE_PIPELINE, implicit)):
             with self.subTest(base=base is implicit):
                 self.moved(base, main)
-                self.lane_clear()
-                result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+                result = self.judged()
                 self.assertIs(result.enabled, True)
 
     def test_an_identity_differing_only_in_case_agrees(self) -> None:
@@ -452,8 +450,7 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
             LOOSE_PIPELINE,
             LOOSE_PIPELINE.replace("agent-lanes[bot]", "Agent-Lanes[bot]"),
         )
-        self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.judged()
         self.assertIs(result.enabled, True)
 
     def test_main_turning_dependabot_enforce_down_reports_a_dependabot_pr(
@@ -465,36 +462,32 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
             "type": "Bot",
         }
         tier = policy.dependabot.Classification("auto")
-        self.lane_clear()
         with mock.patch.object(
             policy_dependabot,
             "dependabot_eligibility",
             return_value=policy.Eligibility(True, None, "C2", dependabot=tier),
         ):
-            result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+            result = self.judged()
         self.assertIs(result.details["reportOnly"], True)
         self.assertEqual(result.details["dependabot"]["mode"], "report")
 
     def test_main_enabling_another_authority_disables_the_lane(self) -> None:
         self.moved(LOOSE_PIPELINE, LOOSE_PIPELINE.replace("pr-merge", "local-babysit"))
-        self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.judged()
         self.assertEqual(result.reason, "authority-differs")
         self.assertIs(result.enabled, False)
 
     def test_an_unreadable_main_config_refuses(self) -> None:
         self.moved(LOOSE_PIPELINE, 502)
-        self.lane_clear()
         with self.assertRaises(policy.PolicyReadError):
-            self.lane_assess(post_merge=lambda _floor, _who: gate())
+            self.judged()
 
     def test_an_unparsable_main_config_stops(self) -> None:
         duplicate = LOOSE_PIPELINE.replace("merge:\n", "merge:\n  rung: C2\n")
         for main in ("merge: [unclosed\n", duplicate):
             with self.subTest(main=main):
                 self.moved(LOOSE_PIPELINE, main)
-                self.lane_clear()
-                result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+                result = self.judged()
                 self.assertEqual(result.reason, "default-branch-unreadable")
                 self.assertIs(result.enabled, False)
                 self.assertEqual(result.inputs["identity"], IDENTITY)
@@ -502,16 +495,14 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
     def test_an_unreadable_main_head_refuses(self) -> None:
         gh = self.moved(LOOSE_PIPELINE, LOOSE_PIPELINE)
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = 502
-        self.lane_clear()
         with self.assertRaises(policy.PolicyReadError):
-            self.lane_assess(post_merge=lambda _floor, _who: gate())
+            self.judged()
 
     def test_a_different_identity_on_main_stops(self) -> None:
         self.moved(
             LOOSE_PIPELINE, LOOSE_PIPELINE.replace("agent-lanes[bot]", "other[bot]")
         )
-        self.lane_clear()
-        result = self.lane_assess(post_merge=lambda _floor, _who: gate())
+        result = self.judged()
         self.assertEqual(result.reason, "authority-differs")
         self.assertIs(result.enabled, False)
         self.assertEqual(result.inputs["identity"], IDENTITY)
@@ -537,9 +528,8 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         self.addCleanup(patcher.stop)
         gh = self.moved(LOOSE_PIPELINE, 502)
         for _ in range(2):
-            self.lane_clear()
             with self.assertRaises(policy.PolicyReadError):
-                self.lane_assess(post_merge=lambda _floor, _who: gate())
+                self.judged()
         self.assertEqual(gh.calls.count(["api", self.MAIN_CONFIG]), 2)
         gh.rest[self.MAIN_CONFIG] = file_payload(STRICT_PIPELINE)
         for _ in range(3):

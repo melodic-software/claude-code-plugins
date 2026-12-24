@@ -3,6 +3,7 @@
 # allowed() is a predicate: set -e need not reach inside it.
 # shellcheck disable=SC2310
 set -euo pipefail
+shopt -s inherit_errexit
 
 die() {
   printf 'feedback-thread: %s\n' "$2" >&2

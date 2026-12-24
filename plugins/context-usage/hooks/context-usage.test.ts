@@ -2216,7 +2216,7 @@ for (const sid of ['a.b', '../x', 'a b', '']) {
   })
 }
 
-test('snapshot: falls back to USERPROFILE when HOME is unset, and writes nothing with neither', async ($, on) => {
+test('snapshot: falls back to USERPROFILE when HOME is unset', async ($, on) => {
   const { w } = world(on, {}, { USERPROFILE: '/profiles/u' })
   await bash($)
   expect(w.writes[0]?.target).toBe('/profiles/u/.claude/context-usage/context/sess-1.json')

@@ -117,8 +117,8 @@ function Get-WingetUpgradeAppendix {
         $rows = foreach ($k in $kev) {
             $basis = $k.PSObject.Properties['match_basis'] ? $k.match_basis : ''
             ("| $(Format-MarkdownCell $k.upgrade) | ``$(Format-MarkdownCell $k.upgrade_id)`` | " +
-                "$(Format-MarkdownCell $k.cve_id) | $(Format-MarkdownCell "$($k.vendor) / $($k.product)") | " +
-                "$(Format-MarkdownCell $basis) |")
+            "$(Format-MarkdownCell $k.cve_id) | $(Format-MarkdownCell "$($k.vendor) / $($k.product)") | " +
+            "$(Format-MarkdownCell $basis) |")
         }
         $sections.Add((Format-AppendixDetail -Summary "CISA KEV matches ($($kev.Count))" `
                     -Column @('Upgrade', 'Id', 'CVE', 'Vendor / Product', 'Basis') -Row @($rows)))
@@ -128,7 +128,7 @@ function Get-WingetUpgradeAppendix {
     if ($items.Count -gt 0) {
         $rows = foreach ($u in $items) {
             ("| $(Format-MarkdownCell $u.name) | ``$(Format-MarkdownCell $u.id)`` | " +
-                "$(Format-MarkdownCell $u.current_version) | $(Format-MarkdownCell $u.available_version) |")
+            "$(Format-MarkdownCell $u.current_version) | $(Format-MarkdownCell $u.available_version) |")
         }
         $sections.Add((Format-AppendixDetail -Summary "winget upgrades ($($items.Count))" `
                     -Column @('Name', 'Id', 'Installed', 'Available') -Row @($rows)))
@@ -138,7 +138,7 @@ function Get-WingetUpgradeAppendix {
     if ($held.Count -gt 0) {
         $rows = foreach ($u in $held) {
             ("| $(Format-MarkdownCell $u.name) | ``$(Format-MarkdownCell $u.id)`` | $(Format-MarkdownCell $u.current_version) | " +
-                "$(Format-MarkdownCell $u.available_version) | $(Format-MarkdownCell $u.held_by) |")
+            "$(Format-MarkdownCell $u.available_version) | $(Format-MarkdownCell $u.held_by) |")
         }
         $sections.Add((Format-AppendixDetail -Summary "winget upgrades held by a pin or lock ($($held.Count))" `
                     -Column @('Name', 'Id', 'Installed', 'Available', 'Held by') -Row @($rows)))
@@ -155,10 +155,10 @@ function Get-DriverAppendix {
     if ($events.Count -gt 0) {
         $rows = foreach ($e in $events) {
             ("| $(Format-MarkdownCell $e.time_created) | $(Format-MarkdownCell $e.provider_name) | " +
-                "$(Format-MarkdownCell $e.id) | $(Format-MarkdownCell $e.message -MaxLength 300) |")
+            "$(Format-MarkdownCell $e.id) | $(Format-MarkdownCell $e.message -MaxLength 300) |")
         }
         $total = $Detail.PSObject.Properties['code_integrity_event_count'] ?
-            $Detail.code_integrity_event_count : $events.Count
+        $Detail.code_integrity_event_count : $events.Count
         $sections.Add((Format-AppendixDetail -Summary "CodeIntegrity events ($($events.Count) of $total)" `
                     -Column @('Time', 'Provider', 'Id', 'Message') -Row @($rows)))
     }
@@ -168,7 +168,7 @@ function Get-DriverAppendix {
         $rows = foreach ($d in $items) {
             $date = $d.driver_date ? ((Format-MarkdownCell $d.driver_date) -split 'T')[0] : 'n/a'
             ("| $(Format-MarkdownCell $d.device_name) | $(Format-MarkdownCell $d.manufacturer) | " +
-                "$(Format-MarkdownCell $d.driver_version) | $(Format-MarkdownCell $date) |")
+            "$(Format-MarkdownCell $d.driver_version) | $(Format-MarkdownCell $date) |")
         }
         $totalCount = $Detail.PSObject.Properties['total_drivers'] ? $Detail.total_drivers : $items.Count
         $sections.Add((Format-AppendixDetail -Summary "oldest drivers ($($items.Count) of $totalCount)" `

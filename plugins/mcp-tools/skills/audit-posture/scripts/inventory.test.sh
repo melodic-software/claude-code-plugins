@@ -55,10 +55,16 @@ ERR=""
 RC=0
 ALL=""
 run_inv() {
-  OUT="$(bash "$INV" "$@" 2>"$FIX/stderr.txt")"
+  OUT="$("$BASH" "$INV" "$@" 2>"$FIX/stderr.txt")"
   RC=$?
   ERR="$(<"$FIX/stderr.txt")"
   ALL+="$OUT$ERR"
+}
+run_isolated() {
+  local managed_dir="$1"
+  shift
+  run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
+    --managed-dir "$managed_dir" "$@" --date 2026-01-02
 }
 FIELDS=()
 find_row() {
@@ -87,6 +93,13 @@ check_row() {
   assert_eq "$1 package" "$3" "${FIELDS[5]:-}"
   assert_eq "$1 pin" "$4" "${FIELDS[6]:-}"
   assert_eq "$1 publisher" "$5" "${FIELDS[7]:-}"
+}
+check_unparsed() {
+  local launcher="$1" name
+  shift
+  for name in "$@"; do
+    check_row "$name" "$launcher" - unparsed -
+  done
 }
 
 cat >"$FIX/claude.json" <<'JSON'
@@ -336,8 +349,7 @@ check_row i-cmd-dsc npx floaty@latest floating-tag unscoped
 check_row j-env npx floaty floating-unversioned unscoped
 check_row k-docker-mem docker mcp/x floating-unversioned mcp
 check_row l-bash-quoted local - unparsed -
-check_row m-args-obj npx - unparsed -
-check_row n-bidi npx - unparsed -
+check_unparsed npx m-args-obj n-bidi
 check_row o-pwsh npx floaty floating-unversioned unscoped
 check_row p-docker-sha-only docker - unparsed -
 check_row q-uvx-star uvx 'pkg==1.*' floating-range pypi
@@ -442,8 +454,7 @@ printf '%s\n' '{"managedMcpServers": {"corp": {"type": "http", "url": "https://c
   >"$FIX/managed three/managed-settings.json"
 printf '%s\n' '{"mcpServers": {"corpstdio": {"command": "npx", "args": ["corp-mcp@1.0.0"]},
   "both": {"command": "npx", "args": ["both-mcp@1.0.0"]}}}' >"$FIX/managed three/managed-mcp.json"
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/managed three" --date 2026-01-02
+run_isolated "$FIX/managed three"
 assert_eq "managedMcpServers not suppressed by managed-mcp.json" "yes" "$(cell managed-settings corp 3)"
 assert_eq "managedMcpServers attributed to the organization" "organization" \
   "$(cell managed-settings corp 10)"
@@ -493,8 +504,7 @@ assert_eq "unmatched project yields no local rows" "" "$(cell local shared 3)"
 
 printf '%s\n' '{"mcpServers": {"dup": {"command": "npx", "args": ["dup-a@1.0.0"]}}}' >"$FIX/dup a.json"
 printf '%s\n' '{"mcpServers": {"dup": {"command": "npx", "args": ["dup-b@1.0.0"]}}}' >"$FIX/dup b.json"
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/no managed" --config "$FIX/dup a.json" --config "$FIX/dup b.json" --date 2026-01-02
+run_isolated "$FIX/no managed" --config "$FIX/dup a.json" --config "$FIX/dup b.json"
 assert_eq "duplicate file-scope names both listed" 2 \
   "$(printf '%s\n' "$OUT" | awk -F'\t' '$1 == "file" && $2 == "dup"' | wc -l | tr -d ' ')"
 
@@ -546,32 +556,21 @@ cat >"$FIX/gate adv.json" <<'JSON'
 }}
 JSON
 
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/no managed" --config "$FIX/gate adv.json" --date 2026-01-02
+run_isolated "$FIX/no managed" --config "$FIX/gate adv.json"
 assert_eq "run 6 exits 0" 0 "$RC"
-check_row cmd-with-spaces local - unparsed -
-check_row cmd-env-path local - unparsed -
-check_row cmd-win-path local - unparsed -
-check_row cmd-multiline local - unparsed -
-check_row url-at-in-pass remote - unparsed -
-check_row url-slash-in-pass remote - unparsed -
-check_row url-hash-in-pass remote - unparsed -
-check_row url-query-in-pass remote - unparsed -
+check_unparsed local cmd-with-spaces cmd-env-path cmd-win-path cmd-multiline
+check_unparsed remote url-at-in-pass url-slash-in-pass url-hash-in-pass url-query-in-pass
 check_row git-at-in-pass npx - unparsed -
 check_row uvx-from-at uvx - unparsed -
 check_row hdr remote https://h.example.com n/a h.example.com
 check_row env npx p@1.0.0 exact unscoped
 check_row 'redacted-name(18)' npx p@1.0.0 exact unscoped
 check_row 'redacted-name(36)' npx long@1.0.0 exact unscoped
-check_row argsecret npx - unparsed -
-check_row argsecret2 npx - unparsed -
-check_row unicode npx - unparsed -
+check_unparsed npx argsecret argsecret2 unicode
 check_row pwsh npx pkg@1.0.0 exact unscoped
 check_row pwsh-bare local - unparsed -
 check_row cmdc npx pkg@1.0.0 exact unscoped
-check_row cmdc-space local - unparsed -
-check_row cmdc-quoted local - unparsed -
-check_row wrapped-unsafe local - unparsed -
+check_unparsed local cmdc-space cmdc-quoted wrapped-unsafe
 check_row latest npx @scope/pkg@latest floating-tag @scope
 check_row scoped npx @scope/pkg floating-unversioned @scope
 check_row scopedexact npx @scope/pkg@1.2.3 exact @scope
@@ -685,8 +684,7 @@ JSON
 reattack="$(<"$FIX/reattack cases.json")"
 printf '%s\n' "${reattack//@AWS@/AS""IA}" >"$FIX/reattack cases.json"
 
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/managed five" --config "$FIX/reattack cases.json" --date 2026-01-02
+run_isolated "$FIX/managed five" --config "$FIX/reattack cases.json"
 assert_eq "run 7 exits 0" 0 "$RC"
 assert_eq "run 7 prints one row per case" 83 \
   "$(printf '%s\n' "$OUT" | sed -n '3,$p' | grep -vc '^#')"
@@ -694,10 +692,7 @@ check_row r001 remote https://h.example.com n/a h.example.com
 check_row r002 remote 'https://[::1]:8443' n/a '[::1]'
 check_row r003 remote - unparsed -
 check_row r004 npx git+ssh://github.com/o/r.git git-ref github.com
-check_row r018 local - unparsed -
-check_row r022 local - unparsed -
-check_row r029 local - unparsed -
-check_row r030 local - unparsed -
+check_unparsed local r018 r022 r029 r030
 check_row r047 npx - unparsed -
 check_row r061 - - unparsed -
 check_row r074 local - unparsed -
@@ -831,12 +826,10 @@ cat >"$FIX/reattack2 cases.cfg" <<'JSON'
 }}
 JSON
 
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/managed six" --config "$FIX/reattack2 cases.cfg" --date 2026-01-02
+run_isolated "$FIX/managed six" --config "$FIX/reattack2 cases.cfg"
 assert_eq "run 9 exits 0" 0 "$RC"
 assert_eq "run 9 prints one row per case" 54 "$(printf '%s\n' "$OUT" | sed -n '3,$p' | grep -vc '^#')"
-check_row N01-npm-longtag npx - unparsed -
-check_row N05-git-path npx - unparsed -
+check_unparsed npx N01-npm-longtag N05-git-path
 check_row N06-tarball-path npx https://h.example.com/.../pkg.tgz tarball h.example.com
 check_row N07-alias-tarball npx foo@https://h.example.com/.../x.tgz tarball h.example.com
 check_row N12-gh-spec npx - unparsed -
@@ -870,8 +863,7 @@ assert_eq "short drop-in entry name prints (accepted residual)" "yes" "$(cell ma
 jq -n '{mcpServers: {big: {command: "bash", args: ["-c", ("npx \"" + ("a" * 1048576))]}}}' >"$FIX/big wrapper.json"
 jq -n '{mcpServers: {many: {command: "npx", args: ([range(0; 257)] | map("pkg"))}}}' >"$FIX/many args.json"
 started=$SECONDS
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/no managed" --config "$FIX/big wrapper.json" --config "$FIX/many args.json" --date 2026-01-02
+run_isolated "$FIX/no managed" --config "$FIX/big wrapper.json" --config "$FIX/many args.json"
 assert_eq "1 MB unbalanced wrapper finishes in under 60 s" "yes" "$([[ $((SECONDS - started)) -lt 60 ]] && echo yes)"
 check_row big local - unparsed -
 check_row many npx - unparsed -
@@ -894,33 +886,28 @@ cat >"$FIX/prefix cases.json" <<'JSON'
   "cmd-upper": {"command": "cmd", "args": ["/C", "SET K=LEAKPW4&& npx -y pkg@1.0.0"]}
 }}
 JSON
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/no managed" --config "$FIX/prefix cases.json" --date 2026-01-02
+run_isolated "$FIX/no managed" --config "$FIX/prefix cases.json"
 check_row p-task npx task-runner@1.0.0 exact unscoped
 check_row p-disk npx disk-usage@1.0.0 exact unscoped
 check_row p-asian npx @acme/asian-food@1.0.0 exact @acme
-check_row p-sk npx - unparsed -
-check_row p-ghp npx - unparsed -
+check_unparsed npx p-sk p-ghp
 assert_eq "AKIA after a space redacts the name" "plain@1.0.0" "$(cell file 'redacted-name(12)' 6)"
 check_row u-npm-uuid npx - unparsed -
 check_row u-img-hex docker - unparsed -
 assert_eq "UUID name redacted" "uuidname@1.0.0" "$(cell file 'redacted-name(36)' 6)"
 check_row u-ok npx pkg@1.2.3 exact unscoped
 check_row pw-Env npx pkg@1.0.0 exact unscoped
-check_row pw-ENV local - unparsed -
-check_row pw-brace local - unparsed -
+check_unparsed local pw-ENV pw-brace
 check_row cmd-upper npx pkg@1.0.0 exact unscoped
 
 mkdir -p "$FIX/managed seven/managed-settings.d"
 printf '%s\n' '{"managedMcpServers": {}}' >"$FIX/managed seven/managed-settings.d/ZQXdrop0123456789abcdefghij.json"
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/managed seven" --date 2026-01-02
+run_isolated "$FIX/managed seven"
 assert_contains "secret-shaped drop-in file name prints as redacted-file" "$OUT" \
   "# source managed-settings $FIX/managed seven/managed-settings.d/redacted-file found"
 assert_not_contains "drop-in file name not echoed" "$OUT$ERR" "ZQXdrop"
 
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/no managed" --config "$FIX/a"$'\n'"ZQXLINEPATH.json" --date 2026-01-02
+run_isolated "$FIX/no managed" --config "$FIX/a"$'\n'"ZQXLINEPATH.json"
 assert_eq "control character in a source path exits 2" 2 "$RC"
 assert_not_contains "control-character path not echoed" "$OUT$ERR" "ZQXLINEPATH"
 
@@ -1015,17 +1002,12 @@ cat >"$FIX/gate3 adv2.json" <<'JSON'
 }}
 JSON
 
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/no managed" --config "$FIX/gate3 adv3.json" --config "$FIX/gate3 adv2.json" --date 2026-01-02
+run_isolated "$FIX/no managed" --config "$FIX/gate3 adv3.json" --config "$FIX/gate3 adv2.json"
 assert_eq "run 11 exits 0" 0 "$RC"
 assert_eq "run 11 prints one row per case" 82 "$(printf '%s\n' "$OUT" | sed -n '3,$p' | grep -vc '^#')"
-for wrapped in b01 b02 b03 b04 b05 b06 b07 b08 b09 b10 b11 b12; do
-  check_row "$wrapped" local - unparsed -
-done
-check_row a31-bash-escape local - unparsed -
-check_row a34-u2028-wrap local - unparsed -
-check_row a20-url-backslash remote - unparsed -
-check_row a60-url-backslash2 remote - unparsed -
+check_unparsed local b01 b02 b03 b04 b05 b06 b07 b08 b09 b10 b11 b12
+check_unparsed local a31-bash-escape a34-u2028-wrap
+check_unparsed remote a20-url-backslash a60-url-backslash2
 check_row a53-uv-index uvx tool==1.0 exact index:pypi.example
 check_row a64-pipx pipx tool==1.0 exact index:x
 check_row a17-url-ipv6 remote 'https://[::1]:8443' n/a '[::1]'
@@ -1186,15 +1168,11 @@ cat >"$FIX/wrapper rules.json" <<'JSON'
 }}
 JSON
 
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/no managed" --config "$FIX/reattack4 cases.json" --config "$FIX/wrapper rules.json" \
-  --date 2026-01-02
+run_isolated "$FIX/no managed" --config "$FIX/reattack4 cases.json" --config "$FIX/wrapper rules.json"
 assert_eq "run 13 exits 0" 0 "$RC"
-for wrapped in c220 c221 c252 c253 c254 c255 c256 c262 c263 c264 c265 c283 c284 c285 c286 c287 c289 c290 \
+check_unparsed local c220 c221 c252 c253 c254 c255 c256 c262 c263 c264 c265 c283 c284 c285 c286 c287 c289 c290 \
   c297 c303 c306 c307 c342 sw-semi sw-subst sw-pipe sw-and sw-tick sw-dash sw-dashdash sw-exec sw-eval \
-  sw-set sw-quote sw-pwsh-file sw-pwsh-enc sw-cmd-v sw-env-after sw-cmd-eq; do
-  check_row "$wrapped" local - unparsed -
-done
+  sw-set sw-quote sw-pwsh-file sw-pwsh-enc sw-cmd-v sw-env-after sw-cmd-eq
 check_row c324 local - unparsed -
 check_row ok-pwsh-opts npx pkg@1.0.0 exact unscoped
 check_row ok-cmd-opts npx pkg@1.0.0 exact unscoped
@@ -1264,19 +1242,14 @@ cat >"$FIX/gate5 ms/managed-settings.json" <<'JSON'
 }}
 JSON
 
-run_inv --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/gate5 ms" --config "$FIX/gate5 adv5.json" --date 2026-01-02
+run_isolated "$FIX/gate5 ms" --config "$FIX/gate5 adv5.json"
 assert_eq "run 14 exits 0" 0 "$RC"
-for wrapped in d01 d02 d03 d04 d05 d06 d07 d08 d09 d10 d11 d12 d13 d14 v-pw-tab w-tag w-alm; do
-  check_row "$wrapped" local - unparsed -
-done
+check_unparsed local d01 d02 d03 d04 d05 d06 d07 d08 d09 d10 d11 d12 d13 d14 v-pw-tab w-tag w-alm
 check_row d15 npx okpkg floating-unversioned unscoped
 check_row c73 npx - unparsed -
 check_row u-uvx uvx - unparsed -
 check_row dd-ok npx pkg@1.0.0 exact unscoped
-for wrapped in c001 c082 c090 c091 c092 pp-digit pp-plus; do
-  check_row "$wrapped" local - unparsed -
-done
+check_unparsed local c001 c082 c090 c091 c092 pp-digit pp-plus
 check_row v-pw-ok npx pkg@1.0.0 exact unscoped
 check_row v-cmd-ok npx pkg@1.0.0 exact unscoped
 assert_eq "tag character in a name redacts it" "tagname@1.0.0" "$(cell file 'redacted-name(7)' 6)"
@@ -1293,11 +1266,7 @@ mkdir -p "$FIX/gate5 drop/managed-settings.d"
 printf '%s\n' '{"managedMcpServers": {}}' >"$FIX/gate5 drop/managed-settings.d/a${BIDI}zqgdrop.json"
 assert_eq "bidi drop-in file was created" "yes" \
   "$([[ -f "$FIX/gate5 drop/managed-settings.d/a${BIDI}zqgdrop.json" ]] && echo yes)"
-OUT="$(LC_ALL=C bash "$INV" --claude-json "$FIX/nope.json" --project "$FIX/proj" --mcp-json "$FIX/nope.json" \
-  --managed-dir "$FIX/gate5 drop" --date 2026-01-02 2>"$FIX/stderr.txt")"
-RC=$?
-ERR="$(<"$FIX/stderr.txt")"
-ALL+="$OUT$ERR"
+LC_ALL=C run_isolated "$FIX/gate5 drop"
 assert_eq "LC_ALL=C drop-in run exits 0" 0 "$RC"
 assert_contains "non-ASCII drop-in file name prints as redacted-file" "$OUT" \
   "# source managed-settings $FIX/gate5 drop/managed-settings.d/redacted-file found"
@@ -1340,11 +1309,8 @@ run_inv --help
 assert_eq "--help exits 0" 0 "$RC"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 
-OUT="$(PATH="$FIX/empty bin" "$BASH" "$INV" --claude-json "$FIX/claude.json" --project "$FIX/proj" \
-  --mcp-json "$FIX/proj/.mcp.json" --managed-dir "$FIX/no managed" --date 2026-01-02 2>"$FIX/stderr.txt")"
-RC=$?
-ERR="$(<"$FIX/stderr.txt")"
-ALL+="$OUT$ERR"
+PATH="$FIX/empty bin" run_inv --claude-json "$FIX/claude.json" --project "$FIX/proj" \
+  --mcp-json "$FIX/proj/.mcp.json" --managed-dir "$FIX/no managed" --date 2026-01-02
 assert_eq "jq missing exits 2" 2 "$RC"
 assert_contains "jq missing names jq" "$ERR" "jq"
 

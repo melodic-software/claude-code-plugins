@@ -129,7 +129,7 @@ class HarnessTests(unittest.TestCase):
         )
 
     def run_check(self, *extra, env=None):
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -245,7 +245,7 @@ class LiveRepository(unittest.TestCase):
         eval_dirs = sorted(
             str(p) for p in (REPO / "plugins").glob("*/evals") if p.is_dir()
         )
-        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        result = subprocess.run(
             [sys.executable, str(SCRIPT), *eval_dirs],
             capture_output=True,
             text=True,

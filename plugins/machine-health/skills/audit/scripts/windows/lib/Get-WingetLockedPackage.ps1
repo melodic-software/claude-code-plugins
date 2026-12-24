@@ -48,7 +48,7 @@ function ConvertFrom-WingetPinListOutput {
         }
     }
     if ($headerIdx -lt 0) {
-        $typed = @($Lines | Where-Object { @(-split $_) | Where-Object { $_ -cmatch $typePattern } })
+        $typed = @($Lines | Where-Object { @( -split $_) | Where-Object { $_ -cmatch $typePattern } })
         $err = $typed.Count -gt 0 ? 'pin table header not recognized, so no pin was read' : $null
         return @{ pins = $pins.ToArray(); error = $err }
     }
@@ -66,7 +66,7 @@ function ConvertFrom-WingetPinListOutput {
         if (-not $ident) { continue }
         if ($ident.EndsWith([char]0x2026)) { $truncated.Add($ident); continue }
 
-        $tokens = $line.Length -gt $idxVer ? @(-split $line.Substring($idxVer)) : @()
+        $tokens = $line.Length -gt $idxVer ? @( -split $line.Substring($idxVer)) : @()
         $type = 'Unknown'
         $gate = $null
         for ($t = 0; $t -lt $tokens.Count; $t++) {

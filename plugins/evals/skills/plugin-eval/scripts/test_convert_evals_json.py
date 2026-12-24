@@ -74,7 +74,7 @@ BETA_CASES = [
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *(str(arg) for arg in args)],
         capture_output=True,
         text=True,
@@ -109,7 +109,7 @@ class ConverterTestCase(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def assert_validates(self) -> subprocess.CompletedProcess[str]:
-        checked = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        checked = subprocess.run(
             [sys.executable, str(VALIDATOR), str(self.plugin / "evals")],
             capture_output=True,
             text=True,

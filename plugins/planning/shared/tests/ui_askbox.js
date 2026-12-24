@@ -4,6 +4,7 @@ const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_ha
 
 const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
 const PLAIN = "Which of these options did people in the chat lean to?", WEB = "How do other checkouts place the summary?", INLINE = "What do payment guidelines say about this?";
+const installShown = () => { window.__shown = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.closest("[hidden]")); };
 
 async function main() {
   const pw = loadPlaywright();
@@ -14,7 +15,7 @@ async function main() {
   try {
     const A = await s.start("askbox");
     s.apply(A.dir, [{ op: "set-title", title: "Checkout" }, { op: "open-round", questions: [q("Q1", "Where should the order summary sit?")] }]);
-    const desk = { context: { viewport: { width: 1440, height: 900 } } };
+    const desk = { context: { viewport: { width: 1440, height: 900 } }, init: { fn: installShown } };
     const owner = await rec.open(A.ownerUrl, desk);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     const ann = await rec.open(A.localUrl, desk);
@@ -25,10 +26,9 @@ async function main() {
     await ann.click(".vf-asktop");
     await until(ann, () => !!document.querySelector(".vf-drawer:not([hidden]) .vf-apform"));
     const panel = await ann.evaluate(() => {
-      const shown = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.closest("[hidden]"));
-      const chip = shown(".vf-drawer .vf-webchip")[0];
-      return { tabs: shown(".vf-drawer .vf-apmodes [role=tab]").map(t => t.textContent), chip: chip?.textContent, pressed: chip?.getAttribute("aria-pressed"),
-        note: shown(".vf-apform .vf-pop-note").map(n => n.textContent).join(" ") };
+      const chip = window.__shown(".vf-drawer .vf-webchip")[0];
+      return { tabs: window.__shown(".vf-drawer .vf-apmodes [role=tab]").map(t => t.textContent), chip: chip?.textContent, pressed: chip?.getAttribute("aria-pressed"),
+        note: window.__shown(".vf-apform .vf-pop-note").map(n => n.textContent).join(" ") };
     });
     ok("a guest's Ask Claude shows no Ask, Research or Explore picker", panel.tabs.length === 0, JSON.stringify(panel));
     ok("it shows a Use the web chip, off", panel.chip === "Use the web" && panel.pressed === "false", JSON.stringify(panel));
@@ -52,8 +52,7 @@ async function main() {
     await until(ann, () => !document.querySelector(".vf-askform").hidden);
     ok("pressing it opens the form and says so", (await ann.getAttribute(".vf-askbtn", "aria-expanded")) === "true");
     const form = await ann.evaluate(() => {
-      const shown = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.closest("[hidden]"));
-      return { seg: shown(".vf-askform .vf-seg-btn").filter(b => !b.closest(".vf-aud")).map(b => b.textContent), chip: shown(".vf-askform .vf-webchip").map(b => b.textContent) };
+      return { seg: window.__shown(".vf-askform .vf-seg-btn").filter(b => !b.closest(".vf-aud")).map(b => b.textContent), chip: window.__shown(".vf-askform .vf-webchip").map(b => b.textContent) };
     });
     ok("a question's Ask Claude form shows no Ask or Research picker, only Use the web", form.seg.length === 0 && form.chip.join() === "Use the web", JSON.stringify(form));
     await ann.click(".vf-askform .vf-webchip");
@@ -64,8 +63,7 @@ async function main() {
     await owner.click(".vf-asktop");
     await until(owner, () => !!document.querySelector(".vf-drawer:not([hidden]) .vf-apform"));
     const own = await owner.evaluate(() => {
-      const shown = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.closest("[hidden]"));
-      return { tabs: shown(".vf-drawer .vf-apmodes [role=tab]").map(t => t.textContent), chip: shown(".vf-drawer .vf-webchip").length };
+      return { tabs: window.__shown(".vf-drawer .vf-apmodes [role=tab]").map(t => t.textContent), chip: window.__shown(".vf-drawer .vf-webchip").length };
     });
     ok("the owner keeps Ask, Research and Explore and gets no chip", own.tabs.join() === "Ask,Research,Explore" && own.chip === 0, JSON.stringify(own));
 

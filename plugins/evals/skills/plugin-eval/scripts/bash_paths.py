@@ -1,6 +1,6 @@
 """Bash command path extraction, segmentation, redirect write detection, and search parsing.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

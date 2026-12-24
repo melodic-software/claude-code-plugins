@@ -45,7 +45,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_merge_policy_history as policy_history  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
-from babysit_postmerge_models import PostMergeVerdict, Quarantine  # noqa: E402
+from babysit_postmerge_models import (  # noqa: E402
+    PostMergeVerdict,
+    PostMergeWriteError,
+    Quarantine,
+)
 from test_babysit_postmerge import (  # noqa: E402
     FIXTURES,
     FORK_SHA,
@@ -200,7 +204,7 @@ class AffectedBase(CheckCase):
             }
         )
 
-    def remediate(self, verdict: pm.PostMergeVerdict) -> dict[str, Any]:
+    def remediate(self, verdict: PostMergeVerdict) -> dict[str, Any]:
         return pm.remediate(REPO, verdict, agent_identity=IDENTITY)
 
     def posts(self) -> list[list[str]]:
@@ -383,6 +387,16 @@ class AffectedSet(AffectedBase):
         verdict = self.check()
         self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
         self.assertEqual(verdict.quarantines, ())
+
+    def test_a_demotion_filed_before_a_failed_write_is_counted(self) -> None:
+        self.red_dispatch(bash_log((TOUCHED, False)))
+        verdict = self.check()
+        failed = PostMergeWriteError("type not set")
+        with mock.patch.object(pm, "_set_bug_type", side_effect=failed):
+            report = self.remediate(verdict)
+        self.assertEqual(report["issues"], [9001])
+        self.assertEqual(report["errors"], ["demotion issue: type not set"])
+        self.assertEqual(report["telemetry"], {"demotion_events": 1})
 
     def test_an_open_quarantine_takes_an_out_of_set_sighting(self) -> None:
         self.quarantine_issue(FLAKY, "2026-10-10T09:00:00Z")

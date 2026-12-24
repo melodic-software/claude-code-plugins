@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit 0 clean, 1 findings, 2 environment or usage; findings on stderr.
 set -euo pipefail
+shopt -s inherit_errexit
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # shellcheck source=lib/hook-configs.sh

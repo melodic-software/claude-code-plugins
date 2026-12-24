@@ -61,7 +61,7 @@ from pathglob import matches as glob_matches
 from pathglob import root_relative
 from registry_lines import read_registry
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 Entry = tuple[int, str, str, list[str]]
 

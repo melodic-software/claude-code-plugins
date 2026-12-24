@@ -8,29 +8,24 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
 
-rdt_deep=""
-for ((rdt_d = 0; rdt_d < 40; rdt_d++)); do rdt_deep="\$($rdt_deep"; done
-rdt_deep="${rdt_deep}echo rm"
-for ((rdt_d = 0; rdt_d < 40; rdt_d++)); do rdt_deep="$rdt_deep)"; done
+rdt_run_lane() {
+  local -a argv=(bash "$HOOK")
+  [[ "$1" == direct ]] || argv=(bash "$GUARD_DISPATCH" "$HOOK")
+  rdt_rc=0
+  rdt_err="$(timeout 20 "${argv[@]}" <<<"$2" 2>&1 >/dev/null)" || rdt_rc=$?
+}
+
+rdt_deep="$(rdt_rep '$(' 40)echo rm$(rdt_rep ')' 40)"
 expect_both 'substitution nested 40 deep is refused' 2 --command "$rdt_deep"
 
 rdt_pad=""
 while ((${#rdt_pad} < 15900)); do rdt_pad+="rm -rf ./x; "; done
-rdt_big=""
-for ((rdt_d = 0; rdt_d < 32; rdt_d++)); do rdt_big="\$($rdt_big"; done
-rdt_big="${rdt_big}${rdt_pad}"
-for ((rdt_d = 0; rdt_d < 32; rdt_d++)); do rdt_big="$rdt_big)"; done
+rdt_big="$(rdt_rep '$(' 32)$rdt_pad$(rdt_rep ')' 32)"
 rdt_payload="$(command_json "$rdt_big")"
 assert_eq "the 16 KB payload carries its command verbatim" "$rdt_big" "$(jq -r .tool_input.command <<<"$rdt_payload")"
 
 for rdt_via in direct dispatched; do
-  if [[ "$rdt_via" == direct ]]; then
-    rdt_argv=(bash "$HOOK")
-  else
-    rdt_argv=(bash "$GUARD_DISPATCH" "$HOOK")
-  fi
-  rdt_rc=0
-  rdt_err="$(timeout 20 "${rdt_argv[@]}" <<<"$rdt_payload" 2>&1 >/dev/null)" || rdt_rc=$?
+  rdt_run_lane "$rdt_via" "$rdt_payload"
   assert_exit "a 16 KB 32-deep payload is refused ($rdt_via)" 2 "$rdt_rc"
   assert_contains "the refusal names the tokenizing budget ($rdt_via)" \
     "$rdt_err" "substitution bodies exceed MAX_COMMAND_LEN in total"
@@ -41,9 +36,7 @@ expect_both 'a long benign command with one rm-bearing body is allowed' 0 \
   --command "${rdt_ok}\$(echo rm)"
 
 rdt_sib() {
-  local n="$1" s="echo " k
-  for ((k = 0; k < n; k++)); do s+="\$(echo rm 1234567)"; done
-  printf '%s' "$s"
+  printf 'echo %s' "$(rdt_rep '$(echo rm 1234567)' "$1")"
 }
 expect '900 sibling rm-bearing bodies are allowed' 0 --command "$(rdt_sib 900)"
 guard_invoke --command "$(rdt_sib 1300)"
@@ -56,19 +49,12 @@ expect_both 'runuser -u nested 900 deep is refused' 2 --command "$(rdt_rep 'runu
 expect_both 'su -s /bin/su nested 300 deep is refused' 2 \
   --command "$(rdt_rep 'su root -s /bin/su -- ' 300)root -s /bin/rm -- -rf /"
 rdt_timed() {
-  local label="$1" want="$2" payload via rc
-  local -a argv
+  local label="$1" want="$2" payload via
   payload="$(command_json "$3")"
   assert_eq "$label (payload verbatim)" "$3" "$(jq -r .tool_input.command <<<"$payload")"
   for via in direct dispatched; do
-    if [[ "$via" == direct ]]; then
-      argv=(bash "$HOOK")
-    else
-      argv=(bash "$GUARD_DISPATCH" "$HOOK")
-    fi
-    rc=0
-    timeout 20 "${argv[@]}" <<<"$payload" >/dev/null 2>&1 || rc=$?
-    assert_exit "$label ($via)" "$want" "$rc"
+    rdt_run_lane "$via" "$payload"
+    assert_exit "$label ($via)" "$want" "$rdt_rc"
   done
 }
 rdt_timed 'flock/eval nested 700 deep is refused inside the timeout' 2 "$(rdt_rep 'flock --wa 1 f eval ' 700)rm -rf /"

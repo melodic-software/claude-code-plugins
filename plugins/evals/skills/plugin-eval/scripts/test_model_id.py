@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/* plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/*
-"""Tests for model_id.py and for the scripts that decide with it. Python 3.8+, standard library only."""
+"""Tests for model_id.py and for the scripts that decide with it. Python 3.10+, standard library only."""
 
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ class CommandTest(unittest.TestCase):
         self.bin = Path(tmp.name)
 
     def run_command(self, *args: str) -> tuple[int, str, str]:
-        done = subprocess.run(  # noqa: S603 -- a script of this repository
+        done = subprocess.run(
             [sys.executable, str(SCRIPTS / "model_id.py"), *args],
             env={"PATH": str(self.bin)},
             capture_output=True,
@@ -207,7 +207,7 @@ class ScriptsTest(unittest.TestCase):
         return str(path)
 
     def run_script(self, name: str, *args: str) -> tuple[int, str]:
-        done = subprocess.run(  # noqa: S603 -- a script of this repository
+        done = subprocess.run(
             [sys.executable, str(SCRIPTS / name), *args],
             capture_output=True,
             text=True,

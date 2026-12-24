@@ -255,8 +255,8 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
 
         It 'unreview-check sets reviewed false, refreshes reviewed_at and keeps the rest' {
             $null = Write-StateSeed 'approvals.json' ('{"schema_version":"1.0","remediations":{},"reviewed_checks":{' +
-                    '"my-check":{"reviewed":true,"reviewed_at":"2026-01-01T00:00:00Z","reviewed_by":"me","notes":"n"},' +
-                    '"other-check":{"reviewed":true}}}')
+                '"my-check":{"reviewed":true,"reviewed_at":"2026-01-01T00:00:00Z","reviewed_by":"me","notes":"n"},' +
+                '"other-check":{"reviewed":true}}}')
 
             $out = Set-ApprovalState -StateBase $script:base -Action unreview-check -CheckId 'my-check'
 

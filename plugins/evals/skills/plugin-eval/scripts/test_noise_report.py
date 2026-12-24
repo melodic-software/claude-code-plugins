@@ -103,7 +103,7 @@ class NoiseReportTest(unittest.TestCase):
         ]
 
     def run_report(self, path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
             text=True,

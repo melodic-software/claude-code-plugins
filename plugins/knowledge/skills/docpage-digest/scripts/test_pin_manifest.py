@@ -21,7 +21,7 @@ SCRIPT = str(HERE / "pin-manifest.py")
 
 
 def run(*args: str):
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, SCRIPT, *args],
         capture_output=True,
         text=True,

@@ -22,7 +22,7 @@ class Narration(pipeline.PipelineCase):
         clip = audio / "get-started"
         clip.mkdir(parents=True)
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+        subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -63,7 +63,7 @@ class Narration(pipeline.PipelineCase):
         self.assertLessEqual(entry["end"], nav_cut - 0.3 + 1e-3)
         out, _ = self.render("narrated")
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        streams = subprocess.run(  # noqa: S603  # fixed ffprobe test check
+        streams = subprocess.run(
             [
                 ffprobe,
                 "-v",
@@ -95,7 +95,7 @@ class Narration(pipeline.PipelineCase):
         audio.mkdir()
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
         for clip, seconds in clips.items():
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",

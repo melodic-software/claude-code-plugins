@@ -17,7 +17,7 @@ Exit codes:
   2  input error (missing/empty/unreadable snapshot, unknown format)
   3  internal invariant violation (partition self-check failed)
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

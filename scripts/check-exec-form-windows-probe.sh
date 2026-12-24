@@ -2,6 +2,7 @@
 # shellcheck disable=SC2016
 # shellcheck disable=SC2329  # on_hook and on_unreadable, and the helpers they call, run by name from hook_configs::scan
 set -euo pipefail
+shopt -s inherit_errexit
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # shellcheck source=lib/hook-configs.sh

@@ -419,11 +419,21 @@ printf '{"env":{"DISK_HYGIENE_GUARD_WATCHDOG_SECONDS":"50"}}\n' >"$repo/.claude/
 root="$TEST_TMPDIR/wtroot-settings"
 out=$(bash "$HELPER" --name feat/settings --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_file_exists "settings.local.json copied into the worktree" "$out/.claude/settings.local.json"
+drive_cwd="$TEST_TMPDIR/drive-cwd"
+mkdir -p "$drive_cwd/fake-git"
+ln -s / "$drive_cwd/C:" 2>/dev/null
+cat >"$drive_cwd/fake-git/git" <<EOF
+#!/usr/bin/env bash
+[[ " \$* " == *" --git-common-dir "* ]] || exec "$(command -v git)" "\$@"
+"$(command -v git)" "\$@" | sed 's|^/|C:/|'
+EOF
+chmod +x "$drive_cwd/fake-git/git"
+out=$(cd "$drive_cwd" && PATH="$drive_cwd/fake-git:$PATH" bash "$HELPER" --name feat/linked --root "$root" --repo-dir "$out" 2>/dev/null)
+assert_file_exists "settings.local.json copied from a drive-letter main checkout path" "$out/.claude/settings.local.json"
 
 for flag in --name --root --base-ref --repo-dir --session-id; do
-  code=0
-  bash "$HELPER" "$flag" >/dev/null 2>&1 || code=$?
-  assert_exit "trailing valueless $flag errors (no hang)" 2 "$code"
+  bash "$HELPER" "$flag" >/dev/null 2>&1
+  assert_exit "trailing valueless $flag errors (no hang)" 2 "$?"
 done
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git" --no-head) || exit 2
@@ -621,9 +631,8 @@ root="$TEST_TMPDIR/wtroot10e"
 out=$(cd "$stale" && bash "$HELPER" --name "feat/cwdok" --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_exit "valid name unaffected by a stale .git in the CWD (exit 0)" 0 "$?"
 assert_eq "stale-CWD run still prints the worktree path" "$root/acme-widget-feat-cwdok" "$out"
-code=0
-(cd "$stale" && bash "$HELPER" --name 'feat/foo..bar' --root "$TEST_TMPDIR/wtroot10f" --repo-dir "$repo") >/dev/null 2>&1 || code=$?
-assert_exit "stale CWD still rejects a git-invalid name (exit 2)" 2 "$code"
+(cd "$stale" && bash "$HELPER" --name 'feat/foo..bar' --root "$TEST_TMPDIR/wtroot10f" --repo-dir "$repo") >/dev/null 2>&1
+assert_exit "stale CWD still rejects a git-invalid name (exit 2)" 2 "$?"
 root="$TEST_TMPDIR/wtroot10b"
 out=$(bash "$HELPER" --name "feat/scope.v2_final-1" --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_eq "valid name: '/' -> '-' in the dir slug" "$root/acme-widget-feat-scope.v2_final-1" "$out"
@@ -762,9 +771,8 @@ esac
 bash "$CLAIM" check-enter "$out" --repo-dir "$repo" --session-id sess-owner >/dev/null 2>&1
 assert_exit "check-enter with the creating session id exits 0" 0 "$?"
 
-code=0
-err=$(bash "$CLAIM" check-enter "$out" --repo-dir "$repo" --session-id sess-other 2>&1 >/dev/null) || code=$?
-assert_exit "check-enter with a different session id exits 4" 4 "$code"
+err=$(bash "$CLAIM" check-enter "$out" --repo-dir "$repo" --session-id sess-other 2>&1 >/dev/null)
+assert_exit "check-enter with a different session id exits 4" 4 "$?"
 assert_contains "different session id is a foreign claim" "$err" "FOREIGN CLAIM:"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
@@ -815,9 +823,8 @@ fi
 bash "$CLAIM" check-enter "$out" --repo-dir "$repo" --session-id arbitrary-sid >/dev/null 2>&1
 assert_exit "empty --session-id does not satisfy check-enter" 4 "$?"
 
-code=0
-err=$(bash "$HELPER" --name feat/badsess --root "$TEST_TMPDIR/wtroot-badsess" --session-id 'bad id' --repo-dir "$repo" 2>&1 >/dev/null) || code=$?
-assert_exit "invalid --session-id is usage (exit 2)" 2 "$code"
+err=$(bash "$HELPER" --name feat/badsess --root "$TEST_TMPDIR/wtroot-badsess" --session-id 'bad id' --repo-dir "$repo" 2>&1 >/dev/null)
+assert_exit "invalid --session-id is usage (exit 2)" 2 "$?"
 assert_contains "invalid --session-id names the grammar" "$err" "--session-id must match"
 assert_file_absent "invalid --session-id creates nothing" \
   "$TEST_TMPDIR/wtroot-badsess/acme-widget-feat-badsess/README.md"
@@ -1178,15 +1185,13 @@ fi
 libless="$TEST_TMPDIR/libless/scripts"
 mkdir -p "$libless/lib"
 cp "$HELPER" "$libless/worktree-create.sh"
-cp "$SCRIPT_DIR/lib/worktree-facts.sh" "$libless/lib/"
-code=0
-err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null) || code=$?
-assert_exit "missing worktree-root-resolve.sh exits 4" 4 "$code"
+cp "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/run-capped.sh" "$libless/lib/"
+err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null)
+assert_exit "missing worktree-root-resolve.sh exits 4" 4 "$?"
 assert_contains "missing worktree-root-resolve.sh names it" "$err" "cannot load worktree-root-resolve.sh"
 cp "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$libless/"
-code=0
-err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null) || code=$?
-assert_exit "missing hooks/worktree-path-lib.sh exits 4" 4 "$code"
+err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null)
+assert_exit "missing hooks/worktree-path-lib.sh exits 4" 4 "$?"
 assert_contains "missing hooks/worktree-path-lib.sh names it" "$err" "cannot load hooks/worktree-path-lib.sh"
 
 mkinputs() {
@@ -1269,9 +1274,8 @@ repo=$(conventionrepo 'pr_open_state: ready') || exit 2
 assert_eq "a convention file without the key: the branch is the raw name" "agent-abc123" "$(branch_for "$repo" agent-abc123)"
 repo=$(conventionrepo 'worktree_branch_naming: verbatim') || exit 2
 assert_eq "verbatim: the branch is the raw name" "agent-abc123" "$(branch_for "$repo" agent-abc123)"
-code=0
-bash "$HELPER" --name 'feat/foo..bar' --root "$TEST_TMPDIR/wtbranch-verbatim-bad" --repo-dir "$repo" >/dev/null 2>&1 || code=$?
-assert_exit "verbatim: a git-invalid name is still refused (exit 2)" 2 "$code"
+bash "$HELPER" --name 'feat/foo..bar' --root "$TEST_TMPDIR/wtbranch-verbatim-bad" --repo-dir "$repo" >/dev/null 2>&1
+assert_exit "verbatim: a git-invalid name is still refused (exit 2)" 2 "$?"
 
 repo=$(conventionrepo "$CONVENTIONAL") || exit 2
 assert_eq "a name without a slash takes the default type" "chore/agent-abc123" "$(branch_for "$repo" agent-abc123)"
@@ -1288,9 +1292,8 @@ out=$(bash "$HELPER" --name "feat/-" --root "$TEST_TMPDIR/wtbranch-nodesc" --rep
 assert_eq "a known type with no description falls back to the default type" "chore/feat" \
   "$(git -C "$out" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 assert_contains "a dropped known type is named on stderr" "$(cat "$TEST_TMPDIR/nodesc.err")" "no description"
-code=0
-out=$(bash "$HELPER" --name "_" --root "$TEST_TMPDIR/wtbranch-empty" --repo-dir "$repo" 2>"$TEST_TMPDIR/empty.err") || code=$?
-assert_exit "a name that sanitizes to nothing still creates (exit 0)" 0 "$code"
+out=$(bash "$HELPER" --name "_" --root "$TEST_TMPDIR/wtbranch-empty" --repo-dir "$repo" 2>"$TEST_TMPDIR/empty.err")
+assert_exit "a name that sanitizes to nothing still creates (exit 0)" 0 "$?"
 assert_eq "a name that sanitizes to nothing keeps the raw name" "_" \
   "$(git -C "$out" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 assert_contains "the verbatim fallback is named on stderr" "$(cat "$TEST_TMPDIR/empty.err")" "empty description"
@@ -1406,24 +1409,21 @@ fi
 
 root="$TEST_TMPDIR/wtreuse-nosid"
 first=$(bash "$HELPER" --name feat/nosid-again --root "$root" --session-id s-a --repo-dir "$repo" 2>/dev/null)
-code=0
-err=$(bash "$HELPER" --name feat/nosid-again --root "$root" --repo-dir "$repo" 2>&1 >/dev/null) || code=$?
-assert_exit "reuse without --session-id refuses (exit 4)" 4 "$code"
+err=$(bash "$HELPER" --name feat/nosid-again --root "$root" --repo-dir "$repo" 2>&1 >/dev/null)
+assert_exit "reuse without --session-id refuses (exit 4)" 4 "$?"
 assert_contains "the refusal names --session-id as the remedy" "$err" "--session-id"
 
 root="$TEST_TMPDIR/wtreuse-unlocked"
 mkdir -p "$root"
 git -C "$repo" worktree add -q -b feat/plain "$root/acme-widget-feat-plain" >/dev/null 2>&1
-code=0
-bash "$HELPER" --name feat/plain --root "$root" --repo-dir "$repo" >/dev/null 2>&1 || code=$?
-assert_exit "an unlocked worktree without --session-id refuses (exit 4)" 4 "$code"
+bash "$HELPER" --name feat/plain --root "$root" --repo-dir "$repo" >/dev/null 2>&1
+assert_exit "an unlocked worktree without --session-id refuses (exit 4)" 4 "$?"
 
 root="$TEST_TMPDIR/wtreuse-mismatch"
 mkdir -p "$root"
 git -C "$repo" worktree add -q -b other-branch "$root/acme-widget-feat-mismatch" >/dev/null 2>&1
-code=0
-err=$(bash "$HELPER" --name feat/mismatch --root "$root" --session-id s-m --repo-dir "$repo" 2>&1 >/dev/null) || code=$?
-assert_exit "a worktree at the target on another branch refuses (exit 4)" 4 "$code"
+err=$(bash "$HELPER" --name feat/mismatch --root "$root" --session-id s-m --repo-dir "$repo" 2>&1 >/dev/null)
+assert_exit "a worktree at the target on another branch refuses (exit 4)" 4 "$?"
 assert_contains "the refusal names the branch it holds" "$err" "other-branch"
 mkdir -p "$TEST_TMPDIR/wtreuse-dir/acme-widget-feat-dir"
 code=0

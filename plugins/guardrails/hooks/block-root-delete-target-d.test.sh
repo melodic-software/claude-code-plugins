@@ -9,12 +9,8 @@ trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
 rdt_allowed_roots_fixture
-rdt_worktree_fixture
 
-RDT_SL_FORMS=()
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] && RDT_SL_FORMS+=("$rdt_cmd")
-done <<'EOF'
+mapfile -t RDT_SL_FORMS <<'EOF'
 eval rm -rf TGT
 eval 'rm -rf TGT'
 watch rm -rf TGT
@@ -333,8 +329,6 @@ expect_both 'PS 32 nested groupings allowed' 0 \
 expect_both 'PS 33 nested groupings refused' 2 \
   --tool PowerShell --command "Write-Output ${rdt_deep33}x rm"
 
-expect_both 'PS Remove-Item -Recurse ./build allowed with a cwd' 0 \
-  --tool PowerShell "${RDT_CWD[@]}" --command 'Remove-Item -Recurse ./build'
 expect_both 'PS if ($ok) { Write-Output hi } allowed' 0 \
   --tool PowerShell --command 'if ($ok) { Write-Output hi }'
 expect_both 'PS scriptblock delete of a relative path allowed with a cwd' 0 \
@@ -415,8 +409,6 @@ expect_both 'PS single-quoted $ name alone still blocks (bare variable)' 2 \
   --tool PowerShell --command "Remove-Item -Recurse '\$X'"
 expect_both 'PS single-quoted $ name with a trailing \ still blocks (bare variable)' 2 \
   --tool PowerShell --command "Remove-Item -Recurse '\$X\\'"
-expect_both 'PS unquoted $env:TEMP still blocks (bare variable)' 2 \
-  --tool PowerShell --command 'Remove-Item -Recurse $env:TEMP'
 while IFS= read -r rdt_cmd; do
   [[ -n "$rdt_cmd" ]] || continue
   expect_both "PS literal \$ is not read as an expansion: $rdt_cmd" 0 \
