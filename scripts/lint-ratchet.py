@@ -5,10 +5,11 @@ biome    Print ``<path> violations=<n>`` for each file, as the counter command o
          .github/lint-ratchets.json. With --check-ratchet, check only the given
          files against that file's ceilings and list each finding.
 pyright  With --base-ref, run Pyright on the Python files the change touches, at
-         the merge base and in the working tree. Fail when a file has more
-         findings of a rule than its base version, or when new files bring more
-         than the other changed files gave up. A comment that turns checks off
-         counts as a finding. Without a base, print the total.
+         the merge base and in the working tree, each file at the pythonVersion
+         of its folder in executionEnvironments of pyrightconfig.json. Fail when
+         a file has more findings of a rule than its base version, or when new
+         files bring more than the other changed files gave up. A comment that
+         turns checks off counts as a finding. Without a base, print the total.
 
 Exit: 0 nothing rose; 1 a count rose; 2 the tool could not run.
 """
@@ -32,7 +33,7 @@ import tokenize
 import venv
 from collections import Counter
 from collections.abc import Generator
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import FrameType
 from typing import NamedTuple, NoReturn, cast
 
@@ -314,6 +315,29 @@ def parse_pyright_output(raw: str, tree: Path) -> PyrightRun:
     return PyrightRun(diagnostics, analyzed)
 
 
+def configured_floors(tree: Path) -> list[tuple[str, str | None]]:
+    try:
+        config = json.loads((tree / PYRIGHT_CONFIG).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return [
+        (environment["root"], environment.get("pythonVersion"))
+        for environment in config.get("executionEnvironments", [])
+    ]
+
+
+def group_by_floor(tree: Path, files: list[str]) -> dict[str | None, list[str]]:
+    floors = configured_floors(tree)
+    grouped: dict[str | None, list[str]] = {}
+    for file in files:
+        path = PurePosixPath(file)
+        floor = next(
+            (version for root, version in floors if path.is_relative_to(root)), None
+        )
+        grouped.setdefault(floor, []).append(file)
+    return grouped
+
+
 class PyrightRun(NamedTuple):
     diagnostics: list[Diagnostic]
     files_analyzed: int
@@ -323,8 +347,9 @@ class Pyright(NamedTuple):
     command: list[str]
     env: dict[str, str]
 
-    def check(self, tree: Path, *files: str) -> PyrightRun:
-        result = run_tool([*self.command, *files], tree, self.env)
+    def check(self, tree: Path, *files: str, floor: str | None = None) -> PyrightRun:
+        version = [] if floor is None else ["--pythonversion", floor]
+        result = run_tool([*self.command, *version, *files], tree, self.env)
         if result.returncode not in (0, 1):
             detail = f"{result.stdout.strip()[:500]} {result.stderr.strip()}".strip()
             fail(f"pyright exited {result.returncode}: {detail}")
@@ -333,14 +358,18 @@ class Pyright(NamedTuple):
     def check_exported(self, tree: Path, files: list[str]) -> PyrightRun:
         if not files:
             return PyrightRun([], 0)
-        found, analyzed = self.check(tree, *map(shown, files))
         real_paths = {shown(file): file for file in files}
+        runs = [
+            self.check(tree, *group, floor=floor)
+            for floor, group in group_by_floor(tree, list(real_paths)).items()
+        ]
         return PyrightRun(
             [
                 diag._replace(path=real_paths.get(diag.path, diag.path))
-                for diag in found
+                for run in runs
+                for diag in run.diagnostics
             ],
-            analyzed,
+            sum(run.files_analyzed for run in runs),
         )
 
 
@@ -612,7 +641,9 @@ def compare_pyright(directory: Path, base_ref: str) -> int:
     if rises:
         print(
             "FIX    pyright: fix the code at the places above until no count is above "
-            "the merge base. A type: ignore or # pyright: comment, a cast to Any, an "
+            "the merge base. If Pyright does not know a name that your Python has, the "
+            "name is newer than the pythonVersion of that folder in "
+            f"{PYRIGHT_CONFIG}: use an older one. A type: ignore or # pyright: comment, a cast to Any, an "
             f"excluded folder or a looser {PYRIGHT_CONFIG} is not a fix, and there is no "
             f"ceiling to raise. Check again with: python3 scripts/lint-ratchet.py pyright --base-ref {base_ref}"
         )
