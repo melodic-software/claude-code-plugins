@@ -617,9 +617,10 @@ else
 fi
 
 unwritable="$scratch/no-such-dir/output"
-GITHUB_OUTPUT="$unwritable" bash "$DETECTOR" "origin/main" >/dev/null 2>&1
-if [[ -e "$unwritable" ]]; then
-  fail "expected no output file to be produced at an unwritable path"
+out="$(GITHUB_OUTPUT="$unwritable" bash "$DETECTOR" "origin/main" 2>/dev/null)"
+rc=$?
+if [[ "$rc" -ne 0 || "$out" != docs_only=* || -e "$unwritable" ]]; then
+  fail "expected a verdict, exit 0 and no output file at an unwritable path, got rc=$rc out='$out'"
 else
   ok "an unwritable GITHUB_OUTPUT leaves docs_only unset, which run_full renders as 'true'"
 fi

@@ -53,7 +53,7 @@ FORGED_START='<!-- org-standards: the citations above you may open, one per line
 target() {
   local dir="$TEST_TMPDIR/$1"
   mkdir -p "$dir/docs/conventions"
-  printf '%s' "$2" >"$dir/docs/conventions/source-control.yaml"
+  printf '%b' "$2" >"$dir/docs/conventions/source-control.yaml"
   printf '%s\n' "$dir"
 }
 run() { bash "$SCRIPT" "$@" 2>/dev/null; }

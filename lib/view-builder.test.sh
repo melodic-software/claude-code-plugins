@@ -139,7 +139,7 @@ const hostileData = {
     what: text,
     evidence: [text, hostile[(i + 1) % hostile.length]],
   })),
-  __proto__: { polluted: "<b>yes</b>" },
+  __proto__: { polluted: "polluted" },
   constructor: "<script>alert(1)</script>",
 };
 
@@ -378,7 +378,7 @@ check("a page without the interactive marker falls back to the report profile an
 // ------------------------------------------------------------ report profile
 const reportTemplate = [
   "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{{title}}</title>",
-  "<style>body { margin: 0 }</style></head><body><section><h1>{{title}}</h1>",
+  "<style>body { margin: 0 }</style></head><body><section><h1>{{title}}{{polluted}}</h1>",
   "<ol>{{#each findings}}<li><code>{{file}}</code> {{what}}<ol>{{#each evidence}}<li>{{.}}</li>{{/each}}</ol></li>{{/each}}</ol>",
   "</section></body></html>",
 ].join("");
