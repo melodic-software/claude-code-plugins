@@ -5,7 +5,7 @@ Usage: python3 extract_blog_body.py <source.html> [<out.md>]
 
 The body runs from the element carrying id="body" to the first
 <div class="more-sec">, or to the end of the file when there is none. Without
-<out.md> the markdown goes to stdout. Stdlib only. Python 3.9+.
+<out.md> the markdown goes to stdout. Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

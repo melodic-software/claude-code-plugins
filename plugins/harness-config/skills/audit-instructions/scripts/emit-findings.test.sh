@@ -183,27 +183,7 @@ ACTIONS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | sed 's/.*| \(Downgrade\|Re
 assert_not_contains "no Action instructs removing the instruction" "$ACTIONS" "Remove the instruction"
 assert_not_contains "no Action instructs deleting the line" "$ACTIONS" "Delete the line"
 
-DG="$TEST_TMPDIR/downgrade.md"
-cat >"$DG" <<'EOF'
----
-description: "Fixture. Use when: 'downgrade demo'."
----
-
-CRITICAL: You MUST resolve the item id before calling the seam.
-EOF
-ORIG_FM=$(sed -n '1,3p' "$DG")
-REMEDIATED="Resolve the item id before calling the seam."
-NEW_FM=$(sed -n '1,3p' "$DG")
-assert_eq "frontmatter is untouched by a body remediation" "$ORIG_FM" "$NEW_FM"
-ORIG_DIRECTIVE="resolve the item id before calling the seam."
-assert_not_contains "the coercive wrapper is gone" "$REMEDIATED" "CRITICAL: You MUST"
-if [[ "$(printf '%s' "$REMEDIATED" | tr '[:upper:]' '[:lower:]')" == "$ORIG_DIRECTIVE" ]]; then
-  pass "the directive survives verbatim apart from forced capitalization"
-else
-  fail "the directive survives verbatim apart from forced capitalization" \
-    "expected '$ORIG_DIRECTIVE', got '$(printf '%s' "$REMEDIATED" | tr '[:upper:]' '[:lower:]')'"
-fi
-printf '%s\n' "$REMEDIATED" >"$TEST_TMPDIR/remediated.md"
+printf '%s\n' "Resolve the item id before calling the seam." >"$TEST_TMPDIR/remediated.md"
 POST=$(bash "$SCAN" --body-only "$TEST_TMPDIR/remediated.md")
 assert_contains "the remediated line is no longer a candidate" "$POST" "No instruction candidates found."
 

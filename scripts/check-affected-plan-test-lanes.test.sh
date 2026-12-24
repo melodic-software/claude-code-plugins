@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 install_noop_stubs() {
   local dir="$1" s
-  mkdir -p "$dir/scripts/lib" "$dir/plugins/code-metrics/skills/audit/scripts"
+  mkdir -p "$dir/scripts/lib"
   cp "$SELF_DIR/lib/run-checks-excludes.sh" "$dir/scripts/lib/"
   echo '{}' >"$dir/automation.json"
   for s in check-shell-portability check-changelog-fragments check-stale-base-overlap \
@@ -25,8 +25,7 @@ install_noop_stubs() {
     check-changed-skills check-comment-hygiene setup-env; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/scripts/$s.sh"
   done
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/plugins/code-metrics/skills/audit/scripts/audit-size.sh"
-  chmod +x "$dir"/scripts/*.sh "$dir/plugins/code-metrics/skills/audit/scripts/audit-size.sh"
+  chmod +x "$dir"/scripts/*.sh
 }
 
 repo="$tmp/repo"

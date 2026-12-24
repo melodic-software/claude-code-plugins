@@ -3,7 +3,7 @@
 Precedence: explicit > CLAUDE_CONFIG_DIR > ~/.claude. A leading `~` is expanded
 in an explicit path only: Claude Code uses CLAUDE_CONFIG_DIR as written and
 resolves a relative value, `~/x` included, against the working directory.
-Stdlib only, Python 3.9+. Vendored via scripts/shared-copies.txt.
+Stdlib only, Python 3.10+. Vendored via scripts/shared-copies.txt.
 """
 
 from __future__ import annotations

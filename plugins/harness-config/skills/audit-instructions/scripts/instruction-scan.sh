@@ -239,7 +239,7 @@ run_i40() {
       {
         text = $0
         sub(/\r$/, "", text)
-        if (match(text, /^ ? ? ?(````*|~~~~*)/)) {
+        if (match(text, /^ ? ? ?(````*|~~~~*)/) && (infence || text ~ /^ *~/ || substr(text, RLENGTH + 1) !~ /`/)) {
           flush()
           incode = 0; prevblank = 0
           d = substr(text, RSTART, RLENGTH); gsub(/ /, "", d)
@@ -373,7 +373,7 @@ run_i6() {
       # fence is code.
       ft = text
       while (ft ~ /^ ? ? ?>/) sub(/^ ? ? ?> ?/, "", ft)
-      if (match(ft, /^ ? ? ?(````*|~~~~*)/)) {
+      if (match(ft, /^ ? ? ?(````*|~~~~*)/) && (infence || ft ~ /^ *~/ || substr(ft, RLENGTH + 1) !~ /`/)) {
         d = substr(ft, RSTART, RLENGTH)
         rest = substr(ft, RSTART + RLENGTH)
         gsub(/ /, "", d)

@@ -271,10 +271,11 @@ while IFS= read -r cid; do
   grep -q "^$cid " <<<"$script_table" || missing="$missing $cid"
 done <<<"$catalog_ids"
 assert_eq "every catalog check from I6 on has a claim template" "" "$missing"
+malformed=""
 while IFS=' ' read -r cid claim; do
-  [[ "$claim" == "$cid."* && "$claim" != *" "* ]] ||
-    fail "claim template for $cid is <id>.<slug> with no spaces" "$claim"
+  [[ -n "$cid" ]] || continue
+  [[ "$claim" == "$cid."* && "$claim" != *" "* ]] || malformed="$malformed $cid"
 done <<<"$script_table"
-pass "every claim template is <id>.<slug> with no spaces"
+assert_eq "every claim template is <id>.<slug> with no spaces" "" "$malformed"
 
 report_and_exit

@@ -75,7 +75,7 @@ def add(document: dict[str, Any], since: str) -> dict[str, Any]:
             "lines_non_blank": (row.get("values") or {}).get("lines_non_blank"),
             "commits": commits,
         }
-        for row, commits in zip(listed, counts)  # noqa: B905  # Python 3.9 minimum; map yields one count per row
+        for row, commits in zip(listed, counts, strict=True)
     ]
     rows.sort(key=lambda r: (-r["commits"], -(r["lines_non_blank"] or 0), r["file"]))
     document["file_commits"] = {"since": since, "excludes": BOT_MARK, "rows": rows}

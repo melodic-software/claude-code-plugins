@@ -320,14 +320,14 @@ SCRIPT = {
 
 
 def run(*args: object) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # test invokes local demo-video script via sys.executable
+    return subprocess.run(
         [sys.executable, *map(str, args)], capture_output=True, text=True, cwd=HERE
     )
 
 
 def rewrite(src: Path, dst: Path, fn: Any) -> None:
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    dec = subprocess.Popen(  # noqa: S603  # fixed ffmpeg decoder over test video
+    dec = subprocess.Popen(
         [
             ffmpeg,
             "-v",
@@ -342,7 +342,7 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
         ],
         stdout=subprocess.PIPE,
     )
-    enc = subprocess.Popen(  # noqa: S603  # fixed ffmpeg encoder for test video
+    enc = subprocess.Popen(
         [
             ffmpeg,
             "-v",
@@ -482,7 +482,7 @@ class PipelineCase(unittest.TestCase):
 
     def frame_size(self, video: Path) -> list[int]:
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        out = subprocess.run(  # noqa: S603  # fixed ffprobe check on test video
+        out = subprocess.run(
             [
                 ffprobe,
                 "-v",
@@ -858,7 +858,7 @@ class FrameSeekVideo(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         cls.video = cls.tmp / "testsrc.mp4"
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+        subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -881,7 +881,7 @@ class FrameSeekVideo(unittest.TestCase):
 
     def selected(self, fi):
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        return subprocess.run(  # noqa: S603  # fixed ffmpeg frame-select check
+        return subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -904,7 +904,7 @@ class FrameSeekVideo(unittest.TestCase):
 
     def test_the_fixture_has_339_frames(self):
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        r = subprocess.run(  # noqa: S603  # fixed ffprobe frame-count check
+        r = subprocess.run(
             [
                 ffprobe,
                 "-v",

@@ -1004,7 +1004,7 @@ def watcher_lease(d, name):
     try:
         conn.request("GET", "/api/lease")
         return json.loads(conn.getresponse().read()).get("lease")
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
         return None
     finally:
         conn.close()

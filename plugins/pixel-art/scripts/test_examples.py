@@ -30,7 +30,9 @@ class ExampleSheetTest(unittest.TestCase):
         self, name: str, relative: str
     ) -> tuple[Any, pathlib.Path, Png, dict[str, Any]]:
         module = load(name, relative)
-        out = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        out = pathlib.Path(work.name)
         render.render(module.build(), out, scale=1)
         meta = json.loads((out / "sheet.json").read_text())
         return module, out, palette.read_png(out / "sheet.png"), meta

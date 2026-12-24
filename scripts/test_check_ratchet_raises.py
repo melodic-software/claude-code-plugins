@@ -32,7 +32,7 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         self.git("switch", "-q", "-c", "change")
 
     def run_command(self, *command: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 # false-positive: no shell and no outside input, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+        return subprocess.run(
             command,
             cwd=self.root,
             capture_output=True,

@@ -81,7 +81,7 @@ class AdapterCommandLineTests(unittest.TestCase):
             (Path(tmp) / "b.txt").write_text("x\n", encoding="utf-8")
             listing = Path(tmp) / "files"
             listing.write_text(f"{tmp}/a.md\n{tmp}/b.txt\n", encoding="utf-8")
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            result = subprocess.run(
                 [
                     sys.executable,
                     str(LINE_COUNTER),

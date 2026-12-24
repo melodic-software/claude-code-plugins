@@ -13,12 +13,10 @@ import shutil
 import subprocess
 import sys
 from fnmatch import fnmatchcase
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
-# `from __future__ import annotations` needs Python 3.7:
-# https://docs.python.org/3/library/__future__.html
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -54,7 +52,7 @@ def is_record(path: str) -> bool:
     return path.startswith(RECORD_PREFIXES) or Path(path).name in RECORD_NAMES
 
 
-@lru_cache(maxsize=None)  # noqa: UP033  # MIN_PYTHON = (3, 7); functools.cache requires 3.9+
+@cache
 def line_count(path: Path) -> int:
     data = path.read_bytes()
     return data.count(b"\n") + (0 if not data or data.endswith(b"\n") else 1)
@@ -125,7 +123,7 @@ def read_rows(rel: str) -> list:
     return rows
 
 
-@lru_cache(maxsize=None)  # noqa: UP033  # MIN_PYTHON = (3, 7); functools.cache requires 3.9+
+@cache
 def suffix_owners(tracked: frozenset) -> dict:
     owners = {}
     for rel in tracked:

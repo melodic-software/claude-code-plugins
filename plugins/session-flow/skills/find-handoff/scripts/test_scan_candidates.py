@@ -33,7 +33,7 @@ class World:
         for folder in (self.repo, self.home, self.bin):
             folder.mkdir()
         git = shutil.which("git") or "git"
-        subprocess.run([git, "init", "-q", str(self.repo)], check=True)  # noqa: S603 -- fixed arguments
+        subprocess.run([git, "init", "-q", str(self.repo)], check=True)
         self.project = (
             self.config / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.repo))
         )
@@ -76,7 +76,7 @@ class World:
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
         }
         env.pop("CLAUDE_CODE_PROJECT_DIR_NAME", None)
-        run = subprocess.run(  # noqa: S603 -- this interpreter and script
+        run = subprocess.run(
             [sys.executable, str(SCAN), *args],
             cwd=self.repo,
             env=env,

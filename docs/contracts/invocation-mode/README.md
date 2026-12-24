@@ -50,8 +50,8 @@ of its cited page no longer matching the bullet re-derives it here):
   `/skill-quality:check` (`listing-budget`) holds the current values and is the standing
   measurement instrument.
   The per-skill `skillOverrides: "name-only"` lever reaches project/user skills only, and plugin
-  skills are explicitly exempt ("Plugin skills are not affected by `skillOverrides`. Manage
-  those through `/plugin` instead"), so for this marketplace's fleet the applicable levers are
+  skills are explicitly exempt ("Skills from plugins installed from a marketplace aren't
+  affected by `skillOverrides`. Manage those through `/plugin` instead"), so for this marketplace's fleet the applicable levers are
   trimming descriptions at the source and plugin enablement via `/plugin`.
 
 **Listing cost was considered as a fourth exception class and rejected (2026-09-28,

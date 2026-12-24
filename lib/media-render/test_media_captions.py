@@ -70,7 +70,7 @@ class CaptionsTest(unittest.TestCase):
                 mc.ass([(0.0, 1.0, cue)], w, h, band), encoding="utf-8"
             )
             ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",

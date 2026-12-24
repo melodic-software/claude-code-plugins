@@ -263,7 +263,7 @@ self_test() {
     fail 'the job summary must list a failed gate with its output tail'
   fi
 
-  cat >"$tmp/out/size-check.log" <<'LOG'
+  cat >"$tmp/out/wide-table.log" <<'LOG'
 ## Summary
 Files: 66. Over reference: file_lines 14.
 Full document: <report-dir>/audit-size.json
@@ -279,9 +279,9 @@ FAIL: 1 file(s) failed the size check against `size.file_lines` 1000. Split each
 LOG
   : >"$summary"
   out=$(HYGIENE_TAIL_LINES='' HYGIENE_MAX_CHARS='' HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' \
-    aggregate_results $'size-check=failure\n')
+    aggregate_results $'wide-table=failure\n')
   [[ "$out" == *'## Summary%0A'* && "$out" == *'| plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py | 929 | 1030 | fails: crossed the reference |%0A'* && "$out" == *'FAIL: 1 file(s) failed the size check'* ]] ||
-    fail "a multi-line size-check table must not be truncated under default limits, got: $out"
+    fail "a multi-line table must not be truncated under default limits, got: $out"
 
   {
     printf '::group::context-budget\n'

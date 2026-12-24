@@ -553,6 +553,17 @@ fi
 out="$(run --check)"
 expect "--check passes once registry is in sync" 0 $? "$out"
 
+sed -i.bak '/^# \(BEGIN\|END\) GENERATED: /d' "$root/scripts/cross-plugin-source-registry.txt"
+rm "$root/scripts/cross-plugin-source-registry.txt.bak"
+out="$(run)"
+expect "regen restores lost markers" 0 $? "$out"
+repeated="$(grep -v '^#' "$root/scripts/cross-plugin-source-registry.txt" | sed '/^$/d' | sort | uniq -d)"
+if [[ -z "$repeated" ]]; then
+  pass "regen after lost markers keeps each entry once"
+else
+  bad "regen after lost markers keeps each entry once" "$repeated"
+fi
+
 printf '# Extra custom\n# No dedicated check: kept. Canonical copy: plugins/beta/evals/other.yaml.\nevals/other.yaml\n' \
   >>"$root/scripts/cross-plugin-source-registry.txt"
 out="$(run --check)"
