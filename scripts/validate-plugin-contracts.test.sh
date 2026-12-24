@@ -1767,7 +1767,7 @@ GOOD
 options_case "${rows[@]}"
 for n in "${!rows[@]}"; do
   IFS=$'\t' read -r _ title _ <<<"${rows[n]}"
-  if grep 'optfix' <<<"$out" | grep -qvE "userConfig \"opt[^$n]\""; then
+  if grep -qvE "userConfig \"opt[^$n]\"" < <(grep 'optfix' <<<"$out"); then
     fail "a conforming option should be silent ($title): $out"
   else
     ok "a conforming option draws neither a failure nor a warning: $title"
