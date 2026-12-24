@@ -28,17 +28,42 @@ if ((${#plugin_scripts[@]})) && ! node --stack-trace-limit=0 "$tools/plugin-bund
   exit 3
 fi
 
-rc=0
-for script; do
+check_script() {
+  local script="$1" folder directive
   folder="$bundled/$(dirname -- "$script")"
-  mkdir -p -- "$folder" || exit 2
-  source_paths=(-P "$bundled" -P "$folder")
+  mkdir -p -- "$folder" || return 2
+  local -a source_paths=(-P "$bundled" -P "$folder")
   while IFS= read -r directive; do
     source_paths+=(-P "$folder/${directive#source-path=SCRIPTDIR/}")
   done < <(grep '^[[:blank:]]*#[[:blank:]]*shellcheck[[:blank:]]' -- "$script" | grep -o 'source-path=SCRIPTDIR/[^[:blank:]]*')
-  shellcheck --rcfile "$rcfile" "${source_paths[@]}" -- "$script" || {
-    script_rc=$?
-    ((rc == 1)) || rc=$script_rc
-  }
+  shellcheck --rcfile "$rcfile" "${source_paths[@]}" -- "$script"
+}
+
+results="$bundled/.shellcheck-results"
+mkdir -- "$results" || exit 2
+most_at_once="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+((most_at_once <= 4)) || most_at_once=4
+running=0
+number=0
+for script; do
+  if ((running == most_at_once)); then
+    wait -n
+    running=$((running - 1))
+  fi
+  number=$((number + 1))
+  {
+    check_script "$script" >"$results/$number.out" 2>"$results/$number.err"
+    echo "$?" >"$results/$number.rc"
+  } &
+  running=$((running + 1))
+done
+wait
+
+rc=0
+for ((number = 1; number <= $#; number++)); do
+  cat -- "$results/$number.out"
+  cat -- "$results/$number.err" >&2
+  script_rc="$(<"$results/$number.rc")" || script_rc=2
+  ((script_rc == 0 || rc == 1)) || rc=$script_rc
 done
 exit "$rc"

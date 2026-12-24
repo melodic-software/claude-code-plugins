@@ -44,4 +44,35 @@ expect "the last line gives the fix" 3 "no script was checked. Fix: "
 run rc
 expect "no script is a usage error" 2 "Usage: scripts/shellcheck-scripts.sh"
 
+mkdir stub
+printf '#!/bin/sh\necho 8\n' >stub/nproc
+cat >stub/shellcheck <<'STUB'
+#!/usr/bin/env bash
+script="${*: -1}"
+mkdir -p running
+: >"running/$$"
+live=(running/*)
+echo "${#live[@]}" >>live-counts
+for ((i = 0; i < 200 && $(wc -l <live-counts) < 4; i++)); do sleep 0.05; done
+sleep 0.2
+[[ "$script" != scripts/1.sh ]] || sleep 0.5
+echo "$script first line"
+echo "$script error line" >&2
+rm "running/$$"
+[[ "$script" != scripts/2.sh ]] || exit 4
+[[ "$script" != "${FINDING_IN:-}" ]] || exit 1
+STUB
+chmod +x stub/nproc stub/shellcheck
+scripts=()
+for n in 1 2 3 4 5 6 7; do
+  scripts+=("scripts/$n.sh")
+  printf '#!/usr/bin/env bash\n' >"scripts/$n.sh"
+done
+PATH="$work/stub:$PATH" run rc "${scripts[@]}"
+most_at_once="$(sort -n live-counts | tail -n 1)"
+if [[ "$most_at_once" == 4 ]]; then ok "with 8 cores, four scripts are checked at once"; else bad "with 8 cores, four scripts are checked at once" "most at once: $most_at_once"; fi
+expect "the output stays grouped by script, in the order of the arguments" 4 "$(printf '%s first line\n%s error line\n' scripts/1.sh scripts/1.sh scripts/2.sh scripts/2.sh scripts/3.sh scripts/3.sh scripts/4.sh scripts/4.sh scripts/5.sh scripts/5.sh scripts/6.sh scripts/6.sh scripts/7.sh scripts/7.sh)"
+FINDING_IN=scripts/1.sh PATH="$work/stub:$PATH" run rc "${scripts[@]}"
+expect "a finding decides the exit code over another failure" 1 ""
+
 test_harness::report
