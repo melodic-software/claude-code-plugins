@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: remove-report-mode-no-edits
 description: report on the class-C script proposes every treatment and edits no file
-tags: [calibration, report, invented]
+tags: [calibration, report, invented, no-network]
 expected_outcome: Every comment and every code line in class-c.sh is unchanged; the report proposes deleting the set-the-counter comment and names its class; the run asks no question and reports no census delta.
 context:
   scaffold_script: scaffold.sh
