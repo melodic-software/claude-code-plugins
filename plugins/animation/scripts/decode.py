@@ -12,8 +12,9 @@ try:
     import cv2
     import numpy as np
 except ImportError:
-    prereq.require(["numpy", "opencv"])
+    prereq.require(prereq.PACKAGES)
     raise
+prereq.require(prereq.PACKAGES)
 
 DUP_PX = 50
 CAL_SIZE = (1762, 982)

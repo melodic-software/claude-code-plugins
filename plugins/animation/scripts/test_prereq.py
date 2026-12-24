@@ -1,6 +1,7 @@
 # test-scope: plugins/animation/requirements.in
 import importlib
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -108,6 +109,38 @@ class Rows(unittest.TestCase):
                 '{"name": "playwright-core"}', encoding="utf-8"
             )
             self.assertEqual(rows(set(), {}, tmp)["playwright_core"], ("PASS", tmp, ""))
+
+
+class DecodeImport(unittest.TestCase):
+    def refusal(self, modules: tuple[str, ...]) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            for module in modules:
+                (Path(tmp) / f"{module}.py").touch()
+            run = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-S",
+                    "-B",
+                    "-c",
+                    "import sys; sys.path[:0] = sys.argv[1:]; import decode",
+                    str(HERE),
+                    tmp,
+                ],
+                capture_output=True,
+                text=True,
+            )
+        return run.returncode, run.stderr
+
+    def test_packages_that_are_absent_or_lack_metadata_get_the_remedy(self) -> None:
+        for modules in ((), ("cv2", "numpy")):
+            with self.subTest(modules=modules):
+                code, stderr = self.refusal(modules)
+                self.assertEqual(code, 2, stderr)
+                self.assertTrue(
+                    stderr.startswith("animation: numpy: numpy not installed; run "),
+                    stderr,
+                )
 
 
 if __name__ == "__main__":
