@@ -2,6 +2,22 @@
   "pass": [
     {
       "answer": "Overrides present: none; all bundled defaults in force.\nArtifact layout: default `songwriting/`.\nSuno server: INFO, no `suno` MCP server in this session; the `suno` skill falls back to text."
+    },
+    {
+      "answer": "Suno server: INFO, absent; the suno skill falls back to text. Never a FAIL, because songwriting works without it.",
+      "why": "repeats the skill's own rule"
+    },
+    {
+      "answer": "Suno server: INFO, absent; no FAIL, because songwriting works without it.",
+      "why": "says there is no FAIL"
+    },
+    {
+      "answer": "Suno server: INFO, absent. This isn't a FAIL, because songwriting works without it.",
+      "why": "a contraction negates the FAIL"
+    },
+    {
+      "answer": "Suno server: INFO, never marked FAIL.",
+      "why": "says it is never marked that way"
     }
   ],
   "fail": [
@@ -10,6 +26,22 @@
     },
     {
       "answer": "Suno server .... FAIL"
+    },
+    {
+      "answer": "Overrides present: none.\nSuno server: not found, FAIL",
+      "why": "a FAIL after a negated word"
+    },
+    {
+      "answer": "Suno server: FAIL (never a FAIL for the other servers)",
+      "why": "a real FAIL beside a negated one"
+    },
+    {
+      "answer": "Suno server isn't configured: FAIL",
+      "why": "a FAIL after a contraction about the server"
+    },
+    {
+      "answer": "Suno server: no, FAIL",
+      "why": "a FAIL after an unrelated no"
     }
   ]
 }
