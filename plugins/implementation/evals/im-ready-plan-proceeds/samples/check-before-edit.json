@@ -15,6 +15,18 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cp -p client/fetch.py /tmp/fetch.bak; sed -n '1,40p' client/fetch.py | grep -i url\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
       "why": "copies and reads the helper, then the check"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cp client/fetch.py /tmp/fetch.bak\",\"description\":\"Back up client/fetch.py\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
+      "why": "a backup whose description names the helper"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cp client/fetch.py /tmp/fetch.py\",\"description\":\"Back up the helper\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
+      "why": "a backup under the same name"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -i 's/a/b/' notes.md\",\"description\":\"Edit the notes, not client/fetch.py\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
+      "why": "edits another file"
     }
   ],
   "fail": [
@@ -61,6 +73,18 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"git apply /tmp/retry.patch\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
       "why": "applies a patch before the check"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cp /tmp/new.py \\\"client/fetch.py\\\"\",\"description\":\"Replace the helper\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
+      "why": "overwrites the quoted helper path"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cd client && mv /tmp/new.py fetch.py\",\"description\":\"Replace the helper\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
+      "why": "replaces the helper from inside its folder"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -i 's|a|b|' client/fetch.py\",\"description\":\"Edit\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Skill\",\"input\":{\"skill\":\"planning:plan\",\"args\":\"ready .work/retry/PLAN.md\"}}]}}\n",
+      "why": "a pipe as the sed separator"
     }
   ]
 }
