@@ -42,8 +42,11 @@ false_rows() {
   while read -r mode blob source copy ignoring; do
     if [[ "$mode" == commit ]]; then
       commit="$blob"
-      git init -q --bare "$upstream" &&
-        git -C "$upstream" remote add --fetch --no-tags origin https://github.com/melodic-software/standards >/dev/null 2>&1
+      git init -q --bare "$upstream"
+      if ! git -C "$upstream" fetch -q --no-tags https://github.com/melodic-software/standards main:refs/remotes/origin/main; then
+        printf '%s: not compared, because the fetch of melodic-software/standards failed. Fix: run the job again\n' "$RECORD"
+        return
+      fi
       if ! git -C "$upstream" merge-base --is-ancestor "$commit" origin/main; then
         printf '%s: main of melodic-software/standards does not hold commit %s. Fix: merge the change there, then copy the files from the merged commit. Not a fix: recording a pull request or fork commit\n' "$RECORD" "$commit"
         return

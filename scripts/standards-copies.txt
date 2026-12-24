@@ -18,8 +18,8 @@ commit 2200ca232dc5a5bb3a619fd3915cbd5891e28488
 100644 b259cb415648dc847f010bb99bcf315dcdb05359 components/lefthook/guardrails/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh
 100755 2a261b95e13c9d6436fe4ea3b4e13f277e586cb6 components/lefthook/guardrails/content-scan.sh plugins/guardrails/git-hooks/content-scan.sh ignoring-lint-directives
 100755 450c7e86922cab95b0163dbe37d7a062cc52963b components/lefthook/guardrails/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh ignoring-lint-directives
-100755 7d587c4b4331bfdc562d8e453d726fd93913129e components/lefthook/guardrails/pre-commit-content.sh plugins/guardrails/git-hooks/pre-commit-content.sh
-100755 3795e48b600b60775f2330882065bdeb06a46973 components/lefthook/guardrails/pre-push-content.sh plugins/guardrails/git-hooks/pre-push-content.sh
+100755 fab81e93a063a7b35b9a4843bb8944512d511b92 components/lefthook/guardrails/pre-commit-content.sh plugins/guardrails/git-hooks/pre-commit-content.sh ignoring-lint-directives
+100755 00e0910e6c4d333f7e05e2d919f8cd59a1c4e2ae components/lefthook/guardrails/pre-push-content.sh plugins/guardrails/git-hooks/pre-push-content.sh ignoring-lint-directives
 100755 2bfb26459da83f2d245affe2e3f34d6583b05e83 components/lefthook/guardrails/secret-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 100755 7536f9a04c604cb178195d44192e46a4fd684d27 components/worktree-reap/worktree-reap.sh plugins/source-control/scripts/worktree-reap-engine.sh
 100755 74c8e4394498264fa85435edd97d9099fb9acbe6 components/worktree-reap/landed-work.sh plugins/source-control/scripts/landed-work.sh
