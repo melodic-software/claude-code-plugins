@@ -219,8 +219,8 @@ assert_eq "open PR: only the reviewer's comment, labeled human" '[{"pr":71,"sour
 for bad in "--prs 1" "--prs 201" "--prs abc" "--prs 2 --repo o/r/x" "--prs 2 --repo o;r/x" "--prs" "--bogus" \
   "--pr 11 --prs 2" "--pr 0" "--pr abc" "--pr 1;2" "--pr"; do
   : >"$F/calls.log"
-  # shellcheck disable=SC2086 # split the case into its arguments on purpose
-  run "$F" $bad
+  read -ra bad_args <<<"$bad"
+  run "$F" "${bad_args[@]}"
   assert_eq "usage ($bad): exit 2, empty stdout, no gh call" "2::0" "$RC:$OUT:$(grep -c . "$F/calls.log")"
 done
 

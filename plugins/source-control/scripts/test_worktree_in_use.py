@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/scripts/lib/worktree_in_use.py
-"""Regression tests for Linux /proc TOCTOU exit races in worktree_in_use."""
 
 from __future__ import annotations
 

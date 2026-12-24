@@ -129,8 +129,7 @@ assert_not_contains "a claim reached only through a linked worktree's cwd subdir
 TILDE_ROOT="$FAKE_HOME/tilde-root"
 LEGACY_ROOT="$TEST_TMPDIR/legacy-root"
 mkdir -p "$TILDE_ROOT" "$LEGACY_ROOT"
-# shellcheck disable=SC2088  # the literal ~ is the config value under test
-git config --file "$FAKE_HOME/tilde.inc" worktreeroot.path '~/tilde-root'
+git config --file "$FAKE_HOME/tilde.inc" worktreeroot.path \~/tilde-root
 git config --file "$FAKE_HOME/legacy.inc" melodic.worktreeroot "$LEGACY_ROOT"
 git config --file "$GLOBAL_CFG" --add include.path tilde.inc
 git config --file "$GLOBAL_CFG" --add include.path "$FAKE_HOME/legacy.inc"

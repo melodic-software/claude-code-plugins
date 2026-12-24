@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-# Exit codes:
-#   0  ready (decomposition satisfied + checklist clean/absent)
-#   1  blocked (READINESS_BLOCKED names the reason)
-#   3  invalid argument (READINESS_UNPROVEN reason=bad-args), or the self
-#      identity could not be resolved with valid arguments — an expired `gh`
-#      auth, an unreachable API, or an offline snapshot replay
-#      (reason=identity-unresolved). The two share exit 3 so callers keyed on
-#      the code are unaffected; the reason is what tells an operator whether to
-#      fix the flags or repair the identity prerequisite.
-#   4  prerequisite missing (jq), the PR comment fetch failed, the resolved
-#      comment payload is not a JSON array, or a --checklist file that exists
-#      could not be read — see stderr for the cause (owner/repo may be
-#      unresolved; see Repo resolution above). An unreadable checklist is
-#      UNPROVEN rather than clean: zero matches and zero readable lines are the
-#      same count, and only one of them is evidence.
-#      (READINESS_UNPROVEN reason=prereq-missing|fetch-failed|comments-unreadable|checklist-unreadable)
 
 set -uo pipefail
 export PYTHONUTF8=1

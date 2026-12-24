@@ -2,7 +2,6 @@
 
 WORKTREE_ADD_DIR_CHANGED=0
 
-# shellcheck disable=SC2034  # consumed by the sourcing guard, not by this file
 WORKTREE_ADD_BASE=""
 
 worktree_path_is_dynamic() {
@@ -46,12 +45,9 @@ worktree_path_resolve_against() {
     p="${p//"$bslash"/"$fwd"}"
     base="${base//"$bslash"/"$fwd"}"
   fi
-  # Matching the literal unexpanded tilde is the point: git never saw a shell-expanded one.
-  # shellcheck disable=SC2088
-  if [[ "$p" == "~/"* && -n "${HOME:-}" ]]; then
+  if [[ "$p" == \~/* && -n "${HOME:-}" ]]; then
     p="${HOME}/${p#\~/}"
   fi
-  # shellcheck disable=SC2310  # worktree_path_is_abs is a pure predicate; both branches are handled
   if worktree_path_is_abs "$p"; then
     printf '%s' "$p"
     return 0
@@ -60,7 +56,7 @@ worktree_path_resolve_against() {
   printf '%s/%s' "${base%/}" "$p"
 }
 
-# shellcheck disable=SC2154,SC2034  # HOOK_SHELL_C_OPERAND / HOOK_GITINV_* are hook-shell-words.sh / hook-git-parse.sh result globals; WORKTREE_ADD_BASE is read by the sourcing guard
+# shellcheck disable=SC2154,SC2034  # outside-limit: hook-shell-words.sh and hook-git-parse.sh set HOOK_*, and the script that sources this file reads WORKTREE_ADD_BASE
 worktree_add_target_to() {
   local __wt_dest="$1" __wt_cb="$2" __wt_base="$3"
   shift 3
@@ -108,7 +104,6 @@ worktree_add_target_to() {
     __wt_hops+=("${__wt_words[__wt_j]}")
   done
   for __wt_hop in ${__wt_hops[@]+"${__wt_hops[@]}"}; do
-    # shellcheck disable=SC2310  # worktree_path_is_dynamic is a pure predicate; the match is the verdict
     worktree_path_is_dynamic "$__wt_hop" && return 1
     __wt_base=$(worktree_path_resolve_against "$__wt_base" "$__wt_hop")
     [[ -n "$__wt_base" ]] || return 1
@@ -139,7 +134,6 @@ worktree_add_target_to() {
     break
   done
   [[ -n "$__wt_target" ]] || return 1
-  # shellcheck disable=SC2310  # worktree_path_is_dynamic is a pure predicate; the match is the verdict
   worktree_path_is_dynamic "$__wt_target" && return 1
 
   local __wt_abs

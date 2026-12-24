@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# Shared setup for the landed-work test suites; sourced, never run.
-# shellcheck disable=SC2034 # the suites read these values
+# shellcheck disable=SC2034 # outside-limit: only the suites that source this file read ENGINE and the C_* columns
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$SCRIPT_DIR/landed-work.sh"
 

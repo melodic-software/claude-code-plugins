@@ -1,11 +1,9 @@
 # shellcheck shell=bash
-# Shared setup for the worktree-reap test suites; sourced, never run.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the suites that source this file read these values
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REAP="$SCRIPT_DIR/worktree-reap.sh"
 
 FAILED=0
-# shellcheck disable=SC2034
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"

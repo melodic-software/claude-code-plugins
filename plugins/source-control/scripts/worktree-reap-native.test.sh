@@ -48,13 +48,11 @@ win_held_case() {
   assert_dir_exists "native Windows ($what): the held worktree stays on disk" "$root/wt"
 }
 if $is_windows; then
-  # The holders read the worktree path from the environment, so their command lines do not name it.
   # shellcheck disable=SC2016 # PowerShell variables, not shell expansions
   win_held_case win-cwd "current directory at the worktree root" '[IO.Directory]::SetCurrentDirectory($env:HOLD_WT)'
   # shellcheck disable=SC2016
   win_held_case win-cwd-sub "current directory in a subdirectory" \
     '[IO.Directory]::SetCurrentDirectory((Join-Path $env:HOLD_WT "sub"))'
-  # The open handle can fail the recovery write before the rename; either step keeps the worktree.
   # shellcheck disable=SC2016
   win_held_case win-handle "an open file handle" \
     '$held = [IO.File]::Open((Join-Path $env:HOLD_WT "README.md"), "Open", "Read", "ReadWrite")' \

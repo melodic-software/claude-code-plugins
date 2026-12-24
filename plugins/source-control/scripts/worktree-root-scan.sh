@@ -83,10 +83,6 @@ is_registered() {
   return 1
 }
 
-inside_work_tree() {
-  GIT_CEILING_DIRECTORIES="$root" git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1
-}
-
 classify() {
   local d="$1" gitfile target common entries
   if [[ -L "$d" ]]; then
@@ -94,8 +90,7 @@ classify() {
   elif ! entries="$(ls -A "$d" 2>/dev/null)"; then
     printf 'unknown\tno'
   elif [[ -e "$d/.git" || -L "$d/.git" ]]; then
-    # shellcheck disable=SC2310  # pure predicate; both branches are handled
-    if inside_work_tree "$d"; then
+    if GIT_CEILING_DIRECTORIES="$root" git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
       printf 'live\tno'
     elif [[ -f "$d/.git" && ! -L "$d/.git" ]] && IFS= read -r gitfile <"$d/.git" && [[ "$gitfile" == "gitdir: "* ]]; then
       target="${gitfile#gitdir: }"
@@ -120,7 +115,7 @@ classify() {
 rows=""
 for d in "$root"/* "$root"/.[!.]* "$root"/..?*; do
   [[ -L "$d" || -d "$d" ]] || continue
-  # shellcheck disable=SC2310  # pure predicates; both branches are handled
+  # shellcheck disable=SC2310  # false-positive: the return value is the answer, so set -e must not act on it
   is_registered "$(phys "$d")" && continue
   rows+="$d"$'\t'"$(classify "$d")"$'\n'
 done

@@ -256,9 +256,8 @@ assert_eq "an absent path is notgit, never silently omitted" "notgit" "$(col "$R
 notgit_head=""
 notgit_risk=""
 notgit_reason=""
-# shellcheck disable=SC2034
-while IFS=$'\t' read -r f_path f_branch f_head f_unpushed f_landed f_method f_base \
-  f_inprogress f_staged f_unstaged f_conflicted f_untracked f_peers f_risk f_reason; do
+while IFS=$'\t' read -r f_path _branch f_head _unpushed _landed _method _base \
+  _inprogress _staged _unstaged _conflicted _untracked _peers f_risk f_reason; do
   [[ "$f_path" == *does-not-exist* ]] || continue
   notgit_head="$f_head"
   notgit_risk="$f_risk"
@@ -274,9 +273,8 @@ git init -q --bare -b main "$BARE_HUB2" >/dev/null 2>&1
 OUT="$(bash "$ENGINE" --repo-dir "$BARE_HUB2" --no-peers)"
 bare_head=""
 bare_risk=""
-# shellcheck disable=SC2034  # same full-contract read as the notgit case above.
-while IFS=$'\t' read -r f_path f_branch f_head f_unpushed f_landed f_method f_base \
-  f_inprogress f_staged f_unstaged f_conflicted f_untracked f_peers f_risk f_reason; do
+while IFS=$'\t' read -r f_path _branch f_head _unpushed _landed _method _base \
+  _inprogress _staged _unstaged _conflicted _untracked _peers f_risk _reason; do
   [[ "$f_path" == *hub2.bare* ]] || continue
   bare_head="$f_head"
   bare_risk="$f_risk"

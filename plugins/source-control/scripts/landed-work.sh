@@ -5,8 +5,7 @@
 #   3  no target resolved (no worktree found for the given scope)
 #   4  environment error — git absent, or the scope is not a git repository
 #   5  row-count assertion failed — the emitted rows do not match the worktree
-#      list the run was supposed to cover. A truncated pass must fail loudly; a
-#      short list read as "nothing at risk" is the failure mode this guards.
+#      list the run was supposed to cover
 
 set -uo pipefail
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0
@@ -762,7 +761,7 @@ declare -A REPO_NEED_FILES=() REPO_SAMPLE_WT=() REPO_PAIRS_FILE=() P2_PAIRS=()
 for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   notgit="" bare="" unpushed="" landed="" method="" base="" inprog="" staged="" unstaged="" conflicted="" untracked=""
   head="" branch="" reason="" need_p2="" repo_common=""
-  # shellcheck disable=SC1090
+  # shellcheck source=/dev/null
   if [[ -s "$WORKDIR/w.$idx/p1.env" ]] && source "$WORKDIR/w.$idx/p1.env" 2>/dev/null; then
     :
   else
@@ -826,7 +825,7 @@ if ((${#P2_IDXS[@]} > 0)); then
   run_bounded_pool "$JOBS" phase2_worker "${P2_IDXS[@]}"
   for idx in "${P2_IDXS[@]}"; do
     landed="" method="" base="" l_reason=""
-    # shellcheck disable=SC1090
+    # shellcheck source=/dev/null
     if [[ -s "$WORKDIR/w.$idx/p2.env" ]] && source "$WORKDIR/w.$idx/p2.env" 2>/dev/null; then
       L_STATE="$landed"
       L_METHOD="$method"

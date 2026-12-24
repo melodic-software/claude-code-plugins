@@ -179,7 +179,7 @@ fi
 mkdir -p "$SCRATCH"
 
 EXTRACT_DIR=""
-# shellcheck disable=SC2329  # invoked via trap, not direct call
+# shellcheck disable=SC2329  # false-positive: the EXIT trap calls it
 cleanup() {
   local rc=$?
   [[ -z "$EXTRACT_DIR" ]] || rm -rf "$EXTRACT_DIR"
@@ -274,9 +274,9 @@ per_file_section() {
   return 0
 }
 
-# shellcheck disable=SC2329  # invoked as a per_file_section extractor
+# shellcheck disable=SC2329  # false-positive: per_file_section calls it by name
 grep_group_markers() { grep -E "$GROUP_MARKER_RE" "$1" 2>/dev/null; }
-# shellcheck disable=SC2329  # invoked as a per_file_section extractor
+# shellcheck disable=SC2329  # false-positive: per_file_section calls it by name
 grep_suspicious() { grep -iE "$SUSPICIOUS_RE" "$1" 2>/dev/null; }
 
 if [[ "$RAW" -eq 1 ]]; then

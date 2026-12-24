@@ -93,18 +93,15 @@ worktree_facts_parse_z "$por"
 assert_eq "bare hub: the record is bare and has no HEAD" "${WT_FACT_BARE[0]}|${WT_FACT_HEAD[0]}" "yes|"
 
 row="$(worktree_fact_row "/gone" "" "" "?" "?" "none" "" "?" "?" "?" "?" "?" "" "notgit" "path-absent")"
-# shellcheck disable=SC2034
-IFS=$'\t' read -r path branch head unpushed landed method base inprogress staged unstaged conflicted untracked peers risk reason <<<"$row"
+IFS=$'\t' read -r _p _b head _u _l _m _base _ip _st _us _cf _ut _peers risk reason <<<"$row"
 assert_eq "path-absent: risk and reason keep their columns" "$risk|$reason" "notgit|path-absent"
 assert_eq "path-absent: an empty HEAD is a dash, not a missing column" "$head" "-"
 
 row2="$(worktree_fact_row "/gone" "" "" "?" "?" "none" "" "?" "?" "?" "?" "?" "" "EXTRA" "notgit" "path-absent")"
-# shellcheck disable=SC2034
 IFS=$'\t' read -r _p _b _h _u _l _m _base _ip _st _us _cf _ut _peers extra risk2 reason2 <<<"$row2"
 assert_eq "a new column stays a dash-or-value and does not move risk" "$extra|$risk2|$reason2" "EXTRA|notgit|path-absent"
 
 row3="$(worktree_fact_row "/notgit" "" "" "?" "?" "none" "" "?" "?" "?" "?" "?" "" "notgit" "not-a-worktree-root")"
-# shellcheck disable=SC2034
 IFS=$'\t' read -r _p _b _h _u _l _m _base _ip _st _us _cf _ut _peers risk3 reason3 <<<"$row3"
 assert_eq "notgit: reason is its own column" "$risk3|$reason3" "notgit|not-a-worktree-root"
 
