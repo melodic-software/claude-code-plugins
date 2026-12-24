@@ -61,7 +61,7 @@ hook::extract_bash_subject_to() {
   printf -v "$__hu_dest" '%s' "$tool"
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
+# shellcheck disable=SC1003 # false-positive: '\' is a literal backslash, not a quote escape
 hook::env_s_split() {
   local s="$1" i c n=${#1} word="" have=0
   HOOK_ENV_S_WORDS=()
@@ -152,8 +152,8 @@ hook::shell_c_operand() {
   return 0
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
-# shellcheck disable=SC2034  # result global is consumed by the sourcing guard
+# shellcheck disable=SC1003 # false-positive: '\' is a literal backslash, not a quote escape
+# shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::wsl_operand() {
   local -a w=("$@")
   local n=${#w[@]} i=0 exec_mode=0 out="" wd enc bs nb k ch

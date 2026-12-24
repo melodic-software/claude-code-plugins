@@ -68,8 +68,8 @@ assert_eq "case 6: sections without a cache entry" $'## Alpha\n\nalpha text' "$(
 for args in "http://code.claude.com/docs/en/small" "file:///etc/passwd" "https://code.claude.com/docs/en/small 1;id" \
   "https://code.claude.com/docs/en/small 0" "https://code.claude.com/docs/en/small --file"; do
   rc=0
-  # shellcheck disable=SC2086 # false-positive: the cases split on purpose
-  bash "$SCRIPT" $args >/dev/null 2>&1 || rc=$?
+  read -ra argv <<<"$args"
+  bash "$SCRIPT" "${argv[@]}" >/dev/null 2>&1 || rc=$?
   assert_eq "case 7: refused: $args" "2" "$rc"
 done
 rc=0

@@ -106,7 +106,7 @@ def run(args, cwd=None, report=False, text=True, timeout=None):
     level = ["-hide_banner", "-nostats"] if report else ["-v", "error"]
     return _check(
         subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; invokes ffmpeg with caller-supplied encode args
-            ["ffmpeg", *level, "-y", *map(str, args)],  # noqa: S607  # false-positive: ffmpeg comes from the PATH of the user
+            ["ffmpeg", *level, "-y", *map(str, args)],  # noqa: S607  # outside-limit: only the user's PATH knows the folder of ffmpeg
             cwd=cwd,
             capture_output=True,
             text=text,
@@ -119,7 +119,7 @@ def run(args, cwd=None, report=False, text=True, timeout=None):
 def probe(args):
     return _check(
         subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; invokes ffprobe with caller-supplied probe args
-            ["ffprobe", "-v", "error", *map(str, args)],  # noqa: S607  # false-positive: ffprobe comes from the PATH of the user
+            ["ffprobe", "-v", "error", *map(str, args)],  # noqa: S607  # outside-limit: only the user's PATH knows the folder of ffprobe
             capture_output=True,
             text=True,
         ),

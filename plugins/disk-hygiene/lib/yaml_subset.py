@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # GENERATED from lib/yaml_subset.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
+# Exit codes:
+#   0  the document is printed as JSON
+#   2  usage error, unreadable file, Python too old, or a construct outside the subset
 from __future__ import annotations
 
 import json

@@ -52,7 +52,9 @@ def publisher(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="publish.py", description="print stdin through the publish redactor"
+        prog="publish.py",
+        description="print stdin through the publish redactor",
+        epilog="Exits 2 with the reason on stderr, and prints nothing, when the redactor fails closed.",
     )
     parser.add_argument(
         "--sources-file", default="", help="the transcript_sources_file option"

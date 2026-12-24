@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2292 # false-positive: POSIX sh until bash runs it: PATH and the skip list split unquoted, no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this block before bash runs it, so no [[ ]]
 {
   checks_as=""
   checks_bash=""

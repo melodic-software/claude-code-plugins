@@ -4,7 +4,8 @@ bump: patch
 
 ### Added
 
-- `transcript_sources.py --help` shows the format of the transcript sources file.
+- `transcript_sources.py --help` shows the format of the transcript sources file. The collector's code
+  changes with it, so the next `/session-flow:audit-sessions` run reads every stored session again, once.
 
 ### Removed
 

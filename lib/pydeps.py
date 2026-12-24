@@ -432,7 +432,11 @@ def main(argv=None):
             ).returncode
     split = argv.index("--") if "--" in argv else len(argv)
     rest = argv[split + 1 :]
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog="Exit codes: install 0 ready or installed, 1 broken; run 2 packages not installed, "
+        "else the script's own code; check 0 every row passes, 1 a row fails.",
+    )
     ap.add_argument("action", choices=("install", "run", "check"))
     ap.add_argument("--data-dir")
     ap.add_argument("--requirements", type=Path, default=REQUIREMENTS)

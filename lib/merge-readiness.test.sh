@@ -16,6 +16,10 @@ check() {
   RC=$?
 }
 ENVS=()
+
+run_order() { grep -E '^def (at|order): ' "$LIB_DIR/$1" || echo "$1 defines no run order"; }
+assert_eq "the policy orders check runs as the rollup rule does" "$(run_order check-rollup.jq)" "$(run_order merge-readiness-checks.jq)"
+
 pr_json() {
   jq -n --argjson labels "${1:-[]}" '{state: "open", head: {sha: "abc123"}, base: {repo: {full_name: "acme/widgets"}},
     labels: ($labels | map({name: .}))}' >"$FIX/pr.json"

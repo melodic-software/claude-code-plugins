@@ -35,14 +35,14 @@ hook::wrapper_chdir_record() {
   fi
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
+# shellcheck disable=SC2034 # false-positive: hook::wrapper_chdir_record writes env_ci and sudo_ci by name
 hook::git_resolve_index() {
   [[ -n "${HOOK_SHELL_VARS_FROZEN:-}" ]] || hook::shell_vars_note "$@"
   HOOK_GIT_RESOLVED_WORDS=("$@")
   HOOK_GIT_RESOLVED_GI=-1
   HOOK_GIT_RESOLVED_OPAQUE=0
   HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
-  # shellcheck disable=SC2178  # nameref to the array result global, not a string assignment
+  # shellcheck disable=SC2178 # false-positive: a nameref to an array, not a string
   local -n w=HOOK_GIT_RESOLVED_WORDS
   local n=${#w[@]} i=0 tok fb=-1 spliced=0
 
@@ -293,7 +293,7 @@ hook::git_alias_expansion() {
   return 1
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
+# shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::git_invocation() {
   HOOK_GITINV_GI=-1
   HOOK_GITINV_WORDS=()
@@ -376,7 +376,7 @@ hook::git_alias_reparse_to() {
   _gar_out="$body"
 }
 
-# shellcheck disable=SC2154  # HOOK_ALIAS_SEEN / HOOK_SHELL_ALIAS_SEEN are the caller's analysis state, read unset-safely below
+# shellcheck disable=SC2154 # false-positive: HOOK_ALIAS_SEEN and HOOK_SHELL_ALIAS_SEEN are the caller's, read with a default
 hook::git_alias_admit() {
   local kind="$1" key q w
   shift

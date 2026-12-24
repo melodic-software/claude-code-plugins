@@ -215,7 +215,7 @@ def save(path: str, data: RatchetData) -> None:
 
 
 def start(command: str) -> tuple[subprocess.Popen[str], int]:
-    process = subprocess.Popen(  # noqa: S602  # false-positive: a counter command is a shell line that the ceilings file states
+    process = subprocess.Popen(  # noqa: S602  # outside-limit: the ceilings file states each counter command as a shell line
         command,
         shell=True,
         stdout=subprocess.PIPE,

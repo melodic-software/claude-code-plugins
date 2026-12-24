@@ -104,7 +104,7 @@ hook::emit_telemetry() {
     [[ $- == *f* ]] || corr_glob=1
     set -f
     local IFS='"'
-    # shellcheck disable=SC2206 # false-positive: splitting on IFS='"' is the whole point
+    # shellcheck disable=SC2206 # false-positive: set -f and IFS make this split exact
     corr_parts=($corr_t)
     ((corr_glob)) && set +f
     IFS=$' \t\n'

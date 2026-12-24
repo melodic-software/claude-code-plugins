@@ -1061,7 +1061,7 @@ def _read_registry_winreg() -> object:
 def _read_registry_wsl(hive: str) -> object:
     try:
         r = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; fixed reg.exe query; WSL tests stub subprocess.run
-            ["reg.exe", "query", f"{hive}\\{REGISTRY_KEY}", "/v", "Settings"],  # noqa: S607  # false-positive: Windows interop binary; WSL tests stub subprocess.run directly
+            ["reg.exe", "query", f"{hive}\\{REGISTRY_KEY}", "/v", "Settings"],  # noqa: S607  # outside-limit: only the PATH that WSL builds knows the Windows folder
             capture_output=True,
             text=True,
             errors="replace",

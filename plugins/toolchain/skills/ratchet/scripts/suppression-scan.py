@@ -405,7 +405,7 @@ def git(args: list[str], cwd: str | None = None) -> bytes:
         raise UsageError("cannot run git: git executable not found")
     command = [git_bin, "--literal-pathspecs", "-c", "core.quotePath=false", *args]
     try:
-        done = subprocess.run(  # noqa: S603  # resolved git binary with literal pathspecs
+        done = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; resolved git binary with literal pathspecs
             command, cwd=cwd, capture_output=True, check=False
         )
     except OSError as exc:

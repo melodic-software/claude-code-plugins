@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Exit codes:
+#   0  the document is printed as JSON
+#   2  usage error, unreadable file, Python too old, or a construct outside the subset
 from __future__ import annotations
 
 import json
