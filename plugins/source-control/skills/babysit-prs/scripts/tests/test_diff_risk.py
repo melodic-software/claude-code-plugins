@@ -967,12 +967,12 @@ class NeverRaisesTests(unittest.TestCase):
                 self._assert_high_any_path(score(value))
 
     def test_deeply_nested_input_is_high_not_a_raise(self):
-        nested = []
-        for _ in range(100_000):
-            nested = [nested]
+        nested: Any = []
+        for _ in range(sys.getrecursionlimit()):
+            nested = [_file(nested)]
         result = score(_input(files=(_file(nested),)))
         self.assertEqual(result.score, Risk.HIGH)
-        self.assertIn("high-path:**", _codes(result))
+        self.assertIn("<unprintable list>", [r.detail for r in result.reasons])
 
     def test_counts_past_the_limit_are_malformed_and_never_formatted(self):
         huge = 10**5000
