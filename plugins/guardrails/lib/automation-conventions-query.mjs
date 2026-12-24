@@ -23,12 +23,12 @@ function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isNumberOrBoolean(value) {
+  return typeof value === "number" || typeof value === "boolean";
+}
+
 function isOneLine(value) {
-  return (
-    typeof value === "number" ||
-    typeof value === "boolean" ||
-    (typeof value === "string" && !CONTROL_CHARACTER.test(value))
-  );
+  return isNumberOrBoolean(value) || (typeof value === "string" && !CONTROL_CHARACTER.test(value));
 }
 
 let raw;
@@ -73,32 +73,22 @@ if (strict && cur !== null) {
 }
 
 if (!wantsList) {
-  if (typeof cur === "string" && cur.length > 0) {
-    process.stdout.write(`${cur}\n`);
-    process.exit(0);
+  if (!isNumberOrBoolean(cur) && (typeof cur !== "string" || cur === "")) {
+    process.exit(ABSENT);
   }
-  if (typeof cur === "number" || typeof cur === "boolean") {
-    process.stdout.write(`${String(cur)}\n`);
-    process.exit(0);
-  }
-  process.exit(ABSENT);
+  process.stdout.write(`${String(cur)}\n`);
+  process.exit(0);
 }
 
 if (!Array.isArray(cur)) {
   process.exit(ABSENT);
 }
 
-const out = [];
-for (const item of cur) {
-  if (typeof item !== "string" && typeof item !== "number" && typeof item !== "boolean") {
-    process.exit(MALFORMED);
-  }
-  const s = String(item);
-  if (s.length > 0) {
-    out.push(s);
-  }
+if (!cur.every((item) => typeof item === "string" || isNumberOrBoolean(item))) {
+  process.exit(MALFORMED);
 }
 
+const out = cur.map(String).filter((item) => item !== "");
 if (out.length > 0) {
   process.stdout.write(`${out.join("\n")}\n`);
 }

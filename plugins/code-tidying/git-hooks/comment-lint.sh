@@ -563,8 +563,8 @@ if ((change_rc != 0)); then
   exit 2
 fi
 [[ -n "$ranges_follow_diff" && -z "$judges_bytes" ]] || checks_changed_lines --skip-reindent || exit 2
-DOC_FINDING_ERE='^[^:]*:[0-9]+: doc comment'
-TODO_FINDING_ERE='^[^:]*:[0-9]+: TODO without an issue'
+DOC_FINDING_ERE=':[0-9]+: doc comment'
+TODO_FINDING_ERE=':[0-9]+: TODO without an issue'
 orphans=()
 [[ -n "${CHECKS_MERGE_HEADS:-}" ]] || orphans=(--orphans)
 run_judge ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root text ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges ranges --diff diff --allow comment_lint_allow --keep-opening keep-opening

@@ -28,6 +28,9 @@ class DocFile(NamedTuple):
     license: re.Pattern[str]
     directive: re.Pattern[str]
 
+    def runs(self) -> list[list[int]]:
+        return [run for n, run in self.run_of.items() if run[0] == n]
+
 
 class Block(NamedTuple):
     lines: list[int]

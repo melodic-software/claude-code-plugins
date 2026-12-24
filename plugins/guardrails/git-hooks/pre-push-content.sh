@@ -35,7 +35,7 @@ if [[ "$CHECKS_MODE" == worktree ]]; then
 fi
 
 commit_ranges() {
-  local c=$1 p r first="" k=0
+  local c=$1 p r k=0
   local -a parents=("${@:2}")
   for p in "${parents[@]}"; do
     printf '%s %s\n' "$p" "$c" >"$CHECKS_TMP/push-ranges"
@@ -44,7 +44,6 @@ commit_ranges() {
     checks_added_ranges "$CHECKS_TMP/ranges" ACMRT
     checks_added_ranges --skip-reindent "$CHECKS_TMP/path-ranges" ACMRT
     if ((k++ == 0)); then
-      first="$p"
       mv "$CHECKS_TMP/ranges" "$CHECKS_TMP/ranges.all"
       mv "$CHECKS_TMP/path-ranges" "$CHECKS_TMP/path-ranges.all"
       continue
@@ -57,7 +56,7 @@ commit_ranges() {
   done
   mv "$CHECKS_TMP/ranges.all" "$CHECKS_TMP/ranges"
   mv "$CHECKS_TMP/path-ranges.all" "$CHECKS_TMP/path-ranges"
-  printf '%s %s\n' "$first" "$c" >"$CHECKS_TMP/push-ranges"
+  printf '%s %s\n' "${parents[0]}" "$c" >"$CHECKS_TMP/push-ranges"
   other_parents=("${parents[@]:1}")
 }
 
@@ -68,7 +67,6 @@ else
   rev_list_options+=(--not "--remotes=${destination_name:-origin}")
 fi
 mv "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/all-ranges"
-seen=" "
 run=()
 scan_run() {
   ((${#run[@]})) || return 0
@@ -87,8 +85,7 @@ announce_long_scan() {
     "$count" "$((count / rate))" >&2
 }
 pushed="$CHECKS_TMP/pushed"
-: >"$pushed"
-pushed_count=0
+: >"$pushed.all"
 while read -r base tip <&3; do
   list_new_commits "$tip"$'\n'"^$base" "${rev_list_options[@]}" >"$CHECKS_TMP/commits"
   rc=$?
@@ -96,15 +93,10 @@ while read -r base tip <&3; do
     checks_tool_failed git "$rc" "listing the commits pushed to $tip"
     continue
   fi
-  while IFS= read -r ids; do
-    c="${ids%% *}"
-    [[ "$seen" != *" $c "* ]] || continue
-    seen+="$c "
-    pushed_count=$((pushed_count + 1))
-    printf '%s\n' "$ids"
-  done <"$CHECKS_TMP/commits" >>"$pushed"
+  cat "$CHECKS_TMP/commits" >>"$pushed.all" || scan_failed .
 done 3<"$CHECKS_TMP/all-ranges"
-announce_long_scan "$pushed_count"
+awk '!seen[$1]++' "$pushed.all" >"$pushed" || scan_failed .
+announce_long_scan "$(($(wc -l <"$pushed")))"
 while read -r -a ids <&4; do
   c="${ids[0]}"
   if ((${#ids[@]} < 3)); then
