@@ -197,6 +197,12 @@ assert_file_absent() {
   fi
 }
 
+native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
+
+wt_stanza() {
+  git -C "$1" worktree list --porcelain | awk -v RS= -v p="$2" 'index($0, p)'
+}
+
 assert_real_worktree_root_clean() {
   local marker leaked
   marker="$(basename "$1")"

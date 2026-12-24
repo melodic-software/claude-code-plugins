@@ -10,18 +10,20 @@ from unittest import mock
 import babysit_resolve_thread as resolver
 
 
+def _append(log_path: Path, record: dict[str, object]) -> None:
+    with mock.patch.dict(
+        "os.environ",
+        {"SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG": str(log_path)},
+        clear=False,
+    ):
+        resolver.append_resolve_thread_audit(record)
+
+
 class ResolveThreadAuditTests(unittest.TestCase):
     def test_append_writes_jsonl_with_timestamp(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "audit.jsonl"
-            with mock.patch.dict(
-                "os.environ",
-                {"SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG": str(log_path)},
-                clear=False,
-            ):
-                resolver.append_resolve_thread_audit(
-                    {"thread_id": "RT_1", "pr": "o/r#1", "route": "wrapper"}
-                )
+            _append(log_path, {"thread_id": "RT_1", "pr": "o/r#1", "route": "wrapper"})
             lines = log_path.read_text(encoding="utf-8").strip().splitlines()
             self.assertEqual(len(lines), 1)
             row = json.loads(lines[0])
@@ -34,12 +36,7 @@ class ResolveThreadAuditTests(unittest.TestCase):
             log_path.write_bytes(b"x" * (1024 * 1024))
             older = Path(tmp) / "audit.jsonl.1"
             older.write_text("oldest generation\n", encoding="utf-8")
-            with mock.patch.dict(
-                "os.environ",
-                {"SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG": str(log_path)},
-                clear=False,
-            ):
-                resolver.append_resolve_thread_audit({"thread_id": "RT_2"})
+            _append(log_path, {"thread_id": "RT_2"})
             self.assertEqual(older.stat().st_size, 1024 * 1024)
             lines = log_path.read_text(encoding="utf-8").splitlines()
             self.assertEqual(
@@ -54,12 +51,7 @@ class ResolveThreadAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "audit.jsonl"
             log_path.write_bytes(b"x" * (1024 * 1024 - 1))
-            with mock.patch.dict(
-                "os.environ",
-                {"SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG": str(log_path)},
-                clear=False,
-            ):
-                resolver.append_resolve_thread_audit({"thread_id": "RT_3"})
+            _append(log_path, {"thread_id": "RT_3"})
             self.assertFalse((Path(tmp) / "audit.jsonl.1").exists())
             self.assertGreater(log_path.stat().st_size, 1024 * 1024 - 1)
 

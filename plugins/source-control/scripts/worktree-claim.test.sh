@@ -38,7 +38,7 @@ run_claim() {
 }
 
 stanza_for() {
-  git -C "$REPO" worktree list --porcelain | awk -v RS= -v p="$1" 'index($0, p)'
+  wt_stanza "$REPO" "$1"
 }
 
 git -C "$REPO" worktree add -q "$EXT/wt-plain" -b feat/plain
@@ -983,7 +983,7 @@ assert_exit "check-enter: reasonless manual lock is EX_FOREIGN (4), not 3" 4 "$?
 run_claim release "$W5_EXT/wt-manual" --repo-dir "$W5_REPO" --session-id s-manual
 assert_exit "release: reasonless manual lock is EX_FOREIGN (4), not 0" 4 "$?"
 assert_contains "release: refused release leaves reasonless lock intact" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-manual/')" "locked"
+  "$(wt_stanza "$W5_REPO" wt-manual)" "locked"
 
 run_claim handover "$W5_EXT/wt-manual" --repo-dir "$W5_REPO" --session-id s-manual --to s-new
 assert_exit "handover: reasonless manual lock is EX_FOREIGN (4)" 4 "$?"
@@ -1002,27 +1002,27 @@ assert_contains "report: still lists LOCKED_NO_REASON alongside UNCLAIMED" "$OUT
 run_claim claim --all-unclaimed --repo-dir "$W5_REPO" --session-id s-batch
 assert_exit "--all-unclaimed skips reasonless and [gone] cleanly (exit 0)" 0 "$?"
 assert_contains "--all-unclaimed locks active unlocked worktree" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-active/')" "session s-batch since"
+  "$(wt_stanza "$W5_REPO" wt-active)" "session s-batch since"
 assert_not_contains "--all-unclaimed skips [gone] branch by default" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "locked"
+  "$(wt_stanza "$W5_REPO" wt-gone)" "locked"
 
 run_claim claim --all-unclaimed --include-gone --repo-dir "$W5_REPO" --session-id s-batch
 assert_exit "--all-unclaimed --include-gone locks [gone] branch (exit 0)" 0 "$?"
 assert_contains "--include-gone locks the [gone] branch" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "session s-batch since"
+  "$(wt_stanza "$W5_REPO" wt-gone)" "session s-batch since"
 
 run_claim handover "$W5_EXT/wt-gone" --repo-dir "$W5_REPO" --session-id s-batch --to s-next
 assert_exit "handover of a [gone] branch releases instead (exit 0)" 0 "$?"
 assert_contains "handover names the [gone] release" "$OUT" "is [gone] upstream"
 assert_not_contains "handover leaves the [gone] tree unlocked" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "locked"
+  "$(wt_stanza "$W5_REPO" wt-gone)" "locked"
 
 git -C "$W5_REPO" worktree lock --reason "$(stale_reason tk-gone-old)" "$W5_EXT/wt-gone"
 TAKE_REPO="$W5_REPO" run_take "$W5_EXT/wt-gone" --session-id tk-gone-new
 assert_exit "take: a stale claim on a [gone] branch is replaced (exit 0)" 0 "$?"
 assert_contains "take: the [gone] takeover names the [gone] branch" "$ERR" "is [gone] upstream"
 assert_contains "take: the [gone] takeover locks the tree for this session" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "session tk-gone-new since"
+  "$(wt_stanza "$W5_REPO" wt-gone)" "session tk-gone-new since"
 
 run_claim report --include-gone --repo-dir "$W5_REPO"
 assert_exit "--include-gone outside claim is usage (exit 2)" 2 "$?"

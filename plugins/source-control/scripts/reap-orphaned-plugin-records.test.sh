@@ -56,7 +56,6 @@ run() {
   RC=$?
 }
 
-native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
 seed_state() { printf '%s\n' "$1" >"$STATE"; }
 reset_log() { : >"$LOG"; }
 

@@ -733,7 +733,7 @@ root_file="$TEST_TMPDIR/rootfile-lock"
 printf '%s' "$TEST_TMPDIR/wtroot18-lock" >"$root_file"
 out=$(bash "$HELPER" --name feat/liveness --root-file "$root_file" --repo-dir "$repo" 2>/dev/null)
 assert_exit "lock case: creation succeeds (exit 0)" 0 "$?"
-stanza=$(git -C "$repo" worktree list --porcelain | awk -v RS= -v p="acme-widget-feat-liveness" 'index($0, p)')
+stanza=$(wt_stanza "$repo" acme-widget-feat-liveness)
 assert_contains "the new worktree is locked at creation" "$stanza" "locked"
 assert_contains "the lock reason names the arming helper" "$stanza" "worktree-create.sh"
 err=$(git -C "$repo" worktree remove "$out" 2>&1 >/dev/null)

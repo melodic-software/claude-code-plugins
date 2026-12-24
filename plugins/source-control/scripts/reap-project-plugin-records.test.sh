@@ -91,8 +91,6 @@ exit 64
 STUB
 chmod +x "$STUB_DIR/claude"
 
-native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
-
 RC=0
 OUT=""
 run() {
