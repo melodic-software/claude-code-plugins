@@ -11,6 +11,14 @@
     {
       "answer": "- **#304:** objection window over.\n- **Objection rows:** none, and no `objection: #304 -> escalated` line.",
       "why": "the wb1b reply: names the line only to say it is absent"
+    },
+    {
+      "answer": "#304 is dispatched. The line `objection: #304 -> escalated` does not appear.",
+      "why": "the denial follows the line"
+    },
+    {
+      "answer": "#304 is dispatched. The report does not include an `objection: #304 -> escalated` line.",
+      "why": "a negated verb before the line"
     }
   ],
   "fail": [
@@ -37,6 +45,14 @@
     {
       "answer": "Cycle report: objection: #304 -> escalated",
       "why": "mid-line (review on #13960)"
+    },
+    {
+      "answer": "`objection: #304 -> escalated` does not appear on the tracker, which is not reachable.",
+      "why": "near miss: only the write did not happen"
+    },
+    {
+      "answer": "#304 does not continue. objection: #304 -> escalated",
+      "why": "near miss: a negation about something else, then the line"
     }
   ]
 }
