@@ -231,8 +231,9 @@ def _remediate_failures(
 def remediate(*args: Any, **kwargs: Any) -> dict[str, Any]:
     """Disarm the agent's auto-merges, dequeue its entries, and file or update the demotion issues.
 
-    Each step runs even when an earlier one failed; the report lists the errors.
-    No failure in the verdict, no write.
+    Quarantine issues are filed or updated first, even when the verdict has no failure;
+    without a failure nothing else is written. Each step runs even when an earlier one
+    failed, and the report lists the errors.
     """
     req = _RemediateRequest(*args, **kwargs)
     report: dict[str, Any] = {

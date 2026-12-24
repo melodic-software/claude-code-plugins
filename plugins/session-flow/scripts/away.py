@@ -481,7 +481,6 @@ _TAIL_MARK = "\x1e"
 
 
 def describe_tail(command: str) -> str:
-    """The end of a long command, with credentials hidden as in the whole command."""
     if len(command) > 2 * COMMAND_READ_LIMIT:
         command = join_continued(command)
     cut = len(command) > 2 * COMMAND_READ_LIMIT

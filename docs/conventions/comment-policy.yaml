@@ -88,6 +88,8 @@ comment_lint_exclude:
   - plugins/evals/long-tasks/tasks/ci-fix-three-failures/fixture/tests/stats_test.py
   - plugins/evals/long-tasks/tasks/feature-multi-module/fixture/stockroom/cli.py
   - plugins/evals/long-tasks/tasks/feature-multi-module/fixture/stockroom/store.py
+  # agent-stimulus: the reference answer to the feature-multi-module run, with the docstrings that the agent reads there:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/evals/long-tasks/README.md
   - plugins/evals/long-tasks/tasks/feature-multi-module/solution/stockroom/cli.py
   - plugins/evals/long-tasks/tasks/feature-multi-module/solution/stockroom/store.py
   # agent-stimulus: the drafted script the una-* evals hand the agent; its `# STAGES` block is what the agent prints:

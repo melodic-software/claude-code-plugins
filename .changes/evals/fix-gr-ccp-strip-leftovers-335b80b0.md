@@ -2,4 +2,4 @@
 bump: none
 ---
 
-Only comments, lint reasons and tests change, so no release is needed.
+Only comments, lint reasons, tests and one source pointer change, so no release is needed.

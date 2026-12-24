@@ -163,7 +163,6 @@ def _summarize_user(msg: dict[str, Any], out: dict[str, Any]) -> None:
 
 
 def summarize_record(rec: dict) -> dict:
-    """Distill one transcript line into a compact event with bounded previews."""
     t = rec.get("type")
     out: dict = {"t": t, "ts": rec.get("timestamp")}
     if t == "assistant":
@@ -258,7 +257,6 @@ class Observer:
             pass
 
     def acquire_lock(self) -> bool:
-        """Take the one-observer-per-session lock; False when a live observer holds it."""
         for _ in range(2):
             try:
                 fd = os.open(

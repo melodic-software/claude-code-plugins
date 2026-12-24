@@ -751,7 +751,6 @@ def _hop_keys(links: tuple[Link, ...]) -> set[tuple[int | None, str]]:
 
 
 def journey(path: Path, limit: int = 1000, *, chain: Chain | None = None) -> Journey:
-    """Every hop of the chain of `path` still on disk, read from the archive where a file is gone."""
     handoffs = path.parent
     if chain is None:
         chain = read_chain(path, limit=limit)

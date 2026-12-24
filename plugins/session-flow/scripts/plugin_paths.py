@@ -224,11 +224,6 @@ def validate_memory_root(
     *,
     require_self_ignore: bool = False,
 ) -> Path:
-    """Validate and resolve a memory root.
-
-    Rejects a repository root, and a directory without a `*` self-ignore guard
-    when it is outside the repository or `require_self_ignore` is set.
-    """
     memory = Path(path).resolve()
     top = repo_top.resolve() if repo_top is not None else git_toplevel(memory)
     if is_repo_root(memory, top):
