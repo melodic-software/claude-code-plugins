@@ -63,6 +63,17 @@ function makeRepo(name) {
   return { repo, git };
 }
 
+function commitFiles({ repo, git }, files) {
+  for (const [rel, body] of Object.entries(files)) {
+    const full = join(repo, rel);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, body);
+  }
+  git("add", "-f", ...Object.keys(files));
+  git("commit", "-q", "-m", "digest config");
+  return git("rev-parse", "HEAD");
+}
+
 describe("review-digest config/ dual-read", () => {
   test("CONFIG_PATHS protects both config/ and docs/conventions/ digest and rendered-views paths", () => {
     for (const rel of [
@@ -78,17 +89,12 @@ describe("review-digest config/ dual-read", () => {
   });
 
   test("config/review-digest.yaml and config/review-digest.local.yaml take precedence over docs/conventions/", () => {
-    const { repo, git } = makeRepo("both");
-    mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-    mkdirSync(join(repo, "config"), { recursive: true });
-    writeFileSync(
-      join(repo, "docs/conventions/review-digest.yaml"),
-      'max_files: 2\ndigest_policy: "off"\n',
-    );
-    writeFileSync(join(repo, "config/review-digest.yaml"), 'max_files: 7\ndigest_policy: "off"\n');
-    git("add", "docs/conventions/review-digest.yaml", "config/review-digest.yaml");
-    git("commit", "-q", "-m", "both team configs");
-    const baseOid = git("rev-parse", "HEAD");
+    const fixture = makeRepo("both");
+    const { repo } = fixture;
+    const baseOid = commitFiles(fixture, {
+      "docs/conventions/review-digest.yaml": 'max_files: 2\ndigest_policy: "off"\n',
+      "config/review-digest.yaml": 'max_files: 7\ndigest_policy: "off"\n',
+    });
 
     const fromTeam = withProjectDir(repo, () => resolveDigestConfig(baseOid));
     assert.equal(fromTeam.config.max_files.value, 7);
@@ -102,15 +108,11 @@ describe("review-digest config/ dual-read", () => {
   });
 
   test("falls back to docs/conventions/review-digest.yaml when config/ is absent", () => {
-    const { repo, git } = makeRepo("legacy");
-    mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-    writeFileSync(
-      join(repo, "docs/conventions/review-digest.yaml"),
-      'max_files: 3\ndigest_policy: "offer"\n',
-    );
-    git("add", "docs/conventions/review-digest.yaml");
-    git("commit", "-q", "-m", "legacy team config");
-    const baseOid = git("rev-parse", "HEAD");
+    const fixture = makeRepo("legacy");
+    const { repo } = fixture;
+    const baseOid = commitFiles(fixture, {
+      "docs/conventions/review-digest.yaml": 'max_files: 3\ndigest_policy: "offer"\n',
+    });
 
     const resolved = withProjectDir(repo, () => resolveDigestConfig(baseOid));
     assert.equal(resolved.config.max_files.value, 3);
@@ -121,14 +123,13 @@ describe("review-digest config/ dual-read", () => {
   });
 
   test("falls back to untracked docs/conventions/ personal override when config/ personal override is tracked", () => {
-    const { repo, git } = makeRepo("tracked-local");
+    const fixture = makeRepo("tracked-local");
+    const { repo } = fixture;
+    const baseOid = commitFiles(fixture, {
+      "config/review-digest.yaml": 'max_files: 6\ndigest_policy: "off"\n',
+      "config/review-digest.local.yaml": 'digest_policy: "off"\n',
+    });
     mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-    mkdirSync(join(repo, "config"), { recursive: true });
-    writeFileSync(join(repo, "config/review-digest.yaml"), 'max_files: 6\ndigest_policy: "off"\n');
-    writeFileSync(join(repo, "config/review-digest.local.yaml"), 'digest_policy: "off"\n');
-    git("add", "-f", "config/review-digest.yaml", "config/review-digest.local.yaml");
-    git("commit", "-q", "-m", "tracked config local");
-    const baseOid = git("rev-parse", "HEAD");
     writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "offer"\n');
 
     const resolved = withProjectDir(repo, () => resolveDigestConfig(baseOid));
