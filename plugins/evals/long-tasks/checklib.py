@@ -37,7 +37,7 @@ def git_env() -> dict[str, str]:
 
 
 def git(workspace: PathLike, *args: str) -> str:
-    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [shutil.which("git") or "git", *GIT_SAFETY, "-C", str(workspace), *args],
         capture_output=True,
         text=True,
@@ -84,7 +84,7 @@ def run_unittests(workspace: PathLike, overlays: dict[str, Path]) -> tuple[bool,
             ".",
         ]
         try:
-            proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+            proc = subprocess.run(  # noqa: S603  # false-positive: running the agent's code is the purpose, and run_arm.py grades in bubblewrap
                 cmd,
                 cwd=str(copy),
                 capture_output=True,

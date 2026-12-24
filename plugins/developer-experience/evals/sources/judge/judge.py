@@ -122,7 +122,7 @@ def claude_version() -> str:
     if not claude_bin:
         return "unknown"
     try:
-        proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+        proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [claude_bin, "--version"],
             stdin=subprocess.DEVNULL,
             env=env,
@@ -169,7 +169,7 @@ def claude(
         ]
     )
     CWD.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         cmd,
         input=prompt,
         cwd=CWD,

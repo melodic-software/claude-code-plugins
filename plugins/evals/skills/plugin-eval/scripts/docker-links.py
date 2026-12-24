@@ -347,7 +347,7 @@ def run(command):
                 try:
                     try:
                         children.append(
-                            subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
+                            subprocess.Popen(  # noqa: S603  # false-positive: running the command its own caller gives is what this wrapper is for
                                 [
                                     sys.executable,
                                     "-I",

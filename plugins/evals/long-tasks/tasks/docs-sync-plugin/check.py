@@ -30,7 +30,7 @@ def read(path: Path) -> str:
 def validate_passes(root: Path) -> bool:
     bash = shutil.which("bash") or "bash"
     try:
-        proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+        proc = subprocess.run(  # noqa: S603  # false-positive: running the agent's validate.sh is the purpose, and run_arm.py grades in bubblewrap
             [bash, str(root / VALIDATOR)],
             capture_output=True,
             text=True,

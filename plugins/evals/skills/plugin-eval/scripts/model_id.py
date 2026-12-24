@@ -115,7 +115,7 @@ def version_note(*results: object) -> list[str]:
 def _session_model(name: str, claude: str) -> str:
     if shutil.which(claude) is None:
         raise ValueError(f"{claude} is not installed, so {name!r} cannot be looked up")
-    done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    done = subprocess.run(  # noqa: S603  # false-positive: no shell, and FAMILY admits only lowercase letters in the name
         [claude, *SESSION, name],
         stdin=subprocess.DEVNULL,
         capture_output=True,

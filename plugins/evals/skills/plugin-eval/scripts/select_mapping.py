@@ -90,7 +90,7 @@ cases_citing_suite_file = suite_refs.cases_citing_suite_file
 
 def _git(repo_dir, *args):
     git = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git, "-C", repo_dir, "-c", "core.quotepath=false", *list(args)],
         capture_output=True,
         text=True,

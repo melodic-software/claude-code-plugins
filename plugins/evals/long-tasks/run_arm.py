@@ -26,12 +26,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import checklib
-import stream_metrics
-
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import checklib  # noqa: E402
+import stream_metrics  # noqa: E402
 
 Json = dict[str, Any]
 Job = tuple[Json, Json, int]
@@ -336,7 +335,7 @@ def grading_command(task: Json, workspace: Path) -> list[str]:
 
 
 def _run_sandboxed(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    return subprocess.run(  # noqa: S603  # false-positive: running the agent's code is the purpose, and sandbox_command holds it in bubblewrap
         cmd,
         capture_output=True,
         text=True,
@@ -416,7 +415,7 @@ def stream_run(
             (run_dir / "stream.jsonl").open("w", encoding="utf-8")
         )
         start = time.monotonic()
-        proc = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
+        proc = subprocess.Popen(  # noqa: S603  # false-positive: no shell; the operator's --claude program, with arguments built in this file
             cmd,
             cwd=str(cwd),
             env=env,
@@ -455,7 +454,7 @@ def usage_text(claude: str, session_id: str, env: dict[str, str]) -> str:
     cmd = usage_command(claude, session_id)
     scratch = Path(tempfile.mkdtemp(prefix="lt-usage-"))
     try:
-        proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+        proc = subprocess.run(  # noqa: S603  # false-positive: no shell; the operator's --claude program, with arguments built in this file
             cmd,
             cwd=str(scratch),
             env=env,
@@ -693,7 +692,7 @@ def preflight(args: argparse.Namespace) -> None:
                 ", ".join(missing)
             )
         )
-    probe = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    probe = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [str(shutil.which("bwrap")), "--unshare-all", "--ro-bind", "/", "/", "true"],
         capture_output=True,
         text=True,

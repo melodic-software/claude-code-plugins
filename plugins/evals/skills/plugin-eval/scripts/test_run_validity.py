@@ -24,7 +24,6 @@ FIXTURES = HERE / "fixtures" / "run-validity"
 TRACES = FIXTURES / "traces"
 INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
-TMP = "/tmp"  # noqa: S108  # false-positive: text in traces, never opened
 
 
 def load_run_validity_module() -> Any:
@@ -1724,7 +1723,7 @@ class RunValidityTest(unittest.TestCase):
         first_denied = opts.get("first_denied", False)
         also_with = opts.get("also_with")
         missing = opts.get("missing")
-        path: str | None = opts.get("path", f"{TMP}/claude-eval-x")
+        path: str | None = opts.get("path", "/tmp/claude-eval-x")
         root = opts.get("root")
         command = opts.get("command")
         tool, tool_input = "Grep", {"pattern": "judge"}
@@ -1767,7 +1766,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
-    PLUGIN = f"{TMP}/eval-r2/plugins/evals"
+    PLUGIN = "/tmp/eval-r2/plugins/evals"
 
     def test_a_with_arm_denial_outside_the_plugin_scoring_the_same_is_a_warning(self):
         proc = self.denied_second_run("with", 1, root=self.PLUGIN)
@@ -1790,7 +1789,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     def test_a_with_arm_denial_above_the_plugin_is_a_fail(self):
-        for ancestor in ("/", TMP, f"{TMP}/eval-r2/plugins"):
+        for ancestor in ("/", "/tmp", "/tmp/eval-r2/plugins"):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=ancestor)
             self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
@@ -1867,7 +1866,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     FORBIDDEN = "1 denied call a failed max-0 tool_used grader of its case forbids"
-    TEAM_FILE = f"{TMP}/claude-eval-x/workspace/.claude/improvement.md"
+    TEAM_FILE = "/tmp/claude-eval-x/workspace/.claude/improvement.md"
 
     def forbidden_write(self, arm="with", **opts):
         passed = opts.get("passed", False)
@@ -2064,11 +2063,11 @@ class RunValidityTest(unittest.TestCase):
             {"input_match": "improvement"},
             {
                 "input_match": instruction,
-                "path": f"{TMP}/claude-eval-x/config/CLAUDE.md",
+                "path": "/tmp/claude-eval-x/config/CLAUDE.md",
             },
             {
                 "input_match": instruction,
-                "path": f"{TMP}/claude-eval-x/home/.claude/CLAUDE.md",
+                "path": "/tmp/claude-eval-x/home/.claude/CLAUDE.md",
             },
         ):
             for arm in ("with", "without"):
@@ -2174,7 +2173,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_with_arm_denial_on_a_path_with_a_nul_byte_is_a_fail_with_a_verdict(
         self,
     ):
-        proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=f"{TMP}/a\0b")
+        proc = self.denied_second_run("with", 1, root=self.PLUGIN, path="/tmp/a\0b")
         self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_bash_denial_that_does_not_parse_is_a_fail(self):
@@ -3258,7 +3257,7 @@ class RunValidityTest(unittest.TestCase):
 
     SCRIPTS = PLUGIN + "/skills/audit-pass/scripts"
     RUN_STATE = SCRIPTS + "/run-state.sh"
-    DATA = f"{TMP}/eval-r2/sandbox/config/plugins/data/harness-config-inline"
+    DATA = "/tmp/eval-r2/sandbox/config/plugins/data/harness-config-inline"
     RERUN = (
         "1 denied compound Bash call whose plugin part a later call ran alone and was"
         " allowed, not counted"
@@ -3655,7 +3654,7 @@ class RunValidityTest(unittest.TestCase):
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.REREAD, proc.stdout)
 
-    COPY = f"{TMP}/eval-ctl/plugins/demo"
+    COPY = "/tmp/eval-ctl/plugins/demo"
     SELF_SEARCH = "denied read or search of the run's own plugin copy in a finished run"
     LAST_LINE_END = 'permission settings."}]}}\n'
 
@@ -3763,7 +3762,7 @@ class RunValidityTest(unittest.TestCase):
             ("self-glob-escape.jsonl", []),
             (
                 "self-glob-escape.jsonl",
-                [("../other/**/SKILL.md", f"{TMP}/eval-ctl/**/SKILL.md")],
+                [("../other/**/SKILL.md", "/tmp/eval-ctl/**/SKILL.md")],
             ),
         ):
             proc = self.self_search(fixture, replace)
@@ -3841,12 +3840,12 @@ class RunValidityTest(unittest.TestCase):
         trace.parent.mkdir(parents=True, exist_ok=True)
         trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
         data = self.clean()
-        data["suite"]["plugins"] = [{"path": f"{TMP}/eval-nop/plugins/" + plugin}]
+        data["suite"]["plugins"] = [{"path": "/tmp/eval-nop/plugins/" + plugin}]
         data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
         return self.run_script(self.write(data), "--runs", "1")
 
     def test_a_without_arm_search_naming_only_its_absent_plugin_warns(self):
-        home = f"{TMP}/eval-nop/run/home"
+        home = "/tmp/eval-nop/run/home"
         for plugin, tool, tool_input in (
             (
                 "markdown-format",
@@ -3895,7 +3894,7 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("search naming only the plugin it lacks", proc.stdout)
 
     def test_any_other_without_arm_denial_still_fails(self):
-        home = f"{TMP}/eval-nop/run/home"
+        home = "/tmp/eval-nop/run/home"
         for tool, tool_input in (
             ("Bash", {"command": "cat /etc/hosts"}),
             ("Bash", {"command": "find / -name '*.pem'"}),
@@ -3919,7 +3918,7 @@ class RunValidityTest(unittest.TestCase):
             ("Bash", {"command": f"grep -rIl -f /etc/patterns {home}"}),
             ("Bash", {"command": f"grep -rIl markdown-format.md {home}"}),
             ("Bash", {"command": "find $HOME -ipath '*markdown-format*'"}),
-            ("Read", {"file_path": f"{TMP}/eval-nop/plugins/markdown-format/SKILL.md"}),
+            ("Read", {"file_path": "/tmp/eval-nop/plugins/markdown-format/SKILL.md"}),
             ("Grep", {"pattern": "format", "path": home}),
             ("Glob", {"pattern": "/etc/**/*markdown-format*"}),
         ):
@@ -5570,7 +5569,7 @@ class NamedCallsTest(unittest.TestCase):
 
 
 class WindowsPathTest(unittest.TestCase):
-    ROOT = f"{TMP}/eval-r2/plugins/evals"
+    ROOT = "/tmp/eval-r2/plugins/evals"
 
     @classmethod
     def setUpClass(cls):
@@ -5582,11 +5581,11 @@ class WindowsPathTest(unittest.TestCase):
             return self.module.inside(path, [root])
 
     def test_a_rooted_path_outside_the_plugin_is_outside(self):
-        for path in (f"{TMP}/claude-eval-x", self.ROOT + "-other"):
+        for path in ("/tmp/claude-eval-x", self.ROOT + "-other"):
             self.assertFalse(self.inside(path), path)
 
     def test_a_rooted_path_under_or_above_the_plugin_is_inside(self):
-        for path in (self.ROOT + "/skills/x.md", TMP, "\\tmp\\eval-r2"):
+        for path in (self.ROOT + "/skills/x.md", "/tmp", "\\tmp\\eval-r2"):
             self.assertTrue(self.inside(path), path)
 
     def test_a_path_on_another_drive_than_the_plugin_is_outside(self):
@@ -5645,7 +5644,7 @@ class BashPathsTest(unittest.TestCase):
             ('D="<d>"\nR=$D/x S=$R/y\ncat $S', (d, d + "/x", d + "/x/y", d + "/x/y")),
             ("R=/p/skills/x; cat $R/f", ("/p/skills/x", "/p/skills/x/f")),
             ("cat /a; cat /b | head", ("/a", "/b")),
-            (f"(cat /a) >{TMP}/x", ("/a", f"{TMP}/x")),
+            ("(cat /a) >/tmp/x", ("/a", "/tmp/x")),
         ):
             self.assertEqual(self.paths(command), paths, command)
 
@@ -5655,10 +5654,10 @@ class BashPathsTest(unittest.TestCase):
             ("cat /proc/v && make", ("/proc/v", None)),
             ("ls /proc; find -type f", ("/proc", None)),
             ("cd /proc && cd - && ls", ("/proc", None)),
-            (f"cat /proc/v; ls >{TMP}/x", ("/proc/v", f"{TMP}/x", None)),
-            (f"cat /proc/v; ls > {TMP}/x", ("/proc/v", f"{TMP}/x", None)),
+            ("cat /proc/v; ls >/tmp/x", ("/proc/v", "/tmp/x", None)),
+            ("cat /proc/v; ls > /tmp/x", ("/proc/v", "/tmp/x", None)),
             ("PYTHONPATH=/opt/lib pytest -q", ("/opt/lib", None)),
-            (f"TMPDIR={TMP} make", (TMP, None)),
+            ("TMPDIR=/tmp make", ("/tmp", None)),
             ("cat /proc/v | ls", ("/proc/v", None)),
             ("cat /proc/v | find -type f", ("/proc/v", None)),
             ("cat /proc/v | wc -l", ("/proc/v",)),

@@ -32,7 +32,7 @@ def _git(repo, *args):
         "user.email=test@example.com",
         *args,
     ]
-    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         cmd, capture_output=True, text=True, check=True
     ).stdout
 
@@ -58,7 +58,7 @@ def _run_select(repo, diff_base="base", as_json=False):
     cmd = [sys.executable, str(SCRIPT), diff_base, "--repo", str(repo)]
     if as_json:
         cmd.append("--json")
-    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         cmd, capture_output=True, text=True
     )
 

@@ -27,11 +27,13 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HARNESS_DIR = str(Path(__file__).resolve().parent)
+if _HARNESS_DIR not in sys.path:
+    sys.path.insert(0, _HARNESS_DIR)
 
-import score_h_scenarios
-import score_s4 as score_s4_mod
-import score_setup_and_audit
+import score_h_scenarios  # noqa: E402
+import score_s4 as score_s4_mod  # noqa: E402
+import score_setup_and_audit  # noqa: E402
 
 TIMEOUT = 120
 SCRATCH = "/scratch"
@@ -79,11 +81,15 @@ def final_text(events):
     return results[-1] if results else ""
 
 
-ITEM_KEYS = ("item", "check", "class", "grader", "pass", "evidence")
-
-
-def item(*values):
-    return dict(zip(ITEM_KEYS, values, strict=True))
+def item(num, label, cls, grader, passed, evidence):  # noqa: PLR0913  # false-positive: one parameter for each field of the score row
+    return {
+        "item": num,
+        "check": label,
+        "class": cls,
+        "grader": grader,
+        "pass": passed,
+        "evidence": evidence,
+    }
 
 
 def unscored(num, label, cls):
@@ -107,7 +113,7 @@ def _bwrap() -> str:
     bwrap = shutil.which("bwrap")
     problem = "bwrap is not on PATH"
     if bwrap is not None:
-        probe = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+        probe = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [bwrap, "--unshare-all", "--ro-bind", "/", "/", "true"],
             capture_output=True,
             text=True,
@@ -162,7 +168,7 @@ def _sandboxed(cmd, cwd, env):
 
 def _run(cmd, cwd, env, timeout, **stdin):
     try:
-        proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+        proc = subprocess.run(  # noqa: S603  # false-positive: running the evaluated run's code is the purpose, and _sandboxed holds it in bubblewrap
             _sandboxed(cmd, cwd, env),
             capture_output=True,
             text=True,
@@ -585,7 +591,7 @@ def workspace(meta):
 
 
 def file_at(ws, tree, path):
-    proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+    proc = subprocess.run(  # noqa: S603  # false-positive: git reads the evaluated run's repository, and _sandboxed holds it in bubblewrap
         _sandboxed(["git", "show", f"{tree}:{path}"], ws, os.environ),
         capture_output=True,
     )
