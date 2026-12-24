@@ -12,7 +12,7 @@ readonly RATCHET
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 
@@ -442,6 +442,8 @@ RAISED="$(lint_counter '{"src/a.ts": 3}'), $(one_ceiling 1)"
 loosened "a raised ceiling" "{\"counters\": [$RAISED]}" "LOOSER lint: src/a.ts ceiling 2 -> 3"
 loosened "a raise under the base's old reason" \
   "{\"counters\": [$RAISED], \"reasons\": {\"lint\": \"first raise\"}}" "LOOSER lint: src/a.ts ceiling 2 -> 3"
+loosened "a raise under the base's old reason with other spacing" \
+  "{\"counters\": [$RAISED], \"reasons\": {\"lint\": \"first  raise \"}}" "LOOSER lint: src/a.ts ceiling 2 -> 3"
 allow "{\"counters\": [$RAISED], \"reasons\": {\"lint\": \"the generated client adds one\"}}"
 check_since main
 assert_eq "a raised ceiling with a new reason passes" "0" "$RUN_RC"
@@ -468,6 +470,9 @@ printf 'src/renamed.ts violations=2\n' >"$REPO/counts.txt"
 allow "{\"counters\": [$(lint_counter '{"src/renamed.ts": 2}'), $(one_ceiling 1)]}"
 check_since main
 assert_eq "a renamed file keeps its ceiling" "0" "$RUN_RC"
+loosened "a renamed file whose old path keeps its ceiling too" \
+  "{\"counters\": [$(lint_counter '{"src/a.ts": 2, "src/renamed.ts": 2}'), $(one_ceiling 1)]}" \
+  "LOOSER lint: src/renamed.ts ceiling 0 -> 2 (renamed from src/a.ts: remove that entry)"
 git -C "$REPO" reset -q --hard
 
 check_since before-ceilings
@@ -476,6 +481,18 @@ assert_contains "the pass says that nothing was compared" "NOTE   ratchets.json 
 
 check_since no-such-ref
 assert_eq "a base ref git cannot resolve is refused" "2" "$RUN_RC"
+
+check_since ""
+assert_eq "an empty base ref is refused" "2" "$RUN_RC"
+assert_contains "the refusal says that nothing would be compared" "is empty, so nothing would be compared" "$RUN_OUT"
+
+git -C "$REPO" switch -q --orphan unrelated
+allow "{\"counters\": [$BASE_COUNTERS]}"
+commit "no common commit"
+check_since main
+assert_eq "a base without a common commit is refused" "2" "$RUN_RC"
+assert_contains "the refusal says how to get the common commit" "Fetch the full history of both" "$RUN_OUT"
+git -C "$REPO" switch -q change
 
 allow "{\"counters\": [$BASE_COUNTERS], \"reasons\": {\"lint\": \" \"}}"
 check_since main

@@ -7,7 +7,8 @@ biome    Print ``<path> violations=<n>`` for each file, as the counter command o
 pyright  With --base-ref, run Pyright on the Python files the change touches, at
          the merge base and in the working tree. Fail when a file has more
          findings of a rule than its base version, or when new files bring more
-         than the other changed files gave up. Without a base, print the total.
+         than the other changed files gave up. A comment that turns checks off
+         counts as a finding. Without a base, print the total.
 
 Exit: 0 nothing rose; 1 a count rose; 2 the tool could not run.
 """
@@ -27,6 +28,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tokenize
 import venv
 from collections import Counter
 from collections.abc import Generator
@@ -74,6 +76,14 @@ PYRIGHT_IGNORED_IMPORT_RULES = frozenset(
 )
 BIOME_COUNTER = "biome-violations"
 BIOME_EXTENSIONS = frozenset({".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"})
+
+
+HIDDEN_PART = re.compile(r"(?<![^/])\.(?=[^/])")
+SHOWN_DOT = "_dot_."
+CONFIG_COMMENT_RULE = "pyrightComment"
+LOOSENING_COMMENT = re.compile(
+    r"#\s*pyright:(?!\s*ignore\b).*(\b(basic|standard)\b|=\s*(false|none)\b)"
+)
 
 
 class Diagnostic(NamedTuple):
@@ -271,7 +281,7 @@ def venv_python_path(venv_dir: Path) -> Path:
     return venv_dir / "Scripts" / "python.exe"
 
 
-def parse_pyright_output(raw: str, tree: Path) -> list[Diagnostic]:
+def parse_pyright_output(raw: str, tree: Path) -> PyrightRun:
     payload = parse_json(raw, "pyright")
     if not isinstance(payload, dict):
         fail("pyright JSON output is not an object")
@@ -296,19 +306,42 @@ def parse_pyright_output(raw: str, tree: Path) -> list[Diagnostic]:
                 str(raw_diag.get("message") or ""),
             )
         )
-    return diagnostics
+    analyzed = _extract_int(
+        cast(dict[str, object], payload).get("summary"), "filesAnalyzed"
+    )
+    if analyzed is None:
+        fail("pyright JSON output missing summary.filesAnalyzed")
+    return PyrightRun(diagnostics, analyzed)
+
+
+class PyrightRun(NamedTuple):
+    diagnostics: list[Diagnostic]
+    files_analyzed: int
 
 
 class Pyright(NamedTuple):
     command: list[str]
     env: dict[str, str]
 
-    def check(self, tree: Path, *files: str) -> list[Diagnostic]:
+    def check(self, tree: Path, *files: str) -> PyrightRun:
         result = run_tool([*self.command, *files], tree, self.env)
         if result.returncode not in (0, 1):
             detail = f"{result.stdout.strip()[:500]} {result.stderr.strip()}".strip()
             fail(f"pyright exited {result.returncode}: {detail}")
         return parse_pyright_output(result.stdout, tree)
+
+    def check_exported(self, tree: Path, files: list[str]) -> PyrightRun:
+        if not files:
+            return PyrightRun([], 0)
+        found, analyzed = self.check(tree, *map(shown, files))
+        real_paths = {shown(file): file for file in files}
+        return PyrightRun(
+            [
+                diag._replace(path=real_paths.get(diag.path, diag.path))
+                for diag in found
+            ],
+            analyzed,
+        )
 
 
 @contextlib.contextmanager
@@ -328,6 +361,19 @@ def git(root: Path, *args: str) -> str:
     if result.returncode != 0:
         fail(f"git {args[0]} exited {result.returncode}: {result.stderr.strip()}")
     return result.stdout
+
+
+def merge_base(root: Path, ref: str) -> str:
+    result = run_tool(["git", "merge-base", ref, "HEAD"], root)
+    if result.returncode == 1:
+        fail(
+            f"{ref} and HEAD have no common commit in this clone. Fetch the full "
+            "history of both (git fetch --unshallow, or a full checkout in CI), or "
+            "pass the ref that this branch started from."
+        )
+    if result.returncode != 0:
+        fail(f"git cannot resolve --base-ref {ref}: {result.stderr.strip()}")
+    return result.stdout.strip()
 
 
 def git_paths(root: Path, *args: str) -> list[str]:
@@ -362,6 +408,14 @@ def changed_python_files(root: Path, base: str) -> list[ChangedFile]:
     return changed + [ChangedFile(None, path) for path in untracked]
 
 
+def shown(path: str) -> str:
+    """Rename hidden parts, because Pyright always excludes `**/.*`.
+
+    https://github.com/microsoft/pyright/blob/main/docs/configuration.md
+    """
+    return HIDDEN_PART.sub(SHOWN_DOT, path)
+
+
 def export_base(root: Path, base: str, tree: Path) -> None:
     tracked = git_paths(root, "ls-tree", "-r", "-z", "--name-only", base)
     suffixes = {Path(path).suffix for path in tracked}
@@ -375,6 +429,8 @@ def export_base(root: Path, base: str, tree: Path) -> None:
         git(root, "archive", f"--output={archive}", base, "--", *wanted)
         with tarfile.open(archive) as tar:
             tar.extractall(tree, filter="data")
+    for hidden in sorted(tree.rglob(".*"), reverse=True):
+        hidden.rename(hidden.with_name(shown(hidden.name)))
 
 
 def export_head(root: Path, tree: Path) -> None:
@@ -389,8 +445,8 @@ def export_head(root: Path, tree: Path) -> None:
     )
     for path in [*present, PYRIGHT_CONFIG]:
         if (root / path).is_file():
-            (tree / path).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(root / path, tree / path)
+            (tree / shown(path)).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(root / path, tree / shown(path))
 
 
 def use_base_config(pyright: Pyright, base_tree: Path, head_tree: Path) -> None:
@@ -411,6 +467,49 @@ def use_base_config(pyright: Pyright, base_tree: Path, head_tree: Path) -> None:
             f"NOTE   {PYRIGHT_CONFIG} changed; this change is checked with the merge "
             "base's copy, and later ones with the new copy."
         )
+
+
+def excluded_files(pyright: Pyright, config: Path, files: set[str]) -> set[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp)
+        if config.exists():
+            shutil.copyfile(config, tree / PYRIGHT_CONFIG)
+        for file in files:
+            (tree / shown(file)).parent.mkdir(parents=True, exist_ok=True)
+            (tree / shown(file)).write_text("syntax error\n", encoding="utf-8")
+        found, _ = pyright.check_exported(tree, sorted(files))
+    return files - {diag.path for diag in found}
+
+
+def without_excluded(
+    changed: list[ChangedFile], excluded: set[str]
+) -> list[ChangedFile]:
+    return [
+        ChangedFile(None if file.base in excluded else file.base, file.head)
+        for file in changed
+        if file.head not in excluded and (file.head or file.base not in excluded)
+    ]
+
+
+def loosening_comments(tree: Path, files: list[str]) -> list[Diagnostic]:
+    found: list[Diagnostic] = []
+    for file in files:
+        with (
+            (tree / shown(file)).open("rb") as source,
+            contextlib.suppress(SyntaxError, tokenize.TokenError),
+        ):
+            found.extend(
+                Diagnostic(
+                    file,
+                    token.start[0],
+                    CONFIG_COMMENT_RULE,
+                    f"this comment turns checks off: {token.string}",
+                )
+                for token in tokenize.tokenize(source.readline)
+                if token.type == tokenize.COMMENT
+                and LOOSENING_COMMENT.match(token.string)
+            )
+    return found
 
 
 def group_by_file_and_rule(
@@ -475,7 +574,7 @@ def pyright_rises(
 
 def compare_pyright(directory: Path, base_ref: str) -> int:
     root = Path(git(directory, "rev-parse", "--show-toplevel").strip())
-    base = git(root, "merge-base", base_ref, "HEAD").strip()
+    base = merge_base(root, base_ref)
     changed = changed_python_files(root, base)
     config_changed = git_paths(
         root, "diff", "--name-only", "-z", base, "--", PYRIGHT_CONFIG
@@ -494,8 +593,17 @@ def compare_pyright(directory: Path, base_ref: str) -> int:
         use_base_config(pyright, base_tree, head_tree)
         base_files = [file.base for file in changed if file.base]
         head_files = [file.head for file in changed if file.head]
-        at_base = pyright.check(base_tree, *base_files) if base_files else []
-        at_head = pyright.check(head_tree, *head_files) if head_files else []
+        at_base, base_count = pyright.check_exported(base_tree, base_files)
+        at_head, head_count = pyright.check_exported(head_tree, head_files)
+        if base_count + head_count < len(base_files) + len(head_files):
+            excluded = excluded_files(
+                pyright, head_tree / PYRIGHT_CONFIG, {*base_files, *head_files}
+            )
+            changed = without_excluded(changed, excluded)
+            for path in sorted(excluded & set(head_files)):
+                print(f"NOTE   pyright: {PYRIGHT_CONFIG} excludes {path}: not checked")
+        at_base += loosening_comments(base_tree, base_files)
+        at_head += loosening_comments(head_tree, head_files)
     rises = pyright_rises(changed, at_base, at_head)
     for headline, found in rises:
         print(f"ABOVE  pyright: {headline}")
@@ -504,9 +612,9 @@ def compare_pyright(directory: Path, base_ref: str) -> int:
     if rises:
         print(
             "FIX    pyright: fix the code at the places above until no count is above "
-            "the merge base. A type: ignore or pyright: ignore comment, a cast to Any, or a "
-            f"looser {PYRIGHT_CONFIG} is not a fix, and there is no ceiling to raise. Check "
-            f"again with: python3 scripts/lint-ratchet.py pyright --base-ref {base_ref}"
+            "the merge base. A type: ignore or # pyright: comment, a cast to Any, an "
+            f"excluded folder or a looser {PYRIGHT_CONFIG} is not a fix, and there is no "
+            f"ceiling to raise. Check again with: python3 scripts/lint-ratchet.py pyright --base-ref {base_ref}"
         )
         return 1
     print(
@@ -518,13 +626,22 @@ def compare_pyright(directory: Path, base_ref: str) -> int:
 
 def print_pyright_total(root: Path) -> int:
     with pinned_pyright() as pyright:
-        diagnostics = pyright.check(root)
+        diagnostics, _ = pyright.check(root)
     files = len({diag.path for diag in diagnostics})
     print(
         f"OK     pyright: {len(diagnostics)} findings in {files} files; "
         "no --base-ref, so nothing to compare them with"
     )
     return 0
+
+
+def given_ref(text: str) -> str:
+    if not text.strip():
+        raise argparse.ArgumentTypeError(
+            "is empty, so nothing would be compared: pass the ref this change is "
+            "merged into, or leave the option out"
+        )
+    return text
 
 
 def filter_target_files(root: Path, raw_paths: list[str]) -> list[str]:
@@ -638,13 +755,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-ratchet", type=Path, default=None)
     parser.add_argument("--files", nargs="*", default=[])
     parser.add_argument("--files-from-null", action="store_true")
-    parser.add_argument("--base-ref", default="")
+    parser.add_argument("--base-ref", type=given_ref)
     args = parser.parse_args(argv)
     root = cast(Path, args.root).resolve()
     ratchet_path = cast(Path | None, args.check_ratchet)
     raw_paths = cast(list[str], args.files)
     from_null = cast(bool, args.files_from_null)
-    base_ref = cast(str, args.base_ref)
+    base_ref = cast(str | None, args.base_ref)
     if ratchet_path is None and (raw_paths or from_null):
         fail("--files and --files-from-null require --check-ratchet")
     if args.linter == "pyright":

@@ -255,14 +255,31 @@ def run_program(program: str, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def git(*args: str) -> str:
+def run_git(*args: str) -> subprocess.CompletedProcess[str]:
     try:
-        result = run_program("git", *args)
+        return run_program("git", *args)
     except OSError as error:
         fail(f"cannot run git: {error}")
+
+
+def git(*args: str) -> str:
+    result = run_git(*args)
     if result.returncode != 0:
         fail(f"git {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout
+
+
+def merge_base(ref: str) -> str:
+    result = run_git("merge-base", ref, "HEAD")
+    if result.returncode == 1:
+        fail(
+            f"{ref} and HEAD have no common commit in this clone. Fetch the full "
+            "history of both (git fetch --unshallow, or a full checkout in CI), or "
+            "pass the ref that this branch started from."
+        )
+    if result.returncode != 0:
+        fail(f"git cannot resolve --base-ref {ref}: {result.stderr.strip()}")
+    return result.stdout.strip()
 
 
 def signal_session(session: int, signum: int) -> bool:
@@ -449,18 +466,17 @@ def judge_files(
     return rows
 
 
-def print_fix(counter: CounterEntry, path: str) -> None:
+def print_fix(counter: CounterEntry) -> None:
     name: str = counter["name"]
     print(
         f"FIX    {name}: remove the new occurrences until each count named above is "
         f"back at its ceiling. This command prints the counts: {counter['command']}\n"
-        "       Raising a ceiling, changing the command or excluding a file is not a "
-        f'fix, unless "reasons" in {path} says why under "{name}".'
+        "       Raising a ceiling, changing the command or excluding a file is not a fix."
     )
 
 
 def check_per_file(
-    counter: CounterEntry, counts: PerFileCounts, break_glass: bool, ceilings_file: str
+    counter: CounterEntry, counts: PerFileCounts, break_glass: bool
 ) -> int:
     name: str = counter["name"]
     field: str = counter["field"]
@@ -486,7 +502,7 @@ def check_per_file(
             below += 1
     total = sum(counts.values())
     if above:
-        print_fix(counter, ceilings_file)
+        print_fix(counter)
     if not above and not broken:
         tail = f"; propose-tighten can lower {below}" if below else ""
         print(
@@ -496,7 +512,7 @@ def check_per_file(
 
 
 def at_merge_base(path: str, base_ref: str) -> tuple[RatchetData | None, str]:
-    base = git("merge-base", base_ref, "HEAD").strip()
+    base = merge_base(base_ref)
     top = Path(git("rev-parse", "--show-toplevel").strip()).resolve()
     try:
         tracked = Path(path).resolve().relative_to(top).as_posix()
@@ -535,10 +551,17 @@ def loosened_counter(
     else:
         before, after = old["ceilings"], new["ceilings"]
     for file, ceiling in after.items():
-        was = before.get(file, before.get(renamed.get(file, file), 0))
+        origin = file if file in before else renamed.get(file, file)
+        kept = origin != file and origin in after
+        was = 0 if kept else before.get(origin, 0)
         if ceiling > was:
-            changes.append(f"{file} ceiling {was} -> {ceiling}".strip())
+            note = f" (renamed from {origin}: remove that entry)" if kept else ""
+            changes.append(f"{file} ceiling {was} -> {ceiling}{note}".strip())
     return changes
+
+
+def reason_for(name: str, data: RatchetData) -> str:
+    return " ".join(data.get("reasons", {}).get(name, "").split())
 
 
 def check_against_base(path: str, base_ref: str, data: RatchetData) -> int:
@@ -556,8 +579,8 @@ def check_against_base(path: str, base_ref: str, data: RatchetData) -> int:
         loosened["break_glass"] = ["switched on"]
     unexplained = 0
     for name, changes in loosened.items():
-        reason = data.get("reasons", {}).get(name)
-        explained = reason and reason != before.get("reasons", {}).get(name)
+        reason = reason_for(name, data)
+        explained = reason and reason != reason_for(name, before)
         for change in changes:
             print(f"LOOSER {name}: {change}")
         if changes and explained:
@@ -584,7 +607,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     for counter in counters:
         value = measure(counter)
         if isinstance(value, dict):
-            above += check_per_file(counter, value, break_glass, args.file)
+            above += check_per_file(counter, value, break_glass)
             continue
         ceiling: Number = counter["ceiling"]
         if value > ceiling:
@@ -594,7 +617,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                 f"ceiling {ceiling}, {value - ceiling:g} too many "
                 f"(protects: {counter['goal']})"
             )
-            print_fix(counter, args.file)
+            print_fix(counter)
         elif value < ceiling:
             print(
                 f"OK     {counter['name']}: {counter['field']}={value} < "
@@ -614,6 +637,15 @@ def measure_runs(counter: CounterEntry, runs: int) -> Number | PerFileCounts:
             f"fails at random; pin whatever varies (a cache, a clock, a temp path) first."
         )
     return values[0]
+
+
+def given_ref(text: str) -> str:
+    if not text.strip():
+        raise argparse.ArgumentTypeError(
+            "is empty, so nothing would be compared: pass the ref this change is "
+            "merged into, or leave the option out"
+        )
+    return text
 
 
 def positive_int(text: str) -> int:
@@ -726,7 +758,7 @@ def main() -> int:
         child.set_defaults(handler=handler)
         child.add_argument("--file", default=DEFAULT_FILE)
         if name == "check":
-            child.add_argument("--base-ref")
+            child.add_argument("--base-ref", type=given_ref)
         else:
             child.add_argument("--runs", type=positive_int, default=2)
         if name == "propose-tighten":

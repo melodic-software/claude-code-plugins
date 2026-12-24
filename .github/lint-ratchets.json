@@ -103,8 +103,5 @@
       }
     }
   ],
-  "break_glass": false,
-  "reasons": {
-    "pyright-violations": "Pyright compares each change with its merge base now (scripts/lint-ratchet.py pyright), so it stores no ceilings."
-  }
+  "break_glass": false
 }

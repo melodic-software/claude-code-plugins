@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # test-scope: biome.json package-lock.json lib/ratchet.py .github/scripts/pr-require-checks/install-ci-requirements.sh
 # test-scope: scripts/run-lint-repo-hygiene.sh scripts/aggregate-hygiene-results.sh scripts/lib/hygiene-runner.sh scripts/lib/merge-group-diff.sh
+# test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
 """Unit tests for scripts/lint-ratchet.py."""
 
 from __future__ import annotations
@@ -100,15 +101,19 @@ class LintRatchetTest(unittest.TestCase):
                         "range": {"start": {"line": 4, "character": 0}},
                     },
                     {"file": "/tree/lib/y.py", "severity": "error"},
-                ]
+                ],
+                "summary": {"filesAnalyzed": 2},
             }
         )
         self.assertEqual(
             lint_ratchet.parse_pyright_output(payload, Path("/tree")),
-            [
-                ("scripts/x.py", 5, "reportCallIssue", "wrong call"),
-                ("lib/y.py", None, "error", ""),
-            ],
+            (
+                [
+                    ("scripts/x.py", 5, "reportCallIssue", "wrong call"),
+                    ("lib/y.py", None, "error", ""),
+                ],
+                2,
+            ),
         )
 
     @unittest.skipIf(os.name == "nt", "Windows has no SIGTERM to catch")
@@ -170,10 +175,15 @@ if sys.argv[1:] == ["--version"]:
     print("pyright {version}")
     raise SystemExit
 try:
-    off = json.loads(pathlib.Path("pyrightconfig.json").read_text())["off"]
+    config = json.loads(pathlib.Path("pyrightconfig.json").read_text())
 except ValueError:
     raise SystemExit(3)
-files = sys.argv[sys.argv.index("--outputjson") + 1 :]
+named = sys.argv[sys.argv.index("--outputjson") + 1 :]
+files = [
+    file
+    for file in named or map(str, pathlib.Path().rglob("*.py"))
+    if not re.search(r"(^|/)(\\.|fixtures/)", file)
+]
 found = [
     {{
         "file": str(pathlib.Path(file).resolve()),
@@ -181,12 +191,12 @@ found = [
         "message": message,
         "range": {{"start": {{"line": number}}}},
     }}
-    for file in files or map(str, pathlib.Path().rglob("*.py"))
+    for file in files
     for number, line in enumerate(pathlib.Path(file).read_text().splitlines())
-    for rule, message in re.findall(r"# (report\\w+) (\\w+)", line)
-    if rule not in off
+    for rule, message in re.findall(r"(report\\w+|syntax) (\\w+)", line)
+    if rule not in config["off"]
 ]
-print(json.dumps({{"generalDiagnostics": found}}))
+print(json.dumps({{"generalDiagnostics": found, "summary": {{"filesAnalyzed": len(files)}}}}))
 raise SystemExit(1 if found else 0)
 """
 
@@ -275,7 +285,8 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         out = self.assert_rises(
             "ABOVE  pyright: lib/a.py reportA: 2 > 1 at the merge base",
             "  lib/a.py:1 reportA: added",
-            "A type: ignore or pyright: ignore comment",
+            "A type: ignore or # pyright: comment",
+            "lint-ratchet.py pyright --base-ref main\n",
             "is not a fix",
         )
         self.assertNotIn("lib/a.py:2", out)
@@ -341,26 +352,103 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("3 findings in 2 files", out)
 
-    def test_a_base_git_cannot_resolve_exits_2(self) -> None:
-        self.assertEqual(self.pyright("--base-ref", "no-such-ref")[0], 2)
+    def test_a_hidden_folder_is_checked_under_its_own_name(self) -> None:
+        self.write(".github/tool.py", "one = 1  # reportA first\n")
+        self.assert_rises("  .github/tool.py:1 reportA: first")
+        self.write(".github/tool.py", "one = 1\n")
+        self.assert_passes()
 
-    def test_the_lint_ratchets_gate_compares_ceilings_and_pyright(self) -> None:
+    def test_an_excluded_file_is_named_and_pays_for_nothing(self) -> None:
+        text = (self.root / "lib/a.py").read_text(encoding="utf-8")
+        self.write("lib/fixtures/keep.py", "one = 1\n")
+        self.command("git", "mv", "lib/a.py", "lib/fixtures/a.py")
+        self.commit()
+        code, out = self.pyright("--base-ref", "main")
+        self.assertEqual(code, 0, out)
+        self.assertIn("excludes lib/fixtures/a.py: not checked", out)
+        self.assertIn("no rule rose in 0 changed Python file(s)", out)
+        self.write("lib/copy.py", text)
+        self.assert_rises("reportA: 1 in new files > 0")
+
+    def test_a_file_that_leaves_an_excluded_folder_starts_at_zero(self) -> None:
+        self.write("lib/fixtures/f.py", "one = 1  # reportA first\n")
+        self.commit()
+        self.command("git", "branch", "-f", "main")
+        self.command("git", "mv", "lib/fixtures/f.py", "lib/f.py")
+        self.assert_rises("reportA: 1 in new files > 0")
+
+    def test_a_comment_that_turns_checks_off_is_a_finding(self) -> None:
+        text = (self.root / "lib/a.py").read_text(encoding="utf-8")
+        for comment in (
+            "# pyright: basic",
+            "#pyright:standard",
+            "# pyright: strict, reportUnusedImport=false",
+            "# pyright: reportPrivateUsage = none",
+        ):
+            with self.subTest(comment):
+                self.write("lib/a.py", f"{comment}\n{text}")
+                self.assert_rises(
+                    "lib/a.py pyrightComment: 1 > 0 at the merge base",
+                    f"lib/a.py:1 pyrightComment: this comment turns checks off: {comment}",
+                )
+        for harmless in ("# pyright: strict\n", 'NOTE = """\n# pyright: basic\n"""\n'):
+            with self.subTest(harmless):
+                self.write("lib/a.py", harmless + text)
+                self.assert_passes()
+
+    def test_a_base_that_cannot_be_compared_exits_2_and_says_why(self) -> None:
+        self.command("git", "switch", "-q", "--orphan", "alone")
+        self.write("lib/a.py", "one = 1\n")
+        self.commit()
+        for base, reason in (
+            ("no-such-ref", "cannot resolve --base-ref no-such-ref"),
+            ("", "is empty, so nothing would be compared"),
+            ("main", "main and HEAD have no common commit in this clone. Fetch"),
+        ):
+            with self.subTest(base):
+                code, out = self.pyright("--base-ref", base)
+                self.assertEqual(code, 2, out)
+                self.assertIn(reason, out)
+
+    def copy_scripts(self, *paths: str) -> None:
         for path in (
             "lib/ratchet.py",
             "scripts/lint-ratchet.py",
+            lint_ratchet.PYRIGHT_INSTALLER.relative_to(REPO_ROOT).as_posix(),
+            *paths,
+        ):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO_ROOT / path, self.root / path)
+        counter = {"name": "n", "command": "echo n=1", "field": "n", "goal": "g"}
+        data = {"counters": [counter | {"ceiling": 1}]}
+        self.write(".github/lint-ratchets.json", json.dumps(data))
+        self.commit()
+        self.command("git", "branch", "-f", "main")
+
+    def test_the_local_check_before_a_pull_request_runs_pyright(self) -> None:
+        self.copy_scripts(
+            "scripts/pre-pr-check.sh",
+            "scripts/lib/changed-files.sh",
+            "scripts/lib/gate-entry.sh",
+            "scripts/lib/standards-cache.sh",
+            "scripts/lib/pre-pr-parity.sh",
+            "scripts/lib/shell-portability-scope.sh",
+        )
+        self.write("lib/new.py", "one = 1  # reportA first\n")
+        for mode in (("--base", "main"), ("--staged",)):
+            with self.subTest(mode):
+                self.command("git", "add", "-A")
+                result = self.run_in_repo("bash", "scripts/pre-pr-check.sh", *mode)
+                self.assertRegex(result.stderr, r"FAIL +lint-ratchets")
+                self.assertIn("ABOVE  pyright: reportA: 1 in new files", result.stderr)
+
+    def test_the_lint_ratchets_gate_checks_ceilings_and_pyright(self) -> None:
+        self.copy_scripts(
             "scripts/run-lint-repo-hygiene.sh",
             "scripts/aggregate-hygiene-results.sh",
             "scripts/lib/hygiene-runner.sh",
             "scripts/lib/merge-group-diff.sh",
-            lint_ratchet.PYRIGHT_INSTALLER.relative_to(REPO_ROOT).as_posix(),
-        ):
-            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(REPO_ROOT / path, self.root / path)
-
-        def allow(ceiling: int) -> None:
-            counter = {"name": "n", "command": "echo n=1", "field": "n", "goal": "g"}
-            data = {"counters": [counter | {"ceiling": ceiling}]}
-            self.write(".github/lint-ratchets.json", json.dumps(data))
+        )
 
         def gate(base: str) -> tuple[int, str]:
             result = self.run_in_repo(
@@ -373,19 +461,15 @@ class PyrightAgainstBaseTest(unittest.TestCase):
             )
             return result.returncode, result.stdout + result.stderr
 
-        allow(1)
-        self.commit()
-        self.command("git", "branch", "-f", "main")
         code, out = gate("main")
         self.assertEqual(code, 0, out)
-        self.assertIn("No Python file changed since main", out)
+        self.assertIn("no Python file changed since main", out)
 
-        allow(2)
         self.write("lib/new.py", "one = 1  # reportA first\n")
         self.commit()
         code, out = gate("main")
         self.assertNotEqual(code, 0, out)
-        self.assertIn("LOOSER n: ceiling 1 -> 2", out)
+        self.assertIn("OK     n: n=1 = ceiling", out)
         self.assertIn("ABOVE  pyright: reportA: 1 in new files", out)
 
         code, out = gate("")

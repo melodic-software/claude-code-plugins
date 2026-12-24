@@ -133,8 +133,8 @@ Add to the file the repository's CI already checks. Find the calls with
 CI has no plugin installed, so the repository carries its own copy of the script. Vendor
 `${CLAUDE_SKILL_DIR}/scripts/ratchet.py` without its first two lines (the generated-file header),
 unless the repository already carries one. A vendored copy older than the `--runs` flag exits 2 on
-it, and one older than per-file mode exits 2 on a `ceilings` entry or a `break_glass` key: refresh
-the copy before using either.
+it, and one older than per-file mode exits 2 on a `ceilings` entry or a `break_glass` key. One older
+than `--base-ref` exits 2 on it and on `reasons`. Refresh the copy before using any of them.
 
 **A suppression counter** needs the scanner in CI too. Vendor
 `${CLAUDE_SKILL_DIR}/scripts/suppression-scan.py` beside the vendored `ratchet.py`, also without its
@@ -227,8 +227,12 @@ protection or a ruleset names it; ask when neither can be read):
 
 ```yaml
       - name: Check count ceilings
-        run: python3 <vendored ratchet.py> check --file <ceilings file>
+        run: python3 <vendored ratchet.py> check --file <ceilings file> --base-ref <target branch ref>
 ```
+
+`--base-ref` also fails a change that raises a ceiling, changes a counter's command or removes a
+counter. An intended one passes with a new entry under the counter's name in the file's `reasons`.
+The job needs a checkout with full history. In a job without a target branch, leave the option out.
 
 When the repository already has a `check` step for this file, add nothing: the new entry is
 checked by it. A step in a job that is not required turns red and blocks nothing.
@@ -334,7 +338,7 @@ Awaiting:  human approval of the files above
 - **A call that omits `--file` uses `.performance/ratchets.json`.** In a repository whose ceilings
   are in `.ratchets.json`, `add` starts a second file there and `check` exits 2 because that path
   does not exist.
-- **A raised ceiling is a decision.** State the reason in the PR body; never raise one to turn a
-  build green.
+- **A raised ceiling is a decision.** State the reason in the file's `reasons`, where
+  `check --base-ref` reads it; never raise one to turn a build green.
 - **A count measured warm fails on every fresh runner.** Pin the cache state in the command.
 - **A baseline or allowlist at zero entries is deleted** with its reading code: [reference/zero-entries.md](reference/zero-entries.md).

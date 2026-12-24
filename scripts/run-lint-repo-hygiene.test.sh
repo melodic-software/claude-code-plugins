@@ -149,6 +149,11 @@ import os, sys
 with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
     fh.write("lint-ratchets " + " ".join(sys.argv[1:]) + "\n")
 EOF
+cat >"$mg_repo/scripts/lint-ratchet.py" <<'EOF'
+import os, sys
+with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
+    fh.write("pyright-comparison " + " ".join(sys.argv[1:]) + "\n")
+EOF
 cat >"$mg_repo/scripts/check-vocabulary.py" <<'EOF'
 import os, sys
 with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
@@ -190,6 +195,7 @@ out="$(GATE_LOG="$pr_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-o
 if [[ "$rc" -eq 0 ]] &&
   grep -q '^eval-upload-scan' "$pr_log" &&
   grep -q '^lint-ratchets' "$pr_log" &&
+  grep -qxF "pyright-comparison pyright --base-ref $mg_base" "$pr_log" &&
   grep -qxF 'vocabulary ' "$pr_log"; then
   ok "pull_request keeps whole-repo lint-repo scan"
 else

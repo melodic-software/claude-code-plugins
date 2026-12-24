@@ -98,18 +98,11 @@ gate_ratchet_raises() {
 }
 
 gate_lint_ratchets() {
-  local rc=0 python_changes="no base"
+  local rc=0
   local -a base=()
-  if [[ -n "${DIFF_BASE:-}" ]]; then
-    base=(--base-ref "$DIFF_BASE")
-    python_changes="$(git diff --name-only "$DIFF_BASE...HEAD" -- '*.py' '*.pyi' pyrightconfig.json)" || return 2
-  fi
+  [[ -z "${DIFF_BASE:-}" ]] || base=(--base-ref "$DIFF_BASE")
   python3 lib/ratchet.py check --file .github/lint-ratchets.json || rc=1
-  if [[ -n "$python_changes" ]]; then
-    python3 scripts/lint-ratchet.py pyright ${base[@]+"${base[@]}"} || rc=1
-  else
-    echo "::notice::No Python file changed since $DIFF_BASE, so Pyright has nothing to compare."
-  fi
+  python3 scripts/lint-ratchet.py pyright ${base[@]+"${base[@]}"} || rc=1
   return "$rc"
 }
 
@@ -350,7 +343,7 @@ run_one_gate() {
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     lint-ratchets)
-      mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(py|js|mjs|cjs|ts|tsx|jsx)$' \
+      mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(pyi?|js|mjs|cjs|ts|tsx|jsx)$' \
         gate_lint_ratchets
       ;;
     ratchet-raises) gate_ratchet_raises ;;
