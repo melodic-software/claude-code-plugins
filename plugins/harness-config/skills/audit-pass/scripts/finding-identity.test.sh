@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-config/skills/audit-pass/scripts/*.sh plugins/harness-config/skills/audit-pass/scripts/*.py  # copy_with_edit copies every script in the dir
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -214,13 +213,13 @@ else
     validate-record --record '{bad json}'
 
   COPY="$TEST_TMPDIR/no-site-cap"
-  copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY" '/if len(sites) > 2:/,+4d'
+  copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY" '/if len(sites) > 2:/,+4d' "$SCRIPT"
   rc=0
   bash "$COPY/finding-identity.sh" validate-record --record "$THREE" >/dev/null 2>&1 || rc=$?
   assert_exit "without the site cap a three-site record is accepted" 0 "$rc"
 
   COPY2="$TEST_TMPDIR/no-identity-check"
-  copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY2" '/if "identity" not in rec or rec\["identity"\] is None:/,+1d'
+  copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY2" '/if "identity" not in rec or rec\["identity"\] is None:/,+1d' "$SCRIPT"
   rc=0
   OUT=$(bash "$COPY2/finding-identity.sh" validate-record --record '{"record":"finding","identity":null}' 2>&1) || rc=$?
   assert_ne "without the identity check the null record no longer hits that refusal" \
@@ -304,7 +303,7 @@ else
 
   COPY3="$TEST_TMPDIR/prefix-anchor-check"
   copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY3" \
-    's/if not ANCHOR_RE.match(anchor):/if not (anchor == "s:" or anchor.startswith("e:")):/'
+    's/if not ANCHOR_RE.match(anchor):/if not (anchor == "s:" or anchor.startswith("e:")):/' "$SCRIPT"
   GARBAGE_REC=$(mk_anchor_record 'e:garbage')
   rc=0
   bash "$COPY3/finding-identity.sh" validate-record --record "$GARBAGE_REC" >/dev/null 2>&1 || rc=$?

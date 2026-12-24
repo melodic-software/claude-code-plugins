@@ -38,8 +38,9 @@ assert_no_path() {
 }
 copy_with_edit() {
   local edited="$1" copy_dir="$2" sed_script="$3"
+  shift 3
   mkdir -p "$copy_dir"
-  cp "${edited%/*}"/*.{sh,py} "$copy_dir/"
+  cp "$@" "$copy_dir/"
   sed "$sed_script" "$edited" >"$copy_dir/${edited##*/}"
 }
 report_and_exit() {

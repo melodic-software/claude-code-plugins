@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-config/skills/audit-pass/scripts/*.sh plugins/harness-config/skills/audit-pass/scripts/*.py  # copy_with_edit copies every script in the dir
 # shellcheck disable=SC2016 # single-quoted backticks are the Markdown under test
 set -uo pipefail
 
@@ -235,8 +234,10 @@ rc=0
 (cd "$TEST_TMPDIR/planted" && bash "$SCRIPT" assemble --run-dir "$HOSTILE_RUN") >/dev/null 2>&1 || rc=$?
 assert_exit "a json.py in the current directory is not run" 0 "$rc"
 
+ASSEMBLE_FILES=("$SCRIPT" "$SCRIPT_DIR/assemble_findings.py" "$SCRIPT_DIR/render_report.py")
 COPY_SEV="$TEST_TMPDIR/no-severity-headline"
-copy_with_edit "$SCRIPT_DIR/render_report.py" "$COPY_SEV" 's/ judged "$/ judged, "/; s/(by severity: {severity_part}), //'
+copy_with_edit "$SCRIPT_DIR/render_report.py" "$COPY_SEV" 's/ judged "$/ judged, "/; s/(by severity: {severity_part}), //' \
+  "${ASSEMBLE_FILES[@]}"
 rc=0
 bash "$COPY_SEV/assemble.sh" render --findings "$SEV_DIR/findings.json" --out "$TEST_TMPDIR/no-sev.md" \
   >/dev/null 2>&1 || rc=$?
@@ -305,7 +306,8 @@ done
 
 COPY="$TEST_TMPDIR/no-epoch-select"
 # shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions
-copy_with_edit "$SCRIPT_DIR/assemble.sh" "$COPY" 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/'
+copy_with_edit "$SCRIPT_DIR/assemble.sh" "$COPY" 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/' \
+  "${ASSEMBLE_FILES[@]}"
 MUT_DIR="$TEST_TMPDIR/mut"
 mkdir -p "$MUT_DIR"
 cp "$RUN_DIR/findings.partial.1.jsonl" "$RUN_DIR/findings.partial.2.jsonl" "$MUT_DIR/"
@@ -315,7 +317,8 @@ assert_contains "without highest-epoch selection a fenced writer's rows are asse
   "$MUT_JSON" "fencedfencedfenc"
 
 COPY2="$TEST_TMPDIR/no-attempt-filter"
-copy_with_edit "$SCRIPT_DIR/assemble_findings.py" "$COPY2" '/if (ordinal if isinstance(ordinal, int) else 0) != winner\[0\]:/,+1d'
+copy_with_edit "$SCRIPT_DIR/assemble_findings.py" "$COPY2" '/if (ordinal if isinstance(ordinal, int) else 0) != winner\[0\]:/,+1d' \
+  "${ASSEMBLE_FILES[@]}"
 MUT2_DIR="$TEST_TMPDIR/mut2"
 mkdir -p "$MUT2_DIR"
 cp "$RUN_DIR/findings.partial.2.jsonl" "$MUT2_DIR/"

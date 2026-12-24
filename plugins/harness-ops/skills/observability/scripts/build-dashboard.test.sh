@@ -15,6 +15,6 @@ fi
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
-node "$SCRIPT_DIR/tests/build-dashboard-cases.mjs" "$SCRIPT_DIR" "$work"
+node "$SCRIPT_DIR/build-dashboard.test.mjs" "$SCRIPT_DIR" "$work"
 
 echo "build-dashboard: all cases passed"

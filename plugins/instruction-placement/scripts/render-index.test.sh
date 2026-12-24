@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: plugins/instruction-placement/scripts/*  # the incomplete-copy cases copy the whole dir
 # fixture-isolation-scope: this suite builds git fixtures and clears the
 # shellcheck disable=SC2016 # assertions quote markdown code spans
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
@@ -622,8 +621,9 @@ else
 fi
 
 incomplete="$TMP/incomplete"
-cp -R "$SCRIPT_DIR" "$incomplete"
-rm "$incomplete/lib/rule-paths.awk"
+mkdir -p "$incomplete/lib"
+cp "$SCRIPT" "$SCRIPT_DIR/glob-tools.sh" "$SCRIPT_DIR/detect.sh" "$SCRIPT_DIR/detect-sections.awk" "$incomplete/"
+cp "$SCRIPT_DIR/lib/discover.sh" "$SCRIPT_DIR/lib/rule-frontmatter.awk" "$incomplete/lib/"
 for call in "render-index.sh render" "glob-tools.sh rules" "detect.sh"; do
   read -ra argv <<<"$call"
   out="$(bash "$incomplete/${argv[0]}" "${argv[@]:1}" --root "$repo" 2>&1)"
